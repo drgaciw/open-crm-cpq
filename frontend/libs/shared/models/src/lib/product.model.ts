@@ -129,6 +129,8 @@ export interface ProductDto {
   configurable: boolean;
   bundle: boolean;
   metadata?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
   createdAt: string;
   updatedAt: string;
   createdBy?: string;
@@ -153,6 +155,8 @@ export interface ProductCreateRequest {
   configurable?: boolean;
   bundle?: boolean;
   metadata?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
 }
 
 /**
@@ -172,4 +176,6 @@ export interface ProductUpdateRequest {
   configurable?: boolean;
   bundle?: boolean;
   metadata?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string;
 }

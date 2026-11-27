@@ -88,6 +88,8 @@ describe('ProductCreateDialogComponent', () => {
       name: 'New Catalog Product',
       productType: 'HARDWARE',
       category: 'ADD_ON',
+      configurable: false,
+      bundle: false,
       listPrice: 99,
       currency: 'USD',
     } satisfies ProductCreateRequest);
@@ -114,6 +116,8 @@ describe('ProductCreateDialogComponent', () => {
       name: 'Minimal',
       productType: 'CUSTOM',
       category: 'SERVICES',
+      configurable: false,
+      bundle: false,
     });
   });
 
