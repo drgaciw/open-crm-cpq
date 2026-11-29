@@ -104,7 +104,7 @@ PostgreSQL 16 :5432 (opencrm, schema-per-service)      Redis 7 :6379      Kafka 
 | Service | Port | Schema | Owns |
 |---------|------|--------|------|
 | gateway-service | 8080 | — | Edge: routes, CPQ alias rewrites, CSRF, rate limit, circuit breakers, JWT (prod), fallbacks |
-| crm-service | 8081 | crm | Leads, Deals, Contacts, Organizations; quote-accepted consumer side |
+| crm-service | 8081 | crm | Leads, Deals, Contacts, Organizations; quote-accepted consumer side (modular single deployable — see below) |
 | pricing-service | 8082 | pricing | Execute/simulate pricing, rule-sets, rules (DRL), pricing-customers |
 | product-service | 8083 | product | Catalog, options, attributes, bundles, configuration **rules CRUD** + retained inline validate |
 | quote-service | 8084 | quote | Quotes, lines, documents API, **approvals BFF** (single-writer → approval-routing; dual-read legacy local reads) |
@@ -116,6 +116,35 @@ PostgreSQL 16 :5432 (opencrm, schema-per-service)      Redis 7 :6379      Kafka 
 | ai-service | 8090 | ai | Azure baseline; Jev/OpenRouter selection and execution opt-in; agents disabled by default |
 
 Per-service package convention: `com.opencrm.{service}/{config,controller,service,repository,entity,dto,mapper,event,exception,validator}`. Services run with **virtual threads enabled** (`spring.threads.virtual.enabled: true` — gateway, quote, ai verified).
+
+### `crm-service` internal modules (modular single deployable)
+
+`crm-service` remains **one deployable, one JVM, and one PostgreSQL schema (`crm`)** with its existing HTTP routes, event contracts, authorization rules, and local transactions — aligned with accepted [ADR-038](adr/ADR-038-account-service-extraction.md) (keep Account in `crm-service`; no extraction), [ADR-030](adr/ADR-030-activity-timeline-and-mailbox-ingestion.md) (activities stay in `crm-service`), and [ADR-008](adr/ADR-008-postgres-schema-per-service.md) (schema-per-service). Internal boundaries are organized as **named modules over the existing `com.opencrm.crm.*` packages** without renaming/moving packages, splitting schemas, or adding services, ports, or routes:
+
+| Module | Packages (`com.opencrm.crm.*`) | Role |
+|--------|--------------------------------|------|
+| **Kernel** | `config`, `api`, `CrmServiceApplication` | Shared service configuration and API infrastructure; no domain dependency |
+| **Accounts** | `organization`, `contact`, `merge`, `territory`, `duplicate` | Shared core for organizations/accounts ([ADR-038](adr/ADR-038-account-service-extraction.md)), contacts, hierarchy, account merge, territories, and duplicate detection |
+| **Pipeline** | `lead`, `deal`, `buyingrole`, `event`, `fx` | Leads, deals/opportunities, buying roles, FX conversion, and inbound `quote-accepted` handling |
+| **Engagement** | `activity` | Activity timeline (note/task slice landed; future mailbox/calendar ingestion seam per [ADR-030](adr/ADR-030-activity-timeline-and-mailbox-ingestion.md)) |
+| **Guidance** | `playbook`, `guided`, `recommendation` | Playbooks, guided sessions (outbound REST call to `configuration-engine`), and local advisory recommendations |
+| **Records** | `fields`, `fact`, `audit` | Extensible custom fields, evidence-priced fact ledger, and audit entries |
+| *Transitional bridge (to dissolve)* | `outbox` | Currently holds `CrmDomainEvents`, an event mapper that imports `Accounts` and `Pipeline` entities; its methods dissolve into the owning modules so shared code carries no domain imports |
+
+**Dependency direction and in-process transaction rule:**
+
+- Dependencies point **one way**: `Kernel ← Accounts ← Pipeline ← {Engagement, Guidance, Records}`, with `Engagement`, `Guidance`, and `Records` independent of each other.
+- Cross-module collaboration uses narrow **published in-process interfaces** in the owning module whose methods **join the caller's existing local transaction** (no new transaction, no HTTP hop, no async event). This preserves local atomicity across aggregates, row locking, persistence-context semantics, cache evictions, and database organization-reference triggers.
+- Controllers, mappers, request/response DTOs, and service implementations stay **module-private**. Callers do not import foreign `*Repository` types or invoke setters on another module's entities (cross-module entity *reads* remain permitted so existing JPA associations stay intact), and each module maps and publishes its own domain events.
+
+**Baselined boundary guard and conceptual carve-outs:**
+
+- Boundaries are enforced before refactoring via a **baselined ArchUnit guard** (`archunit-junit5`) that records existing legacy crossings and fails immediately on any *new* cross-module violation, allowing legacy crossings to shrink incrementally without big-bang rewrites.
+- **Exact conceptual carve-outs at baseline:**
+  1. **Account merge ↔ Pipeline bulk-repoint cycle (`merge` → `lead`, `deal`):** `AccountMergeService` reads and mutates `Lead`/`Deal` repositories and organization setters inside one locked local transaction (preserving row locks, repoint order, persistence context, cache evictions, DB triggers, and transactional outbox); remains carved out until inverted behind an in-process merge callback implemented by `Pipeline`.
+  2. **Transitional `outbox` bridge (`outbox.CrmDomainEvents` ↔ `Accounts`, `Pipeline`):** shared event mapping imports `Accounts` and `Pipeline` entities; remains carved out until each owning module maps and publishes its own events and `outbox` dissolves.
+  3. **Legacy cross-module repository reads:** existing direct repository lookups (`Pipeline → Accounts`, `Engagement → Accounts/Pipeline`, `Guidance → Accounts/Pipeline`, `Records → Accounts`) are frozen in the baseline and retired onto narrow published lookup interfaces without changing behavior.
+- **Surface-preservation invariants:** modularity work preserves existing HTTP mappings, published/consumed event contracts, transaction boundaries, authorization rules, and Flyway migrations unchanged.
 
 ---
 
