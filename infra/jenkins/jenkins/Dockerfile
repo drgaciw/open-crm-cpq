@@ -1,7 +1,7 @@
 # Custom Jenkins controller for OpenCRM CPQ monorepo CI
 # Build context: infra/jenkins (see docker-compose.jenkins.yml)
-# Jenkins WAR on image JDK 25 (LTS ≥2.541.1 supports Java 25; pinned 2.580.2-lts-jdk25).
-FROM jenkins/jenkins:2.580.2-lts-jdk25
+# Jenkins WAR on image JDK 25 (LTS ≥2.541.1 supports Java 25; pinned 2.580.3-lts-jdk25).
+FROM jenkins/jenkins:2.580.3-lts-jdk25
 
 USER root
 
