@@ -134,8 +134,7 @@ public class AssetReportService {
                     }
                 }
                 case AMENDED -> {
-                    if (inPeriod && !supersededBefore(supersededOn, row.getEffectiveDate())
-                            && decreased(quantity, row.getQuantity())) {
+                    if (inPeriod && decreased(quantity, row.getQuantity())) {
                         events.add(downsized(row, productRef, quantity, row.getQuantity()));
                     }
                     if (row.getQuantity() != null) {
@@ -146,9 +145,11 @@ public class AssetReportService {
                     if (inPeriod && !supersedeExplainsExit(supersededOn, row.getEffectiveDate())) {
                         events.add(terminated(row, productRef, quantity));
                     }
+                    return events;
                 }
                 case SUPERSEDED -> {
                     // A swap or upgrade keeps the relationship on the successor.
+                    return events;
                 }
             }
         }
@@ -184,11 +185,6 @@ public class AssetReportService {
 
     private static boolean decreased(BigDecimal before, BigDecimal after) {
         return before != null && after != null && after.compareTo(before) < 0;
-    }
-
-    /** An amendment after the asset was already superseded is not a downsize of the installed base. */
-    private static boolean supersededBefore(LocalDate supersededOn, LocalDate effective) {
-        return supersededOn != null && supersededOn.isBefore(effective);
     }
 
     /** Termination on the supersede date, or after it, is the swap leaving, not churn. */

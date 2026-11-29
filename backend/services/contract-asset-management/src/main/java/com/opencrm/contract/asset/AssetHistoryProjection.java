@@ -352,7 +352,9 @@ public class AssetHistoryProjection {
                     }
                     status = AssetStatus.AMENDED;
                 }
-                case SUPERSEDED, TERMINATED -> installed = false;
+                case SUPERSEDED, TERMINATED -> {
+                    return null;
+                }
             }
         }
         if (!installed) {
