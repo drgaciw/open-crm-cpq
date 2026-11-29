@@ -1,6 +1,7 @@
 package com.opencrm.ai.llm;
 
 import org.springframework.ai.chat.ChatClient;
+import org.springframework.ai.chat.ChatResponse;
 import org.springframework.ai.chat.StreamingChatClient;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -11,6 +12,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** Delegates to the legacy client beans selected by the current execution mode. */
 @Component
@@ -30,6 +32,21 @@ public class SpringAiLegacyTextClient implements LegacyTextClient {
                 .getResult()
                 .getOutput()
                 .getContent();
+    }
+
+    @Override
+    public String generateOrEmpty(String systemPrompt, List<String> userMessages) {
+        ChatResponse response = chatClient.call(toPrompt(systemPrompt, userMessages));
+        if (response != null && response.getResult() != null && response.getResult().getOutput() != null) {
+            return response.getResult().getOutput().getContent();
+        }
+        return "";
+    }
+
+    @Override
+    public Supplier<String> generateDeferred(String systemPrompt, List<String> userMessages) {
+        ChatResponse response = chatClient.call(toPrompt(systemPrompt, userMessages));
+        return () -> response.getResult().getOutput().getContent();
     }
 
     @Override

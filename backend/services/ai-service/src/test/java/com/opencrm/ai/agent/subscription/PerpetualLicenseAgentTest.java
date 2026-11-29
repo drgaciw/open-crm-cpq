@@ -2,17 +2,9 @@ package com.opencrm.ai.agent.subscription;
 
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -20,20 +12,17 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class PerpetualLicenseAgentTest {
 
-    private ChatClient chatClient;
-    private StreamingChatClient streamingChatClient;
+    private LegacyTextClient textClient;
     private PerpetualLicenseAgent agent;
 
     @BeforeEach
     void setUp() {
-        chatClient = mock(ChatClient.class);
-        streamingChatClient = mock(StreamingChatClient.class);
-        agent = new PerpetualLicenseAgent(chatClient, streamingChatClient);
+        textClient = mock(LegacyTextClient.class);
+        agent = new PerpetualLicenseAgent(textClient);
     }
 
     @Test
@@ -47,13 +36,11 @@ class PerpetualLicenseAgentTest {
     void testInvokeSuccess() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("You are a pricing agent.");
-        when(request.getMessages()).thenReturn(List.of("What is the price for 10 users?"));
+        List<String> messages = List.of("What is the price for 10 users?");
+        when(request.getMessages()).thenReturn(messages);
 
         String mockResponseContent = "The price is $1000.";
-        Generation generation = new Generation(mockResponseContent);
-        ChatResponse chatResponse = new ChatResponse(List.of(generation));
-
-        when(chatClient.call(any(Prompt.class))).thenReturn(chatResponse);
+        when(textClient.generateOrEmpty("You are a pricing agent.", messages)).thenReturn(mockResponseContent);
 
         AgentResponse response = agent.invoke(request);
 
@@ -63,29 +50,37 @@ class PerpetualLicenseAgentTest {
         Map<String, Object> metadata = response.getMetadata();
         assertEquals("Automated", metadata.get("autonomy"));
         assertEquals("cpq-agent-022", metadata.get("agentId"));
+        assertEquals("Perpetual License Agent", metadata.get("agentName"));
+    }
 
-        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
-        verify(chatClient).call(promptCaptor.capture());
+    @Test
+    void testInvokeReturnsSuccessWithEmptyOutputWhenResponseIsMissing() {
+        AgentRequest request = mock(AgentRequest.class);
+        when(request.getSystemPrompt()).thenReturn(null);
+        when(request.getMessages()).thenReturn(null);
+        when(textClient.generateOrEmpty(null, List.of())).thenReturn("");
 
-        Prompt capturedPrompt = promptCaptor.getValue();
-        List<Message> messages = capturedPrompt.getInstructions();
-        assertEquals(2, messages.size());
-        assertTrue(messages.get(0) instanceof SystemMessage);
-        assertTrue(messages.get(1) instanceof UserMessage);
+        AgentResponse response = agent.invoke(request);
+
+        assertTrue(response.isSuccess());
+        assertEquals("", response.getOutput());
+        assertEquals("cpq-agent-022", response.getMetadata().get("agentId"));
     }
 
     @Test
     void testInvokeFailure() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("You are a pricing agent.");
-        when(request.getMessages()).thenReturn(List.of("What is the price?"));
+        List<String> messages = List.of("What is the price?");
+        when(request.getMessages()).thenReturn(messages);
 
-        when(chatClient.call(any(Prompt.class))).thenThrow(new RuntimeException("API error"));
+        when(textClient.generateOrEmpty("You are a pricing agent.", messages))
+                .thenThrow(new RuntimeException("API error"));
 
         AgentResponse response = agent.invoke(request);
 
         assertFalse(response.isSuccess());
-        assertTrue(response.getOutput().contains("API error"));
+        assertEquals("Error executing LLM call: API error", response.getOutput());
 
         Map<String, Object> metadata = response.getMetadata();
         assertEquals("Automated", metadata.get("autonomy"));
@@ -93,21 +88,34 @@ class PerpetualLicenseAgentTest {
     }
 
     @Test
-    void testStreamSuccess() {
+    void testStreamDropsEmptyChunksFailsOnNullChunkAndWrapsSyncThrows() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("System prompt");
-        when(request.getMessages()).thenReturn(List.of("User message"));
+        List<String> messages = List.of("User message");
+        when(request.getMessages()).thenReturn(messages);
 
-        ChatResponse chunk1 = new ChatResponse(List.of(new Generation("Hello ")));
-        ChatResponse chunk2 = new ChatResponse(List.of(new Generation("World!")));
+        when(textClient.streamChunks("System prompt", messages))
+                .thenReturn(Flux.just(
+                        new LegacyTextClient.TextChunk("Hello "),
+                        new LegacyTextClient.TextChunk(""),
+                        new LegacyTextClient.TextChunk("World!")))
+                .thenReturn(Flux.just(
+                        new LegacyTextClient.TextChunk("Hello "),
+                        new LegacyTextClient.TextChunk(null),
+                        new LegacyTextClient.TextChunk("Must not emit")))
+                .thenThrow(new IllegalStateException("sync failure"));
 
-        when(streamingChatClient.stream(any(Prompt.class))).thenReturn(Flux.just(chunk1, chunk2));
-
-        Flux<String> resultFlux = agent.stream(request);
-
-        StepVerifier.create(resultFlux)
-                .expectNext("Hello ")
-                .expectNext("World!")
+        StepVerifier.create(agent.stream(request))
+                .expectNext("Hello ", "World!")
                 .verifyComplete();
+
+        StepVerifier.create(agent.stream(request))
+                .expectNext("Hello ")
+                .expectError(NullPointerException.class)
+                .verify();
+
+        StepVerifier.create(agent.stream(request))
+                .expectErrorMatches(e -> e instanceof IllegalStateException && "sync failure".equals(e.getMessage()))
+                .verify();
     }
 }
