@@ -16,9 +16,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -31,39 +30,32 @@ class CrmModuleRepositoryBoundaryTest {
 
     @ArchTest
     static void modules_use_other_modules_through_their_interfaces(JavaClasses classes) throws IOException {
-        Map<CrmModule, Set<String>> baseline = loadBaselines();
         var violations = StreamSupport.stream(classes.spliterator(), false)
                 .flatMap(consumer -> consumer.getDirectDependenciesFromSelf().stream())
                 .filter(CrmModuleRepositoryBoundaryTest::crossesRepositoryBoundary)
-                .filter(dependency -> !baseline.getOrDefault(CrmModule.of(dependency.getOriginClass()), Set.of())
-                        .contains(describe(dependency)))
                 .map(CrmModuleRepositoryBoundaryTest::describe)
-                .distinct()
-                .sorted()
-                .toList();
+                .collect(Collectors.toUnmodifiableSet());
 
         assertThat(violations)
-                .as("CRM classes must use the owning module's interface instead of its repository")
-                .isEmpty();
+                .as("Direct cross-module repository uses must exactly match the recorded baseline")
+                .containsExactlyInAnyOrderElementsOf(loadBaselines());
     }
 
     @ArchTest
     static void modules_declare_repositories_only_for_their_own_entities(JavaClasses classes) throws IOException {
-        Set<String> baseline = loadBaseline("/architecture/repositories/foreign-entities.txt");
+        Set<RepositoryPair> baseline = baselinePairs(CrmModule.GUIDANCE, "foreign-entities");
         var violations = StreamSupport.stream(classes.spliterator(), false)
                 .filter(CrmModuleRepositoryBoundaryTest::isRepository)
                 .map(CrmModuleRepositoryBoundaryTest::foreignEntityUse)
                 .filter(Objects::nonNull)
-                .filter(use -> !baseline.contains(use))
-                .sorted()
-                .toList();
+                .collect(Collectors.toUnmodifiableSet());
 
         assertThat(violations)
-                .as("CRM repositories must be declared in the module that owns their domain type")
-                .isEmpty();
+                .as("Repositories over foreign CRM domain types must exactly match the recorded baseline")
+                .containsExactlyInAnyOrderElementsOf(baseline);
     }
 
-    private static String foreignEntityUse(JavaClass repository) {
+    private static RepositoryPair foreignEntityUse(JavaClass repository) {
         Class<?> repositoryType = repository.reflect();
         RepositoryDefinition definition = AnnotatedElementUtils.findMergedAnnotation(
                 repositoryType, RepositoryDefinition.class);
@@ -73,9 +65,11 @@ class CrmModuleRepositoryBoundaryTest {
         if (domainType == null) {
             return null;
         }
-        CrmModule owner = CrmModule.ofPackage(domainType.getPackageName());
-        return owner != null && owner != CrmModule.of(repository)
-                ? repository.getName() + " -> " + domainType.getName() : null;
+        CrmModule repositoryModule = CrmModule.of(repository);
+        CrmModule domainOwner = CrmModule.ofPackage(domainType.getPackageName());
+        return domainOwner != null && domainOwner != repositoryModule
+                ? new RepositoryPair(repositoryModule, repository.getName() + " -> " + domainType.getName())
+                : null;
     }
 
     private static boolean crossesRepositoryBoundary(Dependency dependency) {
@@ -92,19 +86,25 @@ class CrmModuleRepositoryBoundaryTest {
                 || type.isMetaAnnotatedWith(Repository.class);
     }
 
-    private static String describe(Dependency dependency) {
-        return dependency.getOriginClass().getName() + " -> " + dependency.getTargetClass().getName();
+    private static RepositoryPair describe(Dependency dependency) {
+        JavaClass origin = dependency.getOriginClass();
+        return new RepositoryPair(CrmModule.of(origin), origin.getName() + " -> " + dependency.getTargetClass().getName());
     }
 
-    private static Map<CrmModule, Set<String>> loadBaselines() throws IOException {
-        var baseline = new EnumMap<CrmModule, Set<String>>(CrmModule.class);
+    private static Set<RepositoryPair> loadBaselines() throws IOException {
+        Set<RepositoryPair> baseline = new HashSet<>();
         for (CrmModule module : CrmModule.values()) {
             if (module != CrmModule.KERNEL) {
-                String resource = "/architecture/repositories/" + module.name().toLowerCase(Locale.ROOT) + ".txt";
-                baseline.put(module, loadBaseline(resource));
+                baseline.addAll(baselinePairs(module, module.name().toLowerCase(Locale.ROOT)));
             }
         }
         return baseline;
+    }
+
+    private static Set<RepositoryPair> baselinePairs(CrmModule module, String fileName) throws IOException {
+        return loadBaseline("/architecture/repositories/" + fileName + ".txt").stream()
+                .map(line -> new RepositoryPair(module, line))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static Set<String> loadBaseline(String resource) throws IOException {
@@ -118,4 +118,6 @@ class CrmModuleRepositoryBoundaryTest {
                     .collect(Collectors.toUnmodifiableSet());
         }
     }
+
+    private record RepositoryPair(CrmModule originModule, String dependency) {}
 }

@@ -28,9 +28,7 @@ enum CrmModule {
     }
 
     static boolean isLegacyOutbox(JavaClass type) {
-        String packageName = type.getPackageName();
-        String outbox = CRM_PACKAGE_PREFIX + "outbox";
-        return packageName.equals(outbox) || packageName.startsWith(outbox + ".");
+        return type.getName().equals(CRM_PACKAGE_PREFIX + "outbox.CrmDomainEvents");
     }
 
     static CrmModule ofPackage(String packageName) {
