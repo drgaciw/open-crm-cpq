@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     curl \
     ca-certificates \
+    libatomic1 \
     xz-utils \
     python3 \
     python3-pip \
@@ -17,8 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     docker.io \
     && rm -rf /var/lib/apt/lists/*
 
-# Node.js 24.22.3 LTS (matches GHA setup-node in ci.yml). Pin — do not float on nodesource latest.
-ARG NODE_VERSION=24.22.3
+# Node.js 26.13.1 (matches GHA setup-node in ci.yml). Pin — do not float on nodesource latest.
+ARG NODE_VERSION=26.13.1
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
