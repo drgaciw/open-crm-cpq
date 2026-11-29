@@ -25,12 +25,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CrmModuleDirectionTest {
 
     private static final String CRM_PACKAGE = "com.opencrm.crm";
-    private static final String OUTBOX_BRIDGE = CRM_PACKAGE + ".outbox.CrmDomainEvents";
 
     @ArchTest
     static void crm_production_types_have_an_owner(JavaClasses classes) {
         var unownedTypes = StreamSupport.stream(classes.spliterator(), false)
-                .filter(type -> CrmModule.of(type) == null && !isOutbox(type))
+                .filter(type -> CrmModule.of(type) == null && !CrmModule.isLegacyOutbox(type))
                 .map(JavaClass::getName)
                 .sorted()
                 .toList();
@@ -71,7 +70,7 @@ class CrmModuleDirectionTest {
         var violations = dependencies(classes)
                 .filter(dependency -> isDomain(dependency.getTargetClass()))
                 .filter(dependency -> CrmModule.of(dependency.getOriginClass()) == CrmModule.KERNEL
-                        || isOutbox(dependency.getOriginClass()))
+                        || CrmModule.isLegacyOutbox(dependency.getOriginClass()))
                 .map(CrmModuleDirectionTest::edge)
                 .distinct()
                 .toList();
@@ -115,7 +114,7 @@ class CrmModuleDirectionTest {
         CrmModule sourceModule = CrmModule.of(origin);
         CrmModule targetModule = CrmModule.of(target);
         if (sourceModule == null || targetModule == null) {
-            return !isOutbox(origin) || !isOutbox(target);
+            return !CrmModule.isLegacyOutbox(origin) || !CrmModule.isLegacyOutbox(target);
         }
         if (sourceModule == targetModule) {
             return false;
@@ -144,10 +143,6 @@ class CrmModuleDirectionTest {
 
     private static boolean isCrm(JavaClass type) {
         return type.getPackageName().equals(CRM_PACKAGE) || type.getPackageName().startsWith(CRM_PACKAGE + ".");
-    }
-
-    private static boolean isOutbox(JavaClass type) {
-        return type.getName().equals(OUTBOX_BRIDGE);
     }
 
     private static String edge(Dependency dependency) {
