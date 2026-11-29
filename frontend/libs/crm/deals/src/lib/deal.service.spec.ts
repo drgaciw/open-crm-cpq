@@ -206,4 +206,50 @@ describe('DealService', () => {
     );
     expect(service.error()).toBe('Deal not found [RESOURCE_NOT_FOUND]');
   });
+
+  it('clears the previously selected deal when a subsequent getById fails (C1)', () => {
+    service.getById(1);
+    httpMock.expectOne('/api/v1/deals/1').flush(deal({ id: 1, name: 'Loaded Alpha', stage: 'PROPOSAL' }));
+    expect(service.selectedDeal()?.id).toBe(1);
+
+    service.getById(999);
+    expect(service.selectedDeal()).toBeNull();
+    httpMock.expectOne('/api/v1/deals/999').flush(
+      { message: 'Deal not found', errorCode: 'RESOURCE_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+
+    expect(service.selectedDeal()).toBeNull();
+    expect(service.error()).toBe('Deal not found [RESOURCE_NOT_FOUND]');
+    expect(service.loading()).toBe(false);
+  });
+
+  it('cancels a superseded getById so an older response cannot overwrite a newer navigation (C1)', () => {
+    service.getById(1);
+    const first = httpMock.expectOne('/api/v1/deals/1');
+
+    service.getById(2);
+    const second = httpMock.expectOne('/api/v1/deals/2');
+    second.flush({ message: 'Deal not found', errorCode: 'RESOURCE_NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+
+    if (!first.cancelled) {
+      first.flush(deal({ id: 1, name: 'Stale Alpha', stage: 'PROPOSAL' }));
+    }
+
+    expect(first.cancelled).toBe(true);
+    expect(service.selectedDeal()).toBeNull();
+    expect(service.error()).toBe('Deal not found [RESOURCE_NOT_FOUND]');
+    expect(service.loading()).toBe(false);
+  });
+
+  it('rejects non-finite ids without firing HTTP and clears selectedDeal (C1)', () => {
+    service.getById(1);
+    httpMock.expectOne('/api/v1/deals/1').flush(deal({ id: 1, name: 'Loaded Alpha', stage: 'PROPOSAL' }));
+
+    service.getById(Number.NaN);
+    httpMock.expectNone('/api/v1/deals/NaN');
+    expect(service.selectedDeal()).toBeNull();
+    expect(service.loading()).toBe(false);
+    expect(service.error()).toContain('Invalid opportunity identifier');
+  });
 });
