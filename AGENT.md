@@ -1,7 +1,7 @@
 # Open CRM/CPQ - AI Agent Development Guide
 
 **Steering (read first):** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/adr/README.md](docs/adr/README.md) · forge waves [23](docs/forge/23-wave-n-architecture.md)–[35](docs/forge/35-wave-w-architecture.md).  
-**Do not** treat `MODERNIZATION_PLAN.md` or the phase tables below as “what to build this week.” They are **target-state** roadmaps. Forge **holds** (do not implement unless a wave plan says so): CI #238, agent Kafka #241, dual-read YAML flip, NgRx, contract-asset FE (beyond the read-only Contracts and Assets screens below), full SpEL, Kafka S2B-9, gateway domain validation, product-validate deletion, WhatsApp #430 undo, R2 price-book list-row delete, Jev/OpenRouter model **selection** as runtime (ADR-014). Narrow exception: [ADR-015](docs/adr/ADR-015-jev-advisory-decision-support.md) authorizes advisory + shadow Jev **code** in domain services, flag-off with a no-op transport — it never gates a decision, and enabling a flag beyond local/offline is itself held behind the ADR-015 gates. Second narrow exception (owner, 2026-11-15, DRG-761; [42-contracts-ui-hold-exception.md](docs/forge/42-contracts-ui-hold-exception.md)): **read-only** Contracts screens (`/contracts`, `/contracts/:id` over `GET /api/v1/subscriptions`) and an Assets screen (`/assets` over `GET /api/v1/assets`, which shows the `InstalledBase.Read` access state). Subscription lifecycle actions (activate, suspend, cancel), amendments and asset reports stay held.
+**Do not** treat `MODERNIZATION_PLAN.md` or the phase tables below as “what to build this week.” They are **target-state** roadmaps. Forge **holds** (do not implement unless a wave plan says so): CI #238, agent Kafka #241, dual-read YAML flip, NgRx, contract-asset FE (beyond the read-only Contracts and Assets screens below), full SpEL, Kafka S2B-9, gateway domain validation, product-validate deletion, WhatsApp #430 undo, R2 price-book list-row delete, Jev/OpenRouter model **selection** as runtime (ADR-014). Narrow exception: [ADR-015](docs/adr/ADR-015-jev-advisory-decision-support.md) authorizes advisory + shadow Jev **code** in domain services, flag-off with a no-op transport — it never gates a decision, and enabling a flag beyond local/offline is itself held behind the ADR-015 gates. Second narrow exception (owner, 2026-11-15, DRG-761; [42-contracts-ui-hold-exception.md](docs/forge/42-contracts-ui-hold-exception.md)): **read-only** Contracts screens (`/contracts`, `/contracts/:id` over `GET /api/v1/subscriptions`) and an Assets screen (`/assets` over `GET /api/v1/assets`, which shows the `InstalledBase.Read` access state). Subscription lifecycle actions (activate, suspend, cancel), amendments and asset reports stay held. **Asset lifecycle holds & NO-GOs (DRG-652; do not lift):** (1) acceptance-time legacy asset writer is off by default (`opencrm.assets.legacy-acceptance-write-enabled=false`, `AssetActivation.java:20`; [asset-write-hold.md](docs/runbooks/asset-write-hold.md), unheld `#713`→`#735` window [asset-write-window-713-735.md](docs/runbooks/asset-write-window-713-735.md)); (2) S4 asset-lifecycle mutations are held with HTTP 503 `ASSET_LIFECYCLE_HOLD` (`AssetLifecycleReadiness.isReady()` hardcoded `false` with no runtime switch, `AssetLifecycleReadiness.java:10-15`; [s4-asset-lifecycle-hold.md](docs/runbooks/s4-asset-lifecycle-hold.md)); (3) effective-activation job is off by default (`opencrm.assets.effective-activation.enabled=false`, `EffectiveAssetActivationJob.java:11`; [effective-asset-activation.md](docs/runbooks/effective-asset-activation.md)); (4) `DRG-657` and `DRG-660` are S7-class **NO-GO** (parked; requires explicit owner G04; [asset-write-window-713-735.md](docs/runbooks/asset-write-window-713-735.md), [story-drg-905-asset-reports-ui-readiness.md](docs/renewals-amendments/prereq/story-drg-905-asset-reports-ui-readiness.md)); (5) asset reports UI and CAM browser writes remain held ([42-contracts-ui-hold-exception.md](docs/forge/42-contracts-ui-hold-exception.md), [story-drg-905-asset-reports-ui-readiness.md](docs/renewals-amendments/prereq/story-drg-905-asset-reports-ui-readiness.md)). Additional CAM asset runbooks: [asset-read-access.md](docs/runbooks/asset-read-access.md), [asset-reconciliation-inventory.md](docs/runbooks/asset-reconciliation-inventory.md), [ordered-asset-history-replay.md](docs/runbooks/ordered-asset-history-replay.md), [cam-v1-13-v1-14-asset-rollback.md](docs/runbooks/cam-v1-13-v1-14-asset-rollback.md).
 
 ## Project Overview
 
@@ -9,7 +9,7 @@
 
 | Dimension | Legacy (Frappe) | Landed (forge, 2026-08) | Target (not all landed) |
 |-----------|-----------------|-------------------------|-------------------------|
-| Backend | Frappe Framework (Python) | Spring Boot 4.1.2 parent / Java 25 microservices (crm, gateway, product, pricing, pricebook, quote, configuration-engine, approval-routing, document-generation, contract-asset, ai-service) | Azure AKS / remaining identity & comms |
+| Backend | Frappe Framework (Python) | Spring Boot 4.2.0 parent / Spring Cloud 2026.0.0 / Java 25 microservices (crm, gateway, product, pricing, pricebook, quote, configuration-engine, approval-routing, document-generation, contract-asset, ai-service, authorization-service) | Azure AKS / remaining identity & comms |
 | Frontend | Vue 3 / Frappe UI | Angular **22** Nx CRM app + CPQ libs (catalog, quotes, approvals, price-books, pricing-customers, rule-sets, product-bundles, simulator); **signals + HttpClient**, **not** NgRx | NgRx 19+ (**held**); customer-portal / admin-console apps |
 | Database | MariaDB 10.6 | PostgreSQL 16 + pgvector (compose); schemas per service | Same + production Azure |
 | Infrastructure | Docker / GitHub Actions | Docker Compose local; **Jenkins primary CI** (GHA `workflow_dispatch` fallback) — [ADR-003](docs/adr/ADR-003-ci-llm-integration.md) | Azure AKS / Terraform / Helm |
@@ -186,7 +186,7 @@ Nx workspace structure:
   - Wave plans group stories into stacks of 2–3 at intake.
   - Stop stacking (start a new stack off `main`, or serialize) when a PR touches a shared file — e.g. `EventContractRegistry`, `KafkaTopics`, `EventContractRegistryTest`, a service's Flyway migration sequence, gateway `proxy.conf.json` / CSRF / routes, CI workflows, Jenkins, `docs/ci-contract.yaml` — or a service another lane needs.
   - CPQ Decision checks every stack for shared-file boundaries **before dispatch**, not after; a flagged stack is split or serialized before launch.
-  - Stacks merge bottom-up. Each PR still needs the required checks (**Backend Unit**, **Frontend**, **Frontend npm audit**) green on an up-to-date branch.
+  - Stacks merge bottom-up. Each PR still needs the required checks (**Backend Unit**, **Frontend**, **Frontend npm audit**) green on an up-to-date branch. Note that `.github/workflows/pr-check.yml` and `.github/workflows/pr-integration.yml` trigger only on `pull_request` targeting `branches: [main]`, so upper PRs targeting a feature base branch do not run PR checks until retargeted to `main`.
 
 ---
 
@@ -248,7 +248,7 @@ Before marking any task as complete, verify:
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | **Index** — adr + forge waves + matrix + CI |
 | [docs/adr/README.md](docs/adr/README.md) | ADR catalog |
 | `MODERNIZATION_PLAN.md` | **Target** 16-month plan — not current forge SSOT |
-| `backend/pom.xml` | Maven reactor (Spring Boot parent **4.1.2**, Java 25) |
+| `backend/pom.xml` | Maven reactor (Spring Boot parent **4.2.0**, Spring Cloud **2026.0.0**, Java 25) |
 | `backend/docker-compose.yml` | Local PostgreSQL 16, Redis 7 |
 | `backend/libs/common/` | BaseEntity, ApiResponse, BusinessException |
 | `backend/libs/security/` | UserContext, SecurityUtils |
@@ -262,7 +262,7 @@ Before marking any task as complete, verify:
 | `backend/services/configuration-engine/` | Sessions + evaluate (`/api/v1/configurations/evaluate` for users via the gateway, `/internal/v1/configurations/evaluate` for services) |
 | `backend/services/approval-routing/` | Canonical approvals |
 | `backend/services/document-generation/` | Kafka document jobs |
-| `backend/services/contract-asset-management/` | Subscriptions (`SubscriptionDto` + paginated list); read-only FE in `frontend/libs/cpq/contracts` (DRG-761) |
+| `backend/services/contract-asset-management/` | Subscriptions (`SubscriptionDto` + paginated list) and installed-base assets (write holds active: [asset-write-hold.md](docs/runbooks/asset-write-hold.md), [s4-asset-lifecycle-hold.md](docs/runbooks/s4-asset-lifecycle-hold.md)); read-only FE in `frontend/libs/cpq/contracts` (DRG-761) |
 | `backend/services/ai-service/` | AgentRouter (runtime Azure OpenAI) |
 | `frontend/apps/crm/` | Angular CRM + CPQ routes |
 | `frontend/libs/cpq/` | Feature libs listed above |

@@ -2,7 +2,7 @@
 
 This guide describes how we use [Graphite](https://graphite.dev) to open **stacked** pull requests against `main`, keeping reviews small and ordered.
 
-**Trunk branch:** `main` (matches [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
+**Trunk branch:** `main` (PR gates [`.github/workflows/pr-check.yml`](../.github/workflows/pr-check.yml) and [`.github/workflows/pr-integration.yml`](../.github/workflows/pr-integration.yml) trigger on `pull_request` targeting `main`; [`.github/workflows/main-verify.yml`](../.github/workflows/main-verify.yml) runs on push to `main`, and [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) is `workflow_dispatch` plus nightly `schedule` only).
 
 ---
 
@@ -75,11 +75,13 @@ Prefer **vertical slices** (one behavior end-to-end) when they stay reviewable (
 
 ### What not to stack together
 
-Avoid unrelated domains in one chain (e.g. `ai-service` agent sweep + `crm-service` API) unless they share one compile-time dependency line.
+Avoid unrelated domains in one chain (e.g. `ai-service` agent sweep + `crm-service` API) unless they share one compile-time dependency line. Per [AGENT.md](../AGENT.md), stop stacking (branch directly from `main` or serialize) when a PR touches shared files — e.g. `EventContractRegistry`, `KafkaTopics`, `EventContractRegistryTest`, `frontend/libs/shared/models`, a service's Flyway migration sequence, gateway `proxy.conf.json`/CSRF/routes, CI workflows, Jenkins, or `docs/ci-contract.yaml`.
 
 ### CI
 
-GitHub Actions use `concurrency: group: ci-${{ github.ref }}` — each PR ref gets its own CI run, which fits stacked PRs.
+- `.github/workflows/pr-check.yml` (`concurrency: group: pr-check-${{ github.event.pull_request.number }}`, `cancel-in-progress: true`) and path-filtered `.github/workflows/pr-integration.yml` (`concurrency: group: pr-integration-${{ github.event.pull_request.number }}`, `cancel-in-progress: true`) trigger **only on `pull_request` targeting `branches: [main]`**.
+- `.github/workflows/ci.yml` has **no `pull_request` trigger** (`workflow_dispatch` + nightly `schedule` on `main`; `concurrency: group: ci-${{ github.workflow }}-${{ github.ref }}`, `cancel-in-progress: false`).
+- **Stacking consequence:** Upper PRs in a Graphite stack whose base is another feature branch (not `main`) do **not** trigger `PR check` or `PR integration` until their base is retargeted to `main` after the lower PR merges.
 
 ### Merge policy
 
@@ -144,7 +146,7 @@ gt submit --no-interactive
    git push --force-with-lease origin <top-branch>
    ```
 
-**Verify:** Each PR should show a green **CI** run on its head ref (backend / frontend / `cpq_beta` jobs as applicable). If CI fails with empty job logs, check the repository’s **Actions** tab for runner or workflow issues unrelated to your diff.
+**Verify:** Once a PR targets `main`, verify green `PR check` jobs (**Backend Unit (PR gate)**, **Frontend (PR gate)**, **Frontend npm audit (PR gate)**, and non-required **flyway-order**) — plus **Backend Integration (PR path filter)** from `pr-integration.yml` when touching migrations, `*IntegrationTest.java`, test resources, or `pom.xml` — on its head ref (`cpq_beta` runs in `ci.yml` / Jenkins, not `pr-check.yml`). If CI fails with empty job logs, check the repository’s **Actions** tab for runner or workflow issues unrelated to your diff.
 
 ---
 
