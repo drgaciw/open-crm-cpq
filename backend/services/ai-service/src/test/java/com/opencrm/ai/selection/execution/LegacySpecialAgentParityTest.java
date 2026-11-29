@@ -6,18 +6,10 @@ import com.opencrm.ai.agent.governance.MultiLevelApprovalRoutingAgent;
 import com.opencrm.ai.agent.intelligence.RecommendationUpsellAgent;
 import com.opencrm.ai.agent.intelligence.UpgradeDowngradePathAgent;
 import com.opencrm.ai.agent.subscription.PerpetualLicenseAgent;
-import com.opencrm.ai.llm.SpringAiLegacyTextClient;
+import com.opencrm.ai.llm.LegacyTextClient;
+import com.opencrm.ai.llm.LegacyTextClient.TextChunk;
 import com.opencrm.ai.profile.SellingProfileContextProvider;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.MessageType;
-import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -30,7 +22,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,26 +32,18 @@ class LegacySpecialAgentParityTest {
 
     @Test
     void contractLifecycleDefersOutputDereferenceAndDropsEmptyStreamChunks() {
-        ChatClient chat = mock(ChatClient.class);
-        StreamingChatClient streaming = mock(StreamingChatClient.class);
-        var agent = new ContractLifecycleManagementAgent(new SpringAiLegacyTextClient(chat, streaming));
-        when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
+        var client = mock(LegacyTextClient.class);
+        var agent = new ContractLifecycleManagementAgent(client);
+        when(client.generateDeferred(null, List.of("redline"))).thenReturn(() -> {
+            throw new NullPointerException();
+        });
 
         var response = agent.invoke(DefaultAgentRequest.of("redline"));
         assertThat(response.isSuccess()).isTrue();
         assertThat(response.getMetadata()).isEqualTo(Map.of("autonomy", "Automated"));
         assertThatThrownBy(response::getOutput).isInstanceOf(NullPointerException.class);
 
-        Generation missingOutput = mock(Generation.class);
-        Generation nullText = mock(Generation.class);
-        when(nullText.getOutput()).thenReturn(mock(AssistantMessage.class));
-        when(streaming.stream(any(Prompt.class))).thenReturn(Flux.just(
-                new ChatResponse(List.of()),
-                new ChatResponse(List.of(missingOutput)),
-                new ChatResponse(List.of(new Generation("part-1"))),
-                new ChatResponse(List.of(new Generation(""))),
-                new ChatResponse(List.of(nullText)),
-                new ChatResponse(List.of(new Generation("part-2")))));
+        when(client.stream(null, List.of("redline"))).thenReturn(Flux.just("part-1", "", "part-2"));
 
         StepVerifier.create(agent.stream(DefaultAgentRequest.of("redline")))
                 .expectNext("part-1", "part-2")
@@ -67,21 +52,16 @@ class LegacySpecialAgentParityTest {
 
     @Test
     void multiLevelApprovalOmitsBlankSystemPromptAndKeepsStaticStreamInOptInMode() {
-        ChatClient chat = mock(ChatClient.class);
-        StreamingChatClient streaming = mock(StreamingChatClient.class);
-        when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation("approved"))));
-        var agent = new MultiLevelApprovalRoutingAgent(new SpringAiLegacyTextClient(chat, streaming));
+        var client = mock(LegacyTextClient.class);
+        when(client.generate(null, List.of("route"))).thenReturn("approved");
+        var agent = new MultiLevelApprovalRoutingAgent(client);
 
         var response = agent.invoke(new DefaultAgentRequest("   ", List.of("route"), Map.of()));
         assertThat(response.isSuccess()).isTrue();
         assertThat(response.getOutput()).isEqualTo("approved");
-        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
-        verify(chat).call(captor.capture());
-        assertThat(captor.getValue().getInstructions()).extracting(Message::getMessageType)
-                .containsExactly(MessageType.USER);
+        verify(client).generate(null, List.of("route"));
 
-        var unavailable = new UnavailableLegacyChatClient();
-        var optInAgent = new MultiLevelApprovalRoutingAgent(new SpringAiLegacyTextClient(unavailable, unavailable));
+        var optInAgent = new MultiLevelApprovalRoutingAgent(new UnavailableLegacyChatClient());
         assertThatThrownBy(() -> optInAgent.invoke(DefaultAgentRequest.of("route")))
                 .isInstanceOf(ExecutionTypes.Unavailable.class)
                 .hasMessage(UnavailableLegacyChatClient.REASON);
@@ -92,22 +72,18 @@ class LegacySpecialAgentParityTest {
 
     @Test
     void recommendationUpsellPreservesTenantPromptOrderAndNullChunkError() {
-        ChatClient chat = mock(ChatClient.class);
-        StreamingChatClient streaming = mock(StreamingChatClient.class);
+        var client = mock(LegacyTextClient.class);
         SellingProfileContextProvider profiles = mock(SellingProfileContextProvider.class);
         when(profiles.promptBlock("tenant-1")).thenReturn("Selling profile block");
-        when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation("upsell"))));
+        var messages = List.of("Selling profile block", "ask");
+        when(client.generate("sys", messages)).thenReturn("upsell");
+        when(client.streamChunks("sys", messages)).thenReturn(Flux.just(
+                new TextChunk("first"),
+                new TextChunk(""),
+                new TextChunk(null),
+                new TextChunk("after-null")));
 
-        Generation nullText = mock(Generation.class);
-        when(nullText.getOutput()).thenReturn(mock(AssistantMessage.class));
-        when(streaming.stream(any(Prompt.class))).thenReturn(Flux.just(
-                new ChatResponse(List.of()),
-                new ChatResponse(List.of(new Generation("first"))),
-                new ChatResponse(List.of(new Generation(""))),
-                new ChatResponse(List.of(nullText)),
-                new ChatResponse(List.of(new Generation("after-null")))));
-
-        var agent = new RecommendationUpsellAgent(new SpringAiLegacyTextClient(chat, streaming), profiles);
+        var agent = new RecommendationUpsellAgent(client, profiles);
         var jwt = Jwt.withTokenValue("test").header("alg", "none").subject("u").claim("tid", "tenant-1").build();
         var sec = SecurityContextHolder.createEmptyContext();
         sec.setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
@@ -118,12 +94,7 @@ class LegacySpecialAgentParityTest {
             assertThat(response.getOutput()).isEqualTo("upsell");
             assertThat(response.getMetadata()).isEqualTo(Map.of("autonomy", "Advisory"));
 
-            ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
-            verify(chat).call(captor.capture());
-            assertThat(captor.getValue().getInstructions()).extracting(Message::getMessageType)
-                    .containsExactly(MessageType.SYSTEM, MessageType.USER, MessageType.USER);
-            assertThat(captor.getValue().getInstructions()).extracting(Message::getContent)
-                    .containsExactly("sys", "Selling profile block", "ask");
+            verify(client).generate("sys", messages);
 
             StepVerifier.create(agent.stream(request))
                     .expectNext("first")
@@ -136,11 +107,12 @@ class LegacySpecialAgentParityTest {
 
     @Test
     void upgradeDowngradeAndPerpetualReturnEmptyOnMissingResponseAndPreserveOptInDenial() {
-        ChatClient chat = mock(ChatClient.class);
-        StreamingChatClient streaming = mock(StreamingChatClient.class);
-        when(chat.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
+        var client = mock(LegacyTextClient.class);
+        var upgradeMessages = List.of("renew", "Context:\nplan: Pro");
+        when(client.generateOrEmpty(anyString(), eq(upgradeMessages))).thenReturn("");
+        when(client.generateOrEmpty(null, List.of("price"))).thenReturn("");
 
-        var upgradeAgent = new UpgradeDowngradePathAgent(new SpringAiLegacyTextClient(chat, streaming));
+        var upgradeAgent = new UpgradeDowngradePathAgent(client);
         Map<String, Object> ctx = new LinkedHashMap<>();
         ctx.put("plan", "Pro");
         var upgradeResp = upgradeAgent.invoke(new DefaultAgentRequest(null, List.of("renew"), ctx));
@@ -148,31 +120,24 @@ class LegacySpecialAgentParityTest {
         assertThat(upgradeResp.getOutput()).isEmpty();
         assertThat(upgradeResp.getMetadata()).isEqualTo(Map.of("autonomy", "Automated", "model", "azure-openai"));
 
-        ArgumentCaptor<Prompt> upgradePrompt = ArgumentCaptor.forClass(Prompt.class);
-        verify(chat).call(upgradePrompt.capture());
-        assertThat(upgradePrompt.getValue().getInstructions()).extracting(Message::getMessageType)
-                .containsExactly(MessageType.SYSTEM, MessageType.USER, MessageType.USER);
-        assertThat(upgradePrompt.getValue().getInstructions().get(2).getContent()).isEqualTo("Context:\nplan: Pro");
+        verify(client).generateOrEmpty(anyString(), eq(upgradeMessages));
 
-        var perpetualAgent = new PerpetualLicenseAgent(new SpringAiLegacyTextClient(chat, streaming));
+        var perpetualAgent = new PerpetualLicenseAgent(client);
         var perpetualResp = perpetualAgent.invoke(DefaultAgentRequest.of("price"));
         assertThat(perpetualResp.isSuccess()).isTrue();
         assertThat(perpetualResp.getOutput()).isEmpty();
 
-        Generation nullText = mock(Generation.class);
-        when(nullText.getOutput()).thenReturn(mock(AssistantMessage.class));
-        when(streaming.stream(any(Prompt.class))).thenReturn(Flux.just(
-                new ChatResponse(List.of(new Generation("a"))),
-                new ChatResponse(List.of(new Generation(""))),
-                new ChatResponse(List.of(nullText)),
-                new ChatResponse(List.of(new Generation("b")))));
+        when(client.streamChunks(null, List.of("price"))).thenReturn(Flux.just(
+                new TextChunk("a"),
+                new TextChunk(""),
+                new TextChunk(null),
+                new TextChunk("b")));
         StepVerifier.create(perpetualAgent.stream(DefaultAgentRequest.of("price")))
                 .expectNext("a")
                 .expectError(NullPointerException.class)
                 .verify();
 
-        var unavailable = new UnavailableLegacyChatClient();
-        var optInClient = new SpringAiLegacyTextClient(unavailable, unavailable);
+        var optInClient = new UnavailableLegacyChatClient();
         var optInContract = new ContractLifecycleManagementAgent(optInClient);
         var optInRec = new RecommendationUpsellAgent(optInClient, mock(SellingProfileContextProvider.class));
         var optInUpgrade = new UpgradeDowngradePathAgent(optInClient);

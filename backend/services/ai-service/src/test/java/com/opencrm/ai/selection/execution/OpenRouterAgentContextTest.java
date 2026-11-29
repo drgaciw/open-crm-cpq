@@ -1,6 +1,7 @@
 package com.opencrm.ai.selection.execution;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.openai.client.OpenAIClient;
 import com.opencrm.ai.agent.CpqAgent;
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.commerce.MarginDiscountRouterAgent;
@@ -8,8 +9,9 @@ import com.opencrm.ai.agent.orchestration.CommercialArchitectAgent;
 import com.opencrm.ai.agent.orchestration.ConstitutionalGuardianAgent;
 import com.opencrm.ai.agent.orchestration.DealStrategistAgent;
 import com.opencrm.ai.audit.AgentAuditLogger;
+import com.opencrm.ai.llm.AzureLegacyTextConfiguration;
+import com.opencrm.ai.llm.LegacyTextClient;
 import com.opencrm.ai.llm.LlmAdapter;
-import com.opencrm.ai.llm.SpringAiLegacyTextClient;
 import com.opencrm.ai.llm.SpringAiLlmAdapter;
 import com.opencrm.ai.profile.SellingProfileContextProvider;
 import org.junit.jupiter.api.Tag;
@@ -20,8 +22,6 @@ import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoCon
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.StreamingChatClient;
 import java.nio.file.Path;
 import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,7 +40,7 @@ class OpenRouterAgentContextTest {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
                 .withUserConfiguration(AllProductionAgents.class, OpenRouterExecutionConfiguration.class,
-                        SpringAiLlmAdapter.class, SpringAiLegacyTextClient.class)
+                        SpringAiLlmAdapter.class, AzureLegacyTextConfiguration.class)
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(AgentAuditLogger.class, () -> mock(AgentAuditLogger.class))
                 .withBean(SellingProfileContextProvider.class, () -> mock(SellingProfileContextProvider.class))
@@ -54,7 +54,8 @@ class OpenRouterAgentContextTest {
 
     @Test void fullAgentPackageBootsWithOpenRouterAndWithoutAzure() {
         runner().run(context -> {
-            assertThat(context).hasNotFailed().hasSingleBean(LlmAdapter.class);
+            assertThat(context).hasNotFailed().hasSingleBean(LlmAdapter.class)
+                    .doesNotHaveBean(OpenAIClient.class);
             assertThat(context.getBean(LlmAdapter.class)).isInstanceOf(OpenRouterLlmAdapter.class);
             assertThat(context.getBeansOfType(CpqAgent.class)).hasSizeGreaterThan(38);
             var agent = context.getBean(MarginDiscountRouterAgent.class);
@@ -67,10 +68,8 @@ class OpenRouterAgentContextTest {
     }
 
     @Test void optInLegacyRequestsCannotBypassPolicyThroughExistingAzureClients() {
-        ChatClient azure = mock(ChatClient.class);
-        StreamingChatClient streamingAzure = mock(StreamingChatClient.class);
-        runner().withBean("azureClient", ChatClient.class, () -> azure)
-                .withBean("azureStreamingClient", StreamingChatClient.class, () -> streamingAzure)
+        OpenAIClient azure = mock(OpenAIClient.class);
+        runner().withBean("azureClient", OpenAIClient.class, () -> azure)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     var legacyAgents = List.of(MarginDiscountRouterAgent.class, DealStrategistAgent.class,
@@ -84,20 +83,18 @@ class OpenRouterAgentContextTest {
                         assertThat(agent.stream(request).collectList().block())
                                 .singleElement().asString().contains(UnavailableLegacyChatClient.REASON);
                     }
-                    verifyNoInteractions(azure, streamingAzure);
+                    verifyNoInteractions(azure);
                 });
     }
 
-    @Test void defaultAzureAgentPackageRetainsItsOriginalClients() {
-        ChatClient azure = mock(ChatClient.class);
-        StreamingChatClient streamingAzure = mock(StreamingChatClient.class);
-        runner().withPropertyValues("opencrm.ai.selection.execution-enabled=false")
-                .withBean(ChatClient.class, () -> azure)
-                .withBean(StreamingChatClient.class, () -> streamingAzure).run(context -> {
+    @Test void defaultAzureAgentPackageWiresTheAzureTransport() {
+        runner().withPropertyValues("opencrm.ai.selection.execution-enabled=false",
+                "spring.ai.azure.openai.endpoint=https://synthetic.invalid",
+                "spring.ai.azure.openai.api-key=synthetic-azure-key").run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(SpringAiLlmAdapter.class)
+                            .hasSingleBean(OpenAIClient.class).hasSingleBean(LegacyTextClient.class)
                             .doesNotHaveBean(UnavailableLegacyChatClient.class);
-                    assertThat(context.getBean(ChatClient.class)).isSameAs(azure);
-                    assertThat(context.getBean(StreamingChatClient.class)).isSameAs(streamingAzure);
+                    assertThat(context.getBeansOfType(CpqAgent.class)).hasSizeGreaterThan(38);
                 });
     }
 }

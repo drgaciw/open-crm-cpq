@@ -11,18 +11,8 @@ import com.opencrm.ai.agent.product.AttributeFeatureCatalogAgent;
 import com.opencrm.ai.agent.product.ValidationRulesAgent;
 import com.opencrm.ai.agent.subscription.UsageBasedPricingAgent;
 import com.opencrm.ai.llm.LegacyTextClient;
-import com.opencrm.ai.llm.SpringAiLegacyTextClient;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.ArgumentCaptor;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.MessageType;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -32,7 +22,6 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,19 +30,14 @@ class LegacyNullableChunkAgentTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("workflows")
-    void skipsMissingOutputAndStopsAfterNullText(Workflow workflow) {
-        StreamingChatClient streaming = mock(StreamingChatClient.class);
-        CpqAgent agent = workflow.create().apply(new SpringAiLegacyTextClient(mock(ChatClient.class), streaming));
-        Generation missingOutput = mock(Generation.class);
-        Generation nullText = mock(Generation.class);
-        when(nullText.getOutput()).thenReturn(mock(AssistantMessage.class));
-        when(streaming.stream(any(Prompt.class))).thenReturn(Flux.just(
-                new ChatResponse(List.of()),
-                new ChatResponse(List.of(missingOutput)),
-                new ChatResponse(List.of(new Generation("first"))),
-                new ChatResponse(List.of(new Generation(""))),
-                new ChatResponse(List.of(nullText)),
-                new ChatResponse(List.of(new Generation("must not be emitted")))));
+    void stopsAfterNullText(Workflow workflow) {
+        var client = mock(LegacyTextClient.class);
+        CpqAgent agent = workflow.create().apply(client);
+        when(client.streamChunks("  ", List.of(workflow.defaultText()))).thenReturn(Flux.just(
+                new LegacyTextClient.TextChunk("first"),
+                new LegacyTextClient.TextChunk(""),
+                new LegacyTextClient.TextChunk(null),
+                new LegacyTextClient.TextChunk("must not be emitted")));
         var request = new DefaultAgentRequest("  ", List.of(), Map.of());
 
         StepVerifier.create(agent.stream(request))
@@ -63,22 +47,17 @@ class LegacyNullableChunkAgentTest {
                         .endsWith("returned a null value."))
                 .verifyComplete();
 
-        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
-        verify(streaming).stream(prompt.capture());
-        assertThat(prompt.getValue().getInstructions()).extracting(Message::getMessageType)
-                .containsExactly(MessageType.SYSTEM, MessageType.USER);
-        assertThat(prompt.getValue().getInstructions()).extracting(Message::getContent)
-                .containsExactly("  ", workflow.defaultText());
+        verify(client).streamChunks("  ", List.of(workflow.defaultText()));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("workflows")
     void preservesSynchronousAndReactiveProviderErrors(Workflow workflow) {
-        StreamingChatClient streaming = mock(StreamingChatClient.class);
-        CpqAgent agent = workflow.create().apply(new SpringAiLegacyTextClient(mock(ChatClient.class), streaming));
-        when(streaming.stream(any(Prompt.class)))
+        var client = mock(LegacyTextClient.class);
+        CpqAgent agent = workflow.create().apply(client);
+        when(client.streamChunks(null, List.of("user task")))
                 .thenThrow(new IllegalStateException("request rejected"))
-                .thenReturn(Flux.concat(Flux.just(new ChatResponse(List.of(new Generation("first")))),
+                .thenReturn(Flux.concat(Flux.just(new LegacyTextClient.TextChunk("first")),
                         Flux.error(new IllegalStateException("stream failed"))));
         var request = DefaultAgentRequest.of("user task");
         String prefix = "Error streaming " + agent.getName() + ": ";
@@ -91,7 +70,7 @@ class LegacyNullableChunkAgentTest {
     @MethodSource("workflows")
     void retainsTheOptInUnavailableReason(Workflow workflow) {
         var unavailable = new UnavailableLegacyChatClient();
-        CpqAgent agent = workflow.create().apply(new SpringAiLegacyTextClient(unavailable, unavailable));
+        CpqAgent agent = workflow.create().apply(unavailable);
         var request = DefaultAgentRequest.of("user task");
 
         var response = agent.invoke(request);
