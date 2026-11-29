@@ -66,6 +66,13 @@
       "Bash(mvnw.cmd:*)"
     ]
   },
+  "enabledMcpjsonServers": [
+    "hindsight",
+    "playwright",
+    "chrome-devtools",
+    "notion",
+    "linear"
+  ],
   "disabledMcpjsonServers": [
     "autojev"
   ]
