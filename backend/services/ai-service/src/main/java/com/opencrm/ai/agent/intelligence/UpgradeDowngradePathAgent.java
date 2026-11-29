@@ -1,15 +1,9 @@
 package com.opencrm.ai.agent.intelligence;
 
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.chat.ChatResponse;
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
 import com.opencrm.ai.agent.CpqAgent;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -21,12 +15,13 @@ import java.util.stream.Collectors;
 @Service("cpq-agent-029")
 public class UpgradeDowngradePathAgent implements CpqAgent {
 
-    private final ChatClient chatClient;
-    private final StreamingChatClient streamingChatClient;
+    private static final String DEFAULT_SYSTEM_PROMPT =
+            "You are an AI assistant that suggests upgrade and downgrade paths for customer subscriptions at renewal.";
 
-    public UpgradeDowngradePathAgent(ChatClient chatClient, StreamingChatClient streamingChatClient) {
-        this.chatClient = chatClient;
-        this.streamingChatClient = streamingChatClient;
+    private final LegacyTextClient textClient;
+
+    public UpgradeDowngradePathAgent(LegacyTextClient textClient) {
+        this.textClient = textClient;
     }
 
     @Override
@@ -44,41 +39,32 @@ public class UpgradeDowngradePathAgent implements CpqAgent {
         return "Identify upgrade/downgrade opportunities for customers";
     }
 
-    private Prompt buildPrompt(AgentRequest request) {
-        List<Message> messages = new ArrayList<>();
+    private String systemPrompt(AgentRequest request) {
         if (request.getSystemPrompt() != null && !request.getSystemPrompt().isEmpty()) {
-            messages.add(new SystemMessage(request.getSystemPrompt()));
-        } else {
-            messages.add(new SystemMessage("You are an AI assistant that suggests upgrade and downgrade paths for customer subscriptions at renewal."));
+            return request.getSystemPrompt();
         }
+        return DEFAULT_SYSTEM_PROMPT;
+    }
 
+    private List<String> userMessages(AgentRequest request) {
+        List<String> messages = new ArrayList<>();
         if (request.getMessages() != null) {
-            for (String msg : request.getMessages()) {
-                messages.add(new UserMessage(msg));
-            }
+            messages.addAll(request.getMessages());
         }
 
         if (request.getContext() != null && !request.getContext().isEmpty()) {
             String contextStr = request.getContext().entrySet().stream()
                 .map(e -> e.getKey() + ": " + e.getValue())
                 .collect(Collectors.joining("\n"));
-            messages.add(new UserMessage("Context:\n" + contextStr));
+            messages.add("Context:\n" + contextStr);
         }
 
-        return new Prompt(messages);
+        return messages;
     }
 
     @Override
     public AgentResponse invoke(AgentRequest request) {
-        Prompt prompt = buildPrompt(request);
-        ChatResponse response = chatClient.call(prompt);
-
-        String output = "";
-        if (response != null && response.getResult() != null && response.getResult().getOutput() != null) {
-            output = response.getResult().getOutput().getContent();
-        }
-
-        final String finalOutput = output;
+        final String finalOutput = textClient.generateOrEmpty(systemPrompt(request), userMessages(request));
 
         return new AgentResponse() {
             @Override
@@ -92,14 +78,7 @@ public class UpgradeDowngradePathAgent implements CpqAgent {
 
     @Override
     public Flux<String> stream(AgentRequest request) {
-        Prompt prompt = buildPrompt(request);
-        return streamingChatClient.stream(prompt)
-                .map(response -> {
-                    if (response != null && response.getResult() != null && response.getResult().getOutput() != null && response.getResult().getOutput().getContent() != null) {
-                        return response.getResult().getOutput().getContent();
-                    }
-                    return "";
-                })
+        return textClient.stream(systemPrompt(request), userMessages(request))
                 .filter(content -> !content.isEmpty());
     }
 }

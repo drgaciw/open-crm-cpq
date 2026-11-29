@@ -2,13 +2,9 @@ package com.opencrm.ai.agent.masterdata;
 
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -16,20 +12,17 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class DealRegistrationAuthorityAgentTest {
 
-    private ChatClient chatClient;
-    private StreamingChatClient streamingChatClient;
+    private LegacyTextClient textClient;
     private DealRegistrationAuthorityAgent agent;
 
     @BeforeEach
     void setUp() {
-        chatClient = mock(ChatClient.class);
-        streamingChatClient = mock(StreamingChatClient.class);
-        agent = new DealRegistrationAuthorityAgent(chatClient, streamingChatClient);
+        textClient = mock(LegacyTextClient.class);
+        agent = new DealRegistrationAuthorityAgent(textClient);
     }
 
     @Test
@@ -46,10 +39,7 @@ class DealRegistrationAuthorityAgentTest {
         when(request.getMessages()).thenReturn(List.of("Register this deal."));
 
         String mockResponseContent = "Deal registered successfully.";
-        Generation generation = new Generation(mockResponseContent);
-        ChatResponse chatResponse = new ChatResponse(List.of(generation));
-
-        when(chatClient.call(any(Prompt.class))).thenReturn(chatResponse);
+        when(textClient.generate("You are a deal registration authority agent.", List.of("Register this deal."))).thenReturn(mockResponseContent);
 
         AgentResponse response = agent.invoke(request);
 
@@ -66,7 +56,7 @@ class DealRegistrationAuthorityAgentTest {
         when(request.getSystemPrompt()).thenReturn("You are a deal registration authority agent.");
         when(request.getMessages()).thenReturn(List.of("Register this deal."));
 
-        when(chatClient.call(any(Prompt.class))).thenThrow(new RuntimeException("LLM error"));
+        when(textClient.generate("You are a deal registration authority agent.", List.of("Register this deal."))).thenThrow(new RuntimeException("LLM error"));
 
         AgentResponse response = agent.invoke(request);
 
@@ -80,10 +70,7 @@ class DealRegistrationAuthorityAgentTest {
         when(request.getSystemPrompt()).thenReturn("System prompt");
         when(request.getMessages()).thenReturn(List.of("User message"));
 
-        ChatResponse chunk1 = new ChatResponse(List.of(new Generation("Deal ")));
-        ChatResponse chunk2 = new ChatResponse(List.of(new Generation("registered.")));
-
-        when(streamingChatClient.stream(any(Prompt.class))).thenReturn(Flux.just(chunk1, chunk2));
+        when(textClient.stream("System prompt", List.of("User message"))).thenReturn(Flux.just("Deal ", "registered."));
 
         Flux<String> resultFlux = agent.stream(request);
 

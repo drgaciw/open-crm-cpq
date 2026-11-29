@@ -2,67 +2,85 @@ package com.opencrm.ai.agent.governance;
 
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class ContractLifecycleManagementAgentTest {
 
     @Mock
-    private ChatClient chatClient;
-
-    @Mock
-    private StreamingChatClient streamingChatClient;
+    private LegacyTextClient textClient;
 
     @InjectMocks
     private ContractLifecycleManagementAgent agent;
 
     @Test
-    public void testInvoke() {
+    public void testGetAgentIdAndName() {
+        assertEquals("cpq-agent-030", agent.getAgentId());
+        assertEquals("Contract Lifecycle Management Agent", agent.getName());
+        assertNotNull(agent.getDescription());
+    }
+
+    @Test
+    public void testInvokeDefersOutputDereferenceUntilGetOutput() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("Test prompt");
-        when(request.getMessages()).thenReturn(List.of("Message 1"));
+        List<String> messages = List.of("Message 1", "Message 2");
+        when(request.getMessages()).thenReturn(messages);
 
-        ChatResponse chatResponse = new ChatResponse(List.of(new Generation("AI Response")));
-        when(chatClient.call(any(Prompt.class))).thenReturn(chatResponse);
+        @SuppressWarnings("unchecked")
+        Supplier<String> deferred = mock(Supplier.class);
+        when(deferred.get()).thenReturn("AI Response");
+        when(textClient.generateDeferred("Test prompt", messages)).thenReturn(deferred);
+
+        AgentResponse response = agent.invoke(request);
+
+        verifyNoInteractions(deferred);
+        assertTrue(response.isSuccess());
+        assertEquals(Map.of("autonomy", "Automated"), response.getMetadata());
+        assertEquals("AI Response", response.getOutput());
+        verify(deferred).get();
+    }
+
+    @Test
+    public void testInvokeHandlesNullMessagesAndDeferredFailure() {
+        AgentRequest request = mock(AgentRequest.class);
+        when(request.getSystemPrompt()).thenReturn("  ");
+        when(request.getMessages()).thenReturn(null);
+        when(textClient.generateDeferred("  ", List.of())).thenReturn(() -> {
+            throw new NullPointerException("missing result");
+        });
 
         AgentResponse response = agent.invoke(request);
 
         assertTrue(response.isSuccess());
-        assertEquals("AI Response", response.getOutput());
-        assertEquals("Automated", response.getMetadata().get("autonomy"));
+        assertThrows(NullPointerException.class, response::getOutput);
     }
 
     @Test
-    public void testStream() {
+    public void testStreamDropsEmptyChunksAndPropagatesErrors() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("Test prompt");
-        when(request.getMessages()).thenReturn(List.of("Message 1"));
+        List<String> messages = List.of("Message 1");
+        when(request.getMessages()).thenReturn(messages);
 
-        ChatResponse response1 = new ChatResponse(List.of(new Generation("AI ")));
-        ChatResponse response2 = new ChatResponse(List.of(new Generation("Response")));
-        when(streamingChatClient.stream(any(Prompt.class))).thenReturn(Flux.just(response1, response2));
+        when(textClient.stream("Test prompt", messages))
+                .thenReturn(Flux.just("AI ", "", "Response"));
 
-        Flux<String> resultStream = agent.stream(request);
-
-        StepVerifier.create(resultStream)
+        StepVerifier.create(agent.stream(request))
                 .expectNext("AI ")
                 .expectNext("Response")
                 .verifyComplete();
