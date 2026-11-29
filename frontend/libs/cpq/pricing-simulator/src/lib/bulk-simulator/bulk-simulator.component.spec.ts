@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
-import { PricingContext } from '@frontend/shared-models';
+import { BulkPricingSimulationResponse, PricingContext } from '@frontend/shared-models';
 import { BulkSimulatorComponent } from './bulk-simulator.component';
 import {
   MOCK_BULK_CONTEXTS,
@@ -314,6 +314,82 @@ describe('BulkSimulatorComponent', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it.each([
+    ['fails at the API', 'Bulk simulation failed.'],
+    ['contains invalid JSON', 'Invalid JSON'],
+  ] as const)(
+    'does not restore stale results or export when the latest submission %s',
+    (outcome, message) => {
+      const older = new Subject<BulkPricingSimulationResponse>();
+      const newer = new Subject<BulkPricingSimulationResponse>();
+      simulateBulkMock.mockReturnValueOnce(older).mockReturnValueOnce(newer);
+
+      setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+      clickControl('bulk-simulate');
+
+      if (outcome === 'fails at the API') {
+        const latestContexts = MOCK_BULK_CONTEXTS.map((context) => ({
+          ...context,
+          quoteExternalId: `${context.quoteExternalId}-latest`,
+        }));
+        setJson(JSON.stringify(latestContexts));
+        clickControl('bulk-simulate');
+        expect(simulateBulkMock).toHaveBeenNthCalledWith(2, {
+          contexts: latestContexts,
+        });
+        newer.error(new Error('Service unavailable'));
+      } else {
+        setJson('{bad');
+        clickControl('bulk-simulate');
+        expect(simulateBulkMock).toHaveBeenCalledTimes(1);
+      }
+
+      older.next(mockBulkPartialResponse());
+      older.complete();
+      fixture.detectChanges();
+
+      expect(alertText()).toContain(message);
+      expect
+        .soft(host().querySelector('[data-testid="bulk-summary"]'))
+        .toBeNull();
+      expect
+        .soft(host().querySelector('[data-testid="data-table"]'))
+        .toBeNull();
+      expect
+        .soft(host().querySelector('[data-testid="bulk-download-results"]'))
+        .toBeNull();
+      expect
+        .soft(host().querySelector('[data-testid="bulk-copy-results"]'))
+        .toBeNull();
+      expect(component().resultsJson()).toBe('');
+    },
+  );
+
+  it('keeps the latest Bulk results and export when an older request fails', () => {
+    const older = new Subject<BulkPricingSimulationResponse>();
+    const response = mockBulkPartialResponse();
+    simulateBulkMock
+      .mockReturnValueOnce(older)
+      .mockReturnValueOnce(of(response));
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+    clickControl('bulk-simulate');
+    const latestContexts = [...MOCK_BULK_CONTEXTS].reverse();
+    setJson(JSON.stringify(latestContexts));
+    clickControl('bulk-simulate');
+    expect(simulateBulkMock).toHaveBeenNthCalledWith(2, {
+      contexts: latestContexts,
+    });
+
+    older.error(new Error('Service unavailable'));
+    fixture.detectChanges();
+
+    expect.soft(alertText()).toBe('');
+    expect
+      .soft(host().querySelector('[data-testid="bulk-download-results"]'))
+      .not.toBeNull();
+    expect(component().resultsJson()).toBe(JSON.stringify(response, null, 2));
   });
 
   describe('CDK enhancements', () => {

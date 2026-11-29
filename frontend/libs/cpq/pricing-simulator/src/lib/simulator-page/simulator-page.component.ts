@@ -405,6 +405,9 @@ export class SimulatorPageComponent {
       this.form.markAllAsTouched();
       return;
     }
+    if (this.loading()) {
+      return;
+    }
     this.loading.set(true);
     this.error.set(null);
     const context = this.toContext();

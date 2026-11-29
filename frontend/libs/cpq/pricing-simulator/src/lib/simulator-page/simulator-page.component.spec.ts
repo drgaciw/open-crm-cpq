@@ -193,6 +193,43 @@ describe('SimulatorPageComponent', () => {
     expect(executeMock.mock.calls[1][0].currency).toBe('GBP');
   });
 
+  it.each(['success', 'transport failure'] as const)(
+    'executes once on an immediate double-click and allows another run after %s',
+    (outcome) => {
+      const pending = new Subject<PricingResult>();
+      executeMock.mockReturnValue(pending);
+      const host = fixture.nativeElement as HTMLElement;
+      const simulate = host.querySelector<HTMLButtonElement>(
+        'app-page-header button',
+      )!;
+
+      simulate.click();
+      simulate.click();
+      expect(executeMock).toHaveBeenCalledTimes(1);
+
+      fixture.detectChanges();
+      expect(simulate.disabled).toBe(true);
+      if (outcome === 'success') {
+        pending.next(MOCK_PRICING_EXECUTE_OK);
+        pending.complete();
+      } else {
+        pending.error(new Error('Gateway unreachable'));
+      }
+      fixture.detectChanges();
+      expect(simulate.disabled).toBe(false);
+      expect(component.error()).toBe(
+        outcome === 'success' ? null : 'Gateway unreachable',
+      );
+
+      executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+      simulate.click();
+      fixture.detectChanges();
+      expect(executeMock).toHaveBeenCalledTimes(2);
+      expect(component.result()).toBe(MOCK_PRICING_EXECUTE_OK);
+      expect(component.error()).toBeNull();
+    },
+  );
+
   it('shows error empty-state when execute HTTP fails', () => {
     executeMock.mockReturnValue(
       throwError(() => ({ message: 'Gateway unreachable' })),

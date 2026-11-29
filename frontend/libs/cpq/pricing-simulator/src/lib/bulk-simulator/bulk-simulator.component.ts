@@ -181,7 +181,13 @@ function toRow(
           </div>
         </div>
 
-        <div data-testid="data-table" class="virtual-table">
+        <div
+          data-testid="data-table"
+          class="virtual-table"
+          role="region"
+          aria-label="Bulk pricing results"
+          tabindex="0"
+        >
           <div class="virtual-header" role="row">
             @for (col of columns; track col.key) {
               <span class="virtual-th" role="columnheader">{{ col.header }}</span>
@@ -192,6 +198,9 @@ function toRow(
             [style.height.px]="viewportHeight()"
             class="virtual-viewport"
             data-testid="bulk-virtual-viewport"
+            role="region"
+            aria-label="Result rows"
+            tabindex="0"
           >
             <table class="virtual-body">
               <tbody>
@@ -264,14 +273,29 @@ function toRow(
       }
 
       .virtual-table {
+        --result-columns: repeat(10, minmax(0, 1fr));
         border: 1px solid var(--crm-color-line);
         border-radius: var(--crm-radius-sm);
-        overflow: hidden;
+        overflow-x: auto;
+      }
+
+      .virtual-table:focus-visible,
+      .virtual-viewport:focus-visible {
+        outline: 3px solid var(--crm-focus-ring);
+        outline-offset: -3px;
+      }
+
+      .virtual-header,
+      .virtual-viewport {
+        min-inline-size: 70rem;
+        /* Match column widths when the row viewport reserves a classic scrollbar. */
+        scrollbar-gutter: stable;
       }
 
       .virtual-header {
         display: grid;
-        grid-template-columns: repeat(10, 1fr);
+        grid-template-columns: var(--result-columns);
+        overflow: hidden;
         background: var(--crm-color-canvas);
         border-bottom: 1px solid var(--crm-color-line);
       }
@@ -286,7 +310,7 @@ function toRow(
       }
 
       .virtual-viewport {
-        overflow-y: auto;
+        overflow: hidden auto;
       }
 
       .virtual-body {
@@ -297,7 +321,7 @@ function toRow(
 
       .virtual-row {
         display: grid;
-        grid-template-columns: repeat(10, 1fr);
+        grid-template-columns: var(--result-columns);
         border-bottom: 1px solid var(--crm-color-line);
       }
 
@@ -318,6 +342,7 @@ function toRow(
 })
 export class BulkSimulatorComponent {
   private readonly pricingExecution = inject(PricingExecutionService);
+  private latestSubmissionId = 0;
 
   readonly softCap = BULK_SOFT_CAP;
   readonly rowHeight = RESULT_ROW_HEIGHT;
@@ -378,6 +403,8 @@ export class BulkSimulatorComponent {
   }
 
   simulate(): void {
+    // Invalid submissions also supersede earlier runs because they clear the displayed results.
+    const submissionId = ++this.latestSubmissionId;
     const parsed = parseContexts(this.jsonText());
     if (!parsed.ok) {
       this.validationError.set(
@@ -396,6 +423,9 @@ export class BulkSimulatorComponent {
     this.overCap.set(parsed.contexts.length > BULK_SOFT_CAP);
     this.pricingExecution.simulateBulk({ contexts: parsed.contexts }).subscribe({
       next: (response) => {
+        if (submissionId !== this.latestSubmissionId) {
+          return;
+        }
         this.response.set(response);
         this.rows.set(
           parsed.contexts.map((context, index) => toRow(context, response.results[index], index)),
@@ -403,6 +433,9 @@ export class BulkSimulatorComponent {
         this.resultsJson.set(JSON.stringify(response, null, 2));
       },
       error: () => {
+        if (submissionId !== this.latestSubmissionId) {
+          return;
+        }
         this.response.set(null);
         this.rows.set([]);
         this.resultsJson.set('');
