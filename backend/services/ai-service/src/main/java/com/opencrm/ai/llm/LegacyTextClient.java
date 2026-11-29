@@ -13,4 +13,9 @@ public interface LegacyTextClient {
     String generate(String systemPrompt, List<String> userMessages);
 
     Flux<String> stream(String systemPrompt, List<String> userMessages);
+
+    /** Emits one chunk per present output, including outputs whose text is null. */
+    Flux<TextChunk> streamChunks(String systemPrompt, List<String> userMessages);
+
+    record TextChunk(String text) {}
 }

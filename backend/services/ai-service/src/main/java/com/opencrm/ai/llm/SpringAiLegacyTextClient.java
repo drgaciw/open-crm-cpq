@@ -41,6 +41,13 @@ public class SpringAiLegacyTextClient implements LegacyTextClient {
                 .map(response -> response.getResult().getOutput().getContent());
     }
 
+    @Override
+    public Flux<TextChunk> streamChunks(String systemPrompt, List<String> userMessages) {
+        return streamingChatClient.stream(toPrompt(systemPrompt, userMessages))
+                .filter(response -> response.getResult() != null && response.getResult().getOutput() != null)
+                .map(response -> new TextChunk(response.getResult().getOutput().getContent()));
+    }
+
     private Prompt toPrompt(String systemPrompt, List<String> userMessages) {
         List<Message> messages = new ArrayList<>();
         if (systemPrompt != null && !systemPrompt.isEmpty()) {
