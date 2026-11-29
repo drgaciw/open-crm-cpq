@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.ai.agent.CpqAgent;
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.commerce.MarginDiscountRouterAgent;
+import com.opencrm.ai.agent.orchestration.CommercialArchitectAgent;
+import com.opencrm.ai.agent.orchestration.ConstitutionalGuardianAgent;
+import com.opencrm.ai.agent.orchestration.DealStrategistAgent;
 import com.opencrm.ai.audit.AgentAuditLogger;
 import com.opencrm.ai.llm.LlmAdapter;
+import com.opencrm.ai.llm.SpringAiLegacyTextClient;
 import com.opencrm.ai.llm.SpringAiLlmAdapter;
 import com.opencrm.ai.profile.SellingProfileContextProvider;
 import org.junit.jupiter.api.Tag;
@@ -19,6 +23,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.ai.chat.ChatClient;
 import org.springframework.ai.chat.StreamingChatClient;
 import java.nio.file.Path;
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -34,7 +39,8 @@ class OpenRouterAgentContextTest {
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
-                .withUserConfiguration(AllProductionAgents.class, OpenRouterExecutionConfiguration.class, SpringAiLlmAdapter.class)
+                .withUserConfiguration(AllProductionAgents.class, OpenRouterExecutionConfiguration.class,
+                        SpringAiLlmAdapter.class, SpringAiLegacyTextClient.class)
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(AgentAuditLogger.class, () -> mock(AgentAuditLogger.class))
                 .withBean(SellingProfileContextProvider.class, () -> mock(SellingProfileContextProvider.class))
@@ -67,9 +73,17 @@ class OpenRouterAgentContextTest {
                 .withBean("azureStreamingClient", StreamingChatClient.class, () -> streamingAzure)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    var agent = context.getBean(MarginDiscountRouterAgent.class);
-                    assertThat(agent.invoke(mock(AgentRequest.class)).isSuccess()).isFalse();
-                    agent.stream(mock(AgentRequest.class)).collectList().block();
+                    var legacyAgents = List.of(MarginDiscountRouterAgent.class, DealStrategistAgent.class,
+                            CommercialArchitectAgent.class, ConstitutionalGuardianAgent.class);
+                    for (var agentType : legacyAgents) {
+                        var agent = context.getBean(agentType);
+                        var request = mock(AgentRequest.class);
+                        var response = agent.invoke(request);
+                        assertThat(response.isSuccess()).isFalse();
+                        assertThat(response.getOutput()).contains(UnavailableLegacyChatClient.REASON);
+                        assertThat(agent.stream(request).collectList().block())
+                                .singleElement().asString().contains(UnavailableLegacyChatClient.REASON);
+                    }
                     verifyNoInteractions(azure, streamingAzure);
                 });
     }

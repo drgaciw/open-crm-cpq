@@ -1,5 +1,7 @@
 package com.opencrm.ai;
 
+import com.opencrm.ai.agent.AgentRequest;
+import com.opencrm.ai.agent.orchestration.DealStrategistAgent;
 import com.opencrm.ai.llm.LlmAdapter;
 import com.opencrm.ai.llm.SpringAiLlmAdapter;
 import com.opencrm.ai.registry.CpqAgentToolClients;
@@ -22,6 +24,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** Boots the whole production application against isolated infrastructure, without inference. */
 @Tag("integration")
@@ -76,6 +79,13 @@ class AiApplicationStartupIntegrationTest {
             assertThat(context.getBean(LlmAdapter.class)).isInstanceOf(OpenRouterLlmAdapter.class);
             assertThat(context.getBean(ChatClient.class).getClass().getSimpleName()).isEqualTo("UnavailableLegacyChatClient");
             assertThat(context.getBean(StreamingChatClient.class)).isSameAs(context.getBean(ChatClient.class));
+            var agent = context.getBean(DealStrategistAgent.class);
+            var request = mock(AgentRequest.class);
+            var result = agent.invoke(request);
+            assertThat(result.isSuccess()).isFalse();
+            assertThat(result.getOutput()).isEqualTo("Error executing Deal Strategist: LEGACY_AI_WORKFLOW_NOT_QUALIFIED");
+            assertThat(agent.stream(request).blockLast(Duration.ofSeconds(5)))
+                    .isEqualTo("Error streaming Deal Strategist: LEGACY_AI_WORKFLOW_NOT_QUALIFIED");
             assertThat(context.getBean(CpqAgentToolClients.class)).isNotNull();
             assertThat(context.getBeansOfType(OutboxEventPublisher.class)).isEmpty();
             String port = context.getEnvironment().getRequiredProperty("local.server.port");
