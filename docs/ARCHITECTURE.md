@@ -13,7 +13,7 @@ Reverse-engineered from the working tree on **2026-09-19** (all claims verified 
 
 **Open CRM/CPQ** is an enterprise CRM and Configure-Price-Quote platform modernized from a Frappe-based Python/Vue 3 application (`cpq_beta/`, read-only reference) into a cloud-native microservices system:
 
-- **11 Spring Boot 4.1.2 / Java 25 services** in a Maven reactor, behind a single **Spring Cloud Gateway** edge.
+- **12 Spring Boot 4.2.0 / Java 25 services** (17 Maven modules including 5 shared libs) in a Maven reactor, behind a single **Spring Cloud Gateway** edge.
 - **Angular 22 Nx workspace** SPA (`frontend/apps/crm`) that talks **only** to the gateway via `frontend/proxy.conf.json` (`/api` → `:8080`).
 - **PostgreSQL 16** (single database `opencrm`, schema-per-service) + **Redis 7** (cache, rate limiting).
 - **Kafka** for async integration (document jobs, catalog lifecycle, quote-accepted) with a **transactional outbox** in `libs/common`.
@@ -26,7 +26,7 @@ Agents using this repo must:
 2. Treat **target** as destination, not permission to implement.
 3. Refuse **holds** unless a new wave plan explicitly un-holds them.
 
-**Do not:** flip `approvals.legacy-local-read-enabled`; enable NgRx; treat GLM-5 as live runtime; Accept ADR-005; ship subscriptions FE; delete product `POST /validate`; put CSRF on domain services.
+**Do not:** flip `approvals.legacy-local-read-enabled`; enable NgRx; treat GLM-5 as live runtime; Accept ADR-005; ship contract-asset write/action/report FE (only DRG-761 read-only `/contracts` and `/assets` screens are un-held); lift CAM asset write holds (`opencrm.assets.legacy-acceptance-write-enabled`, `AssetLifecycleReadiness.isReady()`); execute `DRG-657`/`DRG-660` (NO-GO); delete product `POST /validate`; put CSRF on domain services.
 
 ---
 
@@ -34,12 +34,12 @@ Agents using this repo must:
 
 | Path | Role |
 |------|------|
-| `backend/pom.xml` | Maven reactor — Spring Boot **4.1.2** parent, Java **25**, Spring Cloud **2025.1.4** |
-| `backend/libs/{common,security,rules-engine}` | Shared Maven modules (published language — [ADR-011](adr/ADR-011-shared-maven-libs-published-language.md)) |
-| `backend/services/*` | 11 microservices (see §4) |
+| `backend/pom.xml` | Maven reactor — Spring Boot **4.2.0** parent, Java **25**, Spring Cloud **2026.0.0** |
+| `backend/libs/{common,security,rules-engine,jev-decision,audit}` | Shared Maven modules (published language — [ADR-011](adr/ADR-011-shared-maven-libs-published-language.md)) |
+| `backend/services/*` | 12 microservices (11 listed in §4 + `authorization-service`) |
 | `backend/docker-compose.yml` | Local Postgres 16, Redis 7 + crm/pricebook/pricing/product/quote/gateway images |
 | `backend/scripts/init-db.sql` | Schemas `crm, cpq, pricing, product, quote, communication, ai` |
-| `frontend/` | Nx 23.2 workspace — Angular **22.1.6**, TypeScript **6.0.3**, Vitest 4, Tailwind 4, Playwright e2e |
+| `frontend/` | Nx 24.0.6 workspace — Angular **22.3.0**, TypeScript **6.0.3**, Vitest 5, Tailwind 4, Playwright e2e |
 | `frontend/apps/crm` | SPA shell (`app.routes.ts` all `loadChildren`, `shell.component.ts`, `sidebar.component.ts`) |
 | `frontend/libs/crm/*`, `frontend/libs/cpq/*`, `frontend/libs/shared/*` | Feature libraries (see §11) |
 | `frontend/proxy.conf.json` | Dev proxy `/api` → gateway `:8080` (**committed; do not retarget**) |
@@ -65,10 +65,10 @@ Angular CRM :4200  ──(/api proxy)──▶  gateway-service :8080   Cookie C
                                          ├─ quote-service :8084            schema quote
                                          ├─ approval-routing :8085
                                          ├─ document-generation :8086      Kafka jobs; FE quote PDFs via quote-service
-                                         ├─ contract-asset :8087           SubscriptionDto API; no FE
+                                         ├─ contract-asset :8087           SubscriptionDto + installed-base assets; read-only FE only (DRG-761)
                                          ├─ configuration-engine :8088     sessions + internal evaluate
                                          ├─ pricebook-service :8089        schema pricing (shared schema name in compose)
-                                         └─ ai-service ⚠ yml port 8086     AgentRouter (Azure gpt-4o) — collides with document-generation, see §16
+                                         └─ ai-service :8090               AgentRouter (Azure gpt-4o) — port collision resolved, see §16
 PostgreSQL 16 :5432 (opencrm, schema-per-service)      Redis 7 :6379      Kafka :9092 (external/Azure locally excluded)
 ```
 
@@ -91,7 +91,7 @@ PostgreSQL 16 :5432 (opencrm, schema-per-service)      Redis 7 :6379      Kafka 
 | `/api/v1/quotes/**` including `/quotes/approvals/**` | **quote-service** (BFF approvals) | quotes, approvals inbox |
 | `/api/v1/approvals/**` | **approval-routing** (canonical; **not** FE) | FE must **not** call this |
 | `/api/v1/documents/**` | document-generation | FE quote docs use **quote-service** documents API |
-| `/api/v1/subscriptions/**` | contract-asset | **no FE** |
+| `/api/v1/subscriptions/**`, `/api/v1/assets/**`, `/api/v1/signature-envelopes/**` | contract-asset | read-only `/contracts`, `/contracts/:id`, `/assets` only (`DRG-761`; writes/actions/reports held) |
 | `/api/v1/erp/**` | gateway stub → `forward:/fallback/erp/unavailable` (S2A-7 reservation) | — |
 | `/api/v1/activities/**` | not yet landed (hold lifted 2026-11-03, ADR-030; DRG-520) | crm-service |
 
@@ -197,14 +197,14 @@ Per-service package convention: `com.opencrm.{service}/{config,controller,servic
 |------|------|
 | `frontend/apps/crm` | Shell: `app.routes.ts` (all `loadChildren`), `sidebar.component.ts`, `shell.component.ts` |
 | `frontend/libs/crm/{dashboard,organizations,contacts,leads,deals}` | CRM lists/details |
-| `frontend/libs/cpq/{catalog,quotes,approvals,price-books,pricing-customers,rule-sets,product-bundles,pricing-simulator,pricing-data-access,pricing-ui}` | CPQ |
+| `frontend/libs/cpq/{catalog,quotes,approvals,contracts,price-books,pricing-customers,rule-sets,product-bundles,pricing-simulator,pricing-data-access,pricing-ui}` | CPQ (`contracts` read-only per DRG-761) |
 | `frontend/libs/shared/{ui,models,data-access,utils}` | EmptyState, ConfirmDialog, PageHeader, DataTable; DTOs |
 
-**Stack (verified):** Angular **22.1.6** + Material/CDK/Aria, Nx **23.2.1**, TypeScript **6.0.3**, Vite 8 + **Vitest 4** (Analog `setupTestBed`), Tailwind **4.1**, Playwright **1.55** e2e (`e2e:smoke|jev|chaos`).
+**Stack (verified):** Angular **22.3.0** + Material/CDK/Aria, Nx **24.0.6**, TypeScript **6.0.3**, Vite 8 + **Vitest 5** (Analog `setupTestBed`), Tailwind **4.1**, Playwright **1.55** e2e (`e2e:smoke|jev|chaos`).
 
 **State:** **signals + HttpClient services** — [ADR-007](adr/ADR-007-frontend-signals-no-state-library.md). **NgRx held** (no `@ngrx/*` in `frontend/package.json`). Standalone components, OnPush, strict TS, reactive forms, Tailwind utilities.
 
-**Shell governance:** at most **one** new portal per wave may own `app.routes.ts` + `sidebar.component.ts` + tsconfig path + `test:cpq`. Polish waves prefer **zero** new routes. Sidebar (landed): CRM dashboard/orgs/contacts/leads/deals; CPQ catalog, quotes, approvals, price-books, pricing-customers, rule-sets, bundles, pricing simulator. **No** subscriptions, standalone configuration-rules, or Activities.
+**Shell governance:** at most **one** new portal per wave may own `app.routes.ts` + `sidebar.component.ts` + tsconfig path + `test:cpq`. Polish waves prefer **zero** new routes. Sidebar (landed): CRM dashboard/orgs/contacts/leads/deals; CPQ catalog, quotes, approvals, read-only contracts/assets (`DRG-761`), price-books, pricing-customers, rule-sets, bundles, pricing simulator. **No** contract/asset lifecycle write actions, asset reports, standalone configuration-rules, or Activities.
 
 Vitest: `cd frontend && NX_DAEMON=false npx nx test <proj> --skip-nx-cache`.
 
@@ -214,8 +214,8 @@ Vitest: `cd frontend && NX_DAEMON=false npx nx test <proj> --skip-nx-cache`.
 
 [ADR-003](adr/ADR-003-ci-llm-integration.md) **Accepted**. SSOT: [docs/ci-contract.yaml](ci-contract.yaml) → `scripts/ci/run-core.sh`.
 
-- **Jenkins primary** on PR/push (multibranch, status context `jenkins/opencrm-cpq-ci`); GHA `.github/workflows/ci.yml` is **`workflow_dispatch` manual fallback only**.
-- Toolchain: Temurin **25** (Maven), Node **22.23.4**, Jenkins WAR `2.492.3-lts-jdk21`; service runtime image `eclipse-temurin:25-jre-alpine`.
+- **Jenkins primary** on PR/push (multibranch, status context `jenkins/opencrm-cpq-ci`); GHA runs `.github/workflows/pr-check.yml` (PR gate on `branches: [main]`), `.github/workflows/pr-integration.yml` (path-filtered integration on `branches: [main]`), `.github/workflows/main-verify.yml` (post-merge unit gate on `main`), and `.github/workflows/ci.yml` (`workflow_dispatch` manual fallback + nightly `main` schedule).
+- Toolchain: Temurin **25** (Maven), Node **24.22.3** (`docs/ci-contract.yaml` CI contract; note `frontend-uat` in `.github/workflows/ci.yml:262` still pins `22.23.4`), Jenkins controller image `jenkins/jenkins:2.580.2-lts-jdk25`; service runtime image `eclipse-temurin:25-jre-alpine`.
 - Stages: Toolchain (runs blocking non-AI `verify-drift.py`) → Shared Libraries → Parallel fast checks (Backend Unit `-Punit-tests` Docker-free, CPQ Beta Python, Frontend) → Backend Integration (needs Docker/Testcontainers) → optional **AI Assist** (Jenkins-only, `AI_CI_ENABLED=true`, advisory unless `AI_CI_BLOCKING=true`) → Security Audit (non-blocking).
 - Drift prevention rules live in `ci-contract.yaml` (change stage scripts + run-core arms together; no GHA push/PR triggers without cutover doc update; no ai-assist in GHA without ADR amendment).
 
@@ -238,7 +238,7 @@ Do not "fix" CI by inventing runners (#238 **HOLD**).
 |-------|---------|
 | Java unit | Maven Surefire, `unit-tests` profile (`excludedGroups=integration,docker`, JaCoCo skipped), whole reactor — Docker-free, enforced by `scripts/ci/backend-unit.sh` |
 | Java integration | `integration-tests` profile, Testcontainers Postgres/Redis; Docker Engine API `api.version=1.44` pinned for Docker 29+ |
-| Frontend unit | Vitest 4 + `@analogjs/vitest-angular`, `TestBed` + `vi.fn()` (not Jasmine spies), jsdom |
+| Frontend unit | Vitest 5 + `@analogjs/vitest-angular`, `TestBed` + `vi.fn()` (not Jasmine spies), jsdom |
 | E2E / UAT | Playwright scripts (`e2e/uat-crm-smoke.mjs`, `e2e/uat-jev-local.mjs`, `e2e/chaos-crm.mjs`); browser automation preferred for UAT |
 | Contracts | `PublishedEventContractTest`, `CpqGatewayRoutesTest` (CPQ alias rewrites), H7 dual-read flag-off unit proof, `Drools844CompatibilityEvidenceTest` |
 
@@ -253,7 +253,7 @@ Do not "fix" CI by inventing runners (#238 **HOLD**).
 | Quote DELETE | Soft-delete. ACCEPTED → `QUOTE_ACCEPTED_NO_DELETE` (verified `QuoteService.java:119`) |
 | Price books | Published → `PRICE_BOOK_PUBLISHED_IMMUTABLE`. List-row delete **R2 HELD** |
 | Approvals FE | Quote BFF only ([ADR-013](adr/ADR-013-quote-bff-approvals-single-writer.md)); canonical writes single-writer to approval-routing |
-| Subscriptions | DTO API on `main`; activate still `ErpAdapter.syncToErp`; **no FE** |
+| Subscriptions | DTO API on `main`; activate still `ErpAdapter.syncToErp`; read-only Contracts/Assets FE only (`DRG-761`; lifecycle actions/reports/writes held) |
 
 ---
 
@@ -263,10 +263,10 @@ Copy this table into planning. **Do not present the Target column as current.**
 
 | Dimension | Landed (forge, 2026-09) | Target / held |
 |-----------|-------------------------|---------------|
-| Backend | Spring Boot **4.1.2** / Java **25** reactor — 11 services (§4) | Azure AKS; remaining identity & comms. **Do not** downgrade Boot |
+| Backend | Spring Boot **4.2.0** / Spring Cloud **2026.0.0** / Java **25** reactor — 12 services (17 modules) | Azure AKS; remaining identity & comms. **Do not** downgrade Boot |
 | Frontend | Angular **22** Nx `apps/crm` + libs. **Signals + HttpClient** ([ADR-007](adr/ADR-007-frontend-signals-no-state-library.md)) | NgRx 19+ **held**; customer-portal / admin-console **not** in tree |
 | Database | PostgreSQL 16 + Redis 7 (compose); **one DB `opencrm`, schemas per service** ([ADR-008](adr/ADR-008-postgres-schema-per-service.md)) | Same + production Azure. pgvector commented until needed |
-| Infrastructure | Docker Compose local; **Jenkins primary CI**; GHA manual fallback — [ADR-003](adr/ADR-003-ci-llm-integration.md) | Azure AKS / Terraform / Helm |
+| Infrastructure | Docker Compose local; **Jenkins primary CI**; GHA `pr-check.yml`, `pr-integration.yml`, `main-verify.yml`, nightly/manual `ci.yml` — [ADR-003](adr/ADR-003-ci-llm-integration.md) | Azure AKS / Terraform / Helm |
 | AI | `ai-service` AgentRouter; **runtime Azure OpenAI `gpt-4o`** | [ADR-014](adr/ADR-014-jev-openrouter-model-selection.md) Jev selects qualifying OpenRouter models at lowest total cost; **implemented behind a disabled flag; live rollout pending** |
 | Rules | Drools DRL on pricing; CE `ProductRuleEvaluationCore`; port abstraction ([ADR-012](adr/ADR-012-rules-engine-port-abstraction.md)); OpenL **not** required | OpenL Tablets + full Drools / full SpEL **held** |
 | Events | Kafka + outbox + `v1` published language ([ADR-010](adr/ADR-010-kafka-outbox-events.md)); document-generation consumer | Kafka S2B-9 rule invalidation, agent Kafka #241 **held** |
@@ -301,7 +301,11 @@ Observations from code that plans should account for (none authorize change by t
 | Agent Kafka #241 | Stack B2 / S2A-2 |
 | Dual-read YAML/env flip | **HIGH**; ADR-005 Proposed |
 | NgRx | Signals + HTTP ([ADR-007](adr/ADR-007-frontend-signals-no-state-library.md)) |
-| Subscriptions / contract-asset FE | ERP on activate |
+| Subscriptions / contract-asset FE | ERP on activate. Narrow read-only exception (`DRG-761`, [42-contracts-ui-hold-exception.md](forge/42-contracts-ui-hold-exception.md)): `/contracts`, `/contracts/:id`, and `/assets` only. Subscription lifecycle actions (activate, suspend, cancel), amendments, asset history/supersede-chain views, asset reports UI ([DRG-905](renewals-amendments/prereq/story-drg-905-asset-reports-ui-readiness.md)), CAM browser writes, and any `InstalledBase.Read` dev bypass stay **HELD** |
+| Legacy acceptance-time asset writer (`opencrm.assets.legacy-acceptance-write-enabled`) | Default `false` (`AssetActivation.java:20`); do not enable in deployed environments ([asset-write-hold.md](runbooks/asset-write-hold.md), unheld `#713`→`#735` window [asset-write-window-713-735.md](runbooks/asset-write-window-713-735.md)) |
+| S4 asset-lifecycle mutations (`AssetLifecycleReadiness.isReady()`) | Hardcoded `false` with **no runtime switch** (`AssetLifecycleReadiness.java:10-15`); S4 returns HTTP `503 ASSET_LIFECYCLE_HOLD` and due runner stays inert (`AssetLifecycleDueRunner.java:66`) until effective-date lifecycle, replay, and reconciliation are verified ([s4-asset-lifecycle-hold.md](runbooks/s4-asset-lifecycle-hold.md)) |
+| Effective-activation worker (`opencrm.assets.effective-activation.enabled`) | Default `false` (`EffectiveAssetActivationJob.java:11`); no production `stage()` producer yet ([effective-asset-activation.md](runbooks/effective-asset-activation.md)) |
+| `DRG-657` & `DRG-660` (installed-base migration / backfill) | S7-class **NO-GO** (parked; requires explicit owner G04 authorization; [asset-write-window-713-735.md](runbooks/asset-write-window-713-735.md), [story-drg-905-asset-reports-ui-readiness.md](renewals-amendments/prereq/story-drg-905-asset-reports-ui-readiness.md)). Asset operational runbooks: [asset-read-access.md](runbooks/asset-read-access.md), [asset-reconciliation-inventory.md](runbooks/asset-reconciliation-inventory.md), [ordered-asset-history-replay.md](runbooks/ordered-asset-history-replay.md), [cam-v1-13-v1-14-asset-rollback.md](runbooks/cam-v1-13-v1-14-asset-rollback.md) |
 | Full SpEL / OpenL | Partial CE/Drools only |
 | Kafka S2B-9 | Event bus |
 | Gateway domain validation | Route + adapt only ([ADR-009](adr/ADR-009-gateway-edge-only.md)) |
@@ -313,7 +317,7 @@ Observations from code that plans should account for (none authorize change by t
 | Enabling any Jev advisory flag outside local/offline | [ADR-015](adr/ADR-015-jev-advisory-decision-support.md) un-holds advisory + shadow **code** only (`enabled:false`, no-op transport). Turning a flag on beyond local/offline needs the ADR-015 shadow → canary gates; `names` duplicate mode needs data-processing sign-off |
 | Accept ADR-005 | Flip not authorized |
 
-Open GitHub issues: **#238**, **#241** only. Linear/Notion Open CRM: **none** (ignore cmano-clone / Aegis).
+Open GitHub issues: **#238**, **#241** only. Active Open CRM/CPQ work is tracked in Linear/Notion (e.g., `DRG-652` asset epic, `DRG-520`, `DRG-761`, `DRG-902`–`DRG-906`, `DRG-924`–`DRG-932`; ignore unrelated workspaces such as `cmano-clone` / `Aegis`).
 
 ---
 
@@ -361,7 +365,7 @@ Plans: [23](forge/23-wave-n-architecture.md)–[35](forge/35-wave-w-architecture
 | ADR-003 CI / Jenkins | Accepted | [adr/ADR-003-ci-llm-integration.md](adr/ADR-003-ci-llm-integration.md) |
 | ADR-004 CSRF edge | Accepted | [adr/ADR-004-csrf-edge-boundary.md](adr/ADR-004-csrf-edge-boundary.md) |
 | ADR-005 dual-read | **Proposed** — do not flip | [adr/ADR-005-approvals-legacy-dual-read.md](adr/ADR-005-approvals-legacy-dual-read.md) |
-| ADR-006 entities | **Accepted** — no subscriptions FE | [adr/ADR-006-entities-never-at-api-boundary.md](adr/ADR-006-entities-never-at-api-boundary.md) |
+| ADR-006 entities | **Accepted** — read-only Contracts/Assets FE only (`DRG-761`); writes/actions/reports held | [adr/ADR-006-entities-never-at-api-boundary.md](adr/ADR-006-entities-never-at-api-boundary.md) |
 | Config API | Accepted; product validate retained | [backlog/ADR-configuration-api-reconciliation.md](backlog/ADR-configuration-api-reconciliation.md) |
 | ADR-007…013 | **Accepted (reverse-engineered)** — documented from code 2026-09-19 | [adr/README.md](adr/README.md) |
 
@@ -371,7 +375,7 @@ Plans: [23](forge/23-wave-n-architecture.md)–[35](forge/35-wave-w-architecture
 
 | Path | Role |
 |------|------|
-| `backend/pom.xml` | Reactor, Boot **4.1.2**, Java **25** |
+| `backend/pom.xml` | Reactor, Boot **4.2.0**, Spring Cloud **2026.0.0**, Java **25** |
 | `backend/docker-compose.yml` | Postgres 16, Redis 7, service ports |
 | `backend/scripts/init-db.sql` | Schemas `crm`, `cpq`, `pricing`, `product`, `quote`, `communication`, `ai` |
 | `backend/libs/common/` | `BaseEntity`, `ApiResponse`, `Money`/`Percentage`, events + outbox, `ConfigurationValidationResult` |
