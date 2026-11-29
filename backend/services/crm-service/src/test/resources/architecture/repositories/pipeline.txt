@@ -1,0 +1,6 @@
+# Deal and lead record validation, and buying-role contact lookup.
+com.opencrm.crm.buyingrole.DealBuyingRoleService -> com.opencrm.crm.contact.ContactRepository
+com.opencrm.crm.deal.DealService -> com.opencrm.crm.contact.ContactRepository
+com.opencrm.crm.deal.DealService -> com.opencrm.crm.organization.OrganizationRepository
+com.opencrm.crm.lead.LeadService -> com.opencrm.crm.contact.ContactRepository
+com.opencrm.crm.lead.LeadService -> com.opencrm.crm.organization.OrganizationRepository
