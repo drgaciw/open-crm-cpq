@@ -1,0 +1,12 @@
+# Records foreign-entity setter calls at dfbe3c24
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeContact(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.contact.Contact.setDepartment(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeContact(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.contact.Contact.setEmail(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeContact(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.contact.Contact.setJobTitle(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeContact(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.contact.Contact.setLinkedinUrl(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeContact(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.contact.Contact.setOrganization(com.opencrm.crm.organization.Organization)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeContact(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.contact.Contact.setPhone(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeOrganization(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.organization.Organization.setEmployeeCount(java.lang.Integer)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeOrganization(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.organization.Organization.setIndustry(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeOrganization(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.organization.Organization.setLinkedinUrl(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeOrganization(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.organization.Organization.setPhone(java.lang.String)
+com.opencrm.crm.fact.JpaRecordFieldAccess.writeOrganization(long, java.lang.String, java.lang.String, java.lang.String) -> com.opencrm.crm.organization.Organization.setWebsite(java.lang.String)
