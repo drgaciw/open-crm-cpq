@@ -26,21 +26,25 @@ Authorization today is split across two layers:
    - `AssetRenewalDrafts.price()` then reads the account's active installed base from CAM `GET /api/v1/assets?accountId&asOf` via `assetReadRestClient` (`OutboundAuth.relayUserToken()`), relaying the caller's bearer token.
    - CAM's `InstalledBaseReadAccess.require()` enforces **`InstalledBase.Read` (`ROLE_INSTALLED_BASE_READ`) plus a non-blank delegated `scp` claim** on that relayed token.
 
-| Action (`renewalSourceMode = FROM_ACTIVE_ASSETS`) | Route-level gate in `quote-service` | Effective allowed caller (enforced by CAM on relayed token) | Refused caller set (at CAM) | Current response when CAM refuses (known defect) | Unauthenticated (`jwt`) |
+| Action (`renewalSourceMode = FROM_ACTIVE_ASSETS`) | Route-level gate in `quote-service` | Effective allowed caller (enforced by CAM on relayed token) | Refused caller set (at CAM) | Current response when CAM refuses | Unauthenticated (`jwt`) |
 | --- | --- | --- | --- | --- | --- |
-| `POST /api/v1/quotes/continuations` (`author`) | Authenticated baseline only (no role gate today) | Any authenticated delegated human user holding `InstalledBase.Read` + non-blank `scp` (regardless of other app roles today) | `CPQ.User`, `DealDesk`, `SalesVP`, `CFO`, `Admin`, `Internal.Invoke` without `InstalledBase.Read`; no app role; unknown role; app-only / missing-`scp` / blank-`scp` JWT (even with `InstalledBase.Read`) | **`502 Bad Gateway` (`ASSET_READ_UNAVAILABLE`)** — see known defect below | `401 Unauthorized` |
-| `POST /api/v1/quotes/continuations/preview` (`preview`) | Authenticated baseline only (no role gate today) | Same | Same | **`502 Bad Gateway` (`ASSET_READ_UNAVAILABLE`)** — see known defect below | `401 Unauthorized` |
+| `POST /api/v1/quotes/continuations` (`author`) | Authenticated baseline only (no role gate today) | Any authenticated delegated human user holding `InstalledBase.Read` + non-blank `scp` (regardless of other app roles today) | `CPQ.User`, `DealDesk`, `SalesVP`, `CFO`, `Admin`, `Internal.Invoke` without `InstalledBase.Read`; no app role; unknown role; app-only / missing-`scp` / blank-`scp` JWT (even with `InstalledBase.Read`) | **`403 Forbidden` (`ASSET_READ_FORBIDDEN`)** — landed in [PR `#1102`](https://github.com/drgaciw/open-crm-cpq/pull/1102) (`f0ef1e09`) | `401 Unauthorized` |
+| `POST /api/v1/quotes/continuations/preview` (`preview`) | Authenticated baseline only (no role gate today) | Same | Same | **`403 Forbidden` (`ASSET_READ_FORBIDDEN`)** — landed in [PR `#1102`](https://github.com/drgaciw/open-crm-cpq/pull/1102) (`f0ef1e09`) | `401 Unauthorized` |
 
-### Known defect: CAM `401`/`403` currently mapped to `502 ASSET_READ_UNAVAILABLE`
+### Upstream CAM `401`/`403` error mapping (resolved in [PR `#1102`](https://github.com/drgaciw/open-crm-cpq/pull/1102))
 
-When CAM refuses the relayed token with `401` or `403`, `HttpAssetReadClient.installedBase(...)` (`backend/services/quote-service/src/main/java/com/opencrm/quote/client/HttpAssetReadClient.java`, lines 49–54) catches the exception generically and throws `BusinessException("Cannot read active assets; retry or choose a valid account", HttpStatus.BAD_GATEWAY, "ASSET_READ_UNAVAILABLE")`.
+When CAM refuses the relayed token with `401` or `403`, `HttpAssetReadClient.installedBase(...)` (`backend/services/quote-service/src/main/java/com/opencrm/quote/client/HttpAssetReadClient.java`, lines 50–56) intercepts `HttpClientErrorException` and throws `BusinessException("Caller's token was refused by the asset service", HttpStatus.FORBIDDEN, "ASSET_READ_FORBIDDEN")`, which propagates through `AssetRenewalDrafts` and `QuoteContinuationService` as `403`. Non-auth `4xx` responses (e.g., `404`), `5xx` responses, timeouts, and unparseable payloads remain `502 Bad Gateway` (`ASSET_READ_UNAVAILABLE`, lines 57–66).
 
-- This is a **known defect against [`ADR-017`](../adr/ADR-017-synchronous-inter-service-communication.md) D-06** (which calls for passing a callee's 4xx error status through rather than translating it to `502`).
-- Fixing `HttpAssetReadClient` (mapping CAM `401`/`403` -> `403` with a distinct error code while keeping `502` for 5xx/unparseable responses) and adding `quote-service` refused-caller `403` tests are **tracked in a separate lane** and are intentionally not changed in this PR.
-- Existing tests on `main` covering today's client and relay behavior:
+- **Resolved defect & evidence:** Previously, `HttpAssetReadClient` caught CAM `401`/`403` generically and returned `502 ASSET_READ_UNAVAILABLE` (a known defect against [`ADR-017`](../adr/ADR-017-synchronous-inter-service-communication.md) D-06). [PR `#1102`](https://github.com/drgaciw/open-crm-cpq/pull/1102) (merge commit `f0ef1e092f356b6027475d1be3dc703b9b38e9c0`, merged `2026-11-28`, `PR check` run [`46167682073`](https://github.com/drgaciw/open-crm-cpq/actions/runs/46167682073) 4/4 passing) resolved this defect with two owner-approved D-06 deviations: mapping CAM `401` to `403` (avoiding a login redirect for signed-in users) and returning quote-service's distinct code `ASSET_READ_FORBIDDEN` rather than CAM's `ACCESS_DENIED`.
+- **Landed tests on `main` (`b19dd23e`) covering client error mapping and token relay:**
   - `RestClientConfigAuthTest.relaysToApiV1` (verifies `assetReadRestClient` relays the user bearer token to CAM `/api/v1/assets`)
-  - `HttpAssetReadClientTest.aRefusalDoesNotBecomeAnEmptyInstalledBase` (verifies a CAM `403` throws `BusinessException` rather than returning an empty installed base)
-- **`dev` mode note:** Under `opencrm.security.mode=dev`, `quote-service` permits unauthenticated requests and relays no user token, CAM refuses with `403`, and `HttpAssetReadClient` currently returns `502 ASSET_READ_UNAVAILABLE`. Use `jwt` mode locally to exercise `from-active-assets` (see [`docs/runbooks/asset-read-access.md`](../runbooks/asset-read-access.md)).
+  - `HttpAssetReadClientTest` (`5/0/0` in `backend/services/quote-service/src/test/java/com/opencrm/quote/client/HttpAssetReadClientTest.java`; replaces the earlier `aRefusalDoesNotBecomeAnEmptyInstalledBase` test):
+    - `readsTheAccountInstalledBaseAsOfADate`
+    - `cam403MapsTo403WithDistinctCode` (`403` → `403 ASSET_READ_FORBIDDEN`)
+    - `cam401MapsTo403WithDistinctCode` (`401` → `403 ASSET_READ_FORBIDDEN`)
+    - `camNonAuth4xxMapsToBadGateway` (`404` → `502 ASSET_READ_UNAVAILABLE`)
+    - `camServerErrorMapsToBadGateway` (`500` → `502 ASSET_READ_UNAVAILABLE`)
+- **`dev` mode note:** Under `opencrm.security.mode=dev`, `quote-service` permits unauthenticated requests and relays no user token, CAM refuses with `403`, and `HttpAssetReadClient` maps that refusal to `403 ASSET_READ_FORBIDDEN`. Use `jwt` mode locally to exercise `from-active-assets` (see [`docs/runbooks/asset-read-access.md`](../runbooks/asset-read-access.md)).
 
 ## Deferred route gate — open owner questions (`drg`)
 
