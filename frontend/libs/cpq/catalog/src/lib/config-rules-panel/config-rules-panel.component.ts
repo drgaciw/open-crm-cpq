@@ -169,14 +169,14 @@ function httpErrorMessage(err: unknown, fallback: string): string {
         margin: 0;
         font-size: 1.125rem;
         font-weight: 600;
-        color: #212121;
+        color: var(--crm-color-ink);
       }
 
       .section-error {
         padding: 8px 10px;
         border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        background: var(--crm-color-danger-container);
+        color: var(--crm-color-danger);
         font-size: 0.875rem;
       }
 
@@ -196,7 +196,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       .rules-table td {
         text-align: left;
         padding: 8px 10px;
-        border-bottom: 1px solid #eeeeee;
+        border-bottom: 1px solid var(--crm-color-line);
         vertical-align: top;
       }
 
@@ -206,7 +206,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
         /* Do not use text-transform: uppercase — Chromium exposes the transformed
            string as the columnheader accessible name, breaking a11y + UAT contracts. */
         letter-spacing: 0.4px;
-        color: #757575;
+        color: var(--crm-color-muted);
       }
 
       .condition-cell {

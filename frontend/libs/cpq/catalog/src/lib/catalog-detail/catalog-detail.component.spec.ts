@@ -12,6 +12,7 @@ import { ProductService } from '../product.service';
 import { ProductOptionService } from '../product-option.service';
 import { ProductAttributeService } from '../product-attribute.service';
 import { ConfigurationRuleService } from '../configuration-rule.service';
+import { ProductBundleService } from '@frontend/cpq-product-bundles';
 import { MOCK_CATALOG_PRODUCTS } from '../catalog.mock';
 import {
   AttributeValueDto,
@@ -107,6 +108,7 @@ describe('CatalogDetailComponent', () => {
   let listConfigRulesSpy: ReturnType<typeof vi.fn>;
   let dialogOpen: ReturnType<typeof vi.fn>;
   let navigateSpy: ReturnType<typeof vi.fn>;
+  let listByProductIdSpy: ReturnType<typeof vi.fn>;
 
   const selectedProduct = signal<ProductDto | null>(null);
   const loading = signal(false);
@@ -143,6 +145,7 @@ describe('CatalogDetailComponent', () => {
     );
     setValueSpy = vi.fn();
     listConfigRulesSpy = vi.fn(() => of([]));
+    listByProductIdSpy = vi.fn();
     dialogOpen = vi.fn(() => ({
       afterClosed: () => of(true),
     }));
@@ -180,6 +183,13 @@ describe('CatalogDetailComponent', () => {
       delete: vi.fn(() => of(undefined)),
     };
 
+    const bundleServiceMock = {
+      bundles: signal<unknown[]>([]),
+      loading: signal(false),
+      error: signal<string | null>(null),
+      listByProductId: listByProductIdSpy,
+    };
+
     await TestBed.configureTestingModule({
       imports: [CatalogDetailComponent],
       providers: [
@@ -189,6 +199,7 @@ describe('CatalogDetailComponent', () => {
         { provide: ProductOptionService, useValue: optionServiceMock },
         { provide: ProductAttributeService, useValue: attributeServiceMock },
         { provide: ConfigurationRuleService, useValue: configRuleServiceMock },
+        { provide: ProductBundleService, useValue: bundleServiceMock },
         { provide: MatDialog, useValue: { open: dialogOpen } },
       ],
     }).compileComponents();
@@ -216,22 +227,42 @@ describe('CatalogDetailComponent', () => {
     expect(compiled.textContent).not.toContain('mock data');
   });
 
-  it('loads option groups and attribute values for the product', () => {
+  it('loads option groups and attribute values for the product', async () => {
     expect(listGroupsSpy).toHaveBeenCalledWith(1);
     expect(listValuesSpy).toHaveBeenCalledWith(1);
     expect(listDefinitionsSpy).toHaveBeenCalled();
     const compiled = fixture.nativeElement as HTMLElement;
+    // Click the Options tab to see option groups content
+    const tabs = Array.from(compiled.querySelectorAll('.mat-mdc-tab'));
+    const optionsTab = tabs.find((el) => el.textContent?.includes('Options'));
+    (optionsTab as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(compiled.textContent).toContain('Option groups');
     expect(compiled.textContent).toContain('Tier features');
     expect(compiled.textContent).toContain('SSO');
+    // Click the Attributes tab to see attribute values content
+    const attrsTab = tabs.find((el) => el.textContent?.includes('Attributes'));
+    (attrsTab as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(compiled.textContent).toContain('Attribute values');
     expect(compiled.textContent).toContain('region');
     expect(compiled.textContent).toContain('US');
   });
 
-  it('hosts extracted config-rules panel for the product', () => {
+  it('hosts extracted config-rules panel for the product', async () => {
     expect(listConfigRulesSpy).toHaveBeenCalledWith(1);
     const compiled = fixture.nativeElement as HTMLElement;
+    // Click the Configuration tab
+    const tabs = Array.from(compiled.querySelectorAll('.mat-mdc-tab'));
+    const configTab = tabs.find((el) => el.textContent?.includes('Configuration'));
+    (configTab as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(compiled.querySelector('cpq-config-rules-panel')).toBeTruthy();
     expect(compiled.textContent).toContain('Configuration rules');
     expect(compiled.textContent?.toLowerCase()).not.toContain('validate configuration');
@@ -333,6 +364,8 @@ describe('CatalogDetailComponent', () => {
       status: 'DEPRECATED',
       listPrice: 59,
       currency: 'USD',
+      configurable: false,
+      bundle: false,
     } satisfies ProductUpdateRequest);
     expect(selectedProduct()?.name).toBe('CRM Named Seat Pro');
     expect(component.editing()).toBe(false);
@@ -699,19 +732,26 @@ describe('CatalogDetailComponent', () => {
   });
 
   describe('option group read state', () => {
-    function renderWithOptionRead(result: Observable<ProductOptionGroupDto[]>): HTMLElement {
+    async function renderWithOptionRead(result: Observable<ProductOptionGroupDto[]>): Promise<HTMLElement> {
       fixture.destroy();
       listGroupsSpy.mockReturnValueOnce(result);
       fixture = TestBed.createComponent(CatalogDetailComponent);
       component = fixture.componentInstance;
       fixture.componentRef.setInput('id', '1');
       fixture.detectChanges();
+      // Click the Options tab to render its content
+      const tabs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.mat-mdc-tab'));
+      const optionsTab = tabs.find((el) => el.textContent?.includes('Options'));
+      (optionsTab as HTMLElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="options-heading"]')!;
     }
 
-    it('names the pending read and holds Create until the actual result arrives', () => {
+    it('names the pending read and holds Create until the actual result arrives', async () => {
       const pending = new Subject<ProductOptionGroupDto[]>();
-      const section = renderWithOptionRead(pending);
+      const section = await renderWithOptionRead(pending);
       const add = section.querySelector<HTMLButtonElement>('button.create-group-btn')!;
       dialogOpen.mockReturnValue({ afterClosed: () => of(null) });
 
@@ -728,8 +768,8 @@ describe('CatalogDetailComponent', () => {
       expect(section.querySelector('app-empty-state')?.textContent).toContain('No option groups');
     });
 
-    it('shows a read failure with Retry and restores groups after a successful retry', () => {
-      const section = renderWithOptionRead(throwError(() => ({
+    it('shows a read failure with Retry and restores groups after a successful retry', async () => {
+      const section = await renderWithOptionRead(throwError(() => ({
         error: { message: 'Option groups unavailable', errorCode: 'OPTION_READ_FAILED' },
       })));
       const buttons = [...section.querySelectorAll('button')];
@@ -749,7 +789,7 @@ describe('CatalogDetailComponent', () => {
     });
   });
 
-  it('opens create-group dialog and appends created group', () => {
+  it('opens create-group dialog and appends created group', async () => {
     const created: ProductOptionGroupDto = {
       id: 99,
       uuid: 'g-99',
@@ -774,9 +814,15 @@ describe('CatalogDetailComponent', () => {
       }),
     );
     expect(component.optionGroups().some((g) => g.id === 99)).toBe(true);
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      'Hardware',
-    );
+    // Click Options tab to see the new group
+    const compiled = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(compiled.querySelectorAll('.mat-mdc-tab'));
+    const optionsTab = tabs.find((el) => el.textContent?.includes('Options'));
+    (optionsTab as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(compiled.textContent).toContain('Hardware');
   });
 
   it('starts focus trapping immediately for the add-option dialog', () => {
@@ -870,19 +916,26 @@ describe('CatalogDetailComponent', () => {
   });
 
   describe('attribute values empty state', () => {
-    function renderWithAttributeRead(result: Observable<AttributeValueDto[]>): HTMLElement {
+    async function renderWithAttributeRead(result: Observable<AttributeValueDto[]>): Promise<HTMLElement> {
       fixture.destroy();
       listValuesSpy.mockReturnValueOnce(result);
       fixture = TestBed.createComponent(CatalogDetailComponent);
       component = fixture.componentInstance;
       fixture.componentRef.setInput('id', '1');
       fixture.detectChanges();
+      // Click the Attributes tab to render its content
+      const tabs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.mat-mdc-tab'));
+      const attrsTab = tabs.find((el) => el.textContent?.includes('Attributes'));
+      (attrsTab as HTMLElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
       return (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="attrs-heading"]')!;
     }
 
-    it('names the progress indicator while reading attribute values', () => {
+    it('names the progress indicator while reading attribute values', async () => {
       const pendingRead = new Subject<AttributeValueDto[]>();
-      const section = renderWithAttributeRead(pendingRead);
+      const section = await renderWithAttributeRead(pendingRead);
 
       expect(section.querySelector('[role="progressbar"]')?.getAttribute('aria-label'))
         .toBe('Loading attribute values');
@@ -895,8 +948,8 @@ describe('CatalogDetailComponent', () => {
       expect(section.querySelector('app-empty-state')?.textContent).toContain('No attribute values');
     });
 
-    it('shows a failed attribute read without claiming there are no values', () => {
-      const section = renderWithAttributeRead(throwError(() => ({
+    it('shows a failed attribute read without claiming there are no values', async () => {
+      const section = await renderWithAttributeRead(throwError(() => ({
         status: 503,
         error: { message: 'Attribute values temporarily unavailable', errorCode: 'ATTR_READ_FAILED' },
       })));
@@ -907,15 +960,15 @@ describe('CatalogDetailComponent', () => {
       expect(section.querySelector('form.attr-form')).not.toBeNull();
     });
 
-    it('shows the empty state when the attribute read succeeds with no values', () => {
-      const section = renderWithAttributeRead(of([]));
+    it('shows the empty state when the attribute read succeeds with no values', async () => {
+      const section = await renderWithAttributeRead(of([]));
 
       expect(section.querySelector('app-empty-state')?.textContent).toContain('No attribute values');
       expect(section.querySelector('[role="alert"]')).toBeNull();
     });
 
-    it('keeps the confirmed empty state when setting an attribute is rejected', () => {
-      const section = renderWithAttributeRead(of([]));
+    it('keeps the confirmed empty state when setting an attribute is rejected', async () => {
+      const section = await renderWithAttributeRead(of([]));
       setValueSpy.mockReturnValue(throwError(() => ({
         error: { message: 'Invalid attribute value', errorCode: 'ATTR_VALUE_INVALID' },
       })));
@@ -930,10 +983,18 @@ describe('CatalogDetailComponent', () => {
     });
   });
 
-  it('names the pending attribute save and locks the draft until failure restores it', () => {
+  it('names the pending attribute save and locks the draft until failure restores it', async () => {
     const pendingSave = new Subject<AttributeValueDto>();
     setValueSpy.mockReturnValue(pendingSave);
-    const form = (fixture.nativeElement as HTMLElement).querySelector('form.attr-form')!;
+    // Click the Attributes tab to render its content
+    const compiled = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(compiled.querySelectorAll('.mat-mdc-tab'));
+    const attrsTab = tabs.find((el) => el.textContent?.includes('Attributes'));
+    (attrsTab as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const form = compiled.querySelector('form.attr-form')!;
     const button = form.querySelector('button')!;
     const select = form.querySelector('mat-select')!;
     const value = form.querySelector('input')!;
@@ -985,7 +1046,7 @@ describe('CatalogDetailComponent', () => {
     ).toBe('EU');
   });
 
-  it('shows attribute error when setValue fails', () => {
+  it('shows attribute error when setValue fails', async () => {
     setValueSpy.mockReturnValue(
       throwError(() => ({
         error: {
@@ -1002,7 +1063,15 @@ describe('CatalogDetailComponent', () => {
     expect(component.attrsError()).toBe(
       'Invalid attribute value [ATTR_VALUE_INVALID]',
     );
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+    // Click the Attributes tab to see the error in the DOM
+    const compiled = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(compiled.querySelectorAll('.mat-mdc-tab'));
+    const attrsTab = tabs.find((el) => el.textContent?.includes('Attributes'));
+    (attrsTab as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(compiled.textContent).toContain(
       'Invalid attribute value [ATTR_VALUE_INVALID]',
     );
   });
@@ -1026,5 +1095,46 @@ describe('CatalogDetailComponent', () => {
       .map((de) => de.componentInstance as CopyButtonComponent)
       .find((btn) => btn.label() === 'SKU');
     expect(skuBtn?.value()).toBe(MOCK_CATALOG_PRODUCTS[0].sku);
+  });
+
+  it('renders 5 tabs', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const tabLabels = Array.from(compiled.querySelectorAll('.mat-mdc-tab'))
+      .map((el) => el.textContent?.trim() ?? '');
+    expect(tabLabels.length).toBe(5);
+    expect(tabLabels[0]).toContain('Details');
+    expect(tabLabels[1]).toContain('Options');
+    expect(tabLabels[2]).toContain('Attributes');
+    expect(tabLabels[3]).toContain('Configuration');
+    expect(tabLabels[4]).toContain('Bundles');
+  });
+
+  it('bundles tab shows empty state when no bundles', async () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    // Click on the Bundles tab (5th tab, index 4)
+    const tabs = Array.from(compiled.querySelectorAll('.mat-mdc-tab'));
+    const bundlesTab = tabs.find((el) => el.textContent?.includes('Bundles'));
+    expect(bundlesTab).toBeTruthy();
+    (bundlesTab as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(compiled.textContent).toContain('No bundles');
+    expect(compiled.textContent).toContain('This product has no bundles yet.');
+  });
+
+  it('breadcrumb renders with link to catalog', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const breadcrumb = compiled.querySelector('nav[aria-label="Breadcrumb"]');
+    expect(breadcrumb).toBeTruthy();
+    const link = breadcrumb?.querySelector('a.breadcrumb-link');
+    expect(link).toBeTruthy();
+    expect(link?.textContent?.trim()).toBe('Product Catalog');
+    expect(link?.getAttribute('href')).toBe('/catalog');
+  });
+
+  it('calls ProductBundleService.listByProductId on init', () => {
+    expect(listByProductIdSpy).toHaveBeenCalledWith(1);
   });
 });

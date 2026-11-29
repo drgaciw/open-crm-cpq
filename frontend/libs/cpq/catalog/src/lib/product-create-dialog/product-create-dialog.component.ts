@@ -27,7 +27,10 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSlideToggle } from '@angular/material/slide-toggle';
 import {
+  BILLING_FREQUENCY_LABELS,
+  BillingFrequency,
   CATALOG_PRODUCT_TYPES,
   CatalogProductType,
   CATALOG_PRODUCT_TYPE_LABELS,
@@ -45,6 +48,14 @@ export interface ProductCreateFormModel {
   category: ProductCategory | '';
   listPrice: number | null;
   currency: string;
+  description: string;
+  billingFrequency: BillingFrequency | '';
+  unitOfMeasure: string;
+  effectiveFrom: string;
+  effectiveTo: string;
+  configurable: boolean;
+  bundle: boolean;
+  metadata: string;
 }
 
 /**
@@ -65,6 +76,7 @@ export interface ProductCreateFormModel {
     MatButtonModule,
     MatProgressSpinnerModule,
     MatIconModule,
+    MatSlideToggle,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -95,6 +107,11 @@ export interface ProductCreateFormModel {
               @for (err of productForm.name().errors(); track err.kind) { <span class="error-line">{{ err.message }}</span> }
             </mat-error>
           }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Description</mat-label>
+          <textarea matInput [formField]="productForm.description" rows="3"></textarea>
         </mat-form-field>
 
         <div class="row">
@@ -158,6 +175,48 @@ export interface ProductCreateFormModel {
             }
           </mat-form-field>
         </div>
+
+        <div class="row">
+          <mat-form-field appearance="outline" class="half">
+            <mat-label>Billing Frequency</mat-label>
+            <mat-select [formField]="productForm.billingFrequency" aria-label="Billing frequency">
+              <mat-option value="">—</mat-option>
+              @for (entry of billingFrequencyOptions; track entry.value) {
+                <mat-option [value]="entry.value">{{ entry.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="half">
+            <mat-label>Unit of Measure</mat-label>
+            <input matInput [formField]="productForm.unitOfMeasure" autocomplete="off" />
+            @if (productForm.unitOfMeasure().touched() && productForm.unitOfMeasure().invalid()) {
+              <mat-error>
+                @for (err of productForm.unitOfMeasure().errors(); track err.kind) { <span class="error-line">{{ err.message }}</span> }
+              </mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        <div class="row">
+          <mat-form-field appearance="outline" class="half">
+            <mat-label>Effective From</mat-label>
+            <input matInput type="date" [formField]="productForm.effectiveFrom" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="half">
+            <mat-label>Effective To</mat-label>
+            <input matInput type="date" [formField]="productForm.effectiveTo" />
+          </mat-form-field>
+        </div>
+
+        <div class="row toggles-row">
+          <mat-slide-toggle [formField]="productForm.configurable">Configurable</mat-slide-toggle>
+          <mat-slide-toggle [formField]="productForm.bundle">Bundle</mat-slide-toggle>
+        </div>
+
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Metadata (JSON)</mat-label>
+          <textarea matInput [formField]="productForm.metadata" rows="2"></textarea>
+        </mat-form-field>
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
@@ -217,9 +276,15 @@ export interface ProductCreateFormModel {
       margin-bottom: 12px;
       padding: 10px 12px;
       border-radius: 8px;
-      background: #ffebee;
-      color: #c62828;
+      background: var(--crm-color-danger-container);
+      color: var(--crm-color-danger);
       font-size: 0.875rem;
+    }
+
+    .toggles-row {
+      gap: 24px;
+      align-items: center;
+      padding: 8px 0;
     }
   `,
 })
@@ -227,6 +292,9 @@ export class ProductCreateDialogComponent {
   /** Users read labels; the enum value is the API contract (found by the Jev + Playwright MCP UAT). */
   protected readonly typeLabels: Record<string, string> = CATALOG_PRODUCT_TYPE_LABELS;
   protected readonly categoryLabels: Record<string, string> = PRODUCT_CATEGORY_LABELS;
+  protected readonly billingFrequencyLabels: Record<string, string> = BILLING_FREQUENCY_LABELS;
+  protected readonly billingFrequencyOptions = (['MONTHLY', 'QUARTERLY', 'ANNUAL', 'ONE_TIME'] as BillingFrequency[])
+    .map(v => ({ value: v, label: BILLING_FREQUENCY_LABELS[v] }));
 
   private readonly productService = inject(ProductService);
   private readonly dialogRef = inject(MatDialogRef<ProductCreateDialogComponent, ProductDto>);
@@ -249,6 +317,14 @@ export class ProductCreateDialogComponent {
     category: '',
     listPrice: null,
     currency: '',
+    description: '',
+    billingFrequency: '' as BillingFrequency | '',
+    unitOfMeasure: '',
+    effectiveFrom: '',
+    effectiveTo: '',
+    configurable: false,
+    bundle: false,
+    metadata: '',
   });
 
   readonly productForm = form(
@@ -267,6 +343,7 @@ export class ProductCreateDialogComponent {
       required(path.category, { message: 'Category is required' });
       min(path.listPrice, 0, { message: 'List price must be at least 0' });
       maxLength(path.currency, 3, { message: 'Currency must be 3 characters' });
+      maxLength(path.unitOfMeasure, 50, { message: 'Unit of measure must be at most 50 characters' });
     },
     {
       submission: {
@@ -288,6 +365,8 @@ export class ProductCreateDialogComponent {
       name: value.name.trim(),
       productType: value.productType as CatalogProductType,
       category: value.category as ProductCategory,
+      configurable: !!value.configurable,
+      bundle: !!value.bundle,
     };
 
     if (value.listPrice != null && !Number.isNaN(Number(value.listPrice))) {
@@ -297,6 +376,21 @@ export class ProductCreateDialogComponent {
     if (currency) {
       request.currency = currency.toUpperCase();
     }
+
+    const description = value.description?.trim();
+    if (description) request.description = description;
+
+    if (value.billingFrequency) {
+      request.billingFrequency = value.billingFrequency as BillingFrequency;
+    }
+    const uom = value.unitOfMeasure?.trim();
+    if (uom) request.unitOfMeasure = uom;
+
+    if (value.effectiveFrom) request.effectiveFrom = value.effectiveFrom;
+    if (value.effectiveTo) request.effectiveTo = value.effectiveTo;
+
+    const metadata = value.metadata?.trim();
+    if (metadata) request.metadata = metadata;
 
     try {
       const product = await firstValueFrom(this.productService.create(request));

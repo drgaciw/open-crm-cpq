@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { NotificationService } from '@frontend/shared-data-access';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -23,6 +23,8 @@ import {
   TableColumn,
 } from '@frontend/shared-ui';
 import {
+  CATALOG_PRODUCT_TYPE_LABELS,
+  CatalogProductType,
   ProductCategory,
   ProductDto,
   ProductStatus,
@@ -35,6 +37,7 @@ interface CatalogTableRow {
   id: number;
   sku: string;
   name: string;
+  productType: string;
   category: string;
   status: string;
   listPrice: number;
@@ -52,6 +55,7 @@ interface CatalogTableRow {
     SearchInputComponent,
     DataTableComponent,
     EmptyStateComponent,
+    RouterLink,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -60,6 +64,10 @@ interface CatalogTableRow {
       subtitle="Browse sellable products from the product catalog API"
     >
       <div actions>
+        <button mat-stroked-button type="button" routerLink="/catalog/versions">
+          <mat-icon>history</mat-icon>
+          Versions
+        </button>
         <button
           mat-stroked-button
           type="button"
@@ -97,6 +105,23 @@ interface CatalogTableRow {
             <mat-option value="">All statuses</mat-option>
             @for (s of statusOptions; track s.value) {
               <mat-option [value]="s.value">{{ s.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="filter-field">
+          <mat-label>Product Type</mat-label>
+          <mat-select
+            [value]="productTypeFilter()"
+            (selectionChange)="onProductTypeChange($event.value)"
+            aria-label="Filter by product type"
+          >
+            <mat-option value="">All types</mat-option>
+            @for (group of productTypeGroups; track group.label) {
+              <mat-optgroup [label]="group.label">
+                @for (t of group.types; track t) {
+                  <mat-option [value]="t">{{ typeLabels[t] ?? t }}</mat-option>
+                }
+              </mat-optgroup>
             }
           </mat-select>
         </mat-form-field>
@@ -156,8 +181,8 @@ interface CatalogTableRow {
         margin: 0 32px 16px;
         padding: 12px 16px;
         border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        background: var(--crm-color-danger-container);
+        color: var(--crm-color-danger);
       }
 
       @media (max-width: 768px) {
@@ -202,6 +227,7 @@ export class CatalogListComponent implements OnInit {
   readonly columns: TableColumn[] = [
     { key: 'sku', header: 'SKU', sortable: true },
     { key: 'name', header: 'Name', sortable: true },
+    { key: 'productType', header: 'Type', sortable: true },
     { key: 'category', header: 'Category', sortable: true },
     { key: 'status', header: 'Status', type: 'badge', badgeType: 'product', sortable: true },
     { key: 'listPrice', header: 'List Price', type: 'currency', sortable: true },
@@ -210,8 +236,21 @@ export class CatalogListComponent implements OnInit {
   readonly searchTerm = signal('');
   readonly categoryFilter = signal('');
   readonly statusFilter = signal('');
+  readonly productTypeFilter = signal('');
   /** Spring sort chosen from a column header (`sku,desc`); null keeps the default order. */
   readonly sort = signal<string | null>(null);
+
+  readonly productTypeGroups = [
+    { label: 'SaaS', types: ['SAAS_SEAT_NAMED', 'SAAS_SEAT_CONCURRENT', 'SAAS_USAGE_METERED', 'SAAS_FLAT_RATE'] },
+    { label: 'On-Premises', types: ['ONPREM_PERPETUAL', 'ONPREM_CORE', 'ONPREM_SUBSCRIPTION'] },
+    { label: 'Hybrid', types: ['HYBRID_PORTABLE'] },
+    { label: 'Support', types: ['SUPPORT_BASIC', 'SUPPORT_PREMIUM', 'SUPPORT_ENTERPRISE'] },
+    { label: 'Services', types: ['PROFESSIONAL_SERVICES', 'TRAINING'] },
+    { label: 'Add-ons', types: ['ADD_ON_API', 'ADD_ON_STORAGE', 'ADD_ON_ANALYTICS', 'ADD_ON_SECURITY', 'ADD_ON_INTEGRATION'] },
+    { label: 'Other', types: ['HARDWARE', 'CUSTOM'] },
+  ];
+
+  readonly typeLabels: Record<string, string> = CATALOG_PRODUCT_TYPE_LABELS;
 
   private searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -242,7 +281,8 @@ export class CatalogListComponent implements OnInit {
     return (
       this.searchTerm().trim().length > 0 ||
       this.categoryFilter().length > 0 ||
-      this.statusFilter().length > 0
+      this.statusFilter().length > 0 ||
+      this.productTypeFilter().length > 0
     );
   }
 
@@ -261,6 +301,11 @@ export class CatalogListComponent implements OnInit {
 
   onStatusChange(value: string): void {
     this.statusFilter.set(value ?? '');
+    this.reload(0);
+  }
+
+  onProductTypeChange(value: string): void {
+    this.productTypeFilter.set(value ?? '');
     this.reload(0);
   }
 
@@ -304,9 +349,11 @@ export class CatalogListComponent implements OnInit {
     const sort = this.sort();
     const category = this.categoryFilter();
     const status = this.statusFilter();
+    const productType = this.productTypeFilter();
     if (q) {
-      if (category || status) {
+      if (category || status || productType) {
         this.service.search(q, page, size, sort ?? undefined, {
+          productType: (productType || undefined) as CatalogProductType | undefined,
           category: (category || undefined) as ProductCategory | undefined,
           status: (status || undefined) as ProductStatus | undefined,
         });
@@ -319,6 +366,7 @@ export class CatalogListComponent implements OnInit {
     }
 
     this.service.list(page, size, sort ?? 'name,asc', {
+      productType: (productType || undefined) as CatalogProductType | undefined,
       category: (category || undefined) as ProductCategory | undefined,
       status: (status || undefined) as ProductStatus | undefined,
     });
@@ -329,6 +377,7 @@ export class CatalogListComponent implements OnInit {
       id: p.id,
       sku: p.sku,
       name: p.name,
+      productType: CATALOG_PRODUCT_TYPE_LABELS[p.productType] ?? p.productType,
       category: p.category,
       status: p.status,
       listPrice: p.listPrice ?? 0,

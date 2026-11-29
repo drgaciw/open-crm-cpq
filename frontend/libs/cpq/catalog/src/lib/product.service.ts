@@ -114,7 +114,7 @@ export class ProductService {
     page = 0,
     size = 20,
     sort?: string,
-    filters?: { category?: ProductCategory; status?: ProductStatus },
+    filters?: { productType?: CatalogProductType; category?: ProductCategory; status?: ProductStatus },
   ): void {
     let params = new HttpParams()
       .set('q', query)
@@ -124,6 +124,9 @@ export class ProductService {
       params = params.set('sort', sort);
     }
     // DRG-754: the server applies the filters to the whole result set, not just this page.
+    if (filters?.productType) {
+      params = params.set('productType', filters.productType);
+    }
     if (filters?.category) {
       params = params.set('category', filters.category);
     }

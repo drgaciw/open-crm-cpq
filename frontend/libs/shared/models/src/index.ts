@@ -12,6 +12,7 @@ export * from './lib/deal.model';
 // Domain Models — CPQ (catalog / quote / pricing / approvals)
 // CatalogProductType ≠ PricingProductType — keep enums separate (see forge PR-FE-CPQ-02).
 export * from './lib/product.model';
+export * from './lib/catalog-version.model';
 export * from './lib/product-option.model';
 export * from './lib/product-attribute.model';
 export * from './lib/quote.model';

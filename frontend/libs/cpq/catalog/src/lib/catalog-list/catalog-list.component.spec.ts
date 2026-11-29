@@ -11,6 +11,8 @@ import { ProductService } from '../product.service';
 import { ProductCreateDialogComponent } from '../product-create-dialog/product-create-dialog.component';
 import { MOCK_CATALOG_PRODUCTS } from '../catalog.mock';
 import {
+  CATALOG_PRODUCT_TYPE_LABELS,
+  CatalogProductType,
   PaginationMeta,
   ProductCategory,
   ProductDto,
@@ -66,11 +68,15 @@ describe('CatalogListComponent', () => {
         _size?: number,
         _sort?: string,
         filters?: {
+          productType?: CatalogProductType;
           category?: ProductCategory;
           status?: ProductStatus;
         },
       ) => {
         let next = MOCK_CATALOG_PRODUCTS.map(toProductDto);
+        if (filters?.productType) {
+          next = next.filter((p) => p.productType === filters.productType);
+        }
         if (filters?.category) {
           next = next.filter((p) => p.category === filters.category);
         }
@@ -156,6 +162,7 @@ describe('CatalogListComponent', () => {
   it('loads products via ProductService on init and removes stub subtitle', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(listSpy).toHaveBeenCalledWith(0, 10, 'name,asc', {
+      productType: undefined,
       category: undefined,
       status: undefined,
     });
@@ -193,6 +200,7 @@ describe('CatalogListComponent', () => {
       emitSort('sku', 'desc');
 
       expect(listSpy).toHaveBeenLastCalledWith(0, 10, 'sku,desc', {
+        productType: undefined,
         category: undefined,
         status: undefined,
       });
@@ -204,6 +212,7 @@ describe('CatalogListComponent', () => {
       emitSort('listPrice', '');
 
       expect(listSpy).toHaveBeenLastCalledWith(0, 10, 'name,asc', {
+        productType: undefined,
         category: undefined,
         status: undefined,
       });
@@ -227,10 +236,10 @@ describe('CatalogListComponent', () => {
     vi.advanceTimersByTime(300);
     searchSpy.mockClear();
     component.onCategoryChange('SUPPORT');
-    expect(searchSpy).toHaveBeenLastCalledWith('UAT', 0, 10, undefined, { category: 'SUPPORT', status: undefined });
+    expect(searchSpy).toHaveBeenLastCalledWith('UAT', 0, 10, undefined, { productType: undefined, category: 'SUPPORT', status: undefined });
 
     component.onStatusChange('DRAFT');
-    expect(searchSpy).toHaveBeenLastCalledWith('UAT', 0, 10, undefined, { category: 'SUPPORT', status: 'DRAFT' });
+    expect(searchSpy).toHaveBeenLastCalledWith('UAT', 0, 10, undefined, { productType: undefined, category: 'SUPPORT', status: 'DRAFT' });
     vi.useRealTimers();
   });
 
@@ -266,6 +275,7 @@ describe('CatalogListComponent', () => {
     fixture.detectChanges();
 
     expect(listSpy).toHaveBeenCalledWith(0, 10, 'name,asc', {
+      productType: undefined,
       category: 'SUBSCRIPTION',
       status: 'ACTIVE',
     });
@@ -368,6 +378,7 @@ describe('CatalogListComponent', () => {
       id: 2,
       sku: 'CPQ-FLAT',
       name: 'CPQ Flat Rate',
+      productType: 'SaaS Flat Rate',
       category: 'SUBSCRIPTION',
       status: 'ACTIVE',
       listPrice: 299,
@@ -426,5 +437,62 @@ describe('CatalogListComponent', () => {
     expect(compiled.querySelector('app-data-table')).toBeTruthy();
     expect(compiled.querySelector('app-page-header')).toBeTruthy();
     expect(compiled.querySelector('app-search-input')).toBeTruthy();
+  });
+
+  it('renders the product type filter dropdown', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const selects = compiled.querySelectorAll('mat-select');
+    const productTypeSelect = Array.from(selects).find(
+      (s) => s.getAttribute('aria-label') === 'Filter by product type',
+    );
+    expect(productTypeSelect).toBeTruthy();
+  });
+
+  it('filters by product type via ProductService.list', () => {
+    listSpy.mockClear();
+    component.onProductTypeChange('SUPPORT_PREMIUM');
+    fixture.detectChanges();
+
+    expect(listSpy).toHaveBeenCalledWith(0, 10, 'name,asc', {
+      productType: 'SUPPORT_PREMIUM',
+      category: undefined,
+      status: undefined,
+    });
+    expect(component.tableRows().length).toBe(1);
+    expect(component.tableRows()[0].sku).toBe('SUP-PREM');
+  });
+
+  it('sends the productType filter with a search (DRG-754)', () => {
+    vi.useFakeTimers();
+    component.onSearch('UAT');
+    vi.advanceTimersByTime(300);
+    searchSpy.mockClear();
+    component.onProductTypeChange('SUPPORT_PREMIUM');
+    expect(searchSpy).toHaveBeenLastCalledWith('UAT', 0, 10, undefined, {
+      productType: 'SUPPORT_PREMIUM',
+      category: undefined,
+      status: undefined,
+    });
+    vi.useRealTimers();
+  });
+
+  it('shows human-readable product type labels in the Type column', () => {
+    const rows = component.tableRows();
+    const typeLabels = rows.map((r) => r.productType);
+    expect(typeLabels).toContain('SaaS Named Seat');
+    expect(typeLabels).toContain('SaaS Flat Rate');
+    expect(typeLabels).toContain('Support Premium');
+    expect(typeLabels).toContain('Add-on API');
+    expect(typeLabels).toContain('On-Prem Perpetual');
+    expect(typeLabels).toContain('Training');
+    // No raw enum values should appear
+    expect(typeLabels).not.toContain('SAAS_SEAT_NAMED');
+    expect(typeLabels).not.toContain('SUPPORT_PREMIUM');
+  });
+
+  it('includes productType in hasActiveFilters', () => {
+    expect(component.hasActiveFilters()).toBe(false);
+    component.onProductTypeChange('CUSTOM');
+    expect(component.hasActiveFilters()).toBe(true);
   });
 });

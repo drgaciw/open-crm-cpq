@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { NotificationService } from '@frontend/shared-data-access';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -23,6 +23,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import {
   ConfirmDialogComponent,
   CopyButtonComponent,
@@ -34,6 +35,8 @@ import {
 import {
   AttributeValueDto,
   AttributeValueSetRequest,
+  BILLING_FREQUENCY_LABELS,
+  BillingFrequency,
   CATALOG_PRODUCT_TYPE_LABELS,
   CATALOG_PRODUCT_TYPES,
   CatalogProductType,
@@ -58,8 +61,14 @@ import {
   OptionCreateDialogComponent,
   OptionCreateDialogData,
 } from '../option-create-dialog/option-create-dialog.component';
+import { MatTabsModule } from '@angular/material/tabs';
 import { ConfigRulesPanelComponent } from '../config-rules-panel/config-rules-panel.component';
 import { RetireProductDialogComponent } from '../retire-product-dialog/retire-product-dialog.component';
+import {
+  ProductBundleService,
+  ProductBundleCreateDialogComponent,
+} from '@frontend/cpq-product-bundles';
+import type { ProductBundleDto } from '@frontend/cpq-product-bundles';
 import { type Observable, finalize } from 'rxjs';
 
 function httpErrorMessage(
@@ -92,12 +101,15 @@ function httpErrorMessage(
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatSlideToggleModule,
     PageHeaderComponent,
     StatusBadgeComponent,
     EmptyStateComponent,
     CurrencyFormatPipe,
     CopyButtonComponent,
     ConfigRulesPanelComponent,
+    MatTabsModule,
+    RouterLink,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -107,6 +119,11 @@ function httpErrorMessage(
       </div>
     } @else if (product(); as product) {
       <app-page-header [title]="product.name" [subtitle]="product.sku">
+        <nav breadcrumb aria-label="Breadcrumb">
+          <a routerLink="/catalog" class="breadcrumb-link">Product Catalog</a>
+          <span class="breadcrumb-separator">/</span>
+          <span>{{ product.name }}</span>
+        </nav>
         <div actions class="header-actions">
           <button
             mat-stroked-button
@@ -195,6 +212,9 @@ function httpErrorMessage(
       }
 
       <div class="detail-body">
+        <mat-tab-group animationDuration="0ms" dynamicHeight>
+        <mat-tab label="Details">
+        <div class="tab-content">
         <mat-card>
           <mat-card-header>
             <mat-card-title>
@@ -219,11 +239,11 @@ function httpErrorMessage(
                 </div>
                 <div class="info-item">
                   <span class="label">Category</span>
-                  <span class="value">{{ product.category }}</span>
+                  <span class="value">{{ categoryLabels[product.category] ?? product.category }}</span>
                 </div>
                 <div class="info-item">
                   <span class="label">Product type</span>
-                  <span class="value">{{ product.productType }}</span>
+                  <span class="value">{{ typeLabels[product.productType] ?? product.productType }}</span>
                 </div>
                 <div class="info-item">
                   <span class="label">List price</span>
@@ -236,6 +256,36 @@ function httpErrorMessage(
                   <span class="label">Description</span>
                   <span class="value">{{ product.description || '—' }}</span>
                 </div>
+                <div class="info-item">
+                  <span class="label">Billing Frequency</span>
+                  <span class="value">{{ billingFrequencyLabels[product.billingFrequency ?? ''] ?? product.billingFrequency ?? '—' }}</span>
+                </div>
+                <div class="info-item">
+                  <span class="label">Unit of Measure</span>
+                  <span class="value">{{ product.unitOfMeasure || '—' }}</span>
+                </div>
+                <div class="info-item">
+                  <span class="label">Effective From</span>
+                  <span class="value">{{ product.effectiveFrom || '—' }}</span>
+                </div>
+                <div class="info-item">
+                  <span class="label">Effective To</span>
+                  <span class="value">{{ product.effectiveTo || '—' }}</span>
+                </div>
+                <div class="info-item">
+                  <span class="label">Configurable</span>
+                  <span class="value">{{ product.configurable ? 'Yes' : 'No' }}</span>
+                </div>
+                <div class="info-item">
+                  <span class="label">Bundle</span>
+                  <span class="value">{{ product.bundle ? 'Yes' : 'No' }}</span>
+                </div>
+                @if (product.metadata) {
+                  <div class="info-item full-width">
+                    <span class="label">Metadata</span>
+                    <span class="value metadata-value">{{ product.metadata }}</span>
+                  </div>
+                }
               </div>
             } @else {
               <form [formGroup]="form" class="edit-form" (ngSubmit)="onSave()">
@@ -330,11 +380,57 @@ function httpErrorMessage(
                     <mat-error>Currency must be 3 characters</mat-error>
                   }
                 </mat-form-field>
+
+                <div class="row">
+                  <mat-form-field appearance="outline" class="half">
+                    <mat-label>Billing Frequency</mat-label>
+                    <mat-select formControlName="billingFrequency" aria-label="Billing frequency">
+                      <mat-option value="">—</mat-option>
+                      @for (bf of billingFrequencies; track bf) {
+                        <mat-option [value]="bf">{{ billingFrequencyLabels[bf] ?? bf }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" class="half">
+                    <mat-label>Unit of Measure</mat-label>
+                    <input matInput formControlName="unitOfMeasure" maxlength="50" autocomplete="off" />
+                    @if (form.get('unitOfMeasure')?.hasError('maxlength')) {
+                      <mat-error>Unit of measure must be at most 50 characters</mat-error>
+                    }
+                  </mat-form-field>
+                </div>
+
+                <div class="row">
+                  <mat-form-field appearance="outline" class="half">
+                    <mat-label>Effective From</mat-label>
+                    <input matInput type="date" formControlName="effectiveFrom" />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" class="half">
+                    <mat-label>Effective To</mat-label>
+                    <input matInput type="date" formControlName="effectiveTo" />
+                  </mat-form-field>
+                </div>
+
+                <div class="row toggles-row">
+                  <mat-slide-toggle formControlName="configurable">Configurable</mat-slide-toggle>
+                  <mat-slide-toggle formControlName="bundle">Bundle</mat-slide-toggle>
+                </div>
+
+                <mat-form-field appearance="outline" class="full-width">
+                  <mat-label>Metadata (JSON)</mat-label>
+                  <textarea matInput formControlName="metadata" cdkTextareaAutosize cdkAutosizeMinRows="2" cdkAutosizeMaxRows="6"></textarea>
+                </mat-form-field>
               </form>
             }
           </mat-card-content>
         </mat-card>
-
+        </div>
+        </mat-tab>
+        <mat-tab>
+        <ng-template mat-tab-label>
+          Options ({{ optionGroups().length }})
+        </ng-template>
+        <div class="tab-content">
         <section class="nested-section" aria-labelledby="options-heading">
           <div class="section-header">
             <h3 id="options-heading" class="section-title">Option groups</h3>
@@ -440,7 +536,13 @@ function httpErrorMessage(
             </div>
           }
         </section>
-
+        </div>
+        </mat-tab>
+        <mat-tab>
+        <ng-template mat-tab-label>
+          Attributes ({{ attributeValues().length }})
+        </ng-template>
+        <div class="tab-content">
         <section class="nested-section" aria-labelledby="attrs-heading">
           <div class="section-header">
             <h3 id="attrs-heading" class="section-title">Attribute values</h3>
@@ -523,8 +625,68 @@ function httpErrorMessage(
             </form>
           }
         </section>
+        </div>
+        </mat-tab>
+        <mat-tab label="Configuration">
+        <div class="tab-content">
+          <cpq-config-rules-panel [productId]="product.id" />
+        </div>
+        </mat-tab>
+        <mat-tab>
+        <ng-template mat-tab-label>
+          Bundles ({{ bundles().length }})
+        </ng-template>
+        <div class="tab-content">
+          <section class="nested-section" aria-labelledby="bundles-heading">
+            <div class="section-header">
+              <h3 id="bundles-heading" class="section-title">Product bundles</h3>
+              <button mat-stroked-button type="button" (click)="openCreateBundle()">
+                <mat-icon>add</mat-icon>
+                Create bundle
+              </button>
+            </div>
 
-        <cpq-config-rules-panel [productId]="product.id" />
+            @if (bundlesError(); as err) {
+              <div class="section-error" role="alert">{{ err }}</div>
+            }
+
+            @if (bundlesLoading()) {
+              <div class="section-loading" role="status">
+                <mat-spinner diameter="32" aria-label="Loading bundles" />
+              </div>
+            } @else if (bundles().length === 0) {
+              <app-empty-state
+                icon="layers"
+                title="No bundles"
+                message="This product has no bundles yet."
+              />
+            } @else {
+              <div class="groups-list">
+                @for (bundle of bundles(); track bundle.id) {
+                  <mat-card class="group-card" (click)="goToBundle(bundle.id)" role="button" tabindex="0" style="cursor: pointer">
+                    <mat-card-header>
+                      <mat-card-title>{{ bundle.name }}</mat-card-title>
+                      <mat-card-subtitle>
+                        {{ bundle.discountType ?? 'NONE' }}
+                        @if (bundle.discountValue) {
+                          · {{ bundle.discountValue }}{{ bundle.discountType === 'PERCENTAGE' ? '%' : '' }} off
+                        }
+                        · {{ (bundle.items ?? []).length }} items
+                      </mat-card-subtitle>
+                    </mat-card-header>
+                    @if (bundle.description) {
+                      <mat-card-content>
+                        <p class="muted">{{ bundle.description }}</p>
+                      </mat-card-content>
+                    }
+                  </mat-card>
+                }
+              </div>
+            }
+          </section>
+        </div>
+        </mat-tab>
+        </mat-tab-group>
       </div>
     } @else {
       <app-empty-state
@@ -561,8 +723,8 @@ function httpErrorMessage(
         margin: 0 32px 16px;
         padding: 10px 12px;
         border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        background: var(--crm-color-danger-container);
+        color: var(--crm-color-danger);
         font-size: 0.875rem;
       }
 
@@ -595,12 +757,12 @@ function httpErrorMessage(
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.4px;
-        color: #757575;
+        color: var(--crm-color-muted);
       }
 
       .value {
         font-size: 15px;
-        color: #212121;
+        color: var(--crm-color-ink);
       }
 
       .edit-form {
@@ -653,8 +815,8 @@ function httpErrorMessage(
       .section-error {
         padding: 8px 10px;
         border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        background: var(--crm-color-danger-container);
+        color: var(--crm-color-danger);
         font-size: 0.875rem;
       }
 
@@ -690,12 +852,12 @@ function httpErrorMessage(
            string via innerText / a11y, breaking UAT contracts (e.g. "default" badge). */
         padding: 2px 6px;
         border-radius: 4px;
-        background: #e3f2fd;
-        color: #1565c0;
+        background: var(--crm-color-info-container);
+        color: var(--crm-color-info);
       }
 
       .muted {
-        color: #757575;
+        color: var(--crm-color-muted);
         font-size: 0.875rem;
       }
 
@@ -709,14 +871,14 @@ function httpErrorMessage(
       .attrs-table td {
         text-align: left;
         padding: 10px 12px;
-        border-bottom: 1px solid #e0e0e0;
+        border-bottom: 1px solid var(--crm-color-line);
       }
 
       .attrs-table th {
         font-size: 12px;
         text-transform: uppercase;
         letter-spacing: 0.4px;
-        color: #757575;
+        color: var(--crm-color-muted);
       }
 
       .attr-form {
@@ -733,6 +895,37 @@ function httpErrorMessage(
 
       .set-attr-btn {
         margin-top: 4px;
+      }
+
+      .toggles-row {
+        gap: 24px;
+        align-items: center;
+        padding: 8px 0;
+      }
+
+      .metadata-value {
+        font-family: monospace;
+        font-size: 13px;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      .tab-content {
+        padding: 24px 0;
+      }
+
+      .breadcrumb-link {
+        color: var(--crm-color-muted);
+        text-decoration: none;
+      }
+
+      .breadcrumb-link:hover {
+        text-decoration: underline;
+      }
+
+      .breadcrumb-separator {
+        margin: 0 6px;
+        color: var(--crm-color-muted);
       }
 
       @media (max-width: 768px) {
@@ -794,6 +987,7 @@ export class CatalogDetailComponent implements OnInit {
   readonly service = inject(ProductService);
   private readonly optionService = inject(ProductOptionService);
   private readonly attributeService = inject(ProductAttributeService);
+  private readonly bundleService = inject(ProductBundleService);
 
   /** Route param `:id` (string from Angular router). */
   readonly id = input.required<string>();
@@ -823,11 +1017,17 @@ export class CatalogDetailComponent implements OnInit {
   readonly attrsBusy = signal(false);
   readonly attrsError = signal<string | null>(null);
 
+  readonly bundles = computed(() => this.bundleService.bundles());
+  readonly bundlesLoading = computed(() => this.bundleService.loading());
+  readonly bundlesError = computed(() => this.bundleService.error());
+
   readonly productTypes: CatalogProductType[] = [...CATALOG_PRODUCT_TYPES];
   /** The edit form shows labels, as the header and list do; the values are unchanged. */
   protected readonly typeLabels: Record<string, string> = CATALOG_PRODUCT_TYPE_LABELS;
   protected readonly categoryLabels: Record<string, string> = PRODUCT_CATEGORY_LABELS;
   protected readonly statusLabels: Record<string, string> = PRODUCT_STATUS_LABELS;
+  protected readonly billingFrequencyLabels: Record<string, string> = BILLING_FREQUENCY_LABELS;
+  readonly billingFrequencies: BillingFrequency[] = ['MONTHLY', 'QUARTERLY', 'ANNUAL', 'ONE_TIME'];
   readonly categories: ProductCategory[] = [
     'SUBSCRIPTION',
     'LICENSE',
@@ -856,6 +1056,13 @@ export class CatalogDetailComponent implements OnInit {
     }),
     listPrice: this.fb.control<number | null>(null),
     currency: ['', [Validators.maxLength(3)]],
+    billingFrequency: this.fb.nonNullable.control<BillingFrequency | ''>(''),
+    unitOfMeasure: ['', [Validators.maxLength(50)]],
+    effectiveFrom: [''],
+    effectiveTo: [''],
+    configurable: [false],
+    bundle: [false],
+    metadata: [''],
   });
 
   readonly attrForm = this.fb.nonNullable.group({
@@ -891,6 +1098,7 @@ export class CatalogDetailComponent implements OnInit {
     this.loadOptionGroups(numericId);
     this.loadAttributeValues(numericId);
     this.loadAttributeDefinitions();
+    this.loadBundles(numericId);
   }
 
   startEdit(): void {
@@ -907,6 +1115,13 @@ export class CatalogDetailComponent implements OnInit {
       status: product.status,
       listPrice: product.listPrice ?? null,
       currency: product.currency ?? '',
+      billingFrequency: product.billingFrequency ?? '',
+      unitOfMeasure: product.unitOfMeasure ?? '',
+      effectiveFrom: product.effectiveFrom ?? '',
+      effectiveTo: product.effectiveTo ?? '',
+      configurable: product.configurable ?? false,
+      bundle: product.bundle ?? false,
+      metadata: product.metadata ?? '',
     });
     this.editing.set(true);
   }
@@ -948,6 +1163,21 @@ export class CatalogDetailComponent implements OnInit {
     if (currency) {
       request.currency = currency.toUpperCase();
     }
+
+    if (value.billingFrequency) {
+      request.billingFrequency = value.billingFrequency as BillingFrequency;
+    }
+    const uom = (value.unitOfMeasure as string)?.trim();
+    if (uom) request.unitOfMeasure = uom;
+
+    if (value.effectiveFrom) request.effectiveFrom = value.effectiveFrom as string;
+    if (value.effectiveTo) request.effectiveTo = value.effectiveTo as string;
+
+    request.configurable = value.configurable as boolean;
+    request.bundle = value.bundle as boolean;
+
+    const metadata = (value.metadata as string)?.trim();
+    if (metadata) request.metadata = metadata;
 
     this.saveError.set(null);
     this.saving.set(true);
@@ -1179,6 +1409,24 @@ export class CatalogDetailComponent implements OnInit {
     });
   }
 
+  openCreateBundle(): void {
+    const product = this.product();
+    if (!product) return;
+    const ref = this.dialog.open(ProductBundleCreateDialogComponent, {
+      width: '520px',
+    });
+    ref.afterClosed().subscribe((created: ProductBundleDto | undefined) => {
+      if (created) {
+        this.notification.success('Bundle created');
+        this.loadBundles(product.id);
+      }
+    });
+  }
+
+  goToBundle(bundleId: number): void {
+    void this.router.navigate(['/product-bundles', bundleId]);
+  }
+
   goBack(): void {
     void this.router.navigate(['/catalog']);
   }
@@ -1224,6 +1472,10 @@ export class CatalogDetailComponent implements OnInit {
         );
       },
     });
+  }
+
+  private loadBundles(productId: number): void {
+    this.bundleService.listByProductId(productId);
   }
 
   private loadAttributeDefinitions(): void {
