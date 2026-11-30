@@ -3,26 +3,20 @@ package com.opencrm.ai.agent.governance;
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
 import com.opencrm.ai.agent.CpqAgent;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.Prompt;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 @Service("cpq-agent-024")
 public class MultiLevelApprovalRoutingAgent implements CpqAgent {
 
-    private final ChatClient chatClient;
+    private final LegacyTextClient textClient;
 
-    public MultiLevelApprovalRoutingAgent(ChatClient chatClient) {
-        this.chatClient = chatClient;
+    public MultiLevelApprovalRoutingAgent(LegacyTextClient textClient) {
+        this.textClient = textClient;
     }
 
     @Override
@@ -42,20 +36,12 @@ public class MultiLevelApprovalRoutingAgent implements CpqAgent {
 
     @Override
     public AgentResponse invoke(AgentRequest request) {
-        List<Message> messages = new ArrayList<>();
-
-        if (request.getSystemPrompt() != null && !request.getSystemPrompt().isBlank()) {
-            messages.add(new SystemMessage(request.getSystemPrompt()));
+        String systemPrompt = request.getSystemPrompt();
+        if (systemPrompt != null && systemPrompt.isBlank()) {
+            systemPrompt = null;
         }
-
-        if (request.getMessages() != null) {
-            for (String msg : request.getMessages()) {
-                messages.add(new UserMessage(msg));
-            }
-        }
-
-        ChatResponse response = chatClient.call(new Prompt(messages));
-        String outputContent = response.getResult().getOutput().getContent();
+        List<String> userMessages = request.getMessages() != null ? request.getMessages() : List.of();
+        String outputContent = textClient.generate(systemPrompt, userMessages);
 
         return new AgentResponse() {
             @Override
