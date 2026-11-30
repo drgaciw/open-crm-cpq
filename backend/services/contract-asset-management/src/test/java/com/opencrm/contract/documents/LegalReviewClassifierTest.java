@@ -92,6 +92,14 @@ class LegalReviewClassifierTest {
     }
 
     @Test
+    void sameProductUpdateWithPriceAndTermHeaderEditsSkipsLegalReview() {
+        LegalReviewClassifier.Decision decision = LegalReviewClassifier.classify(updateSource("SKU-A"), QUOTE_ID,
+                List.of(line(ActionCode.UPDATE, "SKU-A")), Set.of("price", "term"));
+        assertThat(decision.legalReviewRequired()).isFalse();
+        assertThat(decision.errorCode()).isNull();
+    }
+
+    @Test
     void productSwapByUpdateRequiresLegalReview() {
         assertThat(classifyWith(updateSource("SKU-A"),
                 line(ActionCode.UPDATE, "SKU-B")).legalReviewRequired()).isTrue();
