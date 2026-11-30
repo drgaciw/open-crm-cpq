@@ -10,4 +10,12 @@ public interface LegalReviewEvidence {
     LegalReviewClassifier.QuoteMembership quoteMembership(UUID quoteId);
 
     LegalReviewClassifier.CatalogProduct catalogProduct(String sku);
+
+    /**
+     * Product external id of the live accepted line on that subscription, or {@code null} when it cannot be
+     * established. The default fails closed.
+     */
+    default String sourceProduct(UUID subscriptionId, String acceptedLineUuid) {
+        return null;
+    }
 }
