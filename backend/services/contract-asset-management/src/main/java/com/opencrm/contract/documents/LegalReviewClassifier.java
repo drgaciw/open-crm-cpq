@@ -69,7 +69,7 @@ public final class LegalReviewClassifier {
     }
 
     /**
-     * 594-F1 option B. drg owner ruling, 7:15 PM CT Nov 23 2026.
+     * 594-F1 option B. Decision ruling, 7:15 PM CT Nov 23 2026.
      * A new SaaS SKU, one that is not already on the quote, still requires legal review.
      * 594-F1-C stays NEEDS_OWNER with drg. To also skip new SaaS SKUs, change this method to return false.
      */

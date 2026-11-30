@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * DRG-594 option B. drg owner ruling, 7:15 PM CT Nov 23 2026.
+ * DRG-594 option B. Decision ruling, 7:15 PM CT Nov 23 2026.
  * These tests are red until the server-side classifier exists. 594-F1-C stays held:
  * a new SaaS SKU still requires legal review.
  */
