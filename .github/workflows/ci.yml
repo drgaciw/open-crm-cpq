@@ -252,12 +252,12 @@ jobs:
     needs: [frontend]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           java-version: '25'
           distribution: temurin
           cache: maven
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '26.13.1'
           cache: npm
@@ -271,7 +271,7 @@ jobs:
         run: bash scripts/ci/run-core.sh frontend-uat
       - name: Upload UAT failure artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-uat-artifacts
           path: ci-reports/frontend-uat/**
