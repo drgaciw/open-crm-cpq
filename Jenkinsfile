@@ -63,7 +63,7 @@ def runAiStage(String scriptName, String extraArgs = '') {
 
 pipeline {
   // Dev: omit JENKINS_AGENT_LABEL (defaults to any); JENKINS_NUM_EXECUTORS=2 on controller (compose/JCasC).
-  // Prod: set JENKINS_AGENT_LABEL (e.g. linux docker maven node22) and JENKINS_NUM_EXECUTORS=0 on controller.
+  // Prod: set JENKINS_AGENT_LABEL (e.g. linux && docker && maven && node26) and JENKINS_NUM_EXECUTORS=0 on controller.
   agent { label "${env.JENKINS_AGENT_LABEL ?: 'any'}" }
 
   options {
