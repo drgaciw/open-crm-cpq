@@ -14,7 +14,7 @@ import { expectSnackbar, dismissSnackbars } from '../../lib/overlays.mjs';
 import { scopeLocator, controlLocator, fillField, readField, fieldError, selectOptions, normalizeValue, readPath } from '../../lib/fields.mjs';
 import { ApiCallError } from '../../lib/api.mjs';
 import { ensure, uniqueName, runPrefix } from '../fixtures.mjs';
-import { list, detail, CATEGORIES, STATUS_FILTER_LABELS } from '../specs/catalog.mjs';
+import { list, detail, CATEGORY_FILTER_LABELS, STATUS_FILTER_LABELS } from '../specs/catalog.mjs';
 import { runShell } from '../runners/shell.mjs';
 import { runFieldContract, openForm } from '../runners/fieldContract.mjs';
 import { runDetailPanels } from '../workflows/catalog-detail-panels.mjs';
@@ -97,7 +97,7 @@ export default {
     await runShell(ctx, list);
 
     for (const [name, filter, values, all] of [
-      ['category', CATEGORY_FILTER, CATEGORIES, 'All categories'],
+      ['category', CATEGORY_FILTER, CATEGORY_FILTER_LABELS, 'All categories'],
       ['status', STATUS_FILTER, STATUS_FILTER_LABELS, 'All statuses'],
     ]) {
       await runCheck(ctx, `catalog.filter.${name}.options`, async () => {
@@ -251,7 +251,7 @@ export default {
           await page.getByRole('heading', { level: 1 }).filter({ hasText: name }).waitFor({ state: 'visible' });
           await page.getByText(sku, { exact: true }).first().waitFor({ state: 'visible' });
           const text = (await detailCard().innerText()).replace(/\s+/g, ' ');
-          const missing = ['Draft', 'SUBSCRIPTION', 'SAAS_FLAT_RATE', '49.50', '—'].filter((t) => !text.includes(t));
+          const missing = ['Draft', 'Subscription', 'SaaS Flat Rate', '49.50', '—'].filter((t) => !text.includes(t));
           if (missing.length) throw new Error(`details card lacks ${missing.join(', ')} — shows "${text}"`);
           return text.slice(0, 140);
         },
@@ -275,7 +275,7 @@ export default {
           await headerButton('Edit').click();
           const card = editCard();
           await card.waitFor({ state: 'visible' });
-          // The edit form shows labels since the Jev + Playwright MCP UAT (2026-11-15); the detail card above still prints the enum.
+          // The edit form shows labels since the Jev + Playwright MCP UAT (2026-11-15), as the detail card does.
           const expected = { Name: name, 'Product type': 'SaaS Flat Rate', Category: 'Subscription', Status: 'Draft', 'List price': '49.5', Currency: 'USD' };
           const wrong = [];
           for (const [label, want] of Object.entries(expected)) {
@@ -322,7 +322,7 @@ export default {
           await page.getByRole('heading', { level: 1 }).filter({ hasText: newName }).waitFor({ state: 'visible' });
           await expectSnackbar(page, 'Product updated');
           const text = (await detailCard().innerText()).replace(/\s+/g, ' ');
-          const missing = ['Active', 'SERVICES', 'TRAINING', '99.25', 'Edited by the UAT.'].filter((t) => !text.includes(t));
+          const missing = ['Active', 'Services', 'Training', '99.25', 'Edited by the UAT.'].filter((t) => !text.includes(t));
           if (missing.length) throw new Error(`details card lacks ${missing.join(', ')} after save — shows "${text}"`);
           return `changed ${Object.keys(state.edited).join(', ')}`;
         },
@@ -409,13 +409,14 @@ export default {
     await runCheck(ctx, 'catalog.filter.category.server-side', async () => {
       await goto(page, list.path);
       const requested = page.waitForResponse((r) => r.url().includes(`${API}?`) && r.url().includes('category=LICENSE'), { timeout: 10000 }).catch(() => null);
-      await fillField(page, main(page), CATEGORY_FILTER, 'LICENSE');
+      // The option reads "License" (DRG-760); the request still filters by the LICENSE enum.
+      await fillField(page, main(page), CATEGORY_FILTER, 'License');
       if (!(await requested)) throw new Error('selecting Category=LICENSE did not request /products?category=LICENSE');
       await dataRows(page).first().waitFor({ state: 'visible' });
-      const categories = await waitUntil(() => cellTexts(page, 2), (v) => v.length > 0 && v.every((c) => c === 'LICENSE'), {
+      const categories = await waitUntil(() => cellTexts(page, 3), (v) => v.length > 0 && v.every((c) => c === 'License'), {
         describe: (v) => `rows show categories [${[...new Set(v)].join(', ')}] under Category=LICENSE`,
       });
-      return `${categories.length} rows, all LICENSE`;
+      return `${categories.length} rows, all License`;
     });
 
     await runCheck(ctx, 'catalog.filter.status.server-side', async () => {
@@ -497,7 +498,7 @@ export default {
 
       await searchFor(page, token);
       await waitUntil(() => dataRows(page).count(), (n) => n === size, { describe: (n) => `expected ${size} rows on search page 1, saw ${n}` });
-      await fillField(page, main(page), CATEGORY_FILTER, 'SUPPORT');
+      await fillField(page, main(page), CATEGORY_FILTER, 'Support');
       const found = await dataRows(page).filter({ hasText: target.name }).first()
         .waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false);
       if (found) return `${target.name} (SUPPORT, search page 2) is listed`;
