@@ -110,8 +110,19 @@ test('createMcpClient stops the server when the handshake fails', async () => {
   assert.throws(() => process.kill(pid, 0), /ESRCH/, 'the server process is still running');
 });
 
+test('a named clickable data row (DRG-759) is still described by its cells', () => {
+  const yaml = `- table [ref=e150]:
+  - rowgroup [ref=e160]:
+    - row "Open UAT Org 1" [ref=e161] [cursor=pointer]:
+      - cell "UAT Org 1" [ref=e162]
+      - cell "—" [ref=e163]`;
+  const elements = parseSnapshot(yaml);
+  assert.deepEqual(tableRows(elements), [{ ref: 'e161', cells: ['UAT Org 1', '—'] }]);
+  assert.deepEqual(actionCandidates(elements).map((a) => a.label), ['table row: UAT Org 1 | —']);
+});
+
 test('tableRows groups each data row with its cell texts; header rows are skipped', () => {
-  // As the data table renders: rows carry no name, only their cells do.
+  // Rows without a name, as a table that sets none renders them.
   const yaml = `- table [ref=e150]:
   - rowgroup [ref=e151]:
     - row "Account Name Industry" [ref=e152]:
