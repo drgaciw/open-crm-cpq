@@ -12,7 +12,6 @@ import com.opencrm.ai.audit.AgentAuditLogger;
 import com.opencrm.ai.llm.AzureLegacyTextConfiguration;
 import com.opencrm.ai.llm.LegacyTextClient;
 import com.opencrm.ai.llm.LlmAdapter;
-import com.opencrm.ai.llm.SpringAiLegacyTextClient;
 import com.opencrm.ai.llm.SpringAiLlmAdapter;
 import com.opencrm.ai.profile.SellingProfileContextProvider;
 import org.junit.jupiter.api.Tag;
@@ -41,7 +40,7 @@ class OpenRouterAgentContextTest {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
                 .withUserConfiguration(AllProductionAgents.class, OpenRouterExecutionConfiguration.class,
-                        SpringAiLlmAdapter.class, SpringAiLegacyTextClient.class)
+                        SpringAiLlmAdapter.class, AzureLegacyTextConfiguration.class)
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .withBean(AgentAuditLogger.class, () -> mock(AgentAuditLogger.class))
                 .withBean(SellingProfileContextProvider.class, () -> mock(SellingProfileContextProvider.class))
@@ -84,7 +83,7 @@ class OpenRouterAgentContextTest {
                         assertThat(agent.stream(request).collectList().block())
                                 .singleElement().asString().contains(UnavailableLegacyChatClient.REASON);
                     }
-                    verifyNoInteractions(azure, streamingAzure);
+                    verifyNoInteractions(azure);
                 });
     }
 

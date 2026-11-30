@@ -1,7 +1,9 @@
 package com.opencrm.ai;
 
+import com.openai.client.OpenAIClient;
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.orchestration.DealStrategistAgent;
+import com.opencrm.ai.llm.LegacyTextClient;
 import com.opencrm.ai.llm.LlmAdapter;
 import com.opencrm.ai.llm.SpringAiLlmAdapter;
 import com.opencrm.ai.registry.CpqAgentToolClients;
@@ -75,8 +77,8 @@ class AiApplicationStartupIntegrationTest {
                 "--spring.security.user.name=smoke", "--spring.security.user.password=synthetic-smoke-only",
                 "--spring.main.banner-mode=off")) {
             assertThat(context.getBean(LlmAdapter.class)).isInstanceOf(OpenRouterLlmAdapter.class);
-            assertThat(context.getBean(ChatClient.class).getClass().getSimpleName()).isEqualTo("UnavailableLegacyChatClient");
-            assertThat(context.getBean(StreamingChatClient.class)).isSameAs(context.getBean(ChatClient.class));
+            assertThat(context.getBean(LegacyTextClient.class).getClass().getSimpleName()).isEqualTo("UnavailableLegacyChatClient");
+            assertThat(context.getBeansOfType(OpenAIClient.class)).isEmpty();
             var agent = context.getBean(DealStrategistAgent.class);
             var request = mock(AgentRequest.class);
             var result = agent.invoke(request);
