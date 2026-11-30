@@ -4,7 +4,7 @@
     "case": "missing-catalog-requires-legal-review",
     "note": "Fail closed. Missing catalog data requires legal review even when the SKU is already on the quote.",
     "status": "Decided",
-    "owner_decision": "B. drg owner ruling, 7:15 PM CT Nov 23 2026",
+    "owner_decision": "B. Decision ruling, 7:15 PM CT Nov 23 2026",
     "input": {
         "document_state_before": "DRAFT",
         "quote_skus": ["SKU-A"],
