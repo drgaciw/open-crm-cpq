@@ -2,34 +2,32 @@ package com.opencrm.ai.agent.governance;
 
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
+import com.opencrm.ai.llm.LegacyTextClient;
+import com.opencrm.ai.llm.LegacyTextClient.TextChunk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class QuoteDocumentGenerationAgentTest {
 
-    private ChatClient chatClient;
-    private StreamingChatClient streamingChatClient;
+    private LegacyTextClient textClient;
     private QuoteDocumentGenerationAgent agent;
 
     @BeforeEach
     void setUp() {
-        chatClient = mock(ChatClient.class);
-        streamingChatClient = mock(StreamingChatClient.class);
-        agent = new QuoteDocumentGenerationAgent(chatClient, streamingChatClient);
+        textClient = mock(LegacyTextClient.class);
+        agent = new QuoteDocumentGenerationAgent(textClient);
     }
 
     @Test
@@ -43,53 +41,43 @@ class QuoteDocumentGenerationAgentTest {
     void testInvokeSuccess() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("You are a quote document generation agent.");
-        when(request.getMessages()).thenReturn(List.of("Generate a quote document."));
-
-        String mockResponseContent = "Quote document generated.";
-        Generation generation = new Generation(mockResponseContent);
-        ChatResponse chatResponse = new ChatResponse(List.of(generation));
-
-        when(chatClient.call(any(Prompt.class))).thenReturn(chatResponse);
+        List<String> messages = List.of("Generate a quote document.", "Include the rationale.");
+        when(request.getMessages()).thenReturn(messages);
+        String output = "Quote document generated.";
+        when(textClient.generate("You are a quote document generation agent.", messages)).thenReturn(output);
 
         AgentResponse response = agent.invoke(request);
 
         assertTrue(response.isSuccess());
-        assertEquals(mockResponseContent, response.getOutput());
-
-        Map<String, Object> metadata = response.getMetadata();
-        assertEquals("Semi-autonomous", metadata.get("autonomy"));
+        assertEquals(output, response.getOutput());
+        assertEquals(Map.of("autonomy", "Semi-autonomous"), response.getMetadata());
     }
 
     @Test
     void testInvokeFailure() {
         AgentRequest request = mock(AgentRequest.class);
-        when(request.getSystemPrompt()).thenReturn("You are a quote document generation agent.");
-        when(request.getMessages()).thenReturn(List.of("Generate a quote document."));
-
-        when(chatClient.call(any(Prompt.class))).thenThrow(new RuntimeException("LLM error"));
+        when(request.getMessages()).thenReturn(null);
+        List<String> messages = List.of("Generate a professional quote document from the provided CPQ data.");
+        when(textClient.generate(null, messages)).thenThrow(new RuntimeException("LLM error"));
 
         AgentResponse response = agent.invoke(request);
 
         assertFalse(response.isSuccess());
-        assertTrue(response.getOutput().contains("LLM error"));
+        assertEquals("Error invoking Quote Document Generation Agent: LLM error", response.getOutput());
+        assertTrue(response.getMetadata().isEmpty());
     }
 
     @Test
     void testStreamSuccess() {
         AgentRequest request = mock(AgentRequest.class);
-        when(request.getSystemPrompt()).thenReturn("System prompt");
-        when(request.getMessages()).thenReturn(List.of("User message"));
+        when(request.getSystemPrompt()).thenReturn("  ");
+        List<String> messages = List.of("User message", "Follow-up");
+        when(request.getMessages()).thenReturn(messages);
+        when(textClient.streamChunks("  ", messages))
+                .thenReturn(Flux.just(new TextChunk("Quote "), new TextChunk("generated.")));
 
-        ChatResponse chunk1 = new ChatResponse(List.of(new Generation("Quote ")));
-        ChatResponse chunk2 = new ChatResponse(List.of(new Generation("generated.")));
-
-        when(streamingChatClient.stream(any(Prompt.class))).thenReturn(Flux.just(chunk1, chunk2));
-
-        Flux<String> resultFlux = agent.stream(request);
-
-        StepVerifier.create(resultFlux)
-                .expectNext("Quote ")
-                .expectNext("generated.")
+        StepVerifier.create(agent.stream(request))
+                .expectNext("Quote ", "generated.")
                 .verifyComplete();
     }
 }
