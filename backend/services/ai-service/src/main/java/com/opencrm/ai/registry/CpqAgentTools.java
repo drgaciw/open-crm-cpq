@@ -12,8 +12,8 @@ import java.util.function.Function;
  * CPQ agent tools wired to agent-contract gateway paths (Lane 2b).
  *
  * <p>Simulated customer-segment and margin tools remain in {@link ToolRegistry} until
- * real endpoints exist. Spring AI 0.8.1 registers tools as {@link Function} beans with
- * {@link Description}; {@code @Tool} method annotations require Spring AI 1.0+.</p>
+ * real endpoints exist. The deterministic clients remain exposed as {@link Function}
+ * beans. The Azure text transport advertises only tools explicitly named in its chat options.</p>
  */
 @Configuration
 public class CpqAgentTools {
