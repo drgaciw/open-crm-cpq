@@ -7,6 +7,8 @@ import { validateSpec } from '../contract.mjs';
 
 export const STATUS_OPTIONS = ['All statuses', 'Draft', 'Active', 'Deprecated', 'Archived'];
 export const RULE_TYPES = ['PRICING', 'CONFIGURATION', 'APPROVAL', 'RENEWAL', 'RISK'];
+/** The rule dialog shows words (shared-models RULE_TYPE_LABELS, DRG-760); the API keeps the enum. */
+const RULE_TYPE_LABELS = { PRICING: 'Pricing', CONFIGURATION: 'Configuration', APPROVAL: 'Approval', RENEWAL: 'Renewal', RISK: 'Risk' };
 export const DATE_FIELDS = ['Effective date', 'Expiration date'];
 
 export const IMPACT_LABELS = [
@@ -135,8 +137,8 @@ export const detailFor = (id) => validateSpec({
         persist: { create: true, update: true, apiPath: 'description' },
       },
       {
-        label: 'Rule type', kind: 'select', default: 'PRICING', sample: 'APPROVAL', editSample: 'RISK',
-        options: RULE_TYPES.map((t) => ({ label: t, value: t })),
+        label: 'Rule type', kind: 'select', default: 'Pricing', sample: 'Approval', editSample: 'Risk',
+        options: RULE_TYPES.map((t) => ({ label: RULE_TYPE_LABELS[t], value: t })),
         persist: { create: true, update: true, apiPath: 'ruleType' },
         hypothesis: 'H-CPQ-PR-003',
       },

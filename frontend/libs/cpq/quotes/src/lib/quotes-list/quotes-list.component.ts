@@ -24,6 +24,7 @@ import {
   QuoteDealType,
   QuoteDto,
   QuoteStatus,
+  QUOTE_DEAL_TYPE_LABELS,
   QUOTE_STATUS_LABELS,
 } from '@frontend/shared-models';
 import { QuoteService } from '../quote.service';
@@ -95,7 +96,7 @@ interface QuoteTableRow {
           >
             <mat-option value="">All deal types</mat-option>
             @for (t of dealTypes; track t) {
-              <mat-option [value]="t">{{ t }}</mat-option>
+              <mat-option [value]="t">{{ dealTypeLabels[t] ?? t }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -192,6 +193,7 @@ export class QuotesListComponent implements OnInit {
   ];
   /** H-CPQ-Q-002: filter by the enum, show the same words as the status badge. */
   readonly statusOptions = this.statuses.map((value) => ({ value, label: QUOTE_STATUS_LABELS[value] }));
+  readonly dealTypeLabels: Record<string, string> = QUOTE_DEAL_TYPE_LABELS;
   readonly dealTypes: QuoteDealType[] = [
     'NEW',
     'AMENDMENT',
@@ -236,7 +238,9 @@ export class QuotesListComponent implements OnInit {
       name: quote.name,
       customerExternalId: quote.customerExternalId,
       status: quote.status,
-      dealType: quote.dealType ?? '—',
+      dealType: quote.dealType
+        ? (QUOTE_DEAL_TYPE_LABELS[quote.dealType] ?? quote.dealType)
+        : '—',
       totalAmount: quote.totalAmount ?? 0,
     })),
   );

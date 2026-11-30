@@ -16,7 +16,7 @@ export const STATUS_FILTER_LABELS = ['Draft', 'Active', 'Deprecated', 'Retired']
 export const SELECTION_TYPES = ['SINGLE', 'MULTIPLE', 'REQUIRED_SINGLE'];
 export const RULE_TYPES = ['REQUIRES', 'EXCLUDES', 'RECOMMENDS', 'DEFAULT', 'VALIDATES'];
 
-/** Option groups and config rules still render raw enum constants, so label === value there (H-CPQ-P-006). */
+/** Selects that still render raw enum constants (config-rule Status): label === value (H-CPQ-P-006). */
 const raw = (values) => values.map((v) => ({ label: v, value: v }));
 
 /**
@@ -34,6 +34,12 @@ const TYPE_LABELS = {
 const CATEGORY_LABELS = { SUBSCRIPTION: 'Subscription', LICENSE: 'License', SUPPORT: 'Support', SERVICES: 'Services', ADD_ON: 'Add-on' };
 const STATUS_LABELS = { DRAFT: 'Draft', ACTIVE: 'Active', DEPRECATED: 'Deprecated', RETIRED: 'Retired' };
 const labelled = (values, labels) => values.map((v) => ({ label: labels[v], value: v }));
+/** DRG-760: SELECTION_TYPE_LABELS, ADJUSTMENT_TYPE_LABELS and CONFIG_RULE_TYPE_LABELS in shared-models. */
+const SELECTION_TYPE_LABELS = { SINGLE: 'Single', MULTIPLE: 'Multiple', REQUIRED_SINGLE: 'Required single' };
+const ADJUSTMENT_TYPE_LABELS = { ABSOLUTE: 'Absolute', PERCENTAGE: 'Percentage' };
+const RULE_TYPE_LABELS = { REQUIRES: 'Requires', EXCLUDES: 'Excludes', RECOMMENDS: 'Recommends', DEFAULT: 'Default', VALIDATES: 'Validates' };
+/** List Category filter labels (PRODUCT_CATEGORY_LABELS, DRG-760); the Category column shows them too. */
+export const CATEGORY_FILTER_LABELS = CATEGORIES.map((c) => CATEGORY_LABELS[c]);
 
 export const list = validateSpec({
   id: 'catalog',
@@ -123,8 +129,8 @@ export const optionGroupDialog = dialogSpec('catalog.option-group', {
   fields: [
     { label: 'Name', kind: 'input', required: true, sample: 'UAT group',
       validators: [{ kind: 'required', sample: '', expectError: 'Name is required' }] },
-    { label: 'Selection type', kind: 'select', required: true, default: '', sample: 'SINGLE',
-      options: raw(SELECTION_TYPES),
+    { label: 'Selection type', kind: 'select', required: true, default: '', sample: 'Single',
+      options: labelled(SELECTION_TYPES, SELECTION_TYPE_LABELS),
       validators: [{ kind: 'required', sample: '', expectError: 'Selection type is required' }] },
     { label: 'Min selections', kind: 'number', default: '0' },
     { label: 'Max selections', kind: 'number', default: '' },
@@ -142,8 +148,8 @@ export const configRuleDialog = dialogSpec('catalog.config-rule', {
   fields: [
     { label: 'Name', kind: 'input', required: true, sample: 'UAT rule',
       validators: [{ kind: 'required', sample: '', expectError: 'Name is required' }] },
-    { label: 'Rule type', kind: 'select', required: true, default: '', sample: 'REQUIRES',
-      options: raw(RULE_TYPES),
+    { label: 'Rule type', kind: 'select', required: true, default: '', sample: 'Requires',
+      options: labelled(RULE_TYPES, RULE_TYPE_LABELS),
       validators: [{ kind: 'required', sample: '', expectError: 'Rule type is required' }] },
     { label: 'Target product ID (optional)', kind: 'number', default: '' },
     { label: 'Condition expression (optional)', kind: 'textarea',
@@ -169,7 +175,7 @@ export const optionDialog = dialogSpec('catalog.option', {
       validators: [{ kind: 'required', sample: '', expectError: 'Name is required' }] },
     { label: 'Price adjustment', kind: 'number', default: '' },
     { label: 'Adjustment type', kind: 'select', default: '',
-      options: [{ label: '—', value: null }, { label: 'ABSOLUTE', value: 'ABSOLUTE' }, { label: 'PERCENTAGE', value: 'PERCENTAGE' }] },
+      options: [{ label: '—', value: null }, ...labelled(['ABSOLUTE', 'PERCENTAGE'], ADJUSTMENT_TYPE_LABELS)] },
     { label: 'Default option', kind: 'checkbox', default: false },
   ],
 });

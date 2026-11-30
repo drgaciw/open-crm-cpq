@@ -25,6 +25,7 @@ import {
 import {
   CATALOG_PRODUCT_TYPE_LABELS,
   CatalogProductType,
+  PRODUCT_CATEGORY_LABELS,
   ProductCategory,
   ProductDto,
   ProductStatus,
@@ -91,7 +92,7 @@ interface CatalogTableRow {
           >
             <mat-option value="">All categories</mat-option>
             @for (c of categories; track c) {
-              <mat-option [value]="c">{{ c }}</mat-option>
+              <mat-option [value]="c">{{ categoryLabels[c] ?? c }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -251,6 +252,7 @@ export class CatalogListComponent implements OnInit {
   ];
 
   readonly typeLabels: Record<string, string> = CATALOG_PRODUCT_TYPE_LABELS;
+  readonly categoryLabels: Record<string, string> = PRODUCT_CATEGORY_LABELS;
 
   private searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -378,7 +380,7 @@ export class CatalogListComponent implements OnInit {
       sku: p.sku,
       name: p.name,
       productType: CATALOG_PRODUCT_TYPE_LABELS[p.productType] ?? p.productType,
-      category: p.category,
+      category: PRODUCT_CATEGORY_LABELS[p.category] ?? p.category,
       status: p.status,
       listPrice: p.listPrice ?? 0,
     };
