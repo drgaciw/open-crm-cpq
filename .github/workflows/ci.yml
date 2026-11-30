@@ -271,7 +271,7 @@ jobs:
         run: bash scripts/ci/run-core.sh frontend-uat
       - name: Upload UAT failure artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-uat-artifacts
           path: ci-reports/frontend-uat/**
