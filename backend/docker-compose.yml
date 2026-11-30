@@ -2,8 +2,12 @@ version: '3.9'
 
 services:
   # PostgreSQL Database
+  # PostgreSQL 18+/19+ official images expect the volume at /var/lib/postgresql
+  # (PGDATA=/var/lib/postgresql/19/docker) and fail closed if an earlier major-version
+  # cluster already exists on the mounted volume. See docs/runbooks/postgres-local-compose-upgrade.md
+  # for safe backup, restore, volume reuse, and rollback steps.
   postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: opencrm-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -12,7 +16,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
