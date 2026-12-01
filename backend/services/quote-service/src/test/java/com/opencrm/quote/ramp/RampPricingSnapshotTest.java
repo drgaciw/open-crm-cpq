@@ -27,6 +27,19 @@ class RampPricingSnapshotTest {
         quote.setTcv(new BigDecimal("77400.0000"));
         assertThat(RampPricingSnapshot.fingerprint(quote, List.of(line))).isEqualTo(initial);
     }
+    @Test void ac09ReplaySnapshotFingerprintIsIdenticalAndSensitiveToPricedPeriods() {
+        String periods = "{\"pricedPeriods\":[{\"sequence\":1,\"netUnitPrice\":34.00,\"periodAmount\":20400},"
+                + "{\"sequence\":2,\"netUnitPrice\":45.00,\"periodAmount\":27000}],\"rampPolicyContext\":\"policy-v1\"}";
+        // Two independent replays of the same priced result (distinct objects, numeric scale differs).
+        Quote q1 = quote(); QuoteLineItem l1 = line(q1); l1.setPricingWaterfallJson(periods);
+        Quote q2 = quote(); QuoteLineItem l2 = line(q2);
+        l2.setPricingWaterfallJson(periods.replace("34.00", "34").replace("45.00", "45.0"));
+        String first = RampPricingSnapshot.fingerprint(q1, List.of(l1));
+        assertThat(RampPricingSnapshot.fingerprint(q2, List.of(l2))).isEqualTo(first);
+        // Meaningfulness: perturbing one priced period must change the fingerprint.
+        l2.setPricingWaterfallJson(periods.replace("27000", "27001"));
+        assertThat(RampPricingSnapshot.fingerprint(q2, List.of(l2))).isNotEqualTo(first);
+    }
     @Test void datesTaxesAndBillingFrequencyAreBound() {
         Quote quote = quote(); QuoteLineItem line = line(quote);
         String initial = RampPricingSnapshot.fingerprint(quote, List.of(line));
