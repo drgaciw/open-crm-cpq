@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, effect, inject, input, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -118,12 +118,17 @@ import { ContactService } from '../contact.service';
     .link:hover { text-decoration: underline; }
   `],
 })
-export class ContactDetailComponent implements OnInit {
+export class ContactDetailComponent {
   readonly service = inject(ContactService);
   private readonly router = inject(Router);
   id = input.required<string>();
 
-  ngOnInit(): void { this.service.getById(Number(this.id())); }
+  constructor() {
+    effect(() => {
+      const recordId = Number(this.id());
+      untracked(() => this.service.getById(recordId));
+    });
+  }
 
   clearError(): void {
     this.service.error.set(null);

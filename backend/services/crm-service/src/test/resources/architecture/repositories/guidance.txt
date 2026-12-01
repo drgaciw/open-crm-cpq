@@ -1,0 +1,3 @@
+# Recommendation subject and account lookups.
+com.opencrm.crm.recommendation.RecommendedProductsService -> com.opencrm.crm.deal.DealRepository
+com.opencrm.crm.recommendation.RecommendedProductsService -> com.opencrm.crm.organization.OrganizationRepository

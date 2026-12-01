@@ -1,5 +1,9 @@
 package com.opencrm.ai;
 
+import com.openai.client.OpenAIClient;
+import com.opencrm.ai.agent.AgentRequest;
+import com.opencrm.ai.agent.orchestration.DealStrategistAgent;
+import com.opencrm.ai.llm.LegacyTextClient;
 import com.opencrm.ai.llm.LlmAdapter;
 import com.opencrm.ai.llm.SpringAiLlmAdapter;
 import com.opencrm.ai.registry.CpqAgentToolClients;
@@ -8,8 +12,6 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.StreamingChatClient;
 import org.springframework.boot.SpringApplication;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -22,6 +24,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** Boots the whole production application against isolated infrastructure, without inference. */
 @Tag("integration")
@@ -44,6 +47,7 @@ class AiApplicationStartupIntegrationTest {
                 "--spring.security.user.name=smoke", "--spring.security.user.password=synthetic-smoke-only",
                 "--spring.main.banner-mode=off")) {
             assertThat(context.getBean(LlmAdapter.class)).isInstanceOf(SpringAiLlmAdapter.class);
+            assertThat(context.getBeansOfType(OpenAIClient.class)).containsOnlyKeys("azureOpenAiClient");
             assertThat(context.getBean(CpqAgentToolClients.class)).isNotNull();
             assertThat(context.getBeansOfType(OutboxEventPublisher.class)).isEmpty();
             String port = context.getEnvironment().getRequiredProperty("local.server.port");
@@ -64,7 +68,6 @@ class AiApplicationStartupIntegrationTest {
                 "--spring.datasource.password=" + POSTGRES.getPassword(),
                 "--spring.data.redis.host=" + REDIS.getHost(),
                 "--spring.data.redis.port=" + REDIS.getMappedPort(6379),
-                "--spring.autoconfigure.exclude=com.azure.spring.cloud.autoconfigure.implementation.context.AzureTokenCredentialAutoConfiguration,org.springframework.ai.autoconfigure.azure.openai.AzureOpenAiAutoConfiguration",
                 "--opencrm.ai.selection.execution-enabled=true",
                 "--opencrm.ai.selection.profile-file=" + evidenceDirectory.resolve("profile.json"),
                 "--opencrm.ai.selection.catalog-file=" + evidenceDirectory.resolve("catalog.json"),
@@ -74,8 +77,15 @@ class AiApplicationStartupIntegrationTest {
                 "--spring.security.user.name=smoke", "--spring.security.user.password=synthetic-smoke-only",
                 "--spring.main.banner-mode=off")) {
             assertThat(context.getBean(LlmAdapter.class)).isInstanceOf(OpenRouterLlmAdapter.class);
-            assertThat(context.getBean(ChatClient.class).getClass().getSimpleName()).isEqualTo("UnavailableLegacyChatClient");
-            assertThat(context.getBean(StreamingChatClient.class)).isSameAs(context.getBean(ChatClient.class));
+            assertThat(context.getBean(LegacyTextClient.class).getClass().getSimpleName()).isEqualTo("UnavailableLegacyChatClient");
+            assertThat(context.getBeansOfType(OpenAIClient.class)).isEmpty();
+            var agent = context.getBean(DealStrategistAgent.class);
+            var request = mock(AgentRequest.class);
+            var result = agent.invoke(request);
+            assertThat(result.isSuccess()).isFalse();
+            assertThat(result.getOutput()).isEqualTo("Error executing Deal Strategist: LEGACY_AI_WORKFLOW_NOT_QUALIFIED");
+            assertThat(agent.stream(request).blockLast(Duration.ofSeconds(5)))
+                    .isEqualTo("Error streaming Deal Strategist: LEGACY_AI_WORKFLOW_NOT_QUALIFIED");
             assertThat(context.getBean(CpqAgentToolClients.class)).isNotNull();
             assertThat(context.getBeansOfType(OutboxEventPublisher.class)).isEmpty();
             String port = context.getEnvironment().getRequiredProperty("local.server.port");

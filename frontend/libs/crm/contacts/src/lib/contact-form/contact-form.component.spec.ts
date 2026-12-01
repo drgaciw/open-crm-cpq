@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
@@ -204,5 +206,65 @@ describe('ContactFormComponent organization field (H-CRM-022, H-CRM-033)', () =>
     const autosize = textareaDe.injector.get(CdkTextareaAutosize);
     expect(autosize.minRows).toBe(3);
     expect(autosize.maxRows).toBe(10);
+  });
+});
+
+describe('ContactFormComponent stale-record regression (C1)', () => {
+  let httpMock: HttpTestingController;
+  let contactService: ContactService;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ContactFormComponent],
+      providers: [
+        ContactService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideNoopAnimations(),
+        {
+          provide: OrganizationService,
+          useValue: { organizations: signal<OrganizationDto[]>([]), loading: signal(false), search: vi.fn() },
+        },
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    contactService = TestBed.inject(ContactService);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('does not patch stale contact A into the edit form when loading contact B fails', () => {
+    contactService.getById(11);
+    httpMock.expectOne('/api/v1/contacts/11').flush({
+      id: 11,
+      uuid: 'c-11',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.com',
+      createdAt: '',
+      updatedAt: '',
+    });
+
+    const fixture = TestBed.createComponent(ContactFormComponent);
+    fixture.componentRef.setInput('id', '999');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/contacts/999').flush(
+      { message: 'Contact missing', errorCode: 'CONTACT_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.form.controls['firstName'].value).toBe('');
+    expect(fixture.componentInstance.form.controls['lastName'].value).toBe('');
+
+    fixture.componentInstance.form.patchValue({ firstName: 'Grace', lastName: 'Hopper' });
+    fixture.detectChanges();
+    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.disabled).toBe(true);
   });
 });

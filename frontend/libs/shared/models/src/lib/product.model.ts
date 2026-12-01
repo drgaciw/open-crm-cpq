@@ -82,6 +82,21 @@ export const PRODUCT_CATEGORY_LABELS: Record<ProductCategory, string> = {
   ADD_ON: 'Add-on',
 };
 
+/**
+ * Mirrors: product-service ConfigRuleType. The type itself lives in the catalog lib
+ * (CONFIG_RULE_TYPES), which has a test that keeps these keys in step.
+ */
+export const CONFIG_RULE_TYPE_LABELS: Record<
+  'REQUIRES' | 'EXCLUDES' | 'RECOMMENDS' | 'DEFAULT' | 'VALIDATES',
+  string
+> = {
+  REQUIRES: 'Requires',
+  EXCLUDES: 'Excludes',
+  RECOMMENDS: 'Recommends',
+  DEFAULT: 'Default',
+  VALIDATES: 'Validates',
+};
+
 /** Mirrors: com.opencrm.product.catalog.ProductStatus */
 export type ProductStatus = 'DRAFT' | 'ACTIVE' | 'DEPRECATED' | 'RETIRED';
 

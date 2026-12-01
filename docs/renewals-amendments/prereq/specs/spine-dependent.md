@@ -8,7 +8,9 @@
 
 This file is the dev-ready spec for the spine-dependent line on [DRG-607](https://linear.app/drgamtd-workspace/issue/DRG-607). It has one section for each issue: DRG-592, DRG-594, DRG-595, DRG-597, DRG-598, DRG-599. It does not edit Linear. Once this file is on `main`, the checklist line `spine-dependent` can be ticked. The reply to the Hygiene comment of 2026-10-16 is drafted in the pull request body.
 
-**Fixtures.** Eighteen JSON files under `fixtures/spine-dependent/`. Each acceptance criterion maps to one file. Each file has a single `"status": "Proposed"` and `"owner_decision": "___ (drg, time)"`. Expected values follow the proposed default named in `follows_proposed_option`. A blank owner slot means that default is still open.
+**Update 2026-11-30 ([DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933)):** one exception to the status line, the fixtures paragraph and the defaults convention in this header: **594-F1** is recorded at option B (see its slot in the DRG-594 section), and some DRG-594 fixtures carry `"status": "Decided"`. 594-F2 through 594-F6 stay Proposed.
+
+**Fixtures.** Twenty-nine JSON files under `fixtures/spine-dependent/`. Each acceptance criterion maps to one file. Each file has a single `"status"` and a single `"owner_decision"`. Twenty-one files are `"Proposed"` with `"owner_decision": "___ (drg, time)"`. Eight DRG-594 files (AC-594-1, AC-594-2 and AC-594-4 through AC-594-9) are `"Decided"` and record option B in `owner_decision`. Where a file has `follows_proposed_option`, its expected values follow the options named there; AC-594-4 through AC-594-9 have no such field. A blank owner slot means the file is still Proposed.
 
 **Conventions.** **[S]** is issue text or a file on main `bf41c230`. **[I]** is a proposal. Every default is labelled **Status: Proposed** and leaves **Owner decision: ___ (drg, time)** blank. Prior frames `../cluster-a-amendment-modes-and-policy-decision-frame.md` and `../cluster-g-visibility-queues-migration-decision-frame.md` are sources for the option lists. This file does not accept those frames.
 
@@ -220,15 +222,17 @@ The token is declared and allowed. Nothing on main writes it.
 
 | Option | Meaning |
 |---|---|
-| A | A same-SKU quantity `UPDATE` is seats and is free, together with price and term. `ADD` of a SKU and `REMOVE` of a product line require review. Superseded for SaaS add and remove by the ruling below. |
+| A | A same-SKU quantity `UPDATE` is seats and is free, together with price and term. `ADD` of a SKU and `REMOVE` of a product line require review. Superseded for add and remove of a SaaS SKU already on the quote by the record below. |
 | B | Adding or removing a line whose SaaS SKU is already on the quote is a seat change and skips legal review. A new SaaS SKU still requires review. Non-SaaS add and remove still require review. |
 | C | Any quantity change is free, including a new SaaS SKU. NEEDS_OWNER with drg. Not chosen. |
 
-**Default:** Option B, as ruled. Option C stays NEEDS_OWNER with drg.
+**Historical default (2026-10-29, superseded for already-quoted SaaS SKUs):** Option A, Status Proposed, `Owner decision: ___ (drg, time)`.
 
-**Status:** Decided for option B. Option C remains NEEDS_OWNER with drg.
+**Default:** Option B.
 
-**Owner decision:** B. drg owner ruling, 7:15 PM CT Nov 23 2026.
+**Status:** Recorded at option B. Option C is not adopted and remains NEEDS_OWNER with drg.
+
+**Owner decision:** **B (594-F1-B).** As relayed by Linear [DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933), in that issue's wording: (1) drg, voice, 7:07 PM CT Nov 23, 2026: adding and removing SaaS lines are seat changes and skip legal review. (2) Decision, 7:15 PM CT Nov 23, 2026, scope B: adding or removing lines for SaaS SKUs already on the quote skips legal review. Lines for a new SaaS SKU still need legal review, pending drg's answer on C. This record follows scope B, not a broader reading. 594-F1-C is not adopted.
 
 #### 594-F2 Where the gate sits
 

@@ -25,6 +25,7 @@ import { finalize } from 'rxjs';
 import {
   OptionGroupCreateRequest,
   ProductOptionGroupDto,
+  SELECTION_TYPE_LABELS,
   SELECTION_TYPES,
   SelectionType,
 } from '@frontend/shared-models';
@@ -89,7 +90,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           <mat-label>Selection type</mat-label>
           <mat-select formControlName="selectionType" aria-label="Selection type">
             @for (t of selectionTypes; track t) {
-              <mat-option [value]="t">{{ t }}</mat-option>
+              <mat-option [value]="t">{{ selectionTypeLabels[t] ?? t }}</mat-option>
             }
           </mat-select>
           @if (form.get('selectionType')?.hasError('required')) {
@@ -174,6 +175,7 @@ export class OptionGroupCreateDialogComponent {
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly selectionTypes: SelectionType[] = [...SELECTION_TYPES];
+  readonly selectionTypeLabels: Record<string, string> = SELECTION_TYPE_LABELS;
 
   readonly form = this.fb.nonNullable.group({
     name: ['', [FormValidators.requiredTrimmed, Validators.maxLength(255)]],
