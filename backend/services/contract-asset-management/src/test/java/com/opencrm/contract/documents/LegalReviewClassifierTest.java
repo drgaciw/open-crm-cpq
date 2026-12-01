@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * DRG-594 option B. drg owner ruling, 7:15 PM CT Nov 23 2026.
+ * DRG-594 option B. Decision ruling, 7:15 PM CT Nov 23 2026.
  * These tests are red until the server-side classifier exists. 594-F1-C stays held:
  * a new SaaS SKU still requires legal review.
  */
@@ -86,6 +86,58 @@ class LegalReviewClassifierTest {
     }
 
     @Test
+    void sameProductUpdateSkipsLegalReview() {
+        assertThat(classifyWith(updateSource("SKU-A"),
+                line(ActionCode.UPDATE, "SKU-A")).legalReviewRequired()).isFalse();
+    }
+
+    @Test
+    void sameProductUpdateWithPriceAndTermHeaderEditsSkipsLegalReview() {
+        LegalReviewClassifier.Decision decision = LegalReviewClassifier.classify(updateSource("SKU-A"), QUOTE_ID,
+                List.of(line(ActionCode.UPDATE, "SKU-A")), Set.of("price", "term"));
+        assertThat(decision.legalReviewRequired()).isFalse();
+        assertThat(decision.errorCode()).isNull();
+    }
+
+    @Test
+    void productSwapByUpdateRequiresLegalReview() {
+        assertThat(classifyWith(updateSource("SKU-A"),
+                line(ActionCode.UPDATE, "SKU-B")).legalReviewRequired()).isTrue();
+    }
+
+    @Test
+    void updateWithUnknownSourceProductRequiresLegalReview() {
+        assertThat(classify(catalog(Map.of("SKU-A", SAAS)), Set.of("SKU-A"),
+                line(ActionCode.UPDATE, "SKU-A")).legalReviewRequired()).isTrue();
+    }
+
+    @Test
+    void governingAgreementHeaderEditRequiresLegalReview() {
+        assertThat(LegalReviewClassifier.classify(updateSource("SKU-A"), QUOTE_ID,
+                List.of(line(ActionCode.UPDATE, "SKU-A")), Set.of("governing_agreement_ref"))
+                .legalReviewRequired()).isTrue();
+    }
+
+    private static LegalReviewEvidence updateSource(String sourceProduct) {
+        return new LegalReviewEvidence() {
+            @Override
+            public LegalReviewClassifier.QuoteMembership quoteMembership(UUID quoteId) {
+                return new LegalReviewClassifier.QuoteMembership(true, Set.of("SKU-A"));
+            }
+
+            @Override
+            public LegalReviewClassifier.CatalogProduct catalogProduct(String sku) {
+                return new LegalReviewClassifier.CatalogProduct(false, null);
+            }
+
+            @Override
+            public String sourceProduct(UUID subscriptionId, String acceptedLineUuid) {
+                return sourceProduct;
+            }
+        };
+    }
+
+    @Test
     void evidenceLookupErrorRequiresLegalReview() {
         LegalReviewEvidence evidence = new LegalReviewEvidence() {
             @Override
@@ -122,6 +174,11 @@ class LegalReviewClassifierTest {
     private static LegalReviewClassifier.Decision classify(Map<String, String> catalog, Set<String> quoteSkus,
                                                            LegalReviewClassifier.Line... lines) {
         return LegalReviewClassifier.classify(evidence(catalog, quoteSkus), QUOTE_ID, List.of(lines), Set.of());
+    }
+
+    private static LegalReviewClassifier.Decision classifyWith(LegalReviewEvidence evidence,
+                                                               LegalReviewClassifier.Line... lines) {
+        return LegalReviewClassifier.classify(evidence, QUOTE_ID, List.of(lines), Set.of());
     }
 
     private static LegalReviewClassifier.Line line(ActionCode action, String sku) {

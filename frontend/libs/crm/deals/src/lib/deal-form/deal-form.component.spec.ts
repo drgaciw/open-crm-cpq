@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Component, signal } from '@angular/core';
@@ -216,5 +218,71 @@ describe('DealFormComponent amount validation (chaos)', () => {
     const autosize = textareaDe.injector.get(CdkTextareaAutosize);
     expect(autosize.minRows).toBe(3);
     expect(autosize.maxRows).toBe(10);
+  });
+});
+
+describe('DealFormComponent stale-record regression (C1)', () => {
+  let httpMock: HttpTestingController;
+  let dealService: DealService;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [DealFormComponent],
+      providers: [
+        DealService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideNoopAnimations(),
+        {
+          provide: OrganizationService,
+          useValue: { organizations: () => [], loading: () => false, search: vi.fn() },
+        },
+        {
+          provide: ContactService,
+          useValue: { contacts: () => [], loading: () => false, search: vi.fn() },
+        },
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    dealService = TestBed.inject(DealService);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('does not patch stale deal A into the edit form when loading deal B fails', () => {
+    dealService.getById(4);
+    httpMock.expectOne('/api/v1/deals/4').flush({
+      id: 4,
+      uuid: 'u-4',
+      name: 'Loaded Alpha',
+      stage: 'PROPOSAL',
+      amount: 42000,
+      currency: 'EUR',
+      createdAt: '',
+      updatedAt: '',
+    });
+
+    const fixture = TestBed.createComponent(DealFormComponent);
+    fixture.componentRef.setInput('id', '999');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/deals/999').flush(
+      { message: 'Deal not found', errorCode: 'RESOURCE_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.form.controls['name'].value).toBe('');
+    expect(fixture.componentInstance.form.controls['amount'].value).toBeNull();
+
+    // Even if the user types a name, Submit stays disabled after the edit load failed
+    fixture.componentInstance.form.controls['name'].setValue('Typed over failed load');
+    fixture.detectChanges();
+    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.disabled).toBe(true);
   });
 });

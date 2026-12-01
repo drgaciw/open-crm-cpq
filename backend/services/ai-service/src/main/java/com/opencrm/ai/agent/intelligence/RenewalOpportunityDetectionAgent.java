@@ -3,29 +3,20 @@ package com.opencrm.ai.agent.intelligence;
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
 import com.opencrm.ai.agent.CpqAgent;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.Prompt;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 @Service("cpq-agent-028")
 public class RenewalOpportunityDetectionAgent implements CpqAgent {
 
-    private final ChatClient chatClient;
-    private final StreamingChatClient streamingChatClient;
+    private final LegacyTextClient textClient;
 
-    public RenewalOpportunityDetectionAgent(ChatClient chatClient, StreamingChatClient streamingChatClient) {
-        this.chatClient = chatClient;
-        this.streamingChatClient = streamingChatClient;
+    public RenewalOpportunityDetectionAgent(LegacyTextClient textClient) {
+        this.textClient = textClient;
     }
 
     @Override
@@ -45,22 +36,7 @@ public class RenewalOpportunityDetectionAgent implements CpqAgent {
 
     @Override
     public AgentResponse invoke(AgentRequest request) {
-        List<Message> messages = new ArrayList<>();
-        if (request.getSystemPrompt() != null && !request.getSystemPrompt().isEmpty()) {
-            messages.add(new SystemMessage(request.getSystemPrompt()));
-        }
-
-        if (request.getMessages() != null) {
-            for (String msg : request.getMessages()) {
-                messages.add(new UserMessage(msg));
-            }
-        } else {
-            messages.add(new UserMessage("Analyze upcoming renewal risks and opportunities."));
-        }
-
-        Prompt prompt = new Prompt(messages);
-        ChatResponse chatResponse = chatClient.call(prompt);
-        String output = chatResponse.getResult().getOutput().getContent();
+        String output = textClient.generate(request.getSystemPrompt(), userMessages(request));
 
         return new AgentResponse() {
             @Override
@@ -74,22 +50,14 @@ public class RenewalOpportunityDetectionAgent implements CpqAgent {
 
     @Override
     public Flux<String> stream(AgentRequest request) {
-        List<Message> messages = new ArrayList<>();
-        if (request.getSystemPrompt() != null && !request.getSystemPrompt().isEmpty()) {
-            messages.add(new SystemMessage(request.getSystemPrompt()));
-        }
+        return textClient.stream(request.getSystemPrompt(), userMessages(request));
+    }
 
-        if (request.getMessages() != null) {
-            for (String msg : request.getMessages()) {
-                messages.add(new UserMessage(msg));
-            }
-        } else {
-            messages.add(new UserMessage("Analyze upcoming renewal risks and opportunities."));
+    private List<String> userMessages(AgentRequest request) {
+        List<String> messages = request.getMessages();
+        if (messages == null) {
+            return List.of("Analyze upcoming renewal risks and opportunities.");
         }
-
-        Prompt prompt = new Prompt(messages);
-        return streamingChatClient.stream(prompt)
-                .filter(response -> response.getResult() != null && response.getResult().getOutput() != null && response.getResult().getOutput().getContent() != null)
-                .map(response -> response.getResult().getOutput().getContent());
+        return messages;
     }
 }

@@ -2,10 +2,11 @@
     "issue": "DRG-594",
     "ac_id": "AC-594-1",
     "case": "same-sku-update-skips-legal-review",
+    "note": "594-F1 option B, Decision ruling, 7:15 PM CT Nov 23 2026, rules on adding and removing SaaS lines. The owner directed on 2026-11-30 that this same-SKU UPDATE with price and term header edits be recorded as Decided. It also relies on 594-F2, 594-F4 and 594-F6, which stay Proposed. Tracked as DRG-935.",
     "main_sha": "bf41c230f6309964a25ef5c2c12e84c41b0c37de",
-    "status": "Proposed",
-    "owner_decision": "___ (drg, time)",
-    "follows_proposed_option": "594-F1-A, 594-F2-A, 594-F4-A, 594-F6-A",
+    "status": "Decided",
+    "owner_decision": "B. Decision ruling, 7:15 PM CT Nov 23 2026",
+    "follows_proposed_option": "594-F1-B, 594-F2-A, 594-F4-A, 594-F6-A",
     "input": {
         "document_state_before": "DRAFT",
         "lines": [

@@ -21,6 +21,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatIconModule } from '@angular/material/icon';
+import { CONFIG_RULE_TYPE_LABELS } from '@frontend/shared-models';
 import {
   CONFIG_RULE_STATUSES,
   CONFIG_RULE_TYPES,
@@ -91,7 +92,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           <mat-label>Rule type</mat-label>
           <mat-select formControlName="ruleType" aria-label="Rule type">
             @for (t of ruleTypes; track t) {
-              <mat-option [value]="t">{{ t }}</mat-option>
+              <mat-option [value]="t">{{ ruleTypeLabels[t] ?? t }}</mat-option>
             }
           </mat-select>
           @if (form.get('ruleType')?.hasError('required')) {
@@ -210,6 +211,7 @@ export class ConfigRuleCreateDialogComponent {
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly ruleTypes: ConfigRuleType[] = [...CONFIG_RULE_TYPES];
+  readonly ruleTypeLabels: Record<string, string> = CONFIG_RULE_TYPE_LABELS;
   readonly statuses = CONFIG_RULE_STATUSES;
   readonly editing = this.data.rule !== undefined;
 

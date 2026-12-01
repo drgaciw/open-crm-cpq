@@ -23,6 +23,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatIconModule } from '@angular/material/icon';
 import {
   RULE_STATUS_LABELS,
+  RULE_TYPE_LABELS,
   RuleCreateRequest,
   RuleDto,
   RuleType,
@@ -129,7 +130,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
             <mat-label>Rule type</mat-label>
             <mat-select formControlName="ruleType">
               @for (t of ruleTypes; track t) {
-                <mat-option [value]="t">{{ t }}</mat-option>
+                <mat-option [value]="t">{{ ruleTypeLabels[t] ?? t }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
@@ -278,6 +279,7 @@ export class RuleDialogComponent {
   readonly data = inject<RuleDialogData>(MAT_DIALOG_DATA);
 
   readonly ruleTypes = RULE_TYPES;
+  readonly ruleTypeLabels: Record<string, string> = RULE_TYPE_LABELS;
   readonly statusLabels = RULE_STATUS_LABELS;
   readonly isEdit = !!this.data.rule;
 

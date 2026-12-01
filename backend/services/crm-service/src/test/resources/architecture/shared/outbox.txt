@@ -1,0 +1,6 @@
+# Legacy outbox dependency edges at dfbe3c24
+com.opencrm.crm.outbox.CrmDomainEvents -> com.opencrm.crm.contact.Contact
+com.opencrm.crm.outbox.CrmDomainEvents -> com.opencrm.crm.deal.Deal
+com.opencrm.crm.outbox.CrmDomainEvents -> com.opencrm.crm.deal.DealStage
+com.opencrm.crm.outbox.CrmDomainEvents -> com.opencrm.crm.organization.Organization
+com.opencrm.crm.outbox.CrmDomainEvents -> com.opencrm.crm.organization.OrganizationType

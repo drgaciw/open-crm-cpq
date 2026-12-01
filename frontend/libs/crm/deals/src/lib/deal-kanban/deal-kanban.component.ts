@@ -1,5 +1,5 @@
 import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import {
   CdkDrag,
@@ -42,6 +42,7 @@ interface KanbanColumn {
   selector: 'app-deal-kanban',
   standalone: true,
   imports: [
+    RouterLink,
     DragDropModule,
     MatCardModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule,
     MatMenuModule, CurrencyPipe,
@@ -121,7 +122,12 @@ interface KanbanColumn {
                 >
                   <div *cdkDragPlaceholder class="deal-card-placeholder" aria-hidden="true"></div>
                   <div class="card-top">
-                    <div class="card-title">{{ deal.name }}</div>
+                    <a
+                      class="card-title card-title-link"
+                      [routerLink]="['/deals', deal.id]"
+                      draggable="false"
+                      (click)="$event.stopPropagation()"
+                    >{{ deal.name }}</a>
                     @if (canClose(deal.stage)) {
                       <button
                         mat-icon-button
@@ -215,6 +221,21 @@ interface KanbanColumn {
     .deal-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
     .card-top { display: flex; align-items: flex-start; gap: 4px; }
     .card-title { font-weight: 500; margin-bottom: 4px; flex: 1; }
+    .card-title-link {
+      color: inherit;
+      text-decoration: none;
+      border-radius: var(--crm-radius-xs, 4px);
+    }
+    .card-title-link:hover { text-decoration: underline; }
+    .card-title-link:focus-visible {
+      outline: 3px solid var(--crm-focus-ring);
+      outline-offset: 2px;
+      text-decoration: underline;
+    }
+    .deal-card:has(.card-title-link:focus-visible) {
+      outline: 2px solid var(--crm-focus-ring);
+      outline-offset: 2px;
+    }
     .card-menu-btn { width: 32px; height: 32px; line-height: 32px; margin: -4px -8px 0 0; }
     .card-amount { color: #2e7d32; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px; }
     .card-contact, .card-org { display: flex; align-items: center; gap: 4px; font-size: 0.8rem; color: #666; }

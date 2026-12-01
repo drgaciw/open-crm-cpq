@@ -1,0 +1,3 @@
+# Account merge repoints leads and deals in its transaction.
+com.opencrm.crm.merge.AccountMergeService -> com.opencrm.crm.deal.DealRepository
+com.opencrm.crm.merge.AccountMergeService -> com.opencrm.crm.lead.LeadRepository

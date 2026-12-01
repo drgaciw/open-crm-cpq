@@ -219,7 +219,7 @@ export default {
     await runCheck(ctx, 'leads.search.finds-by-title', async () => {
       const row = await findRow(page, full.title);
       const text = (await row.innerText()).replace(/\s+/g, ' ');
-      for (const value of [full.title, 'New', 'HIGH', 'Webinar', '$1,500.00', contactName, org.name]) {
+      for (const value of [full.title, 'New', 'High', 'Webinar', '$1,500.00', contactName, org.name]) {
         if (!text.includes(value)) throw new Error(`row does not show "${value}": ${text}`);
       }
       return text.slice(0, 120);
@@ -332,15 +332,15 @@ export default {
       const scope = scopeLocator(page, { kind: 'page' });
       const requested = page.waitForRequest((r) => r.url().includes(`${API}?`) && r.url().includes('priority=HIGH'), { timeout: 8000 })
         .catch(() => null);
-      await fillField(page, scope, priorityFilter, 'HIGH');
+      await fillField(page, scope, priorityFilter, 'High');
       if (!(await requested)) throw new Error('choosing HIGH did not request priority=HIGH');
       await page.waitForLoadState('networkidle').catch(() => {});
       const rows = page.locator('tr.mat-mdc-row');
       await waitUntil(() => rows.count(), (n) => n > 0, { timeoutMs: 5000, describe: () => 'no rows although a HIGH lead exists' });
       const values = (await rows.locator('td:nth-child(3)').allInnerTexts()).map((t) => t.trim());
-      const wrong = values.filter((v) => v !== 'HIGH');
+      const wrong = values.filter((v) => v !== 'High');
       if (wrong.length) throw new Error(`HIGH filter lists priorities ${[...new Set(wrong)].join(', ')}`);
-      return `${values.length} row(s), all HIGH`;
+      return `${values.length} row(s), all High`;
     });
 
     await runCheck(ctx, 'leads.list.page-sizes', async () => {
