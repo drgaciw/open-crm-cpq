@@ -167,6 +167,14 @@ class PricingRampEngineTest {
         assertThat(second.getFinancialMetrics().getTcv()).isEqualByComparingTo(first.getFinancialMetrics().getTcv());
         assertThat(second.getFinancialMetrics().getExitArr()).isEqualByComparingTo(first.getFinancialMetrics().getExitArr());
         assertThat(first.getFinancialMetrics().getTcv()).isEqualByComparingTo("81000.00");
+        // DRG-336 AC-09: the persisted snapshot input to the quote-service pricing fingerprint
+        // (pricedPeriods + financial metrics, wire-serialized) must be byte-identical across replays.
+        // The fingerprint hash itself lives in quote-service (RampPricingSnapshotTest#ac09ReplaySnapshotFingerprintIsIdenticalAndSensitiveToPricedPeriods).
+        // No price-book-version pin here by design (deferred to DRG-311).
+        assertThat(MAPPER.writeValueAsString(second.getLineResults().get(0).getPricedPeriods()))
+                .isEqualTo(MAPPER.writeValueAsString(first.getLineResults().get(0).getPricedPeriods()));
+        assertThat(MAPPER.writeValueAsString(second.getFinancialMetrics()))
+                .isEqualTo(MAPPER.writeValueAsString(first.getFinancialMetrics()));
     }
 
     @Test
