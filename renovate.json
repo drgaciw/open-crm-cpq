@@ -77,12 +77,13 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Frontend TypeScript stays inside the range Angular's compiler supports (@angular/compiler-cli and @angular/build peer typescript '>=6.0 <6.1' as of 22.3.0). TypeScript 7 is the native compiler and no longer exports the compiler API Angular uses (angular#69719, typescript-eslint#12518). Raise this cap only when Angular's peer range allows it. infra/alchemy is not covered.",
+      "description": "TypeScript stays inside the range Angular's compiler supports (@angular/compiler-cli and @angular/build peer typescript '>=6.0 <6.1' as of 22.3.0). TypeScript 7 is the native compiler and no longer exports the compiler API Angular uses (angular#69719, typescript-eslint#12518). typescript-eslint, @angular/compiler-cli, and nx all cap TypeScript below 6.1, which is why #1135 pinned infra/alchemy to 6.0.3. The same <6.1.0 cap applies to frontend/package.json and infra/alchemy/package.json. Raise this cap only when those peers allow it.",
       "matchPackageNames": [
         "typescript"
       ],
       "matchFileNames": [
-        "frontend/package.json"
+        "frontend/package.json",
+        "infra/alchemy/package.json"
       ],
       "allowedVersions": "<6.1.0"
     },
