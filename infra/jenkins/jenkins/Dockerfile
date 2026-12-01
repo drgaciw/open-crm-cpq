@@ -18,8 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     docker.io \
     && rm -rf /var/lib/apt/lists/*
 
-# Node.js 26.13.1 (matches GHA setup-node in ci.yml). Pin — do not float on nodesource latest.
-ARG NODE_VERSION=26.13.1
+# Node.js 26.14.0 (matches GHA setup-node in ci.yml). Pin — do not float on nodesource latest.
+ARG NODE_VERSION=26.14.0
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \

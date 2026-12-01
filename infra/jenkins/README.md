@@ -141,7 +141,7 @@ Reports: `ci-reports/ai-code-review.md`, `ai-test-suggestions.md`, `ai-log-analy
    ```
    The compose file reads `/run/secrets/agent_secret` for `-secret` (see `docker-compose.build-agent.yml` comment).
 
-4. **Verify labels** — agent must match pipeline expectations: `linux docker maven node26` (default in compose). The image runs Node 26.13.1. When rolling out the new image, set `JENKINS_AGENT_LABEL='linux && docker && maven && node26'` in `env/jenkins.env` once a matching executor is online (Compose forwards it and JCasC exposes it to the pipeline); the old Node labels are no longer advertised. Rerun the same Compose `up -d` command with both files and `--env-file` so the controller is recreated with the new environment.
+4. **Verify labels** — agent must match pipeline expectations: `linux docker maven node26` (default in compose). The image runs Node 26.14.0. When rolling out the new image, set `JENKINS_AGENT_LABEL='linux && docker && maven && node26'` in `env/jenkins.env` once a matching executor is online (Compose forwards it and JCasC exposes it to the pipeline); the old Node labels are no longer advertised. Rerun the same Compose `up -d` command with both files and `--env-file` so the controller is recreated with the new environment.
 
 5. **Restrict docker.sock** to the build agent host only; never on the controller in production.
 
