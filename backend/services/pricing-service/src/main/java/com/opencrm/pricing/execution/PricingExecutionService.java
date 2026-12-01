@@ -469,7 +469,8 @@ public class PricingExecutionService {
 
         List<PricingWaterfallStep> steps = new ArrayList<>();
         BigDecimal runningPeriods = BigDecimal.ZERO;
-        for (PricingLineResult line : lineResults) {
+        for (int lineIndex = 0; lineIndex < lineResults.size(); lineIndex++) {
+            PricingLineResult line = lineResults.get(lineIndex);
             if (line.getPricedPeriods() == null) {
                 continue;
             }
@@ -481,12 +482,14 @@ public class PricingExecutionService {
                         .description("Period " + period.getSequence())
                         .amount(period.getGrossPeriodAmount() == null ? amount : period.getGrossPeriodAmount())
                         .runningTotal(runningPeriods.add(period.getMigrationCredit() == null ? BigDecimal.ZERO : period.getMigrationCredit()))
+                        .lineIndex(lineIndex).productExternalId(line.getProductExternalId())
                         .build());
                 if (period.getMigrationCredit() != null) {
                     steps.add(PricingWaterfallStep.builder().stepType(WaterfallStepType.DISCOUNT)
                             .description("One-time migration credit for period " + period.getSequence())
                             .amount(period.getMigrationCredit().negate()).runningTotal(runningPeriods)
-                            .ruleId("hybrid-migration-credit").build());
+                            .ruleId("hybrid-migration-credit")
+                            .lineIndex(lineIndex).productExternalId(line.getProductExternalId()).build());
                 }
             }
         }

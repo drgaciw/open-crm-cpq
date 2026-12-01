@@ -45,9 +45,52 @@ class DeterministicReplayGoldenMasterTest {
         return StreamSupport.stream(rows.spliterator(), false);
     }
 
+    /** Multi-line recordings live in their own file so the 100-recording corpus above keeps its inputs. */
+    static Stream<JsonNode> multiLineRecordings() throws IOException {
+        JsonNode rows = MAPPER.readTree(text("multiline-scenarios.json"));
+        assertThat(rows).isNotEmpty();
+        return StreamSupport.stream(rows.spliterator(), false);
+    }
+
     @ParameterizedTest(name = "{index}: {0}")
     @MethodSource("recordings")
     void recordedPricingReplaysBitIdentically(JsonNode recording) throws Exception {
+        assertReplaysBitIdentically(recording);
+    }
+
+    @ParameterizedTest(name = "{index}: {0}")
+    @MethodSource("multiLineRecordings")
+    void multiLineRecordingReplaysBitIdenticallyAndAttributesSteps(JsonNode recording) throws Exception {
+        PricingResult first = assertReplaysBitIdentically(recording);
+        Harness harness = harness(recording);
+        PricingResult again = harness.service.execute(request(recording));
+        String quote = request(recording).getQuoteExternalId();
+        ArgumentCaptor<PricingAuditLog> saved = ArgumentCaptor.forClass(PricingAuditLog.class);
+        verify(harness.audit).save(saved.capture());
+        when(harness.audit.findById(1L)).thenReturn(Optional.of(saved.getValue()));
+        WaterfallExplainService explain = new WaterfallExplainService(harness.audit, MAPPER);
+        int lines = request(recording).getLineItems().size();
+        List<PricingWaterfallStep> all = again.getWaterfall().getSteps();
+        for (int i = 0; i < lines; i++) {
+            int index = i;
+            List<PricingWaterfallStep> expected = all.stream()
+                    .filter(step -> Integer.valueOf(index).equals(step.getLineIndex())).toList();
+            assertThat(explain.explainLine(quote, 1L, i).getSteps()).isEqualTo(expected);
+            expected.forEach(step -> assertThat(step.getProductExternalId()).isEqualTo("PRODUCT-1"));
+        }
+        // Every per-line step is attributed; only quote-level totals stay unattributed.
+        assertThat(all.stream().filter(step -> step.getLineIndex() == null).map(PricingWaterfallStep::getStepType))
+                .containsExactly(WaterfallStepType.LIST_PRICE, WaterfallStepType.BASE_PRICE, WaterfallStepType.NET_PRICE);
+        // Line 0 and line 2 are ramps (2 and 1 periods); the flat line (1) has no periods, hence no steps.
+        assertThat(explain.explainLine(quote, 1L, 0).getSteps()).hasSize(2);
+        assertThat(explain.explainLine(quote, 1L, 1).getSteps()).isEmpty();
+        assertThat(explain.explainLine(quote, 1L, 2).getSteps()).hasSize(1);
+        assertThatThrownBy(() -> explain.explainLine(quote, 1L, lines))
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
+        assertThat(first.getWaterfall().getSteps()).isEqualTo(all);
+    }
+
+    private PricingResult assertReplaysBitIdentically(JsonNode recording) throws Exception {
         String id = recording.get("id").asText();
         Harness harness = harness(recording);
         PricingResult first = harness.service.execute(request(recording));
@@ -70,6 +113,7 @@ class DeterministicReplayGoldenMasterTest {
         verify(harness.ruleSets, times(2)).findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(
                 RuleSetStatus.ACTIVE, LocalDate.of(2026, 1, 15));
         assertThat(first.getExecutionTimeMs()).isZero();
+        return first;
     }
 
     private static PricingContext request(JsonNode recording) throws IOException {

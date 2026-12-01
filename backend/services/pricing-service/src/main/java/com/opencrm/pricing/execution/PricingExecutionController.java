@@ -37,6 +37,13 @@ public class PricingExecutionController {
         return ApiResponse.success(waterfallExplainService.explain(quoteExternalId, auditId));
     }
 
+    @GetMapping("/waterfall/{quoteExternalId}/lines/{lineIndex}")
+    @Operation(summary = "Explain recorded waterfall for one line", description = "Returns only the recorded steps attributed to the zero-based line; 404 for an unknown line or an audit recorded before line attribution")
+    public ApiResponse<com.opencrm.pricing.waterfall.PricingWaterfall> explainWaterfallLine(
+            @PathVariable String quoteExternalId, @PathVariable int lineIndex, @RequestParam(required = false) Long auditId) {
+        return ApiResponse.success(waterfallExplainService.explainLine(quoteExternalId, auditId, lineIndex));
+    }
+
     /**
      * Execute pricing calculation.
      */
