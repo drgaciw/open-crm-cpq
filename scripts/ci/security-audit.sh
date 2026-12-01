@@ -10,19 +10,38 @@ source "${SCRIPT_DIR}/common.sh"
 ROOT="$(ci_repo_root)"
 AUDIT_FAILED=0
 
-if [[ -f "${ROOT}/cpq_beta/package-lock.json" ]]; then
-  (
-    cd "${ROOT}/cpq_beta"
-    npm audit --audit-level=critical \
-      || { echo "npm audit found critical issues — review output"; AUDIT_FAILED=1; }
-  )
-elif [[ -f "${ROOT}/cpq_beta/package.json" ]]; then
-  # cpq_beta is a yarn workspace (yarn.lock only). npm audit requires a package-lock
-  # and was failing every CI run with ENOLOCK, which is not a vulnerability finding.
-  echo "Skipping npm audit in cpq_beta: no package-lock.json (yarn.lock workspace)"
-else
-  echo "No cpq_beta/package.json found — skipping npm audit"
-fi
+# Record a yarn-workspace skip so it is visible in the job log, the step
+# summary, and the uploaded report artifact. Never label this "critical".
+record_not_audited() {
+  local dir="$1"
+  local line="NOT AUDITED: ${dir} (yarn, no package-lock)"
+  echo "${line}"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    echo "${line}" >> "${GITHUB_STEP_SUMMARY}"
+  fi
+  # Matches the ci.yml artifact glob backend/target/dependency-check-report.*
+  mkdir -p "${ROOT}/backend/target"
+  echo "${line}" >> "${ROOT}/backend/target/dependency-check-report.summary.txt"
+}
+
+# Currently a single tree; keep the directory in a variable so a future
+# loop can reuse the same NOT AUDITED line.
+NPM_AUDIT_DIRS=(cpq_beta)
+for dir in "${NPM_AUDIT_DIRS[@]}"; do
+  if [[ -f "${ROOT}/${dir}/package-lock.json" ]]; then
+    (
+      cd "${ROOT}/${dir}"
+      npm audit --audit-level=critical \
+        || { echo "npm audit found critical issues in ${dir} — review output"; AUDIT_FAILED=1; }
+    )
+  elif [[ -f "${ROOT}/${dir}/package.json" ]]; then
+    # yarn workspace (yarn.lock only). npm audit requires a package-lock and
+    # used to fail with ENOLOCK, which is not a vulnerability finding.
+    record_not_audited "${dir}"
+  else
+    echo "No ${dir}/package.json found — skipping npm audit"
+  fi
+done
 
 (
   # Fully-qualified pin matches GHA nightly (DRG-673). No -DfailBuildOnCVSS override —

@@ -328,6 +328,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: dependency-check-report
+          # Includes dependency-check-report.html/xml and
+          # dependency-check-report.summary.txt (NOT AUDITED lines).
           path: backend/target/dependency-check-report.*
           if-no-files-found: ignore
           retention-days: 14
