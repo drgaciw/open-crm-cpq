@@ -64,7 +64,7 @@ export default [
     claim: 'SELECTION_TYPE_LABELS omits REQUIRED_SINGLE.',
     file: 'frontend/libs/shared/models/src/lib/product-option.model.ts',
     triage: 'falsePositive',
-    note: "The map is Record<SelectionType, string> and does contain REQUIRED_SINGLE: 'Required single' (line 18) — an omission would not compile. No component renders through the map anyway (only cpq-models.spec.ts imports it); the option-group dialog and card print the raw enum, which is covered by H-CPQ-P-006.",
+    note: "The map is Record<SelectionType, string> and does contain REQUIRED_SINGLE: 'Required single' (line 18) — an omission would not compile. The option-group dialog renders through the map (DRG-760); the option-group card still prints the raw enum, which is covered by H-CPQ-P-006.",
   },
   {
     id: 'H-CPQ-P-008',

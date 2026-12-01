@@ -74,7 +74,7 @@ Every row is Proposed, unaccepted, owner decision required. The default is the r
 | 554-F6 Merge versus co-term, OQ7 regrouping | DRG-554 | Adopted OQ7: one thin contract per subscription. The backfill does not regroup. Regrouping is not selected | Follow-up options only: a later merge that retargets `contract_id`; a DRG-592 new contract as the survivor; never regroup |
 | 554-F7 Source after merge | DRG-554 | Source stays active as a reference until a later executed close | Source is cancelled when the survivor pointer is written; source row is deleted |
 | 554-F8 Home versus DRG-461 | DRG-554 | DRG-461 stays the capability item; this note is the policy frame | DRG-554 replaces DRG-461 |
-| 594-F1 Seats versus Add and Remove | DRG-594 | Owner ruling 7:15 PM CT Nov 23 2026, option B: adding or removing a SaaS SKU that is already on the quote is a seat change and skips legal review. A new SaaS SKU (594-F1-C) still requires legal review and is NEEDS_OWNER with drg. Non-SaaS add and remove still require legal review. A same-SKU quantity `UPDATE` stays seats | Superseded conservative default: every `ADD` and `REMOVE` requires review. Option C, a new SaaS SKU is also free, stays NEEDS_OWNER with drg |
+| 594-F1 Seats versus Add and Remove | DRG-594 | **Update 2026-11-30, recorded at option B** (Decision, 7:15 PM CT Nov 23, 2026, relayed by [DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933); both entries are under 594-F1 in section 3): adding or removing lines for a SaaS SKU already on the quote skips legal review. A new SaaS SKU still needs legal review, pending drg's answer on 594-F1-C (NEEDS_OWNER). Non-SaaS add and remove still require legal review. A same-SKU quantity `UPDATE` stays seats | Historical default, superseded for already-quoted SaaS SKUs: a same-SKU quantity `UPDATE` is seats; `ADD` of a SKU and `REMOVE` of a product line require review (option A). Option C is not adopted |
 | 594-F2 Where the gate sits | DRG-594 | A guard on `DRAFT` to `IN_REVIEW`, no new state | A new `LEGAL_REVIEW` state; the document may enter `IN_REVIEW` and stops before `APPROVED` |
 | 594-F3 Override | DRG-594 | A named legal role may override, and until that role is named the guard refuses; sales cannot override | No override ever; the seller may override |
 | 594-F4 Mixed edits | DRG-594 | Business policy, owner option, not adopted: one edit outside the free set makes the whole document require review; free header fields are price and term | Per-line skip; governing agreement and clauses are free as well |
@@ -348,6 +348,8 @@ An owner decision is the input to a later co-term policy and a later merge desig
 
 **Issue:** [DRG-594](https://linear.app/drgamtd-workspace/issue/DRG-594) (RA-60). Linear read 2026-10-17: High, Backlog. Relations read: DRG-560, DRG-552, DRG-591, DRG-581, DRG-607, DRG-601.
 
+**Update 2026-11-30 ([DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933)):** 594-F1 is recorded at option B in the slot below. It is later than the [delegated record](delegated-renewals-amendments-decisions-2026-10-17.md) row "594-F1 ... Adopt baseline default" (option A) and replaces that default for add/remove of a SaaS SKU already on the quote. The text of this section that calls 594-F1 open, or Add and Remove outside the free set, is the 2026-10-17 historical read.
+
 ### Problem
 
 The on-main clarification says an amendment skips legal review only when it changes pricing, term, or seats, and nothing else. Clauses, products, special terms, and the governing agreement need legal review before execution. Add and Remove of a product line are outside that set unless product treats them as seats. General approvals stay parked on DRG-591 and DRG-601 (`read` OQ25; DRG-601 body was read 2026-10-17 as a relation title on DRG-594, body not re-opened this pass, `unverified`).
@@ -369,13 +371,15 @@ Legal-review-free classes are business policy. 594-F1 and 594-F4 stay options fo
 
 | Option | Meaning |
 |---|---|
-| A. Same-SKU quantity Update | `UPDATE` of quantity, price, or term on the existing SKU is free. `ADD` of a SKU and `REMOVE` of a product line require review. Superseded for SaaS add and remove by the ruling below. |
+| A. Same-SKU quantity Update | `UPDATE` of quantity, price, or term on the existing SKU is free. `ADD` of a SKU and `REMOVE` of a product line require review. Superseded for add and remove of a SaaS SKU already on the quote by the record below. |
 | B. SaaS SKU already on the quote | Adding or removing that line is a seat change and skips legal review. A new SaaS SKU still requires review. Non-SaaS add and remove still require review. |
 | C. Any quantity change is free | Includes a new SaaS SKU. NEEDS_OWNER with drg. Not chosen. |
 
-**Recommendation:** B, as ruled. Option C stays NEEDS_OWNER with drg.
+**Historical recommendation (2026-10-17, superseded):** A.
 
-**Owner decision:** B. drg owner ruling, 7:15 PM CT Nov 23 2026. Adding or removing a line whose SaaS SKU is already on the quote skips legal review. A new SaaS SKU (option C) still requires legal review and stays NEEDS_OWNER with drg. Non-SaaS add and remove still require legal review. A same-SKU quantity `UPDATE` stays seats. This replaces the conservative default that every add and remove required review.
+**Historical default (2026-10-17, superseded for already-quoted SaaS SKUs):** Proposed, unaccepted, owner decision required. Business policy, and it stays an option for the owner: a same-SKU quantity `UPDATE` is seats; `ADD` of a SKU and `REMOVE` of a product line require review (option A). Alternatives written out: same-SKU Add and Remove count as seats (option B); any quantity change, including a new SKU, is free (option C). This default does not edit the first-slice text and does not add a gate to S3. It does not adopt the class list.
+
+**Owner / Decision slot:** **B (594-F1-B).** As relayed by Linear [DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933), in that issue's wording: (1) drg, voice, 7:07 PM CT Nov 23, 2026: adding and removing SaaS lines are seat changes and skip legal review. (2) Decision, 7:15 PM CT Nov 23, 2026, scope B: adding or removing lines for SaaS SKUs already on the quote skips legal review. Lines for a new SaaS SKU still need legal review, pending drg's answer on C. This record follows scope B, not a broader reading. 594-F1-C is not adopted. Non-SaaS add and remove still require legal review. A same-SKU quantity `UPDATE` stays seats.
 
 **594-F2. Where the gate sits.**
 

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, input, signal, effect, ChangeDetectionStrategy, Injector } from '@angular/core';
+import { Component, inject, OnInit, input, signal, effect, untracked, ChangeDetectionStrategy, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TextFieldModule } from '@angular/cdk/text-field';
@@ -147,7 +147,7 @@ import { PageHeaderComponent } from '@frontend/shared-ui';
 
           <div class="form-actions">
             <button mat-button type="button" (click)="goBack()">Cancel</button>
-            <button mat-raised-button color="primary" type="submit" [disabled]="form.invalid || saving()"
+            <button mat-raised-button color="primary" type="submit" [disabled]="form.invalid || saving() || isEditLoadBlocked()"
                     [attr.aria-label]="saving() ? (isEditMode ? 'Update' : 'Create') : null">
               @if (saving()) {
                 <mat-spinner diameter="20" aria-label="Saving lead"></mat-spinner>
@@ -223,10 +223,22 @@ export class LeadFormComponent implements OnInit {
     const idVal = this.id();
     if (idVal) {
       this.isEditMode = true;
-      this.leadService.getById(Number(idVal));
+      let lastRequestedId: string | null = null;
       effect(() => {
+        const currentId = this.id();
+        if (!currentId) return;
+        untracked(() => {
+          if (lastRequestedId !== null && lastRequestedId !== currentId) {
+            this.resetEditState();
+          }
+          lastRequestedId = currentId;
+          this.leadService.getById(Number(currentId));
+        });
+      }, { injector: this.injector });
+      effect(() => {
+        const currentId = this.id();
         const lead = this.leadService.selectedLead();
-        if (lead) {
+        if (lead && currentId && lead.id === Number(currentId) && !this.leadService.error?.()) {
           this.form.patchValue({
             title: lead.title,
             source: lead.source,
@@ -247,6 +259,26 @@ export class LeadFormComponent implements OnInit {
         }
       }, { injector: this.injector });
     }
+  }
+
+  isEditLoadBlocked(): boolean {
+    return this.isEditMode && Boolean(this.leadService.loading?.() || this.leadService.error?.());
+  }
+
+  private resetEditState(): void {
+    this.selectedContactId = null;
+    this.selectedContactLabel = null;
+    this.selectedOrgId = null;
+    this.selectedOrgLabel = null;
+    this.form.reset({
+      title: '',
+      source: '',
+      priority: 'MEDIUM' as LeadPriority,
+      description: '',
+      estimatedValue: '',
+      contactSearch: '',
+      organizationSearch: '',
+    });
   }
 
   searchContacts(event: Event): void {

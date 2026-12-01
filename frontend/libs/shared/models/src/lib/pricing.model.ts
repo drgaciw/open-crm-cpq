@@ -95,6 +95,14 @@ export const CUSTOMER_REGION_LABELS: Record<CustomerRegion, string> = {
 /** Mirrors: com.opencrm.pricing.rule.RuleType */
 export type RuleType = 'PRICING' | 'CONFIGURATION' | 'APPROVAL' | 'RENEWAL' | 'RISK';
 
+export const RULE_TYPE_LABELS: Record<RuleType, string> = {
+  PRICING: 'Pricing',
+  CONFIGURATION: 'Configuration',
+  APPROVAL: 'Approval',
+  RENEWAL: 'Renewal',
+  RISK: 'Risk',
+};
+
 /** Mirrors: com.opencrm.pricing.rule.RuleStatus */
 export type RuleStatus = 'DRAFT' | 'ACTIVE' | 'DISABLED';
 
@@ -118,6 +126,12 @@ export const RULE_SET_STATUS_LABELS: Record<RuleSetStatus, string> = {
  * Subscription type on PricingContext (Java field is free string; common values documented).
  */
 export type SubscriptionType = 'NEW' | 'AMENDMENT' | 'RENEWAL';
+
+export const SUBSCRIPTION_TYPE_LABELS: Record<SubscriptionType, string> = {
+  NEW: 'New',
+  AMENDMENT: 'Amendment',
+  RENEWAL: 'Renewal',
+};
 
 /** Mirrors: com.opencrm.pricing.waterfall.WaterfallStepType */
 export type WaterfallStepType =

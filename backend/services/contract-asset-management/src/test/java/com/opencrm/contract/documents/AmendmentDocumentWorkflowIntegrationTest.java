@@ -384,6 +384,105 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 .count()).isEqualTo(1);
     }
 
+    @Test
+    void drg942_updateThatSwapsTheProductRequiresLegalReview() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        String source = seedSourcePeriod(fixture.subscriptionId, "sku-1");
+        assertLegalReviewRequired(fixture, pricedUpdate(fixture, source, "sku-swapped", "drg942-swap"), "drg942-swap");
+    }
+
+    @Test
+    void drg942_sameProductUpdateSkipsLegalReview() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        String source = seedSourcePeriod(fixture.subscriptionId, "sku-1");
+        AmendmentView priced = pricedUpdate(fixture, source, "sku-1", "drg942-same");
+        AmendmentView submitted = documents.submit(priced.id(), priced.version(), context(fixture, "drg942-same-submit"));
+        assertThat(submitted.status()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
+    }
+
+    @Test
+    void drg942_updateSourcedFromAnotherSubscriptionRequiresLegalReview() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        Fixture other = fixture(SignaturePolicy.CLICK_THROUGH);
+        String foreignSource = seedSourcePeriod(other.subscriptionId, "sku-1");
+        assertLegalReviewRequired(fixture, pricedUpdate(fixture, foreignSource, "sku-1", "drg942-foreign"), "drg942-foreign");
+    }
+
+    @Test
+    void drg942_numericProductIdAlreadyOnQuoteSkipsLegalReview() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        String productId = seedSaasProduct("drg942-on-quote");
+        seedQuoteLine(fixture, productId);
+        AmendmentView priced = pricedAdd(fixture, productId, "drg942-numeric");
+        AmendmentView submitted = documents.submit(priced.id(), priced.version(), context(fixture, "drg942-numeric-submit"));
+        assertThat(submitted.status()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
+    }
+
+    @Test
+    void drg942_numericProductIdNotOnQuoteStillRequiresLegalReview() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        seedQuoteLine(fixture, seedSaasProduct("drg942-quoted"));
+        String newProductId = seedSaasProduct("drg942-new");
+        assertLegalReviewRequired(fixture, pricedAdd(fixture, newProductId, "drg942-new"), "drg942-new");
+    }
+
+    private void assertLegalReviewRequired(Fixture fixture, AmendmentView priced, String seed) {
+        AmendmentCommandException refused = catchCommand(() ->
+                documents.submit(priced.id(), priced.version(), context(fixture, seed + "-submit")));
+        assertThat(refused.getStatus().value()).isEqualTo(409);
+        assertThat(refused.getErrorCode()).isEqualTo("LEGAL_REVIEW_REQUIRED");
+        assertThat(documents.get(priced.id()).status()).isEqualTo(AmendmentDocumentStatus.DRAFT);
+    }
+
+    private AmendmentView pricedAdd(Fixture fixture, String productExternalId, String seed) {
+        AmendmentView draft = documents.create(fixture.contract.getId(), create(fixture), context(fixture, seed + "-create"));
+        return revisions.installPricing(draft.id(), 1, pricing(fixture, draft, productExternalId),
+                context(fixture, seed + "-price"));
+    }
+
+    private AmendmentView pricedUpdate(Fixture fixture, String sourceLine, String productExternalId, String seed) {
+        seedQuoteLine(fixture, "sku-1");
+        LineCommand update = new LineCommand(fixture.changeLineRef, ActionCode.UPDATE, BusinessCategory.UPSELL,
+                ApplyTargetType.SUBSCRIPTION, fixture.subscriptionId, sourceLine, QuantitySemantics.DELTA,
+                BigDecimal.ONE, BigDecimal.ONE, new BigDecimal("2"),
+                LocalDate.parse("2026-06-01"), LocalDate.parse("2026-12-31"),
+                ChargeType.RECURRING, PriceAsOf.EFFECTIVE_DATE, PolicySlot.AMENDMENT, 1, 0L);
+        CreateAmendment command = new CreateAmendment(
+                fixture.lifecycleChangeId, 1, fixture.targetQuoteId, "caller-snap", fixture.policy,
+                LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-01"), null, "USD", List.of(update));
+        AmendmentView draft = documents.create(fixture.contract.getId(), command, context(fixture, seed + "-create"));
+        return revisions.installPricing(draft.id(), 1, pricing(fixture, draft, productExternalId),
+                context(fixture, seed + "-price"));
+    }
+
+    private String seedSourcePeriod(UUID subscriptionUuid, String productExternalId) {
+        String acceptedLine = UUID.randomUUID().toString();
+        int inserted = jdbc.update("""
+                INSERT INTO subscription_rate_periods(uuid, subscription_id, accepted_line_uuid, product_external_id,
+                    sequence, start_date, billing_anchor_date, end_date, effective_end_date, provenance)
+                SELECT ?, id, ?, ?, 1, DATE '2026-01-01', DATE '2026-01-01', DATE '2026-12-31', DATE '2026-12-31', 'TEST'
+                FROM subscriptions WHERE uuid = ?
+                """, UUID.randomUUID().toString(), acceptedLine, productExternalId, subscriptionUuid.toString());
+        assertThat(inserted).isEqualTo(1);
+        return acceptedLine;
+    }
+
+    /** Returns the numeric product id as text, which is what quotes store in product_external_id. */
+    private String seedSaasProduct(String sku) {
+        createEvidenceTables();
+        String unique = sku + "-" + UUID.randomUUID();
+        jdbc.update("insert into product.products (sku, product_type) values (?, 'SAAS_SEAT_NAMED')", unique);
+        return jdbc.queryForObject("select cast(id as varchar) from product.products where sku = ?", String.class, unique);
+    }
+
+    private void seedQuoteLine(Fixture fixture, String productExternalId) {
+        createEvidenceTables();
+        jdbc.update("insert into quote.quotes (uuid) values (?) on conflict (uuid) do nothing",
+                fixture.targetQuoteId.toString());
+        jdbc.update("insert into quote.quote_line_items (quote_id, product_external_id) "
+                + "select id, ? from quote.quotes where uuid = ?", productExternalId, fixture.targetQuoteId.toString());
+    }
+
     private void supersedeFrom(AmendmentDocumentStatus status, SignaturePolicy policy, String seed) {
         Fixture fixture = fixture(policy);
         AmendmentView current = switch (status) {
@@ -454,8 +553,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
         return documents.submit(priced.id(), priced.version(), context(fixture, seed + "-submit"));
     }
 
-    /** sku-1 is the priced ADD. Option B skips legal review only when that SaaS SKU is already on the quote. */
-    private void seedExistingSaasSeat(Fixture fixture) {
+    private void createEvidenceTables() {
         jdbc.execute("create schema if not exists quote");
         jdbc.execute("create schema if not exists product");
         jdbc.execute("""
@@ -478,6 +576,11 @@ class AmendmentDocumentWorkflowIntegrationTest {
                     product_type varchar(50) not null,
                     is_deleted boolean not null default false)
                 """);
+    }
+
+    /** sku-1 is the priced ADD. Option B skips legal review only when that SaaS SKU is already on the quote. */
+    private void seedExistingSaasSeat(Fixture fixture) {
+        createEvidenceTables();
         jdbc.update("insert into quote.quotes (uuid) values (?) on conflict (uuid) do nothing",
                 fixture.targetQuoteId.toString());
         Long quoteRow = jdbc.queryForObject("select id from quote.quotes where uuid = ?", Long.class,
@@ -555,10 +658,14 @@ class AmendmentDocumentWorkflowIntegrationTest {
     }
 
     private InstallPricing pricing(Fixture fixture, AmendmentView current) {
+        return pricing(fixture, current, "sku-1");
+    }
+
+    private InstallPricing pricing(Fixture fixture, AmendmentView current, String productExternalId) {
         return new InstallPricing(current.version(), fixture.lifecycleChangeId, 1, fixture.targetQuoteId,
                 "caller-snap", HASH, "policy", "v1", "decision-1", "trace-1", "USD",
                 new BigDecimal("10.0000"), new BigDecimal("10.0000"), BigDecimal.ZERO, BigDecimal.ZERO,
-                List.of(new PricedLine(fixture.changeLineRef, "sku-1", "pb-1", HASH,
+                List.of(new PricedLine(fixture.changeLineRef, productExternalId, "pb-1", HASH,
                         "policy", "v1", "decision-1", "trace-1",
                         new BigDecimal("10.0000"), new BigDecimal("10.0000"))));
     }

@@ -17,6 +17,8 @@ export class DealService {
   private readonly http = inject(HttpClient);
   private readonly basePath = '/api/v1/deals';
   private listRequest?: Subscription;
+  private detailRequest?: Subscription;
+  private detailRequestSeq = 0;
 
   readonly deals = signal<DealDto[]>([]);
   readonly selectedDeal = signal<DealDto | null>(null);
@@ -71,14 +73,34 @@ export class DealService {
   }
 
   getById(id: number): void {
+    // Cancel any superseded detail read and clear the previous record before loading the next one.
+    const seq = ++this.detailRequestSeq;
+    this.detailRequest?.unsubscribe();
+    this.selectedDeal.set(null);
     this.error.set(null);
+    if (!Number.isFinite(id)) {
+      this.loading.set(false);
+      this.error.set('Invalid opportunity identifier');
+      return;
+    }
     this.loading.set(true);
-    this.http.get<DealDto>(`${this.basePath}/${id}`)
-      .pipe(finalize(() => this.loading.set(false)))
+    this.detailRequest = this.http.get<DealDto>(`${this.basePath}/${id}`)
+      .pipe(finalize(() => {
+        if (this.detailRequestSeq === seq) {
+          this.loading.set(false);
+        }
+      }))
       .subscribe({
-        next: (d) => this.selectedDeal.set(d),
+        next: (d) => {
+          if (this.detailRequestSeq === seq) {
+            this.selectedDeal.set(d);
+          }
+        },
         error: (err) => {
-          this.error.set(dealActionErrorMessage(err, 'An error occurred'));
+          if (this.detailRequestSeq === seq) {
+            this.selectedDeal.set(null);
+            this.error.set(dealActionErrorMessage(err, 'An error occurred'));
+          }
         }
       });
   }

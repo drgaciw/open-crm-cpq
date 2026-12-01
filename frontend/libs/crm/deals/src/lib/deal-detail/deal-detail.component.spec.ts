@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
@@ -194,5 +196,63 @@ describe('DealDetailComponent', () => {
       expect(path?.querySelector('[aria-current="step"]')).toBe(lost);
       expect(path?.querySelector('button, [tabindex]')).toBeNull();
     });
+  });
+});
+
+describe('DealDetailComponent stale-record regression (C1)', () => {
+  let fixture: ComponentFixture<DealDetailComponent>;
+  let httpMock: HttpTestingController;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [DealDetailComponent],
+      providers: [
+        DealService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideNoopAnimations(),
+        { provide: MatDialog, useValue: { open: vi.fn(() => ({ afterClosed: () => of(undefined) })) } },
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(DealDetailComponent);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('does not render previously loaded deal A when navigating to failing deal B, even after dismissing error', () => {
+    fixture.componentRef.setInput('id', '4');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/deals/4').flush(
+      deal({ id: 4, name: 'Loaded Alpha', stage: 'PROPOSAL', organizationName: 'Northwind' }),
+    );
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Loaded Alpha');
+
+    fixture.componentRef.setInput('id', '999');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/deals/999').flush(
+      { message: 'Deal not found', errorCode: 'RESOURCE_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    fixture.detectChanges();
+
+    expect(host.querySelector('.error-banner[role="alert"]')?.textContent).toContain('Deal not found');
+    expect(host.textContent).not.toContain('Loaded Alpha');
+    expect(host.textContent).not.toContain('Northwind');
+
+    const dismissBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.error-banner button'))
+      .find((b) => b.textContent?.trim() === 'Dismiss');
+    dismissBtn?.click();
+    fixture.detectChanges();
+
+    expect(host.textContent).not.toContain('Loaded Alpha');
   });
 });

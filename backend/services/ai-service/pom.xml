@@ -14,7 +14,9 @@
     <description>Open CRM/CPQ AI Agent Service</description>
 
     <properties>
-        <spring-ai.version>0.8.1</spring-ai.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
+        <!-- Keep the OpenAI Java client and core on the same release. -->
+        <openai-java.version>4.114.0</openai-java.version>
     </properties>
 
     <dependencies>
@@ -65,7 +67,12 @@
         <!-- Spring AI -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-azure-openai-spring-boot-starter</artifactId>
+            <artifactId>spring-ai-openai</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.openai</groupId>
+            <artifactId>openai-java-client-okhttp</artifactId>
+            <version>${openai-java.version}</version>
         </dependency>
 
         <!-- Database -->
@@ -103,6 +110,12 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Align Spring AI's transitive core with the OkHttp client. -->
+            <dependency>
+                <groupId>com.openai</groupId>
+                <artifactId>openai-java-core</artifactId>
+                <version>${openai-java.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-bom</artifactId>

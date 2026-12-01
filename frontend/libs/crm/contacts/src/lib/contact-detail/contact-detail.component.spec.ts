@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
@@ -69,5 +71,67 @@ describe('ContactDetailComponent', () => {
       (de.componentInstance as CopyButtonComponent).value(),
     );
     expect(values).toEqual(['ada@example.com', '+1-555-0100']);
+  });
+});
+
+describe('ContactDetailComponent stale-record regression (C1)', () => {
+  let fixture: ComponentFixture<ContactDetailComponent>;
+  let httpMock: HttpTestingController;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ContactDetailComponent],
+      providers: [
+        ContactService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideNoopAnimations(),
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ContactDetailComponent);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('does not render previously loaded contact A when navigating to failing contact B, even after dismissing error', () => {
+    fixture.componentRef.setInput('id', '11');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/contacts/11').flush({
+      id: 11,
+      uuid: 'c-11',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.com',
+      createdAt: '',
+      updatedAt: '',
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Ada Lovelace');
+
+    fixture.componentRef.setInput('id', '999');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/contacts/999').flush(
+      { message: 'Contact missing', errorCode: 'CONTACT_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    fixture.detectChanges();
+
+    expect(host.querySelector('.error-banner[role="alert"]')?.textContent).toContain('Contact missing');
+    expect(host.textContent).not.toContain('Ada Lovelace');
+
+    const dismissBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.error-banner button'))
+      .find((b) => b.textContent?.trim() === 'Dismiss');
+    dismissBtn?.click();
+    fixture.detectChanges();
+
+    expect(host.textContent).not.toContain('Ada Lovelace');
   });
 });

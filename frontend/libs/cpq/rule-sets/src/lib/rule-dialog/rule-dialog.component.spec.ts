@@ -3,10 +3,21 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatSelect } from '@angular/material/select';
 import { Subject, of, throwError } from 'rxjs';
 import { RuleDialogComponent } from './rule-dialog.component';
 import { RuleService } from '@frontend/cpq-pricing-data-access';
 import { MOCK_RULES } from '../rule-sets.mock';
+
+/** [submitted value, rendered label] for every option of the select that offers `code`. */
+function optionsOfSelectOffering(fixture: ComponentFixture<unknown>, code: string) {
+  const select = fixture.debugElement
+    .queryAll(By.directive(MatSelect))
+    .map((el) => el.componentInstance as MatSelect)
+    .find((s) => s.options.some((o) => o.value === code));
+  if (!select) throw new Error(`no select offers ${code}`);
+  return select.options.map((o) => [o.value, o.viewValue]);
+}
 
 describe('RuleDialogComponent', () => {
   let fixture: ComponentFixture<RuleDialogComponent>;
@@ -53,6 +64,19 @@ describe('RuleDialogComponent', () => {
   });
 
   // First TestBed compile can exceed 15s under parallel nx load; use project testTimeout.
+  it('labels the Rule type options but keeps the enum as the value (DRG-760)', async () => {
+    await setup({ ruleSetId: 1 });
+
+    expect(optionsOfSelectOffering(fixture, 'PRICING')).toEqual([
+      ['PRICING', 'Pricing'],
+      ['CONFIGURATION', 'Configuration'],
+      ['APPROVAL', 'Approval'],
+      ['RENEWAL', 'Renewal'],
+      ['RISK', 'Risk'],
+    ]);
+    expect(component.form.controls.ruleType.value).toBe('PRICING');
+  });
+
   it('requires name, ruleType, priority, and DRL content on create', async () => {
     await setup({ ruleSetId: 1 });
     component.form.patchValue({ name: '', content: '' });

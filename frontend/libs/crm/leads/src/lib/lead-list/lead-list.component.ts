@@ -8,7 +8,12 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDialog } from '@angular/material/dialog';
 import { LeadService } from '../lead.service';
-import { LeadDto, LeadPriority, LeadStatus } from '@frontend/shared-models';
+import {
+  LEAD_PRIORITY_LABELS,
+  LeadDto,
+  LeadPriority,
+  LeadStatus,
+} from '@frontend/shared-models';
 import {
   ConfirmDialogComponent,
   DataTableComponent,
@@ -70,7 +75,7 @@ export interface LeadTableRow {
                       aria-label="Filter by priority">
             <mat-option value="">All priorities</mat-option>
             @for (p of priorities; track p) {
-              <mat-option [value]="p">{{ p }}</mat-option>
+              <mat-option [value]="p">{{ priorityLabels[p] ?? p }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -155,6 +160,7 @@ export class LeadListComponent implements OnInit {
   });
 
   readonly priorities: LeadPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+  readonly priorityLabels: Record<string, string> = LEAD_PRIORITY_LABELS;
   readonly actionLoading = signal(false);
   readonly currentPriority = signal<LeadPriority | undefined>(undefined);
 
@@ -416,7 +422,9 @@ export class LeadListComponent implements OnInit {
       id: lead.id,
       title: lead.title,
       status: lead.status,
-      priority: lead.priority || '—',
+      priority: lead.priority
+        ? (LEAD_PRIORITY_LABELS[lead.priority] ?? lead.priority)
+        : '—',
       source: lead.source || '—',
       estimatedValue:
         lead.estimatedValue != null ? this.money.format(lead.estimatedValue) : '—',
