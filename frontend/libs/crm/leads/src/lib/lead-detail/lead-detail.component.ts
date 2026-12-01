@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -259,7 +259,7 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
     .lost-reason-card { border-left: 4px solid #f44336; }
   `],
 })
-export class LeadDetailComponent implements OnInit {
+export class LeadDetailComponent {
   /** Rubric lead-score-v1: probability keys are rubric levels, lowest first. */
   readonly scoreLevelLabels: Record<string, string> = {
     '0': 'Very unlikely', '1': 'Unlikely', '2': 'Uncertain', '3': 'Likely', '4': 'Very likely',
@@ -274,8 +274,11 @@ export class LeadDetailComponent implements OnInit {
   protected readonly pendingAction = signal<'contact' | 'qualify' | 'convert' | 'lose' | null>(null);
   readonly actionLoading = computed(() => this.pendingAction() !== null);
 
-  ngOnInit(): void {
-    this.service.getById(Number(this.id()));
+  constructor() {
+    effect(() => {
+      const recordId = Number(this.id());
+      untracked(() => this.service.getById(recordId));
+    });
   }
 
   agentPanelState(suggestion: JevSuggestion | null | undefined): AgentPanelState {

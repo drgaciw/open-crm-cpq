@@ -3,18 +3,11 @@ package com.opencrm.ai.agent.subscription;
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
 import com.opencrm.ai.agent.CpqAgent;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.Prompt;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -22,13 +15,11 @@ import java.util.HashMap;
 @Service("cpq-agent-022")
 public class PerpetualLicenseAgent implements CpqAgent {
 
-    private final ChatClient chatClient;
-    private final StreamingChatClient streamingChatClient;
+    private final LegacyTextClient textClient;
 
     @Autowired
-    public PerpetualLicenseAgent(ChatClient chatClient, StreamingChatClient streamingChatClient) {
-        this.chatClient = chatClient;
-        this.streamingChatClient = streamingChatClient;
+    public PerpetualLicenseAgent(LegacyTextClient textClient) {
+        this.textClient = textClient;
     }
 
     @Override
@@ -46,32 +37,14 @@ public class PerpetualLicenseAgent implements CpqAgent {
         return "On-prem one-time license pricing and core pack rounding";
     }
 
-    private Prompt buildPrompt(AgentRequest request) {
-        List<Message> messages = new ArrayList<>();
-        if (request.getSystemPrompt() != null && !request.getSystemPrompt().isEmpty()) {
-            messages.add(new SystemMessage(request.getSystemPrompt()));
-        }
-
-        if (request.getMessages() != null) {
-            for (String msg : request.getMessages()) {
-                messages.add(new UserMessage(msg));
-            }
-        }
-        return new Prompt(messages);
+    private List<String> userMessages(AgentRequest request) {
+        return request.getMessages() != null ? request.getMessages() : List.of();
     }
 
     @Override
     public AgentResponse invoke(AgentRequest request) {
         try {
-            Prompt prompt = buildPrompt(request);
-            ChatResponse response = chatClient.call(prompt);
-
-            String outputContent = "";
-            if (response != null && response.getResult() != null && response.getResult().getOutput() != null) {
-                outputContent = response.getResult().getOutput().getContent();
-            }
-
-            final String finalOutput = outputContent;
+            final String finalOutput = textClient.generateOrEmpty(request.getSystemPrompt(), userMessages(request));
 
             return new AgentResponse() {
                 @Override
@@ -107,14 +80,8 @@ public class PerpetualLicenseAgent implements CpqAgent {
     @Override
     public Flux<String> stream(AgentRequest request) {
         try {
-            Prompt prompt = buildPrompt(request);
-            return streamingChatClient.stream(prompt)
-                .map(response -> {
-                    if (response != null && response.getResult() != null && response.getResult().getOutput() != null) {
-                        return response.getResult().getOutput().getContent();
-                    }
-                    return "";
-                })
+            return textClient.streamChunks(request.getSystemPrompt(), userMessages(request))
+                .map(chunk -> chunk.text())
                 .filter(content -> !content.isEmpty());
         } catch (Exception e) {
             return Flux.error(e);

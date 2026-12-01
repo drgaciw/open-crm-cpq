@@ -29,7 +29,12 @@ public final class LegalReviewClassifier {
     private LegalReviewClassifier() {
     }
 
-    public record Line(ActionCode action, String sku) {
+    /** {@code sku} is the line's product external id: a numeric product id from quotes, otherwise a catalog SKU. */
+    public record Line(ActionCode action, String sku, UUID targetSubscriptionId, String sourceAcceptedLineUuid) {
+
+        public Line(ActionCode action, String sku) {
+            this(action, sku, null, null);
+        }
     }
 
     public record Decision(boolean legalReviewRequired, String errorCode) {
@@ -69,7 +74,7 @@ public final class LegalReviewClassifier {
     }
 
     /**
-     * 594-F1 option B. drg owner ruling, 7:15 PM CT Nov 23 2026.
+     * 594-F1 option B. Decision ruling, 7:15 PM CT Nov 23 2026.
      * A new SaaS SKU, one that is not already on the quote, still requires legal review.
      * 594-F1-C stays NEEDS_OWNER with drg. To also skip new SaaS SKUs, change this method to return false.
      */
@@ -95,7 +100,9 @@ public final class LegalReviewClassifier {
         }
         String sku = line.sku().trim();
         if (line.action() == ActionCode.UPDATE) {
-            return false;
+            // Only a change that keeps the accepted line's product is a seat, price or term change.
+            String source = evidence.sourceProduct(line.targetSubscriptionId(), line.sourceAcceptedLineUuid());
+            return source == null || !source.trim().equals(sku);
         }
         if (line.action() != ActionCode.ADD && line.action() != ActionCode.REMOVE) {
             return true;

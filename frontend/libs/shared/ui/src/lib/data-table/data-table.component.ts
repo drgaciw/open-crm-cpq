@@ -63,6 +63,8 @@ export interface TableRowAction {
 const SELECT_COLUMN_KEY = '__select';
 const ACTIONS_COLUMN_KEY = '__actions';
 
+let nextRowHintId = 0;
+
 const BREAKPOINT_QUERIES: Record<TableColumnBreakpoint, string> = {
   sm: '(max-width: 639.98px)',
   md: '(max-width: 959.98px)',
@@ -96,6 +98,9 @@ export class DataTableCellDefDirective {
  * optional `ng-template[appDataTableCell]` overrides rendering for a column key;
  * optional `column.hideBelow` hides columns on narrower viewports — all strictly
  * additive so existing CPQ/CRM callers behave as before.
+ *
+ * Clickable rows are named "Open <first displayed column>" and described as openable
+ * (WCAG 4.1.2); put the record's identifying text in the first column.
  */
 @Component({
   selector: 'app-data-table',
@@ -239,6 +244,8 @@ export class DataTableCellDefDirective {
             class="table-row"
             [class.clickable]="clickable()"
             [attr.tabindex]="clickable() ? 0 : null"
+            [attr.aria-label]="clickable() ? rowName(row) : null"
+            [attr.aria-describedby]="clickable() ? rowHintId : null"
             (click)="onRowClick(row)"
             (keydown)="onRowKeydown($event, row)"
           ></tr>
@@ -254,6 +261,10 @@ export class DataTableCellDefDirective {
           </tr>
         </table>
       </div>
+
+      @if (clickable()) {
+        <span [id]="rowHintId" hidden>Press Enter to open the record</span>
+      }
 
       @if (pagination() && data().length > 0) {
         <mat-paginator
@@ -368,6 +379,8 @@ export class DataTableComponent<T = unknown> {
 
   readonly selectColumnKey = SELECT_COLUMN_KEY;
   readonly actionsColumnKey = ACTIONS_COLUMN_KEY;
+  /** Id of the hidden text that describes this table's clickable rows. */
+  readonly rowHintId = `app-data-table-row-hint-${nextRowHintId++}`;
 
   columns = input.required<TableColumn[]>();
   data = input.required<T[]>();
@@ -532,6 +545,23 @@ export class DataTableComponent<T = unknown> {
 
   onPageChange(event: PageEvent): void {
     this.pageChange.emit(event);
+  }
+
+  /**
+   * Accessible name of a clickable row, taken from its first displayed data column. Columns whose
+   * cell differs from the raw value (formatted types, custom templates) get a generic name.
+   */
+  rowName(row: T): string {
+    const dataKeys = this.displayedColumns();
+    const column = this.columns().find((col) => dataKeys.includes(col.key));
+    const showsRawValue =
+      column &&
+      (!column.type || column.type === 'text' || column.type === 'number') &&
+      !this.cellTemplateMap().has(column.key);
+    const value = showsRawValue ? (row as Record<string, unknown>)[column.key] : undefined;
+    const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+    // "—" is the placeholder list pages show for an empty value.
+    return `Open ${text && text !== '—' ? text : 'record'}`;
   }
 
   onRowClick(row: T): void {

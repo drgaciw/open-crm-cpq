@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
@@ -181,5 +183,64 @@ describe('LeadFormComponent linked records and validation (H-CRM-016, H-CRM-023,
     const autosize = textareaDe.injector.get(CdkTextareaAutosize);
     expect(autosize.minRows).toBe(3);
     expect(autosize.maxRows).toBe(10);
+  });
+});
+
+describe('LeadFormComponent stale-record regression (C1)', () => {
+  let httpMock: HttpTestingController;
+  let leadService: LeadService;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [LeadFormComponent],
+      providers: [
+        LeadService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideNoopAnimations(),
+        { provide: ContactService, useValue: { contacts: signal([]), loading: signal(false), search: vi.fn() } },
+        { provide: OrganizationService, useValue: { organizations: signal([]), loading: signal(false), search: vi.fn() } },
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    leadService = TestBed.inject(LeadService);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('does not patch stale lead A into the edit form when loading lead B fails', () => {
+    leadService.getById(7);
+    httpMock.expectOne('/api/v1/leads/7').flush({
+      id: 7,
+      uuid: 'u-7',
+      title: 'Fresh Lead Alpha',
+      status: 'NEW',
+      priority: 'HIGH',
+      estimatedValue: 9000,
+      createdAt: '',
+      updatedAt: '',
+    });
+
+    const fixture = TestBed.createComponent(LeadFormComponent);
+    fixture.componentRef.setInput('id', '999');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/leads/999').flush(
+      { message: 'Lead missing', errorCode: 'LEAD_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.form.controls['title'].value).toBe('');
+    expect(fixture.componentInstance.form.controls['estimatedValue'].value).toBe('');
+
+    fixture.componentInstance.form.controls['title'].setValue('Typed over failed load');
+    fixture.detectChanges();
+    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.disabled).toBe(true);
   });
 });

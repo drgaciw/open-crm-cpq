@@ -127,4 +127,39 @@ describe('ContactService', () => {
     );
     expect(service.error()).toBe('Search failed [CONTACT_SEARCH_DENIED]');
   });
+
+  it('clears the previously selected contact when a subsequent getById fails (C1)', () => {
+    service.getById(1);
+    httpMock.expectOne('/api/v1/contacts/1').flush(matchingContact);
+    expect(service.selectedContact()?.id).toBe(1);
+
+    service.getById(999);
+    expect(service.selectedContact()).toBeNull();
+    httpMock.expectOne('/api/v1/contacts/999').flush(
+      { message: 'Contact missing', errorCode: 'CONTACT_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+
+    expect(service.selectedContact()).toBeNull();
+    expect(service.error()).toBe('Contact missing [CONTACT_NOT_FOUND]');
+    expect(service.loading()).toBe(false);
+  });
+
+  it('cancels a superseded getById so an older response cannot overwrite a newer navigation (C1)', () => {
+    service.getById(1);
+    const first = httpMock.expectOne('/api/v1/contacts/1');
+
+    service.getById(2);
+    const second = httpMock.expectOne('/api/v1/contacts/2');
+    second.flush({ message: 'Contact missing', errorCode: 'CONTACT_NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+
+    if (!first.cancelled) {
+      first.flush(matchingContact);
+    }
+
+    expect(first.cancelled).toBe(true);
+    expect(service.selectedContact()).toBeNull();
+    expect(service.error()).toBe('Contact missing [CONTACT_NOT_FOUND]');
+    expect(service.loading()).toBe(false);
+  });
 });

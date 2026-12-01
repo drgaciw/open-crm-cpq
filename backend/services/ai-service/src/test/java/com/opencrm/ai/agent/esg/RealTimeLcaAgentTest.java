@@ -2,13 +2,9 @@ package com.opencrm.ai.agent.esg;
 
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
+import com.opencrm.ai.llm.LegacyTextClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -16,20 +12,17 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class RealTimeLcaAgentTest {
 
-    private ChatClient chatClient;
-    private StreamingChatClient streamingChatClient;
+    private LegacyTextClient textClient;
     private RealTimeLcaAgent agent;
 
     @BeforeEach
     void setUp() {
-        chatClient = mock(ChatClient.class);
-        streamingChatClient = mock(StreamingChatClient.class);
-        agent = new RealTimeLcaAgent(chatClient, streamingChatClient);
+        textClient = mock(LegacyTextClient.class);
+        agent = new RealTimeLcaAgent(textClient);
     }
 
     @Test
@@ -43,13 +36,11 @@ class RealTimeLcaAgentTest {
     void testInvokeSuccess() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("You are a real-time LCA agent.");
-        when(request.getMessages()).thenReturn(List.of("Calculate lifecycle carbon footprint."));
+        List<String> messages = List.of("Calculate lifecycle carbon footprint.", "Include the rationale.");
+        when(request.getMessages()).thenReturn(messages);
 
         String mockResponseContent = "LCA analysis complete.";
-        Generation generation = new Generation(mockResponseContent);
-        ChatResponse chatResponse = new ChatResponse(List.of(generation));
-
-        when(chatClient.call(any(Prompt.class))).thenReturn(chatResponse);
+        when(textClient.generate("You are a real-time LCA agent.", messages)).thenReturn(mockResponseContent);
 
         AgentResponse response = agent.invoke(request);
 
@@ -63,33 +54,48 @@ class RealTimeLcaAgentTest {
     @Test
     void testInvokeFailure() {
         AgentRequest request = mock(AgentRequest.class);
-        when(request.getSystemPrompt()).thenReturn("You are a real-time LCA agent.");
-        when(request.getMessages()).thenReturn(List.of("Calculate lifecycle carbon footprint."));
-
-        when(chatClient.call(any(Prompt.class))).thenThrow(new RuntimeException("LLM error"));
+        when(request.getSystemPrompt()).thenReturn("");
+        when(request.getMessages()).thenReturn(null);
+        when(textClient.generate("", List.of("Execute Real-Time LCA Agent task based on the provided context.")))
+                .thenThrow(new RuntimeException("LLM error"));
 
         AgentResponse response = agent.invoke(request);
 
         assertFalse(response.isSuccess());
-        assertTrue(response.getOutput().contains("LLM error"));
+        assertEquals("Error executing Real-Time LCA Agent: LLM error", response.getOutput());
+        assertEquals(Map.of("autonomy", "Automated", "error", true), response.getMetadata());
     }
 
     @Test
     void testStreamSuccess() {
         AgentRequest request = mock(AgentRequest.class);
-        when(request.getSystemPrompt()).thenReturn("System prompt");
-        when(request.getMessages()).thenReturn(List.of("User message"));
-
-        ChatResponse chunk1 = new ChatResponse(List.of(new Generation("LCA ")));
-        ChatResponse chunk2 = new ChatResponse(List.of(new Generation("completed.")));
-
-        when(streamingChatClient.stream(any(Prompt.class))).thenReturn(Flux.just(chunk1, chunk2));
+        when(request.getSystemPrompt()).thenReturn("  ");
+        List<String> messages = List.of("User message", "Follow-up");
+        when(request.getMessages()).thenReturn(messages);
+        when(textClient.stream("  ", messages)).thenReturn(Flux.just("LCA ", "completed."));
 
         Flux<String> resultFlux = agent.stream(request);
 
         StepVerifier.create(resultFlux)
                 .expectNext("LCA ")
                 .expectNext("completed.")
+                .verifyComplete();
+    }
+
+    @Test
+    void testStreamFailureUsesTheDefaultMessage() {
+        AgentRequest request = mock(AgentRequest.class);
+        when(request.getMessages()).thenReturn(List.of());
+        List<String> messages = List.of("Execute Real-Time LCA Agent task based on the provided context.");
+        when(textClient.stream(null, messages))
+                .thenThrow(new IllegalStateException("request rejected"))
+                .thenReturn(Flux.concat(Flux.just("first chunk"), Flux.error(new IllegalStateException("stream failed"))));
+
+        StepVerifier.create(agent.stream(request))
+                .expectNext("Error streaming Real-Time LCA Agent: request rejected")
+                .verifyComplete();
+        StepVerifier.create(agent.stream(request))
+                .expectNext("first chunk", "Error streaming Real-Time LCA Agent: stream failed")
                 .verifyComplete();
     }
 }

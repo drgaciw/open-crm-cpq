@@ -9,6 +9,10 @@
 import { validateSpec } from '../contract.mjs';
 
 const opts = (values) => values.map((v) => ({ label: v, value: v }));
+const labelled = (labels) => Object.entries(labels).map(([value, label]) => ({ label, value }));
+/** shared-models CUSTOMER_REGION_LABELS and SUBSCRIPTION_TYPE_LABELS (DRG-760). */
+const REGION_LABELS = { NA: 'North America', EMEA: 'EMEA', APAC: 'APAC', LATAM: 'LATAM' };
+const SUBSCRIPTION_TYPE_LABELS = { NEW: 'New', AMENDMENT: 'Amendment', RENEWAL: 'Renewal' };
 
 export const DEFAULTS = {
   customerExternalId: 'CUST-GOLD-001',
@@ -46,10 +50,10 @@ export const page = validateSpec({
       { label: 'Product external ID', kind: 'input', required: true, default: DEFAULTS.productExternalId },
       { label: 'Quantity', kind: 'number', required: true, default: DEFAULTS.quantity },
       { label: 'List price override', kind: 'number', default: '' },
-      { label: 'Region', kind: 'select', required: true, default: DEFAULTS.region, options: opts(['NA', 'EMEA', 'APAC', 'LATAM']) },
+      { label: 'Region', kind: 'select', required: true, default: REGION_LABELS[DEFAULTS.region], options: labelled(REGION_LABELS) },
       { label: 'Currency', kind: 'select', required: true, default: DEFAULTS.currency, options: opts(['USD', 'EUR', 'GBP']) },
       { label: 'Duration (months)', kind: 'number', required: true, default: DEFAULTS.durationInMonths },
-      { label: 'Subscription type', kind: 'select', required: true, default: DEFAULTS.subscriptionType, options: opts(['NEW', 'AMENDMENT', 'RENEWAL']) },
+      { label: 'Subscription type', kind: 'select', required: true, default: SUBSCRIPTION_TYPE_LABELS[DEFAULTS.subscriptionType], options: labelled(SUBSCRIPTION_TYPE_LABELS) },
     ],
   }],
 });

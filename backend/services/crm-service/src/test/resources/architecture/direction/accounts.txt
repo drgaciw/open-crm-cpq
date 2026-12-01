@@ -1,0 +1,7 @@
+# Accounts dependency edges at dfbe3c24
+com.opencrm.crm.contact.ContactService -> com.opencrm.crm.outbox.CrmDomainEvents
+com.opencrm.crm.merge.AccountMergeService -> com.opencrm.crm.deal.Deal
+com.opencrm.crm.merge.AccountMergeService -> com.opencrm.crm.deal.DealRepository
+com.opencrm.crm.merge.AccountMergeService -> com.opencrm.crm.lead.Lead
+com.opencrm.crm.merge.AccountMergeService -> com.opencrm.crm.lead.LeadRepository
+com.opencrm.crm.organization.OrganizationService -> com.opencrm.crm.outbox.CrmDomainEvents

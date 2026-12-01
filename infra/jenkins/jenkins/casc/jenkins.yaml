@@ -26,6 +26,8 @@ jenkins:
         env:
           - key: SPRING_PROFILES_ACTIVE
             value: test
+          - key: JENKINS_AGENT_LABEL
+            value: "${JENKINS_AGENT_LABEL:-}"
           - key: AI_CI_ENABLED
             value: "${AI_CI_ENABLED:-false}"
           - key: AI_CI_BLOCKING
