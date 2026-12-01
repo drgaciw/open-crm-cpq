@@ -1,0 +1,3 @@
+# Accounts foreign-entity setter calls at dfbe3c24
+com.opencrm.crm.merge.AccountMergeService.repointDeals(com.opencrm.crm.organization.Organization, com.opencrm.crm.organization.Organization) -> com.opencrm.crm.deal.Deal.setOrganization(com.opencrm.crm.organization.Organization)
+com.opencrm.crm.merge.AccountMergeService.repointLeads(com.opencrm.crm.organization.Organization, com.opencrm.crm.organization.Organization) -> com.opencrm.crm.lead.Lead.setOrganization(com.opencrm.crm.organization.Organization)

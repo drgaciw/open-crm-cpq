@@ -333,7 +333,8 @@ class AmendmentWorkflow {
                 legalReviewEvidence,
                 revision.getTargetQuoteId(),
                 submittedLines.stream()
-                        .map(line -> new LegalReviewClassifier.Line(line.getActionCode(), line.getProductExternalId()))
+                        .map(line -> new LegalReviewClassifier.Line(line.getActionCode(), line.getProductExternalId(),
+                                line.getTargetSubscriptionId(), line.getSourceAcceptedLineUuid()))
                         .toList(),
                 Set.of());
         if (legalReview.legalReviewRequired()) {

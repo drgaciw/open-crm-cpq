@@ -23,8 +23,10 @@ import {
   PageHeaderComponent,
 } from '@frontend/shared-ui';
 import {
+  CUSTOMER_REGION_LABELS,
   PricingContext,
   PricingResult,
+  SUBSCRIPTION_TYPE_LABELS,
   SubscriptionType,
 } from '@frontend/shared-models';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
@@ -130,7 +132,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
               <mat-label>Region</mat-label>
               <mat-select formControlName="region">
                 @for (r of regions; track r) {
-                  <mat-option [value]="r">{{ r }}</mat-option>
+                  <mat-option [value]="r">{{ regionLabels[r] ?? r }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -156,7 +158,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
               <mat-label>Subscription type</mat-label>
               <mat-select formControlName="subscriptionType">
                 @for (t of subscriptionTypes; track t) {
-                  <mat-option [value]="t">{{ t }}</mat-option>
+                  <mat-option [value]="t">{{ subscriptionTypeLabels[t] ?? t }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -367,6 +369,8 @@ export class SimulatorPageComponent {
   readonly regions = ['NA', 'EMEA', 'APAC', 'LATAM'] as const;
   readonly currencies = ['USD', 'EUR', 'GBP'] as const;
   readonly subscriptionTypes: SubscriptionType[] = ['NEW', 'AMENDMENT', 'RENEWAL'];
+  readonly regionLabels: Record<string, string> = CUSTOMER_REGION_LABELS;
+  readonly subscriptionTypeLabels: Record<string, string> = SUBSCRIPTION_TYPE_LABELS;
 
   readonly selectedMode = signal(0);
   readonly loading = signal(false);

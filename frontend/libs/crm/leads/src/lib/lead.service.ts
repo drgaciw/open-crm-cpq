@@ -29,6 +29,8 @@ export class LeadService {
   private readonly http = inject(HttpClient);
   private readonly basePath = '/api/v1/leads';
   private readonly listSuperseded = new Subject<void>();
+  private readonly detailSuperseded = new Subject<void>();
+  private detailRequestSeq = 0;
 
   readonly leads = signal<LeadDto[]>([]);
   readonly selectedLead = signal<LeadDto | null>(null);
@@ -57,14 +59,37 @@ export class LeadService {
   }
 
   getById(id: number): void {
+    // Finalize any superseded detail read and clear the previous record before loading the next one.
+    const seq = ++this.detailRequestSeq;
+    this.detailSuperseded.next();
+    this.selectedLead.set(null);
     this.error.set(null);
+    if (!Number.isFinite(id)) {
+      this.loading.set(false);
+      this.error.set('Invalid lead identifier');
+      return;
+    }
     this.loading.set(true);
     this.http.get<LeadDto>(`${this.basePath}/${id}`)
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(
+        takeUntil(this.detailSuperseded),
+        finalize(() => {
+          if (this.detailRequestSeq === seq) {
+            this.loading.set(false);
+          }
+        }),
+      )
       .subscribe({
-        next: (lead) => this.selectedLead.set(lead),
+        next: (lead) => {
+          if (this.detailRequestSeq === seq) {
+            this.selectedLead.set(lead);
+          }
+        },
         error: (err) => {
-          this.error.set(httpErrorMessage(err));
+          if (this.detailRequestSeq === seq) {
+            this.selectedLead.set(null);
+            this.error.set(httpErrorMessage(err));
+          }
         }
       });
   }

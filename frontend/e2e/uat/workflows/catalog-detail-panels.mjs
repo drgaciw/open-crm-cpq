@@ -52,7 +52,7 @@ async function optionGroups(ctx) {
         await panel().getByRole('button', { name: 'Create group', exact: true }).click();
         const dialog = dialogOf(page, 'New option group');
         await fillField(page, dialog, byLabel(form, 'Name'), groupName);
-        await fillField(page, dialog, byLabel(form, 'Selection type'), 'REQUIRED_SINGLE');
+        await fillField(page, dialog, byLabel(form, 'Selection type'), 'Required single');
         await fillField(page, dialog, byLabel(form, 'Min selections'), '1');
         await fillField(page, dialog, byLabel(form, 'Max selections'), '3');
         await dialog.getByRole('button', { name: 'Create', exact: true }).click();
@@ -86,7 +86,7 @@ async function optionGroups(ctx) {
         const optionForm = optionDialog(path).forms[0];
         await fillField(page, dialog, byLabel(optionForm, 'Name'), 'Gold tier');
         await fillField(page, dialog, byLabel(optionForm, 'Price adjustment'), '10');
-        await fillField(page, dialog, byLabel(optionForm, 'Adjustment type'), 'PERCENTAGE');
+        await fillField(page, dialog, byLabel(optionForm, 'Adjustment type'), 'Percentage');
         await fillField(page, dialog, byLabel(optionForm, 'Default option'), true);
         await dialog.getByRole('button', { name: 'Add', exact: true }).click();
         const closed = await dialog.waitFor({ state: 'hidden', timeout: 8000 }).then(() => true).catch(() => false);
@@ -116,7 +116,7 @@ async function optionGroups(ctx) {
         const dialog = dialogOf(page, 'Add option');
         const optionForm = optionDialog(path).forms[0];
         await fillField(page, dialog, byLabel(optionForm, 'Name'), 'Plain tier');
-        await fillField(page, dialog, byLabel(optionForm, 'Adjustment type'), 'ABSOLUTE');
+        await fillField(page, dialog, byLabel(optionForm, 'Adjustment type'), 'Absolute');
         await fillField(page, dialog, byLabel(optionForm, 'Adjustment type'), '—'); // back to the null option
         const shown = await readField(dialog, byLabel(optionForm, 'Adjustment type'));
         await dialog.getByRole('button', { name: 'Add', exact: true }).click();
@@ -286,7 +286,7 @@ async function configRules(ctx) {
         await panel().getByRole('button', { name: 'Add rule', exact: true }).click();
         const dialog = dialogOf(page, 'New configuration rule');
         await fillField(page, dialog, byLabel(form, 'Name'), ruleName);
-        await fillField(page, dialog, byLabel(form, 'Rule type'), 'EXCLUDES');
+        await fillField(page, dialog, byLabel(form, 'Rule type'), 'Excludes');
         await fillField(page, dialog, byLabel(form, 'Target product ID (optional)'), String(target.id));
         await fillField(page, dialog, byLabel(form, 'Condition expression (optional)'), 'quantity > 1');
         await fillField(page, dialog, byLabel(form, 'Description (optional)'), 'Created by the UAT.');

@@ -560,5 +560,53 @@ describe('DealKanbanComponent pipeline wiring', () => {
       );
       expect(menuButtons.length).toBe(4);
     });
+
+    it('exposes a focusable link to every visible pipeline card including WON and LOST (E1)', () => {
+      deals.set([
+        ...deals(),
+        deal({ id: 5, name: 'Closed Won Expansion', stage: 'WON', amount: 9000, currency: 'USD' }),
+        deal({ id: 6, name: 'Closed Lost Pilot', stage: 'LOST', amount: 3000, currency: 'USD' }),
+      ]);
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const cardLinks = Array.from(host.querySelectorAll<HTMLAnchorElement>('.deal-card a.card-title-link'));
+      expect(cardLinks).toHaveLength(6);
+
+      const byHref = new Map(cardLinks.map((a) => [a.getAttribute('href'), a.textContent?.trim()]));
+      expect(byHref.get('/deals/1')).toBe('A');
+      expect(byHref.get('/deals/5')).toBe('Closed Won Expansion');
+      expect(byHref.get('/deals/6')).toBe('Closed Lost Pilot');
+
+      for (const link of cardLinks) {
+        expect(link.tabIndex).toBeGreaterThanOrEqual(0);
+        expect(link.getAttribute('draggable')).toBe('false');
+        expect(link.querySelector('button')).toBeNull();
+      }
+    });
+
+    it('preserves card mouse navigation and stops click propagation from link and nested menu button (E1)', () => {
+      const navigateSpy = vi.spyOn(component.router, 'navigate').mockResolvedValue(true);
+      const navigateByUrlSpy = vi.spyOn(component.router, 'navigateByUrl').mockResolvedValue(true);
+      const host = fixture.nativeElement as HTMLElement;
+      const firstCard = host.querySelector<HTMLElement>('.deal-card')!;
+      const cardLink = firstCard.querySelector<HTMLAnchorElement>('a.card-title-link')!;
+      const menuBtn = firstCard.querySelector<HTMLButtonElement>('button.card-menu-btn')!;
+
+      // Clicking nested menu button does not navigate to deal detail
+      menuBtn.click();
+      expect(navigateSpy).not.toHaveBeenCalled();
+      expect(navigateByUrlSpy).not.toHaveBeenCalled();
+
+      // Clicking semantic link handles navigation via routerLink without double-calling card click handler
+      cardLink.click();
+      expect(navigateByUrlSpy).toHaveBeenCalledTimes(1);
+      expect(component.router.serializeUrl(navigateByUrlSpy.mock.calls[0][0] as never)).toBe('/deals/1');
+      expect(navigateSpy).not.toHaveBeenCalled();
+
+      // Clicking card body still navigates via mouse
+      firstCard.click();
+      expect(navigateSpy).toHaveBeenCalledWith(['/deals', 1]);
+    });
   });
 });

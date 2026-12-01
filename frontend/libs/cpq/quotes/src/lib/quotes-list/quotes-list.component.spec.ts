@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { computed, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
+import { MatSelect } from '@angular/material/select';
 import { QuotesListComponent } from './quotes-list.component';
 import { QuoteService } from '../quote.service';
 import { MOCK_QUOTES } from '../quotes.mock';
@@ -29,6 +30,16 @@ function toQuoteDto(item: QuoteListItem): QuoteDto {
     createdAt: item.createdAt,
     updatedAt: item.createdAt,
   };
+}
+
+/** [submitted value, rendered label] for every option of the select that offers `code`. */
+function optionsOfSelectOffering(fixture: ComponentFixture<unknown>, code: string) {
+  const select = fixture.debugElement
+    .queryAll(By.directive(MatSelect))
+    .map((el) => el.componentInstance as MatSelect)
+    .find((s) => s.options.some((o) => o.value === code));
+  if (!select) throw new Error(`no select offers ${code}`);
+  return select.options.map((o) => [o.value, o.viewValue]);
 }
 
 describe('QuotesListComponent', () => {
@@ -115,6 +126,25 @@ describe('QuotesListComponent', () => {
       component.statuses.map((s) => QUOTE_STATUS_LABELS[s]),
     );
     expect(component.statusOptions[0]).toEqual({ value: 'DRAFT', label: 'Draft' });
+  });
+
+  it('labels the deal type filter options but filters by the enum (DRG-760)', () => {
+    expect(optionsOfSelectOffering(fixture, 'RENEWAL')).toEqual([
+      ['', 'All deal types'],
+      ['NEW', 'New'],
+      ['AMENDMENT', 'Amendment'],
+      ['RENEWAL', 'Renewal'],
+      ['EXPANSION', 'Expansion'],
+    ]);
+  });
+
+  it('shows the deal type in words in the Deal type column (DRG-760)', () => {
+    quotes.set([
+      { ...toQuoteDto(MOCK_QUOTES[0]), dealType: 'RENEWAL' },
+      { ...toQuoteDto(MOCK_QUOTES[1]), dealType: undefined },
+    ]);
+
+    expect(component.tableRows().map((r) => r.dealType)).toEqual(['Renewal', '—']);
   });
 
   it('filters by search term (name/number/customer) on loaded page', () => {

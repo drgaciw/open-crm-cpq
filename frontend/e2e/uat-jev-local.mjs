@@ -36,7 +36,9 @@ const PRODUCT = {
   sku: SKU,
   name: 'Jev UAT Product',
   type: 'SAAS_FLAT_RATE',
+  typeLabel: 'SaaS Flat Rate', // the dialog's option text; the API keeps the enum
   category: 'SUBSCRIPTION',
+  categoryLabel: 'Subscription',
   listPrice: '25',
   currency: 'USD',
 };
@@ -143,8 +145,8 @@ async function createProduct(page) {
       await page.getByLabel('SKU', { exact: true }).fill(PRODUCT.sku);
       await page.getByLabel('Name', { exact: true }).fill(PRODUCT.name);
       for (const [label, value] of [
-        ['Product type', PRODUCT.type],
-        ['Category', PRODUCT.category],
+        ['Product type', PRODUCT.typeLabel],
+        ['Category', PRODUCT.categoryLabel],
       ]) {
         const combo = page.getByRole('combobox', { name: label, exact: true });
         await page.locator('mat-form-field').filter({ has: combo }).click();

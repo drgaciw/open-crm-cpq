@@ -22,7 +22,7 @@ export const STATUS_TABS = [
 /** The list page's priority filter — a select outside any form, so it lives beside the spec. */
 export const priorityFilter = {
   label: 'Priority', ariaLabel: 'Filter by priority', kind: 'select', default: 'All priorities',
-  options: [{ label: 'All priorities', value: '' }, ...PRIORITIES.map((p) => ({ label: p, value: p }))],
+  options: [{ label: 'All priorities', value: '' }, ...PRIORITIES.map((p) => ({ label: PRIORITY_WORDS[p], value: p }))],
 };
 
 const OPEN = ['NEW', 'CONTACTED', 'QUALIFIED'];
