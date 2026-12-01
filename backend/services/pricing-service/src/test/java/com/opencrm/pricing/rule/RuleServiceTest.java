@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -246,5 +248,158 @@ class RuleServiceTest {
         assertThat(impact.getRuleId()).isEqualTo(1L);
         assertThat(impact.isActiveRuleSet()).isTrue();
         assertThat(impact.getTotalRulesInRuleSet()).isEqualTo(4L);
+    }
+
+    // ---- DRG-435: conflicting rules / conflictPolicy / priority range ----
+
+    private static Rule existing(long id, RuleType type, int priority, String cond, RuleStatus status) {
+        Rule r = Rule.builder().ruleSetId(9L).name("e" + id).ruleType(type).priority(priority)
+                .conditionGroup(cond).status(status).build();
+        r.setId(id);
+        return r;
+    }
+
+    private RuleSet draftSet() {
+        RuleSet ruleSet = RuleSet.builder().name("set").status(RuleSetStatus.DRAFT).build();
+        ruleSet.setId(9L);
+        return ruleSet;
+    }
+
+    private RuleCreateRequest req(RuleType type, int priority, String cond) {
+        return RuleCreateRequest.builder().ruleSetId(9L).name("r1").ruleType(type).priority(priority)
+                .conditionGroup(cond).content(MINIMAL_DRL).build();
+    }
+
+    @Test
+    void create_rejectsSamePrioritySameTypeSameCondition() {
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L))
+                .thenReturn(List.of(existing(1L, RuleType.PRICING, 500, "{\"a\":1}", RuleStatus.ACTIVE)));
+        assertThatThrownBy(() -> ruleService.create(req(RuleType.PRICING, 500, " {\"a\":1} ")))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_CONFLICT")
+                .hasFieldOrPropertyWithValue("status", org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT);
+        verify(ruleRepository, never()).save(any());
+    }
+
+    @Test
+    void create_rejectsSamePrioritySameTypeBothUnscoped() {
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L))
+                .thenReturn(List.of(existing(1L, RuleType.PRICING, 500, null, RuleStatus.DRAFT)));
+        assertThatThrownBy(() -> ruleService.create(req(RuleType.PRICING, 500, "  ")))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_CONFLICT");
+    }
+
+    @Test
+    void create_allowsDifferentPriority() {
+        stubCreateHappyPath();
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L))
+                .thenReturn(List.of(existing(1L, RuleType.PRICING, 501, "c", RuleStatus.ACTIVE)));
+        assertThat(ruleService.create(req(RuleType.PRICING, 500, "c"))).isNotNull();
+    }
+
+    @Test
+    void create_allowsDifferentRuleType() {
+        stubCreateHappyPath();
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L))
+                .thenReturn(List.of(existing(1L, RuleType.APPROVAL, 500, "c", RuleStatus.ACTIVE)));
+        assertThat(ruleService.create(req(RuleType.PRICING, 500, "c"))).isNotNull();
+    }
+
+    @Test
+    void create_allowsDifferentCondition() {
+        stubCreateHappyPath();
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L))
+                .thenReturn(List.of(existing(1L, RuleType.PRICING, 500, "c1", RuleStatus.ACTIVE)));
+        assertThat(ruleService.create(req(RuleType.PRICING, 500, "c2"))).isNotNull();
+    }
+
+    @Test
+    void create_ignoresDisabledRulesForConflict() {
+        stubCreateHappyPath();
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L))
+                .thenReturn(List.of(existing(1L, RuleType.PRICING, 500, "c", RuleStatus.DISABLED)));
+        assertThat(ruleService.create(req(RuleType.PRICING, 500, "c"))).isNotNull();
+    }
+
+    @Test
+    void create_rejectsUnknownConflictPolicy() {
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        RuleCreateRequest request = req(RuleType.PRICING, 500, "c");
+        request.setConflictPolicy("BOGUS");
+        assertThatThrownBy(() -> ruleService.create(request))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_CONFLICT_POLICY_INVALID");
+    }
+
+    @Test
+    void create_acceptsKnownConflictPolicies() {
+        for (String policy : List.of("HIGHEST_PRIORITY_THEN_IMPACT", "HIGHEST_PRIORITY", "HIGHEST_IMPACT", "LEXICAL")) {
+            stubCreateHappyPath();
+            RuleCreateRequest request = req(RuleType.PRICING, 500, "c");
+            request.setConflictPolicy(policy);
+            assertThat(ruleService.create(request)).isNotNull();
+        }
+    }
+
+    @Test
+    void create_rejectsPriorityOutOfRange() {
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        assertThatThrownBy(() -> ruleService.create(req(RuleType.PRICING, 99, "c")))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_PRIORITY_INVALID");
+        assertThatThrownBy(() -> ruleService.create(req(RuleType.PRICING, 1001, "c")))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_PRIORITY_INVALID");
+    }
+
+    @Test
+    void update_rejectsConflictWithOtherRuleButNotSelf() {
+        Rule rule = existing(2L, RuleType.PRICING, 400, "c", RuleStatus.DRAFT);
+        when(ruleRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(rule));
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        rule.setContent(MINIMAL_DRL);
+        doAnswer(inv -> { rule.setPriority(500); return null; }).when(ruleMapper).updateEntity(any(), eq(rule));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L)).thenReturn(List.of(
+                rule, existing(1L, RuleType.PRICING, 500, "c", RuleStatus.ACTIVE)));
+        assertThatThrownBy(() -> ruleService.update(2L, RuleUpdateRequest.builder().priority(500).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_CONFLICT");
+    }
+
+    @Test
+    void update_allowsRuleSetUnchangedAgainstItself() {
+        Rule rule = existing(2L, RuleType.PRICING, 500, "c", RuleStatus.DRAFT);
+        rule.setContent(MINIMAL_DRL);
+        when(ruleRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(rule));
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L)).thenReturn(List.of(rule));
+        when(ruleRepository.save(rule)).thenReturn(rule);
+        when(ruleMapper.toDto(rule)).thenReturn(RuleDto.builder().id(2L).build());
+        assertThat(ruleService.update(2L, RuleUpdateRequest.builder().description("d").build()).getId()).isEqualTo(2L);
+    }
+
+    @Test
+    void update_rejectsUnknownConflictPolicy() {
+        Rule rule = existing(2L, RuleType.PRICING, 500, "c", RuleStatus.DRAFT);
+        rule.setContent(MINIMAL_DRL);
+        when(ruleRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(rule));
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        doAnswer(inv -> { rule.setConflictPolicy("NOPE"); return null; }).when(ruleMapper).updateEntity(any(), eq(rule));
+        assertThatThrownBy(() -> ruleService.update(2L, RuleUpdateRequest.builder().conflictPolicy("NOPE").build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_CONFLICT_POLICY_INVALID");
+    }
+
+    private void stubCreateHappyPath() {
+        Rule entity = Rule.builder().name("r1").ruleSetId(9L).build();
+        Rule saved = Rule.builder().name("r1").ruleSetId(9L).build();
+        saved.setId(3L);
+        when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
+        when(ruleMapper.toEntity(any(RuleCreateRequest.class))).thenReturn(entity);
+        when(ruleRepository.save(entity)).thenReturn(saved);
+        when(ruleMapper.toDto(saved)).thenReturn(RuleDto.builder().id(3L).build());
     }
 }

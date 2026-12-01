@@ -25,6 +25,11 @@ public interface RuleRepository extends JpaRepository<Rule, Long> {
     Page<Rule> findByRuleSetIdAndDeletedFalse(Long ruleSetId, Pageable pageable);
 
     /**
+     * Find all rules of a rule set (excluding deleted), used by definition-time conflict checks.
+     */
+    List<Rule> findByRuleSetIdAndDeletedFalse(Long ruleSetId);
+
+    /**
      * Find rules by rule set ID and status (excluding deleted).
      */
     List<Rule> findByRuleSetIdAndStatusAndDeletedFalse(Long ruleSetId, RuleStatus status);
