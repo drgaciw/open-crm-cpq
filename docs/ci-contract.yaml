@@ -5,13 +5,13 @@
 
 schema_version: "1"
 repository: open-crm-cpq
-last_reviewed: "2026-11-11"
+last_reviewed: "2026-12-01"
 
 # JDK2 toolchain pins (GHA + Jenkins Maven/Node). Jenkins controller image is 2.580.3-lts-jdk25.
 toolchain:
   java_version: "25"
   java_distribution: temurin
-  node_version: "26.13.1"
+  node_version: "26.14.0"
   jenkins_war_image: jenkins/jenkins:2.580.3-lts-jdk25
   jenkins_maven_java_home: /opt/java/temurin-25
   service_runtime_image: eclipse-temurin:25-jre-alpine
@@ -156,17 +156,15 @@ github_actions:
     frontend:
       needs: []
       run: bash scripts/ci/run-core.sh frontend
-      notes: actions/setup-node 26.13.1 (Angular 22 accepts >=26.0.0)
+      notes: actions/setup-node 26.14.0 (Angular 22 accepts >=26.0.0)
     frontend-uat:
       needs: [frontend]
       run: bash scripts/ci/run-core.sh frontend-uat
-      notes: >-
-        Uses Temurin 25 and the contracted Node 24.22.3 LTS for plain npm ci,
-        then installs Playwright Chromium; uploads ci-reports/frontend-uat/** on failure.
+      notes: actions/setup-java temurin 25 + actions/setup-node 26.14.0 + Playwright Chromium; uploads ci-reports/frontend-uat/** on failure
     security-audit:
       needs: []
       run: bash scripts/ci/run-core.sh security-audit
-      notes: actions/setup-node 26.13.1 + actions/setup-java temurin 25
+      notes: actions/setup-node 26.14.0 + actions/setup-java temurin 25
   needs_graph:
     # Integration gates only on shared-libraries + backend-unit (not frontend or cpq-beta)
     backend-integration:
@@ -194,7 +192,7 @@ github_pr_gate:
   required_check_possible: false
   notes: >-
     Same Docker-free stage as Jenkins Backend Unit, so the security-baseline and event-contract
-    fitness tests run on every pull request. Frontend job uses actions/setup-node 26.13.1.
+    fitness tests run on every pull request. Frontend job uses actions/setup-node 26.14.0.
     The repository is private and its plan offers no
     branch protection, so merging on a green check is procedural (gh pr checks --watch).
 
@@ -286,7 +284,7 @@ jenkins:
   github_status_context: jenkins/opencrm-cpq-ci
   toolchain_note: >-
     Jenkins-only; no GHA equivalent job. Controller WAR is 2.580.3-lts-jdk25;
-    Maven JAVA_HOME is Temurin 25; Node 26.13.1. Do not move Jenkins core to JDK 27.
+    Maven JAVA_HOME is Temurin 25; Node 26.14.0. Do not move Jenkins core to JDK 27.
   stages_ordered:
     - name: Checkout
       type: scm
