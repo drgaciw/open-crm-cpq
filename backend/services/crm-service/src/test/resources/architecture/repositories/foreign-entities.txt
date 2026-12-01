@@ -1,0 +1,2 @@
+# The recommendation evidence query still reads the Pipeline deal entity.
+com.opencrm.crm.recommendation.RecommendationEvidenceRepository -> com.opencrm.crm.deal.Deal

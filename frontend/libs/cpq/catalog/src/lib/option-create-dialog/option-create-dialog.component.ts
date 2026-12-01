@@ -24,6 +24,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { FormValidators } from '@frontend/shared-utils';
 import { finalize } from 'rxjs';
 import {
+  ADJUSTMENT_TYPE_LABELS,
   ADJUSTMENT_TYPES,
   AdjustmentType,
   OptionCreateRequest,
@@ -108,7 +109,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
             >
               <mat-option [value]="null">—</mat-option>
               @for (t of adjustmentTypes; track t) {
-                <mat-option [value]="t">{{ t }}</mat-option>
+                <mat-option [value]="t">{{ adjustmentTypeLabels[t] ?? t }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
@@ -187,6 +188,7 @@ export class OptionCreateDialogComponent {
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly adjustmentTypes: AdjustmentType[] = [...ADJUSTMENT_TYPES];
+  readonly adjustmentTypeLabels: Record<string, string> = ADJUSTMENT_TYPE_LABELS;
 
   readonly form = this.fb.nonNullable.group({
     name: ['', [FormValidators.requiredTrimmed, Validators.maxLength(255)]],

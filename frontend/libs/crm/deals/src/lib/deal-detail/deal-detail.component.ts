@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, input, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -183,7 +183,7 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
     .lost-card { border-left: 4px solid #d32f2f; }
   `,
 })
-export class DealDetailComponent implements OnInit {
+export class DealDetailComponent {
   readonly service = inject(DealService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -240,8 +240,11 @@ export class DealDetailComponent implements OnInit {
     return canCloseDeal(stage);
   }
 
-  ngOnInit(): void {
-    this.service.getById(Number(this.id()));
+  constructor() {
+    effect(() => {
+      const recordId = Number(this.id());
+      untracked(() => this.service.getById(recordId));
+    });
   }
 
   clearError(): void {
