@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { signal, computed } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { LeadListComponent } from './lead-list.component';
@@ -16,6 +18,16 @@ function lead(partial: Partial<LeadDto> & Pick<LeadDto, 'id' | 'title' | 'status
     updatedAt: '',
     ...partial,
   };
+}
+
+/** [submitted value, rendered label] for every option of the select that offers `code`. */
+function optionsOfSelectOffering(fixture: ComponentFixture<unknown>, code: string) {
+  const select = fixture.debugElement
+    .queryAll(By.directive(MatSelect))
+    .map((el) => el.componentInstance as MatSelect)
+    .find((s) => s.options.some((o) => o.value === code));
+  if (!select) throw new Error(`no select offers ${code}`);
+  return select.options.map((o) => [o.value, o.viewValue]);
 }
 
 describe('LeadListComponent action wiring', () => {
@@ -100,6 +112,30 @@ describe('LeadListComponent action wiring', () => {
     const row: HTMLElement = fixture.nativeElement.querySelector('tr.mat-mdc-row');
     expect(row.querySelector('app-status-badge')?.textContent?.trim()).toBe('New');
     expect(row.textContent).not.toContain('NEW');
+  });
+
+  it('shows the priority in words in the Priority column (DRG-760)', () => {
+    leads.set([lead({ id: 11, title: 'Fresh lead', status: 'NEW', priority: 'HIGH' })]);
+    fixture.detectChanges();
+
+    const row: HTMLElement = fixture.nativeElement.querySelector('tr.mat-mdc-row');
+    expect(row.querySelectorAll('td')[2]?.textContent?.trim()).toBe('High');
+  });
+
+  it('shows a dash when a lead has no priority', () => {
+    leads.set([lead({ id: 12, title: 'Unset', status: 'NEW', priority: undefined })]);
+
+    expect(component.tableRows()[0].priority).toBe('—');
+  });
+
+  it('labels the priority filter options but filters by the enum (DRG-760)', () => {
+    expect(optionsOfSelectOffering(fixture, 'HIGH')).toEqual([
+      ['', 'All priorities'],
+      ['LOW', 'Low'],
+      ['MEDIUM', 'Medium'],
+      ['HIGH', 'High'],
+      ['URGENT', 'Urgent'],
+    ]);
   });
 
   it('gives each row menu trigger an accessible name with the lead title', () => {

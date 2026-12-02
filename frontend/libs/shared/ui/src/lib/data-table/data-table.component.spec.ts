@@ -341,6 +341,156 @@ describe('DataTableComponent', () => {
     ]);
   });
 
+  describe('clickable row accessible name and description (DRG-759, WCAG 4.1.2)', () => {
+    const columns: TableColumn[] = [
+      { key: 'name', header: 'Account Name' },
+      { key: 'industry', header: 'Industry' },
+    ];
+    const rows = [
+      { id: 1, name: 'Acme', industry: 'Retail' },
+      { id: 2, name: 'Globex', industry: 'Energy' },
+    ];
+
+    function render(inputs: Record<string, unknown> = {}, fixture = component): HTMLElement {
+      for (const [name, value] of Object.entries({ columns, data: rows, ...inputs })) {
+        fixture.componentRef.setInput(name, value);
+      }
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    const dataRows = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('tr.table-row'));
+    const rowNames = (host: HTMLElement) => dataRows(host).map((row) => row.getAttribute('aria-label'));
+
+    it('names each clickable row after its first column and says it can be opened', () => {
+      const host = render();
+
+      expect(rowNames(host)).toEqual(['Open Acme', 'Open Globex']);
+      for (const row of dataRows(host)) {
+        const hint = host.querySelector(`[id="${row.getAttribute('aria-describedby')}"]`);
+        expect(hint?.textContent?.trim()).toBe('Press Enter to open the record');
+        // Referenced text still describes the row; `hidden` keeps it out of the visible table text.
+        expect(hint?.hasAttribute('hidden')).toBe(true);
+        // Table semantics are kept: the row is not turned into a button or link.
+        expect(row.getAttribute('role')).toBe('row');
+      }
+    });
+
+    it('does not announce a non-clickable table as actionable', () => {
+      const host = render({ clickable: false });
+
+      expect(dataRows(host).length).toBe(rows.length);
+      for (const row of dataRows(host)) {
+        expect(row.hasAttribute('aria-label')).toBe(false);
+        expect(row.hasAttribute('aria-describedby')).toBe(false);
+        expect(row.hasAttribute('tabindex')).toBe(false);
+      }
+      expect(host.textContent).not.toContain('open the record');
+    });
+
+    it('drops the name and description when clickable is switched off', () => {
+      const host = render();
+      render({ clickable: false });
+
+      expect(rowNames(host)).toEqual([null, null]);
+      expect(host.querySelector('tr[aria-describedby]')).toBeNull();
+    });
+
+    it('leaves the header row, empty-state row and in-cell controls with their own names', () => {
+      const host = render({
+        selectable: true,
+        rowActions: [{ action: 'edit', label: 'Edit' }],
+        rowActionsAriaLabel: 'Account actions',
+      });
+
+      expect(rowNames(host)).toEqual(['Open Acme', 'Open Globex']);
+      const header = host.querySelector('tr.mat-mdc-header-row') as HTMLElement;
+      expect(header.hasAttribute('aria-label')).toBe(false);
+      expect(header.hasAttribute('aria-describedby')).toBe(false);
+      expect(host.querySelector('th.select-cell input')?.getAttribute('aria-label')).toBe('Select all rows');
+      expect(host.querySelector('td.actions-cell button')?.getAttribute('aria-label')).toBe('Account actions');
+
+      render({ data: [] });
+      expect(host.querySelector('.empty-state')).not.toBeNull();
+      expect(host.querySelector('tbody [aria-label], tbody [aria-describedby]')).toBeNull();
+    });
+
+    it.each([null, undefined, '', '   ', '—', { nested: true }])(
+      'falls back to a generic name when the first column holds %j',
+      (value) => {
+        const host = render({ data: [{ id: 1, name: value, industry: 'Retail' }] });
+
+        expect(rowNames(host)).toEqual(['Open record']);
+      },
+    );
+
+    it('uses a numeric first column, including zero', () => {
+      const host = render({ columns: [{ key: 'id', header: 'ID', type: 'number' }], data: [{ id: 0 }] });
+
+      expect(rowNames(host)).toEqual(['Open 0']);
+    });
+
+    it.each(['date', 'currency', 'badge'] as const)(
+      'does not name a row from the raw value of a formatted %s column',
+      (type) => {
+        const host = render({ columns: [{ key: 'name', header: 'Name', type }], data: [{ id: 1, name: 1 }] });
+
+        expect(rowNames(host)).toEqual(['Open record']);
+      },
+    );
+
+    it('does not name a row from a value a custom cell template replaces', async () => {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [CustomCellHostComponent, NoopAnimationsModule],
+      }).compileComponents();
+
+      const host = TestBed.createComponent(CustomCellHostComponent);
+      host.componentInstance.columns = [{ key: 'name', header: 'Name' }];
+      host.detectChanges();
+
+      expect(rowNames(host.nativeElement)).toEqual(['Open record', 'Open record']);
+    });
+
+    it('names the row from the first column still displayed on a narrow viewport', async () => {
+      const narrow: BreakpointState = { matches: true, breakpoints: { '(max-width: 639.98px)': true } };
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [DataTableComponent, NoopAnimationsModule],
+        providers: [
+          { provide: BreakpointObserver, useValue: { observe: () => new BehaviorSubject(narrow) } },
+        ],
+      }).compileComponents();
+
+      const host = render(
+        { columns: [{ key: 'name', header: 'Name', hideBelow: 'sm' }, columns[1]] },
+        TestBed.createComponent(DataTableComponent),
+      );
+
+      expect(rowNames(host)).toEqual(['Open Retail', 'Open Energy']);
+    });
+
+    it('gives each table its own description id', () => {
+      const first = render();
+      const second = render({}, TestBed.createComponent(DataTableComponent));
+
+      const idOf = (host: HTMLElement) => dataRows(host)[0].getAttribute('aria-describedby');
+      expect(idOf(first)).not.toBeNull();
+      expect(idOf(second)).not.toBe(idOf(first));
+    });
+
+    it('opens the record once on click and Enter from the named row', () => {
+      const host = render();
+      const opened: unknown[] = [];
+      component.componentInstance.rowClick.subscribe((row) => opened.push(row));
+
+      dataRows(host)[0].click();
+      dataRows(host)[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+      expect(opened).toEqual([rows[0], rows[1]]);
+    });
+  });
+
   describe('CDK enhancements (additive)', () => {
     it('renders custom cell templates registered via [appDataTableCell]', async () => {
       TestBed.resetTestingModule();

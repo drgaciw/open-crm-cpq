@@ -2,9 +2,9 @@
     "issue": "DRG-594",
     "ac_id": "AC-594-5",
     "case": "existing-saas-sku-remove-skips-legal-review",
-    "note": "drg owner ruling, 7:15 PM CT Nov 23 2026, option B. SKU-A is SaaS and already on the quote, so REMOVE is a seat change.",
+    "note": "Decision ruling, 7:15 PM CT Nov 23 2026, option B. SKU-A is SaaS and already on the quote, so REMOVE is a seat change.",
     "status": "Decided",
-    "owner_decision": "B. drg owner ruling, 7:15 PM CT Nov 23 2026",
+    "owner_decision": "B. Decision ruling, 7:15 PM CT Nov 23 2026",
     "input": {
         "document_state_before": "DRAFT",
         "quote_skus": ["SKU-A"],

@@ -1,0 +1,4 @@
+# Activity parent validation.
+com.opencrm.crm.activity.ActivityService -> com.opencrm.crm.contact.ContactRepository
+com.opencrm.crm.activity.ActivityService -> com.opencrm.crm.deal.DealRepository
+com.opencrm.crm.activity.ActivityService -> com.opencrm.crm.organization.OrganizationRepository

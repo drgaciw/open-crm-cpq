@@ -88,7 +88,13 @@ export const appRoutes: Route[] = [
             (m) => m.SIMULATOR_ROUTES,
           ),
       },
-
+      {
+        path: '**',
+        loadComponent: () =>
+          import('./not-found/not-found.component').then(
+            (m) => m.NotFoundComponent,
+          ),
+      },
     ],
   },
 ];

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, input, signal, effect, ChangeDetectionStrategy, Injector } from '@angular/core';
+import { Component, inject, OnInit, input, signal, effect, untracked, ChangeDetectionStrategy, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TextFieldModule } from '@angular/cdk/text-field';
@@ -176,7 +176,7 @@ import { DEAL_STAGE_ORDER, DEAL_TYPES, dealStageLabel, dealTypeLabel, isOpenDeal
 
           <div class="form-actions">
             <button mat-button type="button" (click)="goBack()">Cancel</button>
-            <button mat-raised-button color="primary" type="submit" [disabled]="form.invalid || saving()"
+            <button mat-raised-button color="primary" type="submit" [disabled]="form.invalid || saving() || isEditLoadBlocked()"
                     [attr.aria-label]="saving() ? (isEditMode ? 'Update' : 'Create') : null">
               @if (saving()) { <mat-spinner diameter="20" aria-label="Saving opportunity"></mat-spinner> }
               @else { {{ isEditMode ? 'Update' : 'Create' }} }
@@ -280,10 +280,22 @@ export class DealFormComponent implements OnInit {
     const idVal = this.id();
     if (idVal) {
       this.isEditMode = true;
-      this.dealService.getById(Number(idVal));
+      let lastRequestedId: string | null = null;
       effect(() => {
+        const currentId = this.id();
+        if (!currentId) return;
+        untracked(() => {
+          if (lastRequestedId !== null && lastRequestedId !== currentId) {
+            this.resetEditState();
+          }
+          lastRequestedId = currentId;
+          this.dealService.getById(Number(currentId));
+        });
+      }, { injector: this.injector });
+      effect(() => {
+        const currentId = this.id();
         const d = this.dealService.selectedDeal();
-        if (d) {
+        if (d && currentId && d.id === Number(currentId) && !this.dealService.error?.()) {
           const closed = !isOpenDealStage(d.stage);
           this.closed.set(closed);
           for (const name of ['stage', 'amount', 'currency']) {
@@ -315,6 +327,34 @@ export class DealFormComponent implements OnInit {
         }
       }, { injector: this.injector });
     }
+  }
+
+  isEditLoadBlocked(): boolean {
+    return this.isEditMode && Boolean(this.dealService.loading?.() || this.dealService.error?.());
+  }
+
+  private resetEditState(): void {
+    this.closed.set(false);
+    this.selectedContactId = null;
+    this.selectedContactLabel = null;
+    this.selectedOrgId = null;
+    this.selectedOrgLabel = null;
+    for (const name of ['stage', 'amount', 'currency']) {
+      this.form.get(name)?.enable({ emitEvent: false });
+    }
+    this.form.reset({
+      name: '',
+      amount: null,
+      currency: 'USD',
+      type: 'NEW_BUSINESS' satisfies DealType,
+      stage: 'PROSPECTING' satisfies DealStage,
+      expectedCloseDate: null,
+      termMonths: null,
+      ownerId: '',
+      contactSearch: '',
+      orgSearch: '',
+      description: '',
+    });
   }
 
   searchContacts(event: Event): void {

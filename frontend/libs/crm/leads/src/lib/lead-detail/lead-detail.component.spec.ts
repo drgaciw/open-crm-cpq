@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -90,5 +92,68 @@ describe('LeadDetailComponent status', () => {
     const badge = el.querySelector('app-status-badge');
     expect(badge?.textContent?.trim()).toBe('New');
     expect(el.textContent).not.toMatch(/\bNEW\b/);
+  });
+});
+
+describe('LeadDetailComponent stale-record regression (C1)', () => {
+  let fixture: ComponentFixture<LeadDetailComponent>;
+  let httpMock: HttpTestingController;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [LeadDetailComponent],
+      providers: [
+        LeadService,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideNoopAnimations(),
+        { provide: MatDialog, useValue: { open: vi.fn(() => ({ afterClosed: () => of(undefined) })) } },
+      ],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(LeadDetailComponent);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('does not render previously loaded lead A when navigating to failing lead B, even after dismissing error', () => {
+    fixture.componentRef.setInput('id', '7');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/leads/7').flush({
+      id: 7,
+      uuid: 'u-7',
+      title: 'Fresh Lead Alpha',
+      status: 'NEW',
+      priority: 'HIGH',
+      createdAt: '',
+      updatedAt: '',
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.textContent).toContain('Fresh Lead Alpha');
+
+    fixture.componentRef.setInput('id', '999');
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/v1/leads/999').flush(
+      { message: 'Lead missing', errorCode: 'LEAD_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    fixture.detectChanges();
+
+    expect(host.querySelector('.error-banner[role="alert"]')?.textContent).toContain('Lead missing');
+    expect(host.textContent).not.toContain('Fresh Lead Alpha');
+
+    const dismissBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.error-banner button'))
+      .find((b) => b.textContent?.trim() === 'Dismiss');
+    dismissBtn?.click();
+    fixture.detectChanges();
+
+    expect(host.textContent).not.toContain('Fresh Lead Alpha');
   });
 });

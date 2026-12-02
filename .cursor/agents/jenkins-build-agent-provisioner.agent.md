@@ -2,7 +2,7 @@
 name: jenkins-build-agent-provisioner
 description: >-
   Provisions production Jenkins build agents: inbound secret, labels linux docker
-  maven node22, docker.sock on agent only. Use for prod hardening.
+  maven node26, docker.sock on agent only. Use for prod hardening.
 color: orange
 model: inherit
 ---
@@ -26,7 +26,7 @@ Follow **`jenkins-prod-build-agent`**.
 
 1. Apply build-agent compose overlay; confirm no `docker.sock` on controller.
 2. Create inbound agent in Jenkins UI; mount secret at `/run/secrets/agent_secret`.
-3. Verify labels: `linux docker maven node22`.
+3. Verify labels: `linux docker maven node26`.
 4. Run build with **Backend Integration** on agent (Testcontainers).
 5. Store `LLM_API_KEY` in vault → Jenkins credential only (not compose in prod).
 

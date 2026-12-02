@@ -27,6 +27,8 @@ export class ContactService {
   private readonly http = inject(HttpClient);
   private readonly basePath = '/api/v1/contacts';
   private readonly listSuperseded = new Subject<void>();
+  private readonly detailSuperseded = new Subject<void>();
+  private detailRequestSeq = 0;
 
   readonly contacts = signal<ContactDto[]>([]);
   readonly selectedContact = signal<ContactDto | null>(null);
@@ -46,14 +48,37 @@ export class ContactService {
   }
 
   getById(id: number): void {
+    // Finalize any superseded detail read and clear the previous record before loading the next one.
+    const seq = ++this.detailRequestSeq;
+    this.detailSuperseded.next();
+    this.selectedContact.set(null);
     this.error.set(null);
+    if (!Number.isFinite(id)) {
+      this.loading.set(false);
+      this.error.set('Invalid contact identifier');
+      return;
+    }
     this.loading.set(true);
     this.http.get<ContactDto>(`${this.basePath}/${id}`)
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(
+        takeUntil(this.detailSuperseded),
+        finalize(() => {
+          if (this.detailRequestSeq === seq) {
+            this.loading.set(false);
+          }
+        }),
+      )
       .subscribe({
-        next: (c) => this.selectedContact.set(c),
+        next: (c) => {
+          if (this.detailRequestSeq === seq) {
+            this.selectedContact.set(c);
+          }
+        },
         error: (err) => {
-          this.error.set(httpErrorMessage(err));
+          if (this.detailRequestSeq === seq) {
+            this.selectedContact.set(null);
+            this.error.set(httpErrorMessage(err));
+          }
         }
       });
   }

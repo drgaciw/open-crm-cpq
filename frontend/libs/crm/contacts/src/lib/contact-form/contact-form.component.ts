@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, input, signal, effect, ChangeDetectionStrategy, Injector } from '@angular/core';
+import { Component, inject, OnInit, input, signal, effect, untracked, ChangeDetectionStrategy, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TextFieldModule } from '@angular/cdk/text-field';
@@ -105,7 +105,7 @@ import { PageHeaderComponent } from '@frontend/shared-ui';
 
           <div class="form-actions">
             <button mat-button type="button" [disabled]="saving()" (click)="goBack()">Cancel</button>
-            <button mat-raised-button color="primary" type="submit" [disabled]="form.invalid || saving()"
+            <button mat-raised-button color="primary" type="submit" [disabled]="form.invalid || saving() || isEditLoadBlocked()"
                     [attr.aria-label]="saving() ? (isEditMode ? 'Update' : 'Create') : null">
               @if (saving()) { <mat-spinner diameter="20" aria-label="Saving contact"></mat-spinner> }
               @else { {{ isEditMode ? 'Update' : 'Create' }} }
@@ -161,10 +161,22 @@ export class ContactFormComponent implements OnInit {
     const idVal = this.id();
     if (idVal) {
       this.isEditMode = true;
-      this.contactService.getById(Number(idVal));
+      let lastRequestedId: string | null = null;
       effect(() => {
+        const currentId = this.id();
+        if (!currentId) return;
+        untracked(() => {
+          if (lastRequestedId !== null && lastRequestedId !== currentId) {
+            this.resetEditState();
+          }
+          lastRequestedId = currentId;
+          this.contactService.getById(Number(currentId));
+        });
+      }, { injector: this.injector });
+      effect(() => {
+        const currentId = this.id();
         const c = this.contactService.selectedContact();
-        if (c) {
+        if (c && currentId && c.id === Number(currentId) && !this.contactService.error?.()) {
           this.form.patchValue({
             firstName: c.firstName, lastName: c.lastName,
             email: c.email, phone: c.phone, jobTitle: c.jobTitle,
@@ -178,6 +190,25 @@ export class ContactFormComponent implements OnInit {
         }
       }, { injector: this.injector });
     }
+  }
+
+  isEditLoadBlocked(): boolean {
+    return this.isEditMode && Boolean(this.contactService.loading?.() || this.contactService.error?.());
+  }
+
+  private resetEditState(): void {
+    this.selectedOrgId = null;
+    this.selectedOrgName = null;
+    this.form.reset({
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      jobTitle: '',
+      department: '',
+      organizationSearch: '',
+      notes: '',
+    });
   }
 
   searchOrgs(event: Event): void {

@@ -172,11 +172,11 @@ export default {
       await openList(page);
       const filtered = page.waitForResponse((r) => r.url().includes(`${API}?`) && r.url().includes('dealType=RENEWAL'), { timeout: 10000 })
         .catch(() => null);
-      await fillField(page, main(page), filters.dealType, 'RENEWAL');
+      await fillField(page, main(page), filters.dealType, 'Renewal');
       if (!(await filtered)) throw new Error('choosing a deal type did not request ?dealType=RENEWAL');
       await searchBox(page).fill(first.name);
       await page.getByText('No matching quotes', { exact: true }).waitFor({ state: 'visible' });
-      if ((await readField(main(page), filters.dealType)) !== 'RENEWAL') throw new Error('filter lost its selection');
+      if ((await readField(main(page), filters.dealType)) !== 'Renewal') throw new Error('filter lost its selection');
     });
 
     await runCheck(ctx, 'quotes.list.row.click-opens-detail', async () => {

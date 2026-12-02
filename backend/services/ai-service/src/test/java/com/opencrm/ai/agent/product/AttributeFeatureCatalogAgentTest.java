@@ -2,38 +2,32 @@ package com.opencrm.ai.agent.product;
 
 import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
+import com.opencrm.ai.llm.LegacyTextClient;
+import com.opencrm.ai.llm.LegacyTextClient.TextChunk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.ai.chat.ChatClient;
-import org.springframework.ai.chat.ChatResponse;
-import org.springframework.ai.chat.Generation;
-import org.springframework.ai.chat.StreamingChatClient;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class AttributeFeatureCatalogAgentTest {
 
-    private ChatClient chatClient;
-    private StreamingChatClient streamingChatClient;
+    private LegacyTextClient textClient;
     private AttributeFeatureCatalogAgent agent;
 
     @BeforeEach
     void setUp() {
-        chatClient = mock(ChatClient.class);
-        streamingChatClient = mock(StreamingChatClient.class);
-        agent = new AttributeFeatureCatalogAgent(chatClient, streamingChatClient);
+        textClient = mock(LegacyTextClient.class);
+        agent = new AttributeFeatureCatalogAgent(textClient);
     }
 
     @Test
@@ -47,65 +41,43 @@ class AttributeFeatureCatalogAgentTest {
     void testInvokeSuccess() {
         AgentRequest request = mock(AgentRequest.class);
         when(request.getSystemPrompt()).thenReturn("You are a product catalog agent.");
-        when(request.getMessages()).thenReturn(List.of("List attributes for product category Laptops."));
-
-        String mockResponseContent = "Attributes for Laptops: RAM, Storage, CPU, Display size.";
-        Generation generation = new Generation(mockResponseContent);
-        ChatResponse chatResponse = new ChatResponse(List.of(generation));
-
-        when(chatClient.call(any(Prompt.class))).thenReturn(chatResponse);
+        List<String> messages = List.of("List attributes for product category Laptops.", "Include the rationale.");
+        when(request.getMessages()).thenReturn(messages);
+        String output = "Attributes for Laptops: RAM, Storage, CPU, Display size.";
+        when(textClient.generate("You are a product catalog agent.", messages)).thenReturn(output);
 
         AgentResponse response = agent.invoke(request);
 
         assertTrue(response.isSuccess());
-        assertEquals(mockResponseContent, response.getOutput());
-
-        Map<String, Object> metadata = response.getMetadata();
-        assertEquals("Semi-autonomous", metadata.get("autonomy"));
-
-        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
-        verify(chatClient).call(promptCaptor.capture());
-
-        Prompt capturedPrompt = promptCaptor.getValue();
-        List<Message> messages = capturedPrompt.getInstructions();
-        assertEquals(2, messages.size());
-        assertTrue(messages.get(0) instanceof SystemMessage);
-        assertTrue(messages.get(1) instanceof UserMessage);
+        assertEquals(output, response.getOutput());
+        assertEquals(Map.of("autonomy", "Semi-autonomous"), response.getMetadata());
     }
 
     @Test
     void testInvokeFailure() {
         AgentRequest request = mock(AgentRequest.class);
-        when(request.getSystemPrompt()).thenReturn("You are a product catalog agent.");
-        when(request.getMessages()).thenReturn(List.of("List attributes."));
-
-        when(chatClient.call(any(Prompt.class))).thenThrow(new RuntimeException("API error"));
+        when(request.getMessages()).thenReturn(null);
+        List<String> messages = List.of("Manage product attribute and feature catalog entries.");
+        when(textClient.generate(null, messages)).thenThrow(new RuntimeException("API error"));
 
         AgentResponse response = agent.invoke(request);
 
         assertFalse(response.isSuccess());
-        assertTrue(response.getOutput().contains("API error"));
-
-        Map<String, Object> metadata = response.getMetadata();
-        assertTrue(metadata.isEmpty());
+        assertEquals("Error invoking Attribute Feature Catalog Agent: API error", response.getOutput());
+        assertTrue(response.getMetadata().isEmpty());
     }
 
     @Test
     void testStreamSuccess() {
         AgentRequest request = mock(AgentRequest.class);
-        when(request.getSystemPrompt()).thenReturn("System prompt");
-        when(request.getMessages()).thenReturn(List.of("User message"));
+        when(request.getSystemPrompt()).thenReturn("  ");
+        List<String> messages = List.of("User message", "Follow-up");
+        when(request.getMessages()).thenReturn(messages);
+        when(textClient.streamChunks("  ", messages))
+                .thenReturn(Flux.just(new TextChunk("Attribute "), new TextChunk("catalog loaded.")));
 
-        ChatResponse chunk1 = new ChatResponse(List.of(new Generation("Attribute ")));
-        ChatResponse chunk2 = new ChatResponse(List.of(new Generation("catalog loaded.")));
-
-        when(streamingChatClient.stream(any(Prompt.class))).thenReturn(Flux.just(chunk1, chunk2));
-
-        Flux<String> resultFlux = agent.stream(request);
-
-        StepVerifier.create(resultFlux)
-                .expectNext("Attribute ")
-                .expectNext("catalog loaded.")
+        StepVerifier.create(agent.stream(request))
+                .expectNext("Attribute ", "catalog loaded.")
                 .verifyComplete();
     }
 }
