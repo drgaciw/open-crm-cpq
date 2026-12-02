@@ -1,0 +1,89 @@
+package com.opencrm.pricing.lines;
+
+import com.opencrm.pricing.waterfall.ContractedUnitPrice;
+import com.opencrm.pricing.waterfall.PricingLineResult;
+import com.opencrm.pricing.waterfall.PricingWaterfallStep;
+import com.opencrm.pricing.waterfall.WaterfallStepType;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The waterfall steps of one priced line. The quote waterfall attributes steps to ramp lines only, so a flat line's
+ * steps are derived here from its priced result.
+ */
+final class LineWaterfall {
+
+    private LineWaterfall() {
+    }
+
+    static List<PricingWaterfallStep> steps(int lineIndex, PricingLineResult line, List<PricingWaterfallStep> quoteSteps) {
+        if (line.getPricedPeriods() != null) {
+            return rampSteps(lineIndex, quoteSteps);
+        }
+        List<PricingWaterfallStep> steps = new ArrayList<>();
+        BigDecimal running = line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
+        steps.add(step(lineIndex, line, WaterfallStepType.LIST_PRICE, "List price x quantity", running, running));
+        ContractedUnitPrice contracted = line.getContractedPrice();
+        if (contracted != null) {
+            BigDecimal negotiated = contracted.unitPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
+            PricingWaterfallStep applied = step(lineIndex, line, WaterfallStepType.BASE_PRICE, "Contracted price",
+                    negotiated.subtract(running), negotiated);
+            applied.setRuleId(contracted.contractedPriceId());
+            steps.add(applied);
+            running = negotiated;
+        }
+        BigDecimal discount = zeroIfNull(line.getDiscountAmount());
+        if (discount.signum() != 0) {
+            running = running.subtract(discount);
+            steps.add(step(lineIndex, line, WaterfallStepType.DISCOUNT, "Discount", discount.negate(), running));
+        }
+        BigDecimal surcharge = zeroIfNull(line.getSurchargeAmount());
+        if (surcharge.signum() != 0) {
+            running = running.add(surcharge);
+            steps.add(step(lineIndex, line, WaterfallStepType.SURCHARGE, "Surcharge", surcharge, running));
+        }
+        // Rules may set the final price directly; the difference is shown rather than hidden.
+        BigDecimal rest = line.getFinalPrice().subtract(running);
+        if (rest.signum() != 0) {
+            steps.add(step(lineIndex, line,
+                    rest.signum() < 0 ? WaterfallStepType.DISCOUNT : WaterfallStepType.SURCHARGE,
+                    "Rule adjustment", rest, line.getFinalPrice()));
+        }
+        steps.add(step(lineIndex, line, WaterfallStepType.NET_PRICE, "Net price",
+                line.getFinalPrice(), line.getFinalPrice()));
+        return List.copyOf(steps);
+    }
+
+    /** The quote waterfall's running total carries across ramp lines; take the earlier lines' total back out. */
+    private static List<PricingWaterfallStep> rampSteps(int lineIndex, List<PricingWaterfallStep> quoteSteps) {
+        BigDecimal earlier = zeroIfNull(quoteSteps.stream()
+                .filter(step -> step.getLineIndex() != null && step.getLineIndex() < lineIndex)
+                .reduce((previous, next) -> next)
+                .map(PricingWaterfallStep::getRunningTotal)
+                .orElse(null));
+        return quoteSteps.stream()
+                .filter(step -> Integer.valueOf(lineIndex).equals(step.getLineIndex()))
+                .map(step -> earlier.signum() == 0 ? step : new PricingWaterfallStep(step.getStepType(),
+                        step.getDescription(), step.getAmount(), step.getRunningTotal().subtract(earlier),
+                        step.getRuleId(), step.getRuleName(), step.getLineIndex(), step.getProductExternalId()))
+                .toList();
+    }
+
+    private static PricingWaterfallStep step(int lineIndex, PricingLineResult line, WaterfallStepType type,
+                                             String description, BigDecimal amount, BigDecimal running) {
+        return PricingWaterfallStep.builder()
+                .stepType(type)
+                .description(description)
+                .amount(amount)
+                .runningTotal(running)
+                .lineIndex(lineIndex)
+                .productExternalId(line.getProductExternalId())
+                .build();
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+}

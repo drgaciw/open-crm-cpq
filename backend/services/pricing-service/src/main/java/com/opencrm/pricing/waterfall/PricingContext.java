@@ -30,6 +30,10 @@ public class PricingContext {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
     private LocalDate termStartDate;
+    /** Date the pricing is as of: selects the rule set and anchors ramp periods. Today when absent (DRG-433). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
+    private LocalDate pricingDate;
     private String subscriptionType; // NEW, AMENDMENT, RENEWAL
     /** Serialized key-sorted so replay output is byte-stable regardless of insertion order (DRG-943). */
     @JsonPropertyOrder(alphabetic = true)
