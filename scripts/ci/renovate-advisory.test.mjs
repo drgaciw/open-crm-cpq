@@ -1,4 +1,4 @@
-// Unit tests for the JEV Renovate advisory. Run: node --test scripts/ci/jev-renovate-advisory.test.mjs
+// Unit tests for the Renovate advisory. Run: node --test scripts/ci/renovate-advisory.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -9,11 +9,13 @@ import {
   finalVerdict,
   gateCoverage,
   guardReasons,
+  isAdvisoryComment,
   parseVersions,
   renderComment,
+  LEGACY_MARKERS,
   MARKER,
   updateType,
-} from './jev-renovate-advisory.mjs';
+} from './renovate-advisory.mjs';
 
 const green = [
   { name: 'Backend Unit (PR gate)', conclusion: 'success' },
@@ -102,7 +104,7 @@ test('guards force a hold for majors, owner-decision packages, uncovered paths a
   assert.match(guardReasons(red).join(';'), /Backend Unit \(PR gate\)=missing/);
 });
 
-test('JEV can only make the verdict more cautious', () => {
+test('the advisory can only make the verdict more cautious', () => {
   const merge = { choice: 'MERGE_CANDIDATE', confidence: 0.95 };
   assert.equal(finalVerdict(merge, [], 0.7), 'MERGE_CANDIDATE');
   assert.equal(finalVerdict(merge, ['major version update'], 0.7), 'HOLD_FOR_REVIEW');
@@ -125,4 +127,20 @@ test('the comment carries the marker, the advisory label, the guard reasons and 
   assert.match(body, /advisory only, not a decision/);
   assert.match(body, /Forced to hold by guard: major version update/);
   assert.match(body, /typesafe\/jev-1\.13/);
+});
+
+test('new comments use the new marker, and legacy Jev-named comments still dedupe', () => {
+  const state = buildState({ title: 'update dependency twilio to v9', body: '| x | `8.10.0` -> `9.0.0` |' }, [{ filename: 'cpq_beta/pyproject.toml' }], green);
+  const body = renderComment({
+    verdict: 'HOLD_FOR_REVIEW',
+    answer: { choice: 'MERGE_CANDIDATE', confidence: 0.8, probabilities: { MERGE_CANDIDATE: 0.8, HOLD_FOR_REVIEW: 0.15, ABSTAIN: 0.05 } },
+    reasons: guardReasons(state),
+    state,
+    model: 'typesafe/jev-1.13',
+  });
+  assert.ok(body.startsWith(MARKER));
+  assert.ok(isAdvisoryComment(body));
+  assert.equal(LEGACY_MARKERS[0], '<!-- jev-renovate-advisory -->');
+  assert.ok(isAdvisoryComment(`${LEGACY_MARKERS[0]}\nlegacy comment`));
+  assert.equal(isAdvisoryComment('unrelated comment'), false);
 });

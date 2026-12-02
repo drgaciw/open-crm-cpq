@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 /**
- * JEV advisory for Renovate pull requests (ADR-015 amendment, "Dependency update advisory").
+ * Renovate pull-request advisory (ADR-015 amendment, "Dependency update advisory").
  *
  * For each open Renovate PR, builds a small, allow-listed feature state (dependency, versions,
  * update type, which required gates actually cover the changed paths, required-check results),
- * asks JEV one `choice` question, applies the hard guards, and posts or updates a single
+ * asks one `choice` question, applies the hard guards, and posts or updates a single
  * advisory comment on the PR.
  *
  * Advisory only. This script never approves, merges, closes, labels, or edits the Dependency
  * Dashboard. Majors, updates that renovate.json sends to dashboard approval, and anything not
- * covered by a required gate always resolve to HOLD_FOR_REVIEW, whatever JEV answers.
+ * covered by a required gate always resolve to HOLD_FOR_REVIEW, whatever the model answers.
  * A missing key, a failed call, or a low-confidence answer posts nothing and exits 0.
  *
  * Environment:
  *   GITHUB_TOKEN, GITHUB_REPOSITORY   required
- *   OPENROUTER_API_KEY or TYPESAFE_API_KEY   JEV credential (no key: the run is a no-op)
- *   JEV_MODEL        pinned evaluator model; must not end in "latest"
- *   JEV_MIN_CONFIDENCE   default 0.7
+ *   OPENROUTER_API_KEY or TYPESAFE_API_KEY   evaluator credential (no key: the run is a no-op)
+ *   ADVISORY_MODEL or JEV_MODEL        pinned evaluator model; must not end in "latest"
+ *     (new name first, then the existing JEV_MODEL repo variable; do not delete JEV_*)
+ *   ADVISORY_MIN_CONFIDENCE or JEV_MIN_CONFIDENCE   default 0.7
  *   PR_NUMBER        optional; limit the run to one PR
  *   DRY_RUN=1        print the comments instead of posting them
  */
@@ -24,7 +25,14 @@
 import { pathToFileURL } from 'node:url';
 import { choice, createDecider } from '../../frontend/e2e/lib/decide.mjs';
 
-export const MARKER = '<!-- jev-renovate-advisory -->';
+export const MARKER = '<!-- renovate-advisory -->';
+/** Legacy marker from the Jev-named workflow; still recognized so existing comments dedupe. */
+export const LEGACY_MARKERS = ['<!-- jev-renovate-advisory -->'];
+export const COMMENT_MARKERS = [MARKER, ...LEGACY_MARKERS];
+
+export function isAdvisoryComment(body = '') {
+  return COMMENT_MARKERS.some((marker) => body.startsWith(marker));
+}
 export const RUBRIC_VERSION = 'renovate-advisory-v1';
 export const VERDICTS = ['MERGE_CANDIDATE', 'HOLD_FOR_REVIEW', 'ABSTAIN'];
 
@@ -174,7 +182,7 @@ export function guardReasons(state) {
   return reasons;
 }
 
-/** Combine JEV's answer with the guards. JEV can only ever make a verdict more cautious. */
+/** Combine the model's answer with the guards. The model can only ever make a verdict more cautious. */
 export function finalVerdict(answer, reasons, minConfidence) {
   if (!answer || answer.confidence < minConfidence) return reasons.length ? 'HOLD_FOR_REVIEW' : 'ABSTAIN';
   if (reasons.length && answer.choice === 'MERGE_CANDIDATE') return 'HOLD_FOR_REVIEW';
@@ -187,12 +195,12 @@ export function renderComment({ verdict, answer, reasons, state, model }) {
     : 'no usable answer';
   const lines = [
     MARKER,
-    `**JEV advisory: \`${verdict}\`** — advisory only, not a decision. A human merges or holds this PR.`,
+    `**Renovate advisory: \`${verdict}\`** — advisory only, not a decision. A human merges or holds this PR.`,
     '',
     `- Dependency: \`${state.dependency}\` ${state.from ?? '?'} → ${state.to ?? '?'} (${state.updateType}, ${state.ecosystem})`,
     `- Required gates covering the change: ${state.gatesCovering.length ? state.gatesCovering.join(', ') : 'none'}`,
     `- Required checks: ${Object.entries(state.requiredChecks).map(([k, v]) => `${k}: ${v}`).join('; ')}`,
-    `- JEV answer: ${answer ? `\`${answer.choice}\` (confidence ${answer.confidence.toFixed(2)}; ${probs})` : probs}`,
+    `- Model answer: ${answer ? `\`${answer.choice}\` (confidence ${answer.confidence.toFixed(2)}; ${probs})` : probs}`,
   ];
   if (reasons.length) lines.push(`- Forced to hold by guard: ${reasons.join('; ')}`);
   lines.push('', `<sub>model \`${model}\` · rubric \`${RUBRIC_VERSION}\` · ADR-015</sub>`);
@@ -229,18 +237,27 @@ function github(token, repo) {
   };
 }
 
+
+function firstEnv(...names) {
+  for (const name of names) {
+    const value = process.env[name];
+    if (value != null && String(value).trim() !== '') return value;
+  }
+  return '';
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────────────────────
 
 async function main() {
   const { GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, DRY_RUN } = process.env;
-  const minConfidence = Number(process.env.JEV_MIN_CONFIDENCE || 0.7);
+  const minConfidence = Number(firstEnv('ADVISORY_MIN_CONFIDENCE', 'JEV_MIN_CONFIDENCE') || 0.7);
   if (!process.env.OPENROUTER_API_KEY && !process.env.TYPESAFE_API_KEY) {
-    console.log('::notice::No JEV credential configured; advisory run skipped.');
+    console.log('::notice::No advisory credential configured; advisory run skipped.');
     return;
   }
-  const model = process.env.JEV_MODEL || '';
+  const model = firstEnv('ADVISORY_MODEL', 'JEV_MODEL');
   if (!model || /latest$/i.test(model)) {
-    console.log('::warning::JEV_MODEL must be set to a pinned model (not *latest); advisory run skipped.');
+    console.log('::warning::ADVISORY_MODEL or JEV_MODEL must be set to a pinned model (not *latest); advisory run skipped.');
     return;
   }
   if (!GITHUB_TOKEN || !GITHUB_REPOSITORY) throw new Error('GITHUB_TOKEN and GITHUB_REPOSITORY are required');
@@ -263,12 +280,12 @@ async function main() {
       try {
         answer = (await decider.ask(state, { verdict: QUESTION })).verdict;
       } catch (err) {
-        console.log(`#${pr.number}: JEV gave no usable answer (${err.name}); no comment posted.`);
+        console.log(`#${pr.number}: model gave no usable answer (${err.name}); no comment posted.`);
         continue;
       }
       if (answer.confidence < minConfidence) {
         // ask() validates but does not gate; a low-confidence answer must not post or overwrite.
-        console.log(`#${pr.number}: JEV confidence ${answer.confidence.toFixed(2)} below ${minConfidence}; no comment posted.`);
+        console.log(`#${pr.number}: model confidence ${answer.confidence.toFixed(2)} below ${minConfidence}; no comment posted.`);
         continue;
       }
       const verdict = finalVerdict(answer, reasons, minConfidence);
@@ -277,7 +294,7 @@ async function main() {
         console.log(`--- #${pr.number}\n${body}`);
         continue;
       }
-      const existing = (await gh.comments(pr.number)).find((c) => c.body?.startsWith(MARKER));
+      const existing = (await gh.comments(pr.number)).find((c) => isAdvisoryComment(c.body));
       if (existing?.body === body) continue;
       if (existing) await gh.updateComment(existing.id, body);
       else await gh.createComment(pr.number, body);
@@ -291,6 +308,6 @@ async function main() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   main().catch((err) => {
-    console.log(`::warning::JEV advisory run failed: ${err.message}`);
+    console.log(`::warning::Renovate advisory run failed: ${err.message}`);
   });
 }
