@@ -2,6 +2,11 @@ package com.opencrm.pricing.execution;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.pricing.execution.margin.CostBasisMarginEvaluator;
+import com.opencrm.pricing.execution.margin.MarginAssessment;
+import com.opencrm.pricing.execution.margin.MarginProperties;
+import com.opencrm.pricing.execution.margin.MarginSource;
+import com.opencrm.pricing.execution.margin.MarginStage;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.engine.RuleDefinition;
 import com.opencrm.rules.engine.RuleExecutionContext;
@@ -84,6 +89,29 @@ public class PricingExecutionService {
     private int migrationWindowMonths = 12;
 
     private final RampPeriodPricer rampPeriodPricer = new RampPeriodPricer();
+
+    // ---- DRG-438 margin hook (1/3): configuration. Null stage = placeholder, today's behaviour. ----
+    private MarginStage marginStage;
+
+    @Autowired
+    void applyMarginProperties(MarginProperties properties, CostBasisMarginEvaluator evaluator) {
+        if (properties != null) {
+            setMarginConfiguration(properties.getSource(), evaluator);
+        }
+    }
+
+    /** Selects the margin source. {@code cost-basis} needs an evaluator. Placeholder is the default (ADR-023 D-06). */
+    public void setMarginConfiguration(MarginSource source, CostBasisMarginEvaluator evaluator) {
+        if (source == MarginSource.COST_BASIS) {
+            if (evaluator == null) {
+                throw new IllegalStateException("opencrm.pricing.margin.source=cost-basis needs a CostBasisMarginEvaluator");
+            }
+            this.marginStage = new MarginStage(evaluator, auditLogRepository, objectMapper);
+        } else {
+            this.marginStage = null;
+        }
+    }
+    // ---- end margin hook (1/3) ----
 
     @Autowired
     void applyMigrationProperties(MigrationWindowProperties properties) {
@@ -357,6 +385,12 @@ public class PricingExecutionService {
                 renewalGovernance.applyRenewalUpliftDefaults(context, lineResults, droolsRulesEngine);
             }
 
+            // ---- DRG-438 margin hook (2/3): cost-basis margin and governance. Skipped under placeholder. ----
+            MarginAssessment marginAssessment = marginStage == null ? null
+                    : marginStage.apply(context, result, lineResults, fallbackProducts, metrics, metricsCalculator,
+                    droolsRulesEngine);
+            // ---- end margin hook (2/3) ----
+
             // Stamp after mutable rule/governance execution; caller or configured facts cannot mint authority.
             for (PricingLineResult lineResult : lineResults) {
                 Map<String, Object> metadata = new HashMap<>();
@@ -382,7 +416,7 @@ public class PricingExecutionService {
 
             // 13. Persist audit log for execute mode only
             if (persistAudit) {
-                persistAuditLog(context, result, ruleSet, executionTime);
+                persistAuditLog(context, result, ruleSet, executionTime, marginAssessment);
             }
 
             return result;
@@ -520,7 +554,7 @@ public class PricingExecutionService {
     }
 
     private void persistAuditLog(PricingContext context, PricingResult result,
-                                   RuleSet ruleSet, long executionTime) {
+                                   RuleSet ruleSet, long executionTime, MarginAssessment marginAssessment) {
         try {
             String inputSnapshot = objectMapper.writeValueAsString(context);
             String outputSnapshot = objectMapper.writeValueAsString(result);
@@ -531,7 +565,9 @@ public class PricingExecutionService {
                     .ruleSetId(ruleSet != null ? ruleSet.getId() : null)
                     .inputSnapshot(inputSnapshot)
                     .outputSnapshot(outputSnapshot)
-                    .waterfallTrace(objectMapper.writeValueAsString(result.getWaterfall()))
+                    // DRG-438 margin hook (3/3): cost-basis traces pin the cost rows used; placeholder is unchanged.
+                    .waterfallTrace(marginAssessment == null ? objectMapper.writeValueAsString(result.getWaterfall())
+                            : marginStage.trace(marginAssessment, result.getWaterfall()))
                     .executedAt(clock.instant())
                     .executionTimeMs(executionTime)
                     .build();
