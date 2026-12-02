@@ -131,10 +131,13 @@
       ]
     },
     {
-      "description": "GHA actions/setup-node node-version input joins node-runtime. Renovate 45 extracts it as datasource github-releases and packageName actions/node-versions, so the node-version rule does not see it. Root workflows only; cpq_beta stays out.",
+      "description": "GHA actions/setup-node node-version values join node-runtime. Matches datasource github-releases, depName node, and packageName actions/node-versions only. The actions/setup-node action pin is datasource github-tags (versioning github-actions, depName actions/setup-node) and stays on its previous defaults. Root workflows only; cpq_beta stays out.",
       "groupName": "node-runtime",
       "matchDatasources": [
         "github-releases"
+      ],
+      "matchDepNames": [
+        "node"
       ],
       "matchPackageNames": [
         "actions/node-versions"
