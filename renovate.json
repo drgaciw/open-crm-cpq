@@ -12,6 +12,32 @@
     "com.opencrm:open-crm-backend",
     "com.cpq:agentic-cpq-platform"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Jenkins controller image ARG NODE_VERSION.",
+      "managerFilePatterns": [
+        "/^infra/jenkins/jenkins/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG NODE_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "node-version",
+      "depNameTemplate": "node"
+    },
+    {
+      "customType": "regex",
+      "description": "CI toolchain contract toolchain.node_version.",
+      "managerFilePatterns": [
+        "/^docs/ci-contract.yaml$/"
+      ],
+      "matchStrings": [
+        "node_version:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "node-version",
+      "depNameTemplate": "node"
+    }
+  ],
   "packageRules": [
     {
       "description": "Major updates open only when ticked on the Dependency Dashboard.",
@@ -93,6 +119,29 @@
         "@angular-devkit/architect"
       ],
       "allowedVersions": "<0.2203.0"
+    },
+    {
+      "description": "Node runtime pins move together across GHA setup-node, the Jenkins ARG, and the toolchain contract.",
+      "groupName": "node-runtime",
+      "matchDatasources": [
+        "node-version"
+      ],
+      "matchPackageNames": [
+        "node"
+      ]
+    },
+    {
+      "description": "GHA actions/setup-node node-version input joins node-runtime. Renovate 45 extracts it as datasource github-releases and packageName actions/node-versions, so the node-version rule does not see it. Root workflows only; cpq_beta stays out.",
+      "groupName": "node-runtime",
+      "matchDatasources": [
+        "github-releases"
+      ],
+      "matchPackageNames": [
+        "actions/node-versions"
+      ],
+      "matchFileNames": [
+        ".github/workflows/**"
+      ]
     }
   ]
 }
