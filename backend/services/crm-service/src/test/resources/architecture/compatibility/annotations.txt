@@ -1,0 +1,374 @@
+# Transaction and authorization annotations at dfbe3c24. Class alone: none recorded. Edit by hand, with review.
+com.opencrm.crm.CrmServiceApplication
+com.opencrm.crm.activity.Activity
+com.opencrm.crm.activity.Activity$ActivityBuilder
+com.opencrm.crm.activity.Activity$ActivityBuilderImpl
+com.opencrm.crm.activity.ActivityAuthorKind
+com.opencrm.crm.activity.ActivityController
+com.opencrm.crm.activity.ActivityCreateRequest
+com.opencrm.crm.activity.ActivityCreateRequest$ActivityCreateRequestBuilder
+com.opencrm.crm.activity.ActivityDto
+com.opencrm.crm.activity.ActivityDto$ActivityDtoBuilder
+com.opencrm.crm.activity.ActivityMapper
+com.opencrm.crm.activity.ActivityRepository
+com.opencrm.crm.activity.ActivityService | complete(Long) @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.activity.ActivityService | create(ActivityCreateRequest) @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.activity.ActivityService | getById(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.activity.ActivityService | timeline(Long,Long,Long,ActivityType,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.activity.ActivityService$1
+com.opencrm.crm.activity.ActivityType
+com.opencrm.crm.api.v1.segment.OrganizationSegmentResponse
+com.opencrm.crm.api.v1.segment.OrganizationSegmentResponse$OrganizationSegmentResponseBuilder
+com.opencrm.crm.audit.AuditTrailController
+com.opencrm.crm.buyingrole.AssignBuyingRoleRequest
+com.opencrm.crm.buyingrole.AssignBuyingRoleRequest$AssignBuyingRoleRequestBuilder
+com.opencrm.crm.buyingrole.BuyingRole
+com.opencrm.crm.buyingrole.BuyingRoleConverter
+com.opencrm.crm.buyingrole.DealBuyingRole
+com.opencrm.crm.buyingrole.DealBuyingRole$DealBuyingRoleBuilder
+com.opencrm.crm.buyingrole.DealBuyingRole$DealBuyingRoleBuilderImpl
+com.opencrm.crm.buyingrole.DealBuyingRoleController
+com.opencrm.crm.buyingrole.DealBuyingRoleDto
+com.opencrm.crm.buyingrole.DealBuyingRoleDto$DealBuyingRoleDtoBuilder
+com.opencrm.crm.buyingrole.DealBuyingRoleExceptionHandler
+com.opencrm.crm.buyingrole.DealBuyingRoleRepository
+com.opencrm.crm.buyingrole.DealBuyingRoleService | assign(Long,AssignBuyingRoleRequest) @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.buyingrole.DealBuyingRoleService | list(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.buyingrole.DealBuyingRoleService | remove(Long,Long) @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.config.CrmFlywayMigrationConfiguration
+com.opencrm.crm.config.GlobalExceptionHandler
+com.opencrm.crm.config.OpenApiConfig
+com.opencrm.crm.contact.Contact
+com.opencrm.crm.contact.Contact$ContactBuilder
+com.opencrm.crm.contact.Contact$ContactBuilderImpl
+com.opencrm.crm.contact.ContactController
+com.opencrm.crm.contact.ContactCreateRequest
+com.opencrm.crm.contact.ContactCreateRequest$ContactCreateRequestBuilder
+com.opencrm.crm.contact.ContactDto
+com.opencrm.crm.contact.ContactDto$ContactDtoBuilder
+com.opencrm.crm.contact.ContactMapper
+com.opencrm.crm.contact.ContactMapperImpl
+com.opencrm.crm.contact.ContactRepository
+com.opencrm.crm.contact.ContactService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.contact.ContactService | getById(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.contact.ContactService | getByOrganization(AccountId,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.contact.ContactService | getByUuid(String) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.contact.ContactService | list(Pageable,ContactStatus) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.contact.ContactService | search(String,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.contact.ContactStatus
+com.opencrm.crm.contact.ContactUpdateRequest
+com.opencrm.crm.contact.ContactUpdateRequest$ContactUpdateRequestBuilder
+com.opencrm.crm.deal.Deal
+com.opencrm.crm.deal.Deal$1
+com.opencrm.crm.deal.Deal$DealBuilder
+com.opencrm.crm.deal.Deal$DealBuilderImpl
+com.opencrm.crm.deal.DealController
+com.opencrm.crm.deal.DealCreateRequest
+com.opencrm.crm.deal.DealCreateRequest$DealCreateRequestBuilder
+com.opencrm.crm.deal.DealCurrencyConverter
+com.opencrm.crm.deal.DealDto
+com.opencrm.crm.deal.DealDto$DealDtoBuilder
+com.opencrm.crm.deal.DealLoseRequest
+com.opencrm.crm.deal.DealLoseRequest$DealLoseRequestBuilder
+com.opencrm.crm.deal.DealMapper
+com.opencrm.crm.deal.DealMapperImpl
+com.opencrm.crm.deal.DealRepository
+com.opencrm.crm.deal.DealService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.deal.DealService | getById(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.deal.DealService | getByUuid(String) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.deal.DealService | getPipelineSummary() @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.deal.DealService | list(Pageable,DealStage) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.deal.DealService | listByOrganization(Pageable,DealStage,Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.deal.DealService | search(String,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.deal.DealStage
+com.opencrm.crm.deal.DealType
+com.opencrm.crm.deal.DealUpdateRequest
+com.opencrm.crm.deal.DealUpdateRequest$DealUpdateRequestBuilder
+com.opencrm.crm.deal.PipelineSummaryDto
+com.opencrm.crm.deal.PipelineSummaryDto$PipelineSummaryDtoBuilder
+com.opencrm.crm.deal.PipelineSummaryProjection
+com.opencrm.crm.duplicate.DomainNormalizer
+com.opencrm.crm.duplicate.DuplicateCandidateAccess
+com.opencrm.crm.duplicate.DuplicateCandidateController
+com.opencrm.crm.duplicate.DuplicateCandidateDto
+com.opencrm.crm.duplicate.DuplicateCandidateDto$DuplicateCandidateDtoBuilder
+com.opencrm.crm.duplicate.DuplicateCandidateService | class @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.duplicate.DuplicateCandidateType
+com.opencrm.crm.duplicate.DuplicateMatchReason
+com.opencrm.crm.duplicate.FreeMailDomains
+com.opencrm.crm.event.QuoteAcceptedChannelMetrics
+com.opencrm.crm.event.QuoteAcceptedDealProcessor | applyWinFromQuote(QuoteAcceptedCrmMessage,String) @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.event.QuoteAcceptedEventListener
+com.opencrm.crm.event.QuoteAcceptedIdempotency
+com.opencrm.crm.event.QuoteAcceptedKafkaListener
+com.opencrm.crm.event.QuoteAcceptedOutcome
+com.opencrm.crm.event.RedisSubscriberConfig
+com.opencrm.crm.fact.Adr028EvidenceWeights
+com.opencrm.crm.fact.Adr028EvidenceWeights$1
+com.opencrm.crm.fact.ColumnState
+com.opencrm.crm.fact.CrmFact
+com.opencrm.crm.fact.CrmFact$CrmFactBuilder
+com.opencrm.crm.fact.CrmFact$CrmFactBuilderImpl
+com.opencrm.crm.fact.CrmFactEvidence
+com.opencrm.crm.fact.CrmFactRepository
+com.opencrm.crm.fact.EvidenceKind
+com.opencrm.crm.fact.EvidenceRequest
+com.opencrm.crm.fact.EvidenceWeights
+com.opencrm.crm.fact.FactAuditEntry
+com.opencrm.crm.fact.FactBand
+com.opencrm.crm.fact.FactController
+com.opencrm.crm.fact.FactDecisionAudit
+com.opencrm.crm.fact.FactDisposition
+com.opencrm.crm.fact.FactDispositionDecider
+com.opencrm.crm.fact.FactDispositionDecider$1
+com.opencrm.crm.fact.FactEvidenceResponse
+com.opencrm.crm.fact.FactEvidenceResponse$FactEvidenceResponseBuilder
+com.opencrm.crm.fact.FactLedgerConfiguration
+com.opencrm.crm.fact.FactLedgerService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.fact.FactLedgerService | listProposals(FactSubjectType,long,String) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.fact.FactLedgerService$1
+com.opencrm.crm.fact.FactLedgerService$Prepared
+com.opencrm.crm.fact.FactLedgerService$ScoredEvidence
+com.opencrm.crm.fact.FactPrincipalKind
+com.opencrm.crm.fact.FactResponse
+com.opencrm.crm.fact.FactResponse$FactResponseBuilder
+com.opencrm.crm.fact.FactScoreCalculator
+com.opencrm.crm.fact.FactStatus
+com.opencrm.crm.fact.FactSubjectType
+com.opencrm.crm.fact.FactTenantResolver
+com.opencrm.crm.fact.FactTenantResolver$1
+com.opencrm.crm.fact.JpaRecordFieldAccess
+com.opencrm.crm.fact.JpaRecordFieldAccess$1
+com.opencrm.crm.fact.LoggingFactDecisionAudit
+com.opencrm.crm.fact.ProposeFactRequest
+com.opencrm.crm.fact.RecordFieldAccess
+com.opencrm.crm.fact.StandardFactFields
+com.opencrm.crm.fact.StandardFactFields$1
+com.opencrm.crm.fact.WriterKind
+com.opencrm.crm.fields.AgentFieldValueGuard
+com.opencrm.crm.fields.FieldArchiveRequest
+com.opencrm.crm.fields.FieldArchiveRequest$FieldArchiveRequestBuilder
+com.opencrm.crm.fields.FieldDefinitionController
+com.opencrm.crm.fields.FieldDefinitionController$FixtureAccess
+com.opencrm.crm.fields.FieldDefinitionCreateRequest
+com.opencrm.crm.fields.FieldDefinitionCreateRequest$FieldDefinitionCreateRequestBuilder
+com.opencrm.crm.fields.FieldDefinitionResponse
+com.opencrm.crm.fields.FieldDefinitionResponse$FieldDefinitionResponseBuilder
+com.opencrm.crm.fields.FieldDefinitionUpdateRequest
+com.opencrm.crm.fields.FieldDefinitionUpdateRequest$FieldDefinitionUpdateRequestBuilder
+com.opencrm.crm.fields.FieldEntityKind
+com.opencrm.crm.fields.FieldOptionResponse
+com.opencrm.crm.fields.FieldOptionResponse$FieldOptionResponseBuilder
+com.opencrm.crm.fields.FieldOptionWriteRequest
+com.opencrm.crm.fields.FieldOptionWriteRequest$FieldOptionWriteRequestBuilder
+com.opencrm.crm.fields.FieldRegistryService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.fields.FieldRegistryService | get(String,long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.fields.FieldRegistryService | getValue(String,long,Long,Long,Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.fields.FieldRegistryStore
+com.opencrm.crm.fields.FieldRows
+com.opencrm.crm.fields.FieldRows$Definition
+com.opencrm.crm.fields.FieldRows$Option
+com.opencrm.crm.fields.FieldRows$Value
+com.opencrm.crm.fields.FieldRules
+com.opencrm.crm.fields.FieldRules$1
+com.opencrm.crm.fields.FieldRules$StoredValue
+com.opencrm.crm.fields.FieldType
+com.opencrm.crm.fields.FieldValueResponse
+com.opencrm.crm.fields.FieldValueResponse$FieldValueResponseBuilder
+com.opencrm.crm.fields.FieldValueWriteRequest
+com.opencrm.crm.fields.FieldValueWriteRequest$FieldValueWriteRequestBuilder
+com.opencrm.crm.fields.FixtureTenants
+com.opencrm.crm.fields.JdbcFieldRegistryStore
+com.opencrm.crm.fields.JdbcFieldRegistryStore$1
+com.opencrm.crm.fields.StandardFieldCatalog
+com.opencrm.crm.fields.StandardFieldCatalog$StandardField
+com.opencrm.crm.fields.StorageClass
+com.opencrm.crm.fx.CurrencyCodes
+com.opencrm.crm.fx.FxConfiguration
+com.opencrm.crm.fx.FxProperties
+com.opencrm.crm.fx.FxRate
+com.opencrm.crm.fx.FxRateEntity
+com.opencrm.crm.fx.FxRateProvider
+com.opencrm.crm.fx.FxRateRepository
+com.opencrm.crm.fx.TableFxRateProvider
+com.opencrm.crm.guided.AnswerQuestionRequest
+com.opencrm.crm.guided.AnswerQuestionRequest$AnswerQuestionRequestBuilder
+com.opencrm.crm.guided.ConfigurationSessionStarter
+com.opencrm.crm.guided.GuidedAnswerDto
+com.opencrm.crm.guided.GuidedAnswerDto$GuidedAnswerDtoBuilder
+com.opencrm.crm.guided.GuidedQuestionDto
+com.opencrm.crm.guided.GuidedQuestionDto$GuidedQuestionDtoBuilder
+com.opencrm.crm.guided.GuidedRecommendationDto
+com.opencrm.crm.guided.GuidedRecommendationDto$GuidedRecommendationDtoBuilder
+com.opencrm.crm.guided.GuidedSellingAnswer
+com.opencrm.crm.guided.GuidedSellingAnswer$GuidedSellingAnswerBuilder
+com.opencrm.crm.guided.GuidedSellingAnswer$GuidedSellingAnswerBuilderImpl
+com.opencrm.crm.guided.GuidedSellingConfiguration
+com.opencrm.crm.guided.GuidedSellingController
+com.opencrm.crm.guided.GuidedSellingSelection
+com.opencrm.crm.guided.GuidedSellingSelection$GuidedSellingSelectionBuilder
+com.opencrm.crm.guided.GuidedSellingSelection$GuidedSellingSelectionBuilderImpl
+com.opencrm.crm.guided.GuidedSellingService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.guided.GuidedSellingService | get(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.guided.GuidedSellingService | questions() @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.guided.GuidedSellingSession
+com.opencrm.crm.guided.GuidedSellingSession$GuidedSellingSessionBuilder
+com.opencrm.crm.guided.GuidedSellingSession$GuidedSellingSessionBuilderImpl
+com.opencrm.crm.guided.GuidedSellingSessionRepository
+com.opencrm.crm.guided.GuidedSessionDto
+com.opencrm.crm.guided.GuidedSessionDto$GuidedSessionDtoBuilder
+com.opencrm.crm.guided.GuidedSessionStatus
+com.opencrm.crm.guided.HttpConfigurationSessionStarter
+com.opencrm.crm.guided.HttpConfigurationSessionStarter$ConfigurationBody
+com.opencrm.crm.guided.HttpConfigurationSessionStarter$ConfigurationEnvelope
+com.opencrm.crm.guided.HttpConfigurationSessionStarter$SessionCall
+com.opencrm.crm.guided.NeedsSolutionDerivation
+com.opencrm.crm.guided.NeedsSolutionDerivation$DerivedNeeds
+com.opencrm.crm.guided.NeedsSolutionDerivation$Question
+com.opencrm.crm.guided.RecordedSessionIntent
+com.opencrm.crm.guided.StartGuidedSessionRequest
+com.opencrm.crm.guided.StartGuidedSessionRequest$StartGuidedSessionRequestBuilder
+com.opencrm.crm.guided.StartedConfiguration
+com.opencrm.crm.lead.Lead
+com.opencrm.crm.lead.Lead$LeadBuilder
+com.opencrm.crm.lead.Lead$LeadBuilderImpl
+com.opencrm.crm.lead.LeadController
+com.opencrm.crm.lead.LeadCreateRequest
+com.opencrm.crm.lead.LeadCreateRequest$LeadCreateRequestBuilder
+com.opencrm.crm.lead.LeadDto
+com.opencrm.crm.lead.LeadDto$LeadDtoBuilder
+com.opencrm.crm.lead.LeadLoseRequest
+com.opencrm.crm.lead.LeadLoseRequest$LeadLoseRequestBuilder
+com.opencrm.crm.lead.LeadMapper
+com.opencrm.crm.lead.LeadMapperImpl
+com.opencrm.crm.lead.LeadPriority
+com.opencrm.crm.lead.LeadRepository | applyAdvisoryScore(Long,int,String,BigDecimal,String,String,String,Instant) @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.lead.LeadService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.lead.LeadService | getById(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.lead.LeadService | getByUuid(String) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.lead.LeadService | getStatusCounts() @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.lead.LeadService | list(Pageable,LeadStatus,LeadPriority,String) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.lead.LeadService | search(String,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.lead.LeadStatus
+com.opencrm.crm.lead.LeadStatusCountProjection
+com.opencrm.crm.lead.LeadUpdateRequest
+com.opencrm.crm.lead.LeadUpdateRequest$LeadUpdateRequestBuilder
+com.opencrm.crm.lead.scoring.LeadScoreAdvisor
+com.opencrm.crm.lead.scoring.LeadScoreFeatures
+com.opencrm.crm.lead.scoring.LeadScoreSuggestionDto
+com.opencrm.crm.lead.scoring.LeadScoreSuggestionDto$1
+com.opencrm.crm.merge.AccountMerge
+com.opencrm.crm.merge.AccountMerge$AccountMergeBuilder
+com.opencrm.crm.merge.AccountMerge$AccountMergeBuilderImpl
+com.opencrm.crm.merge.AccountMergeController
+com.opencrm.crm.merge.AccountMergeReadiness
+com.opencrm.crm.merge.AccountMergeRepository
+com.opencrm.crm.merge.AccountMergeRequest
+com.opencrm.crm.merge.AccountMergeRequest$AccountMergeRequestBuilder
+com.opencrm.crm.merge.AccountMergeResult
+com.opencrm.crm.merge.AccountMergeResult$AccountMergeResultBuilder
+com.opencrm.crm.merge.AccountMergeService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.organization.AccountHierarchyChange
+com.opencrm.crm.organization.AccountHierarchyChange$AccountHierarchyChangeBuilder
+com.opencrm.crm.organization.AccountHierarchyChange$AccountHierarchyChangeBuilderImpl
+com.opencrm.crm.organization.AccountHierarchyChangeRepository
+com.opencrm.crm.organization.AccountHierarchyDto
+com.opencrm.crm.organization.AccountHierarchyDto$AccountHierarchyDtoBuilder
+com.opencrm.crm.organization.AccountHierarchyNodeDto
+com.opencrm.crm.organization.AccountHierarchyNodeDto$AccountHierarchyNodeDtoBuilder
+com.opencrm.crm.organization.AccountHierarchyService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.organization.AccountHierarchyService | resolveHierarchy(AccountId) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.LinkToParentRequest
+com.opencrm.crm.organization.Organization
+com.opencrm.crm.organization.Organization$OrganizationBuilder
+com.opencrm.crm.organization.Organization$OrganizationBuilderImpl
+com.opencrm.crm.organization.OrganizationAccountIds
+com.opencrm.crm.organization.OrganizationController
+com.opencrm.crm.organization.OrganizationCreateRequest
+com.opencrm.crm.organization.OrganizationCreateRequest$OrganizationCreateRequestBuilder
+com.opencrm.crm.organization.OrganizationDto
+com.opencrm.crm.organization.OrganizationDto$OrganizationDtoBuilder
+com.opencrm.crm.organization.OrganizationFilters
+com.opencrm.crm.organization.OrganizationMapper
+com.opencrm.crm.organization.OrganizationMapperImpl
+com.opencrm.crm.organization.OrganizationRepository
+com.opencrm.crm.organization.OrganizationService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.organization.OrganizationService | filter(String,OrganizationType,String,String,String,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.OrganizationService | getById(AccountId) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.OrganizationService | getByUuid(String) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.OrganizationService | getContacts(AccountId,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.OrganizationService | list(Pageable,OrganizationType) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.OrganizationService | resolveAccountId(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.OrganizationService | search(String,Pageable) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.organization.OrganizationType
+com.opencrm.crm.organization.OrganizationUpdateRequest
+com.opencrm.crm.organization.OrganizationUpdateRequest$OrganizationUpdateRequestBuilder
+com.opencrm.crm.outbox.CrmDomainEvents
+com.opencrm.crm.playbook.Playbook
+com.opencrm.crm.playbook.Playbook$PlaybookBuilder
+com.opencrm.crm.playbook.Playbook$PlaybookBuilderImpl
+com.opencrm.crm.playbook.PlaybookCompletedStepIds
+com.opencrm.crm.playbook.PlaybookController
+com.opencrm.crm.playbook.PlaybookCreateRequest
+com.opencrm.crm.playbook.PlaybookCreateRequest$PlaybookCreateRequestBuilder
+com.opencrm.crm.playbook.PlaybookDto
+com.opencrm.crm.playbook.PlaybookDto$PlaybookDtoBuilder
+com.opencrm.crm.playbook.PlaybookMapper
+com.opencrm.crm.playbook.PlaybookNextStepResponse
+com.opencrm.crm.playbook.PlaybookNextStepResponse$PlaybookNextStepResponseBuilder
+com.opencrm.crm.playbook.PlaybookNextStepSelector
+com.opencrm.crm.playbook.PlaybookQuestion
+com.opencrm.crm.playbook.PlaybookQuestion$PlaybookQuestionBuilder
+com.opencrm.crm.playbook.PlaybookQuestion$PlaybookQuestionBuilderImpl
+com.opencrm.crm.playbook.PlaybookQuestionDto
+com.opencrm.crm.playbook.PlaybookQuestionDto$PlaybookQuestionDtoBuilder
+com.opencrm.crm.playbook.PlaybookQuestionWriteRequest
+com.opencrm.crm.playbook.PlaybookQuestionWriteRequest$PlaybookQuestionWriteRequestBuilder
+com.opencrm.crm.playbook.PlaybookRepository
+com.opencrm.crm.playbook.PlaybookService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.playbook.PlaybookService | getById(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.playbook.PlaybookService | nextStep(Long,String,String) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.playbook.PlaybookService$QuestionSnapshot
+com.opencrm.crm.playbook.PlaybookStage
+com.opencrm.crm.playbook.PlaybookStep
+com.opencrm.crm.playbook.PlaybookStep$PlaybookStepBuilder
+com.opencrm.crm.playbook.PlaybookStep$PlaybookStepBuilderImpl
+com.opencrm.crm.playbook.PlaybookStepDto
+com.opencrm.crm.playbook.PlaybookStepDto$PlaybookStepDtoBuilder
+com.opencrm.crm.playbook.PlaybookStepRepository
+com.opencrm.crm.playbook.PlaybookStepWriteRequest
+com.opencrm.crm.playbook.PlaybookStepWriteRequest$PlaybookStepWriteRequestBuilder
+com.opencrm.crm.playbook.PlaybookUpdateRequest
+com.opencrm.crm.playbook.PlaybookUpdateRequest$PlaybookUpdateRequestBuilder
+com.opencrm.crm.recommendation.AdvisoryProductCatalog
+com.opencrm.crm.recommendation.AdvisoryProductCatalog$Product
+com.opencrm.crm.recommendation.CatalogEligibilityClient
+com.opencrm.crm.recommendation.DeterministicProductRanker
+com.opencrm.crm.recommendation.DeterministicProductRanker$Score
+com.opencrm.crm.recommendation.EligibilityGate
+com.opencrm.crm.recommendation.PermissiveEligibilityGate
+com.opencrm.crm.recommendation.RecommendationEvidenceRepository
+com.opencrm.crm.recommendation.RecommendationSubject
+com.opencrm.crm.recommendation.RecommendedProductDto
+com.opencrm.crm.recommendation.RecommendedProductsController
+com.opencrm.crm.recommendation.RecommendedProductsService | recommend(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.territory.AssignmentFacts
+com.opencrm.crm.territory.OrganizationTerritoryAssignment
+com.opencrm.crm.territory.OrganizationTerritoryAssignment$OrganizationTerritoryAssignmentBuilder
+com.opencrm.crm.territory.OrganizationTerritoryAssignment$OrganizationTerritoryAssignmentBuilderImpl
+com.opencrm.crm.territory.OrganizationTerritoryAssignmentRepository
+com.opencrm.crm.territory.TerritoryAssignmentController
+com.opencrm.crm.territory.TerritoryAssignmentReadiness
+com.opencrm.crm.territory.TerritoryAssignmentRule
+com.opencrm.crm.territory.TerritoryAssignmentRule$TerritoryAssignmentRuleBuilder
+com.opencrm.crm.territory.TerritoryAssignmentRule$TerritoryAssignmentRuleBuilderImpl
+com.opencrm.crm.territory.TerritoryAssignmentRuleRepository
+com.opencrm.crm.territory.TerritoryAssignmentRules
+com.opencrm.crm.territory.TerritoryAssignmentService | class @org.springframework.transaction.annotation.Transactional()
+com.opencrm.crm.territory.TerritoryAssignmentService | getSegment(Long) @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.territory.TerritoryAssignmentService | listRules() @org.springframework.transaction.annotation.Transactional(readOnly=true)
+com.opencrm.crm.territory.TerritoryOrganizationLockRepository
+com.opencrm.crm.territory.TerritoryRuleRequest
+com.opencrm.crm.territory.TerritoryRuleRequest$TerritoryRuleRequestBuilder
+com.opencrm.crm.territory.TerritoryRuleResponse
+com.opencrm.crm.territory.TerritoryRuleResponse$TerritoryRuleResponseBuilder

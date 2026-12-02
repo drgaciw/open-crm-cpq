@@ -85,6 +85,9 @@ Status/stage colors resolve through `CRM_STATUS_TONES` → `--crm-*` CSS variabl
 - [x] Status/stage maps + `StatusBadgeComponent` use `CRM_STATUS_TONES` / `--crm-*` tokens
 - [x] CRM create/edit forms use shared `PageHeader` + `.crm-form-shell` (sticky actions)
 - [x] Browser UAT of Contacts + Accounts + Leads + Opportunities lists (`uat-crm-smoke.mjs` DataTable asserts, 2026-11-12)
+      - Evidence, [DRG-751](https://linear.app/drgamtd-workspace/issue/DRG-751) run (main `1b17bc8f`,
+        2026-11-14 6:04 PM CT; attachment "DRG-751 uat-crm-smoke log (final run)"): `PASS` for
+        `organizations`, `contacts`, `leads` and `deals list shows app-data-table`.
 
 ## Phase 3 acceptance (agent panel shell, flag-off)
 
@@ -94,6 +97,13 @@ Status/stage colors resolve through `CRM_STATUS_TONES` → `--crm-*` CSS variabl
 - [x] Quote detail DRAFT tier suggestion uses agent panel + tools slot (on-demand; never auto-submits)
 - [x] No `opencrm.jev.*.enabled` flips in this change
 - [x] Playwright smoke: agent panel open/close (and labelled absent/disabled states) — lead collapsible + deal disabled/labelled; quote DRAFT SKIP when quote-service 500
+      - Evidence, [DRG-751](https://linear.app/drgamtd-workspace/issue/DRG-751) run (main `1b17bc8f`,
+        2026-11-14 6:04 PM CT; attachment "DRG-751 uat-crm-smoke log (final run)"):
+        `PASS  lead detail agent panel present + collapsible` and
+        `PASS  deal detail agent panel disabled + labelled`.
+      - Not covered by that run: the Quote DRAFT panel
+        (`SKIP  quote DRAFT detail agent panel present`, quote-service HTTP 503). The log has no
+        separate check for an absent state.
 
 ## Phase 4 acceptance (CPQ sales workspace recipe — Quote detail)
 
@@ -120,6 +130,8 @@ Status/stage colors resolve through `CRM_STATUS_TONES` → `--crm-*` CSS variabl
 - [x] Vitest for quotes-detail Phase 4 behaviors green (`cpq-quotes` 167/167, 2026-11-12)
 - [ ] Browser UAT of the Quote detail tabs + bulk-select + toasts (quote-service was not exercised live
       in this change; gated by `vitest` component coverage only; excluded from goal Done per Jev `quote_service_full_cpq`)
+      - Still open after the DRG-751 run (main `1b17bc8f`, 2026-11-14): its attached smoke log has no
+        Quote detail tabs, bulk-select or toast check (`/quotes shell` loading is not that evidence).
 
 **Follow-up (not blocking this goal — Jev `yes_with_followup` conf=0.36, support deferral noul=0.82):** extend `DataTableComponent` with custom cell templates, then migrate quote lines off `quote-lines-table`.
 

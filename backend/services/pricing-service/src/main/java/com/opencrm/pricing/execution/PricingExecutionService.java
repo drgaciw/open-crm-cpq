@@ -190,8 +190,12 @@ public class PricingExecutionService {
                             "Customer with external ID: " + context.getCustomerExternalId()));
 
             // 3. Find active RuleSet
+            LocalDate pricingDate = LocalDate.now(clock);
+            LocalDate periodAnchorDate = context.getTermStartDate() != null
+                    ? context.getTermStartDate()
+                    : pricingDate;
             List<RuleSet> activeRuleSets = ruleSetRepository.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(
-                    RuleSetStatus.ACTIVE, LocalDate.now(clock));
+                    RuleSetStatus.ACTIVE, pricingDate);
 
             if (activeRuleSets.isEmpty()) {
                 log.warn("No active rule sets found, executing with default pricing");
@@ -250,7 +254,13 @@ public class PricingExecutionService {
                 PricingProduct authoritativeProduct = fallbackProducts.get(lineRequest.getProductExternalId());
                 BigDecimal listPrice = getListPrice(lineRequest, priceBookBatch, fallbackProducts);
                 List<PricedPeriod> validatedPeriods = hasSchedule(lineRequest)
-                        ? rampPeriodPricer.price(lineRequest, listPrice, context.getDurationInMonths(), maxPeriods) : null;
+                        ? rampPeriodPricer.price(
+                                lineRequest,
+                                listPrice,
+                                context.getDurationInMonths(),
+                                maxPeriods,
+                                periodAnchorDate)
+                        : null;
                 if (validatedPeriods != null) {
                     String actualType = authoritativeProduct != null && authoritativeProduct.getProductType() != null
                             ? authoritativeProduct.getProductType().name() : null;
@@ -469,7 +479,8 @@ public class PricingExecutionService {
 
         List<PricingWaterfallStep> steps = new ArrayList<>();
         BigDecimal runningPeriods = BigDecimal.ZERO;
-        for (PricingLineResult line : lineResults) {
+        for (int lineIndex = 0; lineIndex < lineResults.size(); lineIndex++) {
+            PricingLineResult line = lineResults.get(lineIndex);
             if (line.getPricedPeriods() == null) {
                 continue;
             }
@@ -481,12 +492,14 @@ public class PricingExecutionService {
                         .description("Period " + period.getSequence())
                         .amount(period.getGrossPeriodAmount() == null ? amount : period.getGrossPeriodAmount())
                         .runningTotal(runningPeriods.add(period.getMigrationCredit() == null ? BigDecimal.ZERO : period.getMigrationCredit()))
+                        .lineIndex(lineIndex).productExternalId(line.getProductExternalId())
                         .build());
                 if (period.getMigrationCredit() != null) {
                     steps.add(PricingWaterfallStep.builder().stepType(WaterfallStepType.DISCOUNT)
                             .description("One-time migration credit for period " + period.getSequence())
                             .amount(period.getMigrationCredit().negate()).runningTotal(runningPeriods)
-                            .ruleId("hybrid-migration-credit").build());
+                            .ruleId("hybrid-migration-credit")
+                            .lineIndex(lineIndex).productExternalId(line.getProductExternalId()).build());
                 }
             }
         }

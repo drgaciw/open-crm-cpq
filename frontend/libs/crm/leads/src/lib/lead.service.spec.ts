@@ -225,4 +225,44 @@ describe('LeadService', () => {
     );
     expect(service.error()).toBe('Search failed [LEAD_SEARCH_DENIED]');
   });
+
+  it('clears the previously selected lead when a subsequent getById fails (C1)', () => {
+    const firstLead: LeadDto = {
+      id: 1, uuid: 'u1', title: 'Alpha Lead', status: 'NEW', priority: 'HIGH', createdAt: '', updatedAt: '',
+    };
+    service.getById(1);
+    httpMock.expectOne('/api/v1/leads/1').flush(firstLead);
+    expect(service.selectedLead()?.id).toBe(1);
+
+    service.getById(999);
+    expect(service.selectedLead()).toBeNull();
+    httpMock.expectOne('/api/v1/leads/999').flush(
+      { message: 'Lead missing', errorCode: 'LEAD_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+
+    expect(service.selectedLead()).toBeNull();
+    expect(service.error()).toBe('Lead missing [LEAD_NOT_FOUND]');
+    expect(service.loading()).toBe(false);
+  });
+
+  it('cancels a superseded getById so an older response cannot overwrite a newer navigation (C1)', () => {
+    service.getById(1);
+    const first = httpMock.expectOne('/api/v1/leads/1');
+
+    service.getById(2);
+    const second = httpMock.expectOne('/api/v1/leads/2');
+    second.flush({ message: 'Lead missing', errorCode: 'LEAD_NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+
+    if (!first.cancelled) {
+      first.flush({
+        id: 1, uuid: 'u1', title: 'Stale Alpha Lead', status: 'NEW', priority: 'HIGH', createdAt: '', updatedAt: '',
+      } satisfies LeadDto);
+    }
+
+    expect(first.cancelled).toBe(true);
+    expect(service.selectedLead()).toBeNull();
+    expect(service.error()).toBe('Lead missing [LEAD_NOT_FOUND]');
+    expect(service.loading()).toBe(false);
+  });
 });

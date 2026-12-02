@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSelect } from '@angular/material/select';
 import { By } from '@angular/platform-browser';
 import { computed, signal } from '@angular/core';
 import { of } from 'rxjs';
@@ -38,6 +39,16 @@ function toProductDto(
     createdAt: '',
     updatedAt: '',
   };
+}
+
+/** [submitted value, rendered label] for every option of the select that offers `code`. */
+function optionsOfSelectOffering(fixture: ComponentFixture<unknown>, code: string) {
+  const select = fixture.debugElement
+    .queryAll(By.directive(MatSelect))
+    .map((el) => el.componentInstance as MatSelect)
+    .find((s) => s.options.some((o) => o.value === code));
+  if (!select) throw new Error(`no select offers ${code}`);
+  return select.options.map((o) => [o.value, o.viewValue]);
 }
 
 describe('CatalogListComponent', () => {
@@ -280,7 +291,7 @@ describe('CatalogListComponent', () => {
       status: 'ACTIVE',
     });
     expect(
-      component.tableRows().every((r) => r.category === 'SUBSCRIPTION'),
+      component.tableRows().every((r) => r.category === 'Subscription'),
     ).toBe(true);
     expect(component.tableRows().every((r) => r.status === 'ACTIVE')).toBe(
       true,
@@ -488,6 +499,25 @@ describe('CatalogListComponent', () => {
     // No raw enum values should appear
     expect(typeLabels).not.toContain('SAAS_SEAT_NAMED');
     expect(typeLabels).not.toContain('SUPPORT_PREMIUM');
+  });
+
+  it('labels the Category filter options but filters by the enum (DRG-760)', () => {
+    expect(optionsOfSelectOffering(fixture, 'SUBSCRIPTION')).toEqual([
+      ['', 'All categories'],
+      ['SUBSCRIPTION', 'Subscription'],
+      ['LICENSE', 'License'],
+      ['SUPPORT', 'Support'],
+      ['SERVICES', 'Services'],
+      ['ADD_ON', 'Add-on'],
+    ]);
+  });
+
+  it('shows human-readable labels in the Category column (DRG-760)', () => {
+    const categories = component.tableRows().map((r) => r.category);
+    expect(categories).toContain('Subscription');
+    expect(categories).toContain('Add-on');
+    expect(categories).not.toContain('SUBSCRIPTION');
+    expect(categories).not.toContain('ADD_ON');
   });
 
   it('includes productType in hasActiveFilters', () => {

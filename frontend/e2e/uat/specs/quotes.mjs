@@ -11,6 +11,8 @@ import { validateSpec } from '../contract.mjs';
 export const STATUSES = ['DRAFT', 'IN_REVIEW', 'PENDING_APPROVAL', 'APPROVED', 'SENT', 'ACCEPTED',
   'EXPIRED', 'CANCELLED', 'REJECTED'];
 export const DEAL_TYPES = ['NEW', 'AMENDMENT', 'RENEWAL', 'EXPANSION'];
+/** shared-models QUOTE_DEAL_TYPE_LABELS: the list filter and column show these (DRG-760). */
+const DEAL_TYPE_LABELS = { NEW: 'New', AMENDMENT: 'Amendment', RENEWAL: 'Renewal', EXPANSION: 'Expansion' };
 
 /** Friendly labels the status badge renders (shared-models QUOTE_STATUS_LABELS). */
 export const STATUS_LABELS = {
@@ -27,7 +29,7 @@ export const filters = {
   },
   dealType: {
     label: 'Deal type', ariaLabel: 'Filter by deal type', kind: 'select',
-    options: [{ label: 'All deal types', value: '' }, ...DEAL_TYPES.map((t) => ({ label: t, value: t }))],
+    options: [{ label: 'All deal types', value: '' }, ...DEAL_TYPES.map((t) => ({ label: DEAL_TYPE_LABELS[t], value: t }))],
   },
 };
 

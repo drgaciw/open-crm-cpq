@@ -1,0 +1,4 @@
+# Pipeline dependency edges at dfbe3c24
+com.opencrm.crm.deal.DealService -> com.opencrm.crm.outbox.CrmDomainEvents
+com.opencrm.crm.event.QuoteAcceptedDealProcessor -> com.opencrm.crm.outbox.CrmDomainEvents
+com.opencrm.crm.lead.LeadService -> com.opencrm.crm.outbox.CrmDomainEvents
