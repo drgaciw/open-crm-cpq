@@ -122,5 +122,7 @@ public final class KafkaTopics {
 
     /** DRG-444 / BC-04-04. The SLA window elapsed and the request followed its escalation path. */
     public static final String APPROVAL_ESCALATED = "cpq.approval.escalated";
-}
 
+    /** DRG-432 / BC-03-02. A pricing procedure version was released. */
+    public static final String PRICING_PROCEDURE_RELEASED = "cpq.pricing.procedure.released";
+}

@@ -23,6 +23,7 @@ import com.opencrm.common.event.dto.HierarchyChangedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
+import com.opencrm.common.event.dto.PricingProcedureReleasedEvent;
 import com.opencrm.common.event.dto.ProductCatalogLifecycleEvent;
 import com.opencrm.common.event.dto.ProductDefinedEvent;
 import com.opencrm.common.event.dto.ProductRetiredEvent;
@@ -303,6 +304,11 @@ public final class EventContractRegistry {
             "ApprovalEscalated", "approval-routing", KafkaTopics.APPROVAL_ESCALATED,
             ApprovalEscalatedEvent.class);
 
+    /** DRG-432 / BC-03-02. One event per pricing procedure version release. */
+    public static final EventContract PRICING_PROCEDURE_RELEASED_V1 = published(
+            "PricingProcedureReleased", "pricing-service", KafkaTopics.PRICING_PROCEDURE_RELEASED,
+            PricingProcedureReleasedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -349,7 +355,8 @@ public final class EventContractRegistry {
             QUOTE_CREATED_V1,
             APPROVAL_GRANTED_V1,
             APPROVAL_REJECTED_V1,
-            APPROVAL_ESCALATED_V1);
+            APPROVAL_ESCALATED_V1,
+            PRICING_PROCEDURE_RELEASED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {

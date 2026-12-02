@@ -82,8 +82,12 @@ Deterministic pricing execution and customer context for margin and validation a
 | GET | `/api/v1/pricing-customers/{id}` | pricing-service (8082) | **agent-contract** | cpq-agent-011, cpq-agent-016 | Segment, churn, margin policy context (`CustomerController`). |
 | PUT | `/api/v1/pricing-customers/{id}` | pricing-service (8082) | stable | — | Update pricing customer. |
 | DELETE | `/api/v1/pricing-customers/{id}` | pricing-service (8082) | stable | — | Soft delete. |
+| POST | `/api/v1/pricing/procedures` | pricing-service (8082) | beta | — | DRG-432 DefinePricingProcedure: next draft version for a key. |
+| POST | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}/release` | pricing-service (8082) | beta | — | Releases a draft; emits `PricingProcedureReleased`. `/execute` does not run procedures yet. |
+| GET | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}` | pricing-service (8082) | beta | — | One version. |
+| GET | `/api/v1/pricing/procedures/{procedureKey}/released` | pricing-service (8082) | beta | — | Highest released version. |
 
-**Section row count:** 9
+**Section row count:** 13
 
 ---
 
@@ -290,11 +294,11 @@ External clients and agents should call **only through the gateway** (default po
 | Section | Rows |
 |---------|------|
 | §3 Configuration APIs | 12 |
-| §4 Pricing APIs | 9 |
+| §4 Pricing APIs | 13 |
 | §4b Price book APIs | 11 |
 | §5 Rules / DRL APIs | 14 |
 | §6 Quote & approval APIs | 21 |
 | §7 Cross-service integrity | 27 |
-| **Total matrix rows** | **94** |
+| **Total matrix rows** | **98** |
 
 **Routes not assignable to an implemented backend service:** 0 (§7c ERP rows route through gateway stub; erp-adapter-service is future work).
