@@ -95,8 +95,12 @@ scripts_ci:
       run_core_arg: security-audit
       gha_job: security-audit
       jenkins_stage: Security Audit
-      blocking: false
-      notes: Jenkins uses catchError(UNSTABLE); GHA job has no needs — runs independently
+      blocking: true
+      notes: >
+        GHA has no continue-on-error, so a failed 12.2.2 scan or CVSS >= 7 finding
+        fails the job (Decision, 1:14 PM CT Dec 1). Jenkins still uses
+        catchError(UNSTABLE) and does not fail the build. GHA job has no needs —
+        runs independently.
 
 ai_assist:
   platform: jenkins_only
