@@ -13,6 +13,7 @@ import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
 import com.opencrm.common.event.dto.ConfigurationSessionStartedEvent;
 import com.opencrm.common.event.dto.ContactCreatedEvent;
 import com.opencrm.common.event.dto.ContractExecutedEvent;
+import com.opencrm.common.event.dto.ContractedPriceRecordedEvent;
 import com.opencrm.common.event.dto.DealClosedEvent;
 import com.opencrm.common.event.dto.DealCreatedEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
@@ -22,6 +23,7 @@ import com.opencrm.common.event.dto.PriceCalculatedEvent;
 import com.opencrm.common.event.dto.HierarchyChangedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
+import com.opencrm.common.event.dto.LinesPricedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
 import com.opencrm.common.event.dto.PricingProcedureReleasedEvent;
 import com.opencrm.common.event.dto.ProductCatalogLifecycleEvent;
@@ -309,6 +311,15 @@ public final class EventContractRegistry {
             "PricingProcedureReleased", "pricing-service", KafkaTopics.PRICING_PROCEDURE_RELEASED,
             PricingProcedureReleasedEvent.class);
 
+    /** DRG-433 / BC-03-03. One event per PriceLines call. */
+    public static final EventContract LINES_PRICED_V1 = published(
+            "LinesPriced", "pricing-service", KafkaTopics.LINES_PRICED, LinesPricedEvent.class);
+
+    /** DRG-436 / BC-03-06. One event per contracted price recorded. */
+    public static final EventContract CONTRACTED_PRICE_RECORDED_V1 = published(
+            "ContractedPriceRecorded", "pricing-service", KafkaTopics.CONTRACTED_PRICE_RECORDED,
+            ContractedPriceRecordedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -356,7 +367,9 @@ public final class EventContractRegistry {
             APPROVAL_GRANTED_V1,
             APPROVAL_REJECTED_V1,
             APPROVAL_ESCALATED_V1,
-            PRICING_PROCEDURE_RELEASED_V1);
+            PRICING_PROCEDURE_RELEASED_V1,
+            LINES_PRICED_V1,
+            CONTRACTED_PRICE_RECORDED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {

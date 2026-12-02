@@ -63,7 +63,7 @@ Configuration **rule CRUD** is owned by **product-service** (`ConfigurationRuleC
 | POST | `/api/v1/configurations/{id}/complete` | configuration-engine (8088) | beta | — | Commit valid session. |
 | POST | `/api/v1/configurations/{id}/cancel` | configuration-engine (8088) | beta | — | Cancel session. |
 
-**Section row count:** 12
+**Section row count:** 14
 
 ---
 
@@ -86,8 +86,11 @@ Deterministic pricing execution and customer context for margin and validation a
 | POST | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}/release` | pricing-service (8082) | beta | — | Releases a draft; emits `PricingProcedureReleased`. `/execute` does not run procedures yet. |
 | GET | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}` | pricing-service (8082) | beta | — | One version. |
 | GET | `/api/v1/pricing/procedures/{procedureKey}/released` | pricing-service (8082) | beta | — | Highest released version. |
+| POST | `/api/v1/pricing/price-lines` | pricing-service (8082) | beta | — | DRG-433 PriceLines: runs execute, returns waterfall steps and final Money per line; emits `LinesPriced`; appends a BC-20 audit entry. `configurationHash` is recorded, not verified. |
+| POST | `/api/v1/pricing/contracted-prices` | pricing-service (8082) | beta | — | DRG-436 RecordContractedPrice: negotiated unit price per account, SKU and currency over an inclusive window; `Admin` role only (`jwt` mode); emits `ContractedPriceRecorded`; 409 `CONTRACTED_PRICE_OVERLAP` (or `CONTRACTED_PRICE_CONFLICT` on a concurrent write), 422 field validation, 400 `INVALID_CONTRACTED_PRICE` or `MALFORMED_REQUEST` (unknown field or impossible date), 404 unknown customer. A recorded price cannot yet be ended or corrected, and the SKU is not checked. `/price-lines` applies them to flat lines; `/execute`, `/simulate` and ramp lines do not. |
+| GET | `/api/v1/pricing/contracted-prices/resolve` | pricing-service (8082) | beta | — | DRG-436 GetContractedPrice by `customerExternalId`, `productExternalId`, `currency` and optional `asOf` (ISO date, default today); any authenticated caller (the `Admin` restriction is on the POST only); 404 when none, 400 `CONTRACTED_PRICE_QUERY_INVALID` for a missing or malformed parameter (an empty `asOf` means today). |
 
-**Section row count:** 13
+**Section row count:** 16
 
 ---
 
@@ -293,12 +296,12 @@ External clients and agents should call **only through the gateway** (default po
 
 | Section | Rows |
 |---------|------|
-| §3 Configuration APIs | 12 |
-| §4 Pricing APIs | 13 |
+| §3 Configuration APIs | 14 |
+| §4 Pricing APIs | 16 |
 | §4b Price book APIs | 11 |
 | §5 Rules / DRL APIs | 14 |
 | §6 Quote & approval APIs | 21 |
 | §7 Cross-service integrity | 27 |
-| **Total matrix rows** | **98** |
+| **Total matrix rows** | **103** |
 
 **Routes not assignable to an implemented backend service:** 0 (§7c ERP rows route through gateway stub; erp-adapter-service is future work).
