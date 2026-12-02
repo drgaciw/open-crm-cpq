@@ -1,5 +1,6 @@
 package com.opencrm.pricing.waterfall;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,4 +23,10 @@ public class PricingWaterfallStep {
     private BigDecimal runningTotal;
     private String ruleId;
     private String ruleName;
+    /** Zero-based index of the priced line this step belongs to; null for quote-level steps and pre-attribution audits. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer lineIndex;
+    /** Product of the priced line this step belongs to; null for quote-level steps and pre-attribution audits. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String productExternalId;
 }

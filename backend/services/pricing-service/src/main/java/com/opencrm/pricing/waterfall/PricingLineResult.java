@@ -1,6 +1,7 @@
 package com.opencrm.pricing.waterfall;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.opencrm.pricing.ramp.PricedPeriod;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -30,6 +31,8 @@ public class PricingLineResult {
     private BigDecimal surchargeAmount;
     private BigDecimal finalPrice;
     private List<String> explanationCodes;
+    /** Serialized key-sorted so replay output is byte-stable regardless of insertion order (DRG-943). */
+    @JsonPropertyOrder(alphabetic = true)
     private Map<String, Object> metadata;
 
     /** Priced ramp periods. Omitted on a flat line. */
