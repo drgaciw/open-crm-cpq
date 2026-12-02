@@ -164,6 +164,14 @@ public class PricingExecutionService {
     }
 
     /**
+     * As {@link #simulate(PricingContext)}, first letting the caller reject the resolved price sources.
+     */
+    @Transactional(readOnly = true)
+    public PricingResult simulate(PricingContext context, ResolvedPriceCheck priceCheck) {
+        return executeInternal(context, false, priceCheck, Map.of());
+    }
+
+    /**
      * Simulate multiple pricing contexts in one request.
      */
     @Transactional(readOnly = true)

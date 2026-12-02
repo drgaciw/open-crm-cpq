@@ -13,12 +13,17 @@ import java.util.List;
  * sources execute resolved for this attempt, and picks between them the way execute does: the matched price book
  * entry, otherwise the catalog product. A product found in neither is left for execute to reject.
  */
-final class PriceLinesCurrencyCheck {
+public final class PriceLinesCurrencyCheck {
 
     private PriceLinesCurrencyCheck() {
     }
 
     static ResolvedPriceCheck requiring(String currency, List<String> productExternalIds) {
+        return requiring(currency, productExternalIds, "PRICE_LINES_CURRENCY_MISMATCH");
+    }
+
+    /** The same check for another pricing operation, rejecting with its own error code. */
+    public static ResolvedPriceCheck requiring(String currency, List<String> productExternalIds, String errorCode) {
         return (batch, catalog) -> {
             for (String id : productExternalIds) {
                 ProductEntryResolveDto entry = batch.getEntries() == null ? null : batch.getEntries().get(id);
@@ -33,7 +38,7 @@ final class PriceLinesCurrencyCheck {
                 }
                 if (!currency.equalsIgnoreCase(source)) {
                     throw new BusinessException("List price for " + id + " is in " + source + ", not " + currency,
-                            HttpStatus.UNPROCESSABLE_CONTENT, "PRICE_LINES_CURRENCY_MISMATCH");
+                            HttpStatus.UNPROCESSABLE_CONTENT, errorCode);
                 }
             }
         };
