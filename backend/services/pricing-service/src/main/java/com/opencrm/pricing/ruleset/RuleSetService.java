@@ -2,6 +2,8 @@ package com.opencrm.pricing.ruleset;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.pricing.rule.RuleDefinitionValidator;
+import com.opencrm.pricing.rule.RuleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
@@ -21,6 +23,7 @@ public class RuleSetService {
 
     private final RuleSetRepository ruleSetRepository;
     private final RuleSetMapper ruleSetMapper;
+    private final RuleRepository ruleRepository;
 
     /**
      * Create a new rule set.
@@ -113,7 +116,9 @@ public class RuleSetService {
     }
 
     /**
-     * Activate a rule set.
+     * Activate a rule set. Cross-rule safety net: rejects with 422 {@code RULE_CONFLICT} when two
+     * non-disabled rules share priority, rule type and condition group
+     * (see {@link RuleDefinitionValidator}); covers rules inserted outside RuleService (seeds/imports).
      */
     @CacheEvict(value = "rules", allEntries = true)
     public RuleSetDto activate(Long id) {
@@ -121,6 +126,8 @@ public class RuleSetService {
 
         RuleSet ruleSet = ruleSetRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("RuleSet", id));
+
+        RuleDefinitionValidator.assertNoConflicts(ruleRepository.findByRuleSetIdAndDeletedFalse(id));
 
         try {
             ruleSet.activate();
