@@ -33,7 +33,8 @@ public class RuleService {
     private final DroolsRuleCompiler droolsRuleCompiler;
 
     /**
-     * Create a new rule.
+     * Create a new rule. Rejects with 400 {@code RULE_PRIORITY_INVALID} / {@code RULE_CONFLICT_POLICY_INVALID}
+     * and 422 {@code RULE_CONFLICT} (see {@link RuleDefinitionValidator} for the overlap definition).
      */
     public RuleDto create(RuleCreateRequest request) {
         log.debug("Creating rule with name: {} for rule set ID: {}", request.getName(), request.getRuleSetId());
@@ -50,7 +51,14 @@ public class RuleService {
             );
         }
 
+        RuleDefinitionValidator.validateMetadata(request.getPriority(), request.getConflictPolicy());
         assertCompiles(request.getContent(), request.getName());
+        // Conflict check runs on the request fields (the mapper output is only the persistence shape).
+        RuleDefinitionValidator.assertNoConflict(
+                Rule.builder().ruleSetId(request.getRuleSetId()).name(request.getName())
+                        .ruleType(request.getRuleType()).priority(request.getPriority())
+                        .conditionGroup(request.getConditionGroup()).status(RuleStatus.DRAFT).build(),
+                ruleRepository.findByRuleSetIdAndDeletedFalse(request.getRuleSetId()));
 
         Rule rule = ruleMapper.toEntity(request);
         Rule saved = ruleRepository.save(rule);
@@ -73,7 +81,7 @@ public class RuleService {
     }
 
     /**
-     * Update a rule.
+     * Update a rule; same definition-time validation as {@link #create}, excluding the rule itself from the conflict check.
      */
     public RuleDto update(Long id, RuleUpdateRequest request) {
         log.debug("Updating rule ID: {}", id);
@@ -93,7 +101,9 @@ public class RuleService {
         }
 
         ruleMapper.updateEntity(request, rule);
+        RuleDefinitionValidator.validateMetadata(rule.getPriority(), rule.getConflictPolicy());
         assertCompiles(rule.getContent(), rule.getName());
+        RuleDefinitionValidator.assertNoConflict(rule, ruleRepository.findByRuleSetIdAndDeletedFalse(rule.getRuleSetId()));
 
         Rule updated = ruleRepository.save(rule);
         log.info("Updated rule ID: {}", updated.getId());
