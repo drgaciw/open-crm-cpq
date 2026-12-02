@@ -1,8 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
-import { PricingContext } from '@frontend/shared-models';
+import { BulkPricingSimulationResponse, PricingContext } from '@frontend/shared-models';
 import { BulkSimulatorComponent } from './bulk-simulator.component';
 import {
   MOCK_BULK_CONTEXTS,
@@ -228,11 +229,6 @@ describe('BulkSimulatorComponent', () => {
 
   it.each([
     {
-      input: null,
-      label: 'Context 2',
-      product: '',
-    },
-    {
       input: {
         ...MOCK_BULK_CONTEXTS[1],
         lineItems: [null, ...MOCK_BULK_CONTEXTS[1].lineItems],
@@ -257,6 +253,214 @@ describe('BulkSimulatorComponent', () => {
     if (product) {
       expect(rows[1].productExternalId).toContain(product);
     }
+  });
+
+  it.each([
+    { label: 'null', input: null, reason: /Context 2: expected an object but got null/ },
+    { label: 'a string', input: 'oops', reason: /Context 2: expected an object but got string/ },
+    { label: 'a number', input: 7, reason: /Context 2: expected an object but got number/ },
+    { label: 'an array', input: [], reason: /Context 2: expected an object but got an array/ },
+    {
+      label: 'a context without lineItems',
+      input: { quoteExternalId: 'Q-X' },
+      reason: /Context 2: lineItems is missing or not an array/,
+    },
+    {
+      label: 'a context with empty lineItems',
+      input: { ...MOCK_BULK_CONTEXTS[1], lineItems: [] },
+      reason: /Context 2: lineItems is empty/,
+    },
+    {
+      label: 'a context with non-array lineItems',
+      input: { ...MOCK_BULK_CONTEXTS[1], lineItems: 'PROD-001' },
+      reason: /Context 2: lineItems is missing or not an array/,
+    },
+  ])('reports the affected context for $label and sends no request', ({ input, reason }) => {
+    setJson(JSON.stringify([MOCK_PRICING_CONTEXT, input]));
+
+    clickControl('bulk-simulate');
+
+    expect(simulateBulkMock).not.toHaveBeenCalled();
+    expect(alertText()).toMatch(/invalid pricing contexts/i);
+    expect(alertText()).toMatch(reason);
+    expect(alertText()).not.toMatch(/Context 1/);
+    expect(host().querySelector('[data-testid="data-table"]')).toBeNull();
+    expect(host().querySelector('[data-testid="bulk-request-error"]')).toBeNull();
+  });
+
+  it('lists every invalid context, capped, with the 1-based index of each', () => {
+    const contexts = [
+      MOCK_PRICING_CONTEXT,
+      null,
+      MOCK_BULK_CONTEXTS[1],
+      { lineItems: [] },
+      ...Array.from({ length: 6 }, () => null),
+    ];
+    setJson(JSON.stringify(contexts));
+
+    clickControl('bulk-simulate');
+
+    const items = Array.from(
+      host().querySelectorAll('[data-testid="bulk-validation-issues"] li'),
+    ).map((li) => li.textContent?.trim());
+    expect(items).toHaveLength(6);
+    expect(items[0]).toBe('Context 2: expected an object but got null.');
+    expect(items[1]).toBe('Context 4: lineItems is empty.');
+    expect(items[5]).toBe('...and 3 more.');
+    expect(simulateBulkMock).not.toHaveBeenCalled();
+  });
+
+  it('shows a request-level failure distinctly from validation, with status and code', () => {
+    simulateBulkMock.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 503,
+            error: { errorCode: 'PRICING_UNAVAILABLE', message: 'Pricing engine down' },
+          }),
+      ),
+    );
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+
+    clickControl('bulk-simulate');
+
+    expect(simulateBulkMock).toHaveBeenCalledTimes(1);
+    const request = host().querySelector('[data-testid="bulk-request-error"]');
+    expect(request?.textContent).toBe(
+      'Bulk simulation failed (HTTP 503, PRICING_UNAVAILABLE): Pricing engine down',
+    );
+    expect(host().querySelector('[data-testid="bulk-validation-error"]')).toBeNull();
+    expect(component().validationError()).toBeNull();
+    expect(component().rows()).toEqual([]);
+    expect(host().querySelector('[data-testid="data-table"]')).toBeNull();
+  });
+
+  it('reports a transport failure (status 0) as a network error', () => {
+    simulateBulkMock.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') })),
+    );
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+
+    clickControl('bulk-simulate');
+
+    expect(
+      host().querySelector('[data-testid="bulk-request-error"]')?.textContent,
+    ).toMatch(/^Bulk simulation failed \(network error\)/);
+  });
+
+  it('falls back to a plain message when the failure carries no status or code', () => {
+    simulateBulkMock.mockReturnValue(throwError(() => new Error('boom')));
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+
+    clickControl('bulk-simulate');
+
+    expect(
+      host().querySelector('[data-testid="bulk-request-error"]')?.textContent,
+    ).toBe('Bulk simulation failed: boom');
+  });
+
+  it('clears a request error on the next run and a validation error on a request error', () => {
+    simulateBulkMock.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+    clickControl('bulk-simulate');
+    expect(host().querySelector('[data-testid="bulk-request-error"]')).toBeTruthy();
+
+    setJson('{bad');
+    clickControl('bulk-simulate');
+    expect(host().querySelector('[data-testid="bulk-request-error"]')).toBeNull();
+    expect(alertText()).toMatch(INVALID_JSON);
+
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+    clickControl('bulk-simulate');
+    expect(alertText()).toBe('');
+  });
+
+  describe('duplicate identifiers', () => {
+    function okResult(net: number, productExternalId: string) {
+      return {
+        success: true,
+        waterfall: { netPrice: net },
+        lineResults: [{ productExternalId }],
+      } as unknown as BulkPricingSimulationResponse['results'][number];
+    }
+
+    function respond(results: BulkPricingSimulationResponse['results']): void {
+      simulateBulkMock.mockReturnValue(
+        of({
+          totalRequests: results.length,
+          successfulRequests: results.filter((r) => r.success).length,
+          failedRequests: results.filter((r) => !r.success).length,
+          totalExecutionTimeMs: 1,
+          results,
+        }),
+      );
+    }
+
+    function ctx(overrides: Partial<PricingContext>, productExternalId: string): PricingContext {
+      return {
+        ...MOCK_PRICING_CONTEXT,
+        ...overrides,
+        lineItems: [{ productExternalId, lineItemType: 'SUBSCRIPTION', quantity: 1 }],
+      };
+    }
+
+    it('maps each result to its own input when customer IDs repeat', () => {
+      const contexts = [
+        ctx({ customerExternalId: 'CUST-DUP', quoteExternalId: 'Q-A' }, 'P-A'),
+        ctx({ customerExternalId: 'CUST-DUP', quoteExternalId: 'Q-B' }, 'P-B'),
+        ctx({ customerExternalId: 'CUST-DUP', quoteExternalId: 'Q-C' }, 'P-C'),
+      ];
+      respond([
+        okResult(10, 'P-A'),
+        { success: false, errorMessage: 'second failed' },
+        okResult(30, 'P-C'),
+      ]);
+      setJson(JSON.stringify(contexts));
+
+      clickControl('bulk-simulate');
+
+      const rows = component().rows();
+      expect(rows.map((r) => [r.quoteExternalId, r.status, r.net, r.errorMessage])).toEqual([
+        ['Q-A', 'Success', 10, ''],
+        ['Q-B', 'Failed', '', 'second failed'],
+        ['Q-C', 'Success', 30, ''],
+      ]);
+      expect(rows.every((r) => r.customerExternalId === 'CUST-DUP')).toBe(true);
+    });
+
+    it('maps each result to its own input when quote IDs repeat', () => {
+      const contexts = [
+        ctx({ customerExternalId: 'CUST-1', quoteExternalId: 'Q-DUP' }, 'P-1'),
+        ctx({ customerExternalId: 'CUST-2', quoteExternalId: 'Q-DUP' }, 'P-2'),
+        ctx({ customerExternalId: 'CUST-3', quoteExternalId: 'Q-DUP' }, 'P-3'),
+      ];
+      respond([
+        { success: false, errorMessage: 'first failed' },
+        okResult(20, 'P-2'),
+        okResult(30, 'P-3'),
+      ]);
+      setJson(JSON.stringify(contexts));
+
+      clickControl('bulk-simulate');
+
+      const rows = component().rows();
+      expect(rows.map((r) => [r.customerExternalId, r.status, r.net, r.productExternalId])).toEqual([
+        ['CUST-1', 'Failed', '', 'P-1'],
+        ['CUST-2', 'Success', 20, 'P-2'],
+        ['CUST-3', 'Success', 30, 'P-3'],
+      ]);
+      expect(rows[0].errorMessage).toBe('first failed');
+      expect(rows[1].errorMessage).toBe('');
+    });
+
+    it('tracks rows by index so repeated quote IDs stay distinct', () => {
+      const rows = [
+        { quoteExternalId: 'Q-DUP' },
+        { quoteExternalId: 'Q-DUP' },
+      ];
+      const keys = rows.map((_, index) => component().trackByIndex(index));
+      expect(new Set(keys).size).toBe(rows.length);
+    });
   });
 
   it('loads a sample of at least two contexts into the JSON input (BC-03-10A)', () => {
