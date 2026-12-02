@@ -6,6 +6,8 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.pricing.waterfall.PricingWaterfall;
+import com.opencrm.pricing.waterfall.PricingWaterfallStep;
+import java.util.List;
 import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -43,5 +45,25 @@ public class WaterfallExplainService {
         } catch (JsonProcessingException | IllegalArgumentException e) {
             throw new BusinessException("Recorded pricing waterfall is unreadable", "AUDIT_WATERFALL_INVALID");
         }
+    }
+
+    /**
+     * Recorded steps attributed to one priced line (zero-based index into the quote's lines), in recorded order.
+     * Quote-level totals are not included. Audits recorded before line attribution carry no line keys, so every
+     * line is unknown for them. The waterfall does not record line count, so a trailing line that emitted no steps
+     * (e.g. a non-ramp line after the last ramp line) is indistinguishable from an unknown one and also 404s.
+     */
+    public PricingWaterfall explainLine(String quoteExternalId, Long auditId, int lineIndex) {
+        PricingWaterfall waterfall = explain(quoteExternalId, auditId);
+        List<PricingWaterfallStep> lineSteps = waterfall.getSteps().stream()
+                .filter(step -> step != null && step.getLineIndex() != null && step.getLineIndex() == lineIndex)
+                .toList();
+        boolean lineKnown = lineIndex >= 0 && waterfall.getSteps().stream()
+                .anyMatch(step -> step != null && step.getLineIndex() != null && step.getLineIndex() >= lineIndex);
+        if (!lineKnown) {
+            throw new ResourceNotFoundException("Pricing waterfall line " + lineIndex + " for quote " + quoteExternalId);
+        }
+        // Quote-level totals/approval are deliberately omitted: they do not describe a single line.
+        return PricingWaterfall.builder().steps(lineSteps).build();
     }
 }

@@ -82,6 +82,63 @@ class WaterfallExplainServiceTest {
                 .andExpect(jsonPath("$.data.steps[1].amount").value(8.75));
     }
 
+    private static final String LINE_TRACE = "{\"steps\":["
+            + "{\"stepType\":\"PERIOD_SELECTION\",\"amount\":10.00,\"lineIndex\":0,\"productExternalId\":\"P-A\"},"
+            + "{\"stepType\":\"PERIOD_SELECTION\",\"amount\":20.00,\"lineIndex\":1,\"productExternalId\":\"P-B\"},"
+            + "{\"stepType\":\"DISCOUNT\",\"amount\":-2.00,\"lineIndex\":1,\"productExternalId\":\"P-B\"},"
+            + "{\"stepType\":\"NET_PRICE\",\"amount\":28.00}]}";
+
+    @Test
+    void explainLineReturnsOnlyThatLinesStepsInRecordedOrder() {
+        PricingAuditLog audit = row(1);
+        audit.setWaterfallTrace(LINE_TRACE);
+        when(repository.findById(1L)).thenReturn(Optional.of(audit));
+        assertThat(service.explainLine("Q-1", 1L, 1).getSteps()).extracting(step -> step.getStepType().name())
+                .containsExactly("PERIOD_SELECTION", "DISCOUNT");
+        assertThat(service.explainLine("Q-1", 1L, 1).getSteps()).allSatisfy(step -> {
+            assertThat(step.getLineIndex()).isEqualTo(1);
+            assertThat(step.getProductExternalId()).isEqualTo("P-B");
+        });
+        assertThat(service.explainLine("Q-1", 1L, 0).getSteps()).hasSize(1);
+    }
+
+    @Test
+    void explainLineForUnknownLineIs404AndOldSnapshotsStillExplain() {
+        PricingAuditLog audit = row(1); // TRACE predates line attribution: no lineIndex/productExternalId.
+        when(repository.findById(1L)).thenReturn(Optional.of(audit));
+        assertThat(service.explain("Q-1", 1L).getSteps()).hasSize(2)
+                .allSatisfy(step -> assertThat(step.getLineIndex()).isNull());
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, 0)).isInstanceOf(ResourceNotFoundException.class);
+        audit.setWaterfallTrace(LINE_TRACE);
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, 7)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, -1)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void oldOutputSnapshotWithoutLineFieldsStillExplains() {
+        PricingAuditLog historical = row(1);
+        historical.setWaterfallTrace(null);
+        historical.setOutputSnapshot("{\"waterfall\":" + TRACE + "}");
+        when(repository.findById(1L)).thenReturn(Optional.of(historical));
+        assertThat(service.explain("Q-1", 1L).getSteps()).hasSize(2);
+    }
+
+    @Test
+    void lineEndpointReturnsLineStepsAndOmitsNullAttribution() throws Exception {
+        PricingAuditLog audit = row(1);
+        audit.setWaterfallTrace(LINE_TRACE);
+        when(repository.findById(1L)).thenReturn(Optional.of(audit));
+        mvc.perform(get("/api/v1/pricing/waterfall/Q-1/lines/0").param("auditId", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.steps.length()").value(1))
+                .andExpect(jsonPath("$.data.steps[0].lineIndex").value(0))
+                .andExpect(jsonPath("$.data.steps[0].productExternalId").value("P-A"));
+        mvc.perform(get("/api/v1/pricing/waterfall/Q-1/lines/9").param("auditId", "1")).andExpect(status().isNotFound());
+        // Quote-level steps carry no attribution keys at all.
+        mvc.perform(get("/api/v1/pricing/waterfall/Q-1").param("auditId", "1"))
+                .andExpect(jsonPath("$.data.steps[3].lineIndex").doesNotExist())
+                .andExpect(jsonPath("$.data.steps[3].productExternalId").doesNotExist());
+    }
+
     @Test
     void endpointReturnsLatestAndMissingIs404() throws Exception {
         when(repository.findByQuoteExternalIdOrderByExecutedAtDesc("Q-1")).thenReturn(List.of(row(1)));
