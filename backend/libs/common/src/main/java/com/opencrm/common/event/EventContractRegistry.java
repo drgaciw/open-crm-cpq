@@ -13,6 +13,7 @@ import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
 import com.opencrm.common.event.dto.ConfigurationSessionStartedEvent;
 import com.opencrm.common.event.dto.ContactCreatedEvent;
 import com.opencrm.common.event.dto.ContractExecutedEvent;
+import com.opencrm.common.event.dto.ContractedPriceRecordedEvent;
 import com.opencrm.common.event.dto.DealClosedEvent;
 import com.opencrm.common.event.dto.DealCreatedEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
@@ -314,6 +315,11 @@ public final class EventContractRegistry {
     public static final EventContract LINES_PRICED_V1 = published(
             "LinesPriced", "pricing-service", KafkaTopics.LINES_PRICED, LinesPricedEvent.class);
 
+    /** DRG-436 / BC-03-06. One event per contracted price recorded. */
+    public static final EventContract CONTRACTED_PRICE_RECORDED_V1 = published(
+            "ContractedPriceRecorded", "pricing-service", KafkaTopics.CONTRACTED_PRICE_RECORDED,
+            ContractedPriceRecordedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -362,7 +368,8 @@ public final class EventContractRegistry {
             APPROVAL_REJECTED_V1,
             APPROVAL_ESCALATED_V1,
             PRICING_PROCEDURE_RELEASED_V1,
-            LINES_PRICED_V1);
+            LINES_PRICED_V1,
+            CONTRACTED_PRICE_RECORDED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {

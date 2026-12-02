@@ -8,8 +8,10 @@ import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.LinesPricedEvent;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.contracted.ContractedPriceLookup;
 import com.opencrm.pricing.currency.CurrencyRounding;
 import com.opencrm.pricing.execution.PricingExecutionService;
+import com.opencrm.pricing.waterfall.ContractedUnitPrice;
 import com.opencrm.pricing.waterfall.PricingContext;
 import com.opencrm.pricing.waterfall.PricingLineRequest;
 import com.opencrm.pricing.waterfall.PricingLineResult;
@@ -27,7 +29,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -47,12 +51,14 @@ class PriceLinesTransaction {
     private final CurrentActor currentActor;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final ContractedPriceLookup contractedPriceLookup;
 
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public PriceLinesResponse price(PriceLinesRequest request) {
         PricingResult result = pricingExecutionService.execute(context(request), PriceLinesCurrencyCheck.requiring(
                 request.currency(),
-                request.lines().stream().map(PriceLinesRequest.Line::productExternalId).toList()));
+                request.lines().stream().map(PriceLinesRequest.Line::productExternalId).toList()),
+                contractedPrices(request));
         PriceLinesResponse response = response(request, result);
 
         outboxEventPublisher.publish(AGGREGATE_TYPE, response.pricingId(), EventContractRegistry.LINES_PRICED_V1,
@@ -67,6 +73,20 @@ class PriceLinesTransaction {
                 json(response),
                 response.pricedAt()));
         return response;
+    }
+
+    /** The account's negotiated prices for the flat lines, as of the requested pricing date (DRG-436). */
+    private Map<String, ContractedUnitPrice> contractedPrices(PriceLinesRequest request) {
+        Map<String, ContractedUnitPrice> prices = new HashMap<>();
+        for (PriceLinesRequest.Line line : request.lines()) {
+            if (line.schedule() == null || line.schedule().isEmpty()) {
+                contractedPriceLookup.find(request.customerExternalId(), line.productExternalId(),
+                                request.currency(), request.pricingDate())
+                        .ifPresent(price -> prices.put(line.productExternalId(),
+                                new ContractedUnitPrice(price.unitPrice(), price.id())));
+            }
+        }
+        return prices;
     }
 
     private static PricingContext context(PriceLinesRequest request) {

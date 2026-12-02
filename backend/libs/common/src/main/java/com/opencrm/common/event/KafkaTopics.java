@@ -128,4 +128,7 @@ public final class KafkaTopics {
 
     /** DRG-433 / BC-03-03. PriceLines priced the lines of a configuration. */
     public static final String LINES_PRICED = "cpq.pricing.lines.priced";
+
+    /** DRG-436 / BC-03-06. A contracted price was recorded for a customer and product. */
+    public static final String CONTRACTED_PRICE_RECORDED = "cpq.pricing.contracted-price.recorded";
 }
