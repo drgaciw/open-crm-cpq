@@ -86,8 +86,9 @@ Deterministic pricing execution and customer context for margin and validation a
 | POST | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}/release` | pricing-service (8082) | beta | — | Releases a draft; emits `PricingProcedureReleased`. `/execute` does not run procedures yet. |
 | GET | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}` | pricing-service (8082) | beta | — | One version. |
 | GET | `/api/v1/pricing/procedures/{procedureKey}/released` | pricing-service (8082) | beta | — | Highest released version. |
+| POST | `/api/v1/pricing/price-lines` | pricing-service (8082) | beta | — | DRG-433 PriceLines: runs execute, returns waterfall steps and final Money per line; emits `LinesPriced`; appends a BC-20 audit entry. `configurationHash` is recorded, not verified. |
 
-**Section row count:** 13
+**Section row count:** 14
 
 ---
 
@@ -294,11 +295,11 @@ External clients and agents should call **only through the gateway** (default po
 | Section | Rows |
 |---------|------|
 | §3 Configuration APIs | 12 |
-| §4 Pricing APIs | 13 |
+| §4 Pricing APIs | 14 |
 | §4b Price book APIs | 11 |
 | §5 Rules / DRL APIs | 14 |
 | §6 Quote & approval APIs | 21 |
 | §7 Cross-service integrity | 27 |
-| **Total matrix rows** | **98** |
+| **Total matrix rows** | **99** |
 
 **Routes not assignable to an implemented backend service:** 0 (§7c ERP rows route through gateway stub; erp-adapter-service is future work).

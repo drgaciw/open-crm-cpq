@@ -218,7 +218,7 @@ public class PricingExecutionService {
                             "Customer with external ID: " + context.getCustomerExternalId()));
 
             // 3. Find active RuleSet
-            LocalDate pricingDate = LocalDate.now(clock);
+            LocalDate pricingDate = context.getPricingDate() != null ? context.getPricingDate() : LocalDate.now(clock);
             LocalDate periodAnchorDate = context.getTermStartDate() != null
                     ? context.getTermStartDate()
                     : pricingDate;

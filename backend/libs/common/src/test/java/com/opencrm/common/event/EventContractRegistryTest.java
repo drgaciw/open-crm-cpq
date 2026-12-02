@@ -125,6 +125,7 @@ class EventContractRegistryTest {
         expected.put("cpq.approval.rejected", "ApprovalRejected v1, approval-routing, PUBLISHED");
         expected.put("cpq.approval.escalated", "ApprovalEscalated v1, approval-routing, PUBLISHED");
         expected.put("cpq.pricing.procedure.released", "PricingProcedureReleased v1, pricing-service, PUBLISHED");
+        expected.put("cpq.pricing.lines.priced", "LinesPriced v1, pricing-service, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
         for (EventContract contract : EventContractRegistry.all()) {
             actual.put(contract.topic(), contract.eventType() + " v" + contract.eventVersion() + ", "

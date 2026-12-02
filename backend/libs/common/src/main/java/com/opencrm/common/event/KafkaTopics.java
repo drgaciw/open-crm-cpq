@@ -125,4 +125,7 @@ public final class KafkaTopics {
 
     /** DRG-432 / BC-03-02. A pricing procedure version was released. */
     public static final String PRICING_PROCEDURE_RELEASED = "cpq.pricing.procedure.released";
+
+    /** DRG-433 / BC-03-03. PriceLines priced the lines of a configuration. */
+    public static final String LINES_PRICED = "cpq.pricing.lines.priced";
 }
