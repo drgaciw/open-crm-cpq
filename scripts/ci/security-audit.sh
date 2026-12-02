@@ -29,11 +29,14 @@ record_not_audited() {
 NPM_AUDIT_DIRS=(cpq_beta)
 for dir in "${NPM_AUDIT_DIRS[@]}"; do
   if [[ -f "${ROOT}/${dir}/package-lock.json" ]]; then
-    (
+    # Subshell isolates cd. The parent records the exit so AUDIT_FAILED survives.
+    if ! (
       cd "${ROOT}/${dir}"
-      npm audit --audit-level=critical \
-        || { echo "npm audit found critical issues in ${dir} — review output"; AUDIT_FAILED=1; }
-    )
+      npm audit --audit-level=critical
+    ); then
+      echo "npm audit found critical issues in ${dir} — review output"
+      AUDIT_FAILED=1
+    fi
   elif [[ -f "${ROOT}/${dir}/package.json" ]]; then
     # yarn workspace (yarn.lock only). npm audit requires a package-lock and
     # used to fail with ENOLOCK, which is not a vulnerability finding.
@@ -43,11 +46,12 @@ for dir in "${NPM_AUDIT_DIRS[@]}"; do
   fi
 done
 
-(
-  # Fully-qualified pin matches GHA nightly (DRG-673). No -DfailBuildOnCVSS override —
-  # threshold comes from backend/pom.xml property dependency-check.failBuildOnCVSS.
-  ci_mvn -B org.owasp:dependency-check-maven:12.2.2:check --no-transfer-progress \
-    || { echo "OWASP check complete with findings or scanner issue"; AUDIT_FAILED=1; }
-)
+# Fully-qualified pin matches GHA nightly (DRG-673). No -DfailBuildOnCVSS override —
+# threshold comes from backend/pom.xml property dependency-check.failBuildOnCVSS.
+# Parent shell records the exit so a CVSS >= 7 finding or scanner error fails the job.
+if ! ci_mvn -B org.owasp:dependency-check-maven:12.2.2:check --no-transfer-progress; then
+  echo "OWASP check complete with findings or scanner issue"
+  AUDIT_FAILED=1
+fi
 
 exit "${AUDIT_FAILED}"
