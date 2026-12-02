@@ -18,7 +18,7 @@ Stages:
   cpq-beta-python      cpq_beta pytest (best-effort)
   frontend             Nx build, lint, targeted tests
   frontend-uat         Playwright CDK UX UAT against isolated Postgres/Redis + CRM + Gateway + UI
-  security-audit       npm audit + OWASP dependency-check (non-blocking findings)
+  security-audit       OWASP dependency-check 12.2.2 (failBuildOnCVSS=7; GHA blocking)
 EOF
   exit 2
 }
