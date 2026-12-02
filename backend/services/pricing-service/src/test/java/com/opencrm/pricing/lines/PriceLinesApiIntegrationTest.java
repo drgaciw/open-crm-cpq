@@ -105,7 +105,7 @@ class PriceLinesApiIntegrationTest {
     @EntityScan(basePackages = {"com.opencrm.pricing", "com.opencrm.common"})
     @EnableJpaRepositories(basePackages = {"com.opencrm.pricing", "com.opencrm.common.event"})
     @Import({PriceLinesController.class, PriceLinesService.class, PriceLinesTransaction.class,
-            OutboxEventPublisher.class, PricingClockConfig.class,
+            OutboxEventPublisher.class, PricingClockConfig.class, com.opencrm.pricing.contracted.ContractedPriceService.class,
             GlobalExceptionHandler.class})
     static class App {
         @Bean
@@ -146,6 +146,8 @@ class PriceLinesApiIntegrationTest {
     private AuditTrailService auditTrail;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private com.opencrm.pricing.contracted.ContractedPriceService contractedPrices;
     private final HttpClient client = HttpClient.newHttpClient();
     private final ObjectMapper json = new ObjectMapper();
 
@@ -184,6 +186,15 @@ class PriceLinesApiIntegrationTest {
         assertThat(outbox.findAll()).filteredOn(event -> KafkaTopics.LINES_PRICED.equals(event.getTopic()))
                 .hasSize((int) recorded);
         assertThat(auditTrail.verifyChainIntegrity().intact()).isTrue();
+
+        // DRG-436: once a contracted price is recorded, the same request is priced from it, end to end on the database
+        contractedPrices.record(new com.opencrm.pricing.contracted.RecordContractedPriceRequest("CUST-433", "P1",
+                "USD", new BigDecimal("80"), java.time.LocalDate.of(2026, 1, 1), null, null));
+        HttpResponse<String> negotiated = send("USD");
+        assertThat(negotiated.statusCode()).as(negotiated.body()).isEqualTo(200);
+        JsonNode line = json.readTree(negotiated.body()).get("data").get("lines").get(0);
+        assertThat(line.get("finalPrice").get("amount").decimalValue()).isEqualByComparingTo("240");
+        assertThat(line.get("steps").findValuesAsText("description")).contains("Contracted price");
 
         assertThatThrownBy(() -> jdbc.update("delete from pricing.audit_entries"))
                 .hasMessageContaining("append-only");

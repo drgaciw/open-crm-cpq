@@ -38,4 +38,8 @@ public class PricingLineResult {
     /** Priced ramp periods. Omitted on a flat line. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<PricedPeriod> pricedPeriods;
+
+    /** Set by the server when the line was priced from a contracted price; omitted otherwise. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private ContractedUnitPrice contractedPrice;
 }

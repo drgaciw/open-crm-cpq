@@ -103,7 +103,8 @@ class PriceLinesRealEngineTest {
         execution.setClock(clock);
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), mock(OutboxEventPublisher.class),
-                mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), mapper, clock);
+                mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), mapper, clock,
+                (account, sku, currency, date) -> Optional.empty());
 
         PriceLinesResponse response = transaction.price(new PriceLinesRequest("a".repeat(64), "C", "USD", 12,
                 LocalDate.of(2026, 12, 1), "Q", "NA", null, null, List.of(
@@ -145,7 +146,8 @@ class PriceLinesRealEngineTest {
         execution.setClock(clock);
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), publisher, audit,
-                new CurrentActor("service:pricing-service", true), mapper, clock);
+                new CurrentActor("service:pricing-service", true), mapper, clock,
+                (account, sku, currency, date) -> Optional.empty());
 
         assertThatThrownBy(() -> transaction.price(new PriceLinesRequest("a".repeat(64), "C", "USD", 12,
                 LocalDate.of(2026, 12, 1), "Q", "NA", null, null,
@@ -177,7 +179,8 @@ class PriceLinesRealEngineTest {
         execution.setRampEnabled(true);
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), mock(OutboxEventPublisher.class),
-                mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), mapper, clock);
+                mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), mapper, clock,
+                (account, sku, currency, date) -> Optional.empty());
         List<RampStep> year = List.of(RampStep.builder().sequence(1).startMonth(1).months(12).quantity(1)
                 .priceBasis(RampPriceBasis.DISCOUNT_FRACTION).discountFraction(BigDecimal.ZERO).build());
 

@@ -1,5 +1,6 @@
 package com.opencrm.pricing.lines;
 
+import com.opencrm.pricing.waterfall.ContractedUnitPrice;
 import com.opencrm.pricing.waterfall.PricingLineResult;
 import com.opencrm.pricing.waterfall.PricingWaterfallStep;
 import com.opencrm.pricing.waterfall.WaterfallStepType;
@@ -24,6 +25,15 @@ final class LineWaterfall {
         List<PricingWaterfallStep> steps = new ArrayList<>();
         BigDecimal running = line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
         steps.add(step(lineIndex, line, WaterfallStepType.LIST_PRICE, "List price x quantity", running, running));
+        ContractedUnitPrice contracted = line.getContractedPrice();
+        if (contracted != null) {
+            BigDecimal negotiated = contracted.unitPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
+            PricingWaterfallStep applied = step(lineIndex, line, WaterfallStepType.BASE_PRICE, "Contracted price",
+                    negotiated.subtract(running), negotiated);
+            applied.setRuleId(contracted.contractedPriceId());
+            steps.add(applied);
+            running = negotiated;
+        }
         BigDecimal discount = zeroIfNull(line.getDiscountAmount());
         if (discount.signum() != 0) {
             running = running.subtract(discount);

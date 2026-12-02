@@ -102,7 +102,8 @@ class PriceLinesTransactionTest {
         AuditTrailService audit = mock(AuditTrailService.class);
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), publisher, audit,
-                new CurrentActor("service:pricing-service", true), MAPPER, clock);
+                new CurrentActor("service:pricing-service", true), MAPPER, clock,
+                (account, sku, currency, date) -> Optional.empty());
 
         PriceLinesResponse response = transaction.price(new PriceLinesRequest(HASH,
                 customerNode.get("externalId").asText(), "USD", input.get("durationInMonths").asInt(),

@@ -135,14 +135,23 @@ public class PricingExecutionService {
      * Execute pricing with full audit trail.
      */
     public PricingResult execute(PricingContext context) {
-        return executeInternal(context, true, null);
+        return executeInternal(context, true, null, Map.of());
     }
 
     /**
      * Execute pricing, first letting the caller reject the resolved price sources.
      */
     public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck) {
-        return executeInternal(context, true, priceCheck);
+        return executeInternal(context, true, priceCheck, Map.of());
+    }
+
+    /**
+     * As above, pricing each flat line of a listed product from the account's contracted unit price instead of its
+     * list price. The caller resolves the prices; ramp lines are unaffected.
+     */
+    public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck,
+                                 Map<String, ContractedUnitPrice> contractedPrices) {
+        return executeInternal(context, true, priceCheck, contractedPrices);
     }
 
     /**
@@ -151,7 +160,7 @@ public class PricingExecutionService {
     @Transactional(readOnly = true)
     public PricingResult simulate(PricingContext context) {
         log.debug("Simulating pricing for customer: {}", context.getCustomerExternalId());
-        return executeInternal(context, false, null);
+        return executeInternal(context, false, null, Map.of());
     }
 
     /**
@@ -207,7 +216,8 @@ public class PricingExecutionService {
     }
 
     private PricingResult executeInternal(PricingContext context, boolean persistAudit,
-                                          ResolvedPriceCheck priceCheck) {
+                                          ResolvedPriceCheck priceCheck,
+                                          Map<String, ContractedUnitPrice> contractedPrices) {
         long startTime = clock.millis();
 
         try {
@@ -331,6 +341,14 @@ public class PricingExecutionService {
                         .metadata(serverMetadata)
                         .build();
 
+                ContractedUnitPrice contracted = contractedPrices.get(lineRequest.getProductExternalId());
+                if (contracted != null && !hasSchedule(lineRequest)) {
+                    // Applied before rules, so discounts and surcharges stack on the negotiated price.
+                    lineResult.setUnitPrice(contracted.unitPrice());
+                    lineResult.setFinalPrice(contracted.unitPrice()
+                            .multiply(BigDecimal.valueOf(lineRequest.getQuantity())));
+                }
+
                 if (hasSchedule(lineRequest)) {
                     List<PricedPeriod> periods = validatedPeriods;
                     lineResult.setPricedPeriods(periods);
@@ -422,6 +440,8 @@ public class PricingExecutionService {
                 if (authoritativeProduct != null && authoritativeProduct.getProductType() != null)
                     metadata.put("authoritativeProductType", authoritativeProduct.getProductType().name());
                 lineResult.setMetadata(metadata);
+                lineResult.setContractedPrice(lineResult.getPricedPeriods() == null
+                        ? contractedPrices.get(lineResult.getProductExternalId()) : null);
             }
 
             // 12. Build PricingWaterfall
