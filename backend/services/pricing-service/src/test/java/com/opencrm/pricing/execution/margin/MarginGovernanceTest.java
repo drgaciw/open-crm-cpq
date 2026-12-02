@@ -278,7 +278,7 @@ class MarginGovernanceTest {
             "SAAS_SEAT_NAMED, true", "SAAS_SEAT_CONCURRENT, true", "SAAS_USAGE_METERED, true", "SAAS_FLAT_RATE, true",
             "SAAS_MAU, true", "SAAS_CREDITS, true", "SAAS_COMMITTED, true",
             "SUPPORT_BASIC, true", "SUPPORT_PREMIUM, true", "SUPPORT_ENTERPRISE, true", "ONPREM_SUPPORT, true",
-            "HYBRID_MIGRATION_RAMP, true",
+            "ONPREM_SUBSCRIPTION, true", "HYBRID_MIGRATION_RAMP, true",
             "HARDWARE, false", "ONPREM_PERPETUAL, false", "ONPREM_CORE, false", "PROFESSIONAL_SERVICES, false",
             "TRAINING, false", "CUSTOM, false"})
     @DisplayName("the in-scope and out-of-scope ProductType values are explicit")

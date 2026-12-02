@@ -13,15 +13,15 @@ package com.opencrm.pricing.execution.margin;
  *       {@code SUPPORT_*} type, {@code ONPREM_SUPPORT} and {@code HYBRID_MIGRATION_RAMP} (a SaaS migration ramp).
  *   <li><b>Out of scope</b> (no margin routing): {@code HARDWARE}, {@code ONPREM_PERPETUAL}, {@code ONPREM_CORE},
  *       {@code ONPREM_SERVER}, {@code ONPREM_CAPACITY}, {@code ONPREM_SITE}, {@code ONPREM_MODULE},
- *       {@code ONPREM_MIGRATION}, {@code ONPREM_SUBSCRIPTION}, {@code HYBRID_BUNDLE}, {@code HYBRID_BRIDGE},
+ *       {@code ONPREM_MIGRATION}, {@code HYBRID_BUNDLE}, {@code HYBRID_BRIDGE},
  *       {@code HYBRID_PORTABLE}, {@code PROFESSIONAL_SERVICES}, {@code TRAINING}, {@code ADD_ON_*}, {@code CUSTOM},
  *       and any type added later until it is listed here.
  *   <li><b>Unknown</b> (no authoritative product type found for the line): the floor applies. Governance fails closed
  *       rather than exempting a line it cannot classify.
  * </ul>
  *
- * <p>Open for the owner: recurring {@code ONPREM_SUBSCRIPTION}, {@code HYBRID_PORTABLE} and {@code ADD_ON_*}
- * products are out of scope under the literal "SaaS/support" wording.
+ * <p>Still open for the owner: recurring {@code HYBRID_PORTABLE} and {@code ADD_ON_*} products are out of scope
+ * under the literal "SaaS/support" wording.
  */
 public final class MarginFloorScope {
 
@@ -35,6 +35,7 @@ public final class MarginFloorScope {
         return productType.startsWith("SAAS_")
                 || productType.startsWith("SUPPORT_")
                 || "ONPREM_SUPPORT".equals(productType)
+                || "ONPREM_SUBSCRIPTION".equals(productType)
                 || "HYBRID_MIGRATION_RAMP".equals(productType);
     }
 }
