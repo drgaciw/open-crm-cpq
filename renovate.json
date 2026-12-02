@@ -12,6 +12,32 @@
     "com.opencrm:open-crm-backend",
     "com.cpq:agentic-cpq-platform"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Jenkins controller image ARG NODE_VERSION.",
+      "managerFilePatterns": [
+        "/^infra/jenkins/jenkins/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG NODE_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "node-version",
+      "depNameTemplate": "node"
+    },
+    {
+      "customType": "regex",
+      "description": "CI toolchain contract toolchain.node_version.",
+      "managerFilePatterns": [
+        "/^docs/ci-contract.yaml$/"
+      ],
+      "matchStrings": [
+        "node_version:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "node-version",
+      "depNameTemplate": "node"
+    }
+  ],
   "packageRules": [
     {
       "description": "Major updates open only when ticked on the Dependency Dashboard.",
@@ -93,6 +119,32 @@
         "@angular-devkit/architect"
       ],
       "allowedVersions": "<0.2203.0"
+    },
+    {
+      "description": "Node runtime pins move together across GHA setup-node, the Jenkins ARG, and the toolchain contract.",
+      "groupName": "node-runtime",
+      "matchDatasources": [
+        "node-version"
+      ],
+      "matchPackageNames": [
+        "node"
+      ]
+    },
+    {
+      "description": "GHA actions/setup-node node-version values join node-runtime. Matches datasource github-releases, depName node, and packageName actions/node-versions only. The actions/setup-node action pin is datasource github-tags (versioning github-actions, depName actions/setup-node) and stays on its previous defaults. Root workflows only; cpq_beta stays out.",
+      "groupName": "node-runtime",
+      "matchDatasources": [
+        "github-releases"
+      ],
+      "matchDepNames": [
+        "node"
+      ],
+      "matchPackageNames": [
+        "actions/node-versions"
+      ],
+      "matchFileNames": [
+        ".github/workflows/**"
+      ]
     }
   ]
 }
