@@ -105,7 +105,7 @@ class PriceLinesApiIntegrationTest {
     @EntityScan(basePackages = {"com.opencrm.pricing", "com.opencrm.common"})
     @EnableJpaRepositories(basePackages = {"com.opencrm.pricing", "com.opencrm.common.event"})
     @Import({PriceLinesController.class, PriceLinesService.class, PriceLinesTransaction.class,
-            PriceLinesCurrencyCheck.class, OutboxEventPublisher.class, PricingClockConfig.class,
+            OutboxEventPublisher.class, PricingClockConfig.class,
             GlobalExceptionHandler.class})
     static class App {
         @Bean

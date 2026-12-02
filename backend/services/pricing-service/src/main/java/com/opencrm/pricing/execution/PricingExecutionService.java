@@ -135,7 +135,14 @@ public class PricingExecutionService {
      * Execute pricing with full audit trail.
      */
     public PricingResult execute(PricingContext context) {
-        return executeInternal(context, true);
+        return executeInternal(context, true, null);
+    }
+
+    /**
+     * Execute pricing, first letting the caller reject the resolved price sources.
+     */
+    public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck) {
+        return executeInternal(context, true, priceCheck);
     }
 
     /**
@@ -144,7 +151,7 @@ public class PricingExecutionService {
     @Transactional(readOnly = true)
     public PricingResult simulate(PricingContext context) {
         log.debug("Simulating pricing for customer: {}", context.getCustomerExternalId());
-        return executeInternal(context, false);
+        return executeInternal(context, false, null);
     }
 
     /**
@@ -199,7 +206,8 @@ public class PricingExecutionService {
         return auditLogRepository.findByQuoteExternalIdOrderByExecutedAtDesc(quoteExternalId);
     }
 
-    private PricingResult executeInternal(PricingContext context, boolean persistAudit) {
+    private PricingResult executeInternal(PricingContext context, boolean persistAudit,
+                                          ResolvedPriceCheck priceCheck) {
         long startTime = clock.millis();
 
         try {
@@ -271,6 +279,10 @@ public class PricingExecutionService {
                 for (PricingProduct p : products) {
                     fallbackProducts.put(p.getExternalId(), p);
                 }
+            }
+
+            if (priceCheck != null) {
+                priceCheck.check(priceBookBatch, fallbackProducts);
             }
 
             HybridMigrationPolicy migrationPolicy = new HybridMigrationPolicy(migrationWindowMonths);

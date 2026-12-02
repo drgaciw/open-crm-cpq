@@ -19,9 +19,7 @@ final class LineWaterfall {
 
     static List<PricingWaterfallStep> steps(int lineIndex, PricingLineResult line, List<PricingWaterfallStep> quoteSteps) {
         if (line.getPricedPeriods() != null) {
-            return quoteSteps.stream()
-                    .filter(step -> Integer.valueOf(lineIndex).equals(step.getLineIndex()))
-                    .toList();
+            return rampSteps(lineIndex, quoteSteps);
         }
         List<PricingWaterfallStep> steps = new ArrayList<>();
         BigDecimal running = line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
@@ -46,6 +44,21 @@ final class LineWaterfall {
         steps.add(step(lineIndex, line, WaterfallStepType.NET_PRICE, "Net price",
                 line.getFinalPrice(), line.getFinalPrice()));
         return List.copyOf(steps);
+    }
+
+    /** The quote waterfall's running total carries across ramp lines; take the earlier lines' total back out. */
+    private static List<PricingWaterfallStep> rampSteps(int lineIndex, List<PricingWaterfallStep> quoteSteps) {
+        BigDecimal earlier = zeroIfNull(quoteSteps.stream()
+                .filter(step -> step.getLineIndex() != null && step.getLineIndex() < lineIndex)
+                .reduce((previous, next) -> next)
+                .map(PricingWaterfallStep::getRunningTotal)
+                .orElse(null));
+        return quoteSteps.stream()
+                .filter(step -> Integer.valueOf(lineIndex).equals(step.getLineIndex()))
+                .map(step -> earlier.signum() == 0 ? step : new PricingWaterfallStep(step.getStepType(),
+                        step.getDescription(), step.getAmount(), step.getRunningTotal().subtract(earlier),
+                        step.getRuleId(), step.getRuleName(), step.getLineIndex(), step.getProductExternalId()))
+                .toList();
     }
 
     private static PricingWaterfallStep step(int lineIndex, PricingLineResult line, WaterfallStepType type,

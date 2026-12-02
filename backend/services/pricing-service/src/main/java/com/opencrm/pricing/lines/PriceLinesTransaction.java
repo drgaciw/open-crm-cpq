@@ -50,7 +50,9 @@ class PriceLinesTransaction {
 
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public PriceLinesResponse price(PriceLinesRequest request) {
-        PricingResult result = pricingExecutionService.execute(context(request));
+        PricingResult result = pricingExecutionService.execute(context(request), PriceLinesCurrencyCheck.requiring(
+                request.currency(),
+                request.lines().stream().map(PriceLinesRequest.Line::productExternalId).toList()));
         PriceLinesResponse response = response(request, result);
 
         outboxEventPublisher.publish(AGGREGATE_TYPE, response.pricingId(), EventContractRegistry.LINES_PRICED_V1,

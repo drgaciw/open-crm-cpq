@@ -23,6 +23,15 @@ import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.drools.DroolsSessionFactory;
 import com.opencrm.security.CurrentActor;
+import com.opencrm.common.pricing.RampStep;
+import com.opencrm.common.pricing.RampPriceBasis;
+import com.opencrm.pricing.product.ProductType;
+import com.opencrm.pricing.product.PricingProduct;
+import com.opencrm.common.exception.BusinessException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -112,5 +121,83 @@ class PriceLinesRealEngineTest {
                         org.assertj.core.groups.Tuple.tuple("Rule adjustment", "-20"),
                         org.assertj.core.groups.Tuple.tuple("Net price", "180"));
         assertThat(response.total().amount()).isEqualByComparingTo("4580");
+    }
+
+    @Test
+    void theCurrencyCheckedIsThatOfThePricesThisExecutionResolved() {
+        CustomerRepository customers = mock(CustomerRepository.class);
+        when(customers.findByExternalIdAndDeletedFalse("C"))
+                .thenReturn(Optional.of(Customer.builder().externalId("C").name("C").build()));
+        PriceBookResolutionClient books = mock(PriceBookResolutionClient.class);
+        // The USD entry has gone: execute falls back to a catalog price in another currency.
+        when(books.resolveBatch(any(), any())).thenReturn(ResolveBatchResponse.builder().build());
+        PricingProductRepository products = mock(PricingProductRepository.class);
+        when(products.findByExternalIdInAndDeletedFalse(any())).thenReturn(List.of(PricingProduct.builder()
+                .externalId("P1").currency("EUR").listPrice(new BigDecimal("90")).build()));
+        PricingAuditLogRepository pricingAudit = mock(PricingAuditLogRepository.class);
+        OutboxEventPublisher publisher = mock(OutboxEventPublisher.class);
+        AuditTrailService audit = mock(AuditTrailService.class);
+        Clock clock = Clock.fixed(Instant.parse("2026-12-02T10:15:30Z"), ZoneOffset.UTC);
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        PricingExecutionService execution = new PricingExecutionService(customers, products,
+                mock(RuleSetRepository.class), mock(RuleRepository.class), books, pricingAudit,
+                new PricingContextValidator(), new MetricsCalculator(), mapper, mock(DroolsRulesEngine.class));
+        execution.setClock(clock);
+        PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
+                new CurrencyRounding(RoundingMode.HALF_UP), publisher, audit,
+                new CurrentActor("service:pricing-service", true), mapper, clock);
+
+        assertThatThrownBy(() -> transaction.price(new PriceLinesRequest("a".repeat(64), "C", "USD", 12,
+                LocalDate.of(2026, 12, 1), "Q", "NA", null, null,
+                List.of(new PriceLinesRequest.Line("P1", 1, null, null, null)))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo("PRICE_LINES_CURRENCY_MISMATCH"));
+
+        verify(books, times(1)).resolveBatch(any(), any());
+        verifyNoInteractions(pricingAudit, publisher, audit);
+    }
+
+    @Test
+    void eachRampLinesRunningTotalCountsOnlyThatLine() {
+        CustomerRepository customers = mock(CustomerRepository.class);
+        when(customers.findByExternalIdAndDeletedFalse("C"))
+                .thenReturn(Optional.of(Customer.builder().externalId("C").name("C").build()));
+        PriceBookResolutionClient books = mock(PriceBookResolutionClient.class);
+        when(books.resolveBatch(any(), any())).thenReturn(ResolveBatchResponse.builder()
+                .priceBookCurrency("USD").entries(Map.of("P1", entry("100"), "P2", entry("200"))).build());
+        PricingProductRepository products = mock(PricingProductRepository.class);
+        when(products.findByExternalIdInAndDeletedFalse(any())).thenReturn(List.of(seat("P1"), seat("P2")));
+        Clock clock = Clock.fixed(Instant.parse("2026-12-02T10:15:30Z"), ZoneOffset.UTC);
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        PricingExecutionService execution = new PricingExecutionService(customers, products,
+                mock(RuleSetRepository.class), mock(RuleRepository.class), books,
+                mock(PricingAuditLogRepository.class), new PricingContextValidator(), new MetricsCalculator(), mapper,
+                new DroolsRulesEngine(new DroolsSessionFactory(new DroolsRuleCompiler())));
+        execution.setClock(clock);
+        execution.setRampEnabled(true);
+        PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
+                new CurrencyRounding(RoundingMode.HALF_UP), mock(OutboxEventPublisher.class),
+                mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), mapper, clock);
+        List<RampStep> year = List.of(RampStep.builder().sequence(1).startMonth(1).months(12).quantity(1)
+                .priceBasis(RampPriceBasis.DISCOUNT_FRACTION).discountFraction(BigDecimal.ZERO).build());
+
+        PriceLinesResponse response = transaction.price(new PriceLinesRequest("a".repeat(64), "C", "USD", 12,
+                LocalDate.of(2026, 12, 1), "Q", "NA", null, null, List.of(
+                new PriceLinesRequest.Line("P1", 1, "SAAS_SEAT_NAMED", "MONTHLY", year),
+                new PriceLinesRequest.Line("P2", 1, "SAAS_SEAT_NAMED", "MONTHLY", year))));
+
+        assertThat(response.lines()).extracting(line -> line.steps().getLast().getRunningTotal()
+                        .stripTrailingZeros().toPlainString())
+                .containsExactly("1200", "2400");
+    }
+
+    private static ProductEntryResolveDto entry(String listPrice) {
+        return ProductEntryResolveDto.builder().entryMatched(true)
+                .listPrice(new BigDecimal(listPrice)).currency("USD").build();
+    }
+
+    private static PricingProduct seat(String externalId) {
+        return PricingProduct.builder().externalId(externalId).currency("USD")
+                .productType(ProductType.SAAS_SEAT_NAMED).build();
     }
 }
