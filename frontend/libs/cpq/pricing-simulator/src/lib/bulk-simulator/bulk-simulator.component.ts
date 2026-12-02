@@ -35,7 +35,74 @@ interface BulkResultRow {
 
 type ParsedContexts =
   | { ok: true; contexts: PricingContext[] }
-  | { ok: false; reason: 'invalid' | 'too-few' };
+  | { ok: false; reason: 'invalid' | 'too-few' }
+  | { ok: false; reason: 'context-errors'; issues: string[] };
+
+const MAX_REPORTED_ISSUES = 5;
+
+function describeType(value: unknown): string {
+  if (value === null) {
+    return 'null';
+  }
+  return Array.isArray(value) ? 'an array' : typeof value;
+}
+
+/** Per-context shape check: index (1-based, matching result row labels) plus reason. */
+function validateContexts(contexts: unknown[]): string[] {
+  const issues: string[] = [];
+  contexts.forEach((context, index) => {
+    const label = `Context ${index + 1}`;
+    if (context === null || typeof context !== 'object' || Array.isArray(context)) {
+      issues.push(`${label}: expected an object but got ${describeType(context)}.`);
+      return;
+    }
+    const lineItems = (context as { lineItems?: unknown }).lineItems;
+    if (!Array.isArray(lineItems)) {
+      issues.push(`${label}: lineItems is missing or not an array.`);
+    } else if (lineItems.length === 0) {
+      issues.push(`${label}: lineItems is empty.`);
+    }
+  });
+  return issues;
+}
+
+interface RequestFailure {
+  status: number | null;
+  code: string | null;
+  message: string;
+}
+
+function toRequestFailure(err: unknown): RequestFailure {
+  const e = err as {
+    status?: unknown;
+    errorCode?: unknown;
+    message?: unknown;
+    error?: { errorCode?: unknown; code?: unknown; message?: unknown } | string | null;
+  } | null;
+  const body = e?.error && typeof e.error === 'object' ? e.error : null;
+  const pick = (...values: unknown[]): string | null =>
+    values.find((v): v is string => typeof v === 'string' && v.length > 0) ?? null;
+  return {
+    status: typeof e?.status === 'number' ? e.status : null,
+    code: pick(body?.errorCode, body?.code, e?.errorCode),
+    message: pick(body?.message, typeof e?.error === 'string' ? e.error : null, e?.message) ?? '',
+  };
+}
+
+function formatRequestFailure(failure: RequestFailure): string {
+  const parts: string[] = [];
+  if (failure.status === 0) {
+    parts.push('network error');
+  } else if (failure.status !== null) {
+    parts.push(`HTTP ${failure.status}`);
+  }
+  if (failure.code) {
+    parts.push(failure.code);
+  }
+  const detail = parts.length ? ` (${parts.join(', ')})` : '';
+  const message = failure.message ? `: ${failure.message}` : '.';
+  return `Bulk simulation failed${detail}${message}`;
+}
 
 function parseContexts(raw: string): ParsedContexts {
   const trimmed = raw.trim();
@@ -56,6 +123,10 @@ function parseContexts(raw: string): ParsedContexts {
   }
   if (contexts.length < 2) {
     return { ok: false, reason: 'too-few' };
+  }
+  const issues = validateContexts(contexts);
+  if (issues.length > 0) {
+    return { ok: false, reason: 'context-errors', issues };
   }
   return { ok: true, contexts };
 }
@@ -149,7 +220,20 @@ function toRow(
       </div>
 
       @if (validationError(); as message) {
-        <p role="alert" class="validation">{{ message }}</p>
+        <div role="alert" class="validation" data-testid="bulk-validation-error">
+          <p>{{ message }}</p>
+          @if (validationIssues().length) {
+            <ul data-testid="bulk-validation-issues">
+              @for (issue of validationIssues(); track $index) {
+                <li>{{ issue }}</li>
+              }
+            </ul>
+          }
+        </div>
+      }
+
+      @if (requestError(); as message) {
+        <p role="alert" class="validation request-error" data-testid="bulk-request-error">{{ message }}</p>
       }
 
       @if (overCap()) {
@@ -195,7 +279,7 @@ function toRow(
           >
             <table class="virtual-body">
               <tbody>
-                <tr *cdkVirtualFor="let row of rows(); trackBy: trackByQuote" class="virtual-row">
+                <tr *cdkVirtualFor="let row of rows(); trackBy: trackByIndex" class="virtual-row">
                   @for (col of columns; track col.key) {
                     <td class="virtual-td">{{ $any(row)[col.key] }}</td>
                   }
@@ -245,6 +329,11 @@ function toRow(
       .validation {
         margin: 0;
         color: var(--crm-color-danger);
+      }
+
+      .validation p,
+      .validation ul {
+        margin: 0;
       }
 
       .cap-warning {
@@ -336,6 +425,8 @@ export class BulkSimulatorComponent {
 
   readonly jsonText = signal('');
   readonly validationError = signal<string | null>(null);
+  readonly validationIssues = signal<string[]>([]);
+  readonly requestError = signal<string | null>(null);
   readonly overCap = signal(false);
   readonly response = signal<BulkPricingSimulationResponse | null>(null);
   readonly rows = signal<BulkResultRow[]>([]);
@@ -345,7 +436,8 @@ export class BulkSimulatorComponent {
     return Math.min(this.rows().length * RESULT_ROW_HEIGHT, RESULT_VIEWPORT_MAX);
   }
 
-  trackByQuote = (_: number, row: BulkResultRow) => row.quoteExternalId;
+  /** Rows correlate to inputs by index; quote/customer IDs may repeat. */
+  trackByIndex = (index: number) => index;
 
   onJsonInput(event: Event): void {
     const target = event.target;
@@ -357,7 +449,13 @@ export class BulkSimulatorComponent {
 
   loadSample(): void {
     this.jsonText.set(JSON.stringify(MOCK_BULK_CONTEXTS));
+    this.clearErrors();
+  }
+
+  private clearErrors(): void {
     this.validationError.set(null);
+    this.validationIssues.set([]);
+    this.requestError.set(null);
   }
 
   onFileSelected(event: Event): void {
@@ -372,19 +470,31 @@ export class BulkSimulatorComponent {
     const reader = new FileReader();
     reader.onload = () => {
       this.jsonText.set(typeof reader.result === 'string' ? reader.result : '');
-      this.validationError.set(null);
+      this.clearErrors();
     };
     reader.readAsText(file);
   }
 
   simulate(): void {
     const parsed = parseContexts(this.jsonText());
+    this.clearErrors();
     if (!parsed.ok) {
-      this.validationError.set(
-        parsed.reason === 'invalid'
-          ? 'Invalid JSON'
-          : 'At least 2 pricing contexts are required.',
-      );
+      if (parsed.reason === 'context-errors') {
+        const shown = parsed.issues.slice(0, MAX_REPORTED_ISSUES);
+        const hidden = parsed.issues.length - shown.length;
+        this.validationError.set(
+          `Invalid pricing contexts: ${parsed.issues.length} of the entries cannot be simulated.`,
+        );
+        this.validationIssues.set(
+          hidden > 0 ? [...shown, `...and ${hidden} more.`] : shown,
+        );
+      } else {
+        this.validationError.set(
+          parsed.reason === 'invalid'
+            ? 'Invalid JSON'
+            : 'At least 2 pricing contexts are required.',
+        );
+      }
       this.response.set(null);
       this.rows.set([]);
       this.resultsJson.set('');
@@ -392,7 +502,6 @@ export class BulkSimulatorComponent {
       return;
     }
 
-    this.validationError.set(null);
     this.overCap.set(parsed.contexts.length > BULK_SOFT_CAP);
     this.pricingExecution.simulateBulk({ contexts: parsed.contexts }).subscribe({
       next: (response) => {
@@ -402,11 +511,11 @@ export class BulkSimulatorComponent {
         );
         this.resultsJson.set(JSON.stringify(response, null, 2));
       },
-      error: () => {
+      error: (err: unknown) => {
         this.response.set(null);
         this.rows.set([]);
         this.resultsJson.set('');
-        this.validationError.set('Bulk simulation failed.');
+        this.requestError.set(formatRequestFailure(toRequestFailure(err)));
       },
     });
   }
