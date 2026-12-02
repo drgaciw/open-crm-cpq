@@ -2,6 +2,10 @@ package com.opencrm.pricing.ruleset;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.pricing.rule.Rule;
+import com.opencrm.pricing.rule.RuleRepository;
+import com.opencrm.pricing.rule.RuleStatus;
+import com.opencrm.pricing.rule.RuleType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,6 +21,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +33,8 @@ class RuleSetServiceTest {
     private RuleSetRepository ruleSetRepository;
     @Mock
     private RuleSetMapper ruleSetMapper;
+    @Mock
+    private RuleRepository ruleRepository;
     @InjectMocks
     private RuleSetService ruleSetService;
 
@@ -143,5 +150,43 @@ class RuleSetServiceTest {
         RuleSet entity = RuleSet.builder().name("s1").status(RuleSetStatus.DRAFT).build();
         when(ruleSetRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(entity));
         assertThatThrownBy(() -> ruleSetService.deprecate(1L)).isInstanceOf(BusinessException.class);
+    }
+
+    private static Rule rule(long id, RuleType type, int priority, String cond, RuleStatus status) {
+        Rule r = Rule.builder().ruleSetId(1L).name("r" + id).ruleType(type).priority(priority)
+                .conditionGroup(cond).status(status).build();
+        r.setId(id);
+        return r;
+    }
+
+    @Test
+    void activate_rejectsConflictingRules() {
+        RuleSet entity = RuleSet.builder().name("s1").status(RuleSetStatus.DRAFT).build();
+        when(ruleSetRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(entity));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(1L)).thenReturn(List.of(
+                rule(1L, RuleType.PRICING, 500, "c", RuleStatus.ACTIVE),
+                rule(2L, RuleType.PRICING, 500, "c", RuleStatus.DRAFT)));
+        assertThatThrownBy(() -> ruleSetService.activate(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "RULE_CONFLICT")
+                .hasFieldOrPropertyWithValue("status", org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(entity.getStatus()).isEqualTo(RuleSetStatus.DRAFT);
+        verify(ruleSetRepository, never()).save(any());
+    }
+
+    @Test
+    void activate_allowsNonConflictingRules() {
+        RuleSet entity = RuleSet.builder().name("s1").status(RuleSetStatus.DRAFT).build();
+        RuleSetDto dto = RuleSetDto.builder().status(RuleSetStatus.ACTIVE).build();
+        when(ruleSetRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(entity));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(1L)).thenReturn(List.of(
+                rule(1L, RuleType.PRICING, 500, "c", RuleStatus.ACTIVE),
+                rule(2L, RuleType.PRICING, 501, "c", RuleStatus.ACTIVE),
+                rule(3L, RuleType.APPROVAL, 500, "c", RuleStatus.ACTIVE),
+                rule(4L, RuleType.PRICING, 500, "other", RuleStatus.ACTIVE),
+                rule(5L, RuleType.PRICING, 500, "c", RuleStatus.DISABLED)));
+        when(ruleSetRepository.save(entity)).thenReturn(entity);
+        when(ruleSetMapper.toDto(entity)).thenReturn(dto);
+        assertThat(ruleSetService.activate(1L).getStatus()).isEqualTo(RuleSetStatus.ACTIVE);
     }
 }
