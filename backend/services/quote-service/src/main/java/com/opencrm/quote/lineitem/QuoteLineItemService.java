@@ -34,6 +34,7 @@ public class QuoteLineItemService {
     private final QuoteRepository quoteRepository;
     private final RampScheduleAttacher rampScheduleAttacher;
     private final com.opencrm.quote.ramp.RampScheduleGuard rampScheduleGuard;
+    private final QuoteTermExtensionAuditWriter termExtensionAudit;
     @PersistenceContext private EntityManager entityManager;
 
     /** Every line write participates in the quote version used by atomic ramp extension. */
