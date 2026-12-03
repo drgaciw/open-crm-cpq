@@ -19,5 +19,8 @@ public record WaterfallExecution(
 
     public WaterfallExecution {
         elements = List.copyOf(elements);
+        if (elements.stream().anyMatch(PriceElement::advisory)) {
+            throw new IllegalArgumentException("An advisory element is never part of an executed price");
+        }
     }
 }

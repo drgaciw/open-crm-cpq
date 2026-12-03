@@ -89,8 +89,9 @@ Deterministic pricing execution and customer context for margin and validation a
 | POST | `/api/v1/pricing/price-lines` | pricing-service (8082) | beta | — | DRG-433 PriceLines: runs execute, returns waterfall steps and final Money per line; emits `LinesPriced`; appends a BC-20 audit entry. `configurationHash` is recorded, not verified. |
 | POST | `/api/v1/pricing/contracted-prices` | pricing-service (8082) | beta | — | DRG-436 RecordContractedPrice: negotiated unit price per account, SKU and currency over an inclusive window; `Admin` role only (`jwt` mode); emits `ContractedPriceRecorded`; 409 `CONTRACTED_PRICE_OVERLAP` (or `CONTRACTED_PRICE_CONFLICT` on a concurrent write), 422 field validation, 400 `INVALID_CONTRACTED_PRICE` or `MALFORMED_REQUEST` (unknown field or impossible date), 404 unknown customer. A recorded price cannot yet be ended or corrected, and the SKU is not checked. `/price-lines` applies them to flat lines; `/execute`, `/simulate` and ramp lines do not. |
 | GET | `/api/v1/pricing/contracted-prices/resolve` | pricing-service (8082) | beta | — | DRG-436 GetContractedPrice by `customerExternalId`, `productExternalId`, `currency` and optional `asOf` (ISO date, default today); any authenticated caller (the `Admin` restriction is on the POST only); 404 when none, 400 `CONTRACTED_PRICE_QUERY_INVALID` for a missing or malformed parameter (an empty `asOf` means today). |
+| POST | `/api/v1/pricing/optimize` | pricing-service (8082) | beta | — | DRG-440 advisory price recommendation per flat line: the target-margin unit price inside the DRG-438 guidance band, with a heuristic confidence and model version; deterministic rule, no AI model. `Admin` role only (`jwt` mode), because the prices derive from Finance cost. Applies nothing and emits no event; the current price and approval outcome are those of `/simulate`; appends a BC-20 audit entry. A line without a band or usable cost, or with a contracted price, returns a reason instead. 400 `MALFORMED_REQUEST` (unknown field such as `schedule`, or bad date), 422 field validation or `PRICE_OPTIMIZATION_CURRENCY_MISMATCH`, 404 unknown customer, 409 `PRICE_OPTIMIZATION_CONFLICT`. |
 
-**Section row count:** 16
+**Section row count:** 17
 
 ---
 
@@ -297,11 +298,11 @@ External clients and agents should call **only through the gateway** (default po
 | Section | Rows |
 |---------|------|
 | §3 Configuration APIs | 14 |
-| §4 Pricing APIs | 16 |
+| §4 Pricing APIs | 17 |
 | §4b Price book APIs | 11 |
 | §5 Rules / DRL APIs | 14 |
 | §6 Quote & approval APIs | 21 |
 | §7 Cross-service integrity | 27 |
-| **Total matrix rows** | **103** |
+| **Total matrix rows** | **104** |
 
 **Routes not assignable to an implemented backend service:** 0 (§7c ERP rows route through gateway stub; erp-adapter-service is future work).
