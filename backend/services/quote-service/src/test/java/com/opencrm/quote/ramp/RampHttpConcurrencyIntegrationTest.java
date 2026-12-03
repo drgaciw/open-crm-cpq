@@ -72,7 +72,9 @@ class RampHttpConcurrencyIntegrationTest {
     static final String BULK_REMOVE_TENANT = "00000000-0000-4000-8000-00000000c0de";
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     @DynamicPropertySource static void database(DynamicPropertyRegistry props) {
-        props.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl() + "?currentSchema=quote");
+        // getJdbcUrl() already carries "?loggerLevel=OFF"; a second "?" left currentSchema unapplied (DRG-716).
+        props.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
+                + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=quote");
         props.add("spring.datasource.username", POSTGRES::getUsername);
         props.add("spring.datasource.password", POSTGRES::getPassword);
     }
