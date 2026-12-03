@@ -23,6 +23,7 @@ import com.opencrm.pricing.ramp.migration.MigrationWindowProperties;
 import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.drools.DroolsSessionFactory;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,7 @@ import java.time.ZoneOffset;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -193,6 +195,28 @@ class PriceOptimizationApiIntegrationTest {
         assertThat(send(body(today, ",\"schedule\":[]")).statusCode()).isEqualTo(400);
         assertThat(send(body(today, ",\"listPriceOverride\":1")).statusCode()).isEqualTo(400);
         assertThat(jdbc.queryForObject("select count(*) from pricing.audit_entries", Long.class)).isEqualTo(1);
+
+        // a coerced date or a truncated whole number is refused before anything is priced or audited
+        String valid = body(today, "");
+        String date = "\"" + today + "\"";
+        SoftAssertions softly = new SoftAssertions();
+        for (String bad : List.of(
+                valid.replace(date, "20000"),
+                valid.replace(date, "[2026,12,1]"),
+                valid.replace(date, "\"" + today + "T23:00:00Z\""),
+                valid.replace(date, "\"\""),
+                valid.replace(date, "\"  \""),
+                valid.replace("\"quantity\":3", "\"quantity\":2.9"),
+                valid.replace("\"durationInMonths\":12", "\"durationInMonths\":12.9"))) {
+            assertThat(bad).isNotEqualTo(valid);
+            HttpResponse<String> refused = send(bad);
+            softly.assertThat(refused.statusCode()).as(bad).isEqualTo(400);
+            softly.assertThat(json.readTree(refused.body()).path("errorCode").asText()).as(bad)
+                    .isEqualTo("MALFORMED_REQUEST");
+        }
+        softly.assertThat(jdbc.queryForObject("select count(*) from pricing.audit_entries", Long.class))
+                .as("audit entries after refused bodies").isEqualTo(1);
+        softly.assertAll();
     }
 
     private static String body(LocalDate date, String extraLineField) {
