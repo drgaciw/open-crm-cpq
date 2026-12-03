@@ -430,7 +430,7 @@ class RampSchedulePersistenceIntegrationTest {
         PersistedRamp fixture = persistedRamp(tx, "AUDIT-FAIL");
         var failing = org.mockito.Mockito.spy(jdbc);
         org.mockito.Mockito.doReturn(0).when(failing).update(org.mockito.ArgumentMatchers.startsWith(
-                "INSERT INTO commercial_decision_audit"), org.mockito.ArgumentMatchers.<Object[]>any());
+                "INSERT INTO commercial_decision_audit"), org.mockito.ArgumentMatchers.any(Object[].class));
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> service(failing).persistExtendedRamp(
                 fixture.quoteId(), fixture.lineId(), 48, fixture.version(),
                 RampScheduleDto.builder().steps(List.of(step(1, 1, 48, "42"))).build())))

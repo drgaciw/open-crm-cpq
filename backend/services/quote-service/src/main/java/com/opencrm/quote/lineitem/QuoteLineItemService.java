@@ -255,6 +255,8 @@ public class QuoteLineItemService {
                 LineItemCreateRequest.builder().schedule(schedule).quantity(item.getQuantity())
                         .billingFrequency(item.getBillingFrequency()).lineItemType(item.getLineItemType()).build());
         String previousAuthoring = authoringFingerprint(quote);
+        int previousDurationInMonths = quote.getDurationInMonths();
+        java.time.LocalDate previousEndDate = quote.getEndDate();
         try {
             // Lock and advance the root before touching any line row, including same-term catch-up.
             advanceQuoteVersion(quote);
@@ -269,7 +271,12 @@ public class QuoteLineItemService {
             rampScheduleGuard.invalidateOnEdit(quote, previousAuthoring);
             // Every line is checked against the new term before calculate/submit can proceed.
             quote.setRampScheduleStale(true);
-            return quoteRepository.saveAndFlush(quote);
+            Quote saved = quoteRepository.saveAndFlush(quote);
+            // DRG-716 P04: one commercial decision row in this transaction, after the version check and flush.
+            // A failed insert rolls the whole save back; a 409 loser never reaches this line.
+            termExtensionAudit.record(saved, lineItemId, expectedQuoteVersion, previousDurationInMonths,
+                    previousEndDate, item.getRampSteps().size());
+            return saved;
         } catch (org.springframework.dao.OptimisticLockingFailureException | jakarta.persistence.OptimisticLockException conflict) {
             throw new BusinessException("Quote changed; reload before extending the term",
                     org.springframework.http.HttpStatus.CONFLICT, "QUOTE_VERSION_CONFLICT");
