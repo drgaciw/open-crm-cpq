@@ -9,6 +9,9 @@ import com.opencrm.contract.domain.SubscriptionStatus;
 import com.opencrm.contract.dto.SubscriptionDto;
 import com.opencrm.contract.mapper.SubscriptionMapper;
 import com.opencrm.contract.repository.SubscriptionRepository;
+import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
+import com.opencrm.contract.repository.documents.ContractLineRepository;
+import com.opencrm.common.event.OutboxEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -54,6 +58,12 @@ class SubscriptionServiceTest {
 
     @Mock
     private CancellationNoticePolicy cancellationNotice;
+
+    /** DRG-469: the real shared transition, over a mocked outbox, so status assertions see PENDING to ACTIVE. */
+    @Spy
+    private SubscriptionActivationService activation = new SubscriptionActivationService(
+            mock(OutboxEventPublisher.class), mock(SubscriptionRatePeriodRepository.class),
+            mock(ContractLineRepository.class), CLOCK);
 
     @InjectMocks
     private SubscriptionService subscriptionService;
@@ -319,7 +329,8 @@ class SubscriptionServiceTest {
                 erpAdapter,
                 subscriptionMapper,
                 rateApply,
-                new CancellationNoticePolicy(noticeDays, CLOCK));
+                new CancellationNoticePolicy(noticeDays, CLOCK),
+                activation);
     }
 
     private void stubLoad() {

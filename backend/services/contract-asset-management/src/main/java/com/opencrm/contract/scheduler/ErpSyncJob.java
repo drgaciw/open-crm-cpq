@@ -7,6 +7,7 @@ import com.opencrm.contract.domain.ErpSyncStatus;
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionStatus;
 import com.opencrm.contract.repository.SubscriptionRepository;
+import com.opencrm.contract.service.SubscriptionActivationService;
 import com.opencrm.contract.service.SubscriptionRateApplyService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,6 +52,7 @@ public class ErpSyncJob {
     private final SubscriptionRepository repository;
     private final ErpAdapter erpAdapter;
     private final SubscriptionRateApplyService rateApply;
+    private final SubscriptionActivationService activation;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final int batchSize;
@@ -61,18 +63,21 @@ public class ErpSyncJob {
             SubscriptionRepository repository,
             ErpAdapter erpAdapter,
             SubscriptionRateApplyService rateApply,
+            SubscriptionActivationService activation,
             PlatformTransactionManager transactionManager,
             @Value("${opencrm.erp-sync.batch-size:20}") int batchSize,
             @Value("${opencrm.erp-sync.stale-after:PT10M}") Duration staleAfter) {
-        this(repository, erpAdapter, rateApply, new TransactionTemplate(transactionManager), Clock.systemUTC(), batchSize,
-                staleAfter);
+        this(repository, erpAdapter, rateApply, activation, new TransactionTemplate(transactionManager),
+                Clock.systemUTC(), batchSize, staleAfter);
     }
 
-    ErpSyncJob(SubscriptionRepository repository, ErpAdapter erpAdapter, SubscriptionRateApplyService rateApply, TransactionTemplate tx, Clock clock,
+    ErpSyncJob(SubscriptionRepository repository, ErpAdapter erpAdapter, SubscriptionRateApplyService rateApply,
+               SubscriptionActivationService activation, TransactionTemplate tx, Clock clock,
                int batchSize, Duration staleAfter) {
         this.repository = repository;
         this.erpAdapter = erpAdapter;
         this.rateApply = rateApply;
+        this.activation = activation;
         this.tx = tx;
         this.clock = clock;
         this.batchSize = batchSize;
