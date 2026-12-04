@@ -57,7 +57,8 @@ public class SubscriptionService {
     public SubscriptionDto activate(Long id) {
         Subscription subscription = subscriptionRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription", id));
-        subscription.activate();
+        // DRG-469: the shared PENDING to ACTIVE transition writes SubscriptionActivated in this transaction.
+        activation.activate(subscription, SubscriptionActivationService.Source.API);
         rateApply.applyLocked(subscription);
 
         // Sync to ERP on activation — do not remove or bypass ErpAdapter

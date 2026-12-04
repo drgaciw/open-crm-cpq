@@ -142,7 +142,8 @@ public class ErpSyncJob {
             fresh.setErpSyncClaimToken(null);
             fresh.setErpSyncClaimRevision(null);
             if (fresh.getStatus() == SubscriptionStatus.PENDING) {
-                fresh.activate();
+                // DRG-469: same shared transition as the HTTP path; SubscriptionActivated joins this transaction.
+                activation.activate(fresh, SubscriptionActivationService.Source.ERP_SYNC);
             }
             rateApply.applyLocked(fresh);
             repository.save(fresh);
