@@ -7,7 +7,14 @@ import com.opencrm.contract.domain.ErpSyncStatus;
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionStatus;
 import com.opencrm.contract.repository.SubscriptionRepository;
+import com.opencrm.common.event.EventContractRegistry.EventContract;
+import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.common.event.dto.SubscriptionActivatedEvent;
+import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
+import com.opencrm.contract.repository.documents.ContractLineRepository;
+import com.opencrm.contract.service.SubscriptionActivationService;
 import com.opencrm.contract.service.SubscriptionRateApplyService;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,6 +36,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,6 +45,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -53,13 +63,19 @@ class ErpSyncJobTest {
     @Mock
     private ErpAdapter erpAdapter;
     @Mock private SubscriptionRateApplyService rateApply;
+    @Mock private OutboxEventPublisher outbox;
+    @Mock private SubscriptionRatePeriodRepository rates;
+    @Mock private ContractLineRepository contractLines;
 
     private ErpSyncJob job;
     private Subscription subscription;
 
     @BeforeEach
     void setUp() {
-        job = new ErpSyncJob(repository, erpAdapter, rateApply, new TransactionTemplate(mock(PlatformTransactionManager.class)),
+        SubscriptionActivationService activation = new SubscriptionActivationService(outbox, rates, contractLines,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        job = new ErpSyncJob(repository, erpAdapter, rateApply, activation,
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 Clock.fixed(NOW, ZoneOffset.UTC), 20, Duration.ofMinutes(10));
         subscription = Subscription.builder()
                 .subscriptionNumber("SUB-Q-9").customerId("C-1").quoteId("Q-9")
@@ -206,5 +222,54 @@ class ErpSyncJobTest {
 
         verify(repository).requeueStaleErpSyncs(NOW.minus(Duration.ofMinutes(10)), NOW);
         verify(repository, never()).claimErpSync(anyLong(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("DRG-469: ERP-sync activation writes exactly one SubscriptionActivated row, source ERP_SYNC")
+    void erpSyncActivationWritesOneSubscriptionActivated() {
+        when(erpAdapter.syncToErp(subscription)).thenReturn("ERP-SUB-Q-9");
+
+        job.syncQueued();
+
+        ArgumentCaptor<EventContract> contract = ArgumentCaptor.forClass(EventContract.class);
+        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<UUID> envelopeId = ArgumentCaptor.forClass(UUID.class);
+        verify(outbox, times(1)).publish(eq("Subscription"), eq("SUB-Q-9"), contract.capture(), payload.capture(),
+                envelopeId.capture());
+        assertThat(contract.getValue().topic()).isEqualTo("cpq.subscription.activated");
+        SubscriptionActivatedEvent event = (SubscriptionActivatedEvent) payload.getValue();
+        assertThat(event.getActivationSource()).isEqualTo("ERP_SYNC");
+        assertThat(event.getStatus()).isEqualTo("ACTIVE");
+        assertThat(event.getSubscriptionNumber()).isEqualTo("SUB-Q-9");
+        assertThat(event.getOccurredAt()).isEqualTo(NOW);
+        assertThat(event.getEventId()).isEqualTo(envelopeId.getValue().toString())
+                .isEqualTo(SubscriptionActivationService.eventIdFor("SUB-Q-9").toString());
+        assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("DRG-469: re-syncing an already-ACTIVE subscription emits no SubscriptionActivated")
+    void erpResyncOfActiveSubscriptionEmitsNothing() {
+        subscription.setStatus(SubscriptionStatus.ACTIVE);
+        when(erpAdapter.syncToErp(subscription)).thenReturn("ERP-SUB-Q-9");
+
+        job.syncQueued();
+
+        assertThat(subscription.getErpSyncStatus()).isEqualTo(ErpSyncStatus.SYNCED);
+        verifyNoInteractions(outbox);
+    }
+
+    @Test
+    @DisplayName("DRG-469: an outbox failure aborts the ERP completion transaction before it saves")
+    void erpOutboxFailureAbortsCompletion() {
+        when(erpAdapter.syncToErp(subscription)).thenReturn("ERP-SUB-Q-9");
+        org.mockito.Mockito.doThrow(new IllegalStateException("outbox unavailable")).when(outbox)
+                .publish(anyString(), anyString(), any(), any(), any(UUID.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> job.syncQueued())
+                .isInstanceOf(IllegalStateException.class).hasMessage("outbox unavailable");
+
+        verify(repository, never()).save(any());
+        verify(rateApply, never()).applyLocked(any());
     }
 }

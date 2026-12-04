@@ -59,6 +59,14 @@ public class Subscription extends BaseEntity {
      */
     @Column(name = "contract_line_id")
     private UUID contractLineId;
+
+    /**
+     * Read-only view of {@code subscriptions.contract_id} (V1_7), the contract header this subscription belongs to.
+     * Written only by the contract header backfill (V1_8) and document apply SQL, never through this entity.
+     */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "contract_id", insertable = false, updatable = false)
+    private UUID contractId;
     
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)

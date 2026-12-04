@@ -32,6 +32,7 @@ public class SubscriptionService {
     private final SubscriptionMapper subscriptionMapper;
     private final SubscriptionRateApplyService rateApply;
     private final CancellationNoticePolicy cancellationNotice;
+    private final SubscriptionActivationService activation;
 
     @Transactional(readOnly = true)
     public SubscriptionDto getById(Long id) {
