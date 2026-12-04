@@ -37,6 +37,7 @@ import com.opencrm.common.event.dto.RampAppliedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
 import com.opencrm.common.event.dto.SolutionDerivedEvent;
+import com.opencrm.common.event.dto.SubscriptionActivatedEvent;
 import com.opencrm.common.event.dto.SubscriptionRenewalEligibleEvent;
 import com.opencrm.common.event.dto.TerritoryAssignedEvent;
 import com.opencrm.common.event.dto.AssetAmendedEvent;
@@ -165,6 +166,17 @@ public final class EventContractRegistry {
     /** Contract/asset owns the transactional rate application and its sole outbox publish site. */
     public static final EventContract RAMP_APPLIED_V1 = published(
             "RampApplied", "contract-asset-management", KafkaTopics.SUBSCRIPTION_RAMP_APPLIED, RampAppliedEvent.class);
+
+    /**
+     * DRG-469 / BC-09-01. One event per actual PENDING to ACTIVE transition, written in the activation transaction by
+     * contract-asset-management's single emission point ({@code SubscriptionActivationService}), which both the HTTP
+     * activate path and the ERP sync job use. Owner GO for exactly this contract: 2026-12-03 (Decision model, OQ1 A),
+     * registered PUBLISHED with its first producer (option C). Not the ADR-026 command reply yet: no
+     * {@code ActivateSubscription} command or {@code SubscriptionActivationRejected} exists.
+     */
+    public static final EventContract SUBSCRIPTION_ACTIVATED_V1 = published(
+            "SubscriptionActivated", "contract-asset-management", KafkaTopics.SUBSCRIPTION_ACTIVATED,
+            SubscriptionActivatedEvent.class);
 
     public static final EventContract QUOTE_APPROVAL_REJECTED_V1 = published(
             "QuoteApprovalRejected", "approval-routing", KafkaTopics.QUOTE_APPROVAL_REJECTED,
@@ -324,6 +336,7 @@ public final class EventContractRegistry {
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
             RAMP_APPLIED_V1,
+            SUBSCRIPTION_ACTIVATED_V1,
             DISCOUNT_APPROVAL_REQUIRED_V1,
             RAMP_APPROVAL_BINDING_CHANGED_V1,
             PRODUCT_RETIRED_V1,
