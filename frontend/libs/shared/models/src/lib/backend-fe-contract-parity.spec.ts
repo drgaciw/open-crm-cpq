@@ -21,6 +21,7 @@ import type { DealCreateRequest, DealDto } from './deal.model';
 import {
   SUBSCRIPTION_STATUSES,
   type SubscriptionDto,
+  type SubscriptionLineDto,
   isSubscriptionStatus,
 } from './subscription.model';
 import type { AmendmentView, CreateAmendment } from './amendment.model';
@@ -353,7 +354,24 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'createdBy',
         'updatedBy',
         'version',
+        'termMonths',
+        'lines',
+        'rampSchedule',
       ] satisfies (keyof SubscriptionDto)[],
+    );
+    expectFeCoversBackend(
+      'SubscriptionLineDto',
+      javaRecordFields(
+        'backend/services/contract-asset-management/src/main/java/com/opencrm/contract/dto/SubscriptionLineDto.java',
+      ),
+      [
+        'acceptedLineUuid',
+        'contractLineId',
+        'productExternalId',
+        'productName',
+        'quantity',
+        'billingFrequency',
+      ] satisfies (keyof SubscriptionLineDto)[],
     );
     expect(SUBSCRIPTION_STATUSES).toEqual([
       'PENDING',
