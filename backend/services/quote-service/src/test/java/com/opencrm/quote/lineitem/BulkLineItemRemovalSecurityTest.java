@@ -91,7 +91,8 @@ class BulkLineItemRemovalSecurityTest {
             // Not a Spring bean: @PersistenceContext would demand an EntityManagerFactory.
             RampScheduleAttacher attacher = new RampScheduleAttacher(
                     new RampPricingProperties(), new RampScheduleValidator(), new RampEscalatorExpander());
-            QuoteLineItemService service = new QuoteLineItemService(LINES, QUOTES, attacher, GUARD);
+            QuoteLineItemService service = new QuoteLineItemService(LINES, QUOTES, attacher, GUARD,
+                    org.mockito.Mockito.mock(QuoteTermExtensionAuditWriter.class));
             ReflectionTestUtils.setField(service, "entityManager", ENTITY_MANAGER);
             return new QuoteLineItemController(service);
         }

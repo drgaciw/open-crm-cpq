@@ -68,6 +68,7 @@ class RampSchedulePersistenceIntegrationTest {
     @Autowired QuoteRampStepRepository steps;
     @Autowired EntityManager entityManager;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test void identicalFullPutRetainsRowIdentitiesAndStoredPricedSnapshot() {
         Quote quote = quote("IDENTICAL");
@@ -398,17 +399,85 @@ class RampSchedulePersistenceIntegrationTest {
         });
     }
 
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void savedStandaloneExtensionWritesOneAuditRowWithNullSubscription() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        PersistedRamp fixture = persistedRamp(tx, "AUDIT-ONE");
+        Long saved = tx.execute(status -> service().persistExtendedRamp(fixture.quoteId(), fixture.lineId(), 48,
+                fixture.version(), RampScheduleDto.builder().steps(List.of(step(1, 1, 36, "40"), step(2, 37, 12, "42")))
+                        .build()).getVersion());
+        var rows = jdbc.queryForList("SELECT * FROM commercial_decision_audit WHERE quote_id = ?", fixture.quoteId());
+        assertThat(rows).hasSize(1);
+        var row = rows.getFirst();
+        assertThat(row.get("decision_kind")).isEqualTo("QUOTE_TERM_EXTENSION");
+        assertThat(row.get("operation")).isEqualTo("EXTEND_TERM");
+        assertThat(row.get("mode")).isEqualTo("RAMP_EXTEND");
+        assertThat(row.get("policy_id")).isEqualTo("quote-term-extension/v1");
+        assertThat(row.get("decided_by")).isEqualTo("service:quote-service-it");
+        assertThat(row.get("subscription_id")).isNull();
+        assertThat(row.get("event_id")).isNull();
+        assertThat((String) row.get("inputs_json")).contains("\"previousDurationInMonths\":36")
+                .contains("\"expectedQuoteVersion\":" + fixture.version());
+        assertThat((String) row.get("outputs_json")).contains("\"durationInMonths\":48")
+                .contains("\"quoteVersion\":" + saved).contains("\"schedulePeriodCount\":2");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void failedAuditInsertRollsBackTermAndSchedule() {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        PersistedRamp fixture = persistedRamp(tx, "AUDIT-FAIL");
+        var failing = org.mockito.Mockito.spy(jdbc);
+        org.mockito.Mockito.doReturn(0).when(failing).update(org.mockito.ArgumentMatchers.startsWith(
+                "INSERT INTO commercial_decision_audit"), org.mockito.ArgumentMatchers.any(Object[].class));
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> service(failing).persistExtendedRamp(
+                fixture.quoteId(), fixture.lineId(), 48, fixture.version(),
+                RampScheduleDto.builder().steps(List.of(step(1, 1, 48, "42"))).build())))
+                .isInstanceOf(IllegalStateException.class);
+        tx.executeWithoutResult(status -> {
+            Quote reloaded = quotes.findById(fixture.quoteId()).orElseThrow();
+            assertThat(reloaded.getDurationInMonths()).isEqualTo(36);
+            assertThat(reloaded.getVersion()).isEqualTo(fixture.version());
+            assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps())
+                    .extracting(QuoteRampStep::getMonths).containsExactly(36);
+        });
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM commercial_decision_audit WHERE quote_id = ?",
+                Long.class, fixture.quoteId())).isZero();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void sameVersionSavesWriteOneAuditRowOnly() throws Exception {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        PersistedRamp fixture = persistedRamp(tx, "AUDIT-RACE");
+        CountDownLatch bothLoaded = new CountDownLatch(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> concurrentAttempt(fixture, bothLoaded, "42"));
+            var second = executor.submit(() -> concurrentAttempt(fixture, bothLoaded, "43"));
+            List<ExtensionAttempt> attempts = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
+            assertThat(attempts).filteredOn(ExtensionAttempt::committed).hasSize(1);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM commercial_decision_audit WHERE quote_id = ?",
+                Long.class, fixture.quoteId())).isEqualTo(1L);
+    }
+
     private Quote quote(String number) {
         return quotes.saveAndFlush(Quote.builder().quoteNumber(number).name(number).customerExternalId("customer")
                 .durationInMonths(36).currency("USD").build());
     }
     private QuoteLineItemService service() {
+        return service(jdbc);
+    }
+    private QuoteLineItemService service(org.springframework.jdbc.core.JdbcTemplate auditJdbc) {
         var properties = new RampPricingProperties(); properties.setEnabled(true);
         var validator = new RampScheduleValidator();
         var guard = new RampScheduleGuard(lines, steps, validator, properties,
                 mock(ApprovalRoutingClient.class), mock(OutboxEventPublisher.class));
         var service = new QuoteLineItemService(lines, quotes,
-                new RampScheduleAttacher(properties, validator, new RampEscalatorExpander()), guard);
+                new RampScheduleAttacher(properties, validator, new RampEscalatorExpander()), guard,
+                new QuoteTermExtensionAuditWriter(auditJdbc,
+                        new com.opencrm.security.CurrentActor("service:quote-service-it", false)));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
         return service;
     }

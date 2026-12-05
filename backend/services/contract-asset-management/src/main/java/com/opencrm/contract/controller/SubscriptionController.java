@@ -3,6 +3,7 @@ package com.opencrm.contract.controller;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.contract.domain.SubscriptionStatus;
 import com.opencrm.contract.dto.SubscriptionDto;
+import com.opencrm.contract.service.SubscriptionDetailService;
 import com.opencrm.contract.service.SubscriptionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,6 +31,7 @@ import java.util.List;
 public class SubscriptionController {
 
     private final SubscriptionService subscriptionService;
+    private final SubscriptionDetailService subscriptionDetailService;
 
     @GetMapping
     @Operation(summary = "List subscriptions (paginated)")
@@ -47,9 +49,11 @@ public class SubscriptionController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get subscription by ID")
+    @Operation(summary = "Get subscription by ID",
+            description = "Includes termMonths, lines (acceptedLineUuid, contractLineId when a contract line exists) "
+                    + "and rampSchedule (null for a flat subscription). List endpoints omit these fields. DRG-469.")
     public ApiResponse<SubscriptionDto> getById(@PathVariable Long id) {
-        return ApiResponse.success(subscriptionService.getById(id));
+        return ApiResponse.success(subscriptionDetailService.getById(id));
     }
 
     @GetMapping("/customer/{customerId}")
