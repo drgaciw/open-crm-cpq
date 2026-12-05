@@ -47,9 +47,20 @@ public class ConfigurationSessionDto {
     private List<ConfigurationViolation> openViolations;
     /**
      * Candidate option (product) ids not yet selected and not excluded by current selections
-     * (GetSessionState, DRG-424). Computed live; not persisted.
+     * (GetSessionState, DRG-424; also on every SelectOption/DeselectOption response, DRG-425). Computed live;
+     * not persisted.
      */
     private List<Long> availableOptionIds;
+    /**
+     * SelectOption/DeselectOption only (DRG-425): options offered after the change that were not offered before it.
+     * Absent from other responses.
+     */
+    private List<Long> newlyAvailableOptionIds;
+    /**
+     * SelectOption/DeselectOption only (DRG-425): options offered before the change that no longer are, excluding
+     * an option that left the list only because it is now selected. Absent from other responses.
+     */
+    private List<Long> newlyUnavailableOptionIds;
     private Instant completedAt;
     private Instant expiresAt;
     /** Deterministic ConfigurationHash, set once FreezeConfiguration freezes the session (DRG-428). */

@@ -8,6 +8,7 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.ConfigurationCommittedEvent;
 import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
 import com.opencrm.common.event.dto.ConfigurationSessionStartedEvent;
+import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.configuration.constraint.ConstraintSolver;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -162,30 +164,108 @@ public class ConfigurationSessionService {
         return sessionMapper.toDtoList(sessionRepository.findByUserIdAndStatus(userId, status));
     }
 
+    /**
+     * SelectOption (DRG-425 / BC-02-02): sets {@code optionKey} to {@code optionValue} (replacing any previous value),
+     * re-evaluates the rules and returns the validation verdict: open violations, the available options and what the
+     * change made newly available or unavailable. Emits {@code OptionSelected} (action SELECTED) in the same
+     * transaction when the selection actually changed.
+     */
     public ConfigurationSessionDto addSelection(Long sessionId, String optionKey, String optionValue) {
         ConfigurationSession session = findEntityById(sessionId);
-        ensureNotFrozen(session);
+        ensureSelectable(session);
 
-        if (session.getStatus() != ConfigurationStatus.IN_PROGRESS) {
-            throw new IllegalStateException("Cannot modify a session that is not IN_PROGRESS");
-        }
-
+        List<Long> availableBefore = constraintSolver.availableOptionIds(session);
+        String previousValue = session.getSelections().get(optionKey);
+        boolean changed = !session.getSelections().containsKey(optionKey)
+                || !Objects.equals(previousValue, optionValue);
         session.addSelection(optionKey, optionValue);
-        applyConstraintResult(session, constraintSolver.evaluate(session));
-        return sessionMapper.toDto(sessionRepository.save(session));
+        return applySelectionChange(session, availableBefore, changed, OptionSelectedEvent.ACTION_SELECTED,
+                optionKey, optionValue, previousValue);
     }
 
+    /**
+     * DeselectOption (DRG-425 / BC-02-02): removes {@code optionKey}, re-evaluates and returns the same verdict as
+     * {@link #addSelection}. Emits {@code OptionSelected} (action DESELECTED) when an option was actually removed.
+     */
     public ConfigurationSessionDto removeSelection(Long sessionId, String optionKey) {
         ConfigurationSession session = findEntityById(sessionId);
-        ensureNotFrozen(session);
+        ensureSelectable(session);
 
+        List<Long> availableBefore = constraintSolver.availableOptionIds(session);
+        boolean changed = session.getSelections().containsKey(optionKey);
+        String previousValue = session.getSelections().get(optionKey);
+        session.removeSelection(optionKey);
+        return applySelectionChange(session, availableBefore, changed, OptionSelectedEvent.ACTION_DESELECTED,
+                optionKey, null, previousValue);
+    }
+
+    private static void ensureSelectable(ConfigurationSession session) {
+        ensureNotFrozen(session);
         if (session.getStatus() != ConfigurationStatus.IN_PROGRESS) {
             throw new IllegalStateException("Cannot modify a session that is not IN_PROGRESS");
         }
+    }
 
-        session.removeSelection(optionKey);
-        applyConstraintResult(session, constraintSolver.evaluate(session));
-        return sessionMapper.toDto(sessionRepository.save(session));
+    private ConfigurationSessionDto applySelectionChange(
+            ConfigurationSession session,
+            List<Long> availableBefore,
+            boolean changed,
+            String action,
+            String optionKey,
+            String optionValue,
+            String previousValue) {
+        ConfigurationValidationResult result = constraintSolver.evaluate(session);
+        applyConstraintResult(session, result);
+        ConfigurationSession saved = sessionRepository.save(session);
+        if (changed) {
+            publishOptionSelected(saved, action, optionKey, optionValue, previousValue);
+        }
+
+        List<Long> availableAfter = constraintSolver.availableOptionIds(saved);
+        ConstraintSolver.AvailabilityDiff diff =
+                ConstraintSolver.availabilityDiff(availableBefore, availableAfter, saved);
+        ConfigurationSessionDto dto = sessionMapper.toDto(saved);
+        dto.setOpenViolations(result.getViolations() == null ? List.of() : result.getViolations());
+        dto.setAvailableOptionIds(availableAfter);
+        dto.setNewlyAvailableOptionIds(diff.newlyAvailableOptionIds());
+        dto.setNewlyUnavailableOptionIds(diff.newlyUnavailableOptionIds());
+        return dto;
+    }
+
+    private void publishOptionSelected(
+            ConfigurationSession session, String action, String optionKey, String optionValue, String previousValue) {
+        OptionSelectedEvent event = OptionSelectedEvent.v1(
+                String.valueOf(session.getId()),
+                session.getProductId(),
+                session.getBundleId(),
+                session.getCatalogVersion(),
+                session.getRuleSetVersion(),
+                session.getTenantId(),
+                session.getUserId(),
+                action,
+                optionKey,
+                optionValue,
+                previousValue,
+                session.isValid(),
+                Instant.now(),
+                OptionSelectedEvent.CorrelationSnapshot.builder()
+                        .correlationId(UUID.randomUUID().toString())
+                        .causationId(OptionSelectedEvent.ACTION_DESELECTED.equals(action)
+                                ? "deselect-option" : "select-option")
+                        .sourceService(ConfigurationValidityAuthority.OWNER_SERVICE)
+                        .build()
+        );
+        // ADR-018 D4: the envelope headers carry the same correlation as the payload's snapshot.
+        OptionSelectedEvent.CorrelationSnapshot correlation = event.getCorrelation();
+        try (EventCorrelation.Scope ignored =
+                     EventCorrelation.begin(correlation.getCorrelationId(), correlation.getCausationId())) {
+            outboxEventPublisher.publish(
+                    "ConfigurationSession",
+                    String.valueOf(session.getId()),
+                    EventContractRegistry.CONFIGURATION_OPTION_SELECTED_V1,
+                    event
+            );
+        }
     }
 
     /**

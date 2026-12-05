@@ -69,9 +69,18 @@ public class ConstraintSolver {
 
     /**
      * Candidate option (product) ids not yet selected and not excluded by the current selections
-     * (GetSessionState, DRG-424). Drawn from REQUIRES/RECOMMENDS targets of the session's selected
-     * products, minus anything an EXCLUDES rule rules out and minus what is already selected.
-     * Computed live from {@link ProductConfigurationRuleClient}; not persisted on the session.
+     * (GetSessionState, DRG-424; ListAvailableOptions, DRG-425). Drawn from REQUIRES/RECOMMENDS targets of the
+     * session's selected products, minus:
+     * <ul>
+     *   <li>anything an active EXCLUDES rule of a selected product rules out;</li>
+     *   <li>any candidate whose own active EXCLUDES rule targets a selected product (DRG-425 compatibility: offering
+     *       it would let the seller add a hard EXCLUDES violation);</li>
+     *   <li>what is already selected, under any option key (DRG-425 cardinality: a product is selected at most once
+     *       per session; an option key holds at most one value).</li>
+     * </ul>
+     * Option-group min/max cardinality lives in product-service ({@code ProductOptionGroup}) and is not reachable
+     * from this service today (DRG-425 decision record). Computed live from {@link ProductConfigurationRuleClient};
+     * not persisted on the session.
      */
     public List<Long> availableOptionIds(ConfigurationSession session) {
         List<Long> selectedIds = selectedProductIds(session);
@@ -85,7 +94,7 @@ public class ConstraintSolver {
                 if (!ProductRuleEvaluationCore.isActiveRule(rule) || rule.getTargetProductId() == null) {
                     continue;
                 }
-                String type = rule.getRuleType() == null ? "" : rule.getRuleType().trim().toUpperCase();
+                String type = ruleType(rule);
                 if ("EXCLUDES".equals(type)) {
                     excluded.add(rule.getTargetProductId());
                 } else if ("REQUIRES".equals(type) || "RECOMMENDS".equals(type)) {
@@ -95,7 +104,55 @@ public class ConstraintSolver {
         }
         candidates.removeAll(excluded);
         candidates.removeAll(selectedIds);
+        candidates.removeIf(candidate -> excludesAnyOf(candidate, selectedIds));
         return List.copyOf(candidates);
+    }
+
+    /** True when the candidate's own active EXCLUDES rules target any selected product. */
+    private boolean excludesAnyOf(Long candidate, List<Long> selectedIds) {
+        List<ProductConfigurationRuleDto> rules = ruleClient.getRulesForProduct(candidate);
+        if (rules == null) {
+            return false;
+        }
+        for (ProductConfigurationRuleDto rule : rules) {
+            if (ProductRuleEvaluationCore.isActiveRule(rule)
+                    && "EXCLUDES".equals(ruleType(rule))
+                    && rule.getTargetProductId() != null
+                    && selectedIds.contains(rule.getTargetProductId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String ruleType(ProductConfigurationRuleDto rule) {
+        return rule.getRuleType() == null ? "" : rule.getRuleType().trim().toUpperCase();
+    }
+
+    /**
+     * What a SelectOption/DeselectOption changed in the available options (DRG-425 AC1).
+     *
+     * @param newlyAvailableOptionIds   offered now, not offered before the change (in {@code after} order)
+     * @param newlyUnavailableOptionIds offered before, not offered now, and not because they are now selected
+     *                                  (in {@code before} order)
+     */
+    public record AvailabilityDiff(List<Long> newlyAvailableOptionIds, List<Long> newlyUnavailableOptionIds) {
+    }
+
+    /**
+     * Diff of {@link #availableOptionIds} before and after a selection change. An option that left the available
+     * list only because it is now selected is not "newly unavailable".
+     */
+    public static AvailabilityDiff availabilityDiff(List<Long> before, List<Long> after, ConfigurationSession sessionAfter) {
+        List<Long> previous = before == null ? List.of() : before;
+        List<Long> current = after == null ? List.of() : after;
+        Set<Long> selectedNow = new LinkedHashSet<>(selectedProductIds(sessionAfter));
+        List<Long> newlyAvailable = current.stream().filter(id -> !previous.contains(id)).distinct().toList();
+        List<Long> newlyUnavailable = previous.stream()
+                .filter(id -> !current.contains(id) && !selectedNow.contains(id))
+                .distinct()
+                .toList();
+        return new AvailabilityDiff(newlyAvailable, newlyUnavailable);
     }
 
     /**
