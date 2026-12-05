@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { DatePipe } from '@angular/common';
+import { DatePipe, PercentPipe } from '@angular/common';
 import {
   type AbstractControl,
   FormBuilder,
@@ -114,6 +114,7 @@ function httpErrorMessage(err: unknown): string {
     EmptyStateComponent,
     CurrencyFormatPipe,
     DatePipe,
+    PercentPipe,
     QuoteDocumentsPanelComponent,
     QuoteComparisonComponent,
     QuoteHeaderEditComponent,
@@ -469,7 +470,9 @@ function httpErrorMessage(err: unknown): string {
                         <span role="columnheader">Name</span>
                         <span role="columnheader">Qty</span>
                         <span role="columnheader">List price</span>
+                        <span role="columnheader">Discount</span>
                         <span role="columnheader">Net</span>
+                        <span role="columnheader">Margin</span>
                         <span role="columnheader">Actions</span>
                       </div>
                       @for (line of lineItems(); track line.id) {
@@ -516,9 +519,19 @@ function httpErrorMessage(err: unknown): string {
                                 />
                               </mat-form-field>
                             </span>
+                            <span role="cell" data-testid="line-discount">{{
+                              line.discountAmount !== null && line.discountAmount !== undefined
+                                ? (line.discountAmount | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
                             <span role="cell">{{
                               line.netPrice !== null && line.netPrice !== undefined
                                 ? (line.netPrice | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
+                            <span role="cell" data-testid="line-margin">{{
+                              line.marginFraction !== null && line.marginFraction !== undefined
+                                ? (line.marginFraction | percent: '1.1-1')
                                 : '—'
                             }}</span>
                             <span role="cell" class="line-actions">
@@ -549,9 +562,19 @@ function httpErrorMessage(err: unknown): string {
                                 ? (line.listPrice | currencyFormat: quote.currency || 'USD')
                                 : '—'
                             }}</span>
+                            <span role="cell" data-testid="line-discount">{{
+                              line.discountAmount !== null && line.discountAmount !== undefined
+                                ? (line.discountAmount | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
                             <span role="cell">{{
                               line.netPrice !== null && line.netPrice !== undefined
                                 ? (line.netPrice | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
+                            <span role="cell" data-testid="line-margin">{{
+                              line.marginFraction !== null && line.marginFraction !== undefined
+                                ? (line.marginFraction | percent: '1.1-1')
                                 : '—'
                             }}</span>
                             <span role="cell" class="line-actions">
@@ -878,7 +901,7 @@ function httpErrorMessage(err: unknown): string {
       /* Rows follow the data-table spec (§5.4): 36px rows, 13px ink, 1px line separators. */
       .line-row {
         display: grid;
-        grid-template-columns: 1.2fr 1.2fr 0.6fr 1fr 1fr 1.2fr;
+        grid-template-columns: 1.2fr 1.2fr 0.6fr 1fr 1fr 1fr 0.8fr 1.2fr;
         gap: var(--crm-space-sm, 8px);
         align-items: center;
         min-height: 36px;
@@ -889,7 +912,7 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .line-row.with-select {
-        grid-template-columns: 40px 1.2fr 1.2fr 0.6fr 1fr 1fr 1.2fr;
+        grid-template-columns: 40px 1.2fr 1.2fr 0.6fr 1fr 1fr 1fr 0.8fr 1.2fr;
       }
 
       .select-col {
@@ -1520,6 +1543,7 @@ export class QuotesDetailComponent {
     if (notes) {
       request.notes = notes;
     }
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.addLineItem(numericId, request).subscribe({
@@ -1532,7 +1556,7 @@ export class QuotesDetailComponent {
           notes: '',
         });
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err) => {
         this.actionBusy.set(false);
@@ -1589,13 +1613,14 @@ export class QuotesDetailComponent {
     if (line.unitOfMeasure != null) { request.unitOfMeasure = line.unitOfMeasure; }
     if (line.notes != null) { request.notes = line.notes; }
     request.sortOrder = line.sortOrder;
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.updateLineItem(numericId, line.id, request).subscribe({
       next: () => {
         this.editingLineId.set(null);
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err) => {
         this.actionBusy.set(false);
@@ -1612,6 +1637,7 @@ export class QuotesDetailComponent {
     if (numericId == null) {
       return;
     }
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.removeLineItem(numericId, line.id).subscribe({
@@ -1621,11 +1647,51 @@ export class QuotesDetailComponent {
         }
         this.lineSelection.deselect(line.id);
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err) => {
         this.actionBusy.set(false);
         this.actionError.set(httpErrorMessage(err));
+      },
+    });
+  }
+
+  /**
+   * DRG-449 / BC-05-03. A line change on a flat DRAFT or REJECTED quote re-prices it on the server (calculate), so
+   * the lines and totals shown are always pricing-service's. A ramp or continuation quote is left to the seller, who
+   * checks its schedule against the term and runs Calculate; there the stale banner already blocks Submit.
+   */
+  private canAutoReprice(): boolean {
+    const quote = this.quote();
+    if (!quote || !this.canCalculate()) {
+      return false;
+    }
+    const rampOrContinuation =
+      quote.rampScheduleStale === true ||
+      quote.rampGovernance != null ||
+      !!quote.targetSubscriptionNumber ||
+      this.lineItems().some((line) => (line.schedule?.steps.length ?? 0) > 0);
+    return !rampOrContinuation;
+  }
+
+  /** Reload after a line change, re-pricing first when {@link canAutoReprice} held before the change. */
+  private refreshAfterLineChange(numericId: number, reprice: boolean): void {
+    if (!reprice) {
+      this.quoteService.getById(numericId);
+      return;
+    }
+    this.actionBusy.set(true);
+    this.quoteService.calculate(numericId).subscribe({
+      next: (priced) => {
+        this.quoteService.selectedQuote.set(priced);
+        this.actionBusy.set(false);
+      },
+      error: (err) => {
+        this.actionBusy.set(false);
+        this.actionError.set(
+          `The line change was saved, but automatic re-pricing failed: ${httpErrorMessage(err)} Use Calculate to retry.`,
+        );
+        this.quoteService.getById(numericId);
       },
     });
   }
@@ -1690,6 +1756,7 @@ export class QuotesDetailComponent {
     }
 
     const lineItemIds = [...this.lineSelection.selected];
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.bulkRemoveLineItems(numericId, { lineItemIds, expectedQuoteVersion }).subscribe({
@@ -1697,7 +1764,7 @@ export class QuotesDetailComponent {
         this.lineSelection.clear();
         this.editingLineId.set(null);
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err: unknown) => {
         this.actionBusy.set(false);

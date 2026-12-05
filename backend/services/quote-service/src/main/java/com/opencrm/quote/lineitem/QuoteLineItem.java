@@ -93,6 +93,13 @@ public class QuoteLineItem extends BaseEntity {
     @Column(name = "pricing_explanation_code", length = 100)
     private String pricingExplanationCode;
 
+    /**
+     * DRG-449. Cost-basis margin pricing returned for this line at the last calculate, as a fraction (0.35 = 35%).
+     * Null when pricing derived none (placeholder margin source, missing cost) or the line is unpriced.
+     */
+    @Column(name = "margin_fraction", precision = 12, scale = 6)
+    private java.math.BigDecimal marginFraction;
+
     @Column(name = "pricing_waterfall_json", columnDefinition = "TEXT")
     private String pricingWaterfallJson;
 
