@@ -32,6 +32,8 @@ public final class KafkaTopics {
     public static final String CONFIGURATION_SESSION_STARTED = "cpq.configuration.session.started";
     /** DRG-428 / BC-02-05. Emitted when FreezeConfiguration makes a validated configuration immutable. */
     public static final String CONFIGURATION_FROZEN = "cpq.configuration.frozen";
+    /** DRG-425 / BC-02-02. SelectOption or DeselectOption changed a session's selections (action field). */
+    public static final String CONFIGURATION_OPTION_SELECTED = "cpq.configuration.option.selected";
 
     // Pricing Events
     public static final String DISCOUNT_APPROVAL_REQUIRED = "cpq.discount.approval.required";
