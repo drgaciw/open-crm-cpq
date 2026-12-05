@@ -137,4 +137,7 @@ public final class KafkaTopics {
 
     /** DRG-436 / BC-03-06. A contracted price was recorded for a customer and product. */
     public static final String CONTRACTED_PRICE_RECORDED = "cpq.pricing.contracted-price.recorded";
+
+    /** DRG-310 / BC-20-02. RecordDecision persisted a DecisionRecord for a commercial decision. */
+    public static final String DECISION_RECORDED = "cpq.audit.decision.recorded";
 }
