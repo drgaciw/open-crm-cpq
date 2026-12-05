@@ -52,6 +52,9 @@ export const SCREENS = [
   { name: 'quotes', path: '/quotes' },
   { name: 'quote-detail', path: '/quotes/1' },
   { name: 'quote-create', path: '/quotes/new' },
+  { name: 'deal-kanban', path: '/deals/kanban' },
+  { name: 'approvals', path: '/approvals' },
+  { name: 'pricing-simulator', path: '/pricing/simulator' },
 ];
 
 /** Injected before any app script: freeze motion, carets and scrollbars. */
