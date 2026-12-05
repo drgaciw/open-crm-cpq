@@ -191,7 +191,7 @@ class DocumentApplyAuthorizationTest {
             SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
                     List.of(new SimpleGrantedAuthority("ROLE_INTERNAL_INVOKE"))));
             try {
-                controller.apply(id, null, null);
+                controller.apply(id, null, new org.springframework.mock.web.MockHttpServletRequest());
             } finally {
                 SecurityContextHolder.clearContext();
             }

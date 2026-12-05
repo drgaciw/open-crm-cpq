@@ -58,6 +58,25 @@ class OutboundAuthTest {
     }
 
     @Test
+    @DisplayName("DRG-303: both interceptors forward the current correlation id")
+    void forwardsTheCorrelationId() {
+        for (ClientHttpRequestInterceptor interceptor : List.of(
+                new OutboundAuth(SERVICE_TOKEN, false).relayUserToken(),
+                new OutboundAuth(SERVICE_TOKEN, false).serviceToken())) {
+            RestClient.Builder builder = RestClient.builder().baseUrl("http://peer.test").requestInterceptor(interceptor);
+            MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+            server.expect(requestTo("http://peer.test/api/v1/x"))
+                    .andExpect(header("X-Correlation-Id", "corr-42"))
+                    .andRespond(withSuccess());
+            try (com.opencrm.common.event.EventCorrelation.Scope ignored =
+                         com.opencrm.common.event.EventCorrelation.begin("corr-42", null)) {
+                builder.build().get().uri("/api/v1/x").retrieve().toBodilessEntity();
+            }
+            server.verify();
+        }
+    }
+
+    @Test
     @DisplayName("relay: the caller's bearer token goes downstream")
     void relaysUserToken() {
         signIn("user-token");

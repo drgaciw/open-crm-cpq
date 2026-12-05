@@ -119,6 +119,58 @@ class CorrelationIdFilterTest {
     }
 
     @Test
+    @DisplayName("opencrm.correlation.enabled=false turns the filter off")
+    void canBeTurnedOff() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(CorrelationIdAutoConfiguration.class))
+                .withPropertyValues("opencrm.correlation.enabled=false")
+                .run(ctx -> assertThat(ctx).doesNotHaveBean(FilterRegistrationBean.class));
+    }
+
+    @Test
+    @DisplayName("the id is also set as MDC traceId, which the GlobalExceptionHandlers put in error bodies")
+    void traceIdMdcIsSetAndCleared() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/x");
+        request.addHeader(CorrelationIdFilter.HEADER, "abc-123");
+        AtomicReference<String> traceId = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(),
+                (req, res) -> traceId.set(MDC.get(CorrelationIdFilter.TRACE_ID_MDC_KEY)));
+
+        assertThat(traceId.get()).isEqualTo("abc-123");
+        assertThat(MDC.get(CorrelationIdFilter.TRACE_ID_MDC_KEY)).isNull();
+    }
+
+    @Test
+    @DisplayName("controllers read the resolved id from the request, not the raw header")
+    void resolvedIdIsExposedOnTheRequest() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/x");
+        request.addHeader(CorrelationIdFilter.HEADER, "bad value\nforged");
+        AtomicReference<String> resolved = new AtomicReference<>();
+        AtomicReference<String> mdc = new AtomicReference<>();
+
+        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+            resolved.set(CorrelationIdFilter.resolvedId((jakarta.servlet.http.HttpServletRequest) req));
+            mdc.set(MDC.get(CorrelationIdFilter.MDC_KEY));
+        });
+
+        assertThat(resolved.get()).isNotBlank().doesNotContain("forged").isEqualTo(mdc.get());
+    }
+
+    @Test
+    @DisplayName("without the filter, resolvedId keeps a safe header and drops an unsafe or missing one")
+    void resolvedIdWithoutTheFilter() {
+        MockHttpServletRequest safe = new MockHttpServletRequest();
+        safe.addHeader(CorrelationIdFilter.HEADER, "corr-1");
+        MockHttpServletRequest unsafe = new MockHttpServletRequest();
+        unsafe.addHeader(CorrelationIdFilter.HEADER, "a b");
+
+        assertThat(CorrelationIdFilter.resolvedId(safe)).isEqualTo("corr-1");
+        assertThat(CorrelationIdFilter.resolvedId(unsafe)).isNull();
+        assertThat(CorrelationIdFilter.resolvedId(new MockHttpServletRequest())).isNull();
+    }
+
+    @Test
     @DisplayName("non-servlet contexts (the reactive gateway) do not get it")
     void notRegisteredOutsideServletApps() {
         new ApplicationContextRunner()

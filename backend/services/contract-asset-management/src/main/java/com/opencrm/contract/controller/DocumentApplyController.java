@@ -2,9 +2,11 @@ package com.opencrm.contract.controller;
 
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.web.CorrelationIdFilter;
 import com.opencrm.contract.documents.apply.ApplyCommand;
 import com.opencrm.contract.documents.apply.ApplyResult;
 import com.opencrm.contract.documents.apply.DocumentApplyOrchestrator;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -43,7 +45,9 @@ public class DocumentApplyController {
     @PostMapping(PATH)
     public ApiResponse<ApplyView> apply(@PathVariable UUID amendmentId,
                                         @RequestBody(required = false) ApplyPins body,
-                                        @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+                                        HttpServletRequest request) {
+        // DRG-303: the filter-resolved id (safe inbound or minted), never the raw header.
+        String correlationId = CorrelationIdFilter.resolvedId(request);
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         ApplyResult result = orchestrator.apply(new ApplyCommand(amendmentId, tenantOrNull(authentication),
                 caller(authentication), authorities(authentication), correlationId, pins(body)));
