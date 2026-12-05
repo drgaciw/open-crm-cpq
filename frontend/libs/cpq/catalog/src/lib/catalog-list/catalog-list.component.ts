@@ -17,6 +17,8 @@ import { PageEvent } from '@angular/material/paginator';
 import {
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   SearchInputComponent,
   SortChangeEvent,
@@ -33,6 +35,9 @@ import {
 } from '@frontend/shared-models';
 import { ProductService } from '../product.service';
 import { ProductCreateDialogComponent } from '../product-create-dialog/product-create-dialog.component';
+
+/** The list's default order (`name,asc`), as the meta line names it. */
+const DEFAULT_SORT_LABEL = 'Name';
 
 interface CatalogTableRow {
   id: number;
@@ -52,6 +57,7 @@ interface CatalogTableRow {
     MatFormFieldModule,
     MatSelectModule,
     MatIconModule,
+    ListViewComponent,
     PageHeaderComponent,
     SearchInputComponent,
     DataTableComponent,
@@ -60,30 +66,36 @@ interface CatalogTableRow {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Product Catalog"
-      subtitle="Browse sellable products from the product catalog API"
-    >
-      <div actions>
-        <button mat-stroked-button type="button" routerLink="/catalog/versions">
-          <mat-icon>history</mat-icon>
-          Versions
-        </button>
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="openCreateDialog()"
-        >
-          <mat-icon>add</mat-icon>
-          New Product
-        </button>
-      </div>
-      <div search class="filters">
+    <app-list-view object="product" icon="inventory_2" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Product Catalog"
+        subtitle="Browse sellable products from the product catalog API"
+      >
+        <div actions>
+          <button mat-stroked-button type="button" routerLink="/catalog/versions">
+            <mat-icon>history</mat-icon>
+            Versions
+          </button>
+          <button
+            mat-flat-button
+            color="primary"
+            type="button"
+            (click)="openCreateDialog()"
+          >
+            <mat-icon>add</mat-icon>
+            New Product
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="list-filters">
         <app-search-input
+          class="list-search"
           placeholder="Search by name or SKU..."
           (searchChange)="onSearch($event)"
         />
-        <mat-form-field appearance="outline" class="filter-field">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Category</mat-label>
           <mat-select
             [value]="categoryFilter()"
@@ -96,7 +108,7 @@ interface CatalogTableRow {
             }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline" class="filter-field">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Status</mat-label>
           <mat-select
             [value]="statusFilter()"
@@ -109,7 +121,7 @@ interface CatalogTableRow {
             }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline" class="filter-field">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Product Type</mat-label>
           <mat-select
             [value]="productTypeFilter()"
@@ -127,48 +139,54 @@ interface CatalogTableRow {
           </mat-select>
         </mat-form-field>
       </div>
-    </app-page-header>
 
-    @if (error()) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ error() }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-      </div>
-    }
+      @if (error()) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ error() }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+        </div>
+      }
 
-    @if (!listErrorDismissed() && !loading() && !error() && isEmpty()) {
-      <app-empty-state
-        icon="inventory_2"
-        [title]="hasActiveFilters() ? 'No matching products' : 'No products yet'"
-        [message]="
-          hasActiveFilters()
-            ? 'Try another search, category, or status filter.'
-            : 'Catalog is empty. Create a product to get started.'
-        "
-        [actionLabel]="hasActiveFilters() ? '' : 'New Product'"
-        (action)="openCreateDialog()"
-      />
-    } @else if (!isEmpty() && (!error() || tableRows().length > 0)) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="loading()"
-        [pagination]="pagination()"
-        (pageChange)="onPageChange($event)"
-        (sortChange)="onSortChange($event)"
-        (rowClick)="onRowClick($event)"
-      />
-    }
+      @if (!listErrorDismissed() && !loading() && !error() && isEmpty()) {
+        <app-empty-state
+          icon="inventory_2"
+          [title]="hasActiveFilters() ? 'No matching products' : 'No products yet'"
+          [message]="
+            hasActiveFilters()
+              ? 'Try another search, category, or status filter.'
+              : 'Catalog is empty. Create a product to get started.'
+          "
+          [actionLabel]="hasActiveFilters() ? '' : 'New Product'"
+          (action)="openCreateDialog()"
+        />
+      } @else if (!isEmpty() && (!error() || tableRows().length > 0)) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="loading()"
+          [pagination]="pagination()"
+          (pageChange)="onPageChange($event)"
+          (sortChange)="onSortChange($event)"
+          (rowClick)="onRowClick($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [
     `
-      .filters {
+      .list-filters {
         display: flex;
         flex-wrap: wrap;
-        gap: 16px;
-        align-items: flex-start;
+        gap: var(--crm-space-sm, 8px);
+        align-items: center;
+        justify-content: flex-end;
         width: 100%;
+      }
+
+      .list-search {
+        flex: 0 1 280px;
+        min-width: 200px;
       }
 
       .filter-field {
@@ -178,25 +196,24 @@ interface CatalogTableRow {
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: var(--crm-color-danger-container);
-        color: var(--crm-color-danger);
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       @media (max-width: 768px) {
-        .filters {
+        .list-filters {
           flex-direction: column;
+          align-items: stretch;
         }
 
+        .list-search,
         .filter-field {
           width: 100%;
-        }
-
-        .error-banner {
-          margin: 0 16px 16px;
+          flex-basis: auto;
         }
       }
     `,
@@ -274,6 +291,24 @@ export class CatalogListComponent implements OnInit {
   readonly isEmpty = computed(
     () => this.tableRows().length === 0 && !this.loading(),
   );
+
+  /**
+   * List-view meta line, e.g. "24 items • Sorted by SKU" (search and filters are server side).
+   * An unsorted text search keeps the search API's own order, so the line names no sort then.
+   */
+  readonly listMeta = computed(() => {
+    const count = Math.max(this.pagination().totalElements ?? 0, this.tableRows().length);
+    const field = this.sort()?.split(',')[0];
+    if (!field) {
+      return this.searchTerm().trim()
+        ? listViewMeta(count)
+        : listViewMeta(count, DEFAULT_SORT_LABEL);
+    }
+    return listViewMeta(
+      count,
+      this.columns.find((c) => c.key === field)?.header ?? DEFAULT_SORT_LABEL,
+    );
+  });
 
   ngOnInit(): void {
     this.reload();

@@ -224,4 +224,43 @@ describe('ProductBundleListComponent', () => {
     );
     expect(router.navigate).toHaveBeenCalledWith(['/product-bundles', 42]);
   });
+
+  describe('SLDS list view', () => {
+    const card = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    const meta = () => card().querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+    it('puts the header, product ID filter and table in one bundle list-view card', () => {
+      expect(card()).not.toBeNull();
+      expect(card().querySelector('.list-view-icon--product-bundle')?.textContent?.trim()).toBe('inventory');
+      expect(card().querySelector('.list-view-heading app-page-header h1')?.textContent?.trim()).toBe(
+        'Product Bundles',
+      );
+      expect(card().querySelector('app-page-header')?.textContent).toContain('New Bundle');
+
+      const controls = card().querySelector('.list-view-controls') as HTMLElement;
+      expect(
+        controls.querySelector('mat-form-field.mat-form-field-appearance-outline input[aria-label="Filter by product ID"]'),
+      ).not.toBeNull();
+      expect(controls.querySelector('button[aria-label="Apply product ID filter"]')).not.toBeNull();
+      expect(card().querySelector('.list-view-body app-data-table')).not.toBeNull();
+    });
+
+    it('names the count sorted by name, and no sort for a product ID lookup', () => {
+      expect(meta()).toBe(`${MOCK_PRODUCT_BUNDLES.length} items • Sorted by Name`);
+
+      component.productIdFilter.set('10');
+      component.applyProductIdFilter();
+      fixture.detectChanges();
+      expect(listByProductIdSpy).toHaveBeenCalledWith(10);
+      expect(meta()).toBe('2 items');
+
+      const clear = Array.from(card().querySelectorAll('.list-view-controls button')).find(
+        (b) => b.textContent?.trim() === 'Clear',
+      ) as HTMLButtonElement;
+      clear.click();
+      fixture.detectChanges();
+      expect(meta()).toBe(`${MOCK_PRODUCT_BUNDLES.length} items • Sorted by Name`);
+    });
+  });
 });

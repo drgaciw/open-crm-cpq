@@ -1,8 +1,16 @@
 import { Component, ChangeDetectionStrategy, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 
-/** CRM object a list view shows; picks the icon tile color (SLDS standard-object look). */
-export type ListViewObject = 'account' | 'contact' | 'lead' | 'opportunity';
+/** CRM / CPQ object a list view shows; picks the icon tile color (SLDS standard-object look). */
+export type ListViewObject =
+  | 'account'
+  | 'contact'
+  | 'lead'
+  | 'opportunity'
+  | 'quote'
+  | 'product'
+  | 'price-book'
+  | 'product-bundle';
 
 const itemCount = new Intl.NumberFormat('en-US');
 
@@ -109,6 +117,10 @@ export function listViewMeta(count: number, sortedBy?: string): string {
     .list-view-icon--contact { background: var(--crm-color-accent, #7526e3); }
     .list-view-icon--lead { background: var(--crm-color-teal, #0b827c); }
     .list-view-icon--opportunity { background: var(--crm-color-warning, #dd7a01); }
+    .list-view-icon--quote { background: var(--crm-color-info, #0b5cab); }
+    .list-view-icon--product { background: var(--crm-color-teal, #0b827c); }
+    .list-view-icon--price-book { background: var(--crm-color-neutral, #5c5c5c); }
+    .list-view-icon--product-bundle { background: var(--crm-color-accent, #7526e3); }
 
     .list-view-heading {
       flex: 1 1 auto;
@@ -259,7 +271,7 @@ export function listViewMeta(count: number, sortedBy?: string): string {
   `],
 })
 export class ListViewComponent {
-  /** Which CRM object this list shows (icon tile color). */
+  /** Which CRM / CPQ object this list shows (icon tile color). */
   readonly object = input<ListViewObject>('account');
   /** Material icon ligature for the object tile (decorative). */
   readonly icon = input<string>('list');

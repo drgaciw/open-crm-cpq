@@ -335,4 +335,55 @@ describe('QuotesListComponent', () => {
     expect(compiled.querySelector('app-page-header')).toBeTruthy();
     expect(compiled.querySelector('app-search-input')).toBeTruthy();
   });
+
+  describe('SLDS list view', () => {
+    const card = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    const meta = () => card().querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+    it('puts the header, filters and table in one quote list-view card', () => {
+      expect(card()).not.toBeNull();
+      expect(card().querySelector('.list-view-icon--quote')?.textContent?.trim()).toBe('request_quote');
+      expect(card().querySelector('.list-view-heading app-page-header h1')?.textContent?.trim()).toBe('Quotes');
+      const newQuote = Array.from(card().querySelectorAll<HTMLButtonElement>('app-page-header button')).find(
+        (b) => b.textContent?.includes('New Quote'),
+      );
+      expect(newQuote?.getAttribute('title')).toBe('Create a new quote');
+
+      const controls = card().querySelector('.list-view-controls') as HTMLElement;
+      expect(controls.querySelector('app-search-input')).not.toBeNull();
+      expect(controls.querySelector('[aria-label="Filter by status"]')).not.toBeNull();
+      expect(controls.querySelector('[aria-label="Filter by deal type"]')).not.toBeNull();
+      expect(controls.querySelectorAll('mat-form-field.mat-form-field-appearance-outline mat-select').length).toBe(2);
+      expect(card().querySelector('.list-view-body app-data-table')).not.toBeNull();
+    });
+
+    it('names the count and the API sort in the meta line', () => {
+      expect(meta()).toBe(`${MOCK_QUOTES.length} items • Sorted by Created Date`);
+
+      fixture.debugElement.query(By.css('app-data-table')).triggerEventHandler('sortChange', {
+        active: 'totalAmount',
+        direction: 'desc',
+      });
+      fixture.detectChanges();
+      expect(meta()).toBe(`${MOCK_QUOTES.length} items • Sorted by Total`);
+
+      fixture.debugElement.query(By.css('app-data-table')).triggerEventHandler('sortChange', {
+        active: 'totalAmount',
+        direction: '',
+      });
+      fixture.detectChanges();
+      expect(meta()).toBe(`${MOCK_QUOTES.length} items • Sorted by Created Date`);
+    });
+
+    it('counts the rows the page-local text search leaves, not the server total', () => {
+      pagination.set({ page: 0, size: 10, totalElements: 40, totalPages: 4 });
+      fixture.detectChanges();
+      expect(meta()).toBe('40 items • Sorted by Created Date');
+
+      component.onSearch('Q-2026-0001');
+      fixture.detectChanges();
+      expect(meta()).toBe('1 item • Sorted by Created Date');
+    });
+  });
 });

@@ -59,7 +59,7 @@ describe('ListViewComponent', () => {
     expect(card.querySelector('.list-view-body .body')).not.toBeNull();
   });
 
-  it.each(['account', 'contact', 'lead', 'opportunity'] as const)(
+  it.each(['account', 'contact', 'lead', 'opportunity', 'quote', 'product', 'price-book', 'product-bundle'] as const)(
     'shows a decorative %s icon tile',
     async (object) => {
       const host = await render(object);
