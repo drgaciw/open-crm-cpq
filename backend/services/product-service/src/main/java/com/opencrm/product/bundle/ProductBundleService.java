@@ -96,6 +96,12 @@ public class ProductBundleService {
                 .filter(candidate -> bundleId.equals(candidate.getBundle().getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("BundleItem", itemId));
 
+        if (item.isPinned() && !BundleItem.fitsCardinality(request.optional(), request.quantity(),
+                item.getMinQuantity(), item.getMaxQuantity())) {
+            throw new BusinessException("Quantity or optionality is outside the composed component cardinality",
+                    "BUNDLE_INVALID_CARDINALITY");
+        }
+
         item.setQuantity(request.quantity());
         item.setOptional(request.optional());
         item.setSortOrder(request.sortOrder());
@@ -164,7 +170,8 @@ public class ProductBundleService {
         log.info("Removed item {} from bundle {}", itemId, bundleId);
     }
 
-    private void publishBundleStructureChanged(ProductBundle bundle, String changeType) {
+    /** The single emitter of BundleStructureChanged (ADR-018 D5); BundleStructureService calls it after a compose. */
+    public void publishBundleStructureChanged(ProductBundle bundle, String changeType) {
         outboxEventPublisher.publish(
                 "ProductBundle",
                 bundle.getId().toString(),
