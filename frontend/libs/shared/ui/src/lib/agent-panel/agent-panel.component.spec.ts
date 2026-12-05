@@ -21,7 +21,7 @@ describe('AgentPanelComponent', () => {
     fixture.detectChanges();
     expect(element.querySelector('[data-testid="agent-panel"]')).toBeTruthy();
     expect(element.querySelector('.agent-panel__chip')?.textContent).toContain(
-      'Advisory — not a decision',
+      'Advisory, not a decision',
     );
     expect(element.querySelector('.agent-panel__state')?.textContent).toContain(
       'No advisory available yet.',
@@ -47,6 +47,23 @@ describe('AgentPanelComponent', () => {
     );
     fixture.detectChanges();
     expect(element.textContent).toContain('Jev runtime flags stay disabled');
+  });
+
+  it('says AI advice is not turned on when disabled by default', () => {
+    fixture.componentRef.setInput('state', 'disabled');
+    fixture.detectChanges();
+    expect(element.querySelector('.agent-panel__state')?.textContent).toContain(
+      'AI advice is not turned on for this area.',
+    );
+  });
+
+  it('reveal() expands a collapsed panel', () => {
+    fixture.componentRef.setInput('initiallyCollapsed', true);
+    fixture.detectChanges();
+    expect(element.querySelector('.agent-panel__body')).toBeNull();
+    fixture.componentInstance.reveal();
+    fixture.detectChanges();
+    expect(element.querySelector('.agent-panel__body')).toBeTruthy();
   });
 
   it('shows evidence and actions when ready', () => {
