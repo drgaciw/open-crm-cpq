@@ -80,7 +80,17 @@ public class CostBasisMarginEvaluator {
      *                 {@link #replayable} holds on today's date; otherwise the current cost basis is used.
      */
     public MarginAssessment assess(PricingContext context, List<PricingLineResult> lines, MarginAssessment replayOf) {
-        LocalDate today = LocalDate.now(clock);
+        return assess(context, lines, replayOf, LocalDate.now(clock));
+    }
+
+    /**
+     * As {@link #assess(PricingContext, List, MarginAssessment)}, judged on {@code today} instead of this evaluator's
+     * clock: freshness of a recorded assessment and the date costs are looked up on. A DRG-311 trace replay passes
+     * the recorded pricing date, so a replay months later re-evaluates as the original did.
+     */
+    public MarginAssessment assess(PricingContext context, List<PricingLineResult> lines, MarginAssessment replayOf,
+                                   LocalDate today) {
+        Objects.requireNonNull(today, "today");
         MarginAssessment replay = replayOf != null && replayable(replayOf, lines, today) ? replayOf : null;
         LocalDate pricedOn = replay != null ? LocalDate.parse(replay.getCostBasisAsOf()) : today;
         String currency = context.getCurrency();

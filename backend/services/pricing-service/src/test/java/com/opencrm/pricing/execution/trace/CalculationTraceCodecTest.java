@@ -106,6 +106,30 @@ class CalculationTraceCodecTest {
     }
 
     @Test
+    @DisplayName("a trace that compresses under the cap but inflates past the decode limit is OVERFLOW, not CAPTURED")
+    void inflationLimitAlsoOverflows() throws Exception {
+        CalculationTrace base = trace(1);
+        List<PricingWaterfallStep> steps = new ArrayList<>(base.result().getWaterfall().getSteps());
+        steps.add(PricingWaterfallStep.builder().stepType(WaterfallStepType.SURCHARGE)
+                .description("a".repeat(CalculationTraceCodec.MAX_UNCOMPRESSED_BYTES + 1))
+                .amount(BigDecimal.ONE).runningTotal(BigDecimal.ONE).build());
+        PricingResult result = PricingResult.builder().success(true).approvalState("APPROVED")
+                .waterfall(PricingWaterfall.builder().steps(steps).explanationCodes(List.of()).build())
+                .lineResults(List.of()).explanationCodes(List.of()).build();
+        CalculationTrace huge = new CalculationTrace(base.traceVersion(), base.configHash(), base.priceBookVersion(),
+                base.procedureVersion(), base.pricedAt(), base.zone(), base.context(), base.priceBook(),
+                base.contractedPrices(), result);
+        CalculationTraceCodec codec = new CalculationTraceCodec(MAPPER);
+
+        EncodedTrace encoded = codec.encode(huge);
+
+        assertThat(encoded.uncompressedBytes()).isGreaterThan(CalculationTraceCodec.MAX_UNCOMPRESSED_BYTES);
+        assertThat(encoded.status()).isEqualTo(TraceStatus.OVERFLOW);
+        // whatever is kept must decode
+        assertThat(codec.decode(encoded.bytes()).replayable()).isFalse();
+    }
+
+    @Test
     @DisplayName("the configured cap is itself bounded")
     void capIsBounded() {
         assertThat(CalculationTraceCodec.DEFAULT_MAX_COMPRESSED_BYTES).isEqualTo(256 * 1024);
