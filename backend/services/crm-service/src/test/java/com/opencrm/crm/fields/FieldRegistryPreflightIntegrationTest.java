@@ -177,7 +177,12 @@ class FieldRegistryPreflightIntegrationTest {
                     definition, organization);
 
             assertAllowed(probe(database), "CRM_V22_READY_TO_MIGRATE");
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            Flyway toV22 = Flyway.configure().configuration(latest.getConfiguration()).target("22").load();
+            assertThat(toV22.migrate().migrationsExecuted).isEqualTo(1);
+            toV22.validate();
+            assertAllowed(probe(database), "CRM_V22_ALREADY_APPLIED");
+            // DRG-901: V23 (saved_view) after the registry does not trip the history check.
+            assertThat(latest.migrate().migrations).extracting(migration -> migration.version).containsExactly("23");
             latest.validate();
             assertAllowed(probe(database), "CRM_V22_ALREADY_APPLIED");
             assertThat(jdbc.queryForMap("SELECT script, checksum FROM crm.flyway_schema_history WHERE version = '22'"))

@@ -52,7 +52,9 @@ BEGIN
            count(*) FILTER (WHERE version = '22' AND type = 'SQL' AND success
                                 AND script = 'V22__strengthen_field_registry_integrity.sql' AND checksum = v22_checksum),
            count(*) FILTER (WHERE version IS NOT NULL
-                                AND (NOT success OR version !~ '^([1-9]|1[0-9]|20|21|22)$'))
+                                AND (NOT success OR (version !~ '^([1-9]|1[0-9]|20|21|22)$'
+                                     -- V23 (saved_view, DRG-901) follows the registry and does not touch it.
+                                     AND NOT (version = '23' AND type = 'SQL' AND script = 'V23__saved_view.sql'))))
       INTO v20_rows, valid_v20_rows, v21_rows, valid_v21_rows, retired_v21_rows,
            v22_rows, valid_v22_rows, unexpected_history_rows
       FROM crm.flyway_schema_history;
