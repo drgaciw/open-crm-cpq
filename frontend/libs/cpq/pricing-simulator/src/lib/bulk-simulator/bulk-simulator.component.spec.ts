@@ -3,7 +3,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
-import { BulkPricingSimulationResponse, PricingContext } from '@frontend/shared-models';
+import { BulkPricingSimulationResponse, CRM_STATUS_TONES, PricingContext } from '@frontend/shared-models';
 import { BulkSimulatorComponent } from './bulk-simulator.component';
 import {
   MOCK_BULK_CONTEXTS,
@@ -556,6 +556,17 @@ describe('BulkSimulatorComponent', () => {
       expect(headerText).toContain('Error');
     });
 
+    it('tones the Status pill through CRM_STATUS_TONES', () => {
+      expect(component().statusTone('Success')).toEqual(CRM_STATUS_TONES.success);
+      expect(component().statusTone('Failed')).toEqual(CRM_STATUS_TONES.danger);
+    });
+
+    it('renders Simulate bulk as the brand flat button (SLDS 2 §5.5)', () => {
+      const button = host().querySelector('[data-testid="bulk-simulate"]');
+      expect(button?.getAttribute('mat-flat-button')).not.toBeNull();
+      expect(button?.getAttribute('mat-raised-button')).toBeNull();
+    });
+
     it('sizes the virtual viewport height to fit rows up to 400px', () => {
       expect(component().viewportHeight()).toBe(0);
 
@@ -563,7 +574,7 @@ describe('BulkSimulatorComponent', () => {
       setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
       clickControl('bulk-simulate');
 
-      expect(component().viewportHeight()).toBe(2 * 40);
+      expect(component().viewportHeight()).toBe(2 * 36);
     });
 
     it('clears resultsJson when simulation fails', () => {

@@ -32,4 +32,16 @@ describe('ApprovalRejectDialogComponent', () => {
     fixture.componentInstance.onSubmit();
     expect(close).toHaveBeenCalledWith({ comments: 'Too steep' });
   });
+
+  it('uses the shared dialog-form pattern with a destructive primary action (contract §5.12)', () => {
+    const fixture = TestBed.createComponent(ApprovalRejectDialogComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('p.crm-dialog-form__intro')?.textContent).toContain('Reject approval #11');
+    expect(host.querySelector('form.crm-dialog-form')).toBeTruthy();
+    const [cancel, primary] = Array.from(host.querySelectorAll('mat-dialog-actions.crm-dialog-actions button'));
+    expect(cancel.hasAttribute('mat-button')).toBe(true);
+    expect(primary.hasAttribute('mat-flat-button')).toBe(true);
+    expect(primary.getAttribute('color')).toBe('warn');
+  });
 });

@@ -1139,6 +1139,8 @@ describe('QuotesDetailComponent', () => {
     expect(header.querySelector('.page-header--record')).toBeTruthy();
     expect(header.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Quote');
     expect(header.querySelector('.page-header-icon mat-icon')?.textContent?.trim()).toBe('request_quote');
+    // Quotes use the info object tone everywhere (list view icon and record header, §5.4).
+    expect(header.querySelector('.page-header-icon')?.classList).toContain('page-header-icon--info');
     const fields: Record<string, string> = {};
     header.querySelectorAll('.quote-highlights .highlight').forEach((item) => {
       const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
@@ -1166,6 +1168,22 @@ describe('QuotesDetailComponent', () => {
     expect(description).toBeTruthy();
     expect(description!.textContent?.trim()).toBe(stored);
     expect(getComputedStyle(description!).overflowWrap).toBe('anywhere');
+  });
+
+  it('renders the primary lifecycle actions as SLDS 2 brand buttons (§5.5)', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const actions = el.querySelector('app-page-header .header-actions') as HTMLElement;
+    const byLabel = (label: string) =>
+      Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.replace(/\s+/g, ' ').trim().endsWith(label),
+      );
+    for (const label of ['Submit', 'Send', 'Accept']) {
+      const button = byLabel(label);
+      expect(button?.hasAttribute('mat-flat-button')).toBe(true);
+      expect(button?.hasAttribute('mat-raised-button')).toBe(false);
+    }
+    expect(byLabel('Calculate')?.hasAttribute('mat-stroked-button')).toBe(true);
+    expect(actions.querySelector('[data-testid="quote-more-actions"]')).toBeTruthy();
   });
 
   it('organizes the detail body into Lines / Pricing / Documents tabs', () => {

@@ -81,7 +81,6 @@ export function quoteHeaderHttpErrorMessage(err: unknown): string {
             @if (!editing()) {
               <button
                 mat-stroked-button
-                color="primary"
                 type="button"
                 (click)="startEdit()"
                 [disabled]="saving()"
@@ -99,8 +98,7 @@ export function quoteHeaderHttpErrorMessage(err: unknown): string {
                 Cancel
               </button>
               <button
-                mat-raised-button
-                color="primary"
+                mat-flat-button
                 type="button"
                 (click)="onSave()"
                 [disabled]="form.invalid || saving()"
@@ -244,13 +242,13 @@ export function quoteHeaderHttpErrorMessage(err: unknown): string {
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
       }
 
       .header-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
         margin-left: auto;
       }
@@ -259,19 +257,20 @@ export function quoteHeaderHttpErrorMessage(err: unknown): string {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 8px;
-        margin: 12px 0;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin: var(--crm-space-md, 12px) 0;
+        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
+      /* Form rows per the form shell (§5.6): md(12) gap between fields, sm(8) between rows. */
       .edit-form {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        margin-top: 12px;
+        gap: var(--crm-space-sm, 8px);
+        margin-top: var(--crm-space-md, 12px);
       }
 
       .full-width {
@@ -280,7 +279,7 @@ export function quoteHeaderHttpErrorMessage(err: unknown): string {
 
       .row {
         display: flex;
-        gap: 12px;
+        gap: var(--crm-space-md, 12px);
         flex-wrap: wrap;
       }
 
@@ -289,15 +288,16 @@ export function quoteHeaderHttpErrorMessage(err: unknown): string {
       }
 
       .hint {
-        margin: 12px 0 0;
-        font-size: 13px;
-        color: #757575;
+        margin: var(--crm-space-md, 12px) 0 0;
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-muted, #5c5c5c);
         line-height: 1.5;
       }
 
-      @media (max-width: 768px) {
+      @media (max-width: 767.98px) {
         .row {
           flex-direction: column;
+          gap: 0;
         }
       }
     `,

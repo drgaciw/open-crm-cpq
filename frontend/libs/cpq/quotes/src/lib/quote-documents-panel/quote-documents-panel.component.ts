@@ -143,21 +143,21 @@ function triggerBlobDownload(blob: Blob, fileName: string): void {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 12px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin-bottom: var(--crm-space-md, 12px);
+        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       .generate-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: var(--crm-space-md, 12px);
         align-items: flex-start;
-        margin-top: 8px;
-        margin-bottom: 8px;
+        margin-top: var(--crm-space-sm, 8px);
+        margin-bottom: var(--crm-space-sm, 8px);
       }
 
       .generate-row mat-form-field {
@@ -167,40 +167,42 @@ function triggerBlobDownload(blob: Blob, fileName: string): void {
       .loading {
         display: flex;
         justify-content: center;
-        padding: 24px;
+        padding: var(--crm-space-xl, 24px);
       }
 
       .empty-docs {
-        margin: 12px 0 0;
-        color: #757575;
+        margin: var(--crm-space-md, 12px) 0 0;
+        color: var(--crm-color-muted, #5c5c5c);
       }
 
       .doc-table {
-        margin-top: 12px;
+        margin-top: var(--crm-space-md, 12px);
         display: flex;
         flex-direction: column;
-        gap: 4px;
       }
 
       .doc-row {
         display: grid;
         grid-template-columns: 1.2fr 1.6fr 0.8fr 1.4fr 1fr;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
-        padding: 8px 4px;
-        border-bottom: 1px solid #eeeeee;
+        min-height: 36px;
+        padding: 0 var(--crm-space-sm, 8px);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-ink, #181818);
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
 
+      /* Table header band per §5.4: 32px, neutral-container fill, 12px / 600 muted. */
       .doc-head {
-        font-size: 12px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        color: #757575;
-        border-bottom: 1px solid #e0e0e0;
+        min-height: 32px;
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-muted, #5c5c5c);
+        background: var(--crm-color-neutral-container, #f3f3f3);
       }
 
-      @media (max-width: 768px) {
+      @media (max-width: 767.98px) {
         .doc-row {
           grid-template-columns: 1fr 1fr;
         }

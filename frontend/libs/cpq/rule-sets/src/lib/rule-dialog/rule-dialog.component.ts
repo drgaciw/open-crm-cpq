@@ -84,23 +84,24 @@ function httpErrorMessage(err: unknown, fallback: string): string {
     <h2 mat-dialog-title>{{ isEdit ? 'Edit rule' : 'New rule' }}</h2>
     <mat-dialog-content>
       @if (error()) {
-        <div class="error-banner" role="alert">
+        <div class="error-banner crm-dialog-banner" role="alert">
           <mat-icon>error_outline</mat-icon>
           <span>{{ error() }}</span>
         </div>
       }
       @if (validationMessage(); as msg) {
         <div
-          class="validation-banner"
+          class="validation-banner crm-dialog-banner crm-dialog-banner--warning"
           [class.validation-ok]="validationOk()"
+          [class.crm-dialog-banner--success]="validationOk()"
           role="status"
         >
           <mat-icon>{{ validationOk() ? 'check_circle' : 'warning' }}</mat-icon>
           <span>{{ msg }}</span>
         </div>
       }
-      <form [formGroup]="form" class="rule-form" (ngSubmit)="onSubmit()">
-        <mat-form-field appearance="outline" class="full-width">
+      <form [formGroup]="form" class="crm-dialog-form" (ngSubmit)="onSubmit()">
+        <mat-form-field appearance="outline">
           <mat-label>Name</mat-label>
           <input
             matInput
@@ -113,7 +114,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           }
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Description</mat-label>
           <textarea
             matInput
@@ -125,8 +126,8 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           ></textarea>
         </mat-form-field>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>Rule type</mat-label>
             <mat-select formControlName="ruleType">
               @for (t of ruleTypes; track t) {
@@ -135,7 +136,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
             </mat-select>
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Priority (100–1000)</mat-label>
             <input
               matInput
@@ -157,7 +158,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           </mat-form-field>
         </div>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>DRL content</mat-label>
           <textarea
             matInput
@@ -175,19 +176,18 @@ function httpErrorMessage(err: unknown, fallback: string): string {
         </mat-form-field>
 
         @if (isEdit && data.rule; as rule) {
-          <p class="meta-line">
+          <p class="crm-dialog-form__meta">
             Status: {{ statusLabels[rule.status] }} · ID {{ rule.id }}
           </p>
         }
       </form>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="crm-dialog-actions">
       <button mat-button type="button" [disabled]="saving()" mat-dialog-close>
         Cancel
       </button>
       <button
-        mat-raised-button
-        color="primary"
+        mat-flat-button
         type="button"
         [disabled]="form.invalid || saving()"
         [attr.aria-label]="saving() ? (isEdit ? 'Save' : 'Create') : null"
@@ -201,72 +201,12 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       </button>
     </mat-dialog-actions>
   `,
+  // Layout, banners and actions come from the shared `.crm-dialog-form` pattern (styles.scss, contract §5.12).
   styles: `
-    mat-dialog-content {
-      min-width: min(640px, 92vw);
-      padding-top: 8px;
-    }
-
-    .rule-form {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .full-width {
-      width: 100%;
-    }
-
-    .row {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .half {
-      flex: 1 1 180px;
-    }
-
     .drl-textarea {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-        'Liberation Mono', 'Courier New', monospace;
-      font-size: 0.8125rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+      font-size: var(--crm-font-size-sm);
       line-height: 1.4;
-    }
-
-    .meta-line {
-      margin: 4px 0 0;
-      font-size: 0.8125rem;
-      color: #757575;
-    }
-
-    .error-banner {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #ffebee;
-      color: #c62828;
-      font-size: 0.875rem;
-    }
-
-    .validation-banner {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #fff8e1;
-      color: #f57f17;
-      font-size: 0.875rem;
-    }
-
-    .validation-banner.validation-ok {
-      background: #e8f5e9;
-      color: #2e7d32;
     }
   `,
 })

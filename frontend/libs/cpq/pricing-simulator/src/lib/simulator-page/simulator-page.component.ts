@@ -77,7 +77,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       @if (selectedMode() === 0) {
         <div actions>
           <button
-            mat-raised-button
+            mat-flat-button
             color="primary"
             type="button"
             [disabled]="form.invalid || loading()"
@@ -255,104 +255,152 @@ function httpErrorMessage(err: unknown, fallback: string): string {
   `,
   styles: [
     `
+      /* SLDS 2 contract (docs/design/UI-CRM-SLDS-design-contract.md): tokens only (§2, §3). */
       .mode-tabs {
-        padding: 0 32px;
+        background: transparent;
       }
 
       .simulator-layout {
         display: grid;
         grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
-        gap: 24px;
-        padding: 16px 0 32px;
+        gap: var(--crm-space-lg, 16px);
+        padding: var(--crm-space-lg, 16px) 0 var(--crm-space-xl, 24px);
       }
 
+      /* Card per §5.7: radius lg(20), surface, 1px line, shadow-card; title 16px / 700. */
       .panel {
         min-width: 0;
+        background: var(--crm-color-surface, #fff);
+        border: 1px solid var(--crm-color-line, #e5e5e5);
+        border-radius: var(--crm-radius-lg, 20px);
+        box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
       }
 
+      .panel mat-card-title {
+        font-size: var(--crm-font-size-xl, 1rem);
+        font-weight: var(--crm-font-weight-bold, 700);
+        line-height: 1.25;
+        color: var(--crm-color-ink, #181818);
+      }
+
+      .panel mat-card-subtitle {
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-muted, #5c5c5c);
+      }
+
+      /* Form rows per §5.6: row gap md(12). */
       .form-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 8px 16px;
-        margin-top: 8px;
+        gap: var(--crm-space-xs, 4px) var(--crm-space-md, 12px);
+        margin-top: var(--crm-space-sm, 8px);
       }
 
       .success-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        margin-bottom: 16px;
-        background: #e8f5e9;
-        color: #2e7d32;
+        gap: var(--crm-space-sm, 8px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        margin-bottom: var(--crm-space-lg, 16px);
+        background: var(--crm-color-success-container, #cdefc4);
+        color: var(--crm-color-success-ink, #194e31);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
       }
 
+      /* Metric tiles follow the record-header highlights (§5.3): 12px muted label, ink value. */
       .metrics-row {
         display: flex;
         flex-wrap: wrap;
-        gap: 16px;
-        margin-bottom: 20px;
+        gap: var(--crm-space-md, 12px);
+        margin-bottom: var(--crm-space-lg, 16px);
       }
 
       .metric {
         display: flex;
         flex-direction: column;
-        min-width: 100px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #f5f5f5;
+        gap: var(--crm-space-xxs, 2px);
+        min-width: 112px;
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-neutral-container, #f3f3f3);
       }
 
       .metric-label {
-        font-size: 0.75rem;
-        color: #616161;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        line-height: 1.25;
+        color: var(--crm-color-muted, #5c5c5c);
       }
 
       .metric-value {
-        font-size: 1.125rem;
-        font-weight: 600;
-        color: #212121;
+        font-size: var(--crm-font-size-title, 1.125rem);
+        font-weight: var(--crm-font-weight-bold, 700);
+        line-height: 1.25;
+        color: var(--crm-color-ink, #181818);
       }
 
       .section-title {
-        margin: 0 0 8px;
+        margin: 0 0 var(--crm-space-sm, 8px);
         font-size: var(--crm-font-size-xl, 1rem);
-        font-weight: 600;
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-ink, #181818);
       }
 
       .table-wrap {
         overflow-x: auto;
+        border: 1px solid var(--crm-color-line, #e5e5e5);
+        border-radius: var(--crm-radius-md, 8px);
       }
 
+      /* Data table per §5.4: 32px header band, 36px rows, sm(8) cells with lg(16) outer cells. */
       .line-table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.875rem;
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-ink, #181818);
       }
 
       .line-table th,
       .line-table td {
         text-align: left;
-        padding: 8px 12px;
-        border-bottom: 1px solid #e0e0e0;
+        padding: 0 var(--crm-space-sm, 8px);
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+      }
+
+      .line-table th:first-child,
+      .line-table td:first-child {
+        padding-left: var(--crm-space-lg, 16px);
+      }
+
+      .line-table th:last-child,
+      .line-table td:last-child {
+        padding-right: var(--crm-space-lg, 16px);
       }
 
       .line-table th {
-        color: #616161;
-        font-weight: 600;
+        height: 32px;
+        background: var(--crm-color-neutral-container, #f3f3f3);
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-muted, #5c5c5c);
+      }
+
+      .line-table td {
+        height: 36px;
+      }
+
+      .line-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .line-table tbody tr:hover td {
+        background: var(--crm-color-neutral-container, #f3f3f3);
       }
 
       @media (max-width: 960px) {
-        .mode-tabs {
-          padding: 0 16px;
-        }
-
         .simulator-layout {
           grid-template-columns: 1fr;
-          padding: 16px 0 24px;
+          padding: var(--crm-space-lg, 16px) 0 var(--crm-space-xl, 24px);
         }
 
         .form-grid {

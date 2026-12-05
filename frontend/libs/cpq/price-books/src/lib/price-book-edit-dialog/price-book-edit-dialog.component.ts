@@ -66,13 +66,13 @@ function bookHttpErrorMessage(err: unknown, fallback: string): string {
     <h2 mat-dialog-title>Edit Price Book</h2>
     <mat-dialog-content>
       @if (error()) {
-        <div class="error-banner" role="alert">
+        <div class="error-banner crm-dialog-banner" role="alert">
           <mat-icon>error_outline</mat-icon>
           <span>{{ error() }}</span>
         </div>
       }
-      <form [formGroup]="form" class="edit-form" (ngSubmit)="onSubmit()">
-        <mat-form-field appearance="outline" class="full-width">
+      <form [formGroup]="form" class="crm-dialog-form" (ngSubmit)="onSubmit()">
+        <mat-form-field appearance="outline">
           <mat-label>Name</mat-label>
           <input
             matInput
@@ -88,8 +88,8 @@ function bookHttpErrorMessage(err: unknown, fallback: string): string {
           }
         </mat-form-field>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>Region</mat-label>
             <input
               matInput
@@ -100,7 +100,7 @@ function bookHttpErrorMessage(err: unknown, fallback: string): string {
             />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Currency</mat-label>
             <input
               matInput
@@ -116,13 +116,13 @@ function bookHttpErrorMessage(err: unknown, fallback: string): string {
           </mat-form-field>
         </div>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>Effective date</mat-label>
             <input matInput type="date" formControlName="effectiveDate" />
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Expiration date</mat-label>
             <input matInput type="date" formControlName="expirationDate" />
           </mat-form-field>
@@ -133,13 +133,12 @@ function bookHttpErrorMessage(err: unknown, fallback: string): string {
         </mat-checkbox>
       </form>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="crm-dialog-actions">
       <button mat-button type="button" [disabled]="saving()" mat-dialog-close>
         Cancel
       </button>
       <button
-        mat-raised-button
-        color="primary"
+        mat-flat-button
         type="button"
         class="save-btn"
         [disabled]="form.invalid || saving()"
@@ -153,44 +152,6 @@ function bookHttpErrorMessage(err: unknown, fallback: string): string {
         }
       </button>
     </mat-dialog-actions>
-  `,
-  styles: `
-    mat-dialog-content {
-      min-width: min(480px, 90vw);
-      padding-top: 8px;
-    }
-
-    .edit-form {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .full-width {
-      width: 100%;
-    }
-
-    .row {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .half {
-      flex: 1 1 180px;
-    }
-
-    .error-banner {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #ffebee;
-      color: #c62828;
-      font-size: 0.875rem;
-    }
   `,
 })
 export class PriceBookEditDialogComponent {
