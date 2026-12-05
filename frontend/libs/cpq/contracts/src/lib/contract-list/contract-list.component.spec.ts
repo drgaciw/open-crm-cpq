@@ -115,4 +115,23 @@ describe('ContractListComponent', () => {
       .map((b) => b.textContent?.trim() ?? '');
     expect(buttons.filter((b) => /new|create|edit|activate|suspend|cancel|delete/i.test(b))).toEqual([]);
   });
+
+  it('renders inside the SLDS list view with a teal icon tile and an item-count meta line', async () => {
+    await render();
+    const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(card.querySelector('.list-view-icon')?.classList).toContain('list-view-icon--tone-teal');
+    expect(card.querySelector('.list-view-heading h1')?.textContent).toContain('Contracts');
+    expect(card.querySelector('.list-view-body app-data-table')).toBeTruthy();
+    expect(card.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim()).toBe('2 items');
+  });
+
+  it('names the sorted column in the meta line', async () => {
+    await render();
+    list.mockReturnValueOnce(page([MOCK_CONTRACTS[1]]));
+    fixture.componentInstance.onSort({ active: 'planName', direction: 'asc' });
+    fixture.detectChanges();
+    const meta = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view-meta"]');
+    expect(meta?.textContent?.trim()).toBe('1 item • Sorted by Plan');
+  });
 });

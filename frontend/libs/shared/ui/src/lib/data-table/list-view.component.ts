@@ -1,7 +1,10 @@
-import { Component, ChangeDetectionStrategy, input } from '@angular/core';
+import { Component, ChangeDetectionStrategy, computed, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 
-/** CRM / CPQ object a list view shows; picks the icon tile color (SLDS standard-object look). */
+/**
+ * Object a list view shows. The four CRM objects pick their own icon tile color (SLDS
+ * standard-object look); the CPQ objects have their own color or use `brand`; `tone` overrides either.
+ */
 export type ListViewObject =
   | 'account'
   | 'contact'
@@ -10,7 +13,14 @@ export type ListViewObject =
   | 'quote'
   | 'product'
   | 'price-book'
-  | 'product-bundle';
+  | 'product-bundle'
+  | 'rule-set'
+  | 'pricing-customer'
+  | 'contract'
+  | 'asset';
+
+/** Icon tile color override; each maps to a `--crm-color-*` token. */
+export type ListViewTone = 'brand' | 'accent' | 'teal' | 'warning' | 'info' | 'neutral';
 
 const itemCount = new Intl.NumberFormat('en-US');
 
@@ -46,7 +56,7 @@ export function listViewMeta(count: number, sortedBy?: string): string {
   template: `
     <section class="list-view" [class]="'list-view list-view--' + object()" data-testid="list-view">
       <div class="list-view-header">
-        <span class="list-view-icon" [class]="'list-view-icon list-view-icon--' + object()" aria-hidden="true">
+        <span class="list-view-icon" [class]="iconClass()" aria-hidden="true">
           <mat-icon>{{ icon() }}</mat-icon>
         </span>
         <div class="list-view-heading">
@@ -121,6 +131,14 @@ export function listViewMeta(count: number, sortedBy?: string): string {
     .list-view-icon--product { background: var(--crm-color-teal, #0b827c); }
     .list-view-icon--price-book { background: var(--crm-color-neutral, #5c5c5c); }
     .list-view-icon--product-bundle { background: var(--crm-color-accent, #7526e3); }
+
+    /* An explicit tone wins over the object color (declared after it, same specificity). */
+    .list-view-icon--tone-brand { background: var(--crm-color-brand, #066afe); }
+    .list-view-icon--tone-accent { background: var(--crm-color-accent, #7526e3); }
+    .list-view-icon--tone-teal { background: var(--crm-color-teal, #0b827c); }
+    .list-view-icon--tone-warning { background: var(--crm-color-warning, #dd7a01); }
+    .list-view-icon--tone-info { background: var(--crm-color-info, #0b5cab); }
+    .list-view-icon--tone-neutral { background: var(--crm-color-neutral, #5c5c5c); }
 
     .list-view-heading {
       flex: 1 1 auto;
@@ -271,10 +289,18 @@ export function listViewMeta(count: number, sortedBy?: string): string {
   `],
 })
 export class ListViewComponent {
-  /** Which CRM / CPQ object this list shows (icon tile color). */
+  /** Which object this list shows (icon tile color unless `tone` is set). */
   readonly object = input<ListViewObject>('account');
   /** Material icon ligature for the object tile (decorative). */
   readonly icon = input<string>('list');
   /** Meta line, e.g. built with `listViewMeta(count, 'Created Date')`. */
   readonly meta = input<string>('');
+  /** Optional icon tile color; overrides the object's own color. */
+  readonly tone = input<ListViewTone | undefined>(undefined);
+
+  protected readonly iconClass = computed(() => {
+    const tone = this.tone();
+    const base = `list-view-icon list-view-icon--${this.object()}`;
+    return tone ? `${base} list-view-icon--tone-${tone}` : base;
+  });
 }
