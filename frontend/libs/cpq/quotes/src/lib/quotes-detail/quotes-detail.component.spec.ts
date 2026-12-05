@@ -1120,6 +1120,39 @@ describe('QuotesDetailComponent', () => {
     expect(highlights.textContent).toMatch(/\$54,321|54321/);
   });
 
+  it('renders the SLDS record highlights panel with customer, status, totals and validity', async () => {
+    selectedQuote.set({
+      ...toQuoteDto(MOCK_QUOTES[0]),
+      customerExternalId: 'cust-northwind',
+      totalAmount: 54321,
+      arr: 12345,
+      currency: 'USD',
+      validUntil: '2027-01-31',
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('app-page-header') as HTMLElement;
+    expect(header.querySelector('.page-header--record')).toBeTruthy();
+    expect(header.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Quote');
+    expect(header.querySelector('.page-header-icon mat-icon')?.textContent?.trim()).toBe('request_quote');
+    const fields: Record<string, string> = {};
+    header.querySelectorAll('.quote-highlights .highlight').forEach((item) => {
+      const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
+      const value = item.querySelector('.highlight-value, app-status-badge');
+      fields[label] = (value?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    });
+    expect(Object.keys(fields)).toEqual(['Quote #', 'Customer', 'Status', 'Total', 'ARR', 'Valid Until']);
+    expect(fields['Customer']).toBe('cust-northwind');
+    expect(fields['Total']).toMatch(/\$54,321/);
+    expect(fields['Valid Until']).toBe('Jan 31, 2027');
+    // e2e hook: `.quote-highlights app-status-badge` (uat/suites/quotes.mjs)
+    expect(header.querySelector('.quote-highlights app-status-badge')).toBeTruthy();
+  });
+
   it('wraps the complete stored Description inside the read-only Pricing details card', () => {
     const stored = 'Owned reference ' + 'X'.repeat(220);
     selectedQuote.set({ ...selectedQuote()!, description: stored });
