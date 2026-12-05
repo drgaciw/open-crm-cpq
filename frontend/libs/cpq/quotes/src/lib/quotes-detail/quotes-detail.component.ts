@@ -12,6 +12,7 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
@@ -33,6 +34,8 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTabsModule } from '@angular/material/tabs';
 import {
+  AdvisoryActionsComponent,
+  AdvisoryChipComponent,
   AdvisorySuggestionComponent,
   AgentPanelComponent,
   AgentPanelState,
@@ -43,10 +46,11 @@ import {
   PageHeaderComponent,
   StatusBadgeComponent,
 } from '@frontend/shared-ui';
-import { NotificationService } from '@frontend/shared-data-access';
+import { DecisionAuditService, NotificationService } from '@frontend/shared-data-access';
 import { FormValidators } from '@frontend/shared-utils';
 import {
   APPROVAL_TIER_LABELS,
+  AdvisoryDecision,
   JevSuggestionEnvelope,
   LineItemCreateRequest,
   QuoteLineItemDto,
@@ -86,6 +90,8 @@ function httpErrorMessage(err: unknown): string {
   standalone: true,
   imports: [
     ReactiveFormsModule,
+    AdvisoryActionsComponent,
+    AdvisoryChipComponent,
     AdvisorySuggestionComponent,
     AgentPanelComponent,
     MatButtonModule,
@@ -162,6 +168,13 @@ function httpErrorMessage(err: unknown): string {
             <mat-icon>send</mat-icon>
             Submit
           </button>
+          @if (canSubmit() && tierSuggestion()?.status === 'READY') {
+            <app-advisory-chip
+              [suggestion]="tierSuggestion()?.suggestion"
+              [labels]="tierLabels"
+              [decision]="tierDecision()?.outcome"
+              (open)="agentPanel()?.reveal()" />
+          }
           <button
             mat-flat-button
             type="button"
@@ -342,9 +355,6 @@ function httpErrorMessage(err: unknown): string {
           loadingMessage="Evaluating advisory tier…"
           errorMessage="No suggestion available from the advisory service."
           [evidence]="tierEvidence()"
-          [showActions]="tierAgentPanelState() === 'ready'"
-          (dismiss)="tierSuggestion.set(null)"
-          (acknowledge)="acknowledgeTierAdvisory()"
         >
           <div tools>
             <button
@@ -364,6 +374,11 @@ function httpErrorMessage(err: unknown): string {
                 [suggestion]="envelope.suggestion"
                 heading="Suggested approval tier"
                 [labels]="tierLabels" />
+              <app-advisory-actions
+                subject="the approval tier advisory"
+                [recorded]="tierDecision()?.outcome"
+                [recordedReason]="tierDecision()?.reason"
+                (decided)="onTierAdvisoryDecided($event)" />
             }
           }
         </app-agent-panel>
@@ -971,6 +986,8 @@ export class QuotesDetailComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
+  private readonly decisionAudit = inject(DecisionAuditService);
+  protected readonly agentPanel = viewChild(AgentPanelComponent);
 
   /** Route param `:id` (string from Angular router). */
   readonly id = input.required<string>();
@@ -1200,8 +1217,28 @@ export class QuotesDetailComponent {
     });
   }
 
-  protected acknowledgeTierAdvisory(): void {
-    this.notifications.info('Advisory acknowledged (not a decision)');
+  /** The person's latest decision on the current tier advisory (client telemetry). */
+  readonly tierDecision = computed(() => {
+    const id = this.quote()?.id;
+    const suggestion = this.tierSuggestion()?.suggestion;
+    return id == null ? null : this.decisionAudit.latestFor('QUOTE', id, suggestion);
+  });
+
+  /**
+   * Records the person's decision in client telemetry only. Nothing is selected or submitted; a dismissed advisory is
+   * also cleared from the panel.
+   */
+  protected onTierAdvisoryDecided(decision: AdvisoryDecision): void {
+    const id = this.quote()?.id;
+    const suggestion = this.tierSuggestion()?.suggestion;
+    if (id == null || !suggestion) {
+      return;
+    }
+    this.decisionAudit.record({ recordType: 'QUOTE', recordId: id, area: 'approval-tier', suggestion, decision });
+    if (decision.outcome === 'DISMISSED') {
+      this.tierSuggestion.set(null);
+    }
+    this.notifications.info('Decision recorded (nothing submitted)');
   }
 
   onSubmit(): void {

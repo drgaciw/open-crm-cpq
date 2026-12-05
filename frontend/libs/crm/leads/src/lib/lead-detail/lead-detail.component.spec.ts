@@ -9,6 +9,7 @@ import { of, Subject } from 'rxjs';
 import { LeadDetailComponent } from './lead-detail.component';
 import { LeadService } from '../lead.service';
 import { LeadDto } from '@frontend/shared-models';
+import { DecisionAuditService } from '@frontend/shared-data-access';
 
 function highlightFields(el: HTMLElement): Record<string, string> {
   const fields: Record<string, string> = {};
@@ -111,7 +112,8 @@ describe('LeadDetailComponent status', () => {
     expect(header.querySelector('h1.page-header-title')?.textContent?.trim()).toBe('Fresh lead');
     expect(header.querySelector('.page-header-status app-status-badge')?.textContent?.trim()).toBe('Qualified');
     const fields = highlightFields(el);
-    expect(Object.keys(fields)).toEqual(['Priority', 'Estimated Value', 'Contact', 'Account', 'Source']);
+    expect(Object.keys(fields)).toEqual(['Score', 'Priority', 'Estimated Value', 'Contact', 'Account', 'Source']);
+    expect(fields['Score']).toBe('—');
     expect(fields['Priority']).toBe('High');
     expect(fields['Estimated Value']).toBe('$1,500.00');
     expect(fields['Contact']).toBe('Ada Lovelace');
@@ -123,6 +125,40 @@ describe('LeadDetailComponent status', () => {
     expect(actions.some((t) => t.endsWith('Mark Lost'))).toBe(true);
     expect(actions.some((t) => t.endsWith('Edit'))).toBe(true);
     expect(el.querySelector('app-agent-panel')).toBeTruthy();
+  });
+
+  it('shows the score advisory chip and records an override with its reason, without changing the lead', async () => {
+    localStorage.clear();
+    const fixture = await render('CONTACTED');
+    selectedLead.set({
+      id: 7, title: 'Fresh lead', status: 'CONTACTED', score: 55,
+      scoreSuggestion: {
+        value: '3', confidence: 0.82, probabilities: { '2': 0.18, '3': 0.82 }, rubricVersion: 'lead-score-v1',
+        model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T10:00:00Z',
+      },
+    } as LeadDto);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const chip = el.querySelector('[data-testid="lead-score"] [data-testid="advisory-chip"]');
+    expect.soft(chip?.textContent).toContain('Suggests: Likely');
+
+    const panelButton = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('app-agent-panel button'))
+      .find((b) => b.textContent?.trim() === name);
+    panelButton('Override')?.click();
+    fixture.detectChanges();
+    const reason = el.querySelector<HTMLInputElement>('[data-testid="advisory-override-reason"]')!;
+    reason.value = 'Champion left the account';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    panelButton('Record override')?.click();
+    fixture.detectChanges();
+
+    const audit = TestBed.inject(DecisionAuditService);
+    expect.soft(audit.entries().slice(-1)[0]).toMatchObject({
+      recordType: 'LEAD', recordId: '7', area: 'lead-score', outcome: 'OVERRIDDEN', reason: 'Champion left the account',
+    });
+    expect.soft(el.querySelector('[data-testid="advisory-recorded"]')?.textContent).toContain('You overrode this advisory');
+    expect(selectedLead()?.score).toBe(55);
   });
 
   it('shows the status in words, like the list badge', async () => {
