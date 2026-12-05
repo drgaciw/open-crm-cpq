@@ -35,4 +35,27 @@ public class BundleItem extends BaseEntity {
     @Column(name = "sort_order")
     @Builder.Default
     private int sortOrder = 0;
+
+    /** DRG-420: SKU and catalog version of a composed component. All four fields are null on unpinned items. */
+    @Column(name = "component_sku", length = 100)
+    private String componentSku;
+
+    @Column(name = "catalog_version_id", length = 36)
+    private String catalogVersionId;
+
+    @Column(name = "min_quantity")
+    private Integer minQuantity;
+
+    @Column(name = "max_quantity")
+    private Integer maxQuantity;
+
+    public boolean isPinned() {
+        return catalogVersionId != null;
+    }
+
+    /** Whether a quantity fits a component's cardinality. A required component needs at least one. */
+    public static boolean fitsCardinality(boolean optional, int quantity, int minQuantity, int maxQuantity) {
+        return (optional || minQuantity >= 1)
+                && quantity >= 1 && quantity >= minQuantity && quantity <= maxQuantity;
+    }
 }

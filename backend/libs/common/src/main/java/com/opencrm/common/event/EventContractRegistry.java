@@ -7,6 +7,7 @@ import com.opencrm.common.event.dto.ApprovalRejected;
 import com.opencrm.common.event.dto.ApprovalRejectedEvent;
 import com.opencrm.common.event.dto.ApprovalRequestedEvent;
 import com.opencrm.common.event.dto.AmendmentAuditEvent;
+import com.opencrm.common.event.dto.BundleComposedEvent;
 import com.opencrm.common.event.dto.CatalogPublishedEvent;
 import com.opencrm.common.event.dto.ConfigurationCommittedEvent;
 import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
@@ -385,6 +386,10 @@ public final class EventContractRegistry {
     public static final EventContract DOCUMENT_RENDERED_V1 = published(
             "DocumentRendered", "document-generation", KafkaTopics.DOCUMENT_RENDERED, DocumentRenderedEvent.class);
 
+    /** DRG-420 / BC-01-03. ComposeBundle: a bundle's component structure was (re)defined. */
+    public static final EventContract BUNDLE_COMPOSED_V1 = published(
+            "BundleComposed", "product-service", KafkaTopics.BUNDLE_COMPOSED, BundleComposedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -441,7 +446,8 @@ public final class EventContractRegistry {
             DECISION_RECORDED_V1,
             QUOTE_LINE_ADDED_V1,
             QUOTE_PRICED_V1,
-            DOCUMENT_RENDERED_V1);
+            DOCUMENT_RENDERED_V1,
+            BUNDLE_COMPOSED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {

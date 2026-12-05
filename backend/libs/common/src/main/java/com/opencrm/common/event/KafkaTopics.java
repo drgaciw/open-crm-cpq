@@ -147,4 +147,7 @@ public final class KafkaTopics {
 
     /** DRG-456 / BC-06-03. RenderDocument stored an immutable PDF or DOCX rendition file. */
     public static final String DOCUMENT_RENDERED = "cpq.document.rendered";
+
+    /** DRG-420 / BC-01-03: ComposeBundle. */
+    public static final String BUNDLE_COMPOSED = "cpq.product.bundle.composed";
 }
