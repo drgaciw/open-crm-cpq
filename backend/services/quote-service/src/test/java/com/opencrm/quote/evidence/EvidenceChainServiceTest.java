@@ -135,7 +135,8 @@ class EvidenceChainServiceTest {
     void unreachableSourcesAreUnavailable() {
         givenConfiguredLine();
         when(pricing.getAuditTrail("Q-EVID-1")).thenThrow(new RestClientException("down"));
-        when(approvals.getByQuoteId(QUOTE_ID)).thenThrow(new BusinessException("routing down", "APPROVAL_ROUTING_UNAVAILABLE"));
+        when(approvals.getByQuoteId(QUOTE_ID)).thenThrow(new BusinessException("routing down",
+                org.springframework.http.HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_UNAVAILABLE"));
         when(documents.findByQuoteIdAndDeletedFalse(QUOTE_ID)).thenReturn(List.of(document(9L, T0)));
 
         EvidenceChainDto chain = service.getEvidenceChain(QUOTE_ID);
@@ -143,6 +144,27 @@ class EvidenceChainServiceTest {
         assertThat(chain.complete()).isFalse();
         assertThat(chain.links()).extracting(EvidenceLink::status).containsExactly(
                 EvidenceStatus.PRESENT, EvidenceStatus.UNAVAILABLE, EvidenceStatus.UNAVAILABLE, EvidenceStatus.PRESENT);
+    }
+
+    @Test
+    @DisplayName("calculation links are bounded: the latest are kept and the omission is stated")
+    void calculationLinksAreBounded() {
+        givenConfiguredLine();
+        int total = EvidenceChainService.MAX_CALCULATION_LINKS + 5;
+        List<PricingAuditView> audits = new java.util.ArrayList<>();
+        for (int i = 1; i <= total; i++) {
+            audits.add(audit(i, T0.plusSeconds(i), "CAPTURED"));
+        }
+        when(pricing.getAuditTrail("Q-EVID-1")).thenReturn(audits);
+        when(approvals.getByQuoteId(QUOTE_ID)).thenReturn(List.of(approval(5L, T0)));
+        when(documents.findByQuoteIdAndDeletedFalse(QUOTE_ID)).thenReturn(List.of(document(9L, T0)));
+
+        List<EvidenceLink> calculations = service.getEvidenceChain(QUOTE_ID).links().stream()
+                .filter(l -> l.stage() == EvidenceStage.CALCULATION).toList();
+
+        assertThat(calculations).hasSize(EvidenceChainService.MAX_CALCULATION_LINKS);
+        assertThat(calculations.get(0).reference()).isEqualTo("pricing-audit:6");
+        assertThat(calculations.get(0).detail()).startsWith("5 earlier calculations omitted");
     }
 
     @Test

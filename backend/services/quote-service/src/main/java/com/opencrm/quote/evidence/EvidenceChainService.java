@@ -1,10 +1,10 @@
 package com.opencrm.quote.evidence;
 
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.approval.ApprovalRequestDto;
 import com.opencrm.quote.approval.ApprovalService;
 import com.opencrm.quote.approval.ApprovalStatus;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.client.PricingAuditView;
 import com.opencrm.quote.client.PricingServiceClient;
 import com.opencrm.quote.document.QuoteDocument;
@@ -18,7 +18,6 @@ import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
@@ -42,8 +41,16 @@ import java.util.Objects;
  * an explicit {@link EvidenceStatus#MISSING} (or {@link EvidenceStatus#UNAVAILABLE} when the owning service could
  * not be read), never a silent gap.
  *
+ * <p>Access: the quote is resolved with {@link QuoteVisibility}, the same tenant ({@code tid}) and account
+ * ({@code account_id}) scope as the approval reads, before anything else is read. Another tenant's or account's
+ * quote is a 404; a token without {@code tid} is a 403. Only a transport failure (5xx) of a downstream read becomes
+ * UNAVAILABLE; a 4xx such as not-found or access-denied propagates.
+ *
+ * <p>Not transactional: each repository read runs in its own short read-only transaction, so no database
+ * transaction is held open across the pricing-service HTTP call.
+ *
  * <p>Decisions are read through {@link ApprovalService#getByQuoteId}, so the approvals dual-read setting applies
- * unchanged. Decision records from DRG-310 (BC-20-02) are not linked yet: that slice is not on main.
+ * unchanged. DRG-310 (BC-20-02) decision records are not linked yet.
  */
 @Slf4j
 @Service
@@ -52,6 +59,9 @@ public class EvidenceChainService {
 
     private static final Comparator<Instant> NULLS_LAST = Comparator.nullsLast(Comparator.naturalOrder());
 
+    /** Upper bound on calculation links in one chain (and so on the PDF); the latest ones are kept. */
+    static final int MAX_CALCULATION_LINKS = 200;
+
     private final QuoteRepository quoteRepository;
     private final QuoteLineItemRepository lineItemRepository;
     private final PricingServiceClient pricingServiceClient;
@@ -59,10 +69,8 @@ public class EvidenceChainService {
     private final QuoteDocumentRepository documentRepository;
     private final TemplateEngine templateEngine;
 
-    @Transactional(readOnly = true)
     public EvidenceChainDto getEvidenceChain(Long quoteId) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
 
         List<Draft> drafts = new ArrayList<>();
         drafts.addAll(configuration(quoteId));
@@ -127,11 +135,21 @@ public class EvidenceChainService {
         if (audits.isEmpty()) {
             return List.of(Draft.missing(EvidenceStage.CALCULATION, null, "no pricing calculation recorded"));
         }
-        return audits.stream()
+        List<PricingAuditView> ordered = audits.stream()
                 .sorted(Comparator.comparing(PricingAuditView::executedAt, NULLS_LAST)
                         .thenComparing(PricingAuditView::id, Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(audit -> calculationLink(quoteNumber, audit))
                 .toList();
+        int omitted = Math.max(0, ordered.size() - MAX_CALCULATION_LINKS);
+        List<Draft> drafts = new ArrayList<>(ordered.subList(omitted, ordered.size()).stream()
+                .map(audit -> calculationLink(quoteNumber, audit))
+                .toList());
+        if (omitted > 0) {
+            Draft first = drafts.get(0);
+            drafts.set(0, new Draft(first.stage, first.status, first.reference, first.occurredAt,
+                    omitted + " earlier calculations omitted (see /api/v1/pricing/audit/" + quoteNumber + "); "
+                            + first.detail, first.links));
+        }
+        return drafts;
     }
 
     private static Draft calculationLink(String quoteNumber, PricingAuditView audit) {
@@ -156,6 +174,9 @@ public class EvidenceChainService {
         try {
             approvals = approvalService.getByQuoteId(quoteId);
         } catch (BusinessException ex) {
+            if (ex.getStatus() == null || !ex.getStatus().is5xxServerError()) {
+                throw ex; // not-found / access-denied are answers, not an unavailable source
+            }
             log.warn("Evidence chain: approval decisions unavailable for quote {}: {}", quoteId, ex.getMessage());
             return List.of(Draft.unavailable(EvidenceStage.DECISION, "approval decisions could not be read"));
         }
