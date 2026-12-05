@@ -113,6 +113,7 @@ class EventContractRegistryTest {
         expected.put("cpq.crm.account.hierarchy-changed", "HierarchyChanged v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.account.territory-assigned", "TerritoryAssigned v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.account.merged", "AccountsMerged v1, crm-service, PUBLISHED");
+        expected.put("cpq.crm.contact.consent-recorded", "ConsentRecorded v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.opportunity.solution-derived", "SolutionDerived v1, crm-service, PUBLISHED");
         expected.put("cpq.approval.policy.defined", "PolicyDefined v1, approval-routing, PUBLISHED");
         expected.put("cpq.approval.quote.evaluated", "QuoteEvaluated v1, approval-routing, PUBLISHED");

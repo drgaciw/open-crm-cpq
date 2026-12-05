@@ -95,7 +95,7 @@ class FieldRegistryMigrationIntegrationTest {
                     versions.add(info.getVersion().getVersion());
                 }
             }
-            assertThat(versions).endsWith("20", "21", "22", "23");
+            assertThat(versions).endsWith("20", "21", "22", "23", "24");
 
             try (Connection connection = jdbc(database); Statement statement = connection.createStatement()) {
                 assertRegistryCatalog(statement);
@@ -138,7 +138,7 @@ class FieldRegistryMigrationIntegrationTest {
 
                 var result = latest.migrate();
 
-                assertThat(result.migrations).extracting(migration -> migration.version).containsExactly("22", "23");
+                assertThat(result.migrations).extracting(migration -> migration.version).containsExactly("22", "23", "24");
                 latest.validate();
                 assertThat(scalar(statement, """
                         SELECT script || ':' || checksum FROM crm.flyway_schema_history WHERE version = '21'
