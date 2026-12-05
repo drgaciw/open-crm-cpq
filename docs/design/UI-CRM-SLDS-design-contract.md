@@ -65,7 +65,7 @@ Use RFC 2119 keywords. These are the rules a coding agent should check before op
 
 ## 3. Tokens
 
-All values are defined on `:root` in `styles.scss`. Base font size is **13px** (`html, body { font-size: var(--crm-font-size-sm) }`), but `rem` values below are relative to the browser default **16px**.
+All values are defined on `:root` in `styles.scss`. Base font size is **13px**, set on `body` only (`body { font-size: var(--crm-font-size-sm) }`). The root keeps the browser default **16px**, so the `rem` values below resolve against 16px. Never set a font size on `html`: before D10 the rule covered `html, body`, so every `rem` resolved against 13px and body text rendered at 10.56px.
 
 ### 3.1 Color
 
@@ -385,7 +385,7 @@ WCAG 2.2 ratios for the pairs the UI uses. AA requires 4.5:1 for normal text and
 
 ## 8. Known drift and review findings
 
-Found while reviewing this contract against `main` on 2026-12-05. **Status:** D1–D7 and D9 fixed in the Phase 2 drift PR (lead-detail and deal-detail baselines updated); D8 needs no code change. D2 settled on 16px (`lg`) for both the shell and the global `.page-container`.
+Found while reviewing this contract against `main` on 2026-12-05. **Status:** D1–D7, D9 and D10 fixed in the Phase 2 drift PR (all 10 baselines updated, mostly for D10); D8 needs no code change. D2 settled on 16px (`lg`) for both the shell and the global `.page-container`.
 
 | # | Where | Finding | Fix |
 | --- | --- | --- | --- |
@@ -397,6 +397,7 @@ Found while reviewing this contract against `main` on 2026-12-05. **Status:** D1
 | D6 | Contrast | `weak` on `canvas` (4.21) for the search placeholder; `brand` on `brand-container` (4.23) for the active drawer link. | Placeholder `muted`; active link text `brand-strong`. |
 | D7 | `stage-path.component.ts` | Off-scale `6px 14px` padding, `6px` gap, `999px` radius, weight 500. | `sm(8) lg(16)` (or `md(12)`), `--crm-radius-pill`, weight 400/600. |
 | D8 | Status badge vs §4 | Label text is `ink`, not the tone ink; the tone ink is used only for the 35% border. Earlier wording implied tone-ink text. | Documented as-is in §4; no code change needed. |
+| D10 | `styles.scss` `html, body` | The base `font-size` was set on `html` as well as `body`, so `rem` resolved against 13px: body text 10.56px, `xs` 9.75px, `lg` 16.25px. Found by Codex review on #1198. | Base size on `body` only; root stays 16px. |
 | D9 | Type scale | 16px, 18px and 22px titles are literals in several components. | Add `--crm-font-size-xl` (16px) and `--crm-font-size-title` (18px) tokens. |
 
 ---

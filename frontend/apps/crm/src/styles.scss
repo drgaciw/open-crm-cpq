@@ -438,11 +438,16 @@ body {
   height: 100%;
   margin: 0;
   font-family: var(--crm-font-family);
-  font-size: var(--crm-font-size-sm);
   line-height: 1.5;
   color: var(--crm-color-ink);
   background-color: var(--crm-color-canvas);
   -webkit-font-smoothing: antialiased;
+}
+
+// Base text size goes on body only. Setting it on html too would make every rem resolve
+// against 13px instead of 16px (0.8125rem -> 10.56px), so the token table would be wrong.
+body {
+  font-size: var(--crm-font-size-sm);
 }
 
 h1,

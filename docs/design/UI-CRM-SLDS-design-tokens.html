@@ -94,11 +94,11 @@
 }
 
 /* ===== Global base (matches styles.scss) ===== */
+body { font-size: var(--crm-font-size-sm); } /* body only: keeps rem relative to 16px */
 *, *::before, *::after { box-sizing: border-box; }
 html, body {
   margin: 0;
   font-family: var(--crm-font-family);
-  font-size: var(--crm-font-size-sm);
   line-height: 1.5;
   color: var(--crm-color-ink);
   background: var(--crm-canvas-band) top / 100% 240px no-repeat, var(--crm-color-canvas);
