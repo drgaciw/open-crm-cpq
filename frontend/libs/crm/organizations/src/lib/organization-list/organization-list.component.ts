@@ -1,5 +1,16 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy, signal, computed } from '@angular/core';
-import { Router } from '@angular/router';
+import {
+  Component,
+  inject,
+  OnInit,
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  DestroyRef,
+  signal,
+  computed,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { PageEvent } from '@angular/material/paginator';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -35,6 +46,23 @@ export interface OrganizationTableRow {
 
 /** The list's default order (`name,asc`), as the meta line names it. */
 const DEFAULT_SORT_LABEL = 'Name';
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZE_OPTIONS = [10, 20, 50];
+
+/**
+ * List state carried in the URL query string (DRG-515 AC3), so refresh, back and a shared
+ * link reopen the same list. Text values are trimmed; `sort` uses the column key
+ * (`owner,desc`), not the API field, and is '' for the default order.
+ */
+interface AccountListUrlState {
+  q: string;
+  industry: string;
+  territory: string;
+  owner: string;
+  sort: string;
+  page: number;
+  size: number;
+}
 
 @Component({
   selector: 'app-organization-list',
@@ -136,7 +164,7 @@ const DEFAULT_SORT_LABEL = 'Name';
           [pagination]="orgService.pagination()"
           [rowActions]="rowActions"
           [rowActionsAriaLabel]="rowActionsLabel"
-          [pageSizeOptions]="[10, 20, 50]"
+          [pageSizeOptions]="pageSizeOptions"
           (pageChange)="onPageChange($event)"
           (sortChange)="onSort($event)"
           (rowClick)="onRowClick($event)"
@@ -176,12 +204,16 @@ const DEFAULT_SORT_LABEL = 'Name';
     }
   `],
 })
-export class OrganizationListComponent implements OnInit {
+export class OrganizationListComponent implements OnInit, AfterViewInit {
   /** Each row menu is named after its row, so screen readers can tell them apart (as H-A11Y-003). */
   readonly rowActionsLabel = (row: unknown): string => `Actions for ${(row as OrganizationTableRow).name}`;
 
   readonly orgService = inject(OrganizationService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly searchInput = viewChild(SearchInputComponent);
+  readonly pageSizeOptions = PAGE_SIZE_OPTIONS;
 
   readonly columns: TableColumn[] = [
     { key: 'name', header: 'Name', sortable: true },
@@ -218,6 +250,10 @@ export class OrganizationListComponent implements OnInit {
   );
 
   private currentSort = 'name,asc';
+  /** URL form of the sort (`owner,desc`), '' for the default order. */
+  private sortParam = '';
+  /** The list state last read from or written to the URL. */
+  private urlState: AccountListUrlState | null = null;
   /** Header of the sorted column, for the list-view meta line ("Sorted by …"). */
   private readonly sortLabel = signal(DEFAULT_SORT_LABEL);
   readonly listMeta = computed(() =>
@@ -229,12 +265,20 @@ export class OrganizationListComponent implements OnInit {
   private requestedPage = { page: 0, size: 20 };
 
   ngOnInit(): void {
-    this.reload(0, 20);
+    // The URL drives the list: first load, refresh, shared links and back/forward.
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => this.applyUrlState(params));
+  }
+
+  ngAfterViewInit(): void {
+    this.syncSearchInput();
   }
 
   onSearch(query: string): void {
     this.searchQuery.set(query.trim());
     this.reload(0);
+    this.writeUrlState(true);
   }
 
   clearError(): void {
@@ -246,16 +290,19 @@ export class OrganizationListComponent implements OnInit {
   onIndustryFilter(value: string): void {
     this.industryFilter.set(value ?? '');
     this.reload(0);
+    this.writeUrlState(false);
   }
 
   onTerritoryFilter(value: string): void {
     this.territoryFilter.set(value);
     this.reload(0);
+    this.writeUrlState(true);
   }
 
   onOwnerFilter(value: string): void {
     this.ownerFilter.set(value);
     this.reload(0);
+    this.writeUrlState(true);
   }
 
   onRetry(): void {
@@ -265,17 +312,13 @@ export class OrganizationListComponent implements OnInit {
 
   onPageChange(event: PageEvent): void {
     this.reload(event.pageIndex, event.pageSize);
+    this.writeUrlState(false);
   }
 
   onSort(sort: SortChangeEvent): void {
-    const field = sort.active === 'owner' ? 'ownerId' : sort.active;
-    this.currentSort = field && sort.direction ? `${field},${sort.direction}` : 'name,asc';
-    this.sortLabel.set(
-      sort.active && sort.direction
-        ? (this.columns.find((c) => c.key === sort.active)?.header ?? DEFAULT_SORT_LABEL)
-        : DEFAULT_SORT_LABEL,
-    );
+    this.applySort(sort.active && sort.direction ? `${sort.active},${sort.direction}` : '');
     this.reload(0);
+    this.writeUrlState(false);
   }
 
   onCreate(): void {
@@ -334,6 +377,96 @@ export class OrganizationListComponent implements OnInit {
     return { industry, territory, ownerId };
   }
 
+  /** Sets the sort from its URL form (`owner,desc`); anything unknown falls back to the default. */
+  private applySort(param: string): void {
+    const [key, direction] = param.split(',');
+    const column = this.columns.find((c) => c.key === key && c.sortable);
+    if (!column || (direction !== 'asc' && direction !== 'desc')) {
+      this.sortParam = '';
+      this.currentSort = 'name,asc';
+      this.sortLabel.set(DEFAULT_SORT_LABEL);
+      return;
+    }
+    const field = column.key === 'owner' ? 'ownerId' : column.key;
+    this.sortParam = `${column.key},${direction}`;
+    this.currentSort = `${field},${direction}`;
+    this.sortLabel.set(column.header);
+  }
+
+  private parseUrlState(params: ParamMap): AccountListUrlState {
+    const text = (name: string) => (params.get(name) ?? '').trim();
+    const industry = text('industry');
+    const page = Number(params.get('page'));
+    const size = Number(params.get('size'));
+    const sort = text('sort');
+    return {
+      q: text('q'),
+      industry: (ACCOUNT_INDUSTRIES as readonly string[]).includes(industry) ? industry : '',
+      territory: text('territory'),
+      owner: text('owner'),
+      sort,
+      page: Number.isInteger(page) && page > 0 ? page : 0,
+      size: PAGE_SIZE_OPTIONS.includes(size) ? size : DEFAULT_PAGE_SIZE,
+    };
+  }
+
+  private currentUrlState(): AccountListUrlState {
+    return {
+      q: this.searchQuery(),
+      industry: this.industryFilter().trim(),
+      territory: this.territoryFilter().trim(),
+      owner: this.ownerFilter().trim(),
+      sort: this.sortParam,
+      page: this.requestedPage.page,
+      size: this.requestedPage.size,
+    };
+  }
+
+  private applyUrlState(params: ParamMap): void {
+    const state = this.parseUrlState(params);
+    this.applySort(state.sort);
+    state.sort = this.sortParam;
+    if (this.urlState && sameUrlState(state, this.urlState)) {
+      // The URL is echoing a change this list already made and loaded.
+      return;
+    }
+    this.urlState = state;
+    this.searchQuery.set(state.q);
+    this.industryFilter.set(state.industry);
+    this.territoryFilter.set(state.territory);
+    this.ownerFilter.set(state.owner);
+    this.syncSearchInput();
+    this.reload(state.page, state.size);
+  }
+
+  /** Records the list state in the URL; typing replaces the entry so back is not flooded. */
+  private writeUrlState(replaceUrl: boolean): void {
+    const state = this.currentUrlState();
+    this.urlState = state;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: state.q || null,
+        industry: state.industry || null,
+        territory: state.territory || null,
+        owner: state.owner || null,
+        sort: state.sort || null,
+        page: state.page > 0 ? state.page : null,
+        size: state.size !== DEFAULT_PAGE_SIZE ? state.size : null,
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl,
+    });
+  }
+
+  /** Shows a search term restored from the URL in the search box. */
+  private syncSearchInput(): void {
+    const input = this.searchInput();
+    if (input && input.searchValue() !== this.searchQuery()) {
+      input.searchValue.set(this.searchQuery());
+    }
+  }
+
   private reload(page: number, size = this.orgService.pagination().size): void {
     this.requestedPage = { page, size };
     this.listErrorDismissed.set(false);
@@ -352,4 +485,16 @@ export class OrganizationListComponent implements OnInit {
     }
     this.orgService.list(page, size, this.currentSort);
   }
+}
+
+function sameUrlState(a: AccountListUrlState, b: AccountListUrlState): boolean {
+  return (
+    a.q === b.q &&
+    a.industry === b.industry &&
+    a.territory === b.territory &&
+    a.owner === b.owner &&
+    a.sort === b.sort &&
+    a.page === b.page &&
+    a.size === b.size
+  );
 }
