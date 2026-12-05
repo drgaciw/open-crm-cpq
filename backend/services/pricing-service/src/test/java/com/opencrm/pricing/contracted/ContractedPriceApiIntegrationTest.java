@@ -19,6 +19,8 @@ import com.opencrm.pricing.procedure.WaterfallExecution;
 import com.opencrm.pricing.procedure.WaterfallExecutor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -88,7 +90,8 @@ class ContractedPriceApiIntegrationTest {
     @EntityScan(basePackageClasses = {ContractedPrice.class, Customer.class, OutboxEvent.class})
     @EnableJpaRepositories(basePackageClasses = {ContractedPriceRepository.class, CustomerRepository.class,
             OutboxEventRepository.class})
-    @Import({ContractedPriceController.class, ContractedPriceService.class, ContractedLineInputsResolver.class,
+    @Import({ContractedPriceController.class, RecordContractedPriceWebConfiguration.class,
+            ContractedPriceService.class, ContractedLineInputsResolver.class,
             WaterfallExecutor.class, OutboxEventPublisher.class, PricingClockConfig.class,
             GlobalExceptionHandler.class})
     static class App {
@@ -211,6 +214,51 @@ class ContractedPriceApiIntegrationTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            blank-validTo        | "validFrom":"2026-01-01","validTo":""
+            spaces-validTo       | "validFrom":"2026-01-01","validTo":"  "
+            blank-validFrom      | "validFrom":"","validTo":null
+            number-validFrom     | "validFrom":2026,"validTo":null
+            number-validTo       | "validFrom":"1960-01-01","validTo":2026
+            array-validFrom      | "validFrom":[2026,1,1],"validTo":null
+            array-validTo        | "validFrom":"2026-01-01","validTo":[2026,6,30]
+            date-time-validFrom  | "validFrom":"2026-01-01T23:00:00Z","validTo":null
+            date-time-validTo    | "validFrom":"2026-01-01","validTo":"2026-06-30T23:00:00Z"
+            local-date-time      | "validFrom":"2026-01-01","validTo":"2026-06-30T23:00:00"
+            padded-validTo       | "validFrom":"2026-01-01","validTo":" 2026-06-30 "
+            signed-year-validTo  | "validFrom":"2026-01-01","validTo":"+12026-06-30"
+            object-validTo       | "validFrom":"2026-01-01","validTo":{}
+            boolean-validTo      | "validFrom":"2026-01-01","validTo":false
+            duplicate-null-last  | "validFrom":"2026-01-01","validTo":"2026-06-30","validTo":null
+            duplicate-two-dates  | "validFrom":"2026-01-01","validTo":"2026-06-30","validTo":"2030-01-01"
+            duplicate-validFrom  | "validFrom":"2026-01-01","validFrom":"2000-01-01","validTo":null
+            """)
+    void rejectsAnythingButAPlainIsoDateAndStoresNothing(String name, String dates) throws Exception {
+        String account = "ACC-STRICT-" + name;
+        customer(account);
+        long before = outbox.count();
+
+        HttpResponse<String> response = send("POST", BASE, bodyWithDates(account, dates));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        assertThat(response.body()).contains("MALFORMED_REQUEST");
+        assertThat(outbox.count()).isEqualTo(before);
+        for (String asOf : List.of("1975-01-01", "2026-03-15", "2099-01-01")) {
+            assertThat(send("GET", resolve(account, "USD", asOf), null).statusCode()).as(asOf).isEqualTo(404);
+        }
+    }
+
+    @Test
+    void anOmittedValidToRecordsAnOpenEndedPrice() throws Exception {
+        customer("ACC-OMITTED");
+
+        JsonNode recorded = data(send("POST", BASE, bodyWithDates("ACC-OMITTED", "\"validFrom\":\"2026-01-01\"")), 201);
+
+        assertThat(recorded.path("validTo").asText("")).isIn("", "null");
+        data(send("GET", resolve("ACC-OMITTED", "USD", "2099-01-01"), null), 200);
+    }
+
     @Test
     void aRecordedPriceReplacesListInTheWaterfallOnlyInsideItsWindow() throws Exception {
         customer("ACC-CHAIN");
@@ -250,6 +298,12 @@ class ContractedPriceApiIntegrationTest {
                 {"customerExternalId":"%s","productExternalId":"%s","currency":"USD","unitPrice":%s,
                  "validFrom":"%s","validTo":%s,"agreementReference":"MSA-1"}
                 """.formatted(customer, SKU, unitPrice, validFrom, validTo == null ? "null" : "\"" + validTo + "\"");
+    }
+
+    private static String bodyWithDates(String customer, String dates) {
+        return """
+                {"customerExternalId":"%s","productExternalId":"%s","currency":"USD","unitPrice":80,%s}
+                """.formatted(customer, SKU, dates);
     }
 
     private static String resolve(String customer, String currency, String asOf) {
