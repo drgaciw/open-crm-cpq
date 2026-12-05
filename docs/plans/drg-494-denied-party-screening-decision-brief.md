@@ -111,7 +111,9 @@ ADR-024 D-05 lists hold reasons as a closed set that includes export licence (BC
    `PartyScreened` v1 appended to `EventContractRegistry` and `KafkaTopics` in the same PR, published through the
    outbox. Every endpoint gets a cross-tenant negative test, including a JWT without `tid`.
 2. **ADR-017 amendment, then quote-service:** the internal status read and the check in `accept`, flag off by default.
-   Tests: hit blocks and emits no `QuoteAccepted`; unreachable screening blocks with 503 when the flag is on.
+   Tests: hit blocks and emits no `QuoteAccepted`; unreachable screening blocks with 503 when the flag is on. The
+   internal read is called with a service token, so how it learns the quote's tenant must be settled in the
+   amendment; it gets its own cross-tenant and missing-`tid` negative tests.
 3. **Real provider adapter** (G05, G02), with its own data-handling decision.
 4. **Order submission gate** with `order-service`, with the ADR-024 hold-reason amendment.
 
