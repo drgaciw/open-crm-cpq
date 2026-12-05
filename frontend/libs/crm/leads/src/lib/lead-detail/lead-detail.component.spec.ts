@@ -8,7 +8,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { of, Subject } from 'rxjs';
 import { LeadDetailComponent } from './lead-detail.component';
 import { LeadService } from '../lead.service';
-import { LeadDto } from '@frontend/shared-models';
+import { JevSuggestion, LeadDto } from '@frontend/shared-models';
 import { DecisionAuditService } from '@frontend/shared-data-access';
 
 function highlightFields(el: HTMLElement): Record<string, string> {
@@ -130,13 +130,11 @@ describe('LeadDetailComponent status', () => {
   it('shows the score advisory chip and records an override with its reason, without changing the lead', async () => {
     localStorage.clear();
     const fixture = await render('CONTACTED');
-    selectedLead.set({
-      id: 7, title: 'Fresh lead', status: 'CONTACTED', score: 55,
-      scoreSuggestion: {
-        value: '3', confidence: 0.82, probabilities: { '2': 0.18, '3': 0.82 }, rubricVersion: 'lead-score-v1',
-        model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T10:00:00Z',
-      },
-    } as LeadDto);
+    const scoreSuggestion: JevSuggestion = {
+      value: '3', confidence: 0.82, probabilities: { '2': 0.18, '3': 0.82 }, rubricVersion: 'lead-score-v1',
+      model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T10:00:00Z',
+    };
+    selectedLead.set({ id: 7, title: 'Fresh lead', status: 'CONTACTED', score: 55, scoreSuggestion } as LeadDto);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     const chip = el.querySelector('[data-testid="lead-score"] [data-testid="advisory-chip"]');
