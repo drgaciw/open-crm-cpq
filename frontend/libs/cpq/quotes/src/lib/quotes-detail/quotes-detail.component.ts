@@ -34,8 +34,10 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTabsModule } from '@angular/material/tabs';
 import {
+  ADVISORY_CONFIDENCE_THRESHOLDS,
   AdvisoryActionsComponent,
   AdvisoryChipComponent,
+  AdvisoryPromptComponent,
   AdvisorySuggestionComponent,
   AgentPanelComponent,
   AgentPanelState,
@@ -45,6 +47,8 @@ import {
   EmptyStateComponent,
   PageHeaderComponent,
   StatusBadgeComponent,
+  advisoryNeedsPrompt,
+  resolveAdvisoryThreshold,
 } from '@frontend/shared-ui';
 import { DecisionAuditService, NotificationService } from '@frontend/shared-data-access';
 import { FormValidators } from '@frontend/shared-utils';
@@ -92,6 +96,7 @@ function httpErrorMessage(err: unknown): string {
     ReactiveFormsModule,
     AdvisoryActionsComponent,
     AdvisoryChipComponent,
+    AdvisoryPromptComponent,
     AdvisorySuggestionComponent,
     AgentPanelComponent,
     MatButtonModule,
@@ -172,6 +177,7 @@ function httpErrorMessage(err: unknown): string {
             <app-advisory-chip
               [suggestion]="tierSuggestion()?.suggestion"
               [labels]="tierLabels"
+              area="approval-tier"
               [decision]="tierDecision()?.outcome"
               (open)="agentPanel()?.reveal()" />
           }
@@ -346,6 +352,17 @@ function httpErrorMessage(err: unknown): string {
           </div>
         </div>
       </app-page-header>
+
+      @if (submitPromptOpen()) {
+        <app-advisory-prompt
+          [suggestion]="tierSuggestion()?.suggestion"
+          [labels]="tierLabels"
+          heading="Review the approval tier advisory before you submit"
+          message="You have not accepted, dismissed or overridden the approval tier advisory."
+          proceedLabel="Submit anyway"
+          (proceed)="onSubmitPromptProceed()"
+          (revise)="onSubmitPromptRevise()" />
+      }
 
       @if (canSubmit()) {
         <app-agent-panel
@@ -1062,6 +1079,7 @@ export class QuotesDetailComponent {
     const _id = this.id();
     untracked(() => {
       this.tierSuggestion.set(null);
+      this.submitPromptOpen.set(false);
       this.load();
     });
   });
@@ -1217,6 +1235,16 @@ export class QuotesDetailComponent {
     });
   }
 
+  protected onSubmitPromptProceed(): void {
+    this.submitPromptOpen.set(false);
+    this.onSubmit(true);
+  }
+
+  protected onSubmitPromptRevise(): void {
+    this.submitPromptOpen.set(false);
+    this.agentPanel()?.reveal();
+  }
+
   /** The person's latest decision on the current tier advisory (client telemetry). */
   readonly tierDecision = computed(() => {
     const id = this.quote()?.id;
@@ -1241,7 +1269,31 @@ export class QuotesDetailComponent {
     this.notifications.info('Decision recorded (nothing submitted)');
   }
 
-  onSubmit(): void {
+  private readonly tierThreshold = resolveAdvisoryThreshold(inject(ADVISORY_CONFIDENCE_THRESHOLDS), 'approval-tier');
+  /** Whether the decision prompt is showing in front of Submit. */
+  protected readonly submitPromptOpen = signal(false);
+
+  /**
+   * Submit first shows the decision prompt when a confident tier advisory is ready and the person has not decided on
+   * it. The prompt never blocks: "Submit anyway" submits as asked.
+   */
+  onSubmit(skipPrompt = false): void {
+    const envelope = this.tierSuggestion();
+    if (
+      !skipPrompt &&
+      this.canSubmit() &&
+      envelope?.status === 'READY' &&
+      advisoryNeedsPrompt({
+        suggestion: envelope.suggestion,
+        decision: this.tierDecision()?.outcome,
+        threshold: this.tierThreshold,
+        disagrees: true,
+      })
+    ) {
+      this.submitPromptOpen.set(true);
+      return;
+    }
+    this.submitPromptOpen.set(false);
     this.runQuoteAction(
       () => this.canSubmit(),
       (id) => this.quoteService.submit(id),

@@ -1,9 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { AdvisoryOutcome, JevSuggestion } from '@frontend/shared-models';
 
-/** Confidence below which an advisory is shown muted and never used to prompt (plan: per-area threshold). */
-export const DEFAULT_ADVISORY_CONFIDENCE_THRESHOLD = 0.6;
+import { ADVISORY_CONFIDENCE_THRESHOLDS, resolveAdvisoryThreshold } from './advisory-thresholds';
 
 const OUTCOME_LABELS: Record<AdvisoryOutcome, string> = {
   ACCEPTED: 'Accepted',
@@ -97,7 +96,10 @@ export class AdvisoryChipComponent {
   suggestion = input<JevSuggestion | null | undefined>(null);
   /** Display labels keyed by suggestion value; values without a label are shown as-is. */
   labels = input<Record<string, string>>({});
-  threshold = input(DEFAULT_ADVISORY_CONFIDENCE_THRESHOLD);
+  /** Advisory area, used to look up its confidence threshold in ADVISORY_CONFIDENCE_THRESHOLDS. */
+  area = input<string | null>(null);
+  /** Explicit threshold; wins over the area's configured one. */
+  threshold = input<number | undefined>(undefined);
   /** Show the muted "AI advice off" chip when there is no suggestion because the area's Jev flag is off. */
   notActive = input(false);
   /** The person's recorded decision on this advisory, if any. */
@@ -112,7 +114,13 @@ export class AdvisoryChipComponent {
 
   readonly confidencePercent = computed(() => Math.round((this.suggestion()?.confidence ?? 0) * 100));
 
-  readonly lowConfidence = computed(() => (this.suggestion()?.confidence ?? 0) < this.threshold());
+  private readonly thresholds = inject(ADVISORY_CONFIDENCE_THRESHOLDS);
+
+  readonly effectiveThreshold = computed(
+    () => this.threshold() ?? resolveAdvisoryThreshold(this.thresholds, this.area()),
+  );
+
+  readonly lowConfidence = computed(() => (this.suggestion()?.confidence ?? 0) < this.effectiveThreshold());
 
   readonly ariaLabel = computed(
     () => `Advisory, not a decision: suggests ${this.displayValue()}, ${this.confidencePercent()}% confidence. Open details`,

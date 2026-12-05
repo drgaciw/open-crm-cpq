@@ -354,6 +354,18 @@ Accept (flat), right-aligned, gap `sm(8)`, 1px `line` top. Override asks for a r
 stays disabled until the reason is non-blank. Once recorded, the buttons give way to a status line ("You accepted this
 advisory"). Accepting never applies the advisory (ADR-015).
 
+**Decision prompt (`app-advisory-prompt`).** An inline banner (not a modal) shown when a gated action is pressed while a
+confident, undecided advisory disagrees with it: Qualify or Convert on a lead the score advisory rates level 0 or 1,
+and Submit on a quote with an unreviewed approval tier advisory. `brand-container` fill, 1px `brand` 40% border with a
+4px `brand` left rule, radius `md(8)`, padding `md(12)` `lg(16)`; heading 14px bold, message 13px with the
+"Advisory, not a decision." label in `muted`; "Review advisory" (stroked) opens the panel, "<Action> anyway" (flat) runs
+the action as asked. It never blocks and is never shown for a low-confidence advisory. Mark won has no advisory today, so
+it never prompts.
+
+**Confidence thresholds.** `ADVISORY_CONFIDENCE_THRESHOLDS` (injection token, keyed by area such as `lead-score`,
+`approval-tier`) sets the per-area threshold; unset or out-of-range areas use 0.6. Below it a chip is muted and the
+prompt is suppressed.
+
 **Audit trail.** Client telemetry only (owner decision, 2026-12-05): `DecisionAuditService` keeps the last 200 entries in
 `localStorage` (`crm.decisionAudit.v1`) and dispatches each as a `crm:decision-audit` window event. An entry holds record
 type and id, area, advisory id (`model:rubric:computedAt`), suggested value, confidence, outcome, reason and time. `actor`
@@ -587,6 +599,7 @@ Exit `0` with `complete: true` is required. `UpdateGoal(complete)` is forbidden 
 | 2026-12-05 | SLDS 2 Cosmos retheme: token values, Material overrides, visual-gate verification rule |
 | 2026-12-05 | Drift D1–D7, D9 fixed; `--crm-font-size-xl` / `--crm-font-size-title` added |
 | 2026-12-05 | Compact fields: form fields, selects and the search input at 32px |
+| 2026-12-05 | Decisioning UX slice 2: inline decision prompt before Qualify / Convert / Submit; per-area confidence thresholds |
 | 2026-12-05 | Decisioning UX slice 1: inline advisory chip, Accept / Dismiss / Override with reason, client-side decision audit trail; "Advisory, not a decision" label |
 | 2026-12-05 | Restructured: agent rules (§2), exact token values (§3), status tone contrast (§4), component specs (§5), contrast matrix (§6), drift findings (§8), DoD evidence column (§10), HTML token companion |
 | 2026-12-05 | §5.12 Dialog form: shared `.crm-dialog-form` / `.crm-dialog-banner` / `.crm-dialog-actions` classes; all 15 CPQ create / edit / reject dialogs migrated, per-dialog CSS and raw hex removed, primary actions `mat-flat-button` |
