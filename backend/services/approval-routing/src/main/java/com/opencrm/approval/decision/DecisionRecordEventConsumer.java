@@ -3,6 +3,7 @@ package com.opencrm.approval.decision;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.event.EventContractRegistry;
+import com.opencrm.common.event.EventCorrelation;
 import com.opencrm.common.event.EventHeaders;
 import com.opencrm.common.event.KafkaInbox;
 import com.opencrm.common.event.KafkaTopics;
@@ -29,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * incomplete payload is not retryable and goes to the topic's DLT (D7).
  *
  * <p>{@code correlationId} is the record's {@code correlationId} header, or its event id when it has none, matching
- * how the outbox correlates an event that starts its own chain.
+ * how the outbox correlates an event that starts its own chain. That id is also made current while the record is
+ * written, so DecisionRecorded's envelope carries the same correlation as its payload.
  */
 @Component
 @RequiredArgsConstructor
@@ -71,7 +73,12 @@ public class DecisionRecordEventConsumer {
             }
             default -> throw new NonRetryableEventException("Decision ledger does not consume " + record.topic());
         };
-        decisionRecordService.recordApprovalDecision(decision);
+        // The record interceptor opens no scope for a record with neither header, so open one here with the id the
+        // record is persisted under; otherwise the outbox would stamp DecisionRecorded's envelope with a fresh UUID.
+        // For a headered record this repeats the interceptor's values, and closing it restores the outer scope.
+        try (EventCorrelation.Scope ignored = EventCorrelation.begin(correlationId, eventId)) {
+            decisionRecordService.recordApprovalDecision(decision);
+        }
     }
 
     private <T> T parse(String payload, Class<T> type) {
