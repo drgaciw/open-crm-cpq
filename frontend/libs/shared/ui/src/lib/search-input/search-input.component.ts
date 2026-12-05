@@ -71,12 +71,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
 
     .search-icon {
-      color: #757575;
-      margin-right: 8px;
+      color: var(--crm-color-weak, #747474);
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      margin: 0 var(--crm-space-xs, 4px) 0 var(--crm-space-sm, 8px);
     }
 
     .search-input {
-      font-size: 14px;
+      font-size: var(--crm-font-size-sm, 0.8125rem);
     }
 
     .clear-button {
@@ -84,7 +87,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
 
     :host ::ng-deep .mat-mdc-form-field-infix {
-      min-height: 48px;
+      min-height: var(--mat-form-field-container-height, 32px);
       display: flex;
       align-items: center;
     }

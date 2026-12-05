@@ -1,4 +1,5 @@
 import { Component, ChangeDetectionStrategy, computed, input } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { MatChipsModule } from '@angular/material/chips';
 import { JevSuggestion } from '@frontend/shared-models';
 
@@ -22,14 +23,14 @@ interface ProbabilityRow {
 @Component({
   selector: 'app-advisory-suggestion',
   standalone: true,
-  imports: [MatChipsModule],
+  imports: [DatePipe, MatChipsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (suggestion(); as current) {
       <section class="advisory-suggestion" role="note" [attr.aria-label]="heading() + ' (advisory)'">
         <header class="advisory-header">
           <span class="advisory-heading">{{ heading() }}</span>
-          <mat-chip class="advisory-chip" disableRipple>Advisory — not a decision</mat-chip>
+          <mat-chip class="advisory-chip" disableRipple>Advisory, not a decision</mat-chip>
         </header>
 
         <p class="advisory-value">
@@ -56,7 +57,7 @@ interface ProbabilityRow {
           }
         </ul>
 
-        <footer class="advisory-meta">{{ current.model }} · {{ current.rubricVersion }}</footer>
+        <footer class="advisory-meta">{{ current.model }} · {{ current.rubricVersion }} · {{ current.computedAt | date: 'medium' }}</footer>
       </section>
     }
   `,

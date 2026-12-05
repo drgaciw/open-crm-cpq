@@ -9,7 +9,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
-import { NotificationService } from '@frontend/shared-data-access';
+import { DecisionAuditService, NotificationService } from '@frontend/shared-data-access';
 import { QuoteRejectDialogComponent } from '../quote-reject-dialog/quote-reject-dialog.component';
 import { CopyButtonComponent } from '@frontend/shared-ui';
 import { QuotesDetailComponent } from './quotes-detail.component';
@@ -281,7 +281,8 @@ describe('QuotesDetailComponent', () => {
     expect(getByIdSpy).toHaveBeenCalledWith(1);
   });
 
-  it('acknowledges the current advisory without submitting and dismisses it locally', () => {
+  it('records accept and dismiss on the tier advisory without submitting', () => {
+    localStorage.clear();
     component.tierSuggestion.set({
       status: 'READY',
       suggestion: {
@@ -296,18 +297,29 @@ describe('QuotesDetailComponent', () => {
     });
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    const panel = host.querySelector('app-agent-panel');
-    const button = (name: string) => Array.from(panel?.querySelectorAll('button') ?? [])
+    const panel = () => host.querySelector('app-agent-panel');
+    const button = (name: string) => Array.from(panel()?.querySelectorAll('button') ?? [])
       .find(item => item.textContent?.trim() === name);
     const notification = TestBed.inject(NotificationService);
-    expect(button('Acknowledge')).toBeTruthy();
-    button('Acknowledge')?.click();
-    expect.soft(notification.info).toHaveBeenCalledWith('Advisory acknowledged (not a decision)');
+    const audit = TestBed.inject(DecisionAuditService);
+    expect.soft(host.querySelector('[data-testid="advisory-chip"]')?.textContent).toContain('85%');
+
+    button('Accept')?.click();
+    fixture.detectChanges();
+    expect.soft(notification.info).toHaveBeenCalledWith('Decision recorded (nothing submitted)');
+    expect.soft(audit.entries().slice(-1)[0]).toMatchObject({ recordType: 'QUOTE', area: 'approval-tier', outcome: 'ACCEPTED' });
     expect.soft(component.tierSuggestion()?.status).toBe('READY');
     expect.soft(submitSpy).not.toHaveBeenCalled();
-    expect(button('Dismiss')).toBeTruthy();
+    expect.soft(panel()?.querySelector('[data-testid="advisory-recorded"]')?.textContent)
+      .toContain('You accepted this advisory');
+    expect.soft(host.querySelector('[data-testid="advisory-chip"]')?.textContent).toContain('Accepted');
+
+    component.tierSuggestion.set({ ...component.tierSuggestion()!, suggestion: {
+      ...component.tierSuggestion()!.suggestion!, computedAt: '2026-11-24T18:00:00Z' } });
+    fixture.detectChanges();
     button('Dismiss')?.click();
     fixture.detectChanges();
+    expect.soft(audit.entries().slice(-1)[0]?.outcome).toBe('DISMISSED');
     expect(component.tierSuggestion()).toBeNull();
     expect(host.querySelector('app-agent-panel [aria-label="Evidence"]')).toBeNull();
   });

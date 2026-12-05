@@ -408,10 +408,21 @@ html {
     filled-container-color: var(--crm-color-surface),
     container-text-size: 0.8125rem,
     container-text-tracking: 0,
+    // SLDS field height: 32px (contract §3.5); 6px + 20px line + 6px.
+    container-height: 32px,
+    container-vertical-padding: 6px,
+    container-text-line-height: 20px,
     outlined-label-text-size: 0.8125rem,
     outlined-label-text-tracking: 0,
     subscript-text-size: 0.75rem,
     subscript-text-tracking: 0,
+  ));
+
+  // Select trigger matches the 13px / 20px field text so selects sit at 32px too.
+  @include mat.select-overrides((
+    trigger-text-size: 0.8125rem,
+    trigger-text-line-height: 20px,
+    trigger-text-tracking: 0,
   ));
 
   // Tabs: brand 3px underline, ink active label, muted inactive.
