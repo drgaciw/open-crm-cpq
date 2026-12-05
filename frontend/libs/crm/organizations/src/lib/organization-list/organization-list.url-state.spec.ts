@@ -226,4 +226,43 @@ describe('OrganizationListComponent URL list state (DRG-515)', () => {
       vi.useRealTimers();
     }
   });
+
+  it('does not let a search still in its debounce overwrite a back navigation', async () => {
+    vi.useFakeTimers();
+    try {
+      await create({ industry: 'Finance' });
+      const searchInput = fixture.debugElement.query(By.directive(SearchInputComponent))
+        .componentInstance as SearchInputComponent;
+
+      searchInput.onSearchChange('acm');
+      vi.advanceTimersByTime(100);
+
+      // Back within the debounce window restores the previous entry.
+      queryParamMap.next(convertToParamMap({ industry: 'Technology' }));
+      navigateSpy.mockClear();
+      searchSpy.mockClear();
+      vi.advanceTimersByTime(500);
+
+      expect(navigateSpy).not.toHaveBeenCalled();
+      expect(searchSpy).not.toHaveBeenCalled();
+      expect(component.searchQuery()).toBe('');
+      expect(component.industryFilter()).toBe('Technology');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('replaces the URL for search and owner typing too', async () => {
+    await create({});
+    component.onSearch('acme');
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({ queryParams: expect.objectContaining({ q: 'acme' }), replaceUrl: true }),
+    );
+    component.onOwnerFilter('ada');
+    expect(navigateSpy).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({ queryParams: expect.objectContaining({ owner: 'ada' }), replaceUrl: true }),
+    );
+  });
 });

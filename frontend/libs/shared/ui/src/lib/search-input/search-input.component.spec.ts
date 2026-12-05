@@ -53,4 +53,18 @@ describe('SearchInputComponent', () => {
     vi.advanceTimersByTime(300);
     expect(emitted).toEqual([]);
   });
+
+  // DRG-515 review: a term typed just before back must not fire after the host restored the box.
+  it('setValue cancels a term still waiting in the debounce', () => {
+    component.onSearchChange('acm');
+    vi.advanceTimersByTime(100);
+    component.setValue('');
+    vi.advanceTimersByTime(500);
+    expect(emitted).toEqual([]);
+    expect(component.searchValue()).toBe('');
+
+    component.onSearchChange('acme');
+    vi.advanceTimersByTime(300);
+    expect(emitted).toEqual(['acme']);
+  });
 });

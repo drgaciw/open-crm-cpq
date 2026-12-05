@@ -109,7 +109,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 })
 export class SearchInputComponent {
   private readonly destroyRef = inject(DestroyRef);
-  private readonly searchSubject = new Subject<string>();
+  /** Typed terms; `null` (from setValue) cancels a term still waiting in the debounce. */
+  private readonly searchSubject = new Subject<string | null>();
 
   // Inputs using signal-based API
   placeholder = input<string>('Search...');
@@ -129,7 +130,7 @@ export class SearchInputComponent {
     this.searchSubject
       .pipe(
         debounceTime(this.debounceMs()),
-        filter((searchTerm) => searchTerm !== this.lastTerm),
+        filter((searchTerm): searchTerm is string => searchTerm !== null && searchTerm !== this.lastTerm),
         tap((searchTerm) => (this.lastTerm = searchTerm)),
         takeUntilDestroyed(this.destroyRef)
       )
@@ -146,10 +147,12 @@ export class SearchInputComponent {
   /**
    * Shows a term the host restored (for example from the URL) without emitting it.
    * Typing that same term again later is then a no-op, and typing any other term emits.
+   * A typed term still waiting in the debounce is dropped, so it cannot overwrite the restore.
    */
   setValue(value: string): void {
     this.searchValue.set(value);
     this.lastTerm = value;
+    this.searchSubject.next(null);
   }
 
   clearSearch(): void {
