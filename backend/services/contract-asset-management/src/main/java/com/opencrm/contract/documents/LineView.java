@@ -13,6 +13,8 @@ public record LineView(
         String pricebookVersion,
         String configurationHash,
         String policyDecisionId,
-        BusinessCategory businessCategory) {
+        BusinessCategory businessCategory,
+        /** The accepted line this change line amends (the "old" side, DRG-461); null for added lines. */
+        String sourceAcceptedLineUuid) {
 }
 
