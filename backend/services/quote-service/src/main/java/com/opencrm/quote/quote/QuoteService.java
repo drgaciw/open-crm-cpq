@@ -42,6 +42,8 @@ import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
@@ -53,6 +55,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -73,10 +76,17 @@ public class QuoteService {
     private final CurrentActor currentActor;
     private final RampScheduleGuard rampScheduleGuard;
     private QuoteContinuationService continuationService;
+    /** DRG-451. Validity is judged on the UTC date; tests pin it with a fixed clock. */
+    private Clock clock = Clock.systemUTC();
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setContinuationService(QuoteContinuationService continuationService) {
         this.continuationService = continuationService;
+    }
+
+    /** Test seam (DRG-451). Not autowired: production always uses the UTC system clock. */
+    void setClock(Clock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     private static final Set<QuoteStatus> EDITABLE_STATUSES = Set.of(QuoteStatus.DRAFT, QuoteStatus.REJECTED);
@@ -492,6 +502,18 @@ public class QuoteService {
         Quote saved = quoteRepository.save(quote);
         log.info("Quote {} expired", saved.getQuoteNumber());
         return quoteMapper.toDto(saved);
+    }
+
+    /**
+     * DRG-451 / BC-05-05. The scheduled sweep's per-quote step, run in its own transaction. Not implemented yet.
+     */
+    public boolean expireDue(Long id, LocalDate today) {
+        return false;
+    }
+
+    /** DRG-451. Stable QuoteExpired event id for a quote: EXPIRED is terminal, so one event per quote. */
+    public static UUID expiredEventIdFor(String quoteUuid) {
+        return UUID.nameUUIDFromBytes(("QuoteExpired:" + quoteUuid).getBytes(StandardCharsets.UTF_8));
     }
 
     public QuoteDto cancel(Long id) {
