@@ -6,6 +6,7 @@ DELETE /api/v1/deals/{id} -> PIPELINE:DealController
 DELETE /api/v1/field-definitions/{id}/values -> RECORDS:FieldDefinitionController
 DELETE /api/v1/leads/{id} -> PIPELINE:LeadController
 DELETE /api/v1/organizations/{id} -> ACCOUNTS:OrganizationController
+DELETE /api/v1/saved-views/{id} -> RECORDS:SavedViewController
 GET /api/v1/activities -> ENGAGEMENT:ActivityController
 GET /api/v1/activities/{id} -> ENGAGEMENT:ActivityController
 GET /api/v1/audit-entries -> RECORDS:AuditTrailController
@@ -40,6 +41,8 @@ GET /api/v1/organizations/{id}/segment -> ACCOUNTS:TerritoryAssignmentController
 GET /api/v1/organizations/{subjectId}/facts/proposals -> RECORDS:FactController
 GET /api/v1/playbooks/{id} -> GUIDANCE:PlaybookController
 GET /api/v1/playbooks/{id}/steps/next -> GUIDANCE:PlaybookController
+GET /api/v1/saved-views -> RECORDS:SavedViewController
+GET /api/v1/saved-views/{id} -> RECORDS:SavedViewController
 POST /api/v1/activities -> ENGAGEMENT:ActivityController
 POST /api/v1/activities/{id}/complete -> ENGAGEMENT:ActivityController
 POST /api/v1/contacts -> ACCOUNTS:ContactController
@@ -72,6 +75,7 @@ POST /api/v1/organizations/{subjectId}/facts/{factId}/accept -> RECORDS:FactCont
 POST /api/v1/organizations/{subjectId}/facts/{factId}/dismiss -> RECORDS:FactController
 POST /api/v1/playbooks -> GUIDANCE:PlaybookController
 POST /api/v1/playbooks/{id}/steps -> GUIDANCE:PlaybookController
+POST /api/v1/saved-views -> RECORDS:SavedViewController
 PUT /api/v1/contacts/{id} -> ACCOUNTS:ContactController
 PUT /api/v1/deals/{id} -> PIPELINE:DealController
 PUT /api/v1/field-definitions/{id} -> RECORDS:FieldDefinitionController
@@ -82,3 +86,4 @@ PUT /api/v1/organizations/{id} -> ACCOUNTS:OrganizationController
 PUT /api/v1/organizations/{id}/parent -> ACCOUNTS:OrganizationController
 PUT /api/v1/playbooks/{id} -> GUIDANCE:PlaybookController
 PUT /api/v1/playbooks/{id}/steps/{stepId} -> GUIDANCE:PlaybookController
+PUT /api/v1/saved-views/{id} -> RECORDS:SavedViewController
