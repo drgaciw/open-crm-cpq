@@ -10,14 +10,17 @@ import { MatButtonModule } from '@angular/material/button';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
 import {
   BulkPricingSimulationResponse,
+  CRM_STATUS_TONES,
+  type CrmStatusTone,
   PricingContext,
   PricingResult,
 } from '@frontend/shared-models';
-import { CopyButtonComponent, DataTableComponent, TableColumn } from '@frontend/shared-ui';
+import { CopyButtonComponent, TableColumn } from '@frontend/shared-ui';
 import { MOCK_BULK_CONTEXTS } from '../pricing-simulator.mock';
 
 const BULK_SOFT_CAP = 50;
-const RESULT_ROW_HEIGHT = 40;
+/** Virtual-scroll item size; matches the §5.4 data-table body row (36px). */
+const RESULT_ROW_HEIGHT = 36;
 const RESULT_VIEWPORT_MAX = 400;
 
 interface BulkResultRow {
@@ -173,7 +176,7 @@ function toRow(
 @Component({
   selector: 'cpq-bulk-simulator',
   standalone: true,
-  imports: [MatButtonModule, DataTableComponent, CopyButtonComponent, ScrollingModule, TextFieldModule],
+  imports: [MatButtonModule, CopyButtonComponent, ScrollingModule, TextFieldModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section data-testid="bulk-simulator" class="bulk-simulator">
@@ -192,7 +195,7 @@ function toRow(
 
       <div class="actions">
         <button
-          mat-raised-button
+          mat-flat-button
           color="primary"
           type="button"
           data-testid="bulk-simulate"
@@ -244,10 +247,12 @@ function toRow(
 
       @if (response(); as result) {
         <div data-testid="bulk-summary" class="summary">
-          <p>Total requests: {{ result.totalRequests }}</p>
-          <p>Successful requests: {{ result.successfulRequests }}</p>
-          <p>Failed requests: {{ result.failedRequests }}</p>
-          <p>Total execution time: {{ result.totalExecutionTimeMs }} ms</p>
+          <div class="summary-metrics">
+            <p class="summary-metric">Total requests: {{ result.totalRequests }}</p>
+            <p class="summary-metric">Successful requests: {{ result.successfulRequests }}</p>
+            <p class="summary-metric">Failed requests: {{ result.failedRequests }}</p>
+            <p class="summary-metric">Total execution time: {{ result.totalExecutionTimeMs }} ms</p>
+          </div>
           <div class="summary-actions">
             <button
               mat-stroked-button
@@ -281,7 +286,18 @@ function toRow(
               <tbody>
                 <tr *cdkVirtualFor="let row of rows(); trackBy: trackByIndex" class="virtual-row">
                   @for (col of columns; track col.key) {
-                    <td class="virtual-td">{{ $any(row)[col.key] }}</td>
+                    <td class="virtual-td">
+                      @if (col.key === 'status') {
+                        <span
+                          class="status-pill"
+                          [style.--status-pill-fill]="statusTone(row.status).container"
+                          [style.--status-pill-tone]="statusTone(row.status).ink"
+                          >{{ row.status }}</span
+                        >
+                      } @else {
+                        {{ $any(row)[col.key] }}
+                      }
+                    </td>
                   }
                 </tr>
               </tbody>
@@ -293,42 +309,78 @@ function toRow(
   `,
   styles: [
     `
+      /* SLDS 2 contract (docs/design/UI-CRM-SLDS-design-contract.md): tokens only (§2, §3). */
       .bulk-simulator {
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        padding: 16px 0 32px;
+        gap: var(--crm-space-md, 12px);
+        padding: var(--crm-space-lg, 16px) 0 var(--crm-space-xl, 24px);
       }
 
       .json-label {
-        font-weight: 600;
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-ink, #181818);
       }
 
+      /* Field look per §5.6: radius md(8), line-strong outline, weak on hover, brand on focus. */
       .json-input {
         width: 100%;
         box-sizing: border-box;
         font-family: ui-monospace, monospace;
-        font-size: 0.875rem;
-        padding: 12px;
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-ink, #181818);
+        background: var(--crm-color-surface, #fff);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border: 1px solid var(--crm-color-line-strong, #c9c9c9);
+        border-radius: var(--crm-radius-md, 8px);
+        caret-color: var(--crm-color-brand, #066afe);
+      }
+
+      .json-input::placeholder {
+        color: var(--crm-color-weak, #747474);
+      }
+
+      .json-input:hover {
+        border-color: var(--crm-color-weak, #747474);
+      }
+
+      .json-input:focus {
+        border-color: var(--crm-color-brand, #066afe);
       }
 
       .actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
       }
 
       .file-label {
         display: inline-flex;
         flex-direction: column;
-        gap: 4px;
-        font-size: 0.875rem;
+        gap: var(--crm-space-xs, 4px);
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        color: var(--crm-color-muted, #5c5c5c);
+      }
+
+      .file-label input {
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-ink, #181818);
+      }
+
+      /* Token banners (same look as .crm-dialog-banner, §5.12): danger / warning on their containers. */
+      .validation,
+      .cap-warning {
+        margin: 0;
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
       }
 
       .validation {
-        margin: 0;
-        color: var(--crm-color-danger);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       .validation p,
@@ -336,42 +388,72 @@ function toRow(
         margin: 0;
       }
 
-      .cap-warning {
-        margin: 0;
-        color: var(--crm-color-warning);
+      .validation ul {
+        margin-top: var(--crm-space-xs, 4px);
+        padding-left: var(--crm-space-lg, 16px);
       }
 
-      .summary p {
-        margin: 0 0 4px;
+      .cap-warning {
+        background: var(--crm-color-warning-container, #fef1cd);
+        color: var(--crm-color-warning-ink, #8c4b02);
+      }
+
+      /* Summary card per §5.7: radius lg(20), surface, 1px line, shadow-card. */
+      .summary {
+        padding: var(--crm-space-lg, 16px);
+        background: var(--crm-color-surface, #fff);
+        border: 1px solid var(--crm-color-line, #e5e5e5);
+        border-radius: var(--crm-radius-lg, 20px);
+        box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+      }
+
+      .summary-metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--crm-space-md, 12px);
+      }
+
+      .summary-metric {
+        margin: 0;
+        min-width: 112px;
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-neutral-container, #f3f3f3);
+        font-size: var(--crm-font-size-md, 0.875rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-ink, #181818);
       }
 
       .summary-actions {
         display: flex;
         align-items: center;
-        gap: 12px;
-        margin-top: 8px;
+        gap: var(--crm-space-sm, 8px);
+        margin-top: var(--crm-space-md, 12px);
       }
 
+      /* Data table per §5.4: 32px header band, 36px rows, sm(8) cells with lg(16) outer cells. */
       .virtual-table {
-        border: 1px solid var(--crm-color-line);
-        border-radius: var(--crm-radius-sm);
+        background: var(--crm-color-surface, #fff);
+        border: 1px solid var(--crm-color-line, #e5e5e5);
+        border-radius: var(--crm-radius-lg, 20px);
+        box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
         overflow: hidden;
       }
 
       .virtual-header {
         display: grid;
         grid-template-columns: repeat(10, 1fr);
-        background: var(--crm-color-canvas);
-        border-bottom: 1px solid var(--crm-color-line);
+        align-items: center;
+        min-height: 32px;
+        background: var(--crm-color-neutral-container, #f3f3f3);
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
 
       .virtual-th {
-        padding: 10px 12px;
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: var(--crm-color-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+        padding: 0 var(--crm-space-sm, 8px);
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-muted, #5c5c5c);
       }
 
       .virtual-viewport {
@@ -387,19 +469,52 @@ function toRow(
       .virtual-row {
         display: grid;
         grid-template-columns: repeat(10, 1fr);
-        border-bottom: 1px solid var(--crm-color-line);
+        align-items: center;
+        box-sizing: border-box;
+        height: 36px;
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
 
       .virtual-row:last-child {
         border-bottom: none;
       }
 
+      .virtual-row:hover {
+        background: var(--crm-color-neutral-container, #f3f3f3);
+      }
+
       .virtual-td {
-        padding: 8px 12px;
-        font-size: 0.875rem;
-        color: var(--crm-color-ink);
+        padding: 0 var(--crm-space-sm, 8px);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-ink, #181818);
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .virtual-th:first-child,
+      .virtual-td:first-child {
+        padding-left: var(--crm-space-lg, 16px);
+      }
+
+      .virtual-th:last-child,
+      .virtual-td:last-child {
+        padding-right: var(--crm-space-lg, 16px);
+      }
+
+      /* Status pill per §5.8: 22px, badge radius, sm(8) sides, 12px / 600 ink, tone fill + 35% tone inset. */
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 var(--crm-space-sm, 8px);
+        border-radius: var(--crm-radius-badge, 15rem);
+        background: var(--status-pill-fill);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-pill-tone) 35%, transparent);
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        line-height: 18px;
+        color: var(--crm-color-ink, #181818);
         white-space: nowrap;
       }
     `,
@@ -431,6 +546,11 @@ export class BulkSimulatorComponent {
   readonly response = signal<BulkPricingSimulationResponse | null>(null);
   readonly rows = signal<BulkResultRow[]>([]);
   readonly resultsJson = signal('');
+
+  /** Success / Failed pill tone, resolved through CRM_STATUS_TONES (contract §2 MUST 3). */
+  statusTone(status: BulkResultRow['status']): CrmStatusTone {
+    return status === 'Success' ? CRM_STATUS_TONES.success : CRM_STATUS_TONES.danger;
+  }
 
   viewportHeight(): number {
     return Math.min(this.rows().length * RESULT_ROW_HEIGHT, RESULT_VIEWPORT_MAX);
