@@ -291,6 +291,8 @@ public class QuoteLineItemService {
             item.setNetPrice(request.getListPrice());
             item.setExtendedAmount(request.getListPrice().multiply(BigDecimal.valueOf(request.getQuantity())));
             item.setPricingWaterfallJson(null);
+            // DRG-449: the margin belonged to the replaced price; the next calculate derives it again.
+            item.setMarginFraction(null);
         }
 
         QuoteLineItem saved = lineItemRepository.save(item);
@@ -412,6 +414,7 @@ public class QuoteLineItemService {
                 .configurationHash(item.getConfigurationHash())
                 .groupName(item.getGroupName())
                 .pricingExplanationCode(item.getPricingExplanationCode())
+                .marginFraction(item.getMarginFraction())
                 .notes(item.getNotes())
                 .schedule(RampScheduleViews.toDto(item))
                 .pricedPeriods(com.opencrm.quote.ramp.RampPricingSnapshot.pricedPeriods(item))

@@ -12,6 +12,7 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.common.event.dto.QuoteCreatedEvent;
 import com.opencrm.common.event.dto.QuoteExpiredEvent;
+import com.opencrm.common.event.dto.QuotePricedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.PricedPeriodView;
@@ -643,6 +644,7 @@ public class QuoteService {
                     .discountAmount(source.getDiscountAmount())
                     .netPrice(source.getNetPrice())
                     .extendedAmount(source.getExtendedAmount())
+                    .marginFraction(source.getMarginFraction())
                     .billingFrequency(source.getBillingFrequency())
                     .sortOrder(source.getSortOrder())
                     // DRG-448: a revision copy keeps each line's number, configuration and group unchanged.
@@ -718,6 +720,7 @@ public class QuoteService {
             // Flush the calculated root before mapping so the returned optimistic version is current.
             Quote saved = quoteRepository.save(quote);
             quoteRepository.flush();
+            publishPriced(saved, lineItems);
             return quoteMapper.toDto(saved);
         }
 
@@ -745,9 +748,72 @@ public class QuoteService {
         Quote saved = quoteRepository.save(quote);
         quoteRepository.flush();
         log.info("Calculated pricing for quote {}", saved.getQuoteNumber());
+        publishPriced(saved, lineItems);
         QuoteDto dto = quoteMapper.toDto(saved);
         stampRampView(dto, saved, pricedByLineId);
         return dto;
+    }
+
+    /**
+     * DRG-449 / BC-05-03. The single emission point of {@code QuotePriced} (ADR-018 D9), in calculate's transaction
+     * after the priced lines and totals are flushed. Every successful calculate is a new pricing, so each gets its own
+     * event id; a calculate that fails earlier rolls back and writes nothing. The tenant is the quote's stored one.
+     */
+    private void publishPriced(Quote saved, List<QuoteLineItem> lineItems) {
+        UUID eventId = UUID.randomUUID();
+        String quoteId = saved.getId() != null ? saved.getId().toString() : saved.getUuid();
+        QuotePricedEvent event = QuotePricedEvent.builder()
+                .eventId(eventId.toString())
+                .eventType(QuotePricedEvent.EVENT_TYPE)
+                .eventVersion(QuotePricedEvent.EVENT_VERSION)
+                .occurredAt(clock.instant())
+                .quoteId(quoteId)
+                .quoteUuid(saved.getUuid())
+                .quoteNumber(saved.getQuoteNumber())
+                .tenantId(saved.getTenantId())
+                .quoteVersion(saved.getVersion())
+                .currency(saved.getCurrency())
+                .subtotal(saved.getSubtotal())
+                .totalDiscount(saved.getTotalDiscount())
+                .totalAmount(saved.getTotalAmount())
+                .approvalState(saved.getApprovalState() != null ? saved.getApprovalState().name() : null)
+                .approvalTier(saved.getApprovalTier())
+                .lines(lineItems.stream().map(line -> QuotePricedEvent.PricedLine.builder()
+                        .lineItemId(line.getId() != null ? line.getId().toString() : null)
+                        .lineItemUuid(line.getUuid())
+                        .lineNumber(line.getLineNumber())
+                        .productExternalId(line.getProductExternalId())
+                        .quantity(line.getQuantity())
+                        .listPrice(line.getListPrice())
+                        .discountAmount(line.getDiscountAmount())
+                        .netPrice(line.getNetPrice())
+                        .extendedAmount(line.getExtendedAmount())
+                        .marginFraction(line.getMarginFraction())
+                        .build()).toList())
+                .build();
+        outboxEventPublisher.publish("Quote", quoteId, EventContractRegistry.QUOTE_PRICED_V1, event, eventId);
+    }
+
+    /**
+     * DRG-449. The cost-basis margin pricing-service returned for a line, as a fraction: its line metadata carries the
+     * line's margin under {@code margin} (DRG-438). Null when pricing derived none: the placeholder margin source
+     * sends no {@code margin}, and a missing cost or zero net sends one without {@code marginFraction}.
+     */
+    static BigDecimal lineMarginFraction(PricingLineResultView lineResult) {
+        Map<String, Object> metadata = lineResult.getMetadata();
+        if (metadata == null || !(metadata.get("margin") instanceof Map<?, ?> margin)) {
+            return null;
+        }
+        Object fraction = margin.get("marginFraction");
+        if (fraction == null) {
+            return null;
+        }
+        try {
+            return fraction instanceof BigDecimal decimal ? decimal : new BigDecimal(fraction.toString());
+        } catch (NumberFormatException ex) {
+            log.warn("Ignoring unreadable line margin from pricing: {}", fraction);
+            return null;
+        }
     }
 
     private void updateQuoteFromPricingData(Quote quote, PricingExecuteView pricingData) {
@@ -820,6 +886,7 @@ public class QuoteService {
             lineItem.setDiscountAmount(lineDiscount);
             lineItem.setNetPrice(netUnit);
             lineItem.setExtendedAmount(lineFinal);
+            lineItem.setMarginFraction(lineMarginFraction(lineResult));
             List<PricedPeriodView> periods = lineResult.getPricedPeriods();
             Object authoritativeType = lineResult.getMetadata() == null ? null : lineResult.getMetadata().get("authoritativeProductType");
             if (periods != null && !periods.isEmpty() && !AcceptedRampSnapshots.matchesAuthority(lineItem,authoritativeType))
