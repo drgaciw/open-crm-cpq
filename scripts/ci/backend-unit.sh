@@ -13,6 +13,8 @@ source "${SCRIPT_DIR}/common.sh"
 # Docker-free is enforced, not assumed: a unit test that reaches a Testcontainers class
 # (for example through a static helper on an integration base class) silently starts
 # containers wherever Docker happens to be available. The stage fails if that happens.
+bash "${SCRIPT_DIR}/common.test.sh"
+
 LOG_DIR="$(ci_repo_root)/ci-reports"
 mkdir -p "${LOG_DIR}"
 LOG_FILE="${LOG_DIR}/backend-unit.log"

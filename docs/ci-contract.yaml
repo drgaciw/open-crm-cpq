@@ -5,7 +5,7 @@
 
 schema_version: "1"
 repository: open-crm-cpq
-last_reviewed: "2026-12-01"
+last_reviewed: "2026-12-05"
 
 # JDK2 toolchain pins (GHA + Jenkins Maven/Node). Jenkins controller image is 2.580.3-lts-jdk25.
 toolchain:
@@ -32,6 +32,10 @@ ssot:
     main-verify.yml) run python3 scripts/ci/report-test-failures.py with if: failure(). It only prints
     failing JUnit cases as annotations, so a failure can be named from the run summary or the
     check-runs API without the job log; it never changes the job result.
+  maven_repo_retry: >-
+    scripts/ci/common.sh ci_mvn retries the whole Maven invocation when the log shows HTTP
+    429/502/503/504 from the repository (Maven Central rate limits). Compile and Surefire
+    failures are not retried. CI_MVN_TRANSIENT_RETRIES=1 disables extra attempts.
 
 scripts_ci:
   stages:
@@ -57,7 +61,7 @@ scripts_ci:
       jenkins_stage: Backend Unit
       jenkins_parallel_group: Parallel — Fast checks
       blocking: true
-      notes: "Maven verify -Punit-tests over the whole backend reactor (excludes integration- and docker-tagged tests); fails if Testcontainers starts a container, so the stage stays Docker-free"
+      notes: "Maven verify -Punit-tests over the whole backend reactor (excludes integration- and docker-tagged tests); fails if Testcontainers starts a container, so the stage stays Docker-free. Runs scripts/ci/common.test.sh first so ci_mvn's 429/5xx retry detector is checked before the reactor."
     - id: cpq-beta-python
       script: scripts/ci/cpq-beta-python.sh
       run_core_arg: cpq-beta-python

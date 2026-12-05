@@ -373,6 +373,10 @@ export type PageHeaderIconTone =
         align-items: stretch;
       }
 
+      .page-header-identity {
+        flex-basis: auto;
+      }
+
       .page-header--record .page-header-title {
         font-size: 1.25rem;
       }
