@@ -768,11 +768,13 @@ class AmendmentWorkflow {
         List<RevisionView> revisionViews = revisions(document.getId()).stream()
                 .sorted(Comparator.comparingInt(AmendmentDocumentRevision::getRevisionNo))
                 .map(revision -> new RevisionView(revision.getRevisionNo(), revision.getLifecycleChangeRevision(),
-                        revision.getStatusAtClose(), revision.getContentDigest(), revision.getInputsSnapshotRef()))
+                        revision.getStatusAtClose(), revision.getContentDigest(), revision.getInputsSnapshotRef(),
+                        revision.getTargetQuoteId()))
                 .toList();
         List<LineView> lineViews = lines(document.getId(), document.getCurrentRevisionNo()).stream()
                 .map(line -> new LineView(line.getChangeLineRef(), line.getRevisionNo(), line.getProductExternalId(),
-                        line.getPricebookVersion(), line.getConfigurationHash(), line.getPolicyDecisionId(), line.getBusinessCategory()))
+                        line.getPricebookVersion(), line.getConfigurationHash(), line.getPolicyDecisionId(), line.getBusinessCategory(),
+                        line.getSourceAcceptedLineUuid()))
                 .toList();
         return new AmendmentView(document.getId(), document.getContractId(), document.getProvisionalNumber(),
                 document.getAmendmentSeq(), document.getAmendmentNumber(), document.getStatus(), version(document),
