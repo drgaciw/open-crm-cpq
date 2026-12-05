@@ -7,9 +7,17 @@ import { filter, firstValueFrom, of } from 'rxjs';
 import { LoadingService } from '@frontend/shared-data-access';
 import { CommandPaletteItem, CommandPaletteService } from '@frontend/shared-ui';
 import { ShellComponent } from './shell.component';
+import { PRIMARY_NAV_ITEMS } from './nav-items';
 
 @Component({ template: '' })
 class RoutedPageComponent {}
+
+function required<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${what} to be rendered`);
+  }
+  return value;
+}
 
 describe('ShellComponent', () => {
   let fixture: ComponentFixture<ShellComponent>;
@@ -62,11 +70,11 @@ describe('ShellComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('uses side mode and opens sidenav on desktop', async () => {
+  it('removes the persistent sidenav on desktop: over-mode drawer starts closed', async () => {
     await setup(false);
     expect(observeSpy).toHaveBeenCalledWith('(max-width: 767.98px)');
-    expect(component.sidenavMode()).toBe('side');
-    expect(component.sidenavOpened()).toBe(true);
+    expect(component.sidenavMode()).toBe('over');
+    expect(component.sidenavOpened()).toBe(false);
   });
 
   it('uses over mode and starts closed on mobile', async () => {
@@ -89,8 +97,14 @@ describe('ShellComponent', () => {
   it('moves focus to the main landmark without navigating on skip-link activation', async () => {
     await setup(false);
     const root = fixture.nativeElement as HTMLElement;
-    const link = root.querySelector<HTMLAnchorElement>('a.skip-link')!;
-    const main = root.querySelector<HTMLElement>('main#main-content')!;
+    const link = required(
+      root.querySelector<HTMLAnchorElement>('a.skip-link'),
+      'a.skip-link',
+    );
+    const main = required(
+      root.querySelector<HTMLElement>('main#main-content'),
+      'main#main-content',
+    );
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
 
     link.focus();
@@ -100,12 +114,85 @@ describe('ShellComponent', () => {
     expect(document.activeElement).toBe(main);
   });
 
-  it('exposes aria-label on sidenav navigation', async () => {
+  it('renders header, navigation and main landmarks', async () => {
     await setup(false);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('header')).toBeTruthy();
+    expect(el.querySelector('nav[aria-label="Main navigation"]')).toBeTruthy();
+    expect(el.querySelector('main#main-content')).toBeTruthy();
+  });
+
+  it('exposes the mobile drawer as the "Main navigation" landmark', async () => {
+    await setup(true);
     const el = fixture.nativeElement as HTMLElement;
     const sidenav = el.querySelector('mat-sidenav');
     expect(sidenav?.getAttribute('aria-label')).toBe('Main navigation');
     expect(sidenav?.getAttribute('role')).toBe('navigation');
+  });
+
+  it('labels the desktop drawer "App launcher" so the tab bar keeps the unique "Main navigation" name', async () => {
+    await setup(false);
+    const el = fixture.nativeElement as HTMLElement;
+    const sidenav = el.querySelector('mat-sidenav');
+    expect(sidenav?.getAttribute('aria-label')).toBe('App launcher');
+    expect(sidenav?.getAttribute('role')).toBe('navigation');
+    expect(
+      el.querySelectorAll(
+        'nav[aria-label="Main navigation"], [role="navigation"][aria-label="Main navigation"]',
+      ).length,
+    ).toBe(1);
+  });
+
+  it('renders the tab bar with primary routerLinks and a More trigger on desktop', async () => {
+    await setup(false);
+    const el = fixture.nativeElement as HTMLElement;
+    const tabBar = el.querySelector('app-nav-tabs');
+    expect(tabBar).toBeTruthy();
+    const hrefs = Array.from(
+      required(tabBar, 'tabBar').querySelectorAll('a.nav-tab'),
+    ).map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(PRIMARY_NAV_ITEMS.map((item) => item.route));
+    expect(
+      required(tabBar, 'tabBar').querySelector(
+        'button[data-testid="nav-more-trigger"]',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('hides the tab bar on mobile', async () => {
+    await setup(true);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-nav-tabs'),
+    ).toBeNull();
+  });
+
+  it('waffle (app launcher) button toggles the drawer on mobile', async () => {
+    await setup(true);
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = required(
+      root.querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]'),
+      'app launcher button',
+    );
+    expect(toggle.querySelector('mat-icon')?.textContent?.trim()).toBe('apps');
+    toggle.click();
+    fixture.detectChanges();
+    expect(component.sidenavOpened()).toBe(true);
+    toggle.click();
+    fixture.detectChanges();
+    expect(component.sidenavOpened()).toBe(false);
+  });
+
+  it('waffle button also opens the full navigation drawer on desktop', async () => {
+    await setup(false);
+    const root = fixture.nativeElement as HTMLElement;
+    const toggle = required(
+      root.querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]'),
+      'app launcher button',
+    );
+    toggle.click();
+    fixture.detectChanges();
+    expect(component.sidenavOpened()).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('hamburger toggle opens mobile sidenav', async () => {
@@ -120,8 +207,11 @@ describe('ShellComponent', () => {
   it('exposes the drawer relationship and tracks its expanded state', async () => {
     await setup(true);
     const root = fixture.nativeElement as HTMLElement;
-    const drawer = root.querySelector('mat-sidenav')!;
-    const toggle = root.querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]')!;
+    const drawer = required(root.querySelector('mat-sidenav'), 'mat-sidenav');
+    const toggle = required(
+      root.querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]'),
+      'button[aria-label="Toggle menu"]',
+    );
 
     expect(drawer.id).not.toBe('');
     expect(toggle.getAttribute('aria-controls')).toBe(drawer.id);
@@ -139,11 +229,21 @@ describe('ShellComponent', () => {
   it('closes the temporary drawer when selecting a sidebar route or the already active link', async () => {
     await setup(true);
     const root = fixture.nativeElement as HTMLElement;
-    const sidebarLink = root.querySelector<HTMLAnchorElement>('app-sidebar a[href="/organizations"]')!;
-    const toggle = root.querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]')!;
+    const sidebarLink = required(
+      root.querySelector<HTMLAnchorElement>(
+        'app-sidebar a[href="/organizations"]',
+      ),
+      'app-sidebar a[href="/organizations"]',
+    );
+    const toggle = required(
+      root.querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]'),
+      'button[aria-label="Toggle menu"]',
+    );
 
     const open = async () => {
-      const drawerOpened = firstValueFrom(component.sidenav.openedChange.pipe(filter(Boolean)));
+      const drawerOpened = firstValueFrom(
+        component.sidenav.openedChange.pipe(filter(Boolean)),
+      );
       toggle.click();
       fixture.detectChanges();
       await drawerOpened;
@@ -165,25 +265,54 @@ describe('ShellComponent', () => {
     expect(component.sidenavOpened()).toBe(false);
   });
 
-  it('keeps the desktop drawer open and marks only the active sidebar destination as current', async () => {
+  it('closes the desktop launcher drawer after a destination is chosen and marks the active tab as current', async () => {
     await setup(false);
     const root = fixture.nativeElement as HTMLElement;
-    const accounts = root.querySelector<HTMLAnchorElement>('app-sidebar a[href="/organizations"]')!;
-    const quotes = root.querySelector<HTMLAnchorElement>('app-sidebar a[href="/quotes"]')!;
+    const toggle = required(
+      root.querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]'),
+      'button[aria-label="Toggle menu"]',
+    );
+    const drawerAccounts = required(
+      root.querySelector<HTMLAnchorElement>(
+        'app-sidebar a[href="/organizations"]',
+      ),
+      'app-sidebar a[href="/organizations"]',
+    );
 
-    accounts.click();
+    const drawerOpened = firstValueFrom(
+      component.sidenav.openedChange.pipe(filter(Boolean)),
+    );
+    toggle.click();
+    fixture.detectChanges();
+    await drawerOpened;
+
+    drawerAccounts.click();
+    fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(component.sidenavOpened()).toBe(true);
-    expect(accounts.getAttribute('aria-current')).toBe('page');
-    expect(quotes.hasAttribute('aria-current')).toBe(false);
+    expect(TestBed.inject(Router).url).toBe('/organizations');
+    expect(component.sidenavOpened()).toBe(false);
 
-    quotes.click();
+    const accountsTab = required(
+      root.querySelector<HTMLAnchorElement>(
+        'app-nav-tabs a.nav-tab[href="/organizations"]',
+      ),
+      'app-nav-tabs a.nav-tab[href="/organizations"]',
+    );
+    const quotesTab = required(
+      root.querySelector<HTMLAnchorElement>(
+        'app-nav-tabs a.nav-tab[href="/quotes"]',
+      ),
+      'app-nav-tabs a.nav-tab[href="/quotes"]',
+    );
+    expect(accountsTab.getAttribute('aria-current')).toBe('page');
+    expect(quotesTab.hasAttribute('aria-current')).toBe(false);
+
+    quotesTab.click();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(component.sidenavOpened()).toBe(true);
-    expect(accounts.hasAttribute('aria-current')).toBe(false);
-    expect(quotes.getAttribute('aria-current')).toBe('page');
+    expect(accountsTab.hasAttribute('aria-current')).toBe(false);
+    expect(quotesTab.getAttribute('aria-current')).toBe('page');
   });
 
   it('shows a global progress bar while LoadingService reports loading', async () => {
@@ -213,7 +342,8 @@ describe('ShellComponent', () => {
     trigger?.click();
 
     expect(commandPaletteMock.open).toHaveBeenCalledTimes(1);
-    const items = commandPaletteMock.open.mock.calls[0][0] as CommandPaletteItem[];
+    const items = commandPaletteMock.open.mock
+      .calls[0][0] as CommandPaletteItem[];
     const routes = items.map((item) => item.route?.join('/'));
     expect(routes).toEqual(
       expect.arrayContaining([

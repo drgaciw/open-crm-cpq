@@ -67,8 +67,18 @@ describe('SidebarComponent', () => {
     expect(anchors.length).toBe(NAV_ITEMS.length);
     NAV_ITEMS.forEach((item, index) => {
       const anchor = anchors[index];
-      expect(anchor.querySelector('mat-icon')?.textContent?.trim()).toBe(item.icon);
+      expect(anchor.querySelector('mat-icon')?.textContent?.trim()).toBe(
+        item.icon,
+      );
       expect(anchor.textContent).toContain(item.label);
     });
+  });
+
+  it('keeps the e2e selector app-sidebar a[mat-list-item] [matListItemTitle] for every destination', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const titles = Array.from(
+      el.querySelectorAll('a[mat-list-item] [matListItemTitle]'),
+    ).map((t) => t.textContent?.trim());
+    expect(titles).toEqual(NAV_ITEMS.map((item) => item.label));
   });
 });
