@@ -128,7 +128,7 @@ class QuoteContinuationServiceTest {
     @Test void targetRevisionIsReloadedAtCalculateAndAtAccept() {
         continuations.author(request(LocalDate.of(2028,7,1)));target.setCommercialRevision(8L);
         assertThatThrownBy(() -> lifecycle.calculate(1L)).isInstanceOf(BusinessException.class);verifyNoInteractions(pricing);
-        target.setCommercialRevision(7L);lifecycle.calculate(1L);target.setCommercialRevision(8L);saved.setStatus(QuoteStatus.SENT);
+        target.setCommercialRevision(7L);lifecycle.calculate(1L);org.mockito.Mockito.clearInvocations(outbox);target.setCommercialRevision(8L);saved.setStatus(QuoteStatus.SENT);
         assertThatThrownBy(() -> lifecycle.accept(1L)).isInstanceOf(BusinessException.class);
         assertThat(saved.getStatus()).isEqualTo(QuoteStatus.SENT);verifyNoInteractions(outbox);
     }
