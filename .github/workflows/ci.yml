@@ -308,21 +308,76 @@ jobs:
           java-version: '25'
           distribution: temurin
           overwrite-settings: false
-      - name: Cache OWASP dependency-check NVD data
-        uses: actions/cache@v6
+      # DRG-945: the NVD database lives in a pinned directory and is restored and saved
+      # by separate steps. The old single actions/cache step saved only when the job
+      # passed. This job had never passed, so no cache was ever written ("Cache not
+      # found" on every nightly). The save step below depends on the NVD update
+      # succeeding, not on the job passing, so a night that fails only on CVSS >= 7
+      # findings still keeps its database.
+      - name: Pin dependency-check data directory
+        id: dc-data
+        run: |
+          dir="${RUNNER_TEMP}/dependency-check-data"
+          mkdir -p "$dir"
+          echo "dir=${dir}" >> "$GITHUB_OUTPUT"
+          # The plugin reads ${dataDirectory}; a -D in MAVEN_OPTS reaches it (verified
+          # with -X: "(f) dataDirectory = <dir>").
+          echo "MAVEN_OPTS=${MAVEN_OPTS:-} -DdataDirectory=${dir}" >> "$GITHUB_ENV"
+          # ISO week: one cache entry per week. Later nights restore it and only fetch
+          # the NVD changes since the last update.
+          echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore OWASP dependency-check NVD data
+        id: dc-cache
+        uses: actions/cache/restore@v6
         with:
-          path: ${{ runner.temp }}/m2/org/owasp/dependency-check-data
-          # 12.2.2 has an H2 schema change vs 12.1.3; do not restore a pre-12.2.2 cache.
-          key: owasp-dependency-check-data-v12.2.2-${{ runner.os }}-${{ hashFiles('backend/pom.xml') }}
+          path: ${{ steps.dc-data.outputs.dir }}
+          # 12.2.2 has an H2 schema change vs 12.1.3; the version in the key keeps
+          # older databases out.
+          key: owasp-dc-nvd-data-v12.2.2-${{ runner.os }}-${{ steps.dc-data.outputs.week }}
           restore-keys: |
-            owasp-dependency-check-data-v12.2.2-${{ runner.os }}-
+            owasp-dc-nvd-data-v12.2.2-${{ runner.os }}-
       # Single invocation via run-core (CI contract). The script pins 12.2.2 and uses
       # pom failBuildOnCVSS=7 with no CLI override. No continue-on-error: a failed
       # scan or CVSS >= 7 finding fails this job (Decision, 1:14 PM CT Dec 1).
       # No second fully-qualified mvn check: it duplicated the script and the
       # 60-minute job timed out mid-NVD-update on recent nightlies.
+      # NVD_API_KEY: the pom reads it through nvdApiKeyEnvironmentVariable. With
+      # no NVD_API_KEY secret this is empty, and the scan stays keyless as before.
+      # Whether to add the secret is an owner decision (DRG-945 AC-1, gate G05).
       - name: Security audit (scripted OWASP 12.2.2, CVSS 7 from pom)
-        run: bash scripts/ci/run-core.sh security-audit
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          set -o pipefail
+          bash scripts/ci/run-core.sh security-audit 2>&1 | tee "${RUNNER_TEMP}/security-audit.log"
+      # Save only a complete database. Skip the save when:
+      #  - the job was cancelled (the 90-minute timeout can stop a fill halfway through);
+      #  - this week's entry already exists (cache keys cannot be overwritten);
+      #  - the NVD update logged an error;
+      #  - no HTML report was written (the scan never reached analysis).
+      - name: Decide whether to save NVD data
+        id: dc-save
+        if: ${{ !cancelled() && steps.dc-cache.outputs.cache-hit != 'true' }}
+        run: |
+          dir='${{ steps.dc-data.outputs.dir }}'
+          log="${RUNNER_TEMP}/security-audit.log"
+          save=false
+          if [ ! -f "${dir}/odc.mv.db" ]; then
+            echo "::warning::No dependency-check database in ${dir}; NVD cache not saved."
+          elif [ ! -f backend/target/dependency-check-report.html ]; then
+            echo "dependency-check did not write a report; NVD cache not saved."
+          elif [ ! -f "$log" ] || grep -qE 'Error updating the NVD Data|NvdApiException|UpdateException|NoDataException' "$log"; then
+            echo "::warning::NVD update did not complete; NVD cache not saved."
+          else
+            save=true
+          fi
+          echo "save=${save}" >> "$GITHUB_OUTPUT"
+      - name: Save OWASP dependency-check NVD data
+        if: ${{ !cancelled() && steps.dc-save.outputs.save == 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.dc-data.outputs.dir }}
+          key: ${{ steps.dc-cache.outputs.cache-primary-key }}
       - name: Upload dependency-check report
         if: always()
         uses: actions/upload-artifact@v7
