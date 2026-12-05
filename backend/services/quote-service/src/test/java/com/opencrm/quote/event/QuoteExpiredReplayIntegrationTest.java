@@ -85,6 +85,7 @@ class QuoteExpiredReplayIntegrationTest {
 
     private final List<ProducerRecord<String, String>> deliveries = new ArrayList<>();
     private KafkaTemplate<String, String> kafka;
+    private String targetKey;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -92,9 +93,15 @@ class QuoteExpiredReplayIntegrationTest {
         jdbc.update("DELETE FROM outbox_events");
         deliveries.clear();
         kafka = mock(KafkaTemplate.class);
-        // The first send is never acknowledged (the relay times out and keeps the row); later sends are acknowledged.
+        // The schema is shared with other quote-service tests, and the expiry sweep is global: it can also expire
+        // their leftover quotes. Only the aggregate under test is recorded; its first send is never acknowledged
+        // (the relay times out and keeps the row), and every other send is acknowledged.
         when(kafka.send(any(ProducerRecord.class))).thenAnswer(call -> {
-            deliveries.add(call.getArgument(0));
+            ProducerRecord<String, String> record = call.getArgument(0);
+            if (!record.key().equals(targetKey)) {
+                return CompletableFuture.completedFuture(null);
+            }
+            deliveries.add(record);
             return deliveries.size() == 1
                     ? new CompletableFuture<SendResult<String, String>>()
                     : CompletableFuture.completedFuture(null);
@@ -105,6 +112,7 @@ class QuoteExpiredReplayIntegrationTest {
     @DisplayName("the same outbox row delivered twice: one row, one eventId, identical registry-valid payloads")
     void redeliveredOutboxRowIsIdenticalAndRegistryValid() throws Exception {
         Quote due = quote(LocalDate.now(ZoneOffset.UTC).minusDays(1));
+        targetKey = due.getQuoteNumber();
         expiryJob.runOnce();
         expiryJob.runOnce();
         assertThat(rows(due)).as("the producer writes one row for one expiry").isEqualTo(1L);
