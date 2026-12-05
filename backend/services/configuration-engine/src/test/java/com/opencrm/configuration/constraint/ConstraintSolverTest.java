@@ -272,6 +272,82 @@ class ConstraintSolverTest {
     }
 
     @Test
+    @DisplayName("DRG-425 compatibility: a candidate whose own EXCLUDES rule hits a selected product is not available")
+    void candidateThatExcludesASelectedProductIsNotAvailable() {
+        ConfigurationSession session = session("10", Map.of("addon", "20"));
+        when(ruleClient.getRulesForProduct(10L)).thenReturn(List.of(
+                ProductConfigurationRuleDto.builder()
+                        .id(1L).ruleType("RECOMMENDS").sourceProductId(10L).targetProductId(30L).build(),
+                ProductConfigurationRuleDto.builder()
+                        .id(2L).ruleType("RECOMMENDS").sourceProductId(10L).targetProductId(40L).build()
+        ));
+        when(ruleClient.getRulesForProduct(20L)).thenReturn(List.of());
+        // 40 declares it cannot sit next to the already-selected 20: selecting it would add a hard EXCLUDES
+        // violation, so it must not be offered.
+        when(ruleClient.getRulesForProduct(30L)).thenReturn(List.of());
+        when(ruleClient.getRulesForProduct(40L)).thenReturn(List.of(
+                ProductConfigurationRuleDto.builder()
+                        .id(3L).ruleType("EXCLUDES").sourceProductId(40L).targetProductId(20L).build()
+        ));
+
+        assertThat(solver.availableOptionIds(session)).containsExactly(30L);
+    }
+
+    @Test
+    @DisplayName("DRG-425 compatibility: an inactive EXCLUDES on the candidate does not hide it")
+    void inactiveCandidateExcludesDoesNotHideIt() {
+        ConfigurationSession session = session("10", Map.of());
+        when(ruleClient.getRulesForProduct(10L)).thenReturn(List.of(
+                ProductConfigurationRuleDto.builder()
+                        .id(1L).ruleType("RECOMMENDS").sourceProductId(10L).targetProductId(30L).build()
+        ));
+        when(ruleClient.getRulesForProduct(30L)).thenReturn(List.of(
+                ProductConfigurationRuleDto.builder().id(2L).ruleType("EXCLUDES")
+                        .sourceProductId(30L).targetProductId(10L).status("RETIRED").build()
+        ));
+
+        assertThat(solver.availableOptionIds(session)).containsExactly(30L);
+    }
+
+    @Test
+    @DisplayName("DRG-425 cardinality: a product already selected under any option key is never offered again")
+    void productSelectedUnderAnotherKeyIsNotOfferedAgain() {
+        ConfigurationSession session = session("10", Map.of("addon", "30"));
+        when(ruleClient.getRulesForProduct(10L)).thenReturn(List.of(
+                ProductConfigurationRuleDto.builder()
+                        .id(1L).ruleType("RECOMMENDS").sourceProductId(10L).targetProductId(30L).build()
+        ));
+        when(ruleClient.getRulesForProduct(30L)).thenReturn(List.of());
+
+        assertThat(solver.availableOptionIds(session)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("DRG-425 diff: newly available = after minus before; newly unavailable = before minus after, "
+            + "minus what is now selected")
+    void availabilityDiffComparesBeforeAndAfter() {
+        // 30 was just selected (so it left "available" because it is chosen, not because it became unavailable);
+        // 40 was excluded by the change; 50 was unlocked by it.
+        ConfigurationSession after = session("10", Map.of("addon", "30"));
+
+        ConstraintSolver.AvailabilityDiff diff = ConstraintSolver.availabilityDiff(
+                List.of(30L, 40L, 60L), List.of(60L, 50L), after);
+
+        assertThat(diff.newlyAvailableOptionIds()).containsExactly(50L);
+        assertThat(diff.newlyUnavailableOptionIds()).containsExactly(40L);
+    }
+
+    @Test
+    @DisplayName("DRG-425 diff: nothing changed yields two empty lists, never null")
+    void availabilityDiffEmptyWhenUnchanged() {
+        ConstraintSolver.AvailabilityDiff diff = ConstraintSolver.availabilityDiff(
+                List.of(30L), List.of(30L), session("10", Map.of()));
+
+        assertThat(diff.newlyAvailableOptionIds()).isEmpty();
+        assertThat(diff.newlyUnavailableOptionIds()).isEmpty();
+    }
+
+    @Test
     @DisplayName("sessionAttributes copies selection map for expression evaluation")
     void sessionAttributesFromSelections() {
         ConfigurationSession session = session("10", Map.of("color", "red", "size", "L"));
