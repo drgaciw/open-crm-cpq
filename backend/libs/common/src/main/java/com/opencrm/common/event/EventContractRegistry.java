@@ -33,6 +33,7 @@ import com.opencrm.common.event.dto.ProductRevisedEvent;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.common.event.dto.QuoteCreatedEvent;
 import com.opencrm.common.event.dto.QuoteEvaluatedEvent;
+import com.opencrm.common.event.dto.QuoteExpiredEvent;
 import com.opencrm.common.event.dto.RampAppliedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
@@ -302,6 +303,14 @@ public final class EventContractRegistry {
     public static final EventContract QUOTE_CREATED_V1 = published(
             "QuoteCreated", "quote-service", KafkaTopics.QUOTE_CREATED, QuoteCreatedEvent.class);
 
+    /**
+     * DRG-451 / BC-05-05. ExpireQuote: a SENT quote moved to EXPIRED, manually or by the scheduled sweep, written in
+     * the same transaction by quote-service's single emission point. Registered PUBLISHED with its first producer;
+     * recommended, pending owner confirmation (docs/renewals-amendments/prereq/delegated-drg-451-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_EXPIRED_V1 = published(
+            "QuoteExpired", "quote-service", KafkaTopics.QUOTE_EXPIRED, QuoteExpiredEvent.class);
+
     /** DRG-444 / BC-04-04. Approve, with the approver's comment. */
     public static final EventContract APPROVAL_GRANTED_V1 = published(
             "ApprovalGranted", "approval-routing", KafkaTopics.APPROVAL_GRANTED, ApprovalGrantedEvent.class);
@@ -377,6 +386,7 @@ public final class EventContractRegistry {
             PRICE_BOOK_PUBLISHED_V1,
             SIGNATURE_COMPLETED_V1,
             QUOTE_CREATED_V1,
+            QUOTE_EXPIRED_V1,
             APPROVAL_GRANTED_V1,
             APPROVAL_REJECTED_V1,
             APPROVAL_ESCALATED_V1,
