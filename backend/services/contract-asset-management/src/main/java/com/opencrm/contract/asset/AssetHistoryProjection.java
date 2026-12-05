@@ -4,6 +4,7 @@ import com.opencrm.common.event.dto.AssetAmendedEvent;
 import com.opencrm.common.event.dto.AssetCreatedEvent;
 import com.opencrm.common.event.dto.AssetSupersededEvent;
 import com.opencrm.common.event.dto.AssetTerminatedEvent;
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -173,18 +174,18 @@ public class AssetHistoryProjection {
     @Transactional(readOnly = true)
     public SupersedeChainDto chain(String assetId, String direction) {
         InstalledBaseReadScope scope = InstalledBaseReadScope.current();
-        if (!scope.open() || !visible(scope, assetId)) {
+        Set<String> visible = scope.open() ? visibleIds(scope.tenantId(), null) : Set.of();
+        if (!scope.open() || blank(assetId) || (visible != null && !visible.contains(assetId))) {
             throw new ResourceNotFoundException("Asset", assetId);
         }
         String selected = directionOf(direction);
-        Set<String> visible = visibleIds(scope.tenantId(), null);
         Map<String, List<AssetHistoryEntry>> successorsOf = new HashMap<>();
         Map<String, List<AssetHistoryEntry>> predecessorsOf = new HashMap<>();
         for (AssetHistoryEntry link : supersededLinks(visible)) {
             if (blank(link.getSuccessorAssetId())) {
                 continue;
             }
-            String predecessor = blank(link.getPredecessorAssetId()) ? link.getAssetId() : link.getPredecessorAssetId();
+            String predecessor = predecessorOf(link);
             successorsOf.computeIfAbsent(predecessor, ignored -> new ArrayList<>()).add(link);
             predecessorsOf.computeIfAbsent(link.getSuccessorAssetId(), ignored -> new ArrayList<>()).add(link);
         }
@@ -291,7 +292,7 @@ public class AssetHistoryProjection {
             next.sort(Comparator.comparing(AssetHistoryEntry::getEffectiveDate)
                     .thenComparingLong(AssetHistoryEntry::getAppliedOrder));
             for (AssetHistoryEntry link : next) {
-                String target = forward ? link.getSuccessorAssetId() : link.getPredecessorAssetId();
+                String target = forward ? link.getSuccessorAssetId() : predecessorOf(link);
                 if (blank(target) || (visible != null && !visible.contains(target)) || !seen.add(target)) {
                     continue;
                 }
@@ -401,7 +402,12 @@ public class AssetHistoryProjection {
         if ("successors".equalsIgnoreCase(direction)) {
             return "successors";
         }
-        throw new IllegalArgumentException("direction must be predecessors, successors, or both");
+        throw new BusinessException("direction must be predecessors, successors, or both", "VALIDATION_REJECTED");
+    }
+
+    /** A superseded fact with no predecessor id names its own asset as the predecessor. */
+    private static String predecessorOf(AssetHistoryEntry link) {
+        return blank(link.getPredecessorAssetId()) ? link.getAssetId() : link.getPredecessorAssetId();
     }
 
     private static boolean blank(String value) {

@@ -225,6 +225,9 @@ public class AssetReportService {
         if (windowStart.isAfter(windowEnd)) {
             throw new BusinessException("windowStart must be on or before windowEnd", VALIDATION);
         }
+        if (asOf != null) {
+            throw new BusinessException("asOf cannot be combined with windowStart and windowEnd", VALIDATION);
+        }
         return new Window(windowStart, windowEnd);
     }
 
