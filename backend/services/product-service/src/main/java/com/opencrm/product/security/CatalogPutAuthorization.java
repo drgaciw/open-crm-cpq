@@ -20,6 +20,7 @@ public class CatalogPutAuthorization {
         return rules -> rules.requestMatchers(HttpMethod.PUT,
                         "/api/v1/product-bundles/*/items/*",
                         "/api/v1/product-bundles/*",
+                        "/api/v1/product-bundles/*/structure",
                         "/api/v1/configuration/rules/*")
                 .hasAuthority(ADMIN);
     }
