@@ -194,6 +194,46 @@ class ConfigurationSessionControllerTest {
     }
 
     @Test
+    @DisplayName("DRG-425: POST and DELETE selection responses carry violations, available options and the diff")
+    void selectionResponsesCarryValidationVerdictAndAvailabilityDiff() throws Exception {
+        ConfigurationSessionDto verdict = sampleDto.toBuilder()
+                .valid(false)
+                .openViolations(List.of(com.opencrm.common.dto.ConfigurationViolation.builder()
+                        .ruleType("EXCLUDES")
+                        .description("30 is incompatible with 40")
+                        .build()))
+                .availableOptionIds(List.of(60L, 50L))
+                .newlyAvailableOptionIds(List.of(50L))
+                .newlyUnavailableOptionIds(List.of(40L))
+                .build();
+        when(sessionService.addSelection(1L, "addon", "30")).thenReturn(verdict);
+        when(sessionService.removeSelection(1L, "addon")).thenReturn(verdict.toBuilder()
+                .valid(true)
+                .openViolations(List.of())
+                .availableOptionIds(List.of(30L, 40L, 60L))
+                .newlyAvailableOptionIds(List.of(30L, 40L))
+                .newlyUnavailableOptionIds(List.of(50L))
+                .build());
+
+        mockMvc.perform(post("/api/v1/configurations/1/selections")
+                        .param("optionKey", "addon")
+                        .param("optionValue", "30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.valid").value(false))
+                .andExpect(jsonPath("$.data.openViolations[0].ruleType").value("EXCLUDES"))
+                .andExpect(jsonPath("$.data.availableOptionIds[1]").value(50))
+                .andExpect(jsonPath("$.data.newlyAvailableOptionIds[0]").value(50))
+                .andExpect(jsonPath("$.data.newlyUnavailableOptionIds[0]").value(40));
+
+        mockMvc.perform(delete("/api/v1/configurations/1/selections/addon"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.valid").value(true))
+                .andExpect(jsonPath("$.data.openViolations").isEmpty())
+                .andExpect(jsonPath("$.data.newlyAvailableOptionIds[1]").value(40))
+                .andExpect(jsonPath("$.data.newlyUnavailableOptionIds[0]").value(50));
+    }
+
+    @Test
     @DisplayName("GET / lists the authenticated caller's sessions, never another user's (ADR-016)")
     void listByUserReturnsDtos() throws Exception {
         when(sessionService.getByUserAndStatus(TestTokens.oidOf("user-1"), ConfigurationStatus.IN_PROGRESS))
