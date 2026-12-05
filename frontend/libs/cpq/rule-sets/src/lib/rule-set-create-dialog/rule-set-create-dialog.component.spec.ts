@@ -88,7 +88,7 @@ describe('RuleSetCreateDialogComponent', () => {
       'mat-dialog-actions',
     );
     const submit = actions?.querySelector<HTMLButtonElement>(
-      'button[mat-raised-button]',
+      'button[mat-flat-button]',
     );
     const cancel = actions?.querySelector<HTMLButtonElement>(
       'button[mat-dialog-close]',

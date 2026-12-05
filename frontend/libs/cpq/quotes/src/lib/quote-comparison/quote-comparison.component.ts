@@ -1,19 +1,21 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DecimalPipe } from '@angular/common';
+import { MatButtonModule } from '@angular/material/button';
 import { finalize } from 'rxjs';
+import { CRM_STATUS_TONES } from '@frontend/shared-models';
 import { QuoteComparison, QuoteComparisonService } from './quote-comparison.service';
 
 @Component({
   selector: 'cpq-quote-comparison',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, MatButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section aria-label="Opportunity quote comparison" class="comparison">
       <h2>Alternative quotes</h2>
-      <button type="button" (click)="load()" [disabled]="busy()">{{ result() ? 'Refresh comparison' : 'Compare opportunity quotes' }}</button>
+      <button mat-stroked-button type="button" (click)="load()" [disabled]="busy()">{{ result() ? 'Refresh comparison' : 'Compare opportunity quotes' }}</button>
       @if (busy()) { <p role="status">Loading comparison…</p> }
-      @if (error(); as message) { <p role="alert">{{ message }}</p> }
+      @if (error(); as message) { <p class="comparison-error" role="alert">{{ message }}</p> }
       @if (result(); as comparison) {
         @if (comparison.quotes.length === 0) { <p>No quotes for this opportunity.</p> }
         @else {
@@ -25,8 +27,8 @@ import { QuoteComparison, QuoteComparisonService } from './quote-comparison.serv
               <thead><tr><th scope="col">Attribute</th>
                 @for (quote of comparison.quotes; track quote.id) {
                   <th scope="col">{{ quote.quoteNumber }} — {{ quote.name }}
-                    @if (quote.primary) { <span class="badge">Primary</span> }
-                    @else { <button type="button" [disabled]="busy()" (click)="markPrimary(quote.id)" [attr.aria-label]="'Mark ' + quote.quoteNumber + ' as Primary'">Mark as Primary</button> }
+                    @if (quote.primary) { <span class="badge" [style.--badge-fill]="primaryTone.container" [style.--badge-tone]="primaryTone.ink">Primary</span> }
+                    @else { <button mat-button type="button" class="mark-primary" [disabled]="busy()" (click)="markPrimary(quote.id)" [attr.aria-label]="'Mark ' + quote.quoteNumber + ' as Primary'">Mark as Primary</button> }
                   </th>
                 }
               </tr></thead>
@@ -56,17 +58,70 @@ import { QuoteComparison, QuoteComparisonService } from './quote-comparison.serv
     </section>
   `,
   styles: `
-    .comparison { padding: 16px; border: 1px solid #ddd; border-radius: 8px; }
-    .table-scroll { overflow-x: auto; margin-top: 16px; }
+    /* Card per §5.7 (radius lg, surface, 1px line, shadow-card; title 16px / 700). */
+    .comparison {
+      display: block;
+      padding: var(--crm-space-lg, 16px);
+      background: var(--crm-color-surface, #fff);
+      border: 1px solid var(--crm-color-line, #e5e5e5);
+      border-radius: var(--crm-radius-lg, 20px);
+      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+      color: var(--crm-color-ink, #181818);
+      font-size: var(--crm-font-size-sm, 0.8125rem);
+    }
+    h2 {
+      margin: 0 0 var(--crm-space-md, 12px);
+      font-size: var(--crm-font-size-xl, 1rem);
+      font-weight: var(--crm-font-weight-bold, 700);
+      line-height: 1.25;
+    }
+    p { margin: var(--crm-space-sm, 8px) 0 0; color: var(--crm-color-muted, #5c5c5c); }
+    .comparison-error { color: var(--crm-color-danger, #ba0517); }
+    .table-scroll { overflow-x: auto; margin-top: var(--crm-space-lg, 16px); }
     table { border-collapse: collapse; width: 100%; }
-    th, td { padding: 12px; text-align: left; border: 1px solid #ddd; min-width: 160px; }
-    .badge { display: inline-block; padding: 4px 8px; background: #dcefe0; color: #174d25; border-radius: 4px; }
-    button { margin: 4px; padding: 8px 12px; cursor: pointer; }
+    caption {
+      margin-bottom: var(--crm-space-sm, 8px);
+      text-align: left;
+      font-size: var(--crm-font-size-xs, 0.75rem);
+      color: var(--crm-color-muted, #5c5c5c);
+    }
+    th, td {
+      padding: var(--crm-space-sm, 8px);
+      text-align: left;
+      vertical-align: top;
+      border: 1px solid var(--crm-color-line, #e5e5e5);
+      min-width: 160px;
+    }
+    thead th, tbody th {
+      font-size: var(--crm-font-size-xs, 0.75rem);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      color: var(--crm-color-muted, #5c5c5c);
+      background: var(--crm-color-neutral-container, #f3f3f3);
+    }
+    /* Pill per §5.8 in the success tone (CRM_STATUS_TONES.success). */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      margin-left: var(--crm-space-xs, 4px);
+      padding: 0 var(--crm-space-sm, 8px);
+      border-radius: var(--crm-radius-badge, 15rem);
+      background: var(--badge-fill);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-tone) 35%, transparent);
+      color: var(--crm-color-ink, #181818);
+      font-size: var(--crm-font-size-xs, 0.75rem);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      line-height: 18px;
+      white-space: nowrap;
+    }
+    .mark-primary { margin-top: var(--crm-space-xs, 4px); }
   `,
 })
 export class QuoteComparisonComponent {
   readonly dealExternalId = input.required<string>();
   readonly primaryChanged = output<void>();
+  /** Primary pill tone, resolved through CRM_STATUS_TONES (UI-CRM-SLDS §2 MUST 3). */
+  readonly primaryTone = CRM_STATUS_TONES.success;
   private readonly service = inject(QuoteComparisonService);
   private readonly destroyRef = inject(DestroyRef);
   readonly result = signal<QuoteComparison | null>(null);

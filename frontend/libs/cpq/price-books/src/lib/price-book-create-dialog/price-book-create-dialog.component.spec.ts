@@ -197,4 +197,21 @@ describe('PriceBookCreateDialogComponent', () => {
     expect(dialogClose).toHaveBeenCalledWith(draft);
   });
 
+
+  it('uses the shared dialog-form pattern: grid rows, error banner, brand primary (contract §5.12)', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const formEl = host.querySelector('form.crm-dialog-form');
+    expect(formEl).toBeTruthy();
+    expect(formEl?.querySelectorAll('.crm-dialog-form__row').length).toBeGreaterThan(0);
+    const [cancel, primary] = Array.from(host.querySelectorAll<HTMLButtonElement>('mat-dialog-actions.crm-dialog-actions button'));
+    expect(cancel.hasAttribute('mat-button')).toBe(true);
+    expect(primary.hasAttribute('mat-flat-button')).toBe(true);
+    expect(primary.hasAttribute('mat-raised-button')).toBe(false);
+
+    component.error.set('Boom');
+    fixture.detectChanges();
+    const banner = host.querySelector('[role="alert"]');
+    expect(banner?.classList).toContain('crm-dialog-banner');
+    expect(banner?.classList).toContain('error-banner');
+  });
 });

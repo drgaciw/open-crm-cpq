@@ -27,22 +27,18 @@ export interface ApprovalRejectResult {
   template: `
     <h2 mat-dialog-title>Reject request</h2>
     <mat-dialog-content>
-      <p>Reject approval #{{ data.approvalId }} for quote {{ data.quoteId }}?</p>
-      <form [formGroup]="form">
-        <mat-form-field appearance="outline" class="full-width">
+      <p class="crm-dialog-form__intro">Reject approval #{{ data.approvalId }} for quote {{ data.quoteId }}?</p>
+      <form [formGroup]="form" class="crm-dialog-form">
+        <mat-form-field appearance="outline">
           <mat-label>Reason (optional)</mat-label>
           <textarea matInput formControlName="comments" rows="3"></textarea>
         </mat-form-field>
       </form>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="crm-dialog-actions">
       <button mat-button mat-dialog-close>Cancel</button>
-      <button mat-raised-button color="warn" (click)="onSubmit()">Reject</button>
+      <button mat-flat-button color="warn" (click)="onSubmit()">Reject</button>
     </mat-dialog-actions>
-  `,
-  styles: `
-    .full-width { width: 100%; }
-    mat-dialog-content { min-width: 400px; }
   `,
 })
 export class ApprovalRejectDialogComponent {
