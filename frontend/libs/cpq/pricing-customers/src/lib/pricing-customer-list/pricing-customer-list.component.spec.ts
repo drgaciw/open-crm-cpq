@@ -205,4 +205,21 @@ describe('PricingCustomerListComponent', () => {
     expect(component.segmentFilter()).toBe('');
     expect(listSpy).toHaveBeenCalledWith(0, 20, 'name,asc');
   });
+
+  it('renders inside the SLDS list view with an accent icon tile, meta line and segment filter in the toolbar', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const card = el.querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(card.querySelector('.list-view-icon')?.classList).toContain('list-view-icon--tone-accent');
+    expect(card.querySelector('.list-view-heading h1')?.textContent).toContain('Pricing customers');
+    expect(card.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim()).toBe(
+      `${MOCK_PRICING_CUSTOMERS.length} items • Sorted by Name`,
+    );
+    expect(card.querySelector('.list-view-controls [aria-label="Filter by segment"]')).toBeTruthy();
+    expect(card.querySelector('.list-view-body app-data-table')).toBeTruthy();
+    const create = Array.from(card.querySelectorAll('.list-view-heading button')).find((b) =>
+      b.textContent?.includes('New pricing customer'),
+    );
+    expect(create).toBeTruthy();
+  });
 });

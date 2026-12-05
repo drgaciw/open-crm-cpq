@@ -450,6 +450,57 @@ describe('CatalogListComponent', () => {
     expect(compiled.querySelector('app-search-input')).toBeTruthy();
   });
 
+  describe('SLDS list view', () => {
+    const card = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    const meta = () => card().querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+    it('puts the header actions, filters and table in one product list-view card', () => {
+      expect(card()).not.toBeNull();
+      expect(card().querySelector('.list-view-icon--product')?.textContent?.trim()).toBe('inventory_2');
+      expect(card().querySelector('.list-view-heading app-page-header h1')?.textContent?.trim()).toBe(
+        'Product Catalog',
+      );
+      const headerButtons = Array.from(card().querySelectorAll('app-page-header button')).map((b) =>
+        b.textContent?.replace('history', '').replace('add', '').trim(),
+      );
+      expect(headerButtons).toEqual(['Versions', 'New Product']);
+      expect(card().querySelector('app-page-header button[routerLink="/catalog/versions"]')).not.toBeNull();
+
+      const controls = card().querySelector('.list-view-controls') as HTMLElement;
+      expect(controls.querySelector('app-search-input')).not.toBeNull();
+      for (const label of ['Filter by category', 'Filter by status', 'Filter by product type']) {
+        expect(controls.querySelector(`[aria-label="${label}"]`)).not.toBeNull();
+      }
+      expect(controls.querySelectorAll('mat-form-field.mat-form-field-appearance-outline mat-select').length).toBe(3);
+      expect(card().querySelector('.list-view-body app-data-table')).not.toBeNull();
+    });
+
+    it('names the count and the API sort in the meta line', () => {
+      const n = MOCK_CATALOG_PRODUCTS.length;
+      expect(meta()).toBe(`${n} items • Sorted by Name`);
+
+      fixture.debugElement.query(By.css('app-data-table')).triggerEventHandler('sortChange', {
+        active: 'listPrice',
+        direction: 'desc',
+      });
+      fixture.detectChanges();
+      expect(meta()).toBe(`${n} items • Sorted by List Price`);
+    });
+
+    it('names no sort for an unsorted text search (the search API keeps its own order)', () => {
+      vi.useFakeTimers();
+      try {
+        component.onSearch('a');
+        vi.advanceTimersByTime(300);
+        fixture.detectChanges();
+        expect(meta()).toMatch(/^\d+ items?$/);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it('renders the product type filter dropdown', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const selects = compiled.querySelectorAll('mat-select');

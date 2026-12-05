@@ -270,6 +270,29 @@ describe('DataTableComponent', () => {
     expect(paginator).toBeFalsy();
   });
 
+  it('leaves the table and its scroll area unnamed by default', () => {
+    component.componentRef.setInput('columns', mockColumns);
+    component.componentRef.setInput('data', mockData);
+    component.detectChanges();
+
+    const wrapper = component.nativeElement.querySelector('.table-wrapper') as HTMLElement;
+    expect(component.nativeElement.querySelector('table').hasAttribute('aria-label')).toBe(false);
+    expect(wrapper.hasAttribute('role')).toBe(false);
+    expect(wrapper.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('names the table and makes its scroll area a focusable region when asked', () => {
+    component.componentRef.setInput('columns', mockColumns);
+    component.componentRef.setInput('data', mockData);
+    component.componentRef.setInput('tableLabel', 'Assets');
+    component.componentRef.setInput('scrollRegionLabel', 'Asset columns');
+    component.detectChanges();
+
+    const table = component.nativeElement.querySelector('table[aria-label="Assets"]') as HTMLElement;
+    expect(table).toBeTruthy();
+    expect(table.closest('[role="region"][aria-label="Asset columns"][tabindex="0"]')).toBeTruthy();
+  });
+
   it('should omit actions column when rowActions is empty', () => {
     component.componentRef.setInput('columns', mockColumns);
     component.componentRef.setInput('data', mockData);

@@ -76,4 +76,29 @@ describe('AssetListComponent', () => {
     await render(throwError(() => new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' })));
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('Assets could not be loaded.');
   });
+
+  it('renders inside the SLDS list view with a warning icon tile and the shared data table', async () => {
+    await render();
+    const card = el().querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(card.querySelector('.list-view-icon')?.classList).toContain('list-view-icon--tone-warning');
+    expect(card.querySelector('.list-view-heading h1')?.textContent).toContain('Assets');
+    expect(card.querySelector('.list-view-body [data-testid="data-table"] table[aria-label="Assets"]')).toBeTruthy();
+    expect(card.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim()).toBe(
+      `${MOCK_ASSETS.length} ${MOCK_ASSETS.length === 1 ? 'item' : 'items'}`,
+    );
+  });
+
+  it('keeps the asset rows non-clickable: only the contract button navigates', async () => {
+    await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    (el().querySelector('tbody tr') as HTMLElement).click();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(el().querySelector('tbody tr[tabindex]')).toBeNull();
+  });
+
+  it('leaves the meta line empty when the read is refused', async () => {
+    await render(throwError(() => new HttpErrorResponse({ status: 403 })));
+    expect(el().querySelector('[data-testid="list-view-meta"]')?.textContent?.trim()).toBe('');
+  });
 });

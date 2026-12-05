@@ -270,7 +270,7 @@ Exact values from the component sources. Spacing is written as token (px).
 | Part | Spec |
 | --- | --- |
 | List view card | `surface`, 1px `line`, radius `lg(20)`, `shadow-card`, `overflow: hidden` |
-| Header | padding `lg(16) lg(16) 0`, gap `md(12)`; icon 32px (Accounts `brand`, Contacts `accent`, Leads `teal`, Opportunities `warning`); title 18px / 700; subtitle 12px `muted` |
+| Header | padding `lg(16) lg(16) 0`, gap `md(12)`; icon 32px (Accounts `brand`, Contacts `accent`, Leads `teal`, Opportunities `warning`; CPQ: Quotes `info`, Products `teal`, Price Books `neutral`, Product Bundles `accent`); title 18px / 700; subtitle 12px `muted` |
 | Toolbar (filters) | padding `sm(8) lg(16) md(12)`, left padding aligned to title (`16 + 32 + 12 = 60px`); gap `sm(8)` × `lg(16)` |
 | Table header | 32px, `neutral-container` fill, 12px / 600 `muted`, 1px `line` column separators |
 | Table row | 36px, 13px `ink`, 1px `line` row border, hover `neutral-container` |

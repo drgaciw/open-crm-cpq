@@ -16,6 +16,8 @@ import { PageEvent } from '@angular/material/paginator';
 import {
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   TableColumn,
 } from '@frontend/shared-ui';
@@ -42,24 +44,29 @@ interface BundleTableRow {
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    ListViewComponent,
     PageHeaderComponent,
     DataTableComponent,
     EmptyStateComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Product Bundles"
-      subtitle="Browse and manage product bundles from /api/v1/product-bundles"
-    >
-      <div actions>
-        <button mat-stroked-button type="button" (click)="openCreateDialog()">
-          <mat-icon>add</mat-icon>
-          New Bundle
-        </button>
-      </div>
-      <div search class="filters">
-        <mat-form-field appearance="outline" class="filter-field">
+    <app-list-view object="product-bundle" icon="inventory" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Product Bundles"
+        subtitle="Browse and manage product bundles from /api/v1/product-bundles"
+      >
+        <div actions>
+          <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
+            <mat-icon>add</mat-icon>
+            New Bundle
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="list-filters">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Product ID</mat-label>
           <input
             matInput
@@ -87,77 +94,76 @@ interface BundleTableRow {
           </button>
         }
       </div>
-    </app-page-header>
 
-    @if (error()) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ error() }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-      </div>
-    }
+      @if (error()) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ error() }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+        </div>
+      }
 
-    @if (!error() && !listErrorDismissed() && isEmpty()) {
-      <app-empty-state
-        icon="inventory"
-        [title]="
-          hasActiveFilters() ? 'No matching bundles' : 'No product bundles yet'
-        "
-        [message]="
-          hasActiveFilters()
-            ? 'Try another product ID filter.'
-            : 'Create a product bundle to get started.'
-        "
-        [actionLabel]="hasActiveFilters() ? '' : 'New Bundle'"
-        (action)="openCreateDialog()"
-      />
-    } @else if (!isEmpty()) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="loading()"
-        [pagination]="pagination()"
-        (pageChange)="onPageChange($event)"
-        (rowClick)="onRowClick($event)"
-      />
-    }
+      @if (!error() && !listErrorDismissed() && isEmpty()) {
+        <app-empty-state
+          icon="inventory"
+          [title]="
+            hasActiveFilters() ? 'No matching bundles' : 'No product bundles yet'
+          "
+          [message]="
+            hasActiveFilters()
+              ? 'Try another product ID filter.'
+              : 'Create a product bundle to get started.'
+          "
+          [actionLabel]="hasActiveFilters() ? '' : 'New Bundle'"
+          (action)="openCreateDialog()"
+        />
+      } @else if (!isEmpty()) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="loading()"
+          [pagination]="pagination()"
+          (pageChange)="onPageChange($event)"
+          (rowClick)="onRowClick($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [
     `
-      .filters {
+      .list-filters {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
-        align-items: flex-start;
+        gap: var(--crm-space-sm, 8px);
+        align-items: center;
+        justify-content: flex-end;
         width: 100%;
       }
 
       .filter-field {
-        width: 200px;
+        width: 180px;
       }
 
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       @media (max-width: 768px) {
-        .filters {
+        .list-filters {
           flex-direction: column;
+          align-items: stretch;
         }
 
         .filter-field {
           width: 100%;
-        }
-
-        .error-banner {
-          margin: 0 16px 16px;
+          flex-basis: auto;
         }
       }
     `,
@@ -194,6 +200,18 @@ export class ProductBundleListComponent implements OnInit {
   readonly isEmpty = computed(
     () => this.tableRows().length === 0 && !this.loading(),
   );
+
+  /**
+   * List-view meta line. The unfiltered list is read `name,asc`; the product-ID lookup returns
+   * the server's own order, so the line names no sort then.
+   */
+  readonly listMeta = computed(() => {
+    const rows = this.tableRows().length;
+    if (this.appliedProductId() !== null) {
+      return listViewMeta(rows);
+    }
+    return listViewMeta(Math.max(this.pagination().totalElements ?? 0, rows), 'Name');
+  });
 
   ngOnInit(): void {
     this.reload();

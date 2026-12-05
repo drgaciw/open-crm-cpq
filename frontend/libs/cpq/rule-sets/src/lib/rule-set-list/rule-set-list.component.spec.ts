@@ -202,4 +202,28 @@ describe('RuleSetListComponent', () => {
     expect(component.statusFilter()).toBe('');
     expect(listSpy).toHaveBeenCalledWith(0, 20, 'name,asc');
   });
+
+  it('renders inside the SLDS list view with an info icon tile, meta line and status filter in the toolbar', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const card = el.querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(card.querySelector('.list-view-icon')?.classList).toContain('list-view-icon--tone-info');
+    expect(card.querySelector('.list-view-heading h1')?.textContent).toContain('Rule sets');
+    expect(card.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim()).toBe(
+      `${MOCK_RULE_SETS.length} items • Sorted by Name`,
+    );
+    expect(card.querySelector('.list-view-controls [aria-label="Filter by status"]')).toBeTruthy();
+    expect(card.querySelector('.list-view-body app-data-table')).toBeTruthy();
+    const create = Array.from(card.querySelectorAll('.list-view-heading button')).find((b) =>
+      b.textContent?.includes('New rule set'),
+    );
+    expect(create).toBeTruthy();
+  });
+
+  it('counts the filtered result in the meta line', () => {
+    component.onStatusChange('ACTIVE');
+    fixture.detectChanges();
+    const meta = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view-meta"]');
+    expect(meta?.textContent?.trim()).toBe('1 item • Sorted by Name');
+  });
 });
