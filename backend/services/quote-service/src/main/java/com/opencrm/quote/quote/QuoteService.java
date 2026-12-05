@@ -11,6 +11,7 @@ import com.opencrm.common.event.EventCorrelation;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.common.event.dto.QuoteCreatedEvent;
+import com.opencrm.common.event.dto.QuoteExpiredEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.PricedPeriodView;
@@ -457,6 +458,7 @@ public class QuoteService {
         if (quote.getStatus() != QuoteStatus.SENT) {
             throw new BusinessException("Only sent quotes can be accepted", "INVALID_STATUS_TRANSITION");
         }
+        refuseIfPastValidity(quote);
 
         rampScheduleGuard.requireApproved(quote);
         List<QuoteLineItem> lineItems = quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id);
@@ -498,17 +500,79 @@ public class QuoteService {
             throw new BusinessException("Only sent quotes can expire", "INVALID_STATUS_TRANSITION");
         }
 
-        quote.setStatus(QuoteStatus.EXPIRED);
-        Quote saved = quoteRepository.save(quote);
-        log.info("Quote {} expired", saved.getQuoteNumber());
-        return quoteMapper.toDto(saved);
+        return quoteMapper.toDto(markExpired(quote, QuoteExpiredEvent.TRIGGER_MANUAL));
     }
 
     /**
-     * DRG-451 / BC-05-05. The scheduled sweep's per-quote step, run in its own transaction. Not implemented yet.
+     * DRG-451 / BC-05-05. The scheduled sweep's per-quote step, in its own transaction. The candidate is re-read and
+     * re-checked here, so a quote that was accepted, expired or changed since the sweep's query is left alone; a
+     * concurrent writer loses on the quote's optimistic version and the whole step, outbox row included, rolls back.
+     *
+     * @return true only when this call moved the quote to EXPIRED
      */
     public boolean expireDue(Long id, LocalDate today) {
-        return false;
+        Optional<Quote> found = quoteRepository.findByIdAndDeletedFalse(id);
+        if (found.isEmpty()) {
+            return false;
+        }
+        Quote quote = found.get();
+        if (quote.getStatus() != QuoteStatus.SENT || !isPastValidity(quote, today)) {
+            return false;
+        }
+        markExpired(quote, QuoteExpiredEvent.TRIGGER_SCHEDULED);
+        return true;
+    }
+
+    /**
+     * DRG-451. The single emission point of {@code QuoteExpired} (ADR-018 D9): SENT to EXPIRED and its outbox row, in
+     * the caller's transaction, for both the manual endpoint and the scheduled sweep. The tenant on the event is the
+     * quote's stored one, never the caller's, so a system sweep cannot mislabel it.
+     */
+    private Quote markExpired(Quote quote, String trigger) {
+        QuoteStatus previous = quote.getStatus();
+        quote.setStatus(QuoteStatus.EXPIRED);
+        Quote saved = quoteRepository.save(quote);
+        log.info("Quote {} expired ({})", saved.getQuoteNumber(), trigger);
+
+        UUID eventId = expiredEventIdFor(saved.getUuid() != null ? saved.getUuid() : String.valueOf(saved.getId()));
+        QuoteExpiredEvent event = QuoteExpiredEvent.builder()
+                .eventId(eventId.toString())
+                .eventType(QuoteExpiredEvent.EVENT_TYPE)
+                .eventVersion(QuoteExpiredEvent.EVENT_VERSION)
+                .occurredAt(clock.instant())
+                .quoteId(saved.getId() != null ? saved.getId().toString() : null)
+                .quoteUuid(saved.getUuid())
+                .quoteNumber(saved.getQuoteNumber())
+                .tenantId(saved.getTenantId())
+                .accountId(saved.getCustomerExternalId())
+                .dealExternalId(saved.getDealExternalId())
+                .previousStatus(previous.name())
+                .validUntil(saved.getValidUntil())
+                .trigger(trigger)
+                .build();
+        outboxEventPublisher.publish("Quote", saved.getQuoteNumber(), EventContractRegistry.QUOTE_EXPIRED_V1, event,
+                eventId);
+        return saved;
+    }
+
+    /**
+     * DRG-451 / BC-05-05 SetValidity. {@code validUntil} is the last day the quote can be accepted (inclusive), judged
+     * on the UTC date. A quote without one (rows from before DRG-447) has no expiry. The quote is not moved to EXPIRED
+     * here, since the refusal rolls the transaction back; the scheduled sweep does that.
+     */
+    private void refuseIfPastValidity(Quote quote) {
+        if (isPastValidity(quote, LocalDate.now(clock))) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber() + " was valid until " + quote.getValidUntil()
+                            + " and can no longer be accepted",
+                    HttpStatus.CONFLICT,
+                    "QUOTE_VALIDITY_EXPIRED"
+            );
+        }
+    }
+
+    private static boolean isPastValidity(Quote quote, LocalDate today) {
+        return quote.getValidUntil() != null && quote.getValidUntil().isBefore(today);
     }
 
     /** DRG-451. Stable QuoteExpired event id for a quote: EXPIRED is terminal, so one event per quote. */

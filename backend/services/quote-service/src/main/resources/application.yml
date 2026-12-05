@@ -121,6 +121,13 @@ opencrm:
     ramp:
       enabled: false
       max-periods: 36
+  # DRG-451 / BC-05-05 scheduled ExpireQuote: SENT quotes past validUntil (UTC) move to EXPIRED and emit QuoteExpired.
+  # Inert by default, like the service's other new flags; turning it on is the owner's call.
+  quote:
+    expiry:
+      enabled: ${QUOTE_EXPIRY_ENABLED:false}
+      poll-interval: PT15M
+      batch-size: 100
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret
