@@ -25,6 +25,8 @@ public final class KafkaTopics {
     public static final String PRODUCT_REVISED = "cpq.product.revised";
     /** DRG-421 / BC-01-04. PublishCatalog: an immutable catalog version was published. */
     public static final String CATALOG_PUBLISHED = "cpq.catalog.published";
+    /** DRG-493 / BC-15-01. ClassifyProduct: a product's export classification (ECCN, HS code, origin) was set. */
+    public static final String PRODUCT_CLASSIFIED = "cpq.product.classified";
 
     // Configuration Events
     public static final String CONFIGURATION_COMMITTED = "cpq.configuration.committed";
