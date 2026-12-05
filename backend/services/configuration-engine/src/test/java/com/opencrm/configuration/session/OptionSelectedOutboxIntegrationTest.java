@@ -12,6 +12,8 @@ import com.opencrm.configuration.model.ConfigurationModelCache;
 import com.opencrm.configuration.model.ConfigurationModelCompiler;
 import com.opencrm.configuration.product.ProductConfigurationRuleClient;
 import com.opencrm.configuration.product.ProductConfigurationRuleDto;
+import com.opencrm.security.test.TestCallers;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -102,12 +104,21 @@ class OptionSelectedOutboxIntegrationTest {
 
     private final ObjectMapper json = new ObjectMapper();
 
+    /** DRG-950: the {id} routes are tenant- and owner-scoped, so the owner signs in, in a tenant. */
+    private String owner;
+
+    @AfterEach
+    void signOut() {
+        TestCallers.clear();
+    }
+
     /**
      * 10 recommends 30 and 40; 30 excludes 40 and recommends 50. Selecting 30 under {@code addon} therefore makes
      * 40 newly unavailable and 50 newly available, and leaves only soft RECOMMENDS violations.
      */
     @BeforeEach
     void productRules() {
+        owner = TestCallers.signInUserInTenant("user-425", "tenant-a", null, "CPQ.User");
         when(rules.getRulesForProduct(10L)).thenReturn(List.of(
                 rule(1L, "RECOMMENDS", 10L, 30L),
                 rule(2L, "RECOMMENDS", 10L, 40L)));
@@ -118,7 +129,7 @@ class OptionSelectedOutboxIntegrationTest {
 
     @Test
     void selectCommitsTheSelectionAndOneOptionSelectedRowTogether() throws Exception {
-        Long id = sessions.create("10", "user-425").getId();
+        Long id = sessions.create("10", owner).getId();
 
         ConfigurationSessionDto verdict = sessions.addSelection(id, "addon", "30");
 
@@ -149,7 +160,7 @@ class OptionSelectedOutboxIntegrationTest {
 
     @Test
     void deselectCommitsTheRemovalAndADeselectedRowTogether() throws Exception {
-        Long id = sessions.create("10", "user-425").getId();
+        Long id = sessions.create("10", owner).getId();
         sessions.addSelection(id, "addon", "30");
 
         ConfigurationSessionDto verdict = sessions.removeSelection(id, "addon");
@@ -167,7 +178,7 @@ class OptionSelectedOutboxIntegrationTest {
 
     @Test
     void selectionChangeAndOptionSelectedRowRollBackTogether() {
-        Long id = sessions.create("10", "user-425").getId();
+        Long id = sessions.create("10", owner).getId();
 
         tx().executeWithoutResult(status -> {
             sessions.addSelection(id, "addon", "30");
@@ -181,7 +192,7 @@ class OptionSelectedOutboxIntegrationTest {
 
     @Test
     void unchangedSelectionWritesNoRow() {
-        Long id = sessions.create("10", "user-425").getId();
+        Long id = sessions.create("10", owner).getId();
         sessions.addSelection(id, "addon", "30");
 
         sessions.addSelection(id, "addon", "30");

@@ -18,6 +18,9 @@ import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModel;
 import com.opencrm.configuration.model.ConfigurationModelCache;
 import com.opencrm.configuration.model.ConfigurationModelCompiler;
+import com.opencrm.security.test.TestCallers;
+import com.opencrm.security.test.TestTokens;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,11 +71,22 @@ class ConfigurationSessionServiceTest {
 
     private ConfigurationSession session;
 
+    /** DRG-950: the {id} routes are tenant- and owner-scoped, so the owner signs in, in the session's tenant. */
+    private static final String TENANT = "tenant-a";
+    private static final String OWNER = TestTokens.oidOf("user-1");
+
+    @AfterEach
+    void signOut() {
+        TestCallers.clear();
+    }
+
     @BeforeEach
     void setUp() {
+        TestCallers.signInUserInTenant("user-1", TENANT, null, "CPQ.User");
         session = ConfigurationSession.builder()
                 .productId("PROD-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .valid(false)
                 .selections(new HashMap<>())
@@ -288,7 +302,8 @@ class ConfigurationSessionServiceTest {
     void rejectCompleteBundleSession() {
         ConfigurationSession bundleSession = ConfigurationSession.builder()
                 .bundleId("BUNDLE-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .selections(new HashMap<>())
                 .valid(true) // valid, so only the bundle guard can be what rejects this
@@ -342,7 +357,8 @@ class ConfigurationSessionServiceTest {
 
         ConfigurationSession secondSession = ConfigurationSession.builder()
                 .productId("PROD-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .catalogVersion("catalog-v9")
                 .ruleSetVersion("product-PROD-001-v1")
@@ -383,7 +399,8 @@ class ConfigurationSessionServiceTest {
     void rejectFreezeBundleSession() {
         ConfigurationSession bundleSession = ConfigurationSession.builder()
                 .bundleId("BUNDLE-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .selections(new HashMap<>())
                 .valid(true)
@@ -534,7 +551,7 @@ class ConfigurationSessionServiceTest {
         assertEquals("PROD-001", event.getProductId());
         assertEquals("catalog-v9", event.getCatalogVersion());
         assertEquals("product-PROD-001-v1", event.getRuleSetVersion());
-        assertEquals("user-1", event.getUserId());
+        assertEquals(OWNER, event.getUserId());
         assertEquals("color", event.getOptionKey());
         assertEquals("red", event.getOptionValue());
         assertNull(event.getPreviousOptionValue());

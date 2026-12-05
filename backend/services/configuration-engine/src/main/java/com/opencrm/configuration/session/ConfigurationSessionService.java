@@ -21,6 +21,8 @@ import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModel;
 import com.opencrm.configuration.model.ConfigurationModelCache;
 import com.opencrm.configuration.model.ConfigurationModelCompiler;
+import com.opencrm.security.Caller;
+import com.opencrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -177,7 +179,7 @@ public class ConfigurationSessionService {
      * transaction when the selection actually changed.
      */
     public ConfigurationSessionDto addSelection(Long sessionId, String optionKey, String optionValue) {
-        ConfigurationSession session = findEntityById(sessionId);
+        ConfigurationSession session = findOwnedEntityById(sessionId);
         ensureSelectable(session);
 
         List<Long> availableBefore = constraintSolver.availableOptionIds(session);
@@ -194,7 +196,7 @@ public class ConfigurationSessionService {
      * {@link #addSelection}. Emits {@code OptionSelected} (action DESELECTED) when an option was actually removed.
      */
     public ConfigurationSessionDto removeSelection(Long sessionId, String optionKey) {
-        ConfigurationSession session = findEntityById(sessionId);
+        ConfigurationSession session = findOwnedEntityById(sessionId);
         ensureSelectable(session);
 
         List<Long> availableBefore = constraintSolver.availableOptionIds(session);
@@ -280,7 +282,7 @@ public class ConfigurationSessionService {
      * moment it was frozen and must not be recomputed in place.
      */
     public ConfigurationSessionDto validate(Long sessionId) {
-        ConfigurationSession session = findEntityById(sessionId);
+        ConfigurationSession session = findOwnedEntityById(sessionId);
         ensureNotFrozen(session);
         configurationModelCache.getOrCompile(
                 subjectId(session.getProductId(), session.getBundleId()), configurationModelCompiler);
@@ -328,7 +330,7 @@ public class ConfigurationSessionService {
      * when bundle-item expansion actually lands.
      */
     public ConfigurationSessionDto complete(Long sessionId) {
-        ConfigurationSession session = findEntityById(sessionId);
+        ConfigurationSession session = findOwnedEntityById(sessionId);
         ensureNotFrozen(session);
         if (session.getBundleId() != null) {
             throw new BusinessException(
@@ -388,7 +390,7 @@ public class ConfigurationSessionService {
      * bundle-item expansion lands.
      */
     public ConfigurationSessionDto freeze(Long sessionId) {
-        ConfigurationSession session = findEntityById(sessionId);
+        ConfigurationSession session = findOwnedEntityById(sessionId);
         ensureFreezable(session);
 
         String hash = ConfigurationHasher.compute(
@@ -583,12 +585,13 @@ public class ConfigurationSessionService {
      * rows written before V1_5 recorded a tenant.
      */
     private static String requireCallerTenant() {
+        return requireCallerTenant("A tenant-scoped caller is required to look up a frozen configuration by hash");
+    }
+
+    private static String requireCallerTenant(String message) {
         String tenantId = ConfigurationSessionTenantResolver.currentTenantId();
         if (tenantId == null) {
-            throw new BusinessException(
-                    "A tenant-scoped caller is required to look up a frozen configuration by hash",
-                    HttpStatus.FORBIDDEN,
-                    "CONFIGURATION_TENANT_REQUIRED");
+            throw new BusinessException(message, HttpStatus.FORBIDDEN, "CONFIGURATION_TENANT_REQUIRED");
         }
         return tenantId;
     }
@@ -607,7 +610,7 @@ public class ConfigurationSessionService {
     }
 
     public ConfigurationSessionDto cancel(Long sessionId) {
-        ConfigurationSession session = findEntityById(sessionId);
+        ConfigurationSession session = findOwnedEntityById(sessionId);
 
         if (session.getStatus() == ConfigurationStatus.COMPLETED) {
             throw new IllegalStateException("Cannot cancel a completed session");
@@ -617,8 +620,33 @@ public class ConfigurationSessionService {
         return sessionMapper.toDto(sessionRepository.save(session));
     }
 
+    /**
+     * The session {@code id}, scoped to the caller's tenant (DRG-950). Same rule as the hash lookups (DRG-429):
+     * a caller with no tenant (service, dev or anonymous token) is 403 before any lookup; a session from another
+     * tenant, or a legacy session with no tenant, is reported as not found (404) so its existence does not leak.
+     */
     private ConfigurationSession findEntityById(Long id) {
+        String callerTenantId =
+                requireCallerTenant("A tenant-scoped caller is required to access a configuration session");
         return sessionRepository.findById(id)
+                .filter(candidate -> callerTenantId.equals(candidate.getTenantId()))
                 .orElseThrow(() -> new ResourceNotFoundException("ConfigurationSession", id));
+    }
+
+    /**
+     * {@link #findEntityById} plus the owner rule for changes (DRG-950 AC-2, Proposed for drg): within the
+     * tenant, only the user who started the session may change it; other users in the tenant may still read it.
+     * Fails closed: no verified caller, or a caller other than the recorded owner, is 403.
+     */
+    private ConfigurationSession findOwnedEntityById(Long id) {
+        ConfigurationSession session = findEntityById(id);
+        String callerActorId = SecurityUtils.getCurrentCaller().map(Caller::actorId).orElse(null);
+        if (callerActorId == null || !callerActorId.equals(session.getUserId())) {
+            throw new BusinessException(
+                    "Only the user who started this configuration session may change it",
+                    HttpStatus.FORBIDDEN,
+                    "CONFIGURATION_SESSION_NOT_OWNER");
+        }
+        return session;
     }
 }
