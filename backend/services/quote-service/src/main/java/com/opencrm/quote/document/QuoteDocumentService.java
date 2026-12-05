@@ -1,6 +1,7 @@
 package com.opencrm.quote.document;
 
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.lineitem.QuoteLineItem;
@@ -39,8 +40,7 @@ public class QuoteDocumentService {
     public QuoteDocumentDto generateDocument(Long quoteId, DocumentType documentType) {
         log.debug("Generating {} document for quote {}", documentType, quoteId);
 
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
 
         List<QuoteLineItem> lineItems = lineItemRepository
                 .findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(quoteId);
@@ -101,23 +101,18 @@ public class QuoteDocumentService {
 
     @Transactional(readOnly = true)
     public List<QuoteDocumentDto> getDocuments(Long quoteId) {
-        requireActiveQuote(quoteId);
+        QuoteVisibility.requireVisible(quoteRepository, quoteId);
         return documentRepository.findByQuoteIdAndDeletedFalse(quoteId)
                 .stream().map(this::toDto).toList();
     }
 
     @Transactional(readOnly = true)
     public byte[] getDocumentContent(Long quoteId, Long documentId) {
-        requireActiveQuote(quoteId);
+        QuoteVisibility.requireVisible(quoteRepository, quoteId);
         QuoteDocument doc = documentRepository.findByIdAndDeletedFalse(documentId)
                 .filter(document -> quoteId.equals(document.getQuoteId()))
                 .orElseThrow(() -> new ResourceNotFoundException("QuoteDocument", documentId));
         return doc.getContent();
-    }
-
-    private void requireActiveQuote(Long quoteId) {
-        quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
     }
 
     private QuoteDocumentDto toDto(QuoteDocument doc) {
