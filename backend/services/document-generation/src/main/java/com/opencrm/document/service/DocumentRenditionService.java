@@ -29,7 +29,7 @@ public class DocumentRenditionService {
         String context;
         try { context = objectMapper.writeValueAsString(request.context()); }
         catch (JsonProcessingException ex) { throw new BusinessException("Invalid selection context", ex); }
-        DocumentGenerationJob job = jobs.save(DocumentGenerationJob.builder().quoteId(request.quoteId())
+        DocumentGenerationJob job = jobs.save(DocumentGenerationJob.builder().tenantId(tenantId).quoteId(request.quoteId())
                 .customerId(request.customerId()).documentType(request.documentType()).status(JobStatus.PENDING)
                 .idempotencyKey("rendition-" + UUID.randomUUID()).build());
         DocumentRendition rendition = renditions.save(DocumentRendition.builder().tenantId(tenantId)

@@ -18,6 +18,10 @@ import java.util.List;
  * Asynchronous document generation service.
  * Jobs are idempotent and non-blocking to request paths.
  * API boundary exposes {@link DocumentGenerationJobDto} only.
+ *
+ * <p>The caller-facing methods are scoped to the caller's tenant (DRG-951, {@link ClauseTenant#requiredTenant()}): a
+ * caller with no tenant is 403 before any lookup; another tenant's job, or a job with no tenant, is not found by id
+ * and absent from lists. {@link #generateDocumentAsync} is internal processing and runs without a caller.
  */
 @Service
 @RequiredArgsConstructor
@@ -26,6 +30,7 @@ public class DocumentGenerationService {
 
     private final DocumentGenerationJobRepository jobRepository;
     private final DocumentGenerationJobMapper jobMapper;
+    private final ClauseTenant tenant;
 
     @Transactional(readOnly = true)
     public DocumentGenerationJobDto getJobById(Long id) {
@@ -34,12 +39,12 @@ public class DocumentGenerationService {
 
     @Transactional(readOnly = true)
     public List<DocumentGenerationJobDto> getJobsByQuote(String quoteId) {
-        return jobMapper.toDtoList(jobRepository.findByQuoteId(quoteId));
+        return jobMapper.toDtoList(jobRepository.findByQuoteIdAndTenantId(quoteId, tenant.requiredTenant()));
     }
 
     @Transactional(readOnly = true)
     public List<DocumentGenerationJobDto> getJobsByStatus(JobStatus status) {
-        return jobMapper.toDtoList(jobRepository.findByStatus(status));
+        return jobMapper.toDtoList(jobRepository.findByStatusAndTenantId(status, tenant.requiredTenant()));
     }
 
     /**
@@ -107,7 +112,8 @@ public class DocumentGenerationService {
     }
 
     private DocumentGenerationJob findEntityById(Long id) {
-        return jobRepository.findById(id)
+        String tenantId = tenant.requiredTenant();
+        return jobRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("DocumentGenerationJob", id));
     }
 }

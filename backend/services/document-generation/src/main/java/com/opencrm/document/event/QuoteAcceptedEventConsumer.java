@@ -29,12 +29,18 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * {@code generateDocumentAsync} runs on another thread ({@code @EnableAsync}), that thread could look the job up before
  * the commit, fail to find it, and leave the job PENDING forever.
  *
+ * <p>The job's tenant is the event's top-level {@code tenantId} (DRG-631). An event without a usable one creates a job
+ * with no tenant, which the job API serves to nobody (DRG-951).
+ *
  * <p>An unreadable payload is not retryable and goes to {@code cpq.quote.status.accepted.DLT} (D7).
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class QuoteAcceptedEventConsumer {
+
+    /** Width of {@code document_generation_jobs.tenant_id}, and the longest tenant {@code ClauseTenant} accepts. */
+    private static final int MAX_TENANT_LENGTH = 100;
 
     private final DocumentGenerationJobRepository jobRepository;
     private final DocumentGenerationService documentGenerationService;
@@ -53,6 +59,7 @@ public class QuoteAcceptedEventConsumer {
         }
 
         DocumentGenerationJob job = DocumentGenerationJob.builder()
+                .tenantId(tenantOf(event))
                 .quoteId(event.getQuoteId())
                 .customerId(event.getCustomerId())
                 .documentType(DocumentType.QUOTE_PDF)
@@ -63,6 +70,16 @@ public class QuoteAcceptedEventConsumer {
 
         afterCommit(() -> documentGenerationService.generateDocumentAsync(jobId));
         log.info("Created document generation job for quote: {}", event.getQuoteId());
+    }
+
+    private static String tenantOf(QuoteAcceptedEvent event) {
+        String tenantId = event.getTenantId();
+        if (tenantId == null || tenantId.isBlank() || tenantId.length() > MAX_TENANT_LENGTH) {
+            log.warn("Quote accepted event for quote {} has no usable tenantId; the job is created without a tenant",
+                    event.getQuoteId());
+            return null;
+        }
+        return tenantId;
     }
 
     private QuoteAcceptedEvent parse(String message) {

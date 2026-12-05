@@ -10,6 +10,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -79,6 +82,42 @@ class QuoteAcceptedEventConsumerTest {
 
         verify(jobRepository, never()).save(any());
         verify(documentGenerationService, never()).generateDocumentAsync(any());
+    }
+
+    @Test
+    @DisplayName("DRG-951: the job takes the event's top-level tenantId")
+    void jobTakesEventTenant() {
+        consumer.handleQuoteAccepted("{\"quoteId\":\"Q-7\",\"customerId\":\"C-1\",\"tenantId\":\"tenant-a\"}");
+
+        assertThat(savedJob().getTenantId()).isEqualTo("tenant-a");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"quoteId\":\"Q-7\",\"customerId\":\"C-1\"}",
+        "{\"quoteId\":\"Q-7\",\"customerId\":\"C-1\",\"tenantId\":\"  \"}",
+        "{\"quoteId\":\"Q-7\",\"customerId\":\"C-1\",\"quote\":{\"tenantId\":\"tenant-a\"}}"
+    })
+    @DisplayName("DRG-951: no usable top-level tenantId leaves the job without a tenant")
+    void jobWithoutEventTenantHasNone(String message) {
+        consumer.handleQuoteAccepted(message);
+
+        assertThat(savedJob().getTenantId()).isNull();
+    }
+
+    @Test
+    @DisplayName("DRG-951: a tenantId wider than the column leaves the job without a tenant instead of failing")
+    void oversizedEventTenantIsDropped() {
+        consumer.handleQuoteAccepted(
+                "{\"quoteId\":\"Q-7\",\"customerId\":\"C-1\",\"tenantId\":\"" + "t".repeat(101) + "\"}");
+
+        assertThat(savedJob().getTenantId()).isNull();
+    }
+
+    private DocumentGenerationJob savedJob() {
+        ArgumentCaptor<DocumentGenerationJob> saved = ArgumentCaptor.forClass(DocumentGenerationJob.class);
+        verify(jobRepository).save(saved.capture());
+        return saved.getValue();
     }
 
     @Test

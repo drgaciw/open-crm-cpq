@@ -7,12 +7,15 @@ import com.opencrm.document.domain.JobStatus;
 import com.opencrm.document.dto.DocumentGenerationJobDto;
 import com.opencrm.document.mapper.DocumentGenerationJobMapper;
 import com.opencrm.document.repository.DocumentGenerationJobRepository;
+import com.opencrm.security.test.TestCallers;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -32,13 +35,22 @@ class DocumentGenerationServiceTest {
     @Mock
     private DocumentGenerationJobMapper jobMapper;
 
+    @Spy
+    private ClauseTenant tenant = new ClauseTenant();
+
     @InjectMocks
     private DocumentGenerationService documentGenerationService;
 
     private DocumentGenerationJob failedJob;
 
+    @AfterEach
+    void signOut() {
+        TestCallers.clear();
+    }
+
     @BeforeEach
     void setUp() {
+        TestCallers.signInUserInTenant("alice", "tenant-a", null, "CPQ.User");
         failedJob = DocumentGenerationJob.builder()
                 .quoteId("Q-001")
                 .customerId("C-001")
@@ -54,7 +66,7 @@ class DocumentGenerationServiceTest {
     @Test
     @DisplayName("getJobById returns DTO")
     void getJobByIdReturnsDto() {
-        when(jobRepository.findById(1L)).thenReturn(Optional.of(failedJob));
+        when(jobRepository.findByIdAndTenantId(1L, "tenant-a")).thenReturn(Optional.of(failedJob));
         when(jobMapper.toDto(failedJob)).thenReturn(dto(failedJob));
 
         DocumentGenerationJobDto result = documentGenerationService.getJobById(1L);
@@ -68,8 +80,8 @@ class DocumentGenerationServiceTest {
     @Test
     @DisplayName("getJobsByQuote and getJobsByStatus return DTO lists")
     void listMethodsReturnDtos() {
-        when(jobRepository.findByQuoteId("Q-001")).thenReturn(List.of(failedJob));
-        when(jobRepository.findByStatus(JobStatus.FAILED)).thenReturn(List.of(failedJob));
+        when(jobRepository.findByQuoteIdAndTenantId("Q-001", "tenant-a")).thenReturn(List.of(failedJob));
+        when(jobRepository.findByStatusAndTenantId(JobStatus.FAILED, "tenant-a")).thenReturn(List.of(failedJob));
         when(jobMapper.toDtoList(List.of(failedJob))).thenReturn(List.of(dto(failedJob)));
 
         List<DocumentGenerationJobDto> byQuote = documentGenerationService.getJobsByQuote("Q-001");
@@ -84,7 +96,7 @@ class DocumentGenerationServiceTest {
     @Test
     @DisplayName("retryJob sets PENDING, clears error, queues async, returns DTO")
     void retryJobQueuesPending() {
-        when(jobRepository.findById(1L)).thenReturn(Optional.of(failedJob));
+        when(jobRepository.findByIdAndTenantId(1L, "tenant-a")).thenReturn(Optional.of(failedJob));
         when(jobRepository.save(any(DocumentGenerationJob.class))).thenAnswer(inv -> inv.getArgument(0));
         when(jobMapper.toDto(any(DocumentGenerationJob.class))).thenAnswer(inv -> dto(inv.getArgument(0)));
 
@@ -104,7 +116,7 @@ class DocumentGenerationServiceTest {
     @DisplayName("retryJob rejects non-FAILED jobs")
     void retryJobRejectsNonFailed() {
         failedJob.setStatus(JobStatus.COMPLETED);
-        when(jobRepository.findById(1L)).thenReturn(Optional.of(failedJob));
+        when(jobRepository.findByIdAndTenantId(1L, "tenant-a")).thenReturn(Optional.of(failedJob));
 
         assertThrows(IllegalStateException.class, () -> documentGenerationService.retryJob(1L));
         verify(jobRepository, never()).save(any());
@@ -113,7 +125,7 @@ class DocumentGenerationServiceTest {
     @Test
     @DisplayName("getJobById throws when missing")
     void getJobByIdNotFound() {
-        when(jobRepository.findById(99L)).thenReturn(Optional.empty());
+        when(jobRepository.findByIdAndTenantId(99L, "tenant-a")).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> documentGenerationService.getJobById(99L));
     }
 
