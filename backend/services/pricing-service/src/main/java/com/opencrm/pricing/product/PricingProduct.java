@@ -6,6 +6,7 @@ import lombok.*;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 /**
  * PricingProduct entity - lightweight product reference for pricing.
@@ -45,4 +46,15 @@ public class PricingProduct extends BaseEntity {
 
     @Column(name = "metadata", columnDefinition = "TEXT")
     private String metadata;
+
+    /**
+     * DRG-530: the catalog's unit of measure, replicated from ProductDefined / ProductRevised v1 by
+     * {@link CatalogUnitReplicationConsumer}. {@code null} until an event for this product is applied.
+     */
+    @Column(name = "unit_of_measure", length = 50)
+    private String unitOfMeasure;
+
+    /** DRG-530: definedAt / revisedAt of the event {@link #unitOfMeasure} came from; older events are ignored. */
+    @Column(name = "unit_of_measure_as_of")
+    private Instant unitOfMeasureAsOf;
 }

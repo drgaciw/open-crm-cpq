@@ -44,9 +44,10 @@ import java.util.stream.Collectors;
  *       {@code version} and one {@code approvedBy} per export (422). Any of these refuses the file whole: it is logged
  *       at WARN with actor, SHA-256 and error code, and no audit row is written;</li>
  *   <li>each row's format ({@link CostExportCsv});</li>
- *   <li>the catalog replica {@code pricing_products}: the product must exist and not be deleted; where its
- *       {@code metadata} JSON states a {@code billingUnit}, the row's must match it, ignoring case. The replica has no
- *       unit column, so rows of products without one are accepted and counted as {@code unitUnchecked};</li>
+ *   <li>the catalog replica {@code pricing_products}: the product must exist and not be deleted; where the replica
+ *       holds the catalog's {@code unit_of_measure} (DRG-530, replicated from ProductDefined / ProductRevised v1), or
+ *       failing that its {@code metadata} JSON states a {@code billingUnit}, the row's must match it, ignoring case.
+ *       Rows of products with neither are accepted and counted as {@code unitUnchecked};</li>
  *   <li>a key (product, component, effective date) appearing twice in the file rejects every occurrence;</li>
  *   <li>the components of one product and date in the file must share billing unit and currency;</li>
  *   <li>idempotency by version against stored rows: the same version with the same content is unchanged (the replay
@@ -56,8 +57,9 @@ import java.util.stream.Collectors;
  *       share billing unit and currency, else the new rows of that group are rejected.</li>
  * </ol>
  *
- * <p><b>Billing unit coverage (M5, partial F-2).</b> The billing unit is checked only where the catalog metadata carries
- * {@code billingUnit}; every other accepted row is counted in {@code unitUnchecked} and the report says so.
+ * <p><b>Billing unit coverage (M5, F-2).</b> The billing unit is checked wherever the replica holds the product's
+ * catalog unit of measure (DRG-530) or its metadata carries {@code billingUnit}; every other accepted row is counted in
+ * {@code unitUnchecked} and the report says so.
  *
  * <p><b>Omitted components (m4).</b> A newer version that omits a component does not remove it: the stored row of that
  * component keeps applying on its effective date. To retire a component, export it with {@code unitCost} 0.
@@ -270,8 +272,15 @@ public class CostBasisIngestionService {
         return known;
     }
 
-    /** The billing unit the catalog states in the product's metadata JSON, if any. Unreadable metadata states none. */
+    /**
+     * The billing unit the catalog states for the product: its replicated {@code unit_of_measure} (DRG-530) if the
+     * replica holds one, else {@code billingUnit} in its metadata JSON, if any. Unreadable metadata states none.
+     */
     static Optional<String> catalogUnit(PricingProduct product) {
+        String replicated = product.getUnitOfMeasure();
+        if (replicated != null && !replicated.isBlank()) {
+            return Optional.of(replicated.trim());
+        }
         String metadata = product.getMetadata();
         if (metadata == null || metadata.isBlank()) {
             return Optional.empty();
