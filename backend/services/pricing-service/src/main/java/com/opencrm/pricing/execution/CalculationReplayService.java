@@ -96,11 +96,49 @@ public class CalculationReplayService {
         for (String name : names) {
             JsonNode left = before.get(name);
             JsonNode right = after.get(name);
-            if (!Objects.equals(left, right)) {
+            if (!exactlyEqual(left, right)) {
                 differences.add(new CalculationReplayResult.ElementDifference(name, left, right));
             }
         }
         return new Comparison(names.size(), differences);
+    }
+
+    /**
+     * Deep equality in which numbers compare by value and scale ({@code 10.5} is not {@code 10.50}), whatever
+     * {@link JsonNode#equals} does for decimal nodes.
+     */
+    static boolean exactlyEqual(JsonNode left, JsonNode right) {
+        if (left == null || right == null) {
+            return left == right;
+        }
+        if (left.isNumber() && right.isNumber()) {
+            return left.decimalValue().equals(right.decimalValue());
+        }
+        if (left.isObject() && right.isObject()) {
+            if (left.size() != right.size()) {
+                return false;
+            }
+            Iterator<Map.Entry<String, JsonNode>> fields = left.fields();
+            while (fields.hasNext()) {
+                Map.Entry<String, JsonNode> field = fields.next();
+                if (!right.has(field.getKey()) || !exactlyEqual(field.getValue(), right.get(field.getKey()))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (left.isArray() && right.isArray()) {
+            if (left.size() != right.size()) {
+                return false;
+            }
+            for (int i = 0; i < left.size(); i++) {
+                if (!exactlyEqual(left.get(i), right.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return Objects.equals(left, right);
     }
 
     /** The price elements of a result tree, by name, null fields omitted. */

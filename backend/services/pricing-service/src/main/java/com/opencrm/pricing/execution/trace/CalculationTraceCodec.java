@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.opencrm.common.exception.BusinessException;
 import org.springframework.http.HttpStatus;
 
@@ -92,6 +93,7 @@ public final class CalculationTraceCodec {
     /** A tree reader that keeps every decimal exactly as written, scale included. */
     public static ObjectReader exactTreeReader(ObjectMapper objectMapper) {
         return objectMapper.readerFor(JsonNode.class)
+                .with(new JsonNodeFactory(true))
                 .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                 .without(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES);
     }
