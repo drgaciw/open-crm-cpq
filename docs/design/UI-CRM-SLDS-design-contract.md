@@ -167,6 +167,7 @@ The 2026-12-05 scale is denser than the previous one (`md` 16→12, `lg` 24→16
 | Global loading strip | 3px |
 | Side drawer width | 280px (`over` mode at all widths) |
 | Button height / horizontal padding | 32px / 16px |
+| Form field / search input height | 32px |
 | Icon button (table row action) | 32 × 32px |
 | Table header row / body row | 32px / 36px |
 | Status badge height | 22px (label line-height 18px) |
@@ -293,7 +294,7 @@ All 32px high, pill, 13px / 600, padding `0 16px`, no uppercase, tracking 0.
 
 ### 5.6 Form fields
 
-Outlined Material fields: radius `md(8)`, 13px input text `ink`, label `muted`, placeholder `weak`, subscript 12px. Outline `line-strong` → hover `weak` → focus `brand` (caret `brand`); error outline and text `danger`.
+Outlined Material fields: **32px** container (6px + 20px line + 6px, set with `mat.form-field-overrides` in `styles.scss`; selects use a 13px/20px trigger), radius `md(8)`, 13px input text `ink`, label `muted`, placeholder `weak`, subscript 12px. Outline `line-strong` → hover `weak` → focus `brand` (caret `brand`); error outline and text `danger`.
 
 Form shell (`.crm-form-shell`): max 800px; section title 16px / 600, margin `lg(16) 0 sm(8)` (first: top 0); form row gap `md(12)`, margin-bottom `sm(8)`; sticky actions bar with `md(12)` gap, `md(12)` vertical padding, margin-top `lg(16)`, 1px `line` top border, `surface` fill.
 
@@ -566,5 +567,6 @@ Exit `0` with `complete: true` is required. `UpdateGoal(complete)` is forbidden 
 | 2026-11-14 | DRG-751 UAT evidence recorded |
 | 2026-12-05 | SLDS 2 Cosmos retheme: token values, Material overrides, visual-gate verification rule |
 | 2026-12-05 | Drift D1–D7, D9 fixed; `--crm-font-size-xl` / `--crm-font-size-title` added |
+| 2026-12-05 | Compact fields: form fields, selects and the search input at 32px |
 | 2026-12-05 | Restructured: agent rules (§2), exact token values (§3), status tone contrast (§4), component specs (§5), contrast matrix (§6), drift findings (§8), DoD evidence column (§10), HTML token companion |
 | 2026-12-05 | §5.12 Dialog form: shared `.crm-dialog-form` / `.crm-dialog-banner` / `.crm-dialog-actions` classes; all 15 CPQ create / edit / reject dialogs migrated, per-dialog CSS and raw hex removed, primary actions `mat-flat-button` |
