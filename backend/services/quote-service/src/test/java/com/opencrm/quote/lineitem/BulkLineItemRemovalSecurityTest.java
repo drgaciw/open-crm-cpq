@@ -92,7 +92,8 @@ class BulkLineItemRemovalSecurityTest {
             RampScheduleAttacher attacher = new RampScheduleAttacher(
                     new RampPricingProperties(), new RampScheduleValidator(), new RampEscalatorExpander());
             QuoteLineItemService service = new QuoteLineItemService(LINES, QUOTES, attacher, GUARD,
-                    org.mockito.Mockito.mock(QuoteTermExtensionAuditWriter.class));
+                    org.mockito.Mockito.mock(QuoteTermExtensionAuditWriter.class),
+                    org.mockito.Mockito.mock(com.opencrm.common.event.OutboxEventPublisher.class));
             ReflectionTestUtils.setField(service, "entityManager", ENTITY_MANAGER);
             return new QuoteLineItemController(service);
         }

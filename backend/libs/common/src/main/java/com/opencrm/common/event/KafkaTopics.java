@@ -52,6 +52,8 @@ public final class KafkaTopics {
     public static final String QUOTE_CREATED = "cpq.quote.created";
     /** DRG-451 / BC-05-05. ExpireQuote: a SENT quote moved to EXPIRED (manual or scheduled). */
     public static final String QUOTE_EXPIRED = "cpq.quote.expired";
+    /** DRG-448 / BC-05-02. AddLine: a line was added to a quote. */
+    public static final String QUOTE_LINE_ADDED = "cpq.quote.line.added";
 
     // Approval Events
     public static final String APPROVAL_STEP_DECIDED = "cpq.approval.step.decided";

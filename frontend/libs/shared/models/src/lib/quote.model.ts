@@ -263,6 +263,12 @@ export interface QuoteLineItemDto {
   extendedAmount?: number;
   billingFrequency?: string;
   sortOrder: number;
+  /** DRG-448. Stable line number on the quote; never reused or renumbered. */
+  lineNumber?: number;
+  /** DRG-448. Lowercase-hex SHA-256 of the frozen configuration the line references. */
+  configurationHash?: string;
+  /** DRG-448. GroupLines label. */
+  groupName?: string;
   pricingExplanationCode?: string;
   notes?: string;
   /** Absent means the line has no schedule and prices as one implicit period. */
@@ -289,6 +295,8 @@ export interface LineItemCreateRequest {
   billingFrequency?: string;
   sortOrder?: number;
   notes?: string;
+  /** DRG-448. Optional frozen ConfigurationHash; set only when the line is added. */
+  configurationHash?: string;
   /** Optional. Absent leaves the line without a schedule. */
   schedule?: RampSchedule;
 }

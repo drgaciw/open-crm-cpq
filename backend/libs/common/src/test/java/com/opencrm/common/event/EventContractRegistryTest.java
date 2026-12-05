@@ -129,6 +129,8 @@ class EventContractRegistryTest {
         expected.put("cpq.quote.created", "QuoteCreated v1, quote-service, PUBLISHED");
         // DRG-451 / BC-05-05: PUBLISHED with its first producer; recommended, pending owner confirmation.
         expected.put("cpq.quote.expired", "QuoteExpired v1, quote-service, PUBLISHED");
+        // DRG-448 / BC-05-02: AddLine's single producer; recommended, pending owner confirmation.
+        expected.put("cpq.quote.line.added", "QuoteLineAdded v1, quote-service, PUBLISHED");
         expected.put("cpq.approval.granted", "ApprovalGranted v1, approval-routing, PUBLISHED");
         expected.put("cpq.approval.rejected", "ApprovalRejected v1, approval-routing, PUBLISHED");
         expected.put("cpq.approval.escalated", "ApprovalEscalated v1, approval-routing, PUBLISHED");

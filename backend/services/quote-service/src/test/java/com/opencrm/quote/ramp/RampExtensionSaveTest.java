@@ -36,7 +36,7 @@ class RampExtensionSaveTest {
         var expander = new RampEscalatorExpander();
         var lineService = new QuoteLineItemService(lines, quotes,
                 new RampScheduleAttacher(properties, new RampScheduleValidator(), expander), guard,
-                mock(QuoteTermExtensionAuditWriter.class));
+                mock(QuoteTermExtensionAuditWriter.class), mock(com.opencrm.common.event.OutboxEventPublisher.class));
         org.springframework.test.util.ReflectionTestUtils.setField(lineService, "entityManager", mock(jakarta.persistence.EntityManager.class));
         service = new RampScheduleQueryService(quotes, properties, expander, lineService);
     }

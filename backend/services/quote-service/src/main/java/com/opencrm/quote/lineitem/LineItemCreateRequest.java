@@ -5,6 +5,7 @@ import com.opencrm.quote.ramp.RampScheduleDto;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -37,6 +38,14 @@ public class LineItemCreateRequest {
     private String billingFrequency;
     private int sortOrder;
     private String notes;
+
+    /**
+     * DRG-448. The frozen configuration the line references: lowercase-hex SHA-256, as configuration-engine's
+     * FreezeConfiguration computes it. Absent for an unconfigured line. Set only at AddLine; an update may omit or
+     * repeat it but never change it.
+     */
+    @Pattern(regexp = "^[0-9a-f]{64}$", message = "Configuration hash must be a lowercase-hex SHA-256 digest")
+    private String configurationHash;
 
     /** Absent means today's flat line. Present steps or an escalator are a ramp schedule. */
     private RampScheduleDto schedule;

@@ -97,7 +97,8 @@ public class QuoteContinuationService {
                 .continuationRequestJson(write(request)).rampScheduleStale(true).build();
         quote=quotes.save(quote);
         BigDecimal initial=plan.initialProration() == null ? plan.periods().getFirst().unitPrice() : plan.initialProration().getNetUnitPrice();
-        QuoteLineItem line=QuoteLineItem.builder().quote(quote).sourceSubscriptionLineUuid(source.getAcceptedLineUuid())
+        // DRG-448: the continuation quote is new and has exactly this one line, so it is line 1.
+        QuoteLineItem line=QuoteLineItem.builder().quote(quote).lineNumber(1).sourceSubscriptionLineUuid(source.getAcceptedLineUuid())
                 .productExternalId(source.getProductExternalId()).productName(source.getProductName()).lineItemType(source.getLineItemType()).productType(source.getProductType())
                 .billingFrequency(source.getBillingFrequency()).quantity(request.getQuantity()).listPrice(initial).unitPrice(initial).netPrice(initial)
                 .extendedAmount(initial.multiply(BigDecimal.valueOf(request.getQuantity())))
