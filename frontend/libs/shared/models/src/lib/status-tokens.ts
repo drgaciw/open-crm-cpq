@@ -13,16 +13,20 @@ export interface CrmStatusTone {
 
 const tone = (ink: string, container: string): CrmStatusTone => ({ ink, container });
 
-/** Semantic tones shared by lead / deal / product / quote badges. */
+/**
+ * Semantic tones shared by lead / deal / product / quote badges.
+ * SLDS 2 Cosmos retheme (2026-12-05): pills are a light container fill with a dark "ink" text
+ * variant chosen for >= 4.5:1 contrast on that container.
+ */
 export const CRM_STATUS_TONES = {
   info: tone('var(--crm-color-info)', 'var(--crm-color-info-container)'),
-  infoStrong: tone('var(--crm-color-brand)', 'var(--crm-color-info-container)'),
-  success: tone('var(--crm-color-success)', 'var(--crm-color-success-container)'),
-  successStrong: tone('var(--crm-color-success-strong, #2e7d32)', 'var(--crm-color-success-strong-container, #c8e6c9)'),
-  warning: tone('var(--crm-color-warning)', 'var(--crm-color-warning-container)'),
+  infoStrong: tone('var(--crm-color-brand-strong)', 'var(--crm-color-brand-container)'),
+  success: tone('var(--crm-color-success-ink)', 'var(--crm-color-success-container)'),
+  successStrong: tone('var(--crm-color-success-strong)', 'var(--crm-color-success-strong-container)'),
+  warning: tone('var(--crm-color-warning-ink)', 'var(--crm-color-warning-container)'),
   danger: tone('var(--crm-color-danger)', 'var(--crm-color-danger-container)'),
   accent: tone('var(--crm-color-accent)', 'var(--crm-color-accent-container)'),
-  teal: tone('var(--crm-color-teal)', 'var(--crm-color-teal-container)'),
+  teal: tone('var(--crm-color-teal-ink)', 'var(--crm-color-teal-container)'),
   muted: tone('var(--crm-color-muted)', 'var(--crm-color-muted-container)'),
   neutral: tone('var(--crm-color-neutral)', 'var(--crm-color-neutral-container)'),
 } as const;
