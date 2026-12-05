@@ -2,7 +2,9 @@
 
 **Status:** Proposed
 **Story:** DRG-505 ([SAGA-01]). **Parent:** DRG-289 (EPIC SAGA). **Siblings:** DRG-506 (SAGA-02), DRG-507 (SAGA-03).
-**Depends on (per ADR-025 D-02):** DRG-290 (EPIC BC-08), first story DRG-464 ([BC-08-01] Submit order from contract).
+**Needs first:** an `order-service` with an `orders` schema (ADR-025 D-02, `ADR-025-saga-process-manager.md:47`). No
+Linear story creates them today. **Unblocks:** DRG-464 ([BC-08-01]), which is "SubmitOrder(contract) via the Q2R saga"
+and so needs this saga. Linear links the two only as `relatedTo`.
 **Owner decision:** ____ (words) at ____ (time)
 **Base:** `main` at `976662c3`. No code changes in this brief.
 
@@ -29,8 +31,8 @@ And SAGA-01 cannot be built where ADR-025 places it, because that place does not
 | ADR-025 D-02: the Quote-to-Revenue saga "run[s] in order-service, in separate tables". | No `order-service` module: `backend/services/` holds ai-service, approval-routing, authorization-service, configuration-engine, contract-asset-management, crm-service, document-generation, gateway-service, pricebook-service, pricing-service, product-service, quote-service. |
 | ADR-025 fitness function: "A test fails if `saga_instance` or `saga_step_log` appears outside the `orders` schema." ADR-024 amends ADR-008 by adding that schema. | No `orders` schema or migration. No `saga_instance` / `saga_step_log` anywhere in `backend/`. |
 | ADR-026: commands are a new `COMMAND` kind in the event registry, with registered replies. | No command kind or command topic in the registry. |
-| ADR-025 D-07: "No saga runs in an environment until the outbox relay runs there and its backlog is triaged." | Relay is off by default: `opencrm.outbox.relay.enabled=false` (`backend/libs/common/src/main/java/com/opencrm/common/event/OutboxRelayAutoConfiguration.java:50`, `OutboxHealthIndicator.java:14`). |
-| DRG-464 ([BC-08-01]) is the story that would create the order context. | Backlog, unassigned. |
+| ADR-025 D-07: "No saga runs in an environment until the outbox relay runs there and its backlog is triaged." | Relay is off by default: it registers only when `opencrm.outbox.relay.enabled` has the value `"true"` (`@ConditionalOnProperty(..., havingValue = "true")`, `backend/libs/common/src/main/java/com/opencrm/common/event/OutboxRelayAutoConfiguration.java:45`; property name at `:50`; health detail at `OutboxHealthIndicator.java:14`). |
+| Some story must create `order-service` and the `orders` schema. | **No story does.** DRG-464 ([BC-08-01]) is "SubmitOrder(contract) via the Q2R saga". Its ACs (OrderItems 1:1 to ContractLines, `OrderSubmitted` emitted, idempotent on contractId) create neither, and it needs this saga. ADR-025 D-02 (`:47`) does not name BC-08-01, and ADR-024 (`:22`, `:60`) replaces BC-08-01's "from contract, never from a quote" wording. |
 
 So writing SAGA-01 now means first creating a new service and a new schema (a new deploy unit, which also touches
 compose, Jenkins and CI matrices), or hosting the saga somewhere the accepted ADR says it must not live. Both are owner
@@ -59,18 +61,23 @@ Nothing saga-specific exists: no state machine, step log, deadline sweeper or co
 
 | Option | What gets built | For | Against |
 | --- | --- | --- | --- |
-| **A. Sequence behind BC-08-01 (recommended)** | DRG-464 first creates `order-service` with the `orders` schema (owner authorizes the new service). DRG-505 then adds, in that service: `saga_instance` and `saga_step_log` (Flyway), a state machine with optimistic `version`, a `FOR UPDATE SKIP LOCKED` deadline sweeper, a declared compensation class per step (ADR-027), a `QuoteAccepted` consumer keyed by `quoteId`, all behind a flag that defaults to `false`. | Matches ADR-024/025 placement and fitness functions. One new service, created once, by the story that owns it. | SAGA-01 waits on DRG-464. |
-| B. SAGA-01 creates a minimal `order-service` itself | A new `order-service` module that, for now, holds only the saga engine, its two tables and a flag-off `QuoteAccepted` consumer. No order aggregate, no command topics. | Unblocks the saga engine and SAGA-02 test harness now. | A new deploy unit and schema from a skeleton story; DRG-464 must then build into it. Needs the same owner authorization as A, plus compose/CI wiring. |
+| **A′. Scaffold story, then SAGA-01, then DRG-464 (recommended)** | drg authorizes a new scaffold story: an empty `order-service` (module, `orders` schema with a baseline Flyway migration, compose/CI wiring, no endpoints, no consumers). DRG-505 then adds, in that service: `saga_instance` and `saga_step_log`, a state machine with optimistic `version`, a `FOR UPDATE SKIP LOCKED` deadline sweeper, a declared compensation class per step (ADR-027), a `QuoteAccepted` consumer keyed by `quoteId`, all behind a flag that defaults to `false`. DRG-464 then adds `SubmitOrder` as a saga step. | Matches ADR-024/025 placement and fitness functions. The service is created once, by a story whose only job is that, and the order follows the real dependency (DRG-464 needs the saga). | Adds one story. Needs owner authorization for the new service and schema. |
+| B. SAGA-01 creates a minimal `order-service` itself | As A′, but the scaffold is part of DRG-505's PR. No order aggregate, no command topics. | One fewer story. This is the honest form of "build the saga first". | A larger PR mixing a new deploy unit with saga logic. Needs the same owner authorization as A′. |
 | C. Engine-only skeleton with no host | Saga state machine, step/compensation model and sweeper as plain Java with in-memory tests only, inside a test-scoped or new non-deployed module; no tables, no consumer. | No new service or schema. Gives SAGA-02 something to test. | Does not meet AC 1 (persisted, resumable) or AC 3 (consumer). Risks a second design once tables exist. Placing it in `backend/libs` is in tension with ADR-011 (libs carry no business logic). |
-| D. Host in quote-service | Saga tables in the quote schema. | Fastest. | **Violates** ADR-025 D-02 and its fitness function. Not recommended. |
+| D. Host in quote-service | Saga tables in the quote schema. | Fastest. | Possible **only through an amendment to ADR-025**. D-02 places the saga in order-service (`ADR-025-saga-process-manager.md:47`), and the fitness function fails any `saga_instance` or `saga_step_log` outside the `orders` schema (`:104`). |
+
+**Deadlock to avoid.** An earlier draft of this brief recommended "wait for DRG-464". That runs the dependency
+backwards. DRG-464 needs the saga, so if each story waits for the other, neither starts, and no story creates
+`order-service`. A′ and B both break the cycle. Under either one, DRG-464 should be marked as blocked by DRG-505 in
+Linear. drg sets that relation.
 
 Under every option, command topics and the `COMMAND` registry kind (ADR-026) are a separate decision, and no saga
 runs in an environment until D-07 holds (relay on and backlog triaged). Enabling the saga flag is G03.
 
 ## 5. Questions for drg
 
-1. Option A, B, C or D? (Recommended: A.)
-2. If A or B: is creating `order-service` and the `orders` schema authorized, and by which story (DRG-464 or DRG-505)?
+1. Option A′, B, C or D? (Recommended: A′.)
+2. If A′ or B: is creating `order-service` and the `orders` schema authorized, and by a new scaffold story (A′) or by DRG-505 (B)?
 3. Should SAGA-01 also add the ADR-026 `COMMAND` registry kind, or does that wait for the first real command (`SubmitOrder`)?
 4. ADR-025 O-1 (retention of completed sagas and step logs) — default to "keep forever" for the skeleton?
 
