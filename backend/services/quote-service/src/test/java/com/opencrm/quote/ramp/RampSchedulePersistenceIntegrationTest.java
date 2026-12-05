@@ -477,7 +477,7 @@ class RampSchedulePersistenceIntegrationTest {
         var service = new QuoteLineItemService(lines, quotes,
                 new RampScheduleAttacher(properties, validator, new RampEscalatorExpander()), guard,
                 new QuoteTermExtensionAuditWriter(auditJdbc,
-                        new com.opencrm.security.CurrentActor("service:quote-service-it", false)));
+                        new com.opencrm.security.CurrentActor("service:quote-service-it", false)), mock(OutboxEventPublisher.class));
         org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
         return service;
     }

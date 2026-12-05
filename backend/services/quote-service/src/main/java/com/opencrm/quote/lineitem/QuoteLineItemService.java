@@ -1,5 +1,8 @@
 package com.opencrm.quote.lineitem;
 
+import com.opencrm.common.event.EventContractRegistry;
+import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.quote.Quote;
@@ -22,7 +25,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -35,6 +40,8 @@ public class QuoteLineItemService {
     private final RampScheduleAttacher rampScheduleAttacher;
     private final com.opencrm.quote.ramp.RampScheduleGuard rampScheduleGuard;
     private final QuoteTermExtensionAuditWriter termExtensionAudit;
+    /** DRG-448. AddLine writes QuoteLineAdded here, in its own transaction. */
+    private final OutboxEventPublisher outboxEventPublisher;
     @PersistenceContext private EntityManager entityManager;
 
     /** Every line write participates in the quote version used by atomic ramp extension. */
@@ -43,6 +50,9 @@ public class QuoteLineItemService {
     }
 
     private static final Set<QuoteStatus> EDITABLE_STATUSES = Set.of(QuoteStatus.DRAFT, QuoteStatus.REJECTED);
+
+    /** DRG-428 ConfigurationHash: lowercase-hex SHA-256. Mirrors the request constraint for non-HTTP callers. */
+    private static final Pattern CONFIGURATION_HASH = Pattern.compile("^[0-9a-f]{64}$");
 
     public QuoteLineItemDto addLineItem(Long quoteId, LineItemCreateRequest request) {
         log.debug("Adding line item to quote ID: {}", quoteId);
@@ -53,13 +63,18 @@ public class QuoteLineItemService {
         if (!canEdit(quote)) {
             throw new BusinessException("Cannot modify line items in " + quote.getStatus() + " status", "QUOTE_NOT_EDITABLE");
         }
+        requireWellFormedConfigurationHash(request.getConfigurationHash());
 
         RampScheduleAttacher.PreparedRampSchedule prepared = rampScheduleAttacher.prepare(quote, request);
         advanceQuoteVersion(quote);
         String previousAuthoring = authoringFingerprint(quote);
+        // The quote row is locked above, so concurrent AddLines on this quote cannot draw the same number.
+        int lineNumber = lineItemRepository.findMaxLineNumberIncludingRemoved(quoteId) + 1;
 
         QuoteLineItem item = QuoteLineItem.builder()
                 .quote(quote)
+                .lineNumber(lineNumber)
+                .configurationHash(request.getConfigurationHash())
                 .productExternalId(request.getProductExternalId())
                 .productName(request.getProductName())
                 .productType(request.getProductType())
@@ -81,9 +96,85 @@ public class QuoteLineItemService {
         QuoteLineItem saved = lineItemRepository.save(item);
         rampScheduleGuard.invalidateOnEdit(quote, previousAuthoring);
         recalculateQuoteTotals(quote);
-        log.info("Added line item {} to quote {}", saved.getId(), quote.getQuoteNumber());
+        publishLineAdded(quote, saved);
+        log.info("Added line item {} (line {}) to quote {}", saved.getId(), saved.getLineNumber(),
+                quote.getQuoteNumber());
 
         return toDto(saved);
+    }
+
+    /**
+     * DRG-448 / BC-05-02. The single emission point of {@code QuoteLineAdded} (ADR-018 D9), in AddLine's transaction.
+     * A revision copy (clone), renewal draft or continuation creates lines on a new quote without AddLine and does
+     * not emit it. The tenant is the quote's stored one, never the caller's.
+     */
+    private void publishLineAdded(Quote quote, QuoteLineItem line) {
+        String quoteId = quote.getId() != null ? quote.getId().toString() : quote.getUuid();
+        QuoteLineAddedEvent event = QuoteLineAddedEvent.builder()
+                .eventType(QuoteLineAddedEvent.EVENT_TYPE)
+                .eventVersion(QuoteLineAddedEvent.EVENT_VERSION)
+                .occurredAt(Instant.now())
+                .quoteId(quoteId)
+                .quoteUuid(quote.getUuid())
+                .quoteNumber(quote.getQuoteNumber())
+                .tenantId(quote.getTenantId())
+                .lineItemId(line.getId() != null ? line.getId().toString() : null)
+                .lineItemUuid(line.getUuid())
+                .lineNumber(line.getLineNumber())
+                .configurationHash(line.getConfigurationHash())
+                .productExternalId(line.getProductExternalId())
+                .quantity(line.getQuantity())
+                .build();
+        outboxEventPublisher.publish("Quote", quoteId, EventContractRegistry.QUOTE_LINE_ADDED_V1, event);
+    }
+
+    private static void requireWellFormedConfigurationHash(String configurationHash) {
+        if (configurationHash != null && !CONFIGURATION_HASH.matcher(configurationHash).matches()) {
+            throw new BusinessException("Configuration hash must be a lowercase-hex SHA-256 digest",
+                    HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_CONFIGURATION_HASH");
+        }
+    }
+
+    /**
+     * DRG-448 / BC-05-02 GroupLines. Labels the selected active lines with one group, or ungroups them when the name
+     * is blank. Grouping is presentation only: it changes no price, line number or order, so pricing is not
+     * invalidated. It takes the same quote lock and version check as bulk removal.
+     */
+    public List<QuoteLineItemDto> groupLines(Long quoteId, GroupLinesRequest request) {
+        var selectedIds = new HashSet<>(request.lineItemIds());
+        if (selectedIds.size() != request.lineItemIds().size()) {
+            throw new BusinessException("Line item selection contains duplicate IDs", "INVALID_LINE_ITEM_SELECTION");
+        }
+
+        // Tenant comes from the caller token (QuoteTenantResolver), never from the body or the path.
+        Quote quote = quoteRepository.findByIdAndTenantIdAndDeletedFalse(quoteId, QuoteTenantResolver.currentTenantId())
+                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        entityManager.lock(quote, LockModeType.PESSIMISTIC_WRITE);
+        if (!Objects.equals(request.expectedQuoteVersion(), quote.getVersion())) {
+            throw new BusinessException("Quote changed; reload before editing", HttpStatus.CONFLICT,
+                    "QUOTE_VERSION_CONFLICT");
+        }
+        if (!canEdit(quote)) {
+            throw new BusinessException("Cannot modify line items in " + quote.getStatus() + " status",
+                    "QUOTE_NOT_EDITABLE");
+        }
+
+        List<QuoteLineItem> currentLines =
+                lineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(quoteId);
+        List<QuoteLineItem> selectedLines =
+                currentLines.stream().filter(line -> selectedIds.contains(line.getId())).toList();
+        if (selectedLines.size() != selectedIds.size()) {
+            throw new BusinessException("Every selected line must belong to the quote and still be active",
+                    "LINE_ITEM_QUOTE_MISMATCH");
+        }
+
+        String groupName = request.groupName() == null || request.groupName().isBlank()
+                ? null : request.groupName().strip();
+        selectedLines.forEach(line -> line.setGroupName(groupName));
+        // Every line write participates in the quote version, so other editors reload.
+        quote.setUpdatedAt(Instant.now());
+        log.info("Grouped {} line items of quote {} as {}", selectedLines.size(), quote.getQuoteNumber(), groupName);
+        return currentLines.stream().map(this::toDto).toList();
     }
 
     @Transactional(readOnly = true)
@@ -167,6 +258,12 @@ public class QuoteLineItemService {
 
         if (!item.getQuote().getId().equals(quoteId)) {
             throw new BusinessException("Line item " + lineItemId + " does not belong to quote " + quoteId, "LINE_ITEM_QUOTE_MISMATCH");
+        }
+        // DRG-448 AC1: a line references exactly one configuration, chosen at AddLine. Omit or repeat it here.
+        if (request.getConfigurationHash() != null
+                && !request.getConfigurationHash().equals(item.getConfigurationHash())) {
+            throw new BusinessException("A line's configuration cannot be changed; remove the line and add a new one",
+                    HttpStatus.CONFLICT, "LINE_CONFIGURATION_IMMUTABLE");
         }
 
         RampScheduleAttacher.PreparedRampSchedule prepared = rampScheduleAttacher.prepare(quote, request);
@@ -311,6 +408,9 @@ public class QuoteLineItemService {
                 .extendedAmount(item.getExtendedAmount())
                 .billingFrequency(item.getBillingFrequency())
                 .sortOrder(item.getSortOrder())
+                .lineNumber(item.getLineNumber())
+                .configurationHash(item.getConfigurationHash())
+                .groupName(item.getGroupName())
                 .pricingExplanationCode(item.getPricingExplanationCode())
                 .notes(item.getNotes())
                 .schedule(RampScheduleViews.toDto(item))

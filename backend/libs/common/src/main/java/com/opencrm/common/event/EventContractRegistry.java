@@ -35,6 +35,7 @@ import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.common.event.dto.QuoteCreatedEvent;
 import com.opencrm.common.event.dto.QuoteEvaluatedEvent;
 import com.opencrm.common.event.dto.QuoteExpiredEvent;
+import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.event.dto.RampAppliedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
@@ -352,6 +353,14 @@ public final class EventContractRegistry {
             "ContractedPriceRecorded", "pricing-service", KafkaTopics.CONTRACTED_PRICE_RECORDED,
             ContractedPriceRecordedEvent.class);
 
+    /**
+     * DRG-448 / BC-05-02. AddLine: one event per line added, written in the add's transaction by quote-service's
+     * single emission point. Registered PUBLISHED with its first producer; recommended, pending owner confirmation
+     * (docs/renewals-amendments/prereq/delegated-drg-448-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_LINE_ADDED_V1 = published(
+            "QuoteLineAdded", "quote-service", KafkaTopics.QUOTE_LINE_ADDED, QuoteLineAddedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -404,7 +413,8 @@ public final class EventContractRegistry {
             APPROVAL_ESCALATED_V1,
             PRICING_PROCEDURE_RELEASED_V1,
             LINES_PRICED_V1,
-            CONTRACTED_PRICE_RECORDED_V1);
+            CONTRACTED_PRICE_RECORDED_V1,
+            QUOTE_LINE_ADDED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {

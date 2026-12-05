@@ -645,6 +645,10 @@ public class QuoteService {
                     .extendedAmount(source.getExtendedAmount())
                     .billingFrequency(source.getBillingFrequency())
                     .sortOrder(source.getSortOrder())
+                    // DRG-448: a revision copy keeps each line's number, configuration and group unchanged.
+                    .lineNumber(source.getLineNumber())
+                    .configurationHash(source.getConfigurationHash())
+                    .groupName(source.getGroupName())
                     .notes(source.getNotes())
                     .metadata(source.getMetadata())
                     .sourceSubscriptionLineUuid(source.getSourceSubscriptionLineUuid())
