@@ -388,6 +388,29 @@ class CategoryTreeHttpTest {
         verify(PRODUCT_NODES, never()).save(any());
     }
 
+    @Test
+    void anonymousWritesAre401() throws Exception {
+        mvc.perform(post(TREE).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"X\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(put(NODE_ASSIGN)).andExpect(status().isUnauthorized());
+        mvc.perform(put(PRODUCT_NODE).contentType(MediaType.APPLICATION_JSON).content("{\"categoryNodeId\":3}"))
+                .andExpect(status().isUnauthorized());
+        verify(NODES, never()).save(any());
+        verify(NODE_ATTRIBUTES, never()).save(any());
+        verify(PRODUCT_NODES, never()).save(any());
+    }
+
+    @Test
+    void internalInvokeServiceTokenCannotWrite() throws Exception {
+        String bearer = TestTokens.service("catalog", "Internal.Invoke").tenant(TENANT_A).bearer();
+        write(post(TREE), "{\"name\":\"X\"}", bearer).andExpect(status().isForbidden());
+        write(put(NODE_ASSIGN), null, bearer).andExpect(status().isForbidden());
+        write(put(PRODUCT_NODE), "{\"categoryNodeId\":3}", bearer).andExpect(status().isForbidden());
+        verify(NODES, never()).save(any());
+        verify(NODE_ATTRIBUTES, never()).save(any());
+        verify(PRODUCT_NODES, never()).save(any());
+    }
+
     private ResultActions read(String path, String tenant) throws Exception {
         return mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, user(tenant, "CPQ.User")));
     }

@@ -4,7 +4,7 @@
 -- caller's Entra tid (the DRG-418 interim on products.tenant_id), null for service tokens and dev mode.
 -- A node's parent is set when it is created and never changed, so the tree cannot form a cycle.
 --
--- Rollback is manual (Flyway Community runs no undo scripts), after removing code that reads these, in the
+-- Rollback: manual (Flyway Community runs no undo scripts), after removing code that reads these, in the
 -- product schema:
 --   DROP TABLE product_category_assignments;
 --   DROP TABLE category_node_attributes;
