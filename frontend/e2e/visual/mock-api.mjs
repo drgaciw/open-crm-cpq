@@ -113,6 +113,13 @@ export const leads = LEAD_STATUSES.map((status, i) => ({
   nextAction: 'Follow up call',
   nextActionDate: '2026-12-10',
   description: 'Sample lead for visual regression screenshots.',
+  // Lead 1 carries a Jev score advisory so the visual gate covers the inline chip and decision actions.
+  ...(i === 0 ? {
+    scoreSuggestion: {
+      value: '3', confidence: 0.74, probabilities: { 0: 0.02, 1: 0.04, 2: 0.08, 3: 0.74, 4: 0.12 },
+      rubricVersion: 'lead-score-v1', model: 'typesafe/jev-1.13', advisory: true, computedAt: FIXED_NOW,
+    },
+  } : {}),
   ...(status === 'LOST' ? { lostReason: 'Budget', lostAt: FIXED_NOW } : {}),
   ...(status === 'CONVERTED' ? { convertedAt: FIXED_NOW, convertedDealId: 5 } : {}),
   createdAt: CREATED,

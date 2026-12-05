@@ -17,6 +17,7 @@ import com.opencrm.common.event.dto.ContractedPriceRecordedEvent;
 import com.opencrm.common.event.dto.DealClosedEvent;
 import com.opencrm.common.event.dto.DealCreatedEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
+import com.opencrm.common.event.dto.DecisionRecordedEvent;
 import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
 import com.opencrm.common.event.dto.ExceptionRecordedEvent;
 import com.opencrm.common.event.dto.PriceCalculatedEvent;
@@ -354,6 +355,15 @@ public final class EventContractRegistry {
             ContractedPriceRecordedEvent.class);
 
     /**
+     * DRG-310 / BC-20-02. RecordDecision: one DecisionRecord persisted per ApprovalGranted or ApprovalRejected,
+     * written in the record's transaction by the decision ledger's single emission point. approval-routing hosts the
+     * ledger until BC-20 has its own service; recommended, pending owner confirmation
+     * (docs/renewals-amendments/prereq/delegated-drg-310-decisions-2026-12-05.md).
+     */
+    public static final EventContract DECISION_RECORDED_V1 = published(
+            "DecisionRecorded", "approval-routing", KafkaTopics.DECISION_RECORDED, DecisionRecordedEvent.class);
+
+    /**
      * DRG-448 / BC-05-02. AddLine: one event per line added, written in the add's transaction by quote-service's
      * single emission point. Registered PUBLISHED with its first producer; recommended, pending owner confirmation
      * (docs/renewals-amendments/prereq/delegated-drg-448-decisions-2026-12-05.md).
@@ -414,6 +424,7 @@ public final class EventContractRegistry {
             PRICING_PROCEDURE_RELEASED_V1,
             LINES_PRICED_V1,
             CONTRACTED_PRICE_RECORDED_V1,
+            DECISION_RECORDED_V1,
             QUOTE_LINE_ADDED_V1);
 
     /** Every registered contract, published and reserved. */

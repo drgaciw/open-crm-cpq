@@ -1,6 +1,7 @@
 // API Response
 export * from './lib/api-response.model';
 export * from './lib/jev-suggestion.model';
+export * from './lib/decision-audit.model';
 
 // Domain Models — CRM
 export * from './lib/status-tokens';
