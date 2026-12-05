@@ -530,7 +530,7 @@ public class PricingExecutionService {
             // ---- DRG-438 margin hook (2/3): cost-basis margin and governance. Skipped under placeholder. ----
             MarginAssessment marginAssessment = marginStage == null ? null
                     : marginStage.apply(context, result, lineResults, fallbackProducts, metrics, metricsCalculator,
-                    droolsRulesEngine);
+                    droolsRulesEngine, run.replay ? LocalDate.now(clock) : null);
             // ---- end margin hook (2/3) ----
 
             // Stamp after mutable rule/governance execution; caller or configured facts cannot mint authority.

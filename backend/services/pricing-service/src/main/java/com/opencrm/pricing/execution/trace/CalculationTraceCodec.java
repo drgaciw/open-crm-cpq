@@ -61,7 +61,9 @@ public final class CalculationTraceCodec {
         byte[] json = utf8(objectMapper.writeValueAsString(trace));
         byte[] compressed = gzip(json);
         TraceStatus status = TraceStatus.CAPTURED;
-        if (compressed.length > maxCompressedBytes) {
+        // Over either limit the full trace could not be read back (gunzip refuses past MAX_UNCOMPRESSED_BYTES), so it
+        // is not kept: a CAPTURED trace is always decodable.
+        if (compressed.length > maxCompressedBytes || json.length > MAX_UNCOMPRESSED_BYTES) {
             compressed = gzip(utf8(objectMapper.writeValueAsString(trace.header())));
             status = TraceStatus.OVERFLOW;
         }

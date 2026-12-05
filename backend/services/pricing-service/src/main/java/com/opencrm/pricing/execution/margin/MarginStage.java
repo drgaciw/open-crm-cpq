@@ -17,6 +17,7 @@ import com.opencrm.pricing.waterfall.PricingWaterfall;
 import com.opencrm.rules.engine.RulesEngine;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,7 +67,22 @@ public final class MarginStage {
     public MarginAssessment apply(PricingContext context, PricingResult result, List<PricingLineResult> lines,
                                   Map<String, PricingProduct> products, FinancialMetrics metrics,
                                   MetricsCalculator metricsCalculator, RulesEngine rules) throws JsonProcessingException {
-        MarginAssessment assessment = evaluator.assess(context, lines, findReplay(context));
+        return apply(context, result, lines, products, metrics, metricsCalculator, rules, null);
+    }
+
+    /**
+     * As {@link #apply(PricingContext, PricingResult, List, Map, FinancialMetrics, MetricsCalculator, RulesEngine)},
+     * with the margin judged on {@code asOf} when it is not null (a DRG-311 trace replay passes its recorded pricing
+     * date); null keeps the evaluator's own clock, as a live execution does.
+     */
+    public MarginAssessment apply(PricingContext context, PricingResult result, List<PricingLineResult> lines,
+                                  Map<String, PricingProduct> products, FinancialMetrics metrics,
+                                  MetricsCalculator metricsCalculator, RulesEngine rules, LocalDate asOf)
+            throws JsonProcessingException {
+        MarginAssessment replayOf = findReplay(context);
+        MarginAssessment assessment = asOf == null
+                ? evaluator.assess(context, lines, replayOf)
+                : evaluator.assess(context, lines, replayOf, asOf);
         metricsCalculator.applyCostBasisMargin(metrics, assessment);
         Map<String, String> types = new HashMap<>();
         products.forEach((id, product) -> {
