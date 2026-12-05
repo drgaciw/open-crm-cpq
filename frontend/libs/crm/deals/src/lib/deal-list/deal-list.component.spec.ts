@@ -84,6 +84,44 @@ describe('DealListComponent action wiring', () => {
     vi.restoreAllMocks();
   });
 
+  const metaOf = (host: HTMLElement) =>
+    host.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+  it('shows the SLDS list-view card with the opportunity count and stage tabs', () => {
+    pagination.set({ page: 0, size: 20, totalElements: 12, totalPages: 1 });
+    deals.set([deal({ id: 1, name: 'Alpha renewal', stage: 'PROSPECTING' })]);
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card.querySelector('.list-view-icon--opportunity')).not.toBeNull();
+    expect(card.querySelector('app-page-header h1')?.textContent?.trim()).toBe('Opportunities');
+    expect(card.querySelector('app-page-header')?.textContent).toContain('New opportunity');
+    expect(card.querySelector('app-search-input')).not.toBeNull();
+    expect(card.querySelector('[data-testid="deal-owner-filter"]')).not.toBeNull();
+    expect(card.querySelector('.list-view-tabs mat-tab-group')).not.toBeNull();
+    expect(card.querySelector('app-data-table')).not.toBeNull();
+    expect(metaOf(card)).toBe('12 items • Sorted by Created Date');
+
+    component.onSort({ active: 'stageLabel', direction: 'asc' });
+    fixture.detectChanges();
+    expect(metaOf(card)).toBe('12 items • Sorted by Stage');
+    deals.set([]);
+  });
+
+  it('counts only the rows left after a client-side owner filter', () => {
+    deals.set([
+      deal({ id: 1, name: 'Alpha', stage: 'PROSPECTING', ownerId: 'ada' }),
+      deal({ id: 2, name: 'Beta', stage: 'PROSPECTING', ownerId: 'bob' }),
+    ]);
+    pagination.set({ page: 0, size: 20, totalElements: 2, totalPages: 1 });
+    component.onOwnerFilter('ada');
+    fixture.detectChanges();
+
+    expect(metaOf(fixture.nativeElement)).toBe('1 item • Sorted by Created Date');
+    deals.set([]);
+  });
+
+
   it('gives each row menu trigger an accessible name with the opportunity name (H-A11Y-003)', () => {
     deals.set([
       deal({ id: 1, name: 'Alpha renewal', stage: 'PROSPECTING' }),

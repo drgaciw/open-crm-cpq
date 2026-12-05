@@ -10,6 +10,8 @@ import {
   ConfirmDialogComponent,
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   SearchInputComponent,
   SortChangeEvent,
@@ -30,12 +32,16 @@ export interface ContactTableRow {
   lastName: string;
 }
 
+/** The list's default and Name-column order (`lastName`), as the meta line names it. */
+const DEFAULT_SORT_LABEL = 'Last Name';
+
 @Component({
   selector: 'app-contact-list',
   standalone: true,
   imports: [
     MatButtonModule,
     MatIconModule,
+    ListViewComponent,
     PageHeaderComponent,
     SearchInputComponent,
     EmptyStateComponent,
@@ -43,66 +49,77 @@ export interface ContactTableRow {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Contacts"
-      subtitle="Manage your contact database"
-    >
-      <div actions>
-        <button mat-raised-button color="primary" type="button" (click)="onCreate()">
-          <mat-icon>add</mat-icon> New Contact
-        </button>
-      </div>
-      <div search>
+    <app-list-view object="contact" icon="contacts" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Contacts"
+        subtitle="Manage your contact database"
+      >
+        <div actions>
+          <button mat-flat-button color="primary" type="button" (click)="onCreate()">
+            <mat-icon>add</mat-icon> New Contact
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="list-filters">
         <app-search-input
+          class="list-search"
           placeholder="Search contacts..."
           (searchChange)="onSearch($event)"
         />
       </div>
-    </app-page-header>
 
-    @if (service.error(); as err) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ err }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-        <button mat-button type="button" (click)="retry()">Retry</button>
-      </div>
-    }
+      @if (service.error(); as err) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ err }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+          <button mat-button type="button" (click)="retry()">Retry</button>
+        </div>
+      }
 
-    @if (service.hasConfirmedPage() && !service.error() && service.isEmpty()) {
-      <app-empty-state
-        icon="people"
-        [title]="searchQuery() ? 'No matching contacts' : 'No contacts yet'"
-        [message]="searchQuery() ? 'Try changing your search.' : 'Add your first contact to get started.'"
-        [actionLabel]="searchQuery() ? '' : 'Create Contact'"
-        (action)="onCreate()"
-      />
-    } @else if (!service.error() && !service.isEmpty()) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="service.loading()"
-        [pagination]="service.pagination()"
-        [rowActions]="rowActions"
-        [rowActionsAriaLabel]="rowActionsLabel"
-        [pageSizeOptions]="[10, 20, 50]"
-        (pageChange)="onPageChange($event)"
-        (sortChange)="onSort($event)"
-        (rowClick)="onRowClick($event)"
-        (rowAction)="onRowAction($event)"
-      />
-    }
+      @if (service.hasConfirmedPage() && !service.error() && service.isEmpty()) {
+        <app-empty-state
+          icon="people"
+          [title]="searchQuery() ? 'No matching contacts' : 'No contacts yet'"
+          [message]="searchQuery() ? 'Try changing your search.' : 'Add your first contact to get started.'"
+          [actionLabel]="searchQuery() ? '' : 'Create Contact'"
+          (action)="onCreate()"
+        />
+      } @else if (!service.error() && !service.isEmpty()) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="service.loading()"
+          [pagination]="service.pagination()"
+          [rowActions]="rowActions"
+          [rowActionsAriaLabel]="rowActionsLabel"
+          [pageSizeOptions]="[10, 20, 50]"
+          (pageChange)="onPageChange($event)"
+          (sortChange)="onSort($event)"
+          (rowClick)="onRowClick($event)"
+          (rowAction)="onRowAction($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [`
+    .list-filters { display: flex; flex-wrap: wrap; gap: var(--crm-space-sm, 8px); align-items: center; justify-content: flex-end; width: 100%; }
+    .list-search { flex: 0 1 280px; min-width: 200px; }
     .error-banner {
       display: flex;
       align-items: center;
       gap: var(--crm-space-sm, 8px);
-      margin: 0 0 var(--crm-space-md, 16px);
-      padding: 12px var(--crm-space-md, 16px);
-      border-radius: var(--crm-radius-sm, 8px);
-      background: var(--crm-color-danger-container, #ffebee);
-      color: var(--crm-color-danger, #c62828);
+      margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+      padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-danger-container, #feded8);
+      color: var(--crm-color-danger, #ba0517);
+    }
+
+    @media (max-width: 768px) {
+      .list-search { flex: 1 1 100%; }
     }
   `],
 })
@@ -133,6 +150,14 @@ export class ContactListComponent implements OnInit {
   );
 
   private currentSort = 'lastName,asc';
+  /** Header of the sorted column, for the list-view meta line ("Sorted by …"). */
+  private readonly sortLabel = signal(DEFAULT_SORT_LABEL);
+  readonly listMeta = computed(() =>
+    listViewMeta(
+      Math.max(this.service.pagination().totalElements ?? 0, this.tableRows().length),
+      this.sortLabel(),
+    ),
+  );
 
   ngOnInit(): void {
     this.service.list(0, 20, this.currentSort);
@@ -155,6 +180,11 @@ export class ContactListComponent implements OnInit {
   onSort(s: SortChangeEvent): void {
     const field = s.active === 'name' ? 'lastName' : s.active;
     this.currentSort = field && s.direction ? `${field},${s.direction}` : 'lastName,asc';
+    this.sortLabel.set(
+      s.active && s.direction && s.active !== 'name'
+        ? (this.columns.find((c) => c.key === s.active)?.header ?? DEFAULT_SORT_LABEL)
+        : DEFAULT_SORT_LABEL,
+    );
     this.service.list(0, this.service.pagination().size, this.currentSort);
   }
 

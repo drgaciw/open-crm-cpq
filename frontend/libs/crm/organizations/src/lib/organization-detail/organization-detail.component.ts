@@ -2,6 +2,7 @@ import { Component, inject, OnInit, input, ChangeDetectionStrategy, signal, effe
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
+import { CurrencyPipe } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,6 +21,7 @@ import { CopyButtonComponent, PageHeaderComponent } from '@frontend/shared-ui';
     MatProgressSpinnerModule,
     PageHeaderComponent,
     CopyButtonComponent,
+    CurrencyPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -36,8 +38,11 @@ import { CopyButtonComponent, PageHeaderComponent } from '@frontend/shared-ui';
       <div class="loading" role="status" aria-live="polite"><mat-spinner diameter="40" aria-label="Loading account"></mat-spinner></div>
     } @else if (orgService.selectedOrganization(); as org) {
       <app-page-header
+        variant="record"
+        objectLabel="Account"
+        icon="business"
+        iconTone="info"
         [title]="org.name"
-        [subtitle]="org.industry || ''"
       >
         <nav breadcrumb aria-label="Breadcrumb">
           <a routerLink="/organizations">Accounts</a>
@@ -63,20 +68,28 @@ import { CopyButtonComponent, PageHeaderComponent } from '@frontend/shared-ui';
         </div>
         <div highlights class="record-highlights">
           <div class="highlight">
+            <span class="highlight-label">Industry</span>
+            <span class="highlight-value">{{ org.industry || '—' }}</span>
+          </div>
+          <div class="highlight">
+            <span class="highlight-label">Type</span>
+            <span class="highlight-value">{{ humanize(org.type) }}</span>
+          </div>
+          <div class="highlight">
             <span class="highlight-label">Phone</span>
             <span class="highlight-value">{{ org.phone || '—' }}</span>
           </div>
           <div class="highlight">
+            <span class="highlight-label">Website</span>
+            <span class="highlight-value">{{ org.website || '—' }}</span>
+          </div>
+          <div class="highlight">
+            <span class="highlight-label">Annual Revenue</span>
+            <span class="highlight-value">{{ org.annualRevenue !== null && org.annualRevenue !== undefined ? (org.annualRevenue | currency:'USD':'symbol':'1.0-0') : '—' }}</span>
+          </div>
+          <div class="highlight">
             <span class="highlight-label">Territory</span>
             <span class="highlight-value">{{ org.territory || '—' }}</span>
-          </div>
-          <div class="highlight">
-            <span class="highlight-label">City</span>
-            <span class="highlight-value">{{ org.city || '—' }}</span>
-          </div>
-          <div class="highlight">
-            <span class="highlight-label">Owner</span>
-            <span class="highlight-value">{{ org.ownerId || '—' }}</span>
           </div>
         </div>
       </app-page-header>
@@ -336,28 +349,23 @@ import { CopyButtonComponent, PageHeaderComponent } from '@frontend/shared-ui';
     .record-highlights {
       display: contents;
     }
-    .highlight {
-      display: flex;
-      flex-direction: column;
-      gap: var(--crm-space-xs, 4px);
-      min-width: 120px;
-    }
-    .highlight-label {
-      font-size: 0.7rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: var(--crm-color-muted, #52627b);
-    }
-    .highlight-value {
-      font-size: 0.95rem;
-      color: var(--crm-color-ink, #17254b);
-    }
     .detail-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
-      gap: var(--crm-space-md, 16px);
+      gap: var(--crm-space-lg, 16px);
       overflow-wrap: anywhere;
+    }
+    .detail-grid mat-card {
+      background: var(--crm-color-surface, #fff);
+      border: 1px solid var(--crm-color-line, #e5e5e5);
+      border-radius: var(--crm-radius-lg, 20px);
+      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+    }
+    .detail-grid mat-card-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--crm-color-ink, #181818);
     }
     .full-width { grid-column: 1 / -1; }
     .loading-inline { display: flex; justify-content: center; padding: var(--crm-space-md, 16px); }
@@ -393,18 +401,24 @@ import { CopyButtonComponent, PageHeaderComponent } from '@frontend/shared-ui';
     }
     .info-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-      gap: var(--crm-space-md, 16px);
-      padding: var(--crm-space-md, 16px) 0;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--crm-space-md, 12px) var(--crm-space-xl, 24px);
+      padding: var(--crm-space-sm, 8px) 0;
     }
-    .info-item { display: flex; flex-direction: column; gap: var(--crm-space-xs, 4px); min-width: 0; }
-    .label {
-      font-size: 0.75rem;
-      color: var(--crm-color-muted, #666);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+    .info-item {
+      display: flex;
+      flex-direction: column;
+      gap: var(--crm-space-xxs, 2px);
+      min-width: 0;
+      padding-bottom: var(--crm-space-xs, 4px);
+      border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
     }
-    .value { font-size: 0.95rem; color: var(--crm-color-ink, #17254b); }
+    .label { font-size: 0.75rem; line-height: 1.25; color: var(--crm-color-muted, #5c5c5c); }
+    .value { font-size: 0.875rem; color: var(--crm-color-ink, #181818); }
+    .value-with-copy { display: inline-flex; align-items: center; gap: var(--crm-space-xs, 4px); }
+    @media (max-width: 600px) {
+      .info-grid { grid-template-columns: minmax(0, 1fr); }
+    }
   `],
 })
 export class OrganizationDetailComponent implements OnInit {
@@ -473,6 +487,13 @@ export class OrganizationDetailComponent implements OnInit {
 
   onClearParent(): void {
     this.orgService.linkParent(Number(this.id()), null);
+  }
+
+  /** Enum value in words (e.g. CUSTOMER -> Customer); em dash when absent. */
+  humanize(value: string | null | undefined): string {
+    if (!value) return '—';
+    const words = value.toLowerCase().replace(/_/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
   goBack(): void {

@@ -85,6 +85,32 @@ describe('ContactListComponent shared-ui wiring', () => {
     vi.restoreAllMocks();
   });
 
+  const metaOf = (host: HTMLElement) =>
+    host.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+  it('shows the SLDS list-view card with the contact count sorted by last name', () => {
+    pagination.set({ page: 0, size: 20, totalElements: 2, totalPages: 1 });
+    contacts.set([
+      contact({ id: 1, firstName: 'Ada', lastName: 'Lovelace' }),
+      contact({ id: 2, firstName: 'Alan', lastName: 'Turing' }),
+    ]);
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card.querySelector('.list-view-icon--contact')).not.toBeNull();
+    expect(card.querySelector('app-page-header h1')?.textContent?.trim()).toBe('Contacts');
+    expect(card.querySelector('app-page-header')?.textContent).toContain('New Contact');
+    expect(card.querySelector('app-search-input')).not.toBeNull();
+    expect(card.querySelector('app-data-table')).not.toBeNull();
+    expect(metaOf(card)).toBe('2 items • Sorted by Last Name');
+
+    component.onSort({ active: 'email', direction: 'asc' });
+    fixture.detectChanges();
+    expect(metaOf(card)).toBe('2 items • Sorted by Email');
+    pagination.set({ page: 0, size: 20, totalElements: 0, totalPages: 0 });
+  });
+
+
   it('ngOnInit loads the contact list', () => {
     expect(listSpy).toHaveBeenCalledWith(0, 20, 'lastName,asc');
   });

@@ -3,6 +3,13 @@ import { SessionService } from '@frontend/shared-data-access';
 import { CommandPaletteService } from '@frontend/shared-ui';
 import { ToolbarComponent } from './toolbar.component';
 
+function required<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${what} to be rendered`);
+  }
+  return value;
+}
+
 describe('ToolbarComponent', () => {
   let fixture: ComponentFixture<ToolbarComponent>;
   const session = { signOut: vi.fn() };
@@ -35,6 +42,44 @@ describe('ToolbarComponent', () => {
     expect(toggle).toBeTruthy();
     expect(el.querySelector('button[aria-label="Notifications"]')).toBeNull();
     expect(el.querySelector('button[aria-label="Account"]')).toBeNull();
+  });
+
+  it('renders an SLDS-style global header: banner landmark, app launcher waffle and app name', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('header.global-header');
+    expect(header).toBeTruthy();
+    const launcher = required(
+      header,
+      'header',
+    ).querySelector<HTMLButtonElement>('button[aria-label="Toggle menu"]');
+    expect(launcher?.querySelector('mat-icon')?.textContent?.trim()).toBe(
+      'apps',
+    );
+    expect(
+      required(header, 'header')
+        .querySelector('.toolbar-title')
+        ?.textContent?.trim(),
+    ).toBe('Open CRM CPQ');
+  });
+
+  it('presents the command palette trigger as the centered global search box', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const search = el.querySelector('.global-header__search');
+    const trigger = search?.querySelector(
+      'button[data-testid="command-palette-trigger"]',
+    );
+    expect(trigger).toBeTruthy();
+    expect(trigger?.classList).toContain('global-search');
+    expect(trigger?.textContent).toContain('Search');
+  });
+
+  it('keeps utility actions (Sign out) in the right-hand utility area', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(
+      el.querySelector(
+        '.global-header__utilities button[aria-label="Sign out"]',
+      ),
+    ).toBeTruthy();
   });
 
   it('renders command palette trigger with platform shortcut label and emits openCommandPalette on click', () => {

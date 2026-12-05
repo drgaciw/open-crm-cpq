@@ -18,6 +18,8 @@ import {
   ConfirmDialogComponent,
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   SearchInputComponent,
   SortChangeEvent,
@@ -39,6 +41,9 @@ export interface LeadTableRow {
   organization: string;
 }
 
+/** The list's default order (`createdAt,desc`), as the meta line names it. */
+const DEFAULT_SORT_LABEL = 'Created Date';
+
 @Component({
   selector: 'lib-lead-list',
   standalone: true,
@@ -48,6 +53,7 @@ export interface LeadTableRow {
     MatFormFieldModule,
     MatTabsModule,
     MatSelectModule,
+    ListViewComponent,
     PageHeaderComponent,
     SearchInputComponent,
     EmptyStateComponent,
@@ -55,17 +61,22 @@ export interface LeadTableRow {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Leads"
-      subtitle="Manage your lead pipeline"
-    >
-      <div actions>
-        <button mat-raised-button color="primary" type="button" (click)="onCreate()">
-          <mat-icon>add</mat-icon> New Lead
-        </button>
-      </div>
-      <div search class="list-filters">
+    <app-list-view object="lead" icon="trending_up" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Leads"
+        subtitle="Manage your lead pipeline"
+      >
+        <div actions>
+          <button mat-flat-button color="primary" type="button" (click)="onCreate()">
+            <mat-icon>add</mat-icon> New Lead
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="list-filters">
         <app-search-input
+          class="list-search"
           placeholder="Search leads..."
           (searchChange)="onSearch($event)"
         />
@@ -80,72 +91,72 @@ export interface LeadTableRow {
           </mat-select>
         </mat-form-field>
       </div>
-    </app-page-header>
 
-    <mat-tab-group [(selectedIndex)]="selectedTabIndex" (selectedIndexChange)="onTabChange($event)" class="status-tabs">
-      <mat-tab label="All"></mat-tab>
-      <mat-tab label="New"></mat-tab>
-      <mat-tab label="Contacted"></mat-tab>
-      <mat-tab label="Qualified"></mat-tab>
-      <mat-tab label="Unqualified"></mat-tab>
-      <mat-tab label="Converted"></mat-tab>
-      <mat-tab label="Lost"></mat-tab>
-    </mat-tab-group>
+      <mat-tab-group listViewTabs [(selectedIndex)]="selectedTabIndex" (selectedIndexChange)="onTabChange($event)" class="status-tabs">
+        <mat-tab label="All"></mat-tab>
+        <mat-tab label="New"></mat-tab>
+        <mat-tab label="Contacted"></mat-tab>
+        <mat-tab label="Qualified"></mat-tab>
+        <mat-tab label="Unqualified"></mat-tab>
+        <mat-tab label="Converted"></mat-tab>
+        <mat-tab label="Lost"></mat-tab>
+      </mat-tab-group>
 
-    @if (service.error(); as err) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ err }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-        <button mat-button type="button" (click)="retry()">Retry</button>
-      </div>
-    }
+      @if (service.error(); as err) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ err }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+          <button mat-button type="button" (click)="retry()">Retry</button>
+        </div>
+      }
 
-    @if (!listErrorDismissed() && !service.loading() && !service.error() && service.isEmpty()) {
-      <app-empty-state
-        icon="trending_up"
-        [title]="hasActiveFilters() ? 'No matching leads' : 'No leads yet'"
-        [message]="hasActiveFilters()
-          ? 'Try changing your search or filters.'
-          : 'Add your first lead to start tracking opportunities.'"
-        [actionLabel]="hasActiveFilters() ? '' : 'Create Lead'"
-        (action)="onCreate()"
-      />
-    } @else if (!service.error() && (service.loading() || !service.isEmpty())) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="service.loading()"
-        [pagination]="service.pagination()"
-        [rowActions]="rowActions"
-        [rowActionsAriaLabel]="rowActionsLabel"
-        [rowActionsDisabled]="actionLoading()"
-        [pageSizeOptions]="[10, 20, 50]"
-        (pageChange)="onPageChange($event)"
-        (sortChange)="onSort($event)"
-        (rowClick)="onRowClick($event)"
-        (rowAction)="onRowAction($event)"
-      />
-    }
+      @if (!listErrorDismissed() && !service.loading() && !service.error() && service.isEmpty()) {
+        <app-empty-state
+          icon="trending_up"
+          [title]="hasActiveFilters() ? 'No matching leads' : 'No leads yet'"
+          [message]="hasActiveFilters()
+            ? 'Try changing your search or filters.'
+            : 'Add your first lead to start tracking opportunities.'"
+          [actionLabel]="hasActiveFilters() ? '' : 'Create Lead'"
+          (action)="onCreate()"
+        />
+      } @else if (!service.error() && (service.loading() || !service.isEmpty())) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="service.loading()"
+          [pagination]="service.pagination()"
+          [rowActions]="rowActions"
+          [rowActionsAriaLabel]="rowActionsLabel"
+          [rowActionsDisabled]="actionLoading()"
+          [pageSizeOptions]="[10, 20, 50]"
+          (pageChange)="onPageChange($event)"
+          (sortChange)="onSort($event)"
+          (rowClick)="onRowClick($event)"
+          (rowAction)="onRowAction($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [`
-    .list-filters { display: flex; flex-wrap: wrap; gap: var(--crm-space-md, 16px); align-items: flex-start; width: 100%; }
+    .list-filters { display: flex; flex-wrap: wrap; gap: var(--crm-space-sm, 8px); align-items: center; justify-content: flex-end; width: 100%; }
+    .list-search { flex: 0 1 280px; min-width: 200px; }
     .priority-field { width: 160px; }
-    .status-tabs { margin-bottom: var(--crm-space-lg, 24px); }
     .error-banner {
       display: flex;
       align-items: center;
       gap: var(--crm-space-sm, 8px);
-      margin: 0 0 var(--crm-space-md, 16px);
-      padding: 12px var(--crm-space-md, 16px);
-      border-radius: var(--crm-radius-sm, 8px);
-      background: var(--crm-color-danger-container, #ffebee);
-      color: var(--crm-color-danger, #c62828);
+      margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+      padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-danger-container, #feded8);
+      color: var(--crm-color-danger, #ba0517);
     }
 
     @media (max-width: 768px) {
-      .list-filters { flex-direction: column; }
-      .priority-field { width: 100%; }
+      .list-filters { flex-direction: column; align-items: stretch; }
+      .list-search, .priority-field { width: 100%; flex-basis: auto; }
     }
   `],
 })
@@ -219,6 +230,15 @@ export class LeadListComponent implements OnInit {
     this.service.leads().map((lead) => this.toRow(lead)),
   );
 
+  /** Header of the sorted column, for the list-view meta line ("Sorted by …"). */
+  private readonly sortLabel = signal(DEFAULT_SORT_LABEL);
+  readonly listMeta = computed(() =>
+    listViewMeta(
+      Math.max(this.service.pagination().totalElements ?? 0, this.tableRows().length),
+      this.sortLabel(),
+    ),
+  );
+
   selectedTabIndex = 0;
   private currentSort = 'createdAt,desc';
   private currentStatus?: LeadStatus;
@@ -255,6 +275,11 @@ export class LeadListComponent implements OnInit {
 
   onSort(s: SortChangeEvent): void {
     this.currentSort = s.active && s.direction ? `${s.active},${s.direction}` : 'createdAt,desc';
+    this.sortLabel.set(
+      s.active && s.direction
+        ? (this.columns.find((c) => c.key === s.active)?.header ?? DEFAULT_SORT_LABEL)
+        : DEFAULT_SORT_LABEL,
+    );
     this.refreshList(0, this.service.pagination().size);
   }
 

@@ -12,6 +12,8 @@ import { OrganizationDto } from '@frontend/shared-models';
 import {
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   SearchInputComponent,
   SortChangeEvent,
@@ -31,6 +33,9 @@ export interface OrganizationTableRow {
   phone: string;
 }
 
+/** The list's default order (`name,asc`), as the meta line names it. */
+const DEFAULT_SORT_LABEL = 'Name';
+
 @Component({
   selector: 'app-organization-list',
   standalone: true,
@@ -40,6 +45,7 @@ export interface OrganizationTableRow {
     MatFormFieldModule,
     MatSelectModule,
     MatInputModule,
+    ListViewComponent,
     PageHeaderComponent,
     SearchInputComponent,
     EmptyStateComponent,
@@ -47,117 +53,126 @@ export interface OrganizationTableRow {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Accounts"
-      subtitle="Manage customer accounts"
-    >
-      <div actions>
-        <button mat-raised-button color="primary" type="button" (click)="onCreate()">
-          <mat-icon>add</mat-icon>
-          New Account
-        </button>
-      </div>
-      <div search>
+    <app-list-view object="account" icon="business" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Accounts"
+        subtitle="Manage customer accounts"
+      >
+        <div actions>
+          <button mat-flat-button color="primary" type="button" (click)="onCreate()">
+            <mat-icon>add</mat-icon>
+            New Account
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="account-filters" role="search" aria-label="Account filters">
         <app-search-input
+          class="list-search"
           placeholder="Search accounts..."
           (searchChange)="onSearch($event)"
         />
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Industry</mat-label>
+          <mat-select
+            data-testid="account-industry-filter"
+            [value]="industryFilter()"
+            (selectionChange)="onIndustryFilter($event.value)"
+          >
+            <mat-option value="">All industries</mat-option>
+            @for (ind of industries; track ind) {
+              <mat-option [value]="ind">{{ ind }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Territory</mat-label>
+          <input
+            matInput
+            data-testid="account-territory-filter"
+            [value]="territoryFilter()"
+            (input)="onTerritoryFilter($any($event.target).value)"
+            placeholder="Territory"
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Owner</mat-label>
+          <input
+            matInput
+            data-testid="account-owner-filter"
+            [value]="ownerFilter()"
+            (input)="onOwnerFilter($any($event.target).value)"
+            placeholder="Owner"
+          />
+        </mat-form-field>
       </div>
-    </app-page-header>
 
-    <div class="account-filters" role="search" aria-label="Account filters">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Industry</mat-label>
-        <mat-select
-          data-testid="account-industry-filter"
-          [value]="industryFilter()"
-          (selectionChange)="onIndustryFilter($event.value)"
-        >
-          <mat-option value="">All industries</mat-option>
-          @for (ind of industries; track ind) {
-            <mat-option [value]="ind">{{ ind }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+      @if (orgService.error()) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ orgService.error() }}</span>
+          <button mat-button type="button" (click)="onRetry()">Retry</button>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+        </div>
+      }
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Territory</mat-label>
-        <input
-          matInput
-          data-testid="account-territory-filter"
-          [value]="territoryFilter()"
-          (input)="onTerritoryFilter($any($event.target).value)"
-          placeholder="Territory"
+      @if (!listErrorDismissed() && !orgService.loading() && !orgService.error() && orgService.isEmpty()) {
+        <app-empty-state
+          icon="business"
+          [title]="hasActiveCriteria() ? 'No matching accounts' : 'No accounts yet'"
+          [message]="hasActiveCriteria() ? 'Try changing your search or filters.' : 'Create your first account to get started.'"
+          [actionLabel]="hasActiveCriteria() ? '' : 'Create Account'"
+          (action)="onCreate()"
         />
-      </mat-form-field>
-
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Owner</mat-label>
-        <input
-          matInput
-          data-testid="account-owner-filter"
-          [value]="ownerFilter()"
-          (input)="onOwnerFilter($any($event.target).value)"
-          placeholder="Owner"
+      } @else if (!orgService.isEmpty()) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="orgService.loading()"
+          [pagination]="orgService.pagination()"
+          [rowActions]="rowActions"
+          [rowActionsAriaLabel]="rowActionsLabel"
+          [pageSizeOptions]="[10, 20, 50]"
+          (pageChange)="onPageChange($event)"
+          (sortChange)="onSort($event)"
+          (rowClick)="onRowClick($event)"
+          (rowAction)="onRowAction($event)"
         />
-      </mat-form-field>
-    </div>
-
-    @if (orgService.error()) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ orgService.error() }}</span>
-        <button mat-button type="button" (click)="onRetry()">Retry</button>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-      </div>
-    }
-
-    @if (!listErrorDismissed() && !orgService.loading() && !orgService.error() && orgService.isEmpty()) {
-      <app-empty-state
-        icon="business"
-        [title]="hasActiveCriteria() ? 'No matching accounts' : 'No accounts yet'"
-        [message]="hasActiveCriteria() ? 'Try changing your search or filters.' : 'Create your first account to get started.'"
-        [actionLabel]="hasActiveCriteria() ? '' : 'Create Account'"
-        (action)="onCreate()"
-      />
-    } @else if (!orgService.isEmpty()) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="orgService.loading()"
-        [pagination]="orgService.pagination()"
-        [rowActions]="rowActions"
-        [rowActionsAriaLabel]="rowActionsLabel"
-        [pageSizeOptions]="[10, 20, 50]"
-        (pageChange)="onPageChange($event)"
-        (sortChange)="onSort($event)"
-        (rowClick)="onRowClick($event)"
-        (rowAction)="onRowAction($event)"
-      />
-    }
+      }
+    </app-list-view>
   `,
   styles: [`
     .error-banner {
       display: flex;
       align-items: center;
       gap: var(--crm-space-sm, 8px);
-      margin: 0 0 var(--crm-space-md, 16px);
-      padding: 12px var(--crm-space-md, 16px);
-      border-radius: var(--crm-radius-sm, 8px);
-      background: var(--crm-color-danger-container, #ffebee);
-      color: var(--crm-color-danger, #c62828);
+      margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+      padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-danger-container, #feded8);
+      color: var(--crm-color-danger, #ba0517);
     }
     .account-filters {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--crm-space-md, 16px);
-      margin: 0 0 var(--crm-space-md, 16px);
-      align-items: flex-start;
+      gap: var(--crm-space-sm, 8px);
+      align-items: center;
+      justify-content: flex-end;
+      width: 100%;
     }
+    .list-search { flex: 0 1 260px; min-width: 200px; }
     .account-filters mat-form-field {
-      min-width: 180px;
-      flex: 1 1 180px;
-      max-width: 280px;
+      min-width: 140px;
+      flex: 0 1 180px;
+    }
+
+    @media (max-width: 768px) {
+      .account-filters { flex-direction: column; align-items: stretch; }
+      .list-search, .account-filters mat-form-field { flex-basis: auto; width: 100%; }
     }
   `],
 })
@@ -203,6 +218,14 @@ export class OrganizationListComponent implements OnInit {
   );
 
   private currentSort = 'name,asc';
+  /** Header of the sorted column, for the list-view meta line ("Sorted by …"). */
+  private readonly sortLabel = signal(DEFAULT_SORT_LABEL);
+  readonly listMeta = computed(() =>
+    listViewMeta(
+      Math.max(this.orgService.pagination().totalElements ?? 0, this.tableRows().length),
+      this.sortLabel(),
+    ),
+  );
   private requestedPage = { page: 0, size: 20 };
 
   ngOnInit(): void {
@@ -247,6 +270,11 @@ export class OrganizationListComponent implements OnInit {
   onSort(sort: SortChangeEvent): void {
     const field = sort.active === 'owner' ? 'ownerId' : sort.active;
     this.currentSort = field && sort.direction ? `${field},${sort.direction}` : 'name,asc';
+    this.sortLabel.set(
+      sort.active && sort.direction
+        ? (this.columns.find((c) => c.key === sort.active)?.header ?? DEFAULT_SORT_LABEL)
+        : DEFAULT_SORT_LABEL,
+    );
     this.reload(0);
   }
 

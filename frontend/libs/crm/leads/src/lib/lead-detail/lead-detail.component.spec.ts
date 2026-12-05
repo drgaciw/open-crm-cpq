@@ -10,6 +10,15 @@ import { LeadDetailComponent } from './lead-detail.component';
 import { LeadService } from '../lead.service';
 import { LeadDto } from '@frontend/shared-models';
 
+function highlightFields(el: HTMLElement): Record<string, string> {
+  const fields: Record<string, string> = {};
+  el.querySelectorAll('app-page-header .page-header-highlights .highlight').forEach((item) => {
+    const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
+    fields[label] = (item.querySelector('.highlight-value')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  });
+  return fields;
+}
+
 /** H-CRM-020: the list badge says "New" but the detail chip printed the raw enum "NEW". */
 describe('LeadDetailComponent status', () => {
   const selectedLead = signal<LeadDto | null>(null);
@@ -85,6 +94,35 @@ describe('LeadDetailComponent status', () => {
     expect(button(action).disabled).toBe(false);
     expect(button(otherAction).disabled).toBe(false);
     expect(el.querySelector('.action-bar [role="progressbar"]')).toBeNull();
+  });
+
+  it('renders the SLDS record highlights panel with key lead fields', async () => {
+    const fixture = await render('QUALIFIED');
+    selectedLead.set({
+      id: 7, title: 'Fresh lead', status: 'QUALIFIED', priority: 'HIGH', estimatedValue: 1500,
+      contactId: 3, contactName: 'Ada Lovelace', organizationId: 9, organizationName: 'Northwind', source: 'Webinar',
+    } as LeadDto);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('app-page-header') as HTMLElement;
+    // e2e hooks: `.detail-header app-status-badge` / `.detail-header mat-chip`
+    expect(header.classList).toContain('detail-header');
+    expect(header.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Lead');
+    expect(header.querySelector('h1.page-header-title')?.textContent?.trim()).toBe('Fresh lead');
+    expect(header.querySelector('.page-header-status app-status-badge')?.textContent?.trim()).toBe('Qualified');
+    const fields = highlightFields(el);
+    expect(Object.keys(fields)).toEqual(['Priority', 'Estimated Value', 'Contact', 'Account', 'Source']);
+    expect(fields['Priority']).toBe('High');
+    expect(fields['Estimated Value']).toBe('$1,500.00');
+    expect(fields['Contact']).toBe('Ada Lovelace');
+    expect(fields['Account']).toBe('Northwind');
+    expect(fields['Source']).toBe('Webinar');
+    // lifecycle and record actions live in the header actions
+    const actions = Array.from(header.querySelectorAll('.page-header-actions button')).map((b) => b.textContent?.trim() ?? '');
+    expect(actions.some((t) => t.endsWith('Convert to Deal'))).toBe(true);
+    expect(actions.some((t) => t.endsWith('Mark Lost'))).toBe(true);
+    expect(actions.some((t) => t.endsWith('Edit'))).toBe(true);
+    expect(el.querySelector('app-agent-panel')).toBeTruthy();
   });
 
   it('shows the status in words, like the list badge', async () => {

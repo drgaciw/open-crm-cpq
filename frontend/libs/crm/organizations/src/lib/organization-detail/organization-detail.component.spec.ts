@@ -9,6 +9,15 @@ import { OrganizationDetailComponent } from './organization-detail.component';
 import { OrganizationService } from '../organization.service';
 import { DealDto, OrganizationDto, QuoteDto } from '@frontend/shared-models';
 
+function highlightFields(el: HTMLElement): Record<string, string> {
+  const fields: Record<string, string> = {};
+  el.querySelectorAll('app-page-header .page-header-highlights .highlight').forEach((item) => {
+    const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
+    fields[label] = (item.querySelector('.highlight-value')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  });
+  return fields;
+}
+
 describe('OrganizationDetailComponent account UX', () => {
   let fixture: ComponentFixture<OrganizationDetailComponent>;
   let httpMock: HttpTestingController;
@@ -260,7 +269,13 @@ describe('OrganizationDetailComponent account UX', () => {
   });
 
   it('UI-CRM-SLDS: uses shared record page header with breadcrumb and highlights', async () => {
-    flushAccount();
+    httpMock.expectOne('/api/v1/organizations/7').flush({
+      ...account, type: 'CUSTOMER', website: 'acme.example', annualRevenue: 2500000,
+    });
+    httpMock
+      .expectOne((r) => r.url === '/api/v1/organizations/7/contacts')
+      .flush({ content: [] });
+    fixture.detectChanges();
     httpMock.expectOne((r) => r.url === '/api/v1/deals').flush({ content: [] });
     httpMock.expectOne('/api/v1/organizations/7/hierarchy').flush(
       { message: 'Not found' },
@@ -279,6 +294,16 @@ describe('OrganizationDetailComponent account UX', () => {
     expect(el.querySelector('nav[aria-label="Breadcrumb"]')?.textContent).toContain('Accounts');
     expect(el.querySelector('.page-header-highlights')?.textContent).toContain('Territory');
     expect(el.querySelector('h1.page-header-title')?.textContent?.trim()).toBe('Acme Account');
+    expect(el.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Account');
+    expect(el.querySelector('.page-header--record .page-header-icon mat-icon')?.textContent?.trim()).toBe('business');
+    const fields = highlightFields(el);
+    expect(Object.keys(fields)).toEqual(['Industry', 'Type', 'Phone', 'Website', 'Annual Revenue', 'Territory']);
+    expect(fields['Industry']).toBe('Technology');
+    expect(fields['Type']).toBe('Customer');
+    expect(fields['Website']).toBe('acme.example');
+    expect(fields['Annual Revenue']).toBe('$2,500,000');
+    expect(fields['Phone']).toBe('—');
+    expect(fields['Territory']).toBe('West');
   });
 
   it('does not update state or show an error when a delete request fails after the component is destroyed', () => {

@@ -1,44 +1,83 @@
+@use 'sass:map';
 @use '@angular/material' as mat;
 
-// UI-CRM-SLDS: semantic tokens (SLDS2-inspired Material Cosmos).
+// UI-CRM-SLDS: semantic tokens — SLDS 2 / Cosmos-style visual retheme (2026-12-05).
+// Our own approximation of the Lightning visual language; no --slds-* properties, no vendored SLDS CSS.
 // See docs/design/UI-CRM-SLDS-design-contract.md — do not hardcode palette in new feature styles.
 :root {
-  --crm-color-ink: #17254b;
-  --crm-color-muted: #52627b;
-  --crm-color-line: #d8e0ed;
-  --crm-color-canvas: #f4f7fb;
-  --crm-color-surface: #ffffff;
-  --crm-color-brand: #1b5fd1;
-  --crm-color-brand-strong: #09265c;
-  --crm-color-info: #2196f3;
-  --crm-color-info-container: #e3f2fd;
-  --crm-color-success: #388e3c;
-  --crm-color-success-container: #e8f5e9;
-  --crm-color-success-strong: #2e7d32;
-  --crm-color-success-strong-container: #c8e6c9;
-  --crm-color-warning: #f57c00;
-  --crm-color-warning-ink: #8a5a00;
-  --crm-color-danger: #c62828;
-  --crm-color-danger-container: #ffebee;
-  --crm-color-warning-container: #fff3e0;
-  --crm-color-accent: #7b1fa2;
-  --crm-color-accent-container: #f3e5f5;
-  --crm-color-teal: #00838f;
-  --crm-color-teal-container: #e0f7fa;
-  --crm-color-muted-container: #f5f5f5;
-  --crm-color-neutral: #5d4037;
-  --crm-color-neutral-container: #efebe9;
+  // Typography
+  --crm-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --crm-font-size-xs: 0.75rem; // 12px — table headers, field labels
+  --crm-font-size-sm: 0.8125rem; // 13px — body, buttons
+  --crm-font-size-md: 0.875rem; // 14px
+  --crm-font-size-lg: 1.25rem; // 20px — record names
+  --crm-font-weight-semibold: 600;
+  --crm-font-weight-bold: 700;
+
+  // Brand
+  --crm-color-brand: #066afe;
+  --crm-color-brand-strong: #0250d9;
+  --crm-color-brand-container: #eef4ff;
   --crm-color-on-brand: #ffffff;
-  --crm-color-track: #e8eef7;
-  --crm-color-empty: #8a97ad;
-  --crm-focus-ring: #ffb747;
-  --crm-radius-sm: 8px;
-  --crm-radius-md: 12px;
+
+  // Text
+  --crm-color-ink: #181818;
+  --crm-color-muted: #5c5c5c;
+  --crm-color-weak: #747474;
+
+  // Lines & surfaces
+  --crm-color-line: #e5e5e5;
+  --crm-color-line-strong: #c9c9c9;
+  --crm-color-canvas: #f3f3f3;
+  --crm-canvas-band: linear-gradient(#cfe9fe 0, #f3f3f3 240px);
+  --crm-color-surface: #ffffff;
+
+  // Feedback / semantic (ink variants keep >= 4.5:1 on their container)
+  --crm-color-success: #2e844a;
+  --crm-color-success-ink: #194e31;
+  --crm-color-success-container: #cdefc4;
+  --crm-color-success-strong: #194e31;
+  --crm-color-success-strong-container: #91db8b;
+  --crm-color-warning: #dd7a01;
+  --crm-color-warning-ink: #8c4b02;
+  --crm-color-warning-container: #fef1cd;
+  --crm-color-danger: #ba0517;
+  --crm-color-danger-container: #feded8;
+  --crm-color-info: #0b5cab;
+  --crm-color-info-container: #d8e6fe;
+  --crm-color-accent: #7526e3;
+  --crm-color-accent-container: #f2e9fd;
+  --crm-color-teal: #0b827c;
+  --crm-color-teal-ink: #056764;
+  --crm-color-teal-container: #c2f5ee;
+  --crm-color-neutral: #5c5c5c;
+  --crm-color-neutral-container: #f3f3f3;
+  --crm-color-muted-container: #f3f3f3;
+  --crm-color-track: #e5e5e5;
+  --crm-color-empty: #747474;
+
+  // Focus: --crm-focus-ring stays a COLOR (used as `outline: 3px solid var(--crm-focus-ring)`).
+  --crm-focus-ring: #066afe;
+  --crm-focus-ring-shadow: 0 0 0 3px rgba(6, 106, 254, 0.4);
+
+  // Shape
+  --crm-radius-xs: 4px;
+  --crm-radius-sm: 4px;
+  --crm-radius-md: 8px;
+  --crm-radius-lg: 20px;
+  --crm-radius-pill: 9999px;
+  --crm-radius-badge: 15rem;
+  --crm-shadow-card: 0 2px 2px rgba(0, 0, 0, 0.1);
+
+  // Spacing (4px base)
+  --crm-space-xxs: 2px;
   --crm-space-xs: 4px;
   --crm-space-sm: 8px;
-  --crm-space-md: 16px;
-  --crm-space-lg: 24px;
-  --crm-space-xl: 48px;
+  --crm-space-md: 12px;
+  --crm-space-lg: 16px;
+  --crm-space-xl: 24px;
+  --crm-space-xxl: 32px;
   --crm-page-max: 1400px;
 }
 
@@ -50,7 +89,7 @@
 .crm-form-shell .section-title {
   margin: var(--crm-space-lg) 0 var(--crm-space-sm);
   font-size: 1rem;
-  font-weight: 500;
+  font-weight: var(--crm-font-weight-semibold);
   color: var(--crm-color-ink);
 }
 
@@ -86,16 +125,301 @@
   background: var(--crm-color-surface);
 }
 
-// Custom Material theme
+// ---------------------------------------------------------------------------
+// Angular Material theme — SLDS 2 / Cosmos-style
+// ---------------------------------------------------------------------------
+
+// Custom primary palette built around the brand blue #066afe (tone 40 = M3 light `primary`).
+// Secondary / neutral / error sub-palettes are inherited from azure and then corrected via
+// system-token overrides below.
+$crm-brand-palette: map.merge(
+  mat.$azure-palette,
+  (
+    0: #000000,
+    10: #001639,
+    20: #002a6b,
+    25: #003493,
+    30: #0240b3,
+    35: #0250d9,
+    40: #066afe,
+    50: #3d8bff,
+    60: #6aa7ff,
+    70: #96c1ff,
+    80: #bdd8ff,
+    90: #d8e6fe,
+    95: #eef4ff,
+    98: #f8faff,
+    99: #fdfdff,
+    100: #ffffff,
+  )
+);
+
+$crm-font-stack: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+  sans-serif;
+
 html {
   @include mat.theme((
     color: (
-      primary: mat.$azure-palette,
+      primary: $crm-brand-palette,
       tertiary: mat.$blue-palette,
       theme-type: light,
     ),
-    typography: Roboto,
-    density: 0,
+    typography: (
+      plain-family: $crm-font-stack,
+      brand-family: $crm-font-stack,
+      bold-weight: 700,
+      medium-weight: 600,
+      regular-weight: 400,
+    ),
+    density: -2,
+  ));
+
+  // System-level corrections: white surfaces, SLDS ink/lines, SLDS type sizes (dense).
+  @include mat.theme-overrides((
+    primary: var(--crm-color-brand),
+    on-primary: var(--crm-color-on-brand),
+    primary-container: var(--crm-color-brand-container),
+    on-primary-container: var(--crm-color-brand-strong),
+    surface-tint: var(--crm-color-brand),
+    background: var(--crm-color-canvas),
+    on-background: var(--crm-color-ink),
+    surface: var(--crm-color-surface),
+    surface-bright: var(--crm-color-surface),
+    surface-container-lowest: var(--crm-color-surface),
+    surface-container-low: var(--crm-color-surface),
+    surface-container: var(--crm-color-surface),
+    surface-container-high: var(--crm-color-surface),
+    surface-container-highest: var(--crm-color-canvas),
+    surface-variant: var(--crm-color-canvas),
+    on-surface: var(--crm-color-ink),
+    on-surface-variant: var(--crm-color-muted),
+    outline: var(--crm-color-line-strong),
+    outline-variant: var(--crm-color-line),
+    error: var(--crm-color-danger),
+    error-container: var(--crm-color-danger-container),
+    body-large-size: 0.875rem,
+    body-large-line-height: 1.25rem,
+    body-large-tracking: 0,
+    body-medium-size: 0.8125rem,
+    body-medium-line-height: 1.25rem,
+    body-medium-tracking: 0,
+    body-small-size: 0.75rem,
+    body-small-tracking: 0,
+    label-large-size: 0.8125rem,
+    label-large-weight: 600,
+    label-large-tracking: 0,
+    label-medium-size: 0.75rem,
+    label-medium-tracking: 0,
+    label-small-tracking: 0,
+    title-large-size: 1.25rem,
+    title-large-weight: 700,
+    title-medium-size: 1rem,
+    title-medium-weight: 700,
+    title-medium-tracking: 0,
+    title-small-size: 0.875rem,
+    title-small-weight: 600,
+    title-small-tracking: 0,
+    headline-small-size: 1.5rem,
+    headline-small-weight: 700,
+  ));
+
+  // Buttons: pill, 32px, semibold 13px, no uppercase.
+  // outlined = SLDS neutral (white, grey border, brand text); flat = SLDS brand (solid fill).
+  @include mat.button-overrides((
+    filled-container-shape: var(--crm-radius-pill),
+    outlined-container-shape: var(--crm-radius-pill),
+    protected-container-shape: var(--crm-radius-pill),
+    text-container-shape: var(--crm-radius-pill),
+    tonal-container-shape: var(--crm-radius-pill),
+    filled-container-height: 32px,
+    outlined-container-height: 32px,
+    protected-container-height: 32px,
+    text-container-height: 32px,
+    tonal-container-height: 32px,
+    filled-horizontal-padding: 16px,
+    outlined-horizontal-padding: 16px,
+    protected-horizontal-padding: 16px,
+    filled-container-color: var(--crm-color-brand),
+    filled-label-text-color: var(--crm-color-on-brand),
+    outlined-outline-color: var(--crm-color-line-strong),
+    outlined-label-text-color: var(--crm-color-brand),
+    protected-container-color: var(--crm-color-surface),
+    protected-label-text-color: var(--crm-color-brand),
+    text-label-text-color: var(--crm-color-brand),
+    tonal-container-color: var(--crm-color-brand-container),
+    tonal-label-text-color: var(--crm-color-brand-strong),
+    filled-label-text-transform: none,
+    outlined-label-text-transform: none,
+    protected-label-text-transform: none,
+    text-label-text-transform: none,
+    tonal-label-text-transform: none,
+    filled-label-text-weight: 600,
+    outlined-label-text-weight: 600,
+    protected-label-text-weight: 600,
+    text-label-text-weight: 600,
+    tonal-label-text-weight: 600,
+    filled-label-text-size: 0.8125rem,
+    outlined-label-text-size: 0.8125rem,
+    protected-label-text-size: 0.8125rem,
+    text-label-text-size: 0.8125rem,
+    tonal-label-text-size: 0.8125rem,
+    filled-label-text-tracking: 0,
+    outlined-label-text-tracking: 0,
+    protected-label-text-tracking: 0,
+    text-label-text-tracking: 0,
+    tonal-label-text-tracking: 0,
+  ));
+
+  @include mat.icon-button-overrides((
+    icon-color: var(--crm-color-muted),
+  ));
+
+  // Cards: 20px radius, white, light shadow.
+  @include mat.card-overrides((
+    elevated-container-shape: var(--crm-radius-lg),
+    filled-container-shape: var(--crm-radius-lg),
+    outlined-container-shape: var(--crm-radius-lg),
+    elevated-container-color: var(--crm-color-surface),
+    elevated-container-elevation: var(--crm-shadow-card),
+    filled-container-color: var(--crm-color-surface),
+    outlined-container-color: var(--crm-color-surface),
+    outlined-outline-color: var(--crm-color-line),
+    subtitle-text-color: var(--crm-color-muted),
+    title-text-size: 1rem,
+    title-text-weight: 700,
+    title-text-tracking: 0,
+    subtitle-text-size: 0.8125rem,
+    subtitle-text-tracking: 0,
+  ));
+
+  // Form fields: compact, 8px outlined, brand focus.
+  @include mat.form-field-overrides((
+    outlined-container-shape: var(--crm-radius-md),
+    filled-container-shape: var(--crm-radius-md),
+    outlined-outline-color: var(--crm-color-line-strong),
+    outlined-hover-outline-color: var(--crm-color-weak),
+    outlined-focus-outline-color: var(--crm-color-brand),
+    outlined-label-text-color: var(--crm-color-muted),
+    outlined-focus-label-text-color: var(--crm-color-brand),
+    outlined-input-text-color: var(--crm-color-ink),
+    outlined-input-text-placeholder-color: var(--crm-color-weak),
+    outlined-caret-color: var(--crm-color-brand),
+    outlined-error-outline-color: var(--crm-color-danger),
+    outlined-error-focus-outline-color: var(--crm-color-danger),
+    error-text-color: var(--crm-color-danger),
+    filled-container-color: var(--crm-color-surface),
+    container-text-size: 0.8125rem,
+    container-text-tracking: 0,
+    outlined-label-text-size: 0.8125rem,
+    outlined-label-text-tracking: 0,
+    subscript-text-size: 0.75rem,
+    subscript-text-tracking: 0,
+  ));
+
+  // Tabs: brand 3px underline, ink active label, muted inactive.
+  @include mat.tabs-overrides((
+    active-indicator-color: var(--crm-color-brand),
+    active-focus-indicator-color: var(--crm-color-brand),
+    active-hover-indicator-color: var(--crm-color-brand-strong),
+    active-indicator-height: 3px,
+    active-label-text-color: var(--crm-color-ink),
+    active-focus-label-text-color: var(--crm-color-ink),
+    active-hover-label-text-color: var(--crm-color-ink),
+    inactive-label-text-color: var(--crm-color-muted),
+    inactive-hover-label-text-color: var(--crm-color-ink),
+    inactive-focus-label-text-color: var(--crm-color-ink),
+    divider-color: var(--crm-color-line),
+    label-text-size: 0.8125rem,
+    label-text-weight: 600,
+    label-text-tracking: 0,
+  ));
+
+  // Tables: compact rows, muted 12px semibold header, 1px row lines.
+  @include mat.table-overrides((
+    background-color: var(--crm-color-surface),
+    header-headline-color: var(--crm-color-muted),
+    header-headline-size: 0.75rem,
+    header-headline-weight: 600,
+    header-headline-tracking: 0,
+    row-item-label-text-color: var(--crm-color-ink),
+    row-item-label-text-size: 0.8125rem,
+    row-item-label-text-tracking: 0,
+    row-item-outline-color: var(--crm-color-line),
+    header-container-height: 32px,
+    row-item-container-height: 36px,
+    footer-container-height: 36px,
+  ));
+
+  @include mat.paginator-overrides((
+    container-background-color: var(--crm-color-surface),
+    container-text-color: var(--crm-color-muted),
+    container-text-size: 0.75rem,
+    container-text-tracking: 0,
+    enabled-icon-color: var(--crm-color-muted),
+  ));
+
+  @include mat.chips-overrides((
+    container-shape-radius: var(--crm-radius-badge),
+    outline-color: var(--crm-color-line-strong),
+    label-text-color: var(--crm-color-ink),
+    label-text-size: 0.75rem,
+    label-text-tracking: 0,
+    selected-label-text-color: var(--crm-color-brand-strong),
+  ));
+
+  @include mat.toolbar-overrides((
+    container-background-color: var(--crm-color-surface),
+    container-text-color: var(--crm-color-ink),
+    title-text-size: 1rem,
+    title-text-weight: 700,
+    title-text-tracking: 0,
+  ));
+
+  @include mat.sidenav-overrides((
+    container-background-color: var(--crm-color-surface),
+    container-text-color: var(--crm-color-ink),
+    container-divider-color: var(--crm-color-line),
+    container-shape: 0,
+    content-background-color: transparent,
+    content-text-color: var(--crm-color-ink),
+  ));
+
+  @include mat.list-overrides((
+    active-indicator-color: var(--crm-color-brand-container),
+    active-indicator-shape: var(--crm-radius-md),
+    list-item-label-text-color: var(--crm-color-ink),
+    list-item-label-text-size: 0.8125rem,
+    list-item-label-text-tracking: 0,
+    list-item-supporting-text-color: var(--crm-color-muted),
+    list-item-leading-icon-color: var(--crm-color-muted),
+  ));
+
+  @include mat.menu-overrides((
+    container-shape: var(--crm-radius-md),
+    container-color: var(--crm-color-surface),
+    item-label-text-color: var(--crm-color-ink),
+    item-label-text-size: 0.8125rem,
+    item-label-text-tracking: 0,
+    item-icon-color: var(--crm-color-muted),
+    divider-color: var(--crm-color-line),
+  ));
+
+  @include mat.dialog-overrides((
+    container-shape: var(--crm-radius-lg),
+    container-color: var(--crm-color-surface),
+    subhead-color: var(--crm-color-ink),
+    subhead-size: 1.25rem,
+    subhead-weight: 700,
+    subhead-tracking: 0,
+    supporting-text-color: var(--crm-color-ink),
+    supporting-text-size: 0.8125rem,
+    supporting-text-tracking: 0,
+  ));
+
+  @include mat.snack-bar-overrides((
+    container-shape: var(--crm-radius-md),
+    container-color: var(--crm-color-ink),
+    supporting-text-color: var(--crm-color-on-brand),
   ));
 }
 
@@ -110,11 +434,46 @@ html,
 body {
   height: 100%;
   margin: 0;
-  font-family: Roboto, 'Helvetica Neue', sans-serif;
+  font-family: var(--crm-font-family);
+  font-size: var(--crm-font-size-sm);
+  line-height: 1.5;
   color: var(--crm-color-ink);
+  background-color: var(--crm-color-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--crm-font-family);
+  font-weight: var(--crm-font-weight-bold);
+  color: var(--crm-color-ink);
+}
+
+h5,
+h6 {
+  font-weight: var(--crm-font-weight-semibold);
+}
+
+a {
+  color: var(--crm-color-brand);
+}
+
+a:hover {
+  color: var(--crm-color-brand-strong);
+}
+
+// Cosmos look: subtle blue band at the top of the content area, over the grey canvas.
+.mat-drawer-container {
   background-color: var(--crm-color-canvas);
 }
 
+.mat-drawer-content {
+  background: var(--crm-canvas-band) top / 100% 240px no-repeat, var(--crm-color-canvas);
+}
+
+// SLDS-style focus: 1px brand outline + 3px translucent brand ring (not orange).
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -124,26 +483,70 @@ textarea:focus-visible,
 [mat-icon-button]:focus-visible,
 [mat-stroked-button]:focus-visible,
 [mat-flat-button]:focus-visible,
-[routerLink]:focus-visible {
-  outline: 3px solid var(--crm-focus-ring);
-  outline-offset: 2px;
+[routerLink]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 1px solid var(--crm-focus-ring);
+  outline-offset: 1px;
+  box-shadow: var(--crm-focus-ring-shadow);
+}
+
+// Outlined (neutral) buttons sit on white even when placed on the grey canvas.
+.mat-mdc-outlined-button:not(:disabled) {
+  background-color: var(--crm-color-surface);
+}
+
+.mat-mdc-outlined-button:not(:disabled):hover {
+  background-color: var(--crm-color-neutral-container);
+}
+
+.mat-mdc-unelevated-button:not(:disabled):hover {
+  --mat-button-filled-container-color: var(--crm-color-brand-strong);
+}
+
+// Destructive: <button mat-flat-button color="warn"> / class="crm-button-destructive".
+.mat-mdc-unelevated-button.mat-warn,
+.mat-mdc-unelevated-button.crm-button-destructive {
+  --mat-button-filled-container-color: var(--crm-color-danger);
+  --mat-button-filled-label-text-color: var(--crm-color-on-brand);
+}
+
+// Cards: light 1px border alongside the shadow.
+.mat-mdc-card {
+  border: 1px solid var(--crm-color-line);
+}
+
+.mat-mdc-card-outlined {
+  box-shadow: var(--crm-shadow-card);
+}
+
+// Tables: SLDS grey header band + row hover.
+.mat-mdc-table .mat-mdc-header-cell {
+  background-color: var(--crm-color-neutral-container);
+}
+
+.mat-mdc-table .mat-mdc-row:hover .mat-mdc-cell {
+  background-color: var(--crm-color-neutral-container);
 }
 
 // Utility classes
 .page-container {
-  padding: var(--crm-space-lg);
+  padding: var(--crm-space-xl);
   max-width: var(--crm-page-max);
   margin: 0 auto;
 }
 
 .mat-mdc-snack-bar-container {
   &.error-snackbar {
-    --mdc-snackbar-container-color: var(--crm-color-danger);
-    --mdc-snackbar-supporting-text-color: var(--crm-color-on-brand);
+    @include mat.snack-bar-overrides((
+      container-color: var(--crm-color-danger),
+      supporting-text-color: var(--crm-color-on-brand),
+    ));
   }
 
   &.success-snackbar {
-    --mdc-snackbar-container-color: var(--crm-color-success);
-    --mdc-snackbar-supporting-text-color: var(--crm-color-on-brand);
+    @include mat.snack-bar-overrides((
+      container-color: var(--crm-color-success),
+      supporting-text-color: var(--crm-color-on-brand),
+    ));
   }
 }
