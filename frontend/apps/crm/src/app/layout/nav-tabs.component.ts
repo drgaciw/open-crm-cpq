@@ -90,7 +90,7 @@ import { MORE_NAV_ITEMS, PRIMARY_NAV_ITEMS } from './nav-items';
         align-items: center;
         flex: none;
         padding-right: var(--crm-space-md, 12px);
-        font-size: 1.125rem;
+        font-size: var(--crm-font-size-title, 1.125rem);
         font-weight: 600;
         color: var(--crm-color-ink, #181818);
         white-space: nowrap;
@@ -132,8 +132,9 @@ import { MORE_NAV_ITEMS, PRIMARY_NAV_ITEMS } from './nav-items';
         border-bottom-color: var(--crm-color-line-strong, #c9c9c9);
       }
       .nav-tab:focus-visible {
-        outline: 2px solid var(--crm-color-brand, #066afe);
-        outline-offset: -2px;
+        outline: 1px solid var(--crm-focus-ring, #066afe);
+        outline-offset: -3px;
+        box-shadow: var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
       }
       .nav-tab--active,
       .nav-tab--active:hover {

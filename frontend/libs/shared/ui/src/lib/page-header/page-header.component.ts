@@ -249,7 +249,7 @@ export type PageHeaderIconTone =
 
     .page-header-title {
       margin: 0;
-      font-size: 1.125rem;
+      font-size: var(--crm-font-size-title, 1.125rem);
       font-weight: 700;
       color: var(--crm-color-ink, #181818);
       line-height: 1.25;
@@ -394,7 +394,7 @@ export type PageHeaderIconTone =
     @media (max-width: 480px) {
       .page-header-title,
       .page-header--record .page-header-title {
-        font-size: 1.125rem;
+        font-size: var(--crm-font-size-title, 1.125rem);
       }
 
       .page-header-actions ::ng-deep button {

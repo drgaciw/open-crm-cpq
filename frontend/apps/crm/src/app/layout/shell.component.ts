@@ -166,7 +166,7 @@ const WORKSPACE_COMMANDS: CommandPaletteItem[] = [
       .content {
         background-color: var(--crm-color-canvas, #f3f3f3);
         background-image: var(
-          --crm-gradient-canvas,
+          --crm-canvas-band,
           linear-gradient(#cfe9fe 0, #f3f3f3 240px)
         );
         background-repeat: no-repeat;

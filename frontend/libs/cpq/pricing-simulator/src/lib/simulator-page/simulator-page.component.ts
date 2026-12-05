@@ -319,7 +319,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
 
       .section-title {
         margin: 0 0 8px;
-        font-size: 1rem;
+        font-size: var(--crm-font-size-xl, 1rem);
         font-weight: 600;
       }
 

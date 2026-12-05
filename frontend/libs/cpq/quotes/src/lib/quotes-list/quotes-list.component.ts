@@ -15,6 +15,8 @@ import { PageEvent } from '@angular/material/paginator';
 import {
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   SearchInputComponent,
   SortChangeEvent,
@@ -28,6 +30,9 @@ import {
   QUOTE_STATUS_LABELS,
 } from '@frontend/shared-models';
 import { QuoteService } from '../quote.service';
+
+/** The list's default order (`createdAt,desc`), as the meta line names it. */
+const DEFAULT_SORT_LABEL = 'Created Date';
 
 interface QuoteTableRow {
   id: number;
@@ -47,6 +52,7 @@ interface QuoteTableRow {
     MatFormFieldModule,
     MatSelectModule,
     MatIconModule,
+    ListViewComponent,
     PageHeaderComponent,
     SearchInputComponent,
     DataTableComponent,
@@ -54,27 +60,33 @@ interface QuoteTableRow {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Quotes"
-      subtitle="Browse quotes from quote-service via gateway"
-    >
-      <div actions>
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="onNewQuote()"
-          title="Create a new quote"
-        >
-          <mat-icon>add</mat-icon>
-          New Quote
-        </button>
-      </div>
-      <div search class="filters">
+    <app-list-view object="quote" icon="request_quote" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Quotes"
+        subtitle="Browse quotes from quote-service via gateway"
+      >
+        <div actions>
+          <button
+            mat-flat-button
+            color="primary"
+            type="button"
+            (click)="onNewQuote()"
+            title="Create a new quote"
+          >
+            <mat-icon>add</mat-icon>
+            New Quote
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="list-filters">
         <app-search-input
+          class="list-search"
           placeholder="Search by name, number, or customer..."
           (searchChange)="onSearch($event)"
         />
-        <mat-form-field appearance="outline" class="filter-field">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Status</mat-label>
           <mat-select
             [value]="statusFilter()"
@@ -87,7 +99,7 @@ interface QuoteTableRow {
             }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="outline" class="filter-field">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Deal type</mat-label>
           <mat-select
             [value]="dealTypeFilter()"
@@ -101,76 +113,81 @@ interface QuoteTableRow {
           </mat-select>
         </mat-form-field>
       </div>
-    </app-page-header>
 
-    @if (error()) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ error() }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-      </div>
-    }
+      @if (error()) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ error() }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+        </div>
+      }
 
-    @if (!error() && !listErrorDismissed() && isEmpty()) {
-      <app-empty-state
-        icon="request_quote"
-        [title]="hasActiveFilters() ? 'No matching quotes' : 'No quotes yet'"
-        [message]="
-          hasActiveFilters()
-            ? 'Try another search, status, or deal type filter.'
-            : 'Quotes will appear here once loaded.'
-        "
-        [actionLabel]="hasActiveFilters() ? '' : 'New Quote'"
-        (action)="onNewQuote()"
-      />
-    } @else if ((!error() && loading()) || tableRows().length > 0) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="loading()"
-        [pagination]="pagination()"
-        (pageChange)="onPageChange($event)"
-        (sortChange)="onSortChange($event)"
-        (rowClick)="onRowClick($event)"
-      />
-    }
+      @if (!error() && !listErrorDismissed() && isEmpty()) {
+        <app-empty-state
+          icon="request_quote"
+          [title]="hasActiveFilters() ? 'No matching quotes' : 'No quotes yet'"
+          [message]="
+            hasActiveFilters()
+              ? 'Try another search, status, or deal type filter.'
+              : 'Quotes will appear here once loaded.'
+          "
+          [actionLabel]="hasActiveFilters() ? '' : 'New Quote'"
+          (action)="onNewQuote()"
+        />
+      } @else if ((!error() && loading()) || tableRows().length > 0) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="loading()"
+          [pagination]="pagination()"
+          (pageChange)="onPageChange($event)"
+          (sortChange)="onSortChange($event)"
+          (rowClick)="onRowClick($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [
     `
-      .filters {
+      .list-filters {
         display: flex;
         flex-wrap: wrap;
-        gap: 16px;
-        align-items: flex-start;
+        gap: var(--crm-space-sm, 8px);
+        align-items: center;
+        justify-content: flex-end;
         width: 100%;
       }
 
+      .list-search {
+        flex: 0 1 280px;
+        min-width: 200px;
+      }
+
       .filter-field {
-        width: 200px;
+        width: 180px;
       }
 
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       @media (max-width: 768px) {
-        .filters {
+        .list-filters {
           flex-direction: column;
+          align-items: stretch;
         }
 
+        .list-search,
         .filter-field {
           width: 100%;
-        }
-
-        .error-banner {
-          margin: 0 16px 16px;
+          flex-basis: auto;
         }
       }
     `,
@@ -248,6 +265,22 @@ export class QuotesListComponent implements OnInit {
   readonly isEmpty = computed(
     () => this.tableRows().length === 0 && !this.loading(),
   );
+
+  /**
+   * List-view meta line ("12 items • Sorted by Total"). The text search only narrows the
+   * current page, so while it is active the count is the rows shown, not the server total.
+   */
+  readonly listMeta = computed(() => {
+    const rows = this.tableRows().length;
+    const count = this.searchTerm().trim()
+      ? rows
+      : Math.max(this.pagination().totalElements ?? 0, rows);
+    const field = this.sort()?.split(',')[0];
+    const label = field
+      ? (this.columns.find((c) => c.key === field)?.header ?? DEFAULT_SORT_LABEL)
+      : DEFAULT_SORT_LABEL;
+    return listViewMeta(count, label);
+  });
 
   ngOnInit(): void {
     this.reload(0, this.pagination().size || 10);

@@ -267,4 +267,48 @@ describe('PriceBookListComponent', () => {
     expect(compiled.querySelector('app-data-table')).toBeTruthy();
     expect(compiled.querySelector('app-page-header')).toBeTruthy();
   });
+
+  describe('SLDS list view', () => {
+    const card = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    const meta = () => card().querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+    it('puts the header, region filter and table in one price-book list-view card', () => {
+      expect(card()).not.toBeNull();
+      expect(card().querySelector('.list-view-icon--price-book')?.textContent?.trim()).toBe('menu_book');
+      expect(card().querySelector('.list-view-heading app-page-header h1')?.textContent?.trim()).toBe('Price Books');
+      expect(card().querySelector('app-page-header')?.textContent).toContain('New Price Book');
+
+      const controls = card().querySelector('.list-view-controls') as HTMLElement;
+      expect(controls.querySelector('mat-form-field.mat-form-field-appearance-outline input[aria-label="Filter by region"]'))
+        .not.toBeNull();
+      expect(controls.querySelector('button[aria-label="Apply region filter"]')).not.toBeNull();
+      expect(card().querySelector('.list-view-body app-data-table')).not.toBeNull();
+    });
+
+    it('keeps the Clear button and applies the region filter from the toolbar', () => {
+      const controls = () => card().querySelector('.list-view-controls') as HTMLElement;
+      const input = controls().querySelector('input[aria-label="Filter by region"]') as HTMLInputElement;
+      input.value = 'EMEA';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      const clear = Array.from(controls().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Clear');
+      expect(clear).toBeTruthy();
+
+      controls().querySelector<HTMLButtonElement>('button[aria-label="Apply region filter"]')?.click();
+      fixture.detectChanges();
+      expect(listByRegionSpy).toHaveBeenCalledWith('EMEA', 0, 20);
+      expect(meta()).toBe('1 item • Sorted by Name');
+    });
+
+    it('names the count and the API sort in the meta line', () => {
+      expect(meta()).toBe(`${MOCK_PRICE_BOOKS.length} items • Sorted by Name`);
+      fixture.debugElement.query(By.css('app-data-table')).triggerEventHandler('sortChange', {
+        active: 'effectiveDate',
+        direction: 'asc',
+      });
+      fixture.detectChanges();
+      expect(meta()).toBe(`${MOCK_PRICE_BOOKS.length} items • Sorted by Effective`);
+    });
+  });
 });

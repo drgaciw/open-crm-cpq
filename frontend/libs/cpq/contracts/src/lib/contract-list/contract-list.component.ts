@@ -9,6 +9,8 @@ import {
   CurrencyFormatPipe,
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   SortChangeEvent,
   TableColumn,
@@ -31,48 +33,50 @@ interface ContractRow {
 @Component({
   selector: 'cpq-contract-list',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, PageHeaderComponent, DataTableComponent, EmptyStateComponent],
+  imports: [MatButtonModule, MatIconModule, ListViewComponent, PageHeaderComponent, DataTableComponent, EmptyStateComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header title="Contracts" subtitle="Customer contracts created from accepted quotes" />
+    <app-list-view object="contract" tone="teal" icon="description" [meta]="listMeta()">
+      <app-page-header listViewHeader title="Contracts" subtitle="Customer contracts created from accepted quotes" />
 
-    @if (error(); as message) {
-      <div class="error-banner" role="alert">
-        <mat-icon aria-hidden="true">error_outline</mat-icon>
-        <span>{{ message }}</span>
-        <button mat-button type="button" (click)="reload()">Retry</button>
-      </div>
-    }
+      @if (error(); as message) {
+        <div class="error-banner" role="alert">
+          <mat-icon aria-hidden="true">error_outline</mat-icon>
+          <span>{{ message }}</span>
+          <button mat-button type="button" (click)="reload()">Retry</button>
+        </div>
+      }
 
-    @if (!loading() && !error() && rows().length === 0) {
-      <app-empty-state
-        icon="description"
-        title="No contracts yet"
-        message="A contract is created when a customer accepts a quote."
-      />
-    } @else if (!error()) {
-      <app-data-table
-        [columns]="columns"
-        [data]="rows()"
-        [loading]="loading()"
-        [pagination]="pagination()"
-        (pageChange)="onPage($event)"
-        (sortChange)="onSort($event)"
-        (rowClick)="open($event)"
-      />
-    }
+      @if (!loading() && !error() && rows().length === 0) {
+        <app-empty-state
+          icon="description"
+          title="No contracts yet"
+          message="A contract is created when a customer accepts a quote."
+        />
+      } @else if (!error()) {
+        <app-data-table
+          [columns]="columns"
+          [data]="rows()"
+          [loading]="loading()"
+          [pagination]="pagination()"
+          (pageChange)="onPage($event)"
+          (sortChange)="onSort($event)"
+          (rowClick)="open($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [
     `
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
     `,
   ],
@@ -101,6 +105,12 @@ export class ContractListComponent implements OnInit {
   private readonly sort = signal<string | undefined>(undefined);
 
   readonly rows = computed<ContractRow[]>(() => this.contracts().map((c) => this.toRow(c)));
+  /** "N items", plus "Sorted by <column>" once the user sorts (the default server order is unnamed). */
+  readonly listMeta = computed(() => {
+    const [field] = (this.sort() ?? '').split(',');
+    const sortedBy = field ? this.columns.find((c) => c.key === field)?.header : undefined;
+    return listViewMeta(Math.max(this.pagination().totalElements, this.rows().length), sortedBy);
+  });
 
   ngOnInit(): void {
     this.reload();

@@ -369,7 +369,7 @@ export function isPriceBookPublished(
 
       .entries-title {
         margin: 0;
-        font-size: 1.125rem;
+        font-size: var(--crm-font-size-title, 1.125rem);
         font-weight: 600;
       }
 

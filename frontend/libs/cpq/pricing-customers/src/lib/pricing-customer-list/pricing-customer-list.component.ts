@@ -16,6 +16,8 @@ import { PageEvent } from '@angular/material/paginator';
 import {
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   TableColumn,
 } from '@frontend/shared-ui';
@@ -36,6 +38,9 @@ const SEGMENTS: CustomerSegment[] = [
   'STRATEGIC',
 ];
 
+/** The list's fixed server order (`name,asc`), as the meta line names it. */
+const SORT_LABEL = 'Name';
+
 interface PricingCustomerTableRow {
   id: number;
   name: string;
@@ -53,24 +58,29 @@ interface PricingCustomerTableRow {
     MatFormFieldModule,
     MatIconModule,
     MatSelectModule,
+    ListViewComponent,
     PageHeaderComponent,
     DataTableComponent,
     EmptyStateComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Pricing customers"
-      subtitle="Browse pricing-service customers at /api/v1/pricing-customers"
-    >
-      <div actions>
-        <button mat-stroked-button type="button" (click)="openCreateDialog()">
-          <mat-icon>add</mat-icon>
-          New pricing customer
-        </button>
-      </div>
-      <div search class="filters">
-        <mat-form-field appearance="outline" class="filter-field">
+    <app-list-view object="pricing-customer" tone="accent" icon="groups" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Pricing customers"
+        subtitle="Browse pricing-service customers at /api/v1/pricing-customers"
+      >
+        <div actions>
+          <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
+            <mat-icon>add</mat-icon>
+            New pricing customer
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="list-filters">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Segment</mat-label>
           <mat-select
             [value]="segmentFilter()"
@@ -89,50 +99,51 @@ interface PricingCustomerTableRow {
           </button>
         }
       </div>
-    </app-page-header>
 
-    @if (error()) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ error() }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-      </div>
-    }
+      @if (error()) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ error() }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+        </div>
+      }
 
-    @if (isEmpty()) {
-      <app-empty-state
-        icon="groups"
-        [title]="
-          hasActiveFilters()
-            ? 'No matching pricing customers'
-            : 'No pricing customers yet'
-        "
-        [message]="
-          hasActiveFilters()
-            ? 'Try another segment filter.'
-            : 'Create a pricing customer to get started.'
-        "
-        [actionLabel]="hasActiveFilters() ? '' : 'New pricing customer'"
-        (action)="openCreateDialog()"
-      />
-    } @else if (loading() || tableRows().length > 0) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="loading()"
-        [pagination]="pagination()"
-        (pageChange)="onPageChange($event)"
-        (rowClick)="onRowClick($event)"
-      />
-    }
+      @if (isEmpty()) {
+        <app-empty-state
+          icon="groups"
+          [title]="
+            hasActiveFilters()
+              ? 'No matching pricing customers'
+              : 'No pricing customers yet'
+          "
+          [message]="
+            hasActiveFilters()
+              ? 'Try another segment filter.'
+              : 'Create a pricing customer to get started.'
+          "
+          [actionLabel]="hasActiveFilters() ? '' : 'New pricing customer'"
+          (action)="openCreateDialog()"
+        />
+      } @else if (loading() || tableRows().length > 0) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="loading()"
+          [pagination]="pagination()"
+          (pageChange)="onPageChange($event)"
+          (rowClick)="onRowClick($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [
     `
-      .filters {
+      .list-filters {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
-        align-items: flex-start;
+        gap: var(--crm-space-sm, 8px);
+        align-items: center;
+        justify-content: flex-end;
         width: 100%;
       }
 
@@ -143,25 +154,22 @@ interface PricingCustomerTableRow {
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       @media (max-width: 768px) {
-        .filters {
+        .list-filters {
           flex-direction: column;
+          align-items: stretch;
         }
 
         .filter-field {
           width: 100%;
-        }
-
-        .error-banner {
-          margin: 0 16px 16px;
         }
       }
     `,
@@ -197,6 +205,13 @@ export class PricingCustomerListComponent implements OnInit {
   readonly isEmpty = computed(
     () => !this.loading() && !this.error() && !this.dismissedReadError() &&
       this.tableRows().length === 0,
+  );
+
+  readonly listMeta = computed(() =>
+    listViewMeta(
+      Math.max(this.pagination().totalElements ?? 0, this.tableRows().length),
+      SORT_LABEL,
+    ),
   );
 
   ngOnInit(): void {

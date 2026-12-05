@@ -12,6 +12,8 @@
   --crm-font-size-sm: 0.8125rem; // 13px — body, buttons
   --crm-font-size-md: 0.875rem; // 14px
   --crm-font-size-lg: 1.25rem; // 20px — record names
+  --crm-font-size-xl: 1rem; // 16px — card, toolbar and form-section titles
+  --crm-font-size-title: 1.125rem; // 18px — page-header and list-view titles
   --crm-font-weight-semibold: 600;
   --crm-font-weight-bold: 700;
 
@@ -57,7 +59,8 @@
   --crm-color-track: #e5e5e5;
   --crm-color-empty: #747474;
 
-  // Focus: --crm-focus-ring stays a COLOR (used as `outline: 3px solid var(--crm-focus-ring)`).
+  // Focus: --crm-focus-ring stays a COLOR. Standard treatment: `outline: 1px solid var(--crm-focus-ring)`,
+  // offset 1px, plus `box-shadow: var(--crm-focus-ring-shadow)`; offset -3px only where a ring would clip.
   --crm-focus-ring: #066afe;
   --crm-focus-ring-shadow: 0 0 0 3px rgba(6, 106, 254, 0.4);
 
@@ -88,7 +91,7 @@
 
 .crm-form-shell .section-title {
   margin: var(--crm-space-lg) 0 var(--crm-space-sm);
-  font-size: 1rem;
+  font-size: var(--crm-font-size-xl, 1rem);
   font-weight: var(--crm-font-weight-semibold);
   color: var(--crm-color-ink);
 }
@@ -435,11 +438,16 @@ body {
   height: 100%;
   margin: 0;
   font-family: var(--crm-font-family);
-  font-size: var(--crm-font-size-sm);
   line-height: 1.5;
   color: var(--crm-color-ink);
   background-color: var(--crm-color-canvas);
   -webkit-font-smoothing: antialiased;
+}
+
+// Base text size goes on body only. Setting it on html too would make every rem resolve
+// against 13px instead of 16px (0.8125rem -> 10.56px), so the token table would be wrong.
+body {
+  font-size: var(--crm-font-size-sm);
 }
 
 h1,
@@ -530,7 +538,7 @@ textarea:focus-visible,
 
 // Utility classes
 .page-container {
-  padding: var(--crm-space-xl);
+  padding: var(--crm-space-lg);
   max-width: var(--crm-page-max);
   margin: 0 auto;
 }

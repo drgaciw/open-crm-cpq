@@ -129,8 +129,20 @@ export class DataTableCellDefDirective {
         </div>
       }
 
-      <div class="table-wrapper">
-        <table mat-table [dataSource]="data()" [trackBy]="trackById" matSort (matSortChange)="onSortChange($event)">
+      <div
+        class="table-wrapper"
+        [attr.role]="scrollRegionLabel() ? 'region' : null"
+        [attr.aria-label]="scrollRegionLabel() || null"
+        [attr.tabindex]="scrollRegionLabel() ? 0 : null"
+      >
+        <table
+          mat-table
+          [dataSource]="data()"
+          [trackBy]="trackById"
+          [attr.aria-label]="tableLabel() || null"
+          matSort
+          (matSortChange)="onSortChange($event)"
+        >
           @if (selectable()) {
             <ng-container [matColumnDef]="selectColumnKey">
               <th mat-header-cell *matHeaderCellDef class="select-cell">
@@ -331,6 +343,12 @@ export class DataTableCellDefDirective {
       max-width: 100%;
     }
 
+    .table-wrapper[role='region']:focus-visible {
+      outline: 1px solid var(--crm-focus-ring, #066afe);
+      outline-offset: -3px;
+      box-shadow: inset var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
+    }
+
     table {
       width: 100%;
       --mat-table-background-color: var(--crm-color-surface, #fff);
@@ -394,8 +412,9 @@ export class DataTableCellDefDirective {
     }
 
     .table-row.clickable:focus-visible {
-      outline: 3px solid var(--crm-focus-ring, #066afe);
+      outline: 1px solid var(--crm-focus-ring, #066afe);
       outline-offset: -3px;
+      box-shadow: inset var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
     }
 
     .select-cell {
@@ -498,6 +517,13 @@ export class DataTableComponent<T = unknown> {
   /** Disables the actions trigger (e.g. while a lifecycle mutation is in flight). */
   rowActionsDisabled = input<boolean>(false);
   pageSizeOptions = input<number[]>([10, 25, 50, 100]);
+  /** Optional accessible name of the `<table>` (e.g. "Assets"); omitted, the table has none. */
+  tableLabel = input<string>('');
+  /**
+   * Optional name for the horizontal scroll area: when set, the wrapper becomes a named,
+   * keyboard-focusable region so keyboard users can scroll wide tables (WCAG 2.1.1).
+   */
+  scrollRegionLabel = input<string>('');
 
   pageChange = output<PageEvent>();
   sortChange = output<SortChangeEvent>();

@@ -1,12 +1,12 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ListViewComponent, ListViewObject, listViewMeta } from './list-view.component';
+import { ListViewComponent, ListViewObject, ListViewTone, listViewMeta } from './list-view.component';
 
 @Component({
   standalone: true,
   imports: [ListViewComponent],
   template: `
-    <app-list-view [object]="object" icon="trending_up" [meta]="meta">
+    <app-list-view [object]="object" [tone]="tone" icon="trending_up" [meta]="meta">
       <h1 listViewHeader>Leads</h1>
       <button listViewActions type="button">New Lead</button>
       <input listViewControls placeholder="Search leads..." />
@@ -17,6 +17,7 @@ import { ListViewComponent, ListViewObject, listViewMeta } from './list-view.com
 })
 class HostComponent {
   object: ListViewObject = 'lead';
+  tone: ListViewTone | undefined = undefined;
   meta = '6 items • Sorted by Created Date';
 }
 
@@ -36,10 +37,11 @@ describe('listViewMeta', () => {
 });
 
 describe('ListViewComponent', () => {
-  async function render(object: ListViewObject = 'lead') {
+  async function render(object: ListViewObject = 'lead', tone?: ListViewTone) {
     await TestBed.configureTestingModule({ imports: [HostComponent] }).compileComponents();
     const fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.object = object;
+    fixture.componentInstance.tone = tone;
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -59,7 +61,7 @@ describe('ListViewComponent', () => {
     expect(card.querySelector('.list-view-body .body')).not.toBeNull();
   });
 
-  it.each(['account', 'contact', 'lead', 'opportunity'] as const)(
+  it.each(['account', 'contact', 'lead', 'opportunity', 'quote', 'product', 'price-book', 'product-bundle'] as const)(
     'shows a decorative %s icon tile',
     async (object) => {
       const host = await render(object);
@@ -68,6 +70,26 @@ describe('ListViewComponent', () => {
       expect(tile.classList).toContain(`list-view-icon--${object}`);
       expect(tile.getAttribute('aria-hidden')).toBe('true');
       expect(tile.textContent?.trim()).toBe('trending_up');
+    },
+  );
+
+  it('adds no tone class when no tone is given', async () => {
+    const host = await render('contract');
+    const tile = host.querySelector('.list-view-icon') as HTMLElement;
+
+    expect(tile.classList).toContain('list-view-icon--contract');
+    expect(Array.from(tile.classList).some((c) => c.startsWith('list-view-icon--tone-'))).toBe(false);
+  });
+
+  it.each(['brand', 'accent', 'teal', 'warning', 'info', 'neutral'] as const)(
+    'colors the icon tile with the %s tone when asked',
+    async (tone) => {
+      const host = await render('rule-set', tone);
+      const tile = host.querySelector('.list-view-icon') as HTMLElement;
+
+      expect(tile.classList).toContain('list-view-icon--rule-set');
+      expect(tile.classList).toContain(`list-view-icon--tone-${tone}`);
+      expect(tile.getAttribute('aria-hidden')).toBe('true');
     },
   );
 });
