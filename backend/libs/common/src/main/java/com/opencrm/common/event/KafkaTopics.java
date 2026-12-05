@@ -147,4 +147,7 @@ public final class KafkaTopics {
 
     /** DRG-310 / BC-20-02. RecordDecision persisted a DecisionRecord for a commercial decision. */
     public static final String DECISION_RECORDED = "cpq.audit.decision.recorded";
+
+    /** DRG-420 / BC-01-03: ComposeBundle. */
+    public static final String BUNDLE_COMPOSED = "cpq.product.bundle.composed";
 }
