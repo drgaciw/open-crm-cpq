@@ -225,6 +225,37 @@ class CostBasisIngestionServiceTest {
     }
 
     @Test
+    @DisplayName("DRG-530: the replicated unit_of_measure is checked, so a different unit is rejected and none is unchecked")
+    void replicatedUnitOfMeasureIsChecked() {
+        knowWithReplicatedUnit("SEAT", "Seat");
+        knowWithReplicatedUnit("SUB", "subscription");
+        CostBasisImportReport report = service.ingest(HEADER
+                + "\nSEAT,DIRECT,seat,1,USD,2026-10-01,1,Finance"
+                + "\nSUB,DIRECT,seat,1,USD,2026-10-01,1,Finance");
+
+        assertThat(report.audit().inserted()).isEqualTo(1);
+        assertThat(report.audit().unitUnchecked()).isZero();
+        assertThat(report.rejections()).singleElement().satisfies(rejection -> {
+            assertThat(rejection.productExternalId()).isEqualTo("SUB");
+            assertThat(rejection.reason()).isEqualTo(RejectionReason.BILLING_UNIT_MISMATCH);
+            assertThat(rejection.detail()).contains("'subscription'");
+        });
+    }
+
+    @Test
+    @DisplayName("DRG-530: the replicated unit_of_measure wins over a metadata billingUnit")
+    void replicatedUnitWinsOverMetadata() {
+        catalog.put("P", PricingProduct.builder().externalId("P").name("P").productType(ProductType.SAAS_SEAT_NAMED)
+                .unitOfMeasure("seat").metadata("{\"billingUnit\":\"month\"}").build());
+
+        CostBasisImportReport report = service.ingest(HEADER + "\nP,DIRECT,seat,1,USD,2026-10-01,1,Finance");
+
+        assertThat(report.rejections()).isEmpty();
+        assertThat(report.audit().inserted()).isEqualTo(1);
+        assertThat(report.audit().unitUnchecked()).isZero();
+    }
+
+    @Test
     @DisplayName("a key repeated in one file rejects every occurrence")
     void duplicateKeyInFile() {
         know("P");
@@ -416,7 +447,7 @@ class CostBasisIngestionServiceTest {
 
         assertThat(report.audit().unitUnchecked()).isEqualTo(1);
         assertThat(report.billingUnitCheck())
-                .contains("only where the catalog metadata carries billingUnit")
+                .contains("wherever pricing's catalog replica holds the product's unit of measure")
                 .contains("1 accepted row");
     }
 
@@ -464,6 +495,11 @@ class CostBasisIngestionServiceTest {
     private void know(String externalId) {
         catalog.put(externalId, PricingProduct.builder().externalId(externalId).name(externalId)
                 .productType(ProductType.SAAS_SEAT_NAMED).build());
+    }
+
+    private void knowWithReplicatedUnit(String externalId, String unit) {
+        catalog.put(externalId, PricingProduct.builder().externalId(externalId).name(externalId)
+                .productType(ProductType.SAAS_SEAT_NAMED).unitOfMeasure(unit).build());
     }
 
     private void knowWithUnit(String externalId, String unit) {
