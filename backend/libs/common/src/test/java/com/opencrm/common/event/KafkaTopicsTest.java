@@ -44,5 +44,6 @@ class KafkaTopicsTest {
         assertThat(KafkaTopics.RULE_SET_PUBLISHED).isEqualTo("cpq.pricing.ruleset.published");
         assertThat(KafkaTopics.CONTRACT_EXECUTED).isEqualTo("cpq.contract.executed");
         assertThat(KafkaTopics.CONFIGURATION_OPTION_SELECTED).isEqualTo("cpq.configuration.option.selected");
+        assertThat(KafkaTopics.SUBSCRIPTION_ACTIVATED).isEqualTo("cpq.subscription.activated");
     }
 }

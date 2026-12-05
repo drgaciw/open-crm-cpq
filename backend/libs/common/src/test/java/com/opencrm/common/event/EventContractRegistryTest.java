@@ -75,6 +75,9 @@ class EventContractRegistryTest {
     void wireIsPinned() {
         Map<String, String> expected = new LinkedHashMap<>();
         expected.put("cpq.subscription.ramp.applied", "RampApplied v1, contract-asset-management, PUBLISHED");
+        // DRG-469 / BC-09-01: owner GO 2026-12-03 for exactly this one contract, PUBLISHED with its first producer.
+        expected.put("cpq.subscription.activated",
+                "SubscriptionActivated v1, contract-asset-management, PUBLISHED");
         expected.put("cpq.quote.status.accepted", "QuoteAccepted v1, quote-service, PUBLISHED");
         expected.put("cpq.discount.approval.required", "DiscountApprovalRequired v1, pricing-service, PUBLISHED");
         expected.put("cpq.quote.ramp.approval.binding.changed", "RampApprovalBindingChanged v1, quote-service, PUBLISHED");

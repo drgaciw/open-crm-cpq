@@ -59,6 +59,8 @@ public final class KafkaTopics {
     public static final String AMENDMENT_DOCUMENT_AUDIT = "cpq.amendment.document.audit";
     public static final String SUBSCRIPTION_RAMP_APPLIED = "cpq.subscription.ramp.applied";
     public static final String SUBSCRIPTION_RENEWAL_ELIGIBLE = "cpq.subscription.renewal.eligible";
+    /** DRG-469 / BC-09-01. A subscription moved PENDING to ACTIVE (one event per actual transition). */
+    public static final String SUBSCRIPTION_ACTIVATED = "cpq.subscription.activated";
     public static final String CONTRACT_EXECUTED = "cpq.contract.executed";
 
     // CRM domain events (DRG-510). Appended so existing constants keep their order.
