@@ -409,7 +409,8 @@ export class PageHeaderComponent {
   title = input.required<string>();
   subtitle = input<string>('');
   /** `page` (default) or `record` (highlights panel). Projecting [breadcrumb]/[highlights] also selects the record layout. */
-  variant = input<PageHeaderVariant>('page');
+  /** Explicit variant wins; when unset, a projected breadcrumb or highlights slot implies `record`. */
+  variant = input<PageHeaderVariant | undefined>(undefined);
   /** Small muted object name shown above the title, e.g. "Opportunity". */
   objectLabel = input<string>('');
   /** Material icon ligature for the entity icon tile; the tile is omitted when empty. */
@@ -448,7 +449,9 @@ export class PageHeaderComponent {
   }
 
   protected isRecord(): boolean {
-    return this.variant() === 'record' || this.breadcrumbSlotPresent() || this.highlightsSlotPresent();
+    const v = this.variant();
+    if (v) return v === 'record';
+    return this.breadcrumbSlotPresent() || this.highlightsSlotPresent();
   }
 
   protected hasSearchSlot(): boolean {

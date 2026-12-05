@@ -50,6 +50,8 @@ export const SCREENS = [
   { name: 'organization-detail', path: '/organizations/1' },
   { name: 'contact-detail', path: '/contacts/1' },
   { name: 'quotes', path: '/quotes' },
+  { name: 'quote-detail', path: '/quotes/1' },
+  { name: 'quote-create', path: '/quotes/new' },
 ];
 
 /** Injected before any app script: freeze motion, carets and scrollbars. */

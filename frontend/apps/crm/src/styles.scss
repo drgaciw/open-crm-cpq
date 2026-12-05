@@ -111,6 +111,14 @@
   flex: 1;
 }
 
+@media (max-width: 767.98px) {
+  .crm-form-shell .form-row.two-col,
+  .crm-form-shell .form-row.three-col {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+
 .crm-form-shell .full-width {
   width: 100%;
 }
@@ -121,7 +129,7 @@
   z-index: 2;
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: var(--crm-space-md);
   margin-top: var(--crm-space-lg);
   padding: var(--crm-space-md) 0;
   border-top: 1px solid var(--crm-color-line);
