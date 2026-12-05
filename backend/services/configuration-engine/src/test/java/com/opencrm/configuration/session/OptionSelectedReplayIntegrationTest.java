@@ -19,6 +19,8 @@ import com.opencrm.configuration.product.ProductConfigurationRuleClient;
 import com.opencrm.configuration.product.ProductConfigurationRuleDto;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
+import com.opencrm.security.test.TestCallers;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -129,9 +131,18 @@ class OptionSelectedReplayIntegrationTest {
     private final List<ProducerRecord<String, String>> deliveries = new ArrayList<>();
     private KafkaTemplate<String, String> kafka;
 
+    /** DRG-950: the {id} routes are tenant- and owner-scoped, so the owner signs in, in a tenant. */
+    private String owner;
+
+    @AfterEach
+    void signOut() {
+        TestCallers.clear();
+    }
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void cleanOutboxAndBroker() {
+        owner = TestCallers.signInUserInTenant("user-946", "tenant-a", null, "CPQ.User");
         when(rules.getRulesForProduct(10L)).thenReturn(List.of(rule(1L, 10L, 30L)));
         jdbc.update("DELETE FROM outbox_events");
         deliveries.clear();
@@ -148,7 +159,7 @@ class OptionSelectedReplayIntegrationTest {
     @Test
     @DisplayName("the same outbox row delivered twice: one row, one eventId, identical registry-valid payloads")
     void redeliveredOutboxRowIsIdenticalAndRegistryValid() throws Exception {
-        Long id = sessions.create("10", "user-946").getId();
+        Long id = sessions.create("10", owner).getId();
         String sessionId = String.valueOf(id);
         // Starting the session writes a ConfigurationSessionStarted row on the same aggregate; the relay leases only
         // the oldest unpublished row per aggregate, so drop it to make OptionSelected the row under test.
