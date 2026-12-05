@@ -7,6 +7,10 @@ import com.opencrm.pricing.execution.margin.MarginAssessment;
 import com.opencrm.pricing.execution.margin.MarginProperties;
 import com.opencrm.pricing.execution.margin.MarginSource;
 import com.opencrm.pricing.execution.margin.MarginStage;
+import com.opencrm.pricing.execution.trace.CalculationTrace;
+import com.opencrm.pricing.execution.trace.CalculationTraceCodec;
+import com.opencrm.pricing.execution.trace.EncodedTrace;
+import com.opencrm.pricing.execution.trace.TraceVersions;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.engine.RuleDefinition;
 import com.opencrm.rules.engine.RuleExecutionContext;
@@ -43,7 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -83,6 +89,22 @@ public class PricingExecutionService {
     @Autowired
     public void setClock(Clock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /** DRG-311: cap on the stored, compressed calculation trace. */
+    private int maxTraceCompressedBytes = CalculationTraceCodec.DEFAULT_MAX_COMPRESSED_BYTES;
+
+    @Autowired(required = false)
+    void applyTraceProperties(CalculationTraceProperties properties) {
+        if (properties != null) {
+            setMaxTraceCompressedBytes(properties.getMaxCompressedBytes());
+        }
+    }
+
+    /** Validated against the codec's bounds, so a bad setting fails at startup rather than on the first execute. */
+    public void setMaxTraceCompressedBytes(int maxTraceCompressedBytes) {
+        new CalculationTraceCodec(objectMapper, maxTraceCompressedBytes); // throws when out of bounds
+        this.maxTraceCompressedBytes = maxTraceCompressedBytes;
     }
 
     private int maxPeriods = 36;
@@ -135,14 +157,14 @@ public class PricingExecutionService {
      * Execute pricing with full audit trail.
      */
     public PricingResult execute(PricingContext context) {
-        return executeInternal(context, true, null, Map.of());
+        return executeInternal(context, true, null, Map.of(), Run.live(clock, null));
     }
 
     /**
      * Execute pricing, first letting the caller reject the resolved price sources.
      */
     public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck) {
-        return executeInternal(context, true, priceCheck, Map.of());
+        return executeInternal(context, true, priceCheck, Map.of(), Run.live(clock, null));
     }
 
     /**
@@ -151,7 +173,70 @@ public class PricingExecutionService {
      */
     public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck,
                                  Map<String, ContractedUnitPrice> contractedPrices) {
-        return executeInternal(context, true, priceCheck, contractedPrices);
+        return execute(context, priceCheck, contractedPrices, null);
+    }
+
+    /**
+     * As above, recording the request's configuration hash with the calculation trace (DRG-311). The hash labels
+     * the trace only; it does not change the price.
+     */
+    public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck,
+                                 Map<String, ContractedUnitPrice> contractedPrices, String configurationHash) {
+        return executeInternal(context, true, priceCheck, contractedPrices, Run.live(clock, configurationHash));
+    }
+
+    /**
+     * ReplayCalculation (DRG-311): re-runs a recorded calculation from its trace. The price book resolution and
+     * contracted prices are the recorded ones and the clock is pinned to the recorded instant; customer, catalog
+     * products and rules are read as they are now (their recorded identity is the trace's procedure version). No
+     * resolved-price check runs and no audit row is written, so a replay never looks like a live pricing.
+     */
+    @Transactional(readOnly = true)
+    public ReplayedCalculation replay(CalculationTrace trace) {
+        if (trace == null || !trace.replayable()) {
+            throw new BusinessException("The recorded calculation trace has no replayable body",
+                    HttpStatus.UNPROCESSABLE_CONTENT, "TRACE_NOT_REPLAYABLE");
+        }
+        ZoneId zone = trace.zone() == null ? java.time.ZoneOffset.UTC : ZoneId.of(trace.zone());
+        Run run = Run.replay(Clock.fixed(trace.pricedAt(), zone), trace.priceBook());
+        PricingResult result = executeInternal(trace.context(), false, null,
+                trace.contractedPrices() == null ? Map.of() : trace.contractedPrices(), run);
+        return new ReplayedCalculation(result, TraceVersions.procedureVersion(run.ruleSet, run.rules));
+    }
+
+    /** A replayed result and the procedure version (today's active rules) it ran under. */
+    public record ReplayedCalculation(PricingResult result, String procedureVersion) {
+    }
+
+    /**
+     * Per-call execution state: the clock, the replayed price book when replaying, and what the calculation used,
+     * for the trace.
+     */
+    private static final class Run {
+        final Clock clock;
+        final String configurationHash;
+        final boolean replay;
+        final ResolveBatchResponse recordedPriceBook;
+        Instant startedAt;
+        ResolveBatchResponse priceBook;
+        RuleSet ruleSet;
+        List<Rule> rules = List.of();
+        Map<String, ContractedUnitPrice> contractedPrices = Map.of();
+
+        private Run(Clock clock, String configurationHash, boolean replay, ResolveBatchResponse recordedPriceBook) {
+            this.clock = clock;
+            this.configurationHash = configurationHash;
+            this.replay = replay;
+            this.recordedPriceBook = recordedPriceBook;
+        }
+
+        static Run live(Clock clock, String configurationHash) {
+            return new Run(clock, configurationHash, false, null);
+        }
+
+        static Run replay(Clock clock, ResolveBatchResponse recordedPriceBook) {
+            return new Run(clock, null, true, recordedPriceBook);
+        }
     }
 
     /**
@@ -160,7 +245,7 @@ public class PricingExecutionService {
     @Transactional(readOnly = true)
     public PricingResult simulate(PricingContext context) {
         log.debug("Simulating pricing for customer: {}", context.getCustomerExternalId());
-        return executeInternal(context, false, null, Map.of());
+        return executeInternal(context, false, null, Map.of(), Run.live(clock, null));
     }
 
     /**
@@ -168,7 +253,7 @@ public class PricingExecutionService {
      */
     @Transactional(readOnly = true)
     public PricingResult simulate(PricingContext context, ResolvedPriceCheck priceCheck) {
-        return executeInternal(context, false, priceCheck, Map.of());
+        return executeInternal(context, false, priceCheck, Map.of(), Run.live(clock, null));
     }
 
     /**
@@ -225,8 +310,11 @@ public class PricingExecutionService {
 
     private PricingResult executeInternal(PricingContext context, boolean persistAudit,
                                           ResolvedPriceCheck priceCheck,
-                                          Map<String, ContractedUnitPrice> contractedPrices) {
-        long startTime = clock.millis();
+                                          Map<String, ContractedUnitPrice> contractedPrices, Run run) {
+        Clock clock = run.clock;
+        run.startedAt = clock.instant();
+        run.contractedPrices = contractedPrices;
+        long startTime = run.startedAt.toEpochMilli();
 
         try {
             // 1. Validate context
@@ -270,8 +358,14 @@ public class PricingExecutionService {
                     productsToResolve.add(lineRequest.getProductExternalId());
                 }
             }
-            ResolveBatchResponse priceBookBatch =
-                    priceBookResolutionClient.resolveBatch(context.getRegion(), new ArrayList<>(productsToResolve));
+            // A replay uses the resolution recorded in its trace, never today's price book (DRG-311).
+            ResolveBatchResponse priceBookBatch = run.replay
+                    ? (run.recordedPriceBook != null ? run.recordedPriceBook
+                            : ResolveBatchResponse.builder().entries(Map.of()).build())
+                    : priceBookResolutionClient.resolveBatch(context.getRegion(), new ArrayList<>(productsToResolve));
+            run.priceBook = priceBookBatch;
+            run.ruleSet = ruleSet;
+            run.rules = activeRules;
 
             // 5b. Pre-fetch any products that failed resolution (fallback for list prices)
             // This prevents an N+1 query problem inside the getListPrice loop.
@@ -466,7 +560,7 @@ public class PricingExecutionService {
 
             // 13. Persist audit log for execute mode only
             if (persistAudit) {
-                persistAuditLog(context, result, ruleSet, executionTime, marginAssessment);
+                persistAuditLog(context, result, ruleSet, executionTime, marginAssessment, run);
             }
 
             return result;
@@ -607,10 +701,22 @@ public class PricingExecutionService {
     }
 
     private void persistAuditLog(PricingContext context, PricingResult result,
-                                   RuleSet ruleSet, long executionTime, MarginAssessment marginAssessment) {
+                                   RuleSet ruleSet, long executionTime, MarginAssessment marginAssessment,
+                                   Run run) {
         try {
             String inputSnapshot = objectMapper.writeValueAsString(context);
             String outputSnapshot = objectMapper.writeValueAsString(result);
+            // DRG-311 CaptureTrace: the inputs replay needs, the versions, and every price element, compressed.
+            String priceBookVersion = TraceVersions.priceBookVersion(run.priceBook);
+            String procedureVersion = TraceVersions.procedureVersion(ruleSet, run.rules);
+            CalculationTrace trace = new CalculationTrace(CalculationTrace.CURRENT_VERSION, run.configurationHash,
+                    priceBookVersion, procedureVersion, run.startedAt, run.clock.getZone().getId(), context,
+                    run.priceBook, run.contractedPrices, result);
+            EncodedTrace encoded = new CalculationTraceCodec(objectMapper, maxTraceCompressedBytes).encode(trace);
+            if (encoded.status() != com.opencrm.pricing.execution.trace.TraceStatus.CAPTURED) {
+                log.warn("TRACE_OVERFLOW: calculation trace for quote {} is {} bytes uncompressed; kept its header only",
+                        context.getQuoteExternalId(), encoded.uncompressedBytes());
+            }
 
             PricingAuditLog auditLog = PricingAuditLog.builder()
                     .quoteExternalId(context.getQuoteExternalId())
@@ -621,8 +727,16 @@ public class PricingExecutionService {
                     // DRG-438 margin hook (3/3): cost-basis traces pin the cost rows used; placeholder is unchanged.
                     .waterfallTrace(marginAssessment == null ? objectMapper.writeValueAsString(result.getWaterfall())
                             : marginStage.trace(marginAssessment, result.getWaterfall()))
-                    .executedAt(clock.instant())
+                    .executedAt(run.clock.instant())
                     .executionTimeMs(executionTime)
+                    .configHash(run.configurationHash)
+                    .priceBookVersion(priceBookVersion)
+                    .procedureVersion(procedureVersion)
+                    .calculationTrace(encoded.bytes())
+                    .traceEncoding(encoded.encoding())
+                    .traceStatus(encoded.status())
+                    .traceUncompressedBytes(encoded.uncompressedBytes())
+                    .traceSha256(encoded.sha256())
                     .build();
 
             auditLogRepository.save(auditLog);
