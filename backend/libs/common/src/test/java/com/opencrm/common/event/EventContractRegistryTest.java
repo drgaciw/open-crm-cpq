@@ -136,6 +136,8 @@ class EventContractRegistryTest {
         expected.put("cpq.pricing.lines.priced", "LinesPriced v1, pricing-service, PUBLISHED");
         expected.put("cpq.pricing.contracted-price.recorded",
                 "ContractedPriceRecorded v1, pricing-service, PUBLISHED");
+        // DRG-310 / BC-20-02: RecordDecision; approval-routing hosts the decision ledger, pending owner confirmation.
+        expected.put("cpq.audit.decision.recorded", "DecisionRecorded v1, approval-routing, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
         for (EventContract contract : EventContractRegistry.all()) {
             actual.put(contract.topic(), contract.eventType() + " v" + contract.eventVersion() + ", "
