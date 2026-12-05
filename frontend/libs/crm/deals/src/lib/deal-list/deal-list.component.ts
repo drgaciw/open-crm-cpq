@@ -12,6 +12,8 @@ import { DealDto, DealStage } from '@frontend/shared-models';
 import {
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   SearchInputComponent,
   SortChangeEvent,
@@ -42,6 +44,9 @@ export interface DealTableRow {
   contact: string;
 }
 
+/** The list's default order (`createdAt,desc`), as the meta line names it. */
+const DEFAULT_SORT_LABEL = 'Created Date';
+
 @Component({
   selector: 'app-deal-list',
   standalone: true,
@@ -52,6 +57,7 @@ export interface DealTableRow {
     MatInputModule,
     MatPaginatorModule,
     MatTabsModule,
+    ListViewComponent,
     PageHeaderComponent,
     SearchInputComponent,
     EmptyStateComponent,
@@ -59,134 +65,140 @@ export interface DealTableRow {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Opportunities"
-      subtitle="Track deals through the pipeline"
-    >
-      <div actions>
-        <button mat-stroked-button type="button" (click)="router.navigate(['/deals/kanban'])">
-          <mat-icon>view_kanban</mat-icon> Pipeline
-        </button>
-        <button mat-raised-button color="primary" type="button" (click)="onCreate()">
-          <mat-icon>add</mat-icon> New opportunity
-        </button>
-      </div>
-      <div search>
+    <app-list-view object="opportunity" icon="handshake" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Opportunities"
+        subtitle="Track deals through the pipeline"
+      >
+        <div actions>
+          <button mat-stroked-button type="button" (click)="router.navigate(['/deals/kanban'])">
+            <mat-icon>view_kanban</mat-icon> Pipeline
+          </button>
+          <button mat-flat-button color="primary" type="button" (click)="onCreate()">
+            <mat-icon>add</mat-icon> New opportunity
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="deal-filters" role="search" aria-label="Opportunity filters">
         <app-search-input
+          class="list-search"
           placeholder="Search opportunities..."
           (searchChange)="onSearch($event)"
         />
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Organization</mat-label>
+          <input
+            matInput
+            data-testid="deal-organization-filter"
+            [value]="organizationFilter()"
+            (input)="onOrganizationFilter($any($event.target).value)"
+            placeholder="Name or id"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Owner</mat-label>
+          <input
+            matInput
+            data-testid="deal-owner-filter"
+            [value]="ownerFilter()"
+            (input)="onOwnerFilter($any($event.target).value)"
+            placeholder="Owner id"
+          />
+        </mat-form-field>
       </div>
-    </app-page-header>
 
-    <mat-tab-group (selectedTabChange)="onTabChange($event.index)" class="stage-tabs">
-      <mat-tab label="All"></mat-tab>
-      @for (stage of stages; track stage) {
-        <mat-tab [label]="stageLabel(stage)"></mat-tab>
+      <mat-tab-group listViewTabs (selectedTabChange)="onTabChange($event.index)" class="stage-tabs">
+        <mat-tab label="All"></mat-tab>
+        @for (stage of stages; track stage) {
+          <mat-tab [label]="stageLabel(stage)"></mat-tab>
+        }
+      </mat-tab-group>
+
+      @if (service.error()) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ service.error() }}</span>
+          <button mat-button type="button" (click)="onRetry()">Retry</button>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+        </div>
       }
-    </mat-tab-group>
 
-    <div class="deal-filters" role="search" aria-label="Opportunity filters">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Organization</mat-label>
-        <input
-          matInput
-          data-testid="deal-organization-filter"
-          [value]="organizationFilter()"
-          (input)="onOrganizationFilter($any($event.target).value)"
-          placeholder="Name or id"
+      @if (!service.loading() && !service.error() && !listErrorDismissed() && visibleDeals().length === 0) {
+        <app-empty-state
+          icon="handshake"
+          [title]="ownerPageMiss()
+            ? 'No matching opportunities on this page'
+            : hasActiveFilters() ? 'No matching opportunities' : 'No opportunities yet'"
+          [message]="ownerPageMiss()
+            ? 'Check another page or adjust your filters.'
+            : hasActiveFilters()
+              ? 'Try another stage, organization, owner, or search.'
+              : 'Create your first opportunity or convert a lead.'"
+          [actionLabel]="hasActiveFilters() ? '' : 'Create opportunity'"
+          (action)="onCreate()"
         />
-      </mat-form-field>
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Owner</mat-label>
-        <input
-          matInput
-          data-testid="deal-owner-filter"
-          [value]="ownerFilter()"
-          (input)="onOwnerFilter($any($event.target).value)"
-          placeholder="Owner id"
-        />
-      </mat-form-field>
-    </div>
-
-    @if (service.error()) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ service.error() }}</span>
-        <button mat-button type="button" (click)="onRetry()">Retry</button>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-      </div>
-    }
-
-    @if (!service.loading() && !service.error() && !listErrorDismissed() && visibleDeals().length === 0) {
-      <app-empty-state
-        icon="handshake"
-        [title]="ownerPageMiss()
-          ? 'No matching opportunities on this page'
-          : hasActiveFilters() ? 'No matching opportunities' : 'No opportunities yet'"
-        [message]="ownerPageMiss()
-          ? 'Check another page or adjust your filters.'
-          : hasActiveFilters()
-            ? 'Try another stage, organization, owner, or search.'
-            : 'Create your first opportunity or convert a lead.'"
-        [actionLabel]="hasActiveFilters() ? '' : 'Create opportunity'"
-        (action)="onCreate()"
-      />
-      @if (ownerPageMiss()) {
-        @let page = service.pagination();
-        <mat-paginator
-          aria-label="Opportunity pages"
-          [length]="page.totalElements"
-          [pageIndex]="page.page"
-          [pageSize]="page.size"
+        @if (ownerPageMiss()) {
+          @let page = service.pagination();
+          <mat-paginator
+            aria-label="Opportunity pages"
+            [length]="page.totalElements"
+            [pageIndex]="page.page"
+            [pageSize]="page.size"
+            [pageSizeOptions]="pageSizes"
+            (page)="onPageChange($event)"
+            showFirstLastButtons
+          />
+        }
+      } @else if (!service.error() && (service.loading() || visibleDeals().length > 0)) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="service.loading()"
+          [pagination]="service.pagination()"
+          [rowActions]="rowActions"
+          [rowActionsAriaLabel]="rowActionsLabel"
+          [rowActionsDisabled]="actionLoading()"
           [pageSizeOptions]="pageSizes"
-          (page)="onPageChange($event)"
-          showFirstLastButtons
+          (pageChange)="onPageChange($event)"
+          (sortChange)="onSort($event)"
+          (rowClick)="onRowClick($event)"
+          (rowAction)="onRowAction($event)"
         />
       }
-    } @else if (!service.error() && (service.loading() || visibleDeals().length > 0)) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="service.loading()"
-        [pagination]="service.pagination()"
-        [rowActions]="rowActions"
-        [rowActionsAriaLabel]="rowActionsLabel"
-        [rowActionsDisabled]="actionLoading()"
-        [pageSizeOptions]="pageSizes"
-        (pageChange)="onPageChange($event)"
-        (sortChange)="onSort($event)"
-        (rowClick)="onRowClick($event)"
-        (rowAction)="onRowAction($event)"
-      />
-    }
+    </app-list-view>
   `,
   styles: `
-    .stage-tabs { margin-bottom: var(--crm-space-md, 16px); }
     .deal-filters {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--crm-space-md, 16px);
-      margin: 0 0 var(--crm-space-md, 16px);
-      align-items: flex-start;
+      gap: var(--crm-space-sm, 8px);
+      align-items: center;
+      justify-content: flex-end;
+      width: 100%;
     }
+    .list-search { flex: 0 1 260px; min-width: 200px; }
     .deal-filters mat-form-field {
-      min-width: 180px;
-      flex: 1 1 180px;
-      max-width: 280px;
+      min-width: 140px;
+      flex: 0 1 180px;
     }
     .error-banner {
       display: flex;
       align-items: center;
       gap: var(--crm-space-sm, 8px);
-      margin: 0 0 var(--crm-space-md, 16px);
-      padding: 12px var(--crm-space-md, 16px);
-      border-radius: var(--crm-radius-sm, 8px);
-      background: var(--crm-color-danger-container, #ffebee);
-      color: var(--crm-color-danger, #c62828);
+      margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+      padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-danger-container, #feded8);
+      color: var(--crm-color-danger, #ba0517);
     }
-  `,
-})
+
+    @media (max-width: 768px) {
+      .deal-filters { flex-direction: column; align-items: stretch; }
+      .list-search, .deal-filters mat-form-field { flex-basis: auto; width: 100%; }
+    }
+  `,})
 export class DealListComponent implements OnInit {
   readonly service = inject(DealService);
   readonly router = inject(Router);
@@ -279,6 +291,17 @@ export class DealListComponent implements OnInit {
     this.visibleDeals().map((d) => this.toRow(d)),
   );
 
+  /** Header of the sorted column, for the list-view meta line ("Sorted by …"). */
+  private readonly sortLabel = signal(DEFAULT_SORT_LABEL);
+  /** Server total, or the rows left on this page when a client-side filter narrowed them. */
+  readonly listMeta = computed(() => {
+    const shown = this.visibleDeals().length;
+    const count = shown < this.service.deals().length
+      ? shown
+      : Math.max(this.service.pagination().totalElements ?? 0, shown);
+    return listViewMeta(count, this.sortLabel());
+  });
+
   ngOnInit(): void {
     this.reload(0);
   }
@@ -334,6 +357,11 @@ export class DealListComponent implements OnInit {
   onSort(s: SortChangeEvent): void {
     const field = s.active === 'stageLabel' ? 'stage' : s.active;
     this.currentSort = field && s.direction ? `${field},${s.direction}` : 'createdAt,desc';
+    this.sortLabel.set(
+      s.active && s.direction
+        ? (this.columns.find((c) => c.key === s.active)?.header ?? DEFAULT_SORT_LABEL)
+        : DEFAULT_SORT_LABEL,
+    );
     this.reload(0);
   }
 

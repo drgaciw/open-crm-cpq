@@ -60,6 +60,90 @@ Defined on `:root` in [`frontend/apps/crm/src/styles.scss`](../../frontend/apps/
 
 Status/stage colors resolve through `CRM_STATUS_TONES` → `--crm-*` CSS variables (`status-tokens.ts` + `styles.scss`).
 
+## 2026-12-05 visual retheme (SLDS 2 Cosmos-style)
+
+**Why:** a rendered before/after comparison showed the DRG-750 "SLDS2-inspired" pass changed almost nothing
+visually (Material azure palette, Roboto, density 0 and Material 2 hex tokens were untouched). This retheme
+makes the app visibly read as SLDS 2 / Cosmos while staying on Angular Material.
+
+**What changed globally** (`frontend/apps/crm/src/styles.scss`, `index.html`, `status-tokens.ts`):
+
+- `--crm-*` tokens remapped to the values below; every pre-existing token name stays defined.
+- Font: system stack via `--crm-font-family` (Roboto Google Fonts link removed; Material Icons link kept).
+  Body 13px, headings 600/700.
+- Angular Material: custom primary palette around `#066afe` (`mat.theme`, density `-2`, system-stack
+  typography) + `mat.theme-overrides` for white surfaces / SLDS ink / lines / dense type scale, and component
+  `*-overrides` mixins (button, icon-button, card, form-field, tabs, table, paginator, chips, toolbar, sidenav,
+  list, menu, dialog, snack-bar).
+- Buttons are pills (32px, semibold 13px, no uppercase): `mat-stroked-button` = SLDS neutral (white, grey
+  border, brand text); `mat-flat-button` = SLDS brand (solid `#066afe`); `mat-flat-button color="warn"` or
+  `.crm-button-destructive` = solid danger.
+- Cards 20px radius, white, `--crm-shadow-card` + 1px line border. Outlined fields 8px radius, brand focus outline.
+  Tables: 32px header on `#f3f3f3`, 36px rows, row hover `#f3f3f3`, 1px line between rows. Tabs: 3px brand underline.
+- Canvas `#f3f3f3` with the Cosmos blue band (`--crm-canvas-band`) at the top of `.mat-drawer-content`.
+- Focus-visible: 1px brand outline + 3px translucent brand ring (`--crm-focus-ring-shadow`), replacing the orange ring.
+- `CRM_STATUS_TONES` pills: light container fill + an ink variant with ≥ 4.5:1 contrast on that container.
+
+### Token table
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `--crm-font-family` | `-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif` | All UI text |
+| `--crm-font-size-xs` / `-sm` / `-md` / `-lg` | `0.75rem` / `0.8125rem` / `0.875rem` / `1.25rem` | Labels·table headers / body·buttons / emphasis / record names |
+| `--crm-font-weight-semibold` / `-bold` | `600` / `700` | Labels·buttons / headings |
+| `--crm-color-brand` | `#066afe` | Links, brand buttons, active tab, focus |
+| `--crm-color-brand-strong` | `#0250d9` | Hover / active brand |
+| `--crm-color-brand-container` | `#eef4ff` | Selected rows / nav, soft brand fill |
+| `--crm-color-on-brand` | `#ffffff` | Text on brand / danger / success fills |
+| `--crm-color-ink` | `#181818` | Body text |
+| `--crm-color-muted` | `#5c5c5c` | Secondary text, table headers |
+| `--crm-color-weak` | `#747474` | Placeholders, icons |
+| `--crm-color-line` | `#e5e5e5` | Borders, dividers, row lines |
+| `--crm-color-line-strong` | `#c9c9c9` | Field and neutral-button borders |
+| `--crm-color-canvas` | `#f3f3f3` | Page background |
+| `--crm-canvas-band` | `linear-gradient(#cfe9fe 0, #f3f3f3 240px)` | Cosmos band at top of content area |
+| `--crm-color-surface` | `#ffffff` | Cards, panels, header |
+| `--crm-color-success` / `-ink` / `-container` | `#2e844a` / `#194e31` / `#cdefc4` | Success (fill / pill text / pill fill) |
+| `--crm-color-success-strong` / `-container` | `#194e31` / `#91db8b` | Strong success pill |
+| `--crm-color-warning` / `-ink` / `-container` | `#dd7a01` / `#8c4b02` / `#fef1cd` | Warning (icon·border / text / fill) |
+| `--crm-color-danger` / `-container` | `#ba0517` / `#feded8` | Error, destructive |
+| `--crm-color-info` / `-container` | `#0b5cab` / `#d8e6fe` | Info |
+| `--crm-color-accent` / `-container` | `#7526e3` / `#f2e9fd` | Purple accent |
+| `--crm-color-teal` / `-ink` / `-container` | `#0b827c` / `#056764` / `#c2f5ee` | Teal accent |
+| `--crm-color-neutral` / `-container` | `#5c5c5c` / `#f3f3f3` | Neutral pills, table header band |
+| `--crm-color-muted-container` | `#f3f3f3` | Muted pill fill (legacy name) |
+| `--crm-color-track` | `#e5e5e5` | Progress tracks (legacy name) |
+| `--crm-color-empty` | `#747474` | Empty-state icons (legacy name) |
+| `--crm-focus-ring` | `#066afe` | Focus outline **color** (use as `outline: 1px solid var(--crm-focus-ring)`) |
+| `--crm-focus-ring-shadow` | `0 0 0 3px rgba(6, 106, 254, 0.4)` | Focus ring (box-shadow) |
+| `--crm-radius-xs` / `-sm` | `4px` / `4px` | Small chips, tiles |
+| `--crm-radius-md` | `8px` | Inputs, menus |
+| `--crm-radius-lg` | `20px` | Cards, dialogs |
+| `--crm-radius-pill` | `9999px` | Buttons |
+| `--crm-radius-badge` | `15rem` | Badges / status pills |
+| `--crm-shadow-card` | `0 2px 2px rgba(0, 0, 0, 0.1)` | Card elevation |
+| `--crm-space-xxs` … `-xxl` | `2` / `4` / `8` / `12` / `16` / `24` / `32` px | Spacing scale (4px base) |
+| `--crm-page-max` | `1400px` | Max content width |
+
+Note: the spacing scale is denser than before (`md` 16→12, `lg` 24→16, `xl` 48→24); `.page-container` keeps
+24px padding via `--crm-space-xl`.
+
+### Verification rule
+
+Visual changes are verified by **screenshot baselines** under `frontend/e2e/visual` (before/after rendering of
+the shell, list and record pages) **and owner sign-off** on the rendered result. Unit tests and SCSS builds prove
+the theme compiles; they are not evidence that the app *looks* like SLDS 2. Do not tick a visual acceptance box
+without a reviewed baseline diff.
+
+### Non-goals (unchanged)
+
+- No LWC runtime, no vendored SLDS CSS package, no `--slds-*` / `--slds-c-*` custom properties.
+- No Salesforce proprietary assets (Salesforce Sans font files, logos, icons); we imitate the visual language
+  with our own `--crm-*` tokens.
+- No `opencrm.jev.*.enabled` flips; no backend changes.
+- Accessibility is preserved: text contrast ≥ 4.5:1, visible focus rings, existing aria attributes and e2e
+  `data-testid`s / selectors.
+
 ## Phase 0 acceptance
 
 - [x] This design note exists

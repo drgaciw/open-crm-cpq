@@ -50,25 +50,27 @@ const NAV_SECTIONS: readonly NavSection[] = NAV_GROUPS.map((group) => ({
       }
       .sidebar-header {
         padding: var(--crm-space-md, 16px) var(--crm-space-lg, 24px);
-        border-bottom: 1px solid var(--crm-color-line, #d8e0ed);
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
       .sidebar-title {
         margin: 0;
-        font-size: 1.25rem;
+        font-size: 1.125rem;
         font-weight: 600;
-        color: var(--crm-color-brand, #1b5fd1);
+        color: var(--crm-color-ink, #181818);
       }
       .nav-group {
-        margin: var(--crm-space-md, 16px) var(--crm-space-md, 16px) var(--crm-space-xs, 4px);
+        margin: var(--crm-space-md, 16px) var(--crm-space-md, 16px)
+          var(--crm-space-xs, 4px);
         font-size: 0.7rem;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: var(--crm-color-muted, #52627b);
+        color: var(--crm-color-muted, #5c5c5c);
       }
       .active-link {
-        background-color: color-mix(in srgb, var(--crm-color-brand, #1b5fd1) 10%, transparent) !important;
-        color: var(--crm-color-brand, #1b5fd1) !important;
+        background-color: var(--crm-color-brand-container, #eef4ff) !important;
+        color: var(--crm-color-brand, #066afe) !important;
+        box-shadow: inset 3px 0 0 var(--crm-color-brand, #066afe);
       }
     `,
   ],
@@ -78,7 +80,13 @@ export class SidebarComponent {
   readonly destinationSelected = output<void>();
 
   onDestinationClick(event: MouseEvent): void {
-    if (event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (
+      event.button === 0 &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey
+    ) {
       this.destinationSelected.emit();
     }
   }

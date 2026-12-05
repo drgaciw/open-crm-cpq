@@ -10,6 +10,8 @@ export interface NavItem {
   readonly icon: string;
   readonly keywords?: readonly string[];
   readonly paletteLabel?: string;
+  /** Shown as a tab in the desktop navigation bar; the rest live under the "More" tab. */
+  readonly primary?: boolean;
 }
 
 export const NAV_GROUPS: readonly NavGroup[] = ['CRM', 'CPQ'];
@@ -17,6 +19,7 @@ export const NAV_GROUPS: readonly NavGroup[] = ['CRM', 'CPQ'];
 export const NAV_ITEMS: readonly NavItem[] = [
   {
     id: 'nav-dashboard',
+    primary: true,
     group: 'CRM',
     label: 'Dashboard',
     route: '/dashboard',
@@ -25,6 +28,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     id: 'nav-accounts',
+    primary: true,
     group: 'CRM',
     label: 'Accounts',
     route: '/organizations',
@@ -33,6 +37,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     id: 'nav-contacts',
+    primary: true,
     group: 'CRM',
     label: 'Contacts',
     route: '/contacts',
@@ -41,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     id: 'nav-leads',
+    primary: true,
     group: 'CRM',
     label: 'Leads',
     route: '/leads',
@@ -49,6 +55,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     id: 'nav-opportunities',
+    primary: true,
     group: 'CRM',
     label: 'Opportunities',
     route: '/deals',
@@ -65,6 +72,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     id: 'nav-quotes',
+    primary: true,
     group: 'CPQ',
     label: 'Quotes',
     route: '/quotes',
@@ -73,6 +81,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     id: 'nav-approvals',
+    primary: true,
     group: 'CPQ',
     label: 'Approvals',
     route: '/approvals',
@@ -81,6 +90,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     id: 'nav-contracts',
+    primary: true,
     group: 'CPQ',
     label: 'Contracts',
     route: '/contracts',
@@ -137,6 +147,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['simulate', 'bulk', 'pricing'],
   },
 ];
+
+/** Desktop navigation-bar tabs, in NAV_ITEMS order. */
+export const PRIMARY_NAV_ITEMS: readonly NavItem[] = NAV_ITEMS.filter(
+  (item) => item.primary,
+);
+
+/** Destinations listed under the navigation bar's "More" tab, in NAV_ITEMS order. */
+export const MORE_NAV_ITEMS: readonly NavItem[] = NAV_ITEMS.filter(
+  (item) => !item.primary,
+);
 
 export function buildNavPaletteCommands(
   items: readonly NavItem[] = NAV_ITEMS,

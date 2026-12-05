@@ -382,8 +382,9 @@ async function main() {
     try {
       const sidebarLabels = await page
         .locator('app-sidebar a[mat-list-item] [matListItemTitle]')
-        .allInnerTexts();
+        .allTextContents(); // the launcher drawer is closed on desktop, so innerText would be empty
       const normalizedSidebar = sidebarLabels.map((s) => s.trim()).filter(Boolean);
+      if (normalizedSidebar.length === 0) throw new Error('No sidebar links found to compare');
 
       await page.getByTestId('command-palette-trigger').click();
       const palette = page.getByTestId('command-palette');
