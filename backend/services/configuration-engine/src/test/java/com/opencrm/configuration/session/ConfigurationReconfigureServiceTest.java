@@ -14,6 +14,10 @@ import com.opencrm.configuration.mapper.ConfigurationSessionMapperImpl;
 import com.opencrm.configuration.model.ConfigurationModel;
 import com.opencrm.configuration.model.ConfigurationModelCache;
 import com.opencrm.configuration.model.ConfigurationModelCompiler;
+import com.opencrm.common.exception.BusinessException;
+import com.opencrm.security.test.TestCallers;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +26,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -64,6 +69,18 @@ class ConfigurationReconfigureServiceTest {
     @InjectMocks
     private ConfigurationSessionService sessionService;
 
+    private static final String TENANT = "tenant-a";
+
+    @BeforeEach
+    void signInCallerInTenant() {
+        TestCallers.signInUserInTenant("user-1", TENANT, null, "CPQ.User");
+    }
+
+    @AfterEach
+    void signOut() {
+        TestCallers.clear();
+    }
+
     private static ConfigurationSession frozen(long id, Map<String, String> selections, String catalogVersion,
                                                String ruleSetVersion, String tenantId) {
         ConfigurationSession s = ConfigurationSession.builder()
@@ -97,7 +114,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC1+AC3: same rule set — new IN_PROGRESS session pre-loaded, linked to the old hash, no drift")
     void reconfigureWithoutDrift() {
-        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
         String hash = source.getConfigurationHash();
         when(sessionRepository.findByConfigurationHashAndStatus(hash, ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(source));
@@ -137,7 +154,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC1: rule set changed since freeze — drift reported with previous and current versions")
     void reconfigureReportsRuleSetDrift() {
-        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(source.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(source));
         currentRuleSet("rules-v2");
@@ -157,7 +174,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC1: selections now break current rules — session still opens, invalid, violations reported as drift")
     void reconfigureReportsViolationDrift() {
-        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(source.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(source));
         currentRuleSet("rules-v2");
@@ -179,7 +196,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC1: a soft violation that was already present at freeze is reported but is not drift")
     void reconfigureSoftViolationIsNotDrift() {
-        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(source.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(source));
         currentRuleSet("rules-v1");
@@ -200,7 +217,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC1: a new catalog version may be given; the change is reported as drift")
     void reconfigureAgainstNewCatalogVersion() {
-        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(source.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(source));
         currentRuleSet("rules-v1");
@@ -220,7 +237,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC3: the new session persists the link to the old hash and session")
     void reconfigurePersistsLink() {
-        ConfigurationSession source = frozen(1L, Map.of("color", "red"), null, "rules-v1", null);
+        ConfigurationSession source = frozen(1L, Map.of("color", "red"), null, "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(source.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(source));
         currentRuleSet("rules-v1");
@@ -238,19 +255,96 @@ class ConfigurationReconfigureServiceTest {
     }
 
     @Test
-    @DisplayName("duplicate frozen sessions with the same hash do not fail the lookup")
-    void reconfigureToleratesDuplicateHash() {
-        ConfigurationSession first = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
-        ConfigurationSession second = frozen(7L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
-        when(sessionRepository.findByConfigurationHashAndStatus(first.getConfigurationHash(), ConfigurationStatus.FROZEN))
-                .thenReturn(List.of(first, second));
+    @DisplayName("duplicate hashes: links deterministically to the caller-tenant's newest frozen session")
+    void reconfigureDuplicateHashPicksNewestInTenant() {
+        ConfigurationSession older = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
+        older.setFrozenAt(Instant.parse("2026-01-01T00:00:00Z"));
+        ConfigurationSession newest = frozen(7L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
+        newest.setFrozenAt(Instant.parse("2026-03-01T00:00:00Z"));
+        ConfigurationSession sameInstantLowerId = frozen(5L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
+        sameInstantLowerId.setFrozenAt(Instant.parse("2026-03-01T00:00:00Z"));
+        ConfigurationSession foreignNewer = frozen(9L, Map.of("color", "red"), "catalog-v1", "rules-v1", "tenant-other");
+        foreignNewer.setFrozenAt(Instant.parse("2026-06-01T00:00:00Z"));
+        when(sessionRepository.findByConfigurationHashAndStatus(older.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(older, foreignNewer, sameInstantLowerId, newest));
         currentRuleSet("rules-v1");
         when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
-        saveAssignsId(9L);
+        saveAssignsId(10L);
 
-        ConfigurationSessionDto result = sessionService.reconfigureFrom(first.getConfigurationHash(), null, "user-1");
+        ConfigurationSessionDto result = sessionService.reconfigureFrom(older.getConfigurationHash(), null, "user-1");
 
-        assertEquals(first.getConfigurationHash(), result.getReconfiguredFromHash());
+        assertEquals(older.getConfigurationHash(), result.getReconfiguredFromHash());
+        assertEquals(7L, result.getReconfiguredFromSessionId());
+    }
+
+    @Test
+    @DisplayName("a caller without a tenant (tid) is rejected for reconfigure, even against null-tenant rows (403)")
+    void reconfigureRejectsCallerWithoutTenant() {
+        TestCallers.clear();
+        TestCallers.signInUser("user-1", "CPQ.User");
+        ConfigurationSession legacy = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        lenient().when(sessionRepository.findByConfigurationHashAndStatus(legacy.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(legacy));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> sessionService.reconfigureFrom(legacy.getConfigurationHash(), null, "user-1"));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertEquals("CONFIGURATION_TENANT_REQUIRED", ex.getErrorCode());
+        verify(sessionRepository, never()).save(any());
+        verifyNoInteractions(outboxEventPublisher);
+    }
+
+    @Test
+    @DisplayName("a caller without a tenant (tid) is rejected for compare, even against null-tenant rows (403)")
+    void compareRejectsCallerWithoutTenant() {
+        TestCallers.clear();
+        TestCallers.signInUser("user-1", "CPQ.User");
+        ConfigurationSession legacy = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        lenient().when(sessionRepository.findByConfigurationHashAndStatus(legacy.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(legacy));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> sessionService.compare(legacy.getConfigurationHash(), legacy.getConfigurationHash()));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("a null-tenant (pre-V1_5) frozen row is not visible to a tenant caller (404)")
+    void reconfigureNullTenantRowNotVisibleToTenantCaller() {
+        ConfigurationSession legacy = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        when(sessionRepository.findByConfigurationHashAndStatus(legacy.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(legacy));
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> sessionService.reconfigureFrom(legacy.getConfigurationHash(), null, "user-1"));
+    }
+
+    @Test
+    @DisplayName("AC2: compare with a foreign-tenant fromHash → 404")
+    void compareForeignFromHashNotVisible() {
+        ConfigurationSession foreign = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", "tenant-other");
+        ConfigurationSession mine = frozen(2L, Map.of("color", "blue"), "catalog-v1", "rules-v1", TENANT);
+        when(sessionRepository.findByConfigurationHashAndStatus(foreign.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(foreign));
+        lenient().when(sessionRepository.findByConfigurationHashAndStatus(mine.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(mine));
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> sessionService.compare(foreign.getConfigurationHash(), mine.getConfigurationHash()));
+    }
+
+    @Test
+    @DisplayName("AC2: compare with a foreign-tenant toHash → 404")
+    void compareForeignToHashNotVisible() {
+        ConfigurationSession mine = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
+        ConfigurationSession foreign = frozen(2L, Map.of("color", "blue"), "catalog-v1", "rules-v1", "tenant-other");
+        when(sessionRepository.findByConfigurationHashAndStatus(mine.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(mine));
+        when(sessionRepository.findByConfigurationHashAndStatus(foreign.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(foreign));
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> sessionService.compare(mine.getConfigurationHash(), foreign.getConfigurationHash()));
     }
 
     @Test
@@ -279,9 +373,9 @@ class ConfigurationReconfigureServiceTest {
     @DisplayName("AC2: CompareConfigurations reports added, removed and changed selections and version deltas")
     void compareReportsDelta() {
         ConfigurationSession a = frozen(1L, Map.of("color", "red", "size", "L", "warranty", "1y"),
-                "catalog-v1", "rules-v1", null);
+                "catalog-v1", "rules-v1", TENANT);
         ConfigurationSession b = frozen(2L, Map.of("color", "blue", "size", "L", "support", "gold"),
-                "catalog-v2", "rules-v1", null);
+                "catalog-v2", "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(a.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(a));
         when(sessionRepository.findByConfigurationHashAndStatus(b.getConfigurationHash(), ConfigurationStatus.FROZEN))
@@ -306,7 +400,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC2: comparing a hash with itself is an empty delta")
     void compareIdentical() {
-        ConfigurationSession a = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        ConfigurationSession a = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(a.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(a));
 
@@ -323,7 +417,7 @@ class ConfigurationReconfigureServiceTest {
     @Test
     @DisplayName("AC2: unknown hash in a comparison → 404")
     void compareUnknownHash() {
-        ConfigurationSession a = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        ConfigurationSession a = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", TENANT);
         when(sessionRepository.findByConfigurationHashAndStatus(a.getConfigurationHash(), ConfigurationStatus.FROZEN))
                 .thenReturn(List.of(a));
         when(sessionRepository.findByConfigurationHashAndStatus("nope", ConfigurationStatus.FROZEN))

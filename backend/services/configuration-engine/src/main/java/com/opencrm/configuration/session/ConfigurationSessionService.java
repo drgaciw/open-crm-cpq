@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -472,7 +473,8 @@ public class ConfigurationSessionService {
      * event-driven rule invalidation (Kafka S2B-9) is held, so drift is reported synchronously only.
      */
     public ConfigurationSessionDto reconfigureFrom(String fromHash, String catalogVersion, String userId) {
-        ConfigurationSession source = findFrozenByHash(fromHash);
+        String callerTenantId = requireCallerTenant();
+        ConfigurationSession source = findFrozenByHash(fromHash, callerTenantId);
         Instant startedAt = Instant.now();
         String currentRuleSetVersion = resolveRuleSetVersion(source.getProductId(), source.getBundleId());
         String targetCatalogVersion = catalogVersion == null || catalogVersion.isBlank()
@@ -483,7 +485,7 @@ public class ConfigurationSessionService {
                 .bundleId(source.getBundleId())
                 .catalogVersion(targetCatalogVersion)
                 .ruleSetVersion(currentRuleSetVersion)
-                .tenantId(ConfigurationSessionTenantResolver.currentTenantId())
+                .tenantId(callerTenantId)
                 .userId(userId)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .selections(new HashMap<>(source.getSelections()))
@@ -501,7 +503,7 @@ public class ConfigurationSessionService {
         publishSessionStarted(saved, startedAt);
 
         List<ConfigurationViolation> violations =
-                result == null || result.getViolations() == null ? List.of() : result.getViolations();
+                result.getViolations() == null ? List.of() : result.getViolations();
         boolean ruleSetChanged = !Objects.equals(source.getRuleSetVersion(), currentRuleSetVersion);
         boolean catalogChanged = !Objects.equals(source.getCatalogVersion(), targetCatalogVersion);
         ConfigurationSessionDto dto = sessionMapper.toDto(saved);
@@ -527,8 +529,9 @@ public class ConfigurationSessionService {
      */
     @Transactional(readOnly = true)
     public ConfigurationComparisonDto compare(String fromHash, String toHash) {
-        ConfigurationSession from = findFrozenByHash(fromHash);
-        ConfigurationSession to = findFrozenByHash(toHash);
+        String callerTenantId = requireCallerTenant();
+        ConfigurationSession from = findFrozenByHash(fromHash, callerTenantId);
+        ConfigurationSession to = findFrozenByHash(toHash, callerTenantId);
         Map<String, String> fromSelections = from.getSelections();
         Map<String, String> toSelections = to.getSelections();
 
@@ -567,16 +570,39 @@ public class ConfigurationSessionService {
                 .build();
     }
 
+    /** Newest frozen first; ties broken by the higher id, so the pick among duplicate hashes is deterministic. */
+    private static final Comparator<ConfigurationSession> NEWEST_FROZEN_FIRST =
+            Comparator.comparing(ConfigurationSession::getFrozenAt,
+                            Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(ConfigurationSession::getId,
+                            Comparator.nullsLast(Comparator.reverseOrder()));
+
     /**
-     * A frozen session carrying {@code hash} visible to the caller's tenant (DRG-429). Any match will do:
-     * equal hashes mean equal selections, catalog version and rule-set version. A frozen configuration from
-     * another tenant is reported as not found rather than leaking its selections.
+     * The caller's Entra {@code tid}, required for hash lookups (DRG-429). Fails closed: a caller with no
+     * tenant (service, dev or anonymous token) would otherwise match every null-tenant frozen row, including
+     * rows written before V1_5 recorded a tenant.
      */
-    private ConfigurationSession findFrozenByHash(String hash) {
+    private static String requireCallerTenant() {
         String tenantId = ConfigurationSessionTenantResolver.currentTenantId();
+        if (tenantId == null) {
+            throw new BusinessException(
+                    "A tenant-scoped caller is required to look up a frozen configuration by hash",
+                    HttpStatus.FORBIDDEN,
+                    "CONFIGURATION_TENANT_REQUIRED");
+        }
+        return tenantId;
+    }
+
+    /**
+     * The caller-tenant's newest frozen session carrying {@code hash} (DRG-429). Equal hashes mean equal
+     * selections, catalog version and rule-set version; among duplicates the newest frozen one is linked. A
+     * frozen configuration from another tenant, or with no tenant, is reported as not found rather than
+     * leaking its selections.
+     */
+    private ConfigurationSession findFrozenByHash(String hash, String callerTenantId) {
         return sessionRepository.findByConfigurationHashAndStatus(hash, ConfigurationStatus.FROZEN).stream()
-                .filter(candidate -> Objects.equals(candidate.getTenantId(), tenantId))
-                .findFirst()
+                .filter(candidate -> callerTenantId.equals(candidate.getTenantId()))
+                .min(NEWEST_FROZEN_FIRST)
                 .orElseThrow(() -> new ResourceNotFoundException("Frozen configuration", hash));
     }
 
