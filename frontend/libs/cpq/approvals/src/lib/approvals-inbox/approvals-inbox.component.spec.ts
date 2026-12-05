@@ -99,6 +99,35 @@ describe('ApprovalsInboxComponent', () => {
     expect(el.querySelectorAll('button').length).toBeGreaterThan(0);
   });
 
+  // SLDS 2 contract §5.4: the inbox is a list view card holding the shared DataTable.
+  it('renders the pending rows in a list view DataTable with the UAT column headers', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-list-view app-data-table')).toBeTruthy();
+    expect(el.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim()).toBe('2 items');
+    const headers = Array.from(el.querySelectorAll('th')).map((th) => th.textContent?.trim());
+    expect(headers).toEqual(['ID', 'Quote', 'Tier', 'Requested by', 'Requested', 'Comments', 'Actions']);
+    expect(el.querySelectorAll('tr.mat-mdc-row')).toHaveLength(2);
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Approvals');
+  });
+
+  it('shows the tier as a status pill toned through CRM_STATUS_TONES', () => {
+    const pill = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.tier-pill');
+    expect(pill?.textContent?.trim()).toBe('Deal Desk');
+    expect(pill?.style.getPropertyValue('--tier-pill-fill')).toBe('var(--crm-color-info-container)');
+  });
+
+  // §5.5: Approve is the brand flat button, Reject the destructive one, Open quote a text button.
+  it('styles the row actions per the button contract', () => {
+    const buttons = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('td button'),
+    ).slice(0, 3);
+    expect(buttons[0].getAttribute('mat-flat-button')).not.toBeNull();
+    expect(buttons[0].classList).toContain('mat-primary');
+    expect(buttons[1].getAttribute('mat-flat-button')).not.toBeNull();
+    expect(buttons[1].classList).toContain('mat-warn');
+    expect(buttons[2].getAttribute('mat-button')).not.toBeNull();
+  });
+
   it('approve confirms then calls ApprovalService.approve', () => {
     component.onApprove(MOCK_PENDING_APPROVALS[0]);
     expect(dialogOpen).toHaveBeenCalled();
