@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -424,6 +425,26 @@ class AmendmentDocumentWorkflowIntegrationTest {
         seedQuoteLine(fixture, seedSaasProduct("drg942-quoted"));
         String newProductId = seedSaasProduct("drg942-new");
         assertLegalReviewRequired(fixture, pricedAdd(fixture, newProductId, "drg942-new"), "drg942-new");
+    }
+
+    @Test
+    void drg461_viewLinksEachRevisionToItsQuoteVersionAndEachLineToTheAcceptedLineItChanges() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        String source = seedSourcePeriod(fixture.subscriptionId, "sku-1");
+        AmendmentView priced = pricedUpdate(fixture, source, "sku-1", "drg461-link");
+        assertThat(priced.revisions()).singleElement()
+                .satisfies(revision -> assertThat(revision.targetQuoteId()).isEqualTo(fixture.targetQuoteId));
+        assertThat(priced.lines()).singleElement()
+                .satisfies(line -> assertThat(line.sourceAcceptedLineUuid()).isEqualTo(source));
+
+        UUID newQuoteVersion = UUID.randomUUID();
+        AmendmentView opened = revisions.open(priced.id(), new OpenRevision(priced.version(), fixture.lifecycleChangeId, 2,
+                newQuoteVersion, "caller-snap-2", LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-01"), null,
+                List.of(line(fixture))), context(fixture, "drg461-open"));
+        assertThat(opened.revisions()).extracting(RevisionView::revisionNo, RevisionView::targetQuoteId)
+                .containsExactly(tuple(1, fixture.targetQuoteId), tuple(2, newQuoteVersion));
+        assertThat(documents.get(opened.id()).revisions()).extracting(RevisionView::targetQuoteId)
+                .containsExactly(fixture.targetQuoteId, newQuoteVersion);
     }
 
     private void assertLegalReviewRequired(Fixture fixture, AmendmentView priced, String seed) {
