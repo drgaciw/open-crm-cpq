@@ -241,6 +241,8 @@ class ConstraintSolverTest {
                         .id(4L).ruleType("EXCLUDES").sourceProductId(10L).targetProductId(40L).build()
         ));
         when(ruleClient.getRulesForProduct(20L)).thenReturn(List.of());
+        // DRG-425: the surviving candidate's own rules are read too (candidate-side EXCLUDES); it has none.
+        when(ruleClient.getRulesForProduct(30L)).thenReturn(List.of());
 
         List<Long> available = solver.availableOptionIds(session);
 
@@ -258,6 +260,8 @@ class ConstraintSolverTest {
                 ProductConfigurationRuleDto.builder().id(3L).ruleType("EXCLUDES")
                         .sourceProductId(10L).targetProductId(30L).status("RETIRED").build()
         ));
+        // DRG-425: the surviving candidate's own rules are read too (candidate-side EXCLUDES); it has none.
+        when(ruleClient.getRulesForProduct(30L)).thenReturn(List.of());
 
         assertThat(solver.availableOptionIds(session)).containsExactly(30L);
     }
