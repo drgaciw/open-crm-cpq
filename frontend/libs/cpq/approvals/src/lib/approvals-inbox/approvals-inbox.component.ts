@@ -12,16 +12,23 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatTableModule } from '@angular/material/table';
 import {
   ConfirmDialogComponent,
+  DataTableCellDefDirective,
+  DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
+  TableColumn,
 } from '@frontend/shared-ui';
 import {
   APPROVAL_TIER_LABELS,
   ApprovalRequestDto,
   ApprovalTier,
+  CRM_STATUS_TONES,
+  CrmStatusTone,
+  CrmStatusToneName,
 } from '@frontend/shared-models';
 import { ApprovalService } from '../approval.service';
 import {
@@ -29,6 +36,26 @@ import {
   ApprovalRejectDialogData,
   ApprovalRejectResult,
 } from '../approval-reject-dialog/approval-reject-dialog.component';
+
+/** Tier pill tones: escalation reads info → warning → accent (CRM_STATUS_TONES, contract §4). */
+const TIER_TONES: Record<ApprovalTier, CrmStatusToneName> = {
+  DEAL_DESK: 'info',
+  SALES_VP: 'warning',
+  CFO: 'accent',
+};
+
+/** One inbox row; `request` is the DTO the row actions act on. */
+interface ApprovalTableRow {
+  id: number;
+  quoteId: number;
+  tier: string;
+  tierTone: CrmStatusTone;
+  requestedBy: string;
+  requestedAt: string | null;
+  comments: string;
+  actions: string;
+  request: ApprovalRequestDto;
+}
 
 function httpErrorMessage(err: unknown): string {
   const e = err as {
@@ -53,115 +80,100 @@ function httpErrorMessage(err: unknown): string {
     MatButtonModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    MatTableModule,
+    ListViewComponent,
     PageHeaderComponent,
+    DataTableComponent,
+    DataTableCellDefDirective,
     EmptyStateComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Approvals"
-      subtitle="Pending quote approvals via quote-service BFF"
-    >
-      <div actions>
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="refresh()"
-          [disabled]="loading() || actionBusy()"
+    <app-list-view object="quote" tone="warning" icon="fact_check" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Approvals"
+        subtitle="Pending quote approvals via quote-service BFF"
+      >
+        <div actions>
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="refresh()"
+            [disabled]="loading() || actionBusy()"
+          >
+            <mat-icon>refresh</mat-icon>
+            Refresh
+          </button>
+        </div>
+      </app-page-header>
+
+      @if (error(); as err) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ err }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+          <button mat-button type="button" (click)="refresh()">Retry</button>
+        </div>
+      }
+
+      @if (actionError(); as actionErr) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ actionErr }}</span>
+          <button mat-button type="button" (click)="clearActionError()">
+            Dismiss
+          </button>
+        </div>
+      }
+
+      @if (loading() && pending().length === 0) {
+        <div class="loading" role="status" aria-live="polite">
+          <mat-spinner diameter="40" aria-label="Loading approvals" />
+        </div>
+      } @else if (!loading() && isEmpty()) {
+        <app-empty-state
+          icon="fact_check"
+          title="No pending approvals"
+          message="Approvals waiting for a decision will appear here."
+        />
+      } @else if (pending().length > 0) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="loading()"
+          [clickable]="false"
+          tableLabel="Pending approvals"
         >
-          <mat-icon>refresh</mat-icon>
-          Refresh
-        </button>
-      </div>
-    </app-page-header>
+          <ng-template appDataTableCell="quoteId" let-row>
+            <a
+              class="quote-link"
+              [routerLink]="['/quotes', row.quoteId]"
+              (click)="$event.stopPropagation()"
+            >
+              Quote {{ row.quoteId }}
+            </a>
+          </ng-template>
 
-    @if (error(); as err) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ err }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-        <button mat-button type="button" (click)="refresh()">Retry</button>
-      </div>
-    }
+          <ng-template appDataTableCell="tier" let-row>
+            <span
+              class="tier-pill"
+              [style.--tier-pill-fill]="row.tierTone.container"
+              [style.--tier-pill-tone]="row.tierTone.ink"
+              >{{ row.tier }}</span
+            >
+          </ng-template>
 
-    @if (actionError(); as actionErr) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ actionErr }}</span>
-        <button mat-button type="button" (click)="clearActionError()">
-          Dismiss
-        </button>
-      </div>
-    }
+          <ng-template appDataTableCell="requestedAt" let-row>
+            {{ row.requestedAt ? (row.requestedAt | date: 'medium') : '—' }}
+          </ng-template>
 
-    @if (loading() && pending().length === 0) {
-      <div class="loading" role="status" aria-live="polite">
-        <mat-spinner diameter="40" aria-label="Loading approvals" />
-      </div>
-    } @else if (!loading() && isEmpty()) {
-      <app-empty-state
-        icon="fact_check"
-        title="No pending approvals"
-        message="Approvals waiting for a decision will appear here."
-      />
-    } @else if (pending().length > 0) {
-      <div class="table-container">
-        <table mat-table [dataSource]="pending()" [trackBy]="trackById">
-          <ng-container matColumnDef="id">
-            <th mat-header-cell *matHeaderCellDef>ID</th>
-            <td mat-cell *matCellDef="let row">{{ row.id }}</td>
-          </ng-container>
-
-          <ng-container matColumnDef="quoteId">
-            <th mat-header-cell *matHeaderCellDef>Quote</th>
-            <td mat-cell *matCellDef="let row">
-              <a
-                class="quote-link"
-                [routerLink]="['/quotes', row.quoteId]"
-                (click)="$event.stopPropagation()"
-              >
-                Quote {{ row.quoteId }}
-              </a>
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="tier">
-            <th mat-header-cell *matHeaderCellDef>Tier</th>
-            <td mat-cell *matCellDef="let row">{{ tierLabel(row.tier) }}</td>
-          </ng-container>
-
-          <ng-container matColumnDef="requestedBy">
-            <th mat-header-cell *matHeaderCellDef>Requested by</th>
-            <td mat-cell *matCellDef="let row">{{ row.requestedBy || '—' }}</td>
-          </ng-container>
-
-          <ng-container matColumnDef="requestedAt">
-            <th mat-header-cell *matHeaderCellDef>Requested</th>
-            <td mat-cell *matCellDef="let row">
-              {{
-                row.requestedAt
-                  ? (row.requestedAt | date: 'medium')
-                  : row.createdAt
-                    ? (row.createdAt | date: 'medium')
-                    : '—'
-              }}
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="comments">
-            <th mat-header-cell *matHeaderCellDef>Comments</th>
-            <td mat-cell *matCellDef="let row">{{ row.comments || '—' }}</td>
-          </ng-container>
-
-          <ng-container matColumnDef="actions">
-            <th mat-header-cell *matHeaderCellDef>Actions</th>
-            <td mat-cell *matCellDef="let row" class="actions-cell">
+          <ng-template appDataTableCell="actions" let-row>
+            <div class="row-actions">
               <button
-                mat-stroked-button
+                mat-flat-button
                 color="primary"
                 type="button"
-                (click)="onApprove(row)"
+                (click)="onApprove(row.request)"
                 [disabled]="actionBusy()"
                 [attr.aria-label]="'Approve approval #' + row.id + ' for quote ' + row.quoteId"
                 aria-haspopup="dialog"
@@ -170,10 +182,10 @@ function httpErrorMessage(err: unknown): string {
                 Approve
               </button>
               <button
-                mat-stroked-button
+                mat-flat-button
                 color="warn"
                 type="button"
-                (click)="onReject(row)"
+                (click)="onReject(row.request)"
                 [disabled]="actionBusy()"
                 [attr.aria-label]="'Reject approval #' + row.id + ' for quote ' + row.quoteId"
                 aria-haspopup="dialog"
@@ -191,69 +203,70 @@ function httpErrorMessage(err: unknown): string {
                 <mat-icon>open_in_new</mat-icon>
                 Open quote
               </button>
-            </td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-        </table>
-      </div>
-    }
+            </div>
+          </ng-template>
+        </app-data-table>
+      }
+    </app-list-view>
   `,
   styles: [
     `
+      /* SLDS 2 contract (docs/design/UI-CRM-SLDS-design-contract.md): tokens only (§2, §3). */
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        flex-wrap: wrap;
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
       }
 
       .loading {
         display: flex;
         justify-content: center;
-        padding: 48px;
+        padding: var(--crm-space-xxl, 32px) var(--crm-space-lg, 16px);
+        border-top: 1px solid var(--crm-color-line, #e5e5e5);
       }
 
-      .table-container {
-        margin: 0 32px 32px;
-        overflow: auto;
-        border: 1px solid rgba(0, 0, 0, 0.12);
-        border-radius: 8px;
-      }
-
-      table {
-        width: 100%;
-      }
-
+      /* Record-link cell (§5.4): brand, brand-strong + underline on hover. */
       .quote-link {
-        color: #1976d2;
+        color: var(--crm-color-brand, #066afe);
         text-decoration: none;
-        font-weight: 500;
+        font-weight: var(--crm-font-weight-semibold, 600);
       }
 
       .quote-link:hover {
+        color: var(--crm-color-brand-strong, #0250d9);
         text-decoration: underline;
       }
 
-      .actions-cell {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        padding-top: 8px;
-        padding-bottom: 8px;
+      /* Status pill per §5.8: 22px, badge radius, sm(8) sides, 12px / 600 ink, tone fill + 35% tone inset. */
+      .tier-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 var(--crm-space-sm, 8px);
+        border-radius: var(--crm-radius-badge, 15rem);
+        background: var(--tier-pill-fill);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier-pill-tone) 35%, transparent);
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        line-height: 18px;
+        color: var(--crm-color-ink, #181818);
+        white-space: nowrap;
       }
 
-      @media (max-width: 768px) {
-        .error-banner,
-        .table-container {
-          margin-left: 16px;
-          margin-right: 16px;
-        }
+      /* Row actions (§5.5): Approve brand, Reject destructive, Open quote text; sm(8) gap. */
+      .row-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--crm-space-sm, 8px);
+        padding: var(--crm-space-xs, 4px) 0;
       }
     `,
   ],
@@ -263,14 +276,15 @@ export class ApprovalsInboxComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
 
-  readonly displayedColumns = [
-    'id',
-    'quoteId',
-    'tier',
-    'requestedBy',
-    'requestedAt',
-    'comments',
-    'actions',
+  /** Headers are fixed by the UAT spec (e2e/uat/specs/approvals.mjs `tables[0].columns`). */
+  readonly columns: TableColumn[] = [
+    { key: 'id', header: 'ID', sortable: false },
+    { key: 'quoteId', header: 'Quote', sortable: false },
+    { key: 'tier', header: 'Tier', sortable: false },
+    { key: 'requestedBy', header: 'Requested by', sortable: false },
+    { key: 'requestedAt', header: 'Requested', sortable: false },
+    { key: 'comments', header: 'Comments', sortable: false },
+    { key: 'actions', header: 'Actions', sortable: false },
   ];
 
   readonly actionBusy = signal(false);
@@ -280,6 +294,12 @@ export class ApprovalsInboxComponent implements OnInit {
   readonly loading = computed(() => this.approvalService.loading());
   readonly error = computed(() => this.approvalService.error());
   readonly isEmpty = computed(() => this.approvalService.isEmpty());
+
+  readonly tableRows = computed<ApprovalTableRow[]>(() =>
+    this.pending().map((request) => this.toRow(request)),
+  );
+
+  readonly listMeta = computed(() => listViewMeta(this.pending().length));
 
   ngOnInit(): void {
     this.refresh();
@@ -300,10 +320,6 @@ export class ApprovalsInboxComponent implements OnInit {
 
   tierLabel(tier: ApprovalTier): string {
     return APPROVAL_TIER_LABELS[tier] ?? tier;
-  }
-
-  trackById(_index: number, row: ApprovalRequestDto): number {
-    return row.id;
   }
 
   openQuote(quoteId: number): void {
@@ -346,6 +362,20 @@ export class ApprovalsInboxComponent implements OnInit {
         ),
       );
     });
+  }
+
+  private toRow(request: ApprovalRequestDto): ApprovalTableRow {
+    return {
+      id: request.id,
+      quoteId: request.quoteId,
+      tier: this.tierLabel(request.tier),
+      tierTone: CRM_STATUS_TONES[TIER_TONES[request.tier] ?? 'neutral'],
+      requestedBy: request.requestedBy || '—',
+      requestedAt: request.requestedAt || request.createdAt || null,
+      comments: request.comments || '—',
+      actions: '',
+      request,
+    };
   }
 
   private runAction(
