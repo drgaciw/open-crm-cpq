@@ -105,6 +105,37 @@ describe('LeadListComponent action wiring', () => {
     vi.restoreAllMocks();
   });
 
+  const metaOf = (host: HTMLElement) =>
+    host.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+  it('shows the SLDS list-view card: icon tile, Leads heading, New Lead, search, tabs and table', () => {
+    pagination.set({ page: 0, size: 20, totalElements: 6, totalPages: 1 });
+    leads.set([lead({ id: 1, title: 'Acme renewal', status: 'NEW' })]);
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card.querySelector('.list-view-icon--lead')).not.toBeNull();
+    expect(card.querySelector('app-page-header h1')?.textContent?.trim()).toBe('Leads');
+    expect(card.querySelector('app-page-header')?.textContent).toContain('New Lead');
+    expect(card.querySelector('app-search-input')).not.toBeNull();
+    expect(card.querySelector('.list-view-tabs mat-tab-group')).not.toBeNull();
+    expect(card.querySelector('app-data-table')).not.toBeNull();
+    expect(metaOf(card)).toBe('6 items • Sorted by Created Date');
+    pagination.set({ page: 0, size: 20, totalElements: 1, totalPages: 1 });
+  });
+
+  it('names the sorted column in the meta line and falls back to Created Date', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    component.onSort({ active: 'estimatedValue', direction: 'desc' });
+    fixture.detectChanges();
+    expect(metaOf(host)).toBe('1 item • Sorted by Estimated Value');
+
+    component.onSort({ active: 'estimatedValue', direction: '' });
+    fixture.detectChanges();
+    expect(metaOf(host)).toBe('1 item • Sorted by Created Date');
+  });
+
+
   it('shows the humanised status label in the Status column, not the enum (H-CRM-020 list badge)', () => {
     leads.set([lead({ id: 11, title: 'Fresh lead', status: 'NEW' })]);
     fixture.detectChanges();

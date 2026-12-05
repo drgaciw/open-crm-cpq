@@ -62,6 +62,30 @@ describe('OrganizationListComponent SearchInput wiring', () => {
     vi.restoreAllMocks();
   });
 
+  const metaOf = (host: HTMLElement) =>
+    host.querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+
+  it('shows the SLDS list-view card with the account count sorted by name', () => {
+    pagination.set({ page: 0, size: 20, totalElements: 3, totalPages: 1 });
+    organizations.set([org({ id: 1, name: 'Acme' })]);
+    fixture.detectChanges();
+
+    const card = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view"]') as HTMLElement;
+    expect(card.querySelector('.list-view-icon--account')).not.toBeNull();
+    expect(card.querySelector('app-page-header h1')?.textContent?.trim()).toBe('Accounts');
+    expect(card.querySelector('app-page-header')?.textContent).toContain('New Account');
+    expect(card.querySelector('app-search-input')).not.toBeNull();
+    expect(card.querySelector('[data-testid="account-industry-filter"]')).not.toBeNull();
+    expect(card.querySelector('app-data-table')).not.toBeNull();
+    expect(metaOf(card)).toBe('3 items • Sorted by Name');
+
+    component.onSort({ active: 'owner', direction: 'desc' });
+    fixture.detectChanges();
+    expect(metaOf(card)).toBe('3 items • Sorted by Owner');
+    organizations.set([]);
+  });
+
+
   it('ngOnInit loads the organization list', () => {
     expect(listSpy).toHaveBeenCalledWith(0, 20, 'name,asc');
   });
