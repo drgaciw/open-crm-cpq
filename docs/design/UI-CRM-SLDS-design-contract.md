@@ -231,7 +231,7 @@ Exact values from the component sources. Spacing is written as token (px).
 | List View | `ListViewComponent` + `DataTableComponent` | Done |
 | Card | `mat-card` (themed) | Done; shared record-section card later |
 | Data Table | `DataTableComponent` | Done (no custom cell templates yet) |
-| Form Element / Input / Combobox | Material outline fields + `.crm-form-shell` | Done |
+| Form Element / Input / Combobox | Material outline fields + `.crm-form-shell` / `.crm-dialog-form` (§5.12) | Done |
 | Tabs | Material tabs (themed) | Done |
 | Modal / Prompt / Toast | `ConfirmDialogComponent`, Material dialog, `NotificationService` (snackbar) | Done |
 | Spinner / Empty State | `LoadingService` strip + `EmptyStateComponent` | Done |
@@ -338,6 +338,40 @@ Centered column, gap `sm(8)`, padding `xxl(32) xl(24)` (≤ 600px `xl(24) lg(16)
 | Evidence | margin-top `md(12)`, padding-top `sm(8)`, 1px `line` top; eyebrow 12px / 600 uppercase, tracking 0.04em, `muted`; list 13px `ink` |
 | Actions | right-aligned, gap `sm(8)`, margin-top `md(12)`, padding-top `sm(8)`, 1px `line` top |
 | States | loading · empty · error · ready · disabled · validation · collapsed; never auto-submits or mutates records |
+
+### 5.12 Dialog form
+
+Every create / edit / reject dialog uses one pattern: global classes in `styles.scss` next to `.crm-form-shell`, no per-component layout CSS. Title (20px / 700 `ink`), radius `lg(20)` and 13px body come from `mat.dialog-overrides` (§5.7); width is set by the caller's `MatDialogConfig`, so the dialog content sets no `min-width`.
+
+```html
+<h2 mat-dialog-title>New price book</h2>
+<mat-dialog-content>
+  <p class="crm-dialog-form__intro">…</p>                                  <!-- optional -->
+  <div class="error-banner crm-dialog-banner" role="alert">…</div>         <!-- optional -->
+  <form class="crm-dialog-form">
+    <mat-form-field appearance="outline">…</mat-form-field>
+    <div class="crm-dialog-form__row"><mat-form-field …/><mat-form-field …/></div>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end" class="crm-dialog-actions">
+  <button mat-button mat-dialog-close>Cancel</button>
+  <button mat-flat-button>Create</button>                                  <!-- destructive: color="warn" -->
+</mat-dialog-actions>
+```
+
+| Class | Spec |
+| --- | --- |
+| `.crm-dialog-form` | On the `<form>`: flex column, gap `xs(4)` (fields keep their subscript space); every outline field inside is `width: 100%` |
+| `__row` | Field grid: flex, wrap, gap `md(12)`; each child `flex: 1 1 180px`, so two fields share a row and stack on narrow dialogs |
+| `__toggles` | Slide-toggle / checkbox row: gap `xl(24)`, padding `sm(8) 0`, centred |
+| `__section-title` | 16px / 600 `ink`, margin `md(12) 0 xs(4)` (first: top 0) |
+| `__intro` | Lead sentence above the form: 13px `ink`, margin-bottom `md(12)` |
+| `__meta` | Context line (e.g. "Group: …", "Status · ID"): 13px `muted`, margin-bottom `sm(8)` |
+| `.error-line` | Inside the form: stacks several messages in one `mat-error` (signal forms) |
+| `.crm-dialog-banner` | Server error banner: gap `sm(8)`, padding `sm(8) md(12)`, radius `md(8)`, 13px, `danger` on `danger-container`, margin-bottom `md(12)`; `--warning` (`warning-ink` on `warning-container`), `--success` (`success-ink` on `success-container`). Keep the legacy `error-banner` class beside it: UAT scripts select `.error-banner[role="alert"]` |
+| `.crm-dialog-actions` | On `<mat-dialog-actions align="end">`: right-aligned; Material's 8px (`sm`) button gap. Cancel = `mat-button` (text) or `mat-stroked-button` (neutral); primary = `mat-flat-button` (brand, §5.5); destructive = `mat-flat-button color="warn"`. Never `mat-raised-button` (it renders as a white protected button, not brand) |
+
+Component styles may keep only what the pattern cannot express (for example the monospace DRL editor in the rule dialog), and only with `var(--crm-*)` values.
 
 ---
 
@@ -533,3 +567,4 @@ Exit `0` with `complete: true` is required. `UpdateGoal(complete)` is forbidden 
 | 2026-12-05 | SLDS 2 Cosmos retheme: token values, Material overrides, visual-gate verification rule |
 | 2026-12-05 | Drift D1–D7, D9 fixed; `--crm-font-size-xl` / `--crm-font-size-title` added |
 | 2026-12-05 | Restructured: agent rules (§2), exact token values (§3), status tone contrast (§4), component specs (§5), contrast matrix (§6), drift findings (§8), DoD evidence column (§10), HTML token companion |
+| 2026-12-05 | §5.12 Dialog form: shared `.crm-dialog-form` / `.crm-dialog-banner` / `.crm-dialog-actions` classes; all 15 CPQ create / edit / reject dialogs migrated, per-dialog CSS and raw hex removed, primary actions `mat-flat-button` |

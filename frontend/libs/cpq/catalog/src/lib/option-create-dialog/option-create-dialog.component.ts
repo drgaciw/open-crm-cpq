@@ -70,15 +70,15 @@ function httpErrorMessage(err: unknown, fallback: string): string {
   template: `
     <h2 mat-dialog-title>Add option</h2>
     <mat-dialog-content>
-      <p class="subtitle">Group: {{ data.groupName }}</p>
+      <p class="crm-dialog-form__meta">Group: {{ data.groupName }}</p>
       @if (error()) {
-        <div class="error-banner" role="alert">
+        <div class="error-banner crm-dialog-banner" role="alert">
           <mat-icon>error_outline</mat-icon>
           <span>{{ error() }}</span>
         </div>
       }
-      <form [formGroup]="form" class="create-form" (ngSubmit)="onSubmit()">
-        <mat-form-field appearance="outline" class="full-width">
+      <form [formGroup]="form" class="crm-dialog-form" (ngSubmit)="onSubmit()">
+        <mat-form-field appearance="outline">
           <mat-label>Name</mat-label>
           <input
             matInput
@@ -91,8 +91,8 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           }
         </mat-form-field>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>Price adjustment</mat-label>
             <input
               matInput
@@ -101,7 +101,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
               step="0.01"
             />
           </mat-form-field>
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Adjustment type</mat-label>
             <mat-select
               formControlName="adjustmentType"
@@ -118,13 +118,12 @@ function httpErrorMessage(err: unknown, fallback: string): string {
         <mat-checkbox formControlName="defaultOption">Default option</mat-checkbox>
       </form>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="crm-dialog-actions">
       <button mat-button type="button" [disabled]="saving()" (click)="onCancel()">
         Cancel
       </button>
       <button
-        mat-raised-button
-        color="primary"
+        mat-flat-button
         type="button"
         [disabled]="form.invalid || saving()"
         [attr.aria-label]="saving() ? 'Add' : null"
@@ -138,44 +137,6 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       </button>
     </mat-dialog-actions>
   `,
-  styles: [
-    `
-      .subtitle {
-        margin: 0 0 8px;
-        color: #616161;
-        font-size: 0.875rem;
-      }
-      .create-form {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        min-width: min(420px, 90vw);
-        padding-top: 4px;
-      }
-      .full-width {
-        width: 100%;
-      }
-      .row {
-        display: flex;
-        gap: 12px;
-        flex-wrap: wrap;
-      }
-      .half {
-        flex: 1 1 140px;
-      }
-      .error-banner {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 12px;
-        padding: 8px 10px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
-        font-size: 0.875rem;
-      }
-    `,
-  ],
 })
 export class OptionCreateDialogComponent {
   private readonly dialogRef = inject(

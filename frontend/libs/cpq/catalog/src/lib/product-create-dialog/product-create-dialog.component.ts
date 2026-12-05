@@ -83,13 +83,13 @@ export interface ProductCreateFormModel {
     <h2 mat-dialog-title>New Product</h2>
     <mat-dialog-content>
       @if (error()) {
-        <div class="error-banner" role="alert">
+        <div class="error-banner crm-dialog-banner" role="alert">
           <mat-icon>error_outline</mat-icon>
           <span>{{ error() }}</span>
         </div>
       }
-      <form [formRoot]="productForm" class="create-form">
-        <mat-form-field appearance="outline" class="full-width">
+      <form [formRoot]="productForm" class="crm-dialog-form">
+        <mat-form-field appearance="outline">
           <mat-label>SKU</mat-label>
           <input matInput [formField]="productForm.sku" autocomplete="off" />
           @if (productForm.sku().touched() && productForm.sku().invalid()) {
@@ -99,7 +99,7 @@ export interface ProductCreateFormModel {
           }
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Name</mat-label>
           <input matInput [formField]="productForm.name" autocomplete="off" />
           @if (productForm.name().touched() && productForm.name().invalid()) {
@@ -109,13 +109,13 @@ export interface ProductCreateFormModel {
           }
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Description</mat-label>
           <textarea matInput [formField]="productForm.description" rows="3"></textarea>
         </mat-form-field>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>Product type</mat-label>
             <mat-select [formField]="productForm.productType" aria-label="Product type">
               @for (t of productTypes; track t) {
@@ -129,7 +129,7 @@ export interface ProductCreateFormModel {
             }
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Category</mat-label>
             <mat-select [formField]="productForm.category" aria-label="Category">
               @for (c of categories; track c) {
@@ -144,8 +144,8 @@ export interface ProductCreateFormModel {
           </mat-form-field>
         </div>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>List price</mat-label>
             <input
               matInput
@@ -160,7 +160,7 @@ export interface ProductCreateFormModel {
             }
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Currency</mat-label>
             <input
               matInput
@@ -176,8 +176,8 @@ export interface ProductCreateFormModel {
           </mat-form-field>
         </div>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>Billing Frequency</mat-label>
             <mat-select [formField]="productForm.billingFrequency" aria-label="Billing frequency">
               <mat-option value="">—</mat-option>
@@ -186,7 +186,7 @@ export interface ProductCreateFormModel {
               }
             </mat-select>
           </mat-form-field>
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Unit of Measure</mat-label>
             <input matInput [formField]="productForm.unitOfMeasure" autocomplete="off" />
             @if (productForm.unitOfMeasure().touched() && productForm.unitOfMeasure().invalid()) {
@@ -197,35 +197,34 @@ export interface ProductCreateFormModel {
           </mat-form-field>
         </div>
 
-        <div class="row">
-          <mat-form-field appearance="outline" class="half">
+        <div class="crm-dialog-form__row">
+          <mat-form-field appearance="outline">
             <mat-label>Effective From</mat-label>
             <input matInput type="date" [formField]="productForm.effectiveFrom" />
           </mat-form-field>
-          <mat-form-field appearance="outline" class="half">
+          <mat-form-field appearance="outline">
             <mat-label>Effective To</mat-label>
             <input matInput type="date" [formField]="productForm.effectiveTo" />
           </mat-form-field>
         </div>
 
-        <div class="row toggles-row">
+        <div class="crm-dialog-form__toggles">
           <mat-slide-toggle [formField]="productForm.configurable">Configurable</mat-slide-toggle>
           <mat-slide-toggle [formField]="productForm.bundle">Bundle</mat-slide-toggle>
         </div>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Metadata (JSON)</mat-label>
           <textarea matInput [formField]="productForm.metadata" rows="2"></textarea>
         </mat-form-field>
       </form>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="crm-dialog-actions">
       <button mat-button type="button" [disabled]="saving()" mat-dialog-close>
         Cancel
       </button>
       <button
-        mat-raised-button
-        color="primary"
+        mat-flat-button
         type="button"
         [disabled]="productForm().invalid() || saving()"
         (click)="onSubmit()"
@@ -237,55 +236,6 @@ export interface ProductCreateFormModel {
         }
       </button>
     </mat-dialog-actions>
-  `,
-  styles: `
-    mat-dialog-content {
-      min-width: min(480px, 90vw);
-      padding-top: 8px;
-    }
-
-    .create-form {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .full-width {
-      width: 100%;
-    }
-
-    /* One mat-error per field (so it projects into the subscript slot); stack its messages. */
-    .error-line {
-      display: block;
-    }
-
-    .row {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .half {
-      flex: 1 1 180px;
-    }
-
-    .error-banner {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: var(--crm-color-danger-container);
-      color: var(--crm-color-danger);
-      font-size: 0.875rem;
-    }
-
-    .toggles-row {
-      gap: 24px;
-      align-items: center;
-      padding: 8px 0;
-    }
   `,
 })
 export class ProductCreateDialogComponent {

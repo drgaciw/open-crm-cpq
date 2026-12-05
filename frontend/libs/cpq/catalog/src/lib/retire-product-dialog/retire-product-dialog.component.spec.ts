@@ -28,4 +28,17 @@ describe('RetireProductDialogComponent (DRG-755)', () => {
     component.onSubmit();
     expect(close).toHaveBeenCalledWith('End of life');
   });
+
+  it('uses the shared dialog-form pattern with a destructive primary action (contract §5.12)', () => {
+    const fixture = TestBed.createComponent(RetireProductDialogComponent);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('form.crm-dialog-form')).toBeTruthy();
+    const actions = host.querySelector('mat-dialog-actions.crm-dialog-actions');
+    const [cancel, primary] = Array.from(actions?.querySelectorAll('button') ?? []);
+    expect(cancel.hasAttribute('mat-button')).toBe(true);
+    expect(primary.hasAttribute('mat-flat-button')).toBe(true);
+    expect(primary.getAttribute('color')).toBe('warn');
+    expect(primary.textContent?.trim()).toBe('Retire');
+  });
 });

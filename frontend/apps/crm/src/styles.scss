@@ -128,6 +128,93 @@
   background: var(--crm-color-surface);
 }
 
+// Shared dialog form (contract §5.12) — every create / edit / reject dialog.
+// Title, radius and 13px body come from mat.dialog-overrides; width is the caller's MatDialogConfig.
+// <mat-dialog-content> [intro|meta] [banner] <form class="crm-dialog-form"> fields / __row / __toggles
+// <mat-dialog-actions align="end" class="crm-dialog-actions"> Cancel (mat-button) + mat-flat-button
+// (brand) or mat-flat-button color="warn" (destructive).
+.crm-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--crm-space-xs);
+}
+
+.crm-dialog-form .mat-mdc-form-field {
+  width: 100%;
+}
+
+.crm-dialog-form__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--crm-space-md);
+}
+
+.crm-dialog-form__row > * {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.crm-dialog-form__toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--crm-space-xl);
+  padding: var(--crm-space-sm) 0;
+}
+
+.crm-dialog-form__section-title {
+  margin: var(--crm-space-md) 0 var(--crm-space-xs);
+  font-size: var(--crm-font-size-xl);
+  font-weight: var(--crm-font-weight-semibold);
+  color: var(--crm-color-ink);
+}
+
+.crm-dialog-form__section-title:first-child {
+  margin-top: 0;
+}
+
+.crm-dialog-form__intro {
+  margin: 0 0 var(--crm-space-md);
+  color: var(--crm-color-ink);
+}
+
+.crm-dialog-form__meta {
+  margin: 0 0 var(--crm-space-sm);
+  font-size: var(--crm-font-size-sm);
+  color: var(--crm-color-muted);
+}
+
+// One mat-error per field (signal forms) stacks its messages.
+.crm-dialog-form .error-line {
+  display: block;
+}
+
+.crm-dialog-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--crm-space-sm);
+  margin-bottom: var(--crm-space-md);
+  padding: var(--crm-space-sm) var(--crm-space-md);
+  border-radius: var(--crm-radius-md);
+  background: var(--crm-color-danger-container);
+  color: var(--crm-color-danger);
+  font-size: var(--crm-font-size-sm);
+}
+
+.crm-dialog-banner--warning {
+  background: var(--crm-color-warning-container);
+  color: var(--crm-color-warning-ink);
+}
+
+.crm-dialog-banner--success {
+  background: var(--crm-color-success-container);
+  color: var(--crm-color-success-ink);
+}
+
+.mat-mdc-dialog-actions.crm-dialog-actions {
+  justify-content: flex-end;
+}
+
 // ---------------------------------------------------------------------------
 // Angular Material theme — SLDS 2 / Cosmos-style
 // ---------------------------------------------------------------------------
