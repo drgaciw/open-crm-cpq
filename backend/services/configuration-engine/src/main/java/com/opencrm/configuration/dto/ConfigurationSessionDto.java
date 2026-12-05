@@ -67,6 +67,12 @@ public class ConfigurationSessionDto {
     private String configurationHash;
     /** Set once FreezeConfiguration freezes the session (DRG-428); {@code null} until then. */
     private Instant frozenAt;
+    /** ReconfigureFrom (DRG-429): ConfigurationHash of the frozen configuration this session was pre-loaded from. */
+    private String reconfiguredFromHash;
+    /** ReconfigureFrom (DRG-429): id of the frozen session this session was pre-loaded from. */
+    private Long reconfiguredFromSessionId;
+    /** ReconfigureFrom response only (DRG-429 AC1): drift against the current rule set. Not persisted. */
+    private ConfigurationDriftDto drift;
     private Instant createdAt;
     private Instant updatedAt;
     private String createdBy;

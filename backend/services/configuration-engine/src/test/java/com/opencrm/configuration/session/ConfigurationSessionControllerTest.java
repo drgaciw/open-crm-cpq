@@ -316,6 +316,75 @@ class ConfigurationSessionControllerTest {
                 .andExpect(jsonPath("$.data.deleted").doesNotExist());
     }
 
+    @Test
+    @DisplayName("DRG-429 POST /reconfigure starts a session from a frozen hash for the caller and returns drift")
+    void reconfigureFromHashReturnsDtoWithDrift() throws Exception {
+        String caller = TestCallers.signInUser("user-1", "CPQ.User");
+        ConfigurationSessionDto reconfigured = sampleDto.toBuilder()
+                .id(2L)
+                .valid(false)
+                .ruleSetVersion("rules-v2")
+                .reconfiguredFromHash("abc123")
+                .reconfiguredFromSessionId(1L)
+                .drift(com.opencrm.configuration.dto.ConfigurationDriftDto.builder()
+                        .drifted(true)
+                        .ruleSetChanged(true)
+                        .previousRuleSetVersion("rules-v1")
+                        .currentRuleSetVersion("rules-v2")
+                        .validAgainstCurrentRules(false)
+                        .violations(List.of(com.opencrm.common.dto.ConfigurationViolation.builder()
+                                .ruleType("EXCLUDES").description("red is no longer offered").build()))
+                        .build())
+                .build();
+        when(sessionService.reconfigureFrom("abc123", "catalog-v2", caller)).thenReturn(reconfigured);
+
+        MvcResult result = mockMvc.perform(post("/api/v1/configurations/reconfigure")
+                        .param("fromHash", "abc123")
+                        .param("catalogVersion", "catalog-v2")
+                        .param("userId", "mallory")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.id").value(2))
+                .andExpect(jsonPath("$.data.reconfiguredFromHash").value("abc123"))
+                .andExpect(jsonPath("$.data.reconfiguredFromSessionId").value(1))
+                .andExpect(jsonPath("$.data.drift.drifted").value(true))
+                .andExpect(jsonPath("$.data.drift.ruleSetChanged").value(true))
+                .andExpect(jsonPath("$.data.drift.previousRuleSetVersion").value("rules-v1"))
+                .andExpect(jsonPath("$.data.drift.currentRuleSetVersion").value("rules-v2"))
+                .andExpect(jsonPath("$.data.drift.violations[0].ruleType").value("EXCLUDES"))
+                .andReturn();
+
+        assertNoEntityLeakFields(result.getResponse().getContentAsString());
+    }
+
+    @Test
+    @DisplayName("DRG-429 GET /compare returns the delta between two hashes (not routed to /{id})")
+    void compareReturnsDelta() throws Exception {
+        when(sessionService.compare("hash-a", "hash-b")).thenReturn(
+                com.opencrm.configuration.dto.ConfigurationComparisonDto.builder()
+                        .fromHash("hash-a")
+                        .toHash("hash-b")
+                        .identical(false)
+                        .addedSelections(Map.of("support", "gold"))
+                        .removedSelections(Map.of("warranty", "1y"))
+                        .changedSelections(Map.of("color",
+                                new com.opencrm.configuration.dto.ConfigurationComparisonDto.ValueChange("red", "blue")))
+                        .build());
+
+        mockMvc.perform(get("/api/v1/configurations/compare")
+                        .param("fromHash", "hash-a")
+                        .param("toHash", "hash-b")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fromHash").value("hash-a"))
+                .andExpect(jsonPath("$.data.toHash").value("hash-b"))
+                .andExpect(jsonPath("$.data.identical").value(false))
+                .andExpect(jsonPath("$.data.addedSelections.support").value("gold"))
+                .andExpect(jsonPath("$.data.removedSelections.warranty").value("1y"))
+                .andExpect(jsonPath("$.data.changedSelections.color.from").value("red"))
+                .andExpect(jsonPath("$.data.changedSelections.color.to").value("blue"));
+    }
+
     private void assertNoEntityLeakFields(String json) throws Exception {
         JsonNode root = objectMapper.readTree(json);
         assertFalse(containsForbiddenField(root), "JSON must not contain entity leak fields: " + FORBIDDEN_ENTITY_FIELDS);

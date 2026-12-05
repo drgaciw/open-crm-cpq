@@ -94,6 +94,18 @@ public class ConfigurationSession extends BaseEntity {
     @Column(name = "frozen_at")
     private Instant frozenAt;
 
+    /**
+     * ReconfigureFrom (DRG-429 / BC-02-06): the {@code ConfigurationHash} of the frozen configuration this
+     * session was pre-loaded from; {@code null} for a session started by StartSession. The source session is
+     * never modified, so its hash is retained alongside this link.
+     */
+    @Column(name = "reconfigured_from_hash", length = 64)
+    private String reconfiguredFromHash;
+
+    /** ReconfigureFrom (DRG-429): id of the frozen session this session was pre-loaded from, if any. */
+    @Column(name = "reconfigured_from_session_id")
+    private Long reconfiguredFromSessionId;
+
     public void addSelection(String optionKey, String optionValue) {
         this.selections.put(optionKey, optionValue);
         this.valid = false; // Invalidate until re-validated

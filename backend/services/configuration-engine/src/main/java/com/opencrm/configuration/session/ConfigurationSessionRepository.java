@@ -14,4 +14,10 @@ public interface ConfigurationSessionRepository extends JpaRepository<Configurat
     List<ConfigurationSession> findByUserIdAndStatus(String userId, ConfigurationStatus status);
     
     Optional<ConfigurationSession> findByIdAndUserId(Long id, String userId);
+
+    /**
+     * Frozen sessions carrying {@code configurationHash} (DRG-429). A list, not an Optional: the hash is
+     * deterministic, so two sessions frozen with the same content share it and the column is not unique.
+     */
+    List<ConfigurationSession> findByConfigurationHashAndStatus(String configurationHash, ConfigurationStatus status);
 }
