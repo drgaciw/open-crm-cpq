@@ -187,13 +187,21 @@ class CalculationReplayServiceTest {
 
     @Test
     @DisplayName("decimal scale is part of identity: 10.5 and 10.50 differ")
-    void scaleIsCompared() {
-        CalculationReplayService.Comparison comparison = CalculationReplayService.compare(MAPPER,
-                MAPPER.valueToTree(Map.of("lineResults", List.of(Map.of("finalPrice", new BigDecimal("10.50"))))),
-                PricingResult.builder().lineResults(List.of(com.opencrm.pricing.waterfall.PricingLineResult.builder()
-                        .finalPrice(new BigDecimal("10.5")).build())).build());
-        assertThat(comparison.differences()).extracting(CalculationReplayResult.ElementDifference::element)
-                .contains("lineResults[0]");
+    void scaleIsCompared() throws Exception {
+        PricingResult recorded = PricingResult.builder().lineResults(List.of(
+                com.opencrm.pricing.waterfall.PricingLineResult.builder().finalPrice(new BigDecimal("10.50")).build()))
+                .build();
+        JsonNode recordedTree = CalculationTraceCodec.exactTreeReader(MAPPER).readTree(MAPPER.writeValueAsString(recorded));
+        PricingResult sameScale = PricingResult.builder().lineResults(List.of(
+                com.opencrm.pricing.waterfall.PricingLineResult.builder().finalPrice(new BigDecimal("10.50")).build()))
+                .build();
+        PricingResult otherScale = PricingResult.builder().lineResults(List.of(
+                com.opencrm.pricing.waterfall.PricingLineResult.builder().finalPrice(new BigDecimal("10.5")).build()))
+                .build();
+
+        assertThat(CalculationReplayService.compare(MAPPER, recordedTree, sameScale).differences()).isEmpty();
+        assertThat(CalculationReplayService.compare(MAPPER, recordedTree, otherScale).differences())
+                .extracting(CalculationReplayResult.ElementDifference::element).containsExactly("lineResults[0]");
     }
 
     @Test

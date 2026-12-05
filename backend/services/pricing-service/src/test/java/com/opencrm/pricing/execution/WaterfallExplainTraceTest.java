@@ -85,7 +85,19 @@ class WaterfallExplainTraceTest {
     }
 
     @Test
-    @DisplayName("corrupt trace bytes are reported as an invalid recorded waterfall")
+    @DisplayName("corrupt trace bytes fall back to the legacy text columns of the row")
+    void corruptTraceFallsBack() {
+        PricingAuditLog row = row(1L);
+        row.setWaterfallTrace("{\"steps\":[{\"stepType\":\"NET_PRICE\",\"amount\":5.00}]}");
+        row.setCalculationTrace(new byte[]{0x1f, (byte) 0x8b, 1, 2, 3});
+        row.setTraceStatus(TraceStatus.CAPTURED);
+        when(repository.findById(1L)).thenReturn(Optional.of(row));
+
+        assertThat(service.explain("Q-1", 1L).getSteps().getFirst().getAmount()).isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    @DisplayName("corrupt trace bytes with no legacy waterfall are reported as an invalid recorded waterfall")
     void corruptTraceIsInvalid() {
         PricingAuditLog row = row(1L);
         row.setCalculationTrace(new byte[]{0x1f, (byte) 0x8b, 1, 2, 3});
