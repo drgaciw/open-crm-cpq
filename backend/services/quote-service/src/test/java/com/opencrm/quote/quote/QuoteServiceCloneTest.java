@@ -297,6 +297,42 @@ class QuoteServiceCloneTest {
         assertThat(persisted.getPricingWaterfallJson()).isNull();
     }
 
+    @Test
+    @DisplayName("DRG-448: a revision copy keeps each line's number, ConfigurationHash and group (AC2)")
+    void cloneKeepsLineNumbersConfigurationAndGroups() {
+        String hash = "0123456789abcdef".repeat(4);
+        Quote original = sourceQuote();
+        QuoteLineItem line1 = sourceLine(original, 10L, "PROD-A", 0,
+                new BigDecimal("100.00"), new BigDecimal("100.00"), BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("100.00"), new BigDecimal("200.00"));
+        line1.setLineNumber(1);
+        line1.setConfigurationHash(hash);
+        line1.setGroupName("Hardware");
+        // Line 2 was removed before the copy, so the surviving line keeps number 3: no renumbering.
+        QuoteLineItem line3 = sourceLine(original, 12L, "PROD-B", 1,
+                new BigDecimal("50.00"), new BigDecimal("50.00"), BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("50.00"), new BigDecimal("50.00"));
+        line3.setLineNumber(3);
+
+        when(quoteRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(original));
+        when(quoteNumberGenerator.generate()).thenReturn("Q-COPY-448");
+        stubQuoteSaves(99L);
+        when(quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L))
+                .thenReturn(List.of(line1, line3));
+        stubLineItemSaveAll(2000L);
+        when(quoteMapper.toDto(any(Quote.class))).thenAnswer(inv -> toDtoAnswer(inv.getArgument(0)));
+
+        quoteService.clone(1L);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<QuoteLineItem>> linesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(quoteLineItemRepository).saveAll(linesCaptor.capture());
+        List<QuoteLineItem> persisted = linesCaptor.getValue();
+        assertThat(persisted).extracting(QuoteLineItem::getLineNumber).containsExactly(1, 3);
+        assertThat(persisted).extracting(QuoteLineItem::getConfigurationHash).containsExactly(hash, null);
+        assertThat(persisted).extracting(QuoteLineItem::getGroupName).containsExactly("Hardware", null);
+    }
+
     private void stubQuoteSaves(long newId) {
         when(quoteRepository.save(any(Quote.class))).thenAnswer(inv -> {
             Quote q = inv.getArgument(0);

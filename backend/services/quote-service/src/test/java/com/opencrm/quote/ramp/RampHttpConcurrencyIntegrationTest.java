@@ -93,7 +93,7 @@ class RampHttpConcurrencyIntegrationTest {
         @Bean QuoteLineItemService lineService(QuoteLineItemRepository l, QuoteRepository q, RampScheduleAttacher a, RampScheduleGuard g,
                 org.springframework.jdbc.core.JdbcTemplate jdbc) {
             return new QuoteLineItemService(l,q,a,g,new QuoteTermExtensionAuditWriter(jdbc,
-                    new com.opencrm.security.CurrentActor("service:quote-service-it", false)));
+                    new com.opencrm.security.CurrentActor("service:quote-service-it", false)), mock(OutboxEventPublisher.class));
         }
         @Bean com.opencrm.quote.client.PricingServiceClient pricing() { return mock(com.opencrm.quote.client.PricingServiceClient.class); }
         @Bean com.opencrm.quote.quote.QuoteContinuationService continuation() { return mock(com.opencrm.quote.quote.QuoteContinuationService.class); }
