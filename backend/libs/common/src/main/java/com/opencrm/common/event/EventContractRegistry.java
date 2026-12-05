@@ -24,6 +24,7 @@ import com.opencrm.common.event.dto.HierarchyChangedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
 import com.opencrm.common.event.dto.LinesPricedEvent;
+import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
 import com.opencrm.common.event.dto.PricingProcedureReleasedEvent;
 import com.opencrm.common.event.dto.ProductCatalogLifecycleEvent;
@@ -161,6 +162,16 @@ public final class EventContractRegistry {
     public static final EventContract CONFIGURATION_FROZEN_V1 = published(
             "ConfigurationFrozen", "configuration-engine", KafkaTopics.CONFIGURATION_FROZEN,
             ConfigurationFrozenEvent.class);
+
+    /**
+     * DRG-425 / BC-02-02. One event per actual selection change by SelectOption or DeselectOption ({@code action}
+     * SELECTED or DESELECTED), written in the selection's transaction by configuration-engine's single emission point.
+     * One contract for both commands is recommended, pending owner confirmation
+     * (docs/renewals-amendments/prereq/delegated-drg-425-decisions-2026-12-05.md).
+     */
+    public static final EventContract CONFIGURATION_OPTION_SELECTED_V1 = published(
+            "OptionSelected", "configuration-engine", KafkaTopics.CONFIGURATION_OPTION_SELECTED,
+            OptionSelectedEvent.class);
 
     /** Contract/asset owns the transactional rate application and its sole outbox publish site. */
     public static final EventContract RAMP_APPLIED_V1 = published(
@@ -361,6 +372,7 @@ public final class EventContractRegistry {
             EXCEPTION_RECORDED_V1,
             ROLE_ASSIGNED_V1,
             CONFIGURATION_FROZEN_V1,
+            CONFIGURATION_OPTION_SELECTED_V1,
             PRICE_BOOK_PUBLISHED_V1,
             SIGNATURE_COMPLETED_V1,
             QUOTE_CREATED_V1,
