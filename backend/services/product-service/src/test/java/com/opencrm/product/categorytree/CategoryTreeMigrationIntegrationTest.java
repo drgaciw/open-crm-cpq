@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -19,8 +20,15 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -118,6 +126,49 @@ class CategoryTreeMigrationIntegrationTest {
                 "INSERT INTO product.product_attributes(uuid, name, data_type) VALUES (?, 'bad', 'CURRENCY')",
                 UUID.randomUUID().toString()))
                 .hasMessageContaining("chk_product_attributes_data_type");
+    }
+
+    /** C18: two writers racing on one product or node leave exactly one live row; the loser writes nothing. */
+    @Test
+    void concurrentWritesOnTheSameAggregateLeaveOneRow() throws Exception {
+        long node = insertNode("tenant-e", null, "Race");
+        long product = jdbc.queryForObject(
+                "INSERT INTO product.products(uuid, sku, name, product_type, category, status) "
+                        + "VALUES (?, 'RACE-1', 'Race', 'CUSTOM', 'ADD_ON', 'DRAFT') RETURNING id",
+                Long.class, UUID.randomUUID().toString());
+
+        assertThat(race(() -> insertNode("tenant-e", node, "Child"))).isEqualTo(1);
+        assertThat(race(() -> jdbc.update(
+                "INSERT INTO product.product_category_assignments(uuid, product_id, category_node_id) "
+                        + "VALUES (?, ?, ?)", UUID.randomUUID().toString(), product, node))).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM product.product_category_assignments WHERE product_id = ?",
+                Integer.class, product)).isEqualTo(1);
+    }
+
+    /** Runs the write on two threads released together and returns how many succeeded. */
+    private static int race(Runnable write) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Callable<Boolean> attempt = () -> {
+                start.await();
+                try {
+                    write.run();
+                    return true;
+                } catch (DataIntegrityViolationException duplicate) {
+                    return false;
+                }
+            };
+            List<Future<Boolean>> results = List.of(pool.submit(attempt), pool.submit(attempt));
+            start.countDown();
+            int succeeded = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get(30, TimeUnit.SECONDS)) {
+                    succeeded++;
+                }
+            }
+            return succeeded;
+        }
     }
 
     private static long insertNode(String tenant, Long parent, String name) {
