@@ -16,7 +16,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * DRG-493 / BC-15-01: V1_11 product_classifications. One current ClassificationRecord per product, tied to an
+ * DRG-493 / BC-15-01: V1_13 product_classifications. One current ClassificationRecord per product, tied to an
  * existing product, with the code formats enforced by the database as well as the API.
  */
 @Tag("integration")

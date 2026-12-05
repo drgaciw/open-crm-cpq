@@ -14,7 +14,7 @@ import java.time.Instant;
 
 /**
  * DRG-493 / BC-15-01 ClassificationRecord: the current export classification of one product. One row per
- * product (V1_11 unique index); reclassifying replaces the values in place.
+ * product (V1_13 unique index); reclassifying replaces the values in place.
  */
 @Entity
 @Table(name = "product_classifications")
