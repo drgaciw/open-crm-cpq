@@ -2,6 +2,7 @@ package com.opencrm.contract.documents;
 
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.web.CorrelationIdFilter;
 import com.opencrm.contract.domain.documents.ActorType;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -109,7 +110,20 @@ public class AmendmentController {
     private static CommandContext context(HttpServletRequest request, String idempotencyKey) {
         return new CommandContext(tenantId(request), header(request, "X-Caller-Id"),
                 idempotencyKey, header(request, "X-Actor-Id"), actorType(request),
-                header(request, "X-Actor-Role"), header(request, "X-Correlation-Id"));
+                header(request, "X-Actor-Role"), correlationId(request));
+    }
+
+    /**
+     * DRG-303: the id {@link CorrelationIdFilter} resolved (inbound when safe, else minted), never the raw header.
+     * Only with the filter turned off can it be missing, and then the header stays required.
+     */
+    private static String correlationId(HttpServletRequest request) {
+        String resolved = CorrelationIdFilter.resolvedId(request);
+        if (resolved == null) {
+            throw new BusinessException(CorrelationIdFilter.HEADER + " is required", HttpStatus.BAD_REQUEST,
+                    "VALIDATION_REJECTED");
+        }
+        return resolved;
     }
 
     private static UUID tenantId(HttpServletRequest request) {

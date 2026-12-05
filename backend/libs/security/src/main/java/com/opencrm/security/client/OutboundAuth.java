@@ -1,5 +1,6 @@
 package com.opencrm.security.client;
 
+import com.opencrm.common.web.CorrelationIdPropagation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
@@ -25,6 +26,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>{@link #serviceToken()} for calls to another service's {@code /internal/**}, which needs the
  *       {@code Internal.Invoke} app role that only service identities hold: always this service's own token.</li>
  * </ul>
+ *
+ * <p>Both interceptors also forward the current correlation id as {@code X-Correlation-Id} (DRG-303,
+ * {@link CorrelationIdPropagation}).
  *
  * <p>An {@code Authorization} header the caller set explicitly is left alone. When no token is available the request
  * goes out without one and a WARN is logged once; that is the local {@code dev} case, where every service permits all.
@@ -64,6 +68,7 @@ public final class OutboundAuth {
 
     private ClientHttpResponse relay(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
             throws IOException {
+        CorrelationIdPropagation.apply(request);
         if (!hasAuthorization(request)) {
             Optional<String> token = currentUserToken();
             attach(request, token.isPresent() ? token : serviceTokens.token());
@@ -73,6 +78,7 @@ public final class OutboundAuth {
 
     private ClientHttpResponse service(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
             throws IOException {
+        CorrelationIdPropagation.apply(request);
         if (!hasAuthorization(request)) {
             attach(request, serviceTokens.token());
         }

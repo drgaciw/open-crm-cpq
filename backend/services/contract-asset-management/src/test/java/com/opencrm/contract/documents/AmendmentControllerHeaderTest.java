@@ -1,6 +1,8 @@
 package com.opencrm.contract.documents;
 
+import com.opencrm.common.web.CorrelationIdFilter;
 import com.opencrm.contract.config.GlobalExceptionHandler;
+import org.mockito.ArgumentCaptor;
 import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -100,6 +103,81 @@ class AmendmentControllerHeaderTest {
                         .header("X-Correlation-Id", "corr")
                         .content(BODY))
                 .andExpect(status().isCreated());
+    }
+
+    /** DRG-303: the service sees the id the filter resolved (and echoed), never the raw header. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"bad value", "x\r\nforged-log-line"})
+    void unsafeOrMissingCorrelationIdIsReplacedByTheResolvedId(String inbound) throws Exception {
+        AmendmentDocumentService documents = mock(AmendmentDocumentService.class);
+        ArgumentCaptor<CommandContext> context = ArgumentCaptor.forClass(CommandContext.class);
+        when(documents.createForHttp(any(), any(), context.capture())).thenReturn(new AmendmentOutcome(sample(), false));
+        MockMvc filtered = MockMvcBuilders
+                .standaloneSetup(new AmendmentController(documents, mock(AmendmentRevisionService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .addFilters(new CorrelationIdFilter())
+                .build();
+        var request = post("/api/v1/contracts/{id}/amendments", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", "key-1")
+                .header("X-Tenant-Id", UUID.randomUUID().toString())
+                .header("X-Caller-Id", "caller")
+                .header("X-Actor-Id", "seller-1")
+                .header("X-Actor-Type", "USER")
+                .header("X-Actor-Role", "seller")
+                .content(BODY);
+        if (inbound != null) {
+            request.header(CorrelationIdFilter.HEADER, inbound);
+        }
+
+        String echoed = filtered.perform(request).andExpect(status().isCreated())
+                .andReturn().getResponse().getHeader(CorrelationIdFilter.HEADER);
+
+        assertThat(echoed).isNotBlank().doesNotContain("forged").doesNotContain(" ");
+        assertThat(context.getValue().correlationId()).isEqualTo(echoed);
+    }
+
+    /** DRG-303: with the filter turned off, an unsafe or missing header is still a 400, never passed through. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"bad value"})
+    void withoutTheFilterAnUnsafeOrMissingCorrelationIdIsBadRequest(String inbound) throws Exception {
+        var request = post("/api/v1/contracts/{id}/amendments", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", "key-1")
+                .header("X-Tenant-Id", UUID.randomUUID().toString())
+                .header("X-Caller-Id", "caller")
+                .header("X-Actor-Id", "seller-1")
+                .header("X-Actor-Type", "USER")
+                .header("X-Actor-Role", "seller")
+                .content(BODY);
+        if (inbound != null) {
+            request.header(CorrelationIdFilter.HEADER, inbound);
+        }
+        mvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_REJECTED"));
+    }
+
+    /** DRG-303: the GlobalExceptionHandler's traceId (MDC "traceId") is the request's correlation id. */
+    @Test
+    void errorBodyCarriesTheCorrelationIdAsTraceId() throws Exception {
+        MockMvc filtered = MockMvcBuilders
+                .standaloneSetup(new AmendmentController(mock(AmendmentDocumentService.class),
+                        mock(AmendmentRevisionService.class)))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .addFilters(new CorrelationIdFilter())
+                .build();
+
+        filtered.perform(post("/api/v1/contracts/{id}/amendments", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", "key-1")
+                        .header("X-Tenant-Id", "not-a-uuid")
+                        .header(CorrelationIdFilter.HEADER, "corr-err-1")
+                        .content(BODY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.traceId").value("corr-err-1"));
     }
 
     private static AmendmentView sample() {
