@@ -19,6 +19,7 @@ import com.opencrm.common.event.dto.DealCreatedEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
 import com.opencrm.common.event.dto.DecisionRecordedEvent;
 import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
+import com.opencrm.common.event.dto.DocumentRenderedEvent;
 import com.opencrm.common.event.dto.ExceptionRecordedEvent;
 import com.opencrm.common.event.dto.PriceCalculatedEvent;
 import com.opencrm.common.event.dto.HierarchyChangedEvent;
@@ -380,6 +381,10 @@ public final class EventContractRegistry {
     public static final EventContract QUOTE_PRICED_V1 = published(
             "QuotePriced", "quote-service", KafkaTopics.QUOTE_PRICED, QuotePricedEvent.class);
 
+    /** DRG-456 / BC-06-03. RenderDocument: one event per stored rendition file. */
+    public static final EventContract DOCUMENT_RENDERED_V1 = published(
+            "DocumentRendered", "document-generation", KafkaTopics.DOCUMENT_RENDERED, DocumentRenderedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -435,7 +440,8 @@ public final class EventContractRegistry {
             CONTRACTED_PRICE_RECORDED_V1,
             DECISION_RECORDED_V1,
             QUOTE_LINE_ADDED_V1,
-            QUOTE_PRICED_V1);
+            QUOTE_PRICED_V1,
+            DOCUMENT_RENDERED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {
