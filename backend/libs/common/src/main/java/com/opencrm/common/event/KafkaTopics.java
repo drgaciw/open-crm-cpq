@@ -48,6 +48,8 @@ public final class KafkaTopics {
      * as PUBLISHED now that its wave (DRG-447) is planned.
      */
     public static final String QUOTE_CREATED = "cpq.quote.created";
+    /** DRG-451 / BC-05-05. ExpireQuote: a SENT quote moved to EXPIRED (manual or scheduled). */
+    public static final String QUOTE_EXPIRED = "cpq.quote.expired";
 
     // Approval Events
     public static final String APPROVAL_STEP_DECIDED = "cpq.approval.step.decided";

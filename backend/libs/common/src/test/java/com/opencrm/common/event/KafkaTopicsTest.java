@@ -35,6 +35,7 @@ class KafkaTopicsTest {
     @DisplayName("published-language topics are defined for cross-service contracts")
     void publishedLanguageTopicsAreDefined() {
         assertThat(KafkaTopics.QUOTE_STATUS_ACCEPTED).isEqualTo("cpq.quote.status.accepted");
+        assertThat(KafkaTopics.QUOTE_EXPIRED).isEqualTo("cpq.quote.expired");
         assertThat(KafkaTopics.PRICE_CALCULATED).isEqualTo("cpq.price.calculated");
         assertThat(KafkaTopics.DISCOUNT_APPROVAL_REQUIRED).isEqualTo("cpq.discount.approval.required");
         assertThat(KafkaTopics.PRODUCT_STATUS_RETIRED).isEqualTo("cpq.product.status.retired");
