@@ -2,6 +2,7 @@ package com.opencrm.configuration.session;
 
 import com.opencrm.common.configuration.ConfigurationValidityAuthority;
 import com.opencrm.common.dto.ConfigurationValidationResult;
+import com.opencrm.common.dto.ConfigurationViolation;
 import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.EventCorrelation;
 import com.opencrm.common.event.OutboxEventPublisher;
@@ -12,6 +13,8 @@ import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.configuration.constraint.ConstraintSolver;
+import com.opencrm.configuration.dto.ConfigurationComparisonDto;
+import com.opencrm.configuration.dto.ConfigurationDriftDto;
 import com.opencrm.configuration.dto.ConfigurationSessionDto;
 import com.opencrm.configuration.hash.ConfigurationHasher;
 import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
@@ -25,9 +28,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -446,6 +451,133 @@ public class ConfigurationSessionService {
                     event
             );
         }
+    }
+
+    /**
+     * ReconfigureFrom (DRG-429 / BC-02-06): starts a new IN_PROGRESS session for {@code userId}, pre-loaded
+     * with the selections of the frozen configuration identified by {@code fromHash}, so a seller can amend or
+     * renew a previously sold solution.
+     *
+     * <ul>
+     *   <li>AC1: the new session is pinned to the rule set compiled <em>now</em> (not the frozen one) and
+     *       validated against it. It is opened even when the carried-over selections no longer validate —
+     *       amending a stale configuration is the point — and the response's {@code drift} reports rule-set and
+     *       catalog-version changes plus the current violations.</li>
+     *   <li>AC3: the frozen source session is never modified, so its hash is retained; the new session records
+     *       {@code reconfiguredFromHash}/{@code reconfiguredFromSessionId}.</li>
+     * </ul>
+     *
+     * <p>{@code catalogVersion} is optional; when blank the source's catalog version is carried over. Emits the
+     * existing {@code SessionStarted} v1 event unchanged. No {@code ConfigurationInvalidated} event is emitted:
+     * event-driven rule invalidation (Kafka S2B-9) is held, so drift is reported synchronously only.
+     */
+    public ConfigurationSessionDto reconfigureFrom(String fromHash, String catalogVersion, String userId) {
+        ConfigurationSession source = findFrozenByHash(fromHash);
+        Instant startedAt = Instant.now();
+        String currentRuleSetVersion = resolveRuleSetVersion(source.getProductId(), source.getBundleId());
+        String targetCatalogVersion = catalogVersion == null || catalogVersion.isBlank()
+                ? source.getCatalogVersion() : catalogVersion;
+
+        ConfigurationSession session = ConfigurationSession.builder()
+                .productId(source.getProductId())
+                .bundleId(source.getBundleId())
+                .catalogVersion(targetCatalogVersion)
+                .ruleSetVersion(currentRuleSetVersion)
+                .tenantId(ConfigurationSessionTenantResolver.currentTenantId())
+                .userId(userId)
+                .status(ConfigurationStatus.IN_PROGRESS)
+                .selections(new HashMap<>(source.getSelections()))
+                .valid(false)
+                .expiresAt(startedAt.plusSeconds(3600))
+                .reconfiguredFromHash(source.getConfigurationHash())
+                .reconfiguredFromSessionId(source.getId())
+                .build();
+
+        ConfigurationValidationResult result = constraintSolver.evaluate(session);
+        applyConstraintResult(session, result);
+        ConfigurationSession saved = sessionRepository.save(session);
+        log.info("Reconfigured session ID: {} from frozen hash {} (session {})",
+                saved.getId(), source.getConfigurationHash(), source.getId());
+        publishSessionStarted(saved, startedAt);
+
+        List<ConfigurationViolation> violations =
+                result == null || result.getViolations() == null ? List.of() : result.getViolations();
+        boolean ruleSetChanged = !Objects.equals(source.getRuleSetVersion(), currentRuleSetVersion);
+        boolean catalogChanged = !Objects.equals(source.getCatalogVersion(), targetCatalogVersion);
+        ConfigurationSessionDto dto = sessionMapper.toDto(saved);
+        dto.setOpenViolations(violations);
+        dto.setDrift(ConfigurationDriftDto.builder()
+                .drifted(ruleSetChanged || catalogChanged || !saved.isValid() || !violations.isEmpty())
+                .ruleSetChanged(ruleSetChanged)
+                .previousRuleSetVersion(source.getRuleSetVersion())
+                .currentRuleSetVersion(currentRuleSetVersion)
+                .catalogVersionChanged(catalogChanged)
+                .previousCatalogVersion(source.getCatalogVersion())
+                .currentCatalogVersion(targetCatalogVersion)
+                .validAgainstCurrentRules(saved.isValid())
+                .violations(violations)
+                .build());
+        return dto;
+    }
+
+    /**
+     * CompareConfigurations (DRG-429 / BC-02-06 AC2): the delta between two frozen configurations identified
+     * by their hashes — selections added, removed and changed (read from {@code fromHash} to {@code toHash})
+     * and catalog-version / rule-set-version differences.
+     */
+    @Transactional(readOnly = true)
+    public ConfigurationComparisonDto compare(String fromHash, String toHash) {
+        ConfigurationSession from = findFrozenByHash(fromHash);
+        ConfigurationSession to = findFrozenByHash(toHash);
+        Map<String, String> fromSelections = from.getSelections();
+        Map<String, String> toSelections = to.getSelections();
+
+        Map<String, String> added = new TreeMap<>();
+        Map<String, String> removed = new TreeMap<>();
+        Map<String, ConfigurationComparisonDto.ValueChange> changed = new TreeMap<>();
+        toSelections.forEach((key, value) -> {
+            if (!fromSelections.containsKey(key)) {
+                added.put(key, value);
+            } else if (!Objects.equals(fromSelections.get(key), value)) {
+                changed.put(key, new ConfigurationComparisonDto.ValueChange(fromSelections.get(key), value));
+            }
+        });
+        fromSelections.forEach((key, value) -> {
+            if (!toSelections.containsKey(key)) {
+                removed.put(key, value);
+            }
+        });
+        boolean catalogChanged = !Objects.equals(from.getCatalogVersion(), to.getCatalogVersion());
+        boolean ruleSetChanged = !Objects.equals(from.getRuleSetVersion(), to.getRuleSetVersion());
+
+        return ConfigurationComparisonDto.builder()
+                .fromHash(from.getConfigurationHash())
+                .toHash(to.getConfigurationHash())
+                .identical(added.isEmpty() && removed.isEmpty() && changed.isEmpty()
+                        && !catalogChanged && !ruleSetChanged)
+                .addedSelections(added)
+                .removedSelections(removed)
+                .changedSelections(changed)
+                .catalogVersionChanged(catalogChanged)
+                .fromCatalogVersion(from.getCatalogVersion())
+                .toCatalogVersion(to.getCatalogVersion())
+                .ruleSetChanged(ruleSetChanged)
+                .fromRuleSetVersion(from.getRuleSetVersion())
+                .toRuleSetVersion(to.getRuleSetVersion())
+                .build();
+    }
+
+    /**
+     * A frozen session carrying {@code hash} visible to the caller's tenant (DRG-429). Any match will do:
+     * equal hashes mean equal selections, catalog version and rule-set version. A frozen configuration from
+     * another tenant is reported as not found rather than leaking its selections.
+     */
+    private ConfigurationSession findFrozenByHash(String hash) {
+        String tenantId = ConfigurationSessionTenantResolver.currentTenantId();
+        return sessionRepository.findByConfigurationHashAndStatus(hash, ConfigurationStatus.FROZEN).stream()
+                .filter(candidate -> Objects.equals(candidate.getTenantId(), tenantId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Frozen configuration", hash));
     }
 
     public ConfigurationSessionDto cancel(Long sessionId) {
