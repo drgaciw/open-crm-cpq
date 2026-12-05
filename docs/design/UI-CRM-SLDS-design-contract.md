@@ -240,6 +240,7 @@ Exact values from the component sources. Spacing is written as token (px).
 | Path | `StagePathComponent` | Exists; deal / approval adoption later |
 | Activity Timeline / Feed / Chat | Custom composition (ADR-030) | Phase 5 |
 | Agent / advisory strip | `AgentPanelComponent` (flag-off shell) | Done |
+| Inline advisory chip + decision actions | `AdvisoryChipComponent`, `AdvisoryActionsComponent`, `DecisionAuditService` | Done (Lead, Opportunity, Quote) |
 
 ### 5.2 Shell
 
@@ -339,6 +340,24 @@ Centered column, gap `sm(8)`, padding `xxl(32) xl(24)` (≤ 600px `xl(24) lg(16)
 | Evidence | margin-top `md(12)`, padding-top `sm(8)`, 1px `line` top; eyebrow 12px / 600 uppercase, tracking 0.04em, `muted`; list 13px `ink` |
 | Actions | right-aligned, gap `sm(8)`, margin-top `md(12)`, padding-top `sm(8)`, 1px `line` top |
 | States | loading · empty · error · ready · disabled · validation · collapsed; never auto-submits or mutates records |
+| Labels | chip text "Advisory, not a decision"; default disabled copy "AI advice is not turned on for this area." |
+
+**Inline advisory chip (`app-advisory-chip`).** Sits next to the field or action it advises on (lead score, deal
+probability, quote Submit). Height 24px, `pill` radius, padding 0 `sm(8)`, 12px / 600; `brand` 8% fill, `brand` 40% border,
+`brand-strong` text; icon `auto_awesome` 14px. Text: "Suggests: <label> <confidence>%"; a recorded decision adds
+"· Accepted / Dismissed / Overridden". Below the per-area confidence threshold (default 0.6) it is muted
+(`muted-container` fill, `line` border, `muted` text, 400) and reads "Low confidence: …". With the area's Jev flag off it
+shows a static muted "AI advice off" chip. Clicking it expands and focuses the docked agent panel.
+
+**Decision actions (`app-advisory-actions`).** Inside the panel under the advisory: Dismiss (text), Override (stroked),
+Accept (flat), right-aligned, gap `sm(8)`, 1px `line` top. Override asks for a reason inline (no modal); the confirm button
+stays disabled until the reason is non-blank. Once recorded, the buttons give way to a status line ("You accepted this
+advisory"). Accepting never applies the advisory (ADR-015).
+
+**Audit trail.** Client telemetry only (owner decision, 2026-12-05): `DecisionAuditService` keeps the last 200 entries in
+`localStorage` (`crm.decisionAudit.v1`) and dispatches each as a `crm:decision-audit` window event. An entry holds record
+type and id, area, advisory id (`model:rubric:computedAt`), suggested value, confidence, outcome, reason and time. `actor`
+is null because the SPA holds no identity (ADR-016); no API call is made.
 
 ### 5.12 Dialog form
 
@@ -568,5 +587,6 @@ Exit `0` with `complete: true` is required. `UpdateGoal(complete)` is forbidden 
 | 2026-12-05 | SLDS 2 Cosmos retheme: token values, Material overrides, visual-gate verification rule |
 | 2026-12-05 | Drift D1–D7, D9 fixed; `--crm-font-size-xl` / `--crm-font-size-title` added |
 | 2026-12-05 | Compact fields: form fields, selects and the search input at 32px |
+| 2026-12-05 | Decisioning UX slice 1: inline advisory chip, Accept / Dismiss / Override with reason, client-side decision audit trail; "Advisory, not a decision" label |
 | 2026-12-05 | Restructured: agent rules (§2), exact token values (§3), status tone contrast (§4), component specs (§5), contrast matrix (§6), drift findings (§8), DoD evidence column (§10), HTML token companion |
 | 2026-12-05 | §5.12 Dialog form: shared `.crm-dialog-form` / `.crm-dialog-banner` / `.crm-dialog-actions` classes; all 15 CPQ create / edit / reject dialogs migrated, per-dialog CSS and raw hex removed, primary actions `mat-flat-button` |

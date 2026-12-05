@@ -39,7 +39,7 @@ describe('AdvisorySuggestionComponent', () => {
     fixture.componentRef.setInput('suggestion', SUGGESTION);
     fixture.detectChanges();
 
-    expect(element.querySelector('.advisory-chip')?.textContent).toContain('Advisory — not a decision');
+    expect(element.querySelector('.advisory-chip')?.textContent).toContain('Advisory, not a decision');
     expect(element.querySelector('.advisory-suggestion')?.getAttribute('role')).toBe('note');
   });
 
