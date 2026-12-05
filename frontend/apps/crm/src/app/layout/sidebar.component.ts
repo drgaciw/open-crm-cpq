@@ -49,19 +49,19 @@ const NAV_SECTIONS: readonly NavSection[] = NAV_GROUPS.map((group) => ({
         height: 100%;
       }
       .sidebar-header {
-        padding: var(--crm-space-md, 16px) var(--crm-space-lg, 24px);
+        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
         border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
       .sidebar-title {
         margin: 0;
-        font-size: 1.125rem;
+        font-size: var(--crm-font-size-title, 1.125rem);
         font-weight: 600;
         color: var(--crm-color-ink, #181818);
       }
       .nav-group {
-        margin: var(--crm-space-md, 16px) var(--crm-space-md, 16px)
+        margin: var(--crm-space-md, 12px) var(--crm-space-md, 12px)
           var(--crm-space-xs, 4px);
-        font-size: 0.7rem;
+        font-size: var(--crm-font-size-xs, 0.75rem);
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
@@ -69,7 +69,7 @@ const NAV_SECTIONS: readonly NavSection[] = NAV_GROUPS.map((group) => ({
       }
       .active-link {
         background-color: var(--crm-color-brand-container, #eef4ff) !important;
-        color: var(--crm-color-brand, #066afe) !important;
+        color: var(--crm-color-brand-strong, #0250d9) !important;
         box-shadow: inset 3px 0 0 var(--crm-color-brand, #066afe);
       }
     `,

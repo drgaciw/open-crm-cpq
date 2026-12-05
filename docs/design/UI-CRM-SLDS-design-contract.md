@@ -115,6 +115,8 @@ All values are defined on `:root` in `styles.scss`. Base font size is **13px** (
 | `--crm-font-size-sm` | `0.8125rem` | 13 | Body, buttons, tabs, inputs |
 | `--crm-font-size-md` | `0.875rem` | 14 | Emphasis, highlight values, empty-state title |
 | `--crm-font-size-lg` | `1.25rem` | 20 | Record names, dialog titles |
+| `--crm-font-size-xl` | `1rem` | 16 | Card, toolbar and form-section titles |
+| `--crm-font-size-title` | `1.125rem` | 18 | Page-header and list-view titles |
 | `--crm-font-weight-semibold` | `600` | | Labels, buttons, active tab |
 | `--crm-font-weight-bold` | `700` | | Headings, card titles |
 
@@ -383,7 +385,7 @@ WCAG 2.2 ratios for the pairs the UI uses. AA requires 4.5:1 for normal text and
 
 ## 8. Known drift and review findings
 
-Found while reviewing this contract against `main` on 2026-12-05. None block the current goal; each should become a small follow-up PR with a visual-baseline diff.
+Found while reviewing this contract against `main` on 2026-12-05. **Status:** D1–D7 and D9 fixed in the Phase 2 drift PR (lead-detail and deal-detail baselines updated); D8 needs no code change. D2 settled on 16px (`lg`) for both the shell and the global `.page-container`.
 
 | # | Where | Finding | Fix |
 | --- | --- | --- | --- |
@@ -528,4 +530,5 @@ Exit `0` with `complete: true` is required. `UpdateGoal(complete)` is forbidden 
 | 2026-11-13 | Jev DoD rubric added |
 | 2026-11-14 | DRG-751 UAT evidence recorded |
 | 2026-12-05 | SLDS 2 Cosmos retheme: token values, Material overrides, visual-gate verification rule |
+| 2026-12-05 | Drift D1–D7, D9 fixed; `--crm-font-size-xl` / `--crm-font-size-title` added |
 | 2026-12-05 | Restructured: agent rules (§2), exact token values (§3), status tone contrast (§4), component specs (§5), contrast matrix (§6), drift findings (§8), DoD evidence column (§10), HTML token companion |

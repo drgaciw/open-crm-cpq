@@ -115,14 +115,15 @@ import { CommandPaletteService } from '@frontend/shared-ui';
       }
       .app-launcher:focus-visible,
       .utility-button:focus-visible {
-        outline: 2px solid var(--crm-color-brand, #066afe);
-        outline-offset: 2px;
+        outline: 1px solid var(--crm-focus-ring, #066afe);
+        outline-offset: 1px;
+        box-shadow: var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
       }
       .toolbar-title {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 1rem;
+        font-size: var(--crm-font-size-xl, 1rem);
         font-weight: 600;
         color: var(--crm-color-ink, #181818);
       }
@@ -141,7 +142,7 @@ import { CommandPaletteService } from '@frontend/shared-ui';
         border: 1px solid transparent;
         border-radius: var(--crm-radius-pill, 9999px);
         background: var(--crm-color-canvas, #f3f3f3);
-        color: var(--crm-color-weak, var(--crm-color-muted, #747474));
+        color: var(--crm-color-muted, #5c5c5c);
         font: inherit;
         font-size: 0.8125rem;
         text-align: left;
@@ -154,8 +155,7 @@ import { CommandPaletteService } from '@frontend/shared-ui';
         outline: none;
         border-color: var(--crm-color-brand, #066afe);
         background: var(--crm-color-surface, #fff);
-        box-shadow: 0 0 0 3px
-          color-mix(in srgb, var(--crm-color-brand, #066afe) 40%, transparent);
+        box-shadow: var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
       }
       .command-palette-trigger__icon {
         flex: none;

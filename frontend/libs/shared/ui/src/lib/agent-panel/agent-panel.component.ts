@@ -132,10 +132,10 @@ export type AgentPanelState =
   styles: [`
     .agent-panel {
       display: block;
-      margin: 0 0 var(--crm-space-md, 16px);
+      margin: 0 0 var(--crm-space-md, 12px);
       max-width: 520px;
-      border: 1px dashed var(--crm-color-line, #d8e0ed);
-      border-radius: var(--crm-radius-sm, 8px);
+      border: 1px dashed var(--crm-color-line, #e5e5e5);
+      border-radius: var(--crm-radius-md, 8px);
       background: var(--crm-color-surface, #fff);
       overflow: hidden;
     }
@@ -144,9 +144,9 @@ export type AgentPanelState =
       align-items: flex-start;
       justify-content: space-between;
       gap: var(--crm-space-sm, 8px);
-      padding: 12px var(--crm-space-md, 16px);
-      border-bottom: 1px solid var(--crm-color-line, #d8e0ed);
-      background: color-mix(in srgb, var(--crm-color-brand, #1b5fd1) 4%, transparent);
+      padding: var(--crm-space-md, 12px);
+      border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+      background: color-mix(in srgb, var(--crm-color-brand, #066afe) 4%, transparent);
     }
     .agent-panel--collapsed .agent-panel__header {
       border-bottom: none;
@@ -158,40 +158,40 @@ export type AgentPanelState =
       gap: var(--crm-space-sm, 8px);
       min-width: 0;
     }
-    .agent-panel__icon { color: var(--crm-color-brand, #1b5fd1); }
+    .agent-panel__icon { color: var(--crm-color-brand, #066afe); }
     .agent-panel__title {
       margin: 0;
-      font-size: 0.95rem;
+      font-size: var(--crm-font-size-md, 0.875rem);
       font-weight: 600;
-      color: var(--crm-color-ink, #17254b);
+      color: var(--crm-color-ink, #181818);
     }
     .agent-panel__chip {
-      font-size: 11px;
+      font-size: var(--crm-font-size-xs, 0.75rem);
       min-height: 22px;
     }
     .agent-panel__body {
-      padding: var(--crm-space-md, 16px);
+      padding: var(--crm-space-md, 12px);
     }
     .agent-panel__tools:empty {
       display: none;
     }
     .agent-panel__tools:not(:empty) {
-      margin-bottom: var(--crm-space-md, 16px);
+      margin-bottom: var(--crm-space-md, 12px);
     }
     .agent-panel__state {
       display: flex;
       align-items: flex-start;
       gap: var(--crm-space-sm, 8px);
-      color: var(--crm-color-muted, #52627b);
+      color: var(--crm-color-muted, #5c5c5c);
       font-size: 0.875rem;
     }
     .agent-panel__state p { margin: 0; }
-    .agent-panel__state--error { color: var(--crm-color-danger, #c62828); }
-    .agent-panel__state--warn { color: var(--crm-color-warning-ink, #8a5a00); }
+    .agent-panel__state--error { color: var(--crm-color-danger, #ba0517); }
+    .agent-panel__state--warn { color: var(--crm-color-warning-ink, #8c4b02); }
     .agent-panel__evidence {
-      margin-top: var(--crm-space-md, 16px);
+      margin-top: var(--crm-space-md, 12px);
       padding-top: var(--crm-space-sm, 8px);
-      border-top: 1px solid var(--crm-color-line, #d8e0ed);
+      border-top: 1px solid var(--crm-color-line, #e5e5e5);
     }
     .agent-panel__evidence-title {
       margin: 0 0 var(--crm-space-sm, 8px);
@@ -199,21 +199,21 @@ export type AgentPanelState =
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      color: var(--crm-color-muted, #52627b);
+      color: var(--crm-color-muted, #5c5c5c);
     }
     .agent-panel__evidence ul {
       margin: 0;
       padding-left: 1.1rem;
-      color: var(--crm-color-ink, #17254b);
+      color: var(--crm-color-ink, #181818);
       font-size: 0.8125rem;
     }
     .agent-panel__actions {
       display: flex;
       justify-content: flex-end;
       gap: var(--crm-space-sm, 8px);
-      margin-top: var(--crm-space-md, 16px);
+      margin-top: var(--crm-space-md, 12px);
       padding-top: var(--crm-space-sm, 8px);
-      border-top: 1px solid var(--crm-color-line, #d8e0ed);
+      border-top: 1px solid var(--crm-color-line, #e5e5e5);
     }
   `],
 })

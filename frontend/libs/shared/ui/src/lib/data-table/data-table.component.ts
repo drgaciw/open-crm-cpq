@@ -394,8 +394,9 @@ export class DataTableCellDefDirective {
     }
 
     .table-row.clickable:focus-visible {
-      outline: 3px solid var(--crm-focus-ring, #066afe);
+      outline: 1px solid var(--crm-focus-ring, #066afe);
       outline-offset: -3px;
+      box-shadow: inset var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
     }
 
     .select-cell {

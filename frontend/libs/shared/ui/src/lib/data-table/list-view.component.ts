@@ -137,7 +137,7 @@ export function listViewMeta(count: number, sortedBy?: string): string {
 
     .list-view-heading ::ng-deep .page-header-title {
       margin: 0;
-      font-size: 1.125rem;
+      font-size: var(--crm-font-size-title, 1.125rem);
       font-weight: var(--crm-font-weight-bold, 700);
       line-height: 1.25;
       color: var(--crm-color-ink, #181818);
