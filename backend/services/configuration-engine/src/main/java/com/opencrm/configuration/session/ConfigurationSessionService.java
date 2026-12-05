@@ -507,7 +507,7 @@ public class ConfigurationSessionService {
         ConfigurationSessionDto dto = sessionMapper.toDto(saved);
         dto.setOpenViolations(violations);
         dto.setDrift(ConfigurationDriftDto.builder()
-                .drifted(ruleSetChanged || catalogChanged || !saved.isValid() || !violations.isEmpty())
+                .drifted(ruleSetChanged || catalogChanged || !saved.isValid())
                 .ruleSetChanged(ruleSetChanged)
                 .previousRuleSetVersion(source.getRuleSetVersion())
                 .currentRuleSetVersion(currentRuleSetVersion)

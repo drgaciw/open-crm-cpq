@@ -177,6 +177,27 @@ class ConfigurationReconfigureServiceTest {
     }
 
     @Test
+    @DisplayName("AC1: a soft violation that was already present at freeze is reported but is not drift")
+    void reconfigureSoftViolationIsNotDrift() {
+        ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);
+        when(sessionRepository.findByConfigurationHashAndStatus(source.getConfigurationHash(), ConfigurationStatus.FROZEN))
+                .thenReturn(List.of(source));
+        currentRuleSet("rules-v1");
+        ConfigurationViolation soft = ConfigurationViolation.builder()
+                .ruleType("RECOMMENDS").description("consider a warranty").build();
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.builder()
+                .valid(true).violations(List.of(soft)).build());
+        saveAssignsId(2L);
+
+        ConfigurationSessionDto result = sessionService.reconfigureFrom(source.getConfigurationHash(), null, "user-1");
+
+        assertTrue(result.isValid());
+        assertFalse(result.getDrift().isDrifted());
+        assertTrue(result.getDrift().isValidAgainstCurrentRules());
+        assertEquals(List.of(soft), result.getDrift().getViolations());
+    }
+
+    @Test
     @DisplayName("AC1: a new catalog version may be given; the change is reported as drift")
     void reconfigureAgainstNewCatalogVersion() {
         ConfigurationSession source = frozen(1L, Map.of("color", "red"), "catalog-v1", "rules-v1", null);

@@ -21,7 +21,10 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ConfigurationDriftDto {
 
-    /** {@code true} when the rule set or catalog version changed, or the selections no longer validate. */
+    /**
+     * {@code true} when the rule set or catalog version changed, or the selections no longer validate. Soft
+     * violations alone (which a frozen configuration may already carry) are listed but are not drift.
+     */
     private boolean drifted;
     private boolean ruleSetChanged;
     private String previousRuleSetVersion;
