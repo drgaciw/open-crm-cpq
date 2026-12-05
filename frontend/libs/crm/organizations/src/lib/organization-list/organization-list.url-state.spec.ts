@@ -114,9 +114,16 @@ describe('OrganizationListComponent URL list state (DRG-515)', () => {
       page: '-3',
       size: '999',
       industry: 'Not an industry',
+      territory: 'West',
     });
-    expect(listSpy).toHaveBeenCalledWith(0, 20, 'name,asc');
+    expect(listSpy).toHaveBeenCalledTimes(1);
+    expect(listSpy).toHaveBeenCalledWith(0, 20, 'name,asc', {
+      industry: '',
+      territory: 'West',
+      ownerId: '',
+    });
     expect(component.industryFilter()).toBe('');
+    expect(component.territoryFilter()).toBe('West');
     expect(metaOf()).toContain('Sorted by Name');
   });
 
@@ -186,8 +193,37 @@ describe('OrganizationListComponent URL list state (DRG-515)', () => {
 
     component.onIndustryFilter('Finance');
     expect(listSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
 
     queryParamMap.next(convertToParamMap({ industry: 'Finance' }));
     expect(listSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('searches again for the same term after back cleared the restored search', async () => {
+    vi.useFakeTimers();
+    try {
+      await create({});
+      const searchInput = fixture.debugElement.query(By.directive(SearchInputComponent))
+        .componentInstance as SearchInputComponent;
+
+      // Type "acme" through the search box, as the template does.
+      searchInput.onSearchChange('acme');
+      vi.advanceTimersByTime(300);
+      expect(searchSpy).toHaveBeenLastCalledWith('acme', 0, 20, 'name,asc');
+
+      // Back: the URL no longer carries q, so the list and the box are cleared.
+      listSpy.mockClear();
+      searchSpy.mockClear();
+      queryParamMap.next(convertToParamMap({}));
+      expect(listSpy).toHaveBeenCalledWith(0, 20, 'name,asc');
+      expect(searchInput.searchValue()).toBe('');
+
+      // Typing the same term again must search again.
+      searchInput.onSearchChange('acme');
+      vi.advanceTimersByTime(300);
+      expect(searchSpy).toHaveBeenCalledWith('acme', 0, 20, 'name,asc');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

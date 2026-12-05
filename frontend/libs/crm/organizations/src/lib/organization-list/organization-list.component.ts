@@ -463,7 +463,7 @@ export class OrganizationListComponent implements OnInit, AfterViewInit {
   private syncSearchInput(): void {
     const input = this.searchInput();
     if (input && input.searchValue() !== this.searchQuery()) {
-      input.searchValue.set(this.searchQuery());
+      input.setValue(this.searchQuery());
     }
   }
 
