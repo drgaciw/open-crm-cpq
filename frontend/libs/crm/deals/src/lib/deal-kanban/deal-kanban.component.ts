@@ -15,21 +15,31 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatDialog } from '@angular/material/dialog';
 import { CurrencyPipe } from '@angular/common';
 import { DealService } from '../deal.service';
-import { DEFAULT_BASE_CURRENCY, DealDto, DealStage } from '@frontend/shared-models';
+import {
+  CRM_STATUS_TONES,
+  CrmStatusToneName,
+  DEFAULT_BASE_CURRENCY,
+  DealDto,
+  DealStage,
+} from '@frontend/shared-models';
+import { PageHeaderComponent } from '@frontend/shared-ui';
 import { DealLoseReasonDialogComponent } from '../lose-reason-dialog/lose-reason-dialog.component';
 import { dealActionErrorMessage } from '../deal-action-error';
 import {
   DEAL_STAGE_ORDER,
   canAdvanceDeal,
   canCloseDeal,
-  dealStageColor,
   dealStageLabel,
+  dealStageTone,
   isOpenDealStage,
 } from '../deal-stage';
 
 interface KanbanColumn {
   stage: DealStage;
   label: string;
+  /** Status tone of the stage (same family as the stage badge). */
+  tone: CrmStatusToneName;
+  /** Lane accent: the tone ink as a `var(--crm-*)` reference, never a hex. */
   color: string;
   deals: DealDto[];
   /** Sum of base amounts in the board's base currency (ADR-032). */
@@ -45,35 +55,42 @@ interface KanbanColumn {
     RouterLink,
     DragDropModule,
     MatCardModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule,
-    MatMenuModule, CurrencyPipe,
+    MatMenuModule, CurrencyPipe, PageHeaderComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="kanban-header">
-      <button mat-icon-button (click)="router.navigate(['/deals'])" aria-label="Back to deals list">
-        <mat-icon>arrow_back</mat-icon>
-      </button>
-      <h1>Opportunity pipeline</h1>
-      @if (hasBoardResult() && !service.loading() && pipelineTotals(); as totals) {
-        <div class="pipeline-totals" aria-label="Pipeline summary">
-          <span class="total-chip">{{ totals.count }} open</span>
-          <span class="total-chip amount">{{ totals.amount | currency:baseCurrency():'symbol':'1.0-0' }}</span>
-          <span class="total-chip weighted">{{ totals.weighted | currency:baseCurrency():'symbol':'1.0-0' }} weighted</span>
-          @if (totals.unconverted > 0) {
-            <span class="total-chip unconverted" data-testid="unconverted-chip">{{ totals.unconverted }} not converted</span>
-          }
-        </div>
-      }
-      <span class="spacer"></span>
-      <button mat-raised-button color="primary" (click)="router.navigate(['/deals/new'])">
-        <mat-icon>add</mat-icon> New opportunity
-      </button>
-    </div>
+    <app-page-header
+      variant="page"
+      title="Opportunity pipeline"
+      subtitle="Open opportunities by stage"
+      icon="view_kanban"
+      iconTone="warning"
+    >
+      <div actions>
+        <button mat-icon-button type="button" (click)="router.navigate(['/deals'])" aria-label="Back to deals list">
+          <mat-icon>arrow_back</mat-icon>
+        </button>
+        <button mat-flat-button color="primary" type="button" (click)="router.navigate(['/deals/new'])">
+          <mat-icon>add</mat-icon> New opportunity
+        </button>
+      </div>
+    </app-page-header>
+
+    @if (hasBoardResult() && !service.loading() && pipelineTotals(); as totals) {
+      <div class="pipeline-totals" aria-label="Pipeline summary">
+        <span class="total-chip">{{ totals.count }} open</span>
+        <span class="total-chip amount">{{ totals.amount | currency:baseCurrency():'symbol':'1.0-0' }}</span>
+        <span class="total-chip weighted">{{ totals.weighted | currency:baseCurrency():'symbol':'1.0-0' }} weighted</span>
+        @if (totals.unconverted > 0) {
+          <span class="total-chip unconverted" data-testid="unconverted-chip">{{ totals.unconverted }} not converted</span>
+        }
+      </div>
+    }
 
     @if (service.error()) {
-      <div class="error-banner" role="alert">
+      <div class="error-banner crm-dialog-banner" role="alert">
         <mat-icon>error_outline</mat-icon>
-        <span>{{ service.error() }}</span>
+        <span class="banner-text">{{ service.error() }}</span>
         <button mat-button type="button" (click)="onRetry()">Retry</button>
         <button mat-button type="button" (click)="clearError()">Dismiss</button>
       </div>
@@ -81,9 +98,9 @@ interface KanbanColumn {
 
     @if (actionError(); as message) {
       <!-- A refused action is not a load failure: the board stays, and Retry (which reloads) is not offered. -->
-      <div class="error-banner" role="alert">
+      <div class="error-banner crm-dialog-banner" role="alert">
         <mat-icon>error_outline</mat-icon>
-        <span>{{ message }}</span>
+        <span class="banner-text">{{ message }}</span>
         <button mat-button type="button" (click)="actionError.set(null)">Dismiss</button>
       </div>
     }
@@ -93,16 +110,22 @@ interface KanbanColumn {
     } @else if (hasBoardResult()) {
       <div class="kanban-board" cdkDropListGroup>
         @for (col of columns(); track col.stage) {
-          <div class="kanban-column">
-            <div class="column-header" [style.border-top-color]="col.color">
-              <span class="column-title">{{ col.label }}</span>
-              <span class="column-count">{{ col.deals.length }}</span>
-            </div>
-            <div class="column-summary">
-              {{ col.totalValue | currency:baseCurrency():'symbol':'1.0-0' }}
-              @if (col.unconverted > 0) {
-                <span class="column-unconverted">+{{ col.unconverted }} not converted</span>
-              }
+          <div
+            class="kanban-column"
+            [attr.data-tone]="col.tone"
+            [style.--kanban-lane-tone]="col.color"
+          >
+            <div class="column-header">
+              <div class="column-heading">
+                <span class="column-title">{{ col.label }}</span>
+                <span class="column-count">{{ col.deals.length }}</span>
+              </div>
+              <div class="column-summary">
+                {{ col.totalValue | currency:baseCurrency():'symbol':'1.0-0' }}
+                @if (col.unconverted > 0) {
+                  <span class="column-unconverted">+{{ col.unconverted }} not converted</span>
+                }
+              </div>
             </div>
             <div
               class="column-cards"
@@ -158,14 +181,14 @@ interface KanbanColumn {
                     <div class="card-amount">{{ deal.amount | currency:(deal.currency || 'USD'):'symbol':'1.0-0' }}</div>
                   }
                   @if (deal.primaryContactName) {
-                    <div class="card-contact">
-                      <mat-icon class="card-icon">person</mat-icon>
+                    <div class="card-contact card-meta">
+                      <mat-icon class="card-icon" aria-hidden="true">person</mat-icon>
                       {{ deal.primaryContactName }}
                     </div>
                   }
                   @if (deal.organizationName) {
-                    <div class="card-org">
-                      <mat-icon class="card-icon">business</mat-icon>
+                    <div class="card-org card-meta">
+                      <mat-icon class="card-icon" aria-hidden="true">business</mat-icon>
                       {{ deal.organizationName }}
                     </div>
                   }
@@ -181,77 +204,192 @@ interface KanbanColumn {
     }
   `,
   styles: `
-    .kanban-header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
-    .kanban-header h1 { margin: 0; font-size: 1.5rem; }
-    .pipeline-totals { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .total-chip {
-      background: #e3f2fd; color: #1565c0; border-radius: 16px; padding: 4px 12px;
-      font-size: 0.8rem; font-weight: 600;
+    :host { display: block; }
+
+    /* Open-pipeline summary: neutral pills (§5.8 shape), warning tone only for unconverted deals. */
+    .pipeline-totals {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--crm-space-xs, 4px);
+      margin: 0 0 var(--crm-space-md, 12px);
     }
-    .total-chip.amount { background: #e8f5e9; color: #2e7d32; }
-    .total-chip.weighted { background: #fff3e0; color: #ef6c00; }
-    .spacer { flex: 1; }
-    .loading { display: flex; justify-content: center; padding: 48px; }
-    .error-banner {
+    .total-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 var(--crm-space-sm, 8px);
+      border-radius: var(--crm-radius-badge, 15rem);
+      background: var(--crm-color-surface, #fff);
+      box-shadow: inset 0 0 0 1px var(--crm-color-line, #e5e5e5);
+      color: var(--crm-color-ink, #181818);
+      font-size: var(--crm-font-size-xs, 0.75rem);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      line-height: 18px;
+      white-space: nowrap;
+    }
+    .total-chip.unconverted {
+      background: var(--crm-color-warning-container, #fef1cd);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-color-warning-ink, #8c4b02) 35%, transparent);
+    }
+
+    .loading { display: flex; justify-content: center; padding: var(--crm-space-xxl, 32px); }
+    .banner-text { flex: 1; min-width: 0; }
+
+    /* Board: lanes scroll horizontally; each lane is a neutral band with a 1px line. */
+    .kanban-board {
+      display: flex;
+      gap: var(--crm-space-md, 12px);
+      overflow-x: auto;
+      padding-bottom: var(--crm-space-lg, 16px);
+      min-height: 500px;
+      align-items: stretch;
+    }
+    .kanban-column {
+      flex: 0 0 272px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: var(--crm-color-neutral-container, #f3f3f3);
+      border: 1px solid var(--crm-color-line, #e5e5e5);
+      border-radius: var(--crm-radius-md, 8px);
+      overflow: hidden;
+    }
+    .column-header {
+      display: flex;
+      flex-direction: column;
+      gap: var(--crm-space-xxs, 2px);
+      padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+      background: var(--crm-color-neutral-container, #f3f3f3);
+      border-top: 4px solid var(--kanban-lane-tone, var(--crm-color-line-strong, #c9c9c9));
+      border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+    }
+    .column-heading {
       display: flex;
       align-items: center;
-      gap: 8px;
-      margin: 0 0 16px;
-      padding: 12px 16px;
-      border-radius: 8px;
-      background: #ffebee;
-      color: #c62828;
+      justify-content: space-between;
+      gap: var(--crm-space-sm, 8px);
     }
-    .kanban-board { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 16px; min-height: 500px; }
-    .kanban-column { flex: 0 0 280px; background: #f5f5f5; border-radius: 8px; display: flex; flex-direction: column; }
-    .column-header {
-      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
-      border-top: 3px solid; border-radius: 8px 8px 0 0; background: white;
+    .column-title {
+      font-size: var(--crm-font-size-sm, 0.8125rem);
+      font-weight: var(--crm-font-weight-bold, 700);
+      color: var(--crm-color-ink, #181818);
+      overflow-wrap: anywhere;
     }
-    .column-title { font-weight: 600; font-size: 0.875rem; }
     .column-count {
-      background: #e0e0e0; border-radius: 50%; width: 24px; height: 24px;
-      display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 var(--crm-space-sm, 8px);
+      border-radius: var(--crm-radius-badge, 15rem);
+      background: var(--crm-color-surface, #fff);
+      box-shadow: inset 0 0 0 1px var(--crm-color-line, #e5e5e5);
+      color: var(--crm-color-ink, #181818);
+      font-size: var(--crm-font-size-xs, 0.75rem);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      line-height: 18px;
     }
-    .column-unconverted { margin-left: 6px; color: #8a5a00; }
-    .total-chip.unconverted { color: #8a5a00; }
-    .column-summary { padding: 8px 16px; font-size: 0.8rem; color: #666; background: white; border-bottom: 1px solid #eee; }
-    .column-cards { padding: 8px; flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-    .deal-card { cursor: pointer; padding: 12px !important; }
-    .deal-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
-    .card-top { display: flex; align-items: flex-start; gap: 4px; }
-    .card-title { font-weight: 500; margin-bottom: 4px; flex: 1; }
+    .column-summary {
+      font-size: var(--crm-font-size-xs, 0.75rem);
+      color: var(--crm-color-muted, #5c5c5c);
+    }
+    .column-unconverted {
+      margin-left: var(--crm-space-xs, 4px);
+      color: var(--crm-color-warning-ink, #8c4b02);
+    }
+
+    .column-cards {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: var(--crm-space-sm, 8px);
+      padding: var(--crm-space-sm, 8px);
+      overflow-y: auto;
+    }
+
+    /* Card (§5.7 surface, kanban radius md). */
+    .deal-card {
+      cursor: pointer;
+      padding: var(--crm-space-md, 12px);
+      background: var(--crm-color-surface, #fff);
+      border: 1px solid var(--crm-color-line, #e5e5e5);
+      border-radius: var(--crm-radius-md, 8px);
+      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+      color: var(--crm-color-ink, #181818);
+      font-size: var(--crm-font-size-sm, 0.8125rem);
+    }
+    .deal-card:hover { border-color: var(--crm-color-line-strong, #c9c9c9); }
+    .card-top { display: flex; align-items: flex-start; gap: var(--crm-space-xs, 4px); }
+    .card-title {
+      flex: 1;
+      min-width: 0;
+      margin-bottom: var(--crm-space-xs, 4px);
+      font-size: var(--crm-font-size-sm, 0.8125rem);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
     .card-title-link {
-      color: inherit;
+      color: var(--crm-color-brand, #066afe);
       text-decoration: none;
       border-radius: var(--crm-radius-xs, 4px);
     }
-    .card-title-link:hover { text-decoration: underline; }
-    .card-title-link:focus-visible {
-      outline: 3px solid var(--crm-focus-ring);
-      outline-offset: 2px;
-      text-decoration: underline;
-    }
+    .card-title-link:hover { color: var(--crm-color-brand-strong, #0250d9); text-decoration: underline; }
+    .card-title-link:focus-visible { text-decoration: underline; }
     .deal-card:has(.card-title-link:focus-visible) {
-      outline: 2px solid var(--crm-focus-ring);
-      outline-offset: 2px;
+      border-color: var(--crm-color-brand, #066afe);
     }
-    .card-menu-btn { width: 32px; height: 32px; line-height: 32px; margin: -4px -8px 0 0; }
-    .card-amount { color: #2e7d32; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px; }
-    .card-contact, .card-org { display: flex; align-items: center; gap: 4px; font-size: 0.8rem; color: #666; }
-    .card-icon { font-size: 16px; width: 16px; height: 16px; }
-    .empty-column { text-align: center; color: #999; padding: 24px 8px; font-size: 0.85rem; }
+    .card-menu-btn {
+      width: 32px;
+      height: 32px;
+      padding: var(--crm-space-xs, 4px);
+      margin: calc(-1 * var(--crm-space-xs, 4px)) calc(-1 * var(--crm-space-sm, 8px)) 0 0;
+      color: var(--crm-color-muted, #5c5c5c);
+    }
+    .card-amount {
+      margin-bottom: var(--crm-space-xs, 4px);
+      font-size: var(--crm-font-size-sm, 0.8125rem);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      color: var(--crm-color-ink, #181818);
+    }
+    .card-meta {
+      display: flex;
+      align-items: center;
+      gap: var(--crm-space-xs, 4px);
+      font-size: var(--crm-font-size-xs, 0.75rem);
+      color: var(--crm-color-muted, #5c5c5c);
+      overflow-wrap: anywhere;
+    }
+    .card-icon {
+      flex-shrink: 0;
+      width: 16px;
+      height: 16px;
+      font-size: 16px;
+      color: var(--crm-color-weak, #747474);
+    }
+    .empty-column {
+      padding: var(--crm-space-xl, 24px) var(--crm-space-sm, 8px);
+      border: 1px dashed var(--crm-color-line-strong, #c9c9c9);
+      border-radius: var(--crm-radius-md, 8px);
+      text-align: center;
+      font-size: var(--crm-font-size-sm, 0.8125rem);
+      color: var(--crm-color-muted, #5c5c5c);
+    }
+
+    /* Drag and drop. */
     .deal-card-placeholder {
       min-height: 76px;
-      border-radius: var(--crm-radius-sm);
-      border: 2px dashed var(--crm-color-brand);
-      background: var(--crm-color-info-container);
-      opacity: 0.65;
+      border-radius: var(--crm-radius-md, 8px);
+      border: 1px dashed var(--crm-color-brand, #066afe);
+      background: var(--crm-color-brand-container, #eef4ff);
     }
     .deal-card.cdk-drag-preview {
-      border: 1px solid var(--crm-color-brand);
-      border-radius: var(--crm-radius-sm);
-      background: var(--crm-color-surface);
+      border: 1px solid var(--crm-color-brand, #066afe);
+      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-surface, #fff);
+      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
     }
     .deal-card.cdk-drag-animating {
       transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
@@ -260,8 +398,7 @@ interface KanbanColumn {
       transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
     }
     .column-cards.cdk-drop-list-receiving {
-      background: var(--crm-color-track);
-      border-radius: 0 0 var(--crm-radius-sm) var(--crm-radius-sm);
+      background: var(--crm-color-brand-container, #eef4ff);
     }
   `,
 })
@@ -319,7 +456,8 @@ export class DealKanbanComponent implements OnInit {
       return {
         stage,
         label: dealStageLabel(stage),
-        color: dealStageColor(stage),
+        tone: dealStageTone(stage),
+        color: CRM_STATUS_TONES[dealStageTone(stage)].ink,
         deals: bucket.deals,
         totalValue: bucket.totalValue,
         unconverted: bucket.unconverted,

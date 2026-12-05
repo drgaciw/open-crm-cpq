@@ -1,4 +1,4 @@
-import { DealStage, DealType, STAGE_COLORS } from '@frontend/shared-models';
+import { CrmStatusToneName, DealStage, DealType, STAGE_COLORS } from '@frontend/shared-models';
 
 /** Pipeline order, including closed stages. */
 export const DEAL_STAGE_ORDER: readonly DealStage[] = [
@@ -52,6 +52,33 @@ export function dealStageColor(stage: DealStage): string {
     case 'WON':
     case 'LOST':
       return STAGE_COLORS[stage];
+    default: {
+      const unhandled: never = stage;
+      return unhandled;
+    }
+  }
+}
+
+/**
+ * Status tone of a stage (UI-CRM-SLDS §4). Mirrors the deal pill in `StatusBadgeComponent`, so a
+ * kanban lane accent and the stage badge on the same deal share one colour family.
+ */
+export function dealStageTone(stage: DealStage): CrmStatusToneName {
+  switch (stage) {
+    case 'PROSPECTING':
+      return 'info';
+    case 'QUALIFICATION':
+      return 'infoStrong';
+    case 'NEEDS_ANALYSIS':
+      return 'teal';
+    case 'PROPOSAL':
+      return 'warning';
+    case 'NEGOTIATION':
+      return 'accent';
+    case 'WON':
+      return 'success';
+    case 'LOST':
+      return 'danger';
     default: {
       const unhandled: never = stage;
       return unhandled;

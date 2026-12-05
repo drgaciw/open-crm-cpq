@@ -4,7 +4,9 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
-import { DashboardComponent } from './dashboard.component';
+import { DASHBOARD_STAGE_TONES, DashboardComponent } from './dashboard.component';
+import { CRM_STATUS_TONES, CrmStatusToneName, DealStage } from '@frontend/shared-models';
+import { StatusBadgeComponent } from '@frontend/shared-ui';
 import { LeadService } from '@frontend/crm-leads';
 
 describe('DashboardComponent', () => {
@@ -125,21 +127,82 @@ describe('DashboardComponent', () => {
     flushSuccess();
   });
 
-  it('compact empty-text keeps role=status without app-empty-state', () => {
+  it('UI-CRM-SLDS §5.10: empty recent lists use app-empty-state with role=status', () => {
     fixture.detectChanges();
     flushSuccess();
     fixture.detectChanges();
 
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('app-empty-state')).toBeNull();
-
-    const empties = el.querySelectorAll('.empty-text');
+    const empties = el.querySelectorAll('app-empty-state');
     expect(empties.length).toBe(2);
     empties.forEach((node) => {
-      expect(node.getAttribute('role')).toBe('status');
+      expect(node.querySelector('[role="status"]')).toBeTruthy();
     });
     expect(el.textContent).toContain('No recent deals.');
     expect(el.textContent).toContain('No recent leads.');
+  });
+
+  it('UI-CRM-SLDS §5.8: recent deal stages and lead statuses render as status pills with human labels', () => {
+    fixture.detectChanges();
+    httpMock.expectOne('/api/v1/deals/pipeline').flush([]);
+    httpMock.expectOne((req) => req.url === '/api/v1/deals').flush({
+      content: [{ id: 7, name: 'Acme renewal', stage: 'NEEDS_ANALYSIS', amount: 1200, currency: 'USD' }],
+      totalElements: 1, totalPages: 1, number: 0, size: 5,
+    });
+    httpMock.expectOne((req) => req.url === '/api/v1/leads').flush({
+      content: [
+        { id: 1, title: 'Inbound A', status: 'NEW', createdAt: '2026-12-01T00:00:00Z' },
+        { id: 2, title: 'Inbound B', status: 'CONTACTED', createdAt: '2026-12-01T00:00:00Z' },
+        { id: 3, title: 'Inbound C', status: 'QUALIFIED', createdAt: '2026-12-01T00:00:00Z' },
+      ],
+      totalElements: 3, totalPages: 1, number: 0, size: 5,
+    });
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const pills = Array.from(el.querySelectorAll('app-status-badge')).map((b) => b.textContent?.trim());
+    expect(pills).toEqual(['Needs Analysis', 'New', 'Contacted', 'Qualified']);
+    const tones = Array.from(el.querySelectorAll('app-status-badge [data-tone]')).map((b) => b.getAttribute('data-tone'));
+    expect(tones).toEqual(['teal', 'info', 'infoStrong', 'accent']);
+    // No raw enum text and no inline-coloured legacy badge spans.
+    expect(el.textContent).not.toMatch(/\b(NEEDS_ANALYSIS|NEW|CONTACTED|QUALIFIED)\b/);
+    expect(el.querySelector('span.stage-badge')).toBeNull();
+  });
+
+  it('UI-CRM-SLDS §4: pipeline bars resolve colours through CRM_STATUS_TONES, matching the stage pill tone', () => {
+    fixture.detectChanges();
+    flushSuccess();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('.pipeline-row'));
+    expect(rows).toHaveLength(7);
+    for (const row of rows) {
+      const tone = row.getAttribute('data-tone') as CrmStatusToneName;
+      const bar = row.querySelector<HTMLElement>('.bar');
+      expect(bar?.style.background).toBe(CRM_STATUS_TONES[tone].ink);
+      expect(bar?.style.background).toMatch(/^var\(--crm-/);
+    }
+
+    // Same tone family as the deal stage badge for every stage.
+    for (const stage of Object.keys(DASHBOARD_STAGE_TONES) as DealStage[]) {
+      const badge = TestBed.createComponent(StatusBadgeComponent);
+      badge.componentRef.setInput('status', stage);
+      badge.componentRef.setInput('type', 'deal');
+      badge.detectChanges();
+      expect(badge.componentInstance.statusConfig().tone).toBe(DASHBOARD_STAGE_TONES[stage]);
+    }
+  });
+
+  it('UI-CRM-SLDS §5.7: KPI tiles and panels are contract cards', () => {
+    fixture.detectChanges();
+    flushSuccess();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('mat-card.crm-card.kpi-card')).toHaveLength(4);
+    expect(el.querySelector('mat-card.crm-card.pipeline-card')).toBeTruthy();
+    expect(el.querySelectorAll('.activity-grid > mat-card.crm-card')).toHaveLength(2);
   });
 
   it('shows role=alert banner with Retry when forkJoin fails', () => {
