@@ -12,7 +12,7 @@ enum CrmModule {
     PIPELINE("lead", "deal", "buyingrole", "event", "fx"),
     ENGAGEMENT("activity"),
     GUIDANCE("playbook", "guided", "recommendation"),
-    RECORDS("fields", "fact", "audit");
+    RECORDS("fields", "fact", "audit", "consent");
 
     private static final String CRM_PACKAGE = "com.opencrm.crm";
     private static final String CRM_PACKAGE_PREFIX = CRM_PACKAGE + ".";

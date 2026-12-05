@@ -1,3 +1,4 @@
 # Fact ledger access to standard record fields.
 com.opencrm.crm.fact.JpaRecordFieldAccess -> com.opencrm.crm.contact.ContactRepository
 com.opencrm.crm.fact.JpaRecordFieldAccess -> com.opencrm.crm.organization.OrganizationRepository
+com.opencrm.crm.consent.ContactConsentService -> com.opencrm.crm.contact.ContactRepository

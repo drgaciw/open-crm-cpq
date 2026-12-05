@@ -12,6 +12,7 @@ GET /api/v1/activities/{id} -> ENGAGEMENT:ActivityController
 GET /api/v1/audit-entries -> RECORDS:AuditTrailController
 GET /api/v1/contacts -> ACCOUNTS:ContactController
 GET /api/v1/contacts/search -> ACCOUNTS:ContactController
+GET /api/v1/contacts/{contactId}/consents -> RECORDS:ContactConsentController
 GET /api/v1/contacts/{id} -> ACCOUNTS:ContactController
 GET /api/v1/contacts/{id}/duplicate-candidates -> ACCOUNTS:DuplicateCandidateController
 GET /api/v1/contacts/{subjectId}/facts/proposals -> RECORDS:FactController
@@ -46,6 +47,8 @@ GET /api/v1/saved-views/{id} -> RECORDS:SavedViewController
 POST /api/v1/activities -> ENGAGEMENT:ActivityController
 POST /api/v1/activities/{id}/complete -> ENGAGEMENT:ActivityController
 POST /api/v1/contacts -> ACCOUNTS:ContactController
+POST /api/v1/contacts/{contactId}/consents -> RECORDS:ContactConsentController
+POST /api/v1/contacts/{contactId}/consents/{purpose}/revoke -> RECORDS:ContactConsentController
 POST /api/v1/contacts/{subjectId}/facts -> RECORDS:FactController
 POST /api/v1/contacts/{subjectId}/facts/{factId}/accept -> RECORDS:FactController
 POST /api/v1/contacts/{subjectId}/facts/{factId}/dismiss -> RECORDS:FactController
