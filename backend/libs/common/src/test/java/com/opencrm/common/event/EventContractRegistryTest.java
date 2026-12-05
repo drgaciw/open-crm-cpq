@@ -120,6 +120,9 @@ class EventContractRegistryTest {
         expected.put("cpq.approval.policy.exception-recorded", "ExceptionRecorded v1, approval-routing, PUBLISHED");
         expected.put("cpq.authorization.role.assigned", "RoleAssigned v1, authorization-service, PUBLISHED");
         expected.put("cpq.configuration.frozen", "ConfigurationFrozen v1, configuration-engine, PUBLISHED");
+        // DRG-425 / BC-02-02: one contract for SelectOption and DeselectOption (action field), PUBLISHED with its
+        // single producer; recommended, pending owner confirmation.
+        expected.put("cpq.configuration.option.selected", "OptionSelected v1, configuration-engine, PUBLISHED");
         expected.put("cpq.pricebook.published", "PriceBookPublished v1, pricebook-service, PUBLISHED");
         expected.put("cpq.contract.signature.completed",
                 "SignatureCompleted v1, contract-asset-management, PUBLISHED");
