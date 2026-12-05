@@ -396,6 +396,41 @@ describe('QuotesDetailComponent', () => {
     expect(selectedQuote()?.status).toBe('IN_REVIEW');
   });
 
+  it('prompts before Submit while a confident tier advisory is undecided, and never blocks', () => {
+    localStorage.clear();
+    component.tierSuggestion.set({
+      status: 'READY',
+      suggestion: {
+        value: 'SALES_VP', confidence: 0.85, probabilities: { SALES_VP: 0.85 }, rubricVersion: 'uat',
+        model: 'Fixture', advisory: true, computedAt: '2026-12-05T18:00:00Z',
+      },
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    component.onSubmit();
+    fixture.detectChanges();
+    expect.soft(submitSpy).not.toHaveBeenCalled();
+    const prompt = host.querySelector('[data-testid="advisory-prompt"]');
+    expect.soft(prompt?.textContent).toContain('85% confidence');
+    const submitAnyway = Array.from(prompt?.querySelectorAll('button') ?? [])
+      .find((b) => b.textContent?.trim() === 'Submit anyway');
+    submitAnyway?.click();
+    fixture.detectChanges();
+    expect.soft(submitSpy).toHaveBeenCalledWith(1);
+    expect(host.querySelector('[data-testid="advisory-prompt"]')).toBeNull();
+  });
+
+  it('does not prompt before Submit for a low-confidence tier advisory', () => {
+    localStorage.clear();
+    const suggestion = {
+      value: 'SALES_VP', confidence: 0.4, probabilities: { SALES_VP: 0.4 }, rubricVersion: 'uat',
+      model: 'Fixture', advisory: true as const, computedAt: '2026-12-05T19:00:00Z',
+    };
+    component.tierSuggestion.set({ status: 'READY', suggestion });
+    component.onSubmit();
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('disables Calculate/Submit for non-editable status', () => {
     selectedQuote.set(toQuoteDto(MOCK_QUOTES[1])); // IN_REVIEW
     fixture.detectChanges();

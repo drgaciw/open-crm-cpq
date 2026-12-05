@@ -159,6 +159,45 @@ describe('LeadDetailComponent status', () => {
     expect(selectedLead()?.score).toBe(55);
   });
 
+  it('prompts before qualifying a lead the score advisory rates unlikely, and Qualify anyway proceeds', async () => {
+    localStorage.clear();
+    const qualify = vi.fn(() => of({ id: 7, title: 'Fresh lead', status: 'QUALIFIED' } as LeadDto));
+    const fixture = await render('CONTACTED', { qualify });
+    const scoreSuggestion: JevSuggestion = {
+      value: '1', confidence: 0.8, probabilities: { '1': 0.8, '3': 0.2 }, rubricVersion: 'lead-score-v1',
+      model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T11:00:00Z',
+    };
+    selectedLead.set({ id: 7, title: 'Fresh lead', status: 'CONTACTED', scoreSuggestion } as LeadDto);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const actionButton = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent?.trim().endsWith(name));
+
+    actionButton('Qualify')?.click();
+    fixture.detectChanges();
+    expect.soft(qualify).not.toHaveBeenCalled();
+    expect.soft(el.querySelector('[data-testid="advisory-prompt"]')?.textContent).toContain('Jev suggests Unlikely');
+
+    actionButton('Qualify anyway')?.click();
+    fixture.detectChanges();
+    expect.soft(qualify).toHaveBeenCalledWith(7);
+    expect(el.querySelector('[data-testid="advisory-prompt"]')).toBeNull();
+  });
+
+  it('does not prompt when the score advisory agrees with qualifying', async () => {
+    localStorage.clear();
+    const qualify = vi.fn(() => of({ id: 7, title: 'Fresh lead', status: 'QUALIFIED' } as LeadDto));
+    const fixture = await render('CONTACTED', { qualify });
+    const scoreSuggestion: JevSuggestion = {
+      value: '4', confidence: 0.9, probabilities: { '4': 0.9 }, rubricVersion: 'lead-score-v1',
+      model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T12:00:00Z',
+    };
+    selectedLead.set({ id: 7, title: 'Fresh lead', status: 'CONTACTED', scoreSuggestion } as LeadDto);
+    fixture.detectChanges();
+    fixture.componentInstance.onQualify();
+    expect(qualify).toHaveBeenCalledWith(7);
+  });
+
   it('shows the status in words, like the list badge', async () => {
     const el = (await render('NEW')).nativeElement as HTMLElement;
     const badge = el.querySelector('app-status-badge');

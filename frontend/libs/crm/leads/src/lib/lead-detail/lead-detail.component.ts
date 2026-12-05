@@ -9,12 +9,16 @@ import { LeadService } from '../lead.service';
 import { AdvisoryDecision, JevSuggestion, LeadDto, LeadStatus } from '@frontend/shared-models';
 import { DecisionAuditService } from '@frontend/shared-data-access';
 import {
+  ADVISORY_CONFIDENCE_THRESHOLDS,
   AdvisoryActionsComponent,
   AdvisoryChipComponent,
+  AdvisoryPromptComponent,
   AdvisorySuggestionComponent,
   AgentPanelComponent,
   AgentPanelState,
   PageHeaderComponent,
+  advisoryNeedsPrompt,
+  resolveAdvisoryThreshold,
   StatusBadgeComponent,
 } from '@frontend/shared-ui';
 import { CurrencyPipe, DatePipe } from '@angular/common';
@@ -27,7 +31,8 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
   imports: [
     RouterLink, MatCardModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatSnackBarModule, CurrencyPipe, DatePipe,
-    AdvisorySuggestionComponent, AdvisoryChipComponent, AdvisoryActionsComponent, AgentPanelComponent,
+    AdvisorySuggestionComponent, AdvisoryChipComponent, AdvisoryActionsComponent, AdvisoryPromptComponent,
+    AgentPanelComponent,
     StatusBadgeComponent, PageHeaderComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -133,6 +138,7 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
               <app-advisory-chip
                 [suggestion]="lead.scoreSuggestion"
                 [labels]="scoreLevelLabels"
+                area="lead-score"
                 [decision]="scoreDecision()?.outcome"
                 (open)="agentPanel()?.reveal()" />
             </span>
@@ -171,6 +177,17 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
           </div>
         </div>
       </app-page-header>
+
+      @if (pendingPrompt(); as action) {
+        <app-advisory-prompt
+          [suggestion]="lead.scoreSuggestion"
+          [labels]="scoreLevelLabels"
+          heading="The lead score advisory disagrees"
+          [message]="action === 'qualify' ? 'You are qualifying a lead that Jev rates unlikely to qualify.' : 'You are converting a lead that Jev rates unlikely to qualify.'"
+          [proceedLabel]="action === 'qualify' ? 'Qualify anyway' : 'Convert anyway'"
+          (proceed)="onPromptProceed()"
+          (revise)="onPromptRevise()" />
+      }
 
       <div class="status-banners">
         @if (lead.status === 'CONVERTED') {
@@ -374,6 +391,10 @@ export class LeadDetailComponent {
   private readonly decisionAudit = inject(DecisionAuditService);
   protected readonly agentPanel = viewChild(AgentPanelComponent);
 
+  private readonly scoreThreshold = resolveAdvisoryThreshold(inject(ADVISORY_CONFIDENCE_THRESHOLDS), 'lead-score');
+  /** The gated action waiting behind the decision prompt, if any. */
+  protected readonly pendingPrompt = signal<'qualify' | 'convert' | null>(null);
+
   /** The person's latest decision on the current score advisory (client telemetry). */
   readonly scoreDecision = computed(() => {
     const lead = this.service.selectedLead();
@@ -387,7 +408,10 @@ export class LeadDetailComponent {
   constructor() {
     effect(() => {
       const recordId = Number(this.id());
-      untracked(() => this.service.getById(recordId));
+      untracked(() => {
+        this.pendingPrompt.set(null);
+        this.service.getById(recordId);
+      });
     });
   }
 
@@ -458,9 +482,38 @@ export class LeadDetailComponent {
     });
   }
 
-  onQualify(): void {
+  /**
+   * Whether qualifying or converting should first show the decision prompt: a confident, undecided score advisory
+   * rates the lead unlikely or very unlikely to qualify (rubric levels 0 and 1).
+   */
+  private scoreAdvisoryDisagrees(lead: LeadDto): boolean {
+    return advisoryNeedsPrompt({
+      suggestion: lead.scoreSuggestion,
+      decision: this.scoreDecision()?.outcome,
+      threshold: this.scoreThreshold,
+      disagrees: lead.scoreSuggestion?.value === '0' || lead.scoreSuggestion?.value === '1',
+    });
+  }
+
+  onPromptProceed(): void {
+    const action = this.pendingPrompt();
+    this.pendingPrompt.set(null);
+    if (action === 'qualify') this.onQualify(true);
+    if (action === 'convert') this.onConvertToDeal(true);
+  }
+
+  onPromptRevise(): void {
+    this.pendingPrompt.set(null);
+    this.agentPanel()?.reveal();
+  }
+
+  onQualify(skipPrompt = false): void {
     const lead = this.service.selectedLead();
     if (!lead || this.actionLoading()) return;
+    if (!skipPrompt && this.scoreAdvisoryDisagrees(lead)) {
+      this.pendingPrompt.set('qualify');
+      return;
+    }
 
     this.pendingAction.set('qualify');
     this.service.qualify(lead.id).subscribe({
@@ -472,9 +525,13 @@ export class LeadDetailComponent {
     });
   }
 
-  onConvertToDeal(): void {
+  onConvertToDeal(skipPrompt = false): void {
     const lead = this.service.selectedLead();
     if (!lead || this.actionLoading()) return;
+    if (!skipPrompt && this.scoreAdvisoryDisagrees(lead)) {
+      this.pendingPrompt.set('convert');
+      return;
+    }
 
     if (!confirm(`Convert "${lead.title}" to a deal?`)) return;
 

@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { JevSuggestion } from '@frontend/shared-models';
 import { AdvisoryChipComponent } from './advisory-chip.component';
+import { ADVISORY_CONFIDENCE_THRESHOLDS } from './advisory-thresholds';
 
 const SUGGESTION: JevSuggestion = {
   value: '3',
@@ -63,5 +64,19 @@ describe('AdvisoryChipComponent', () => {
     fixture.componentRef.setInput('decision', 'OVERRIDDEN');
     fixture.detectChanges();
     expect(element.textContent).toContain('Overridden');
+  });
+
+  it('uses the configured threshold for its area', async () => {
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [AdvisoryChipComponent],
+      providers: [{ provide: ADVISORY_CONFIDENCE_THRESHOLDS, useValue: { 'lead-score': 0.9 } }],
+    }).compileComponents();
+    const areaFixture = TestBed.createComponent(AdvisoryChipComponent);
+    areaFixture.componentRef.setInput('suggestion', SUGGESTION);
+    areaFixture.componentRef.setInput('area', 'lead-score');
+    areaFixture.detectChanges();
+    const chip = (areaFixture.nativeElement as HTMLElement).querySelector('[data-testid="advisory-chip"]');
+    expect(chip?.classList).toContain('advisory-chip--muted');
   });
 });
