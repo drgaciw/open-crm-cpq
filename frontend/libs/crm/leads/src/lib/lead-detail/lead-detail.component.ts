@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -6,8 +6,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatDialog } from '@angular/material/dialog';
 import { LeadService } from '../lead.service';
-import { JevSuggestion, LeadStatus } from '@frontend/shared-models';
+import { AdvisoryDecision, JevSuggestion, LeadDto, LeadStatus } from '@frontend/shared-models';
+import { DecisionAuditService } from '@frontend/shared-data-access';
 import {
+  AdvisoryActionsComponent,
+  AdvisoryChipComponent,
   AdvisorySuggestionComponent,
   AgentPanelComponent,
   AgentPanelState,
@@ -24,7 +27,8 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
   imports: [
     RouterLink, MatCardModule, MatButtonModule, MatIconModule,
     MatProgressSpinnerModule, MatSnackBarModule, CurrencyPipe, DatePipe,
-    AdvisorySuggestionComponent, AgentPanelComponent, StatusBadgeComponent, PageHeaderComponent,
+    AdvisorySuggestionComponent, AdvisoryChipComponent, AdvisoryActionsComponent, AgentPanelComponent,
+    StatusBadgeComponent, PageHeaderComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -122,6 +126,17 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
           }
         </div>
         <div highlights class="record-highlights">
+          <div class="highlight" data-testid="lead-score">
+            <span class="highlight-label">Score</span>
+            <span class="highlight-value highlight-value--advisory">
+              {{ lead.score ?? '—' }}
+              <app-advisory-chip
+                [suggestion]="lead.scoreSuggestion"
+                [labels]="scoreLevelLabels"
+                [decision]="scoreDecision()?.outcome"
+                (open)="agentPanel()?.reveal()" />
+            </span>
+          </div>
           <div class="highlight">
             <span class="highlight-label">Priority</span>
             <span class="highlight-value">{{ humanize(lead.priority) }}</span>
@@ -182,14 +197,18 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
         [state]="agentPanelState(lead.scoreSuggestion)"
         emptyMessage="No score suggestion yet. When Jev is flag-off or still computing, this panel stays empty and labelled — never a silent failure."
         [evidence]="scoreEvidence(lead.scoreSuggestion)"
-        [showActions]="!!lead.scoreSuggestion"
-        (dismiss)="onAdvisoryDismiss()"
-        (acknowledge)="onAdvisoryAcknowledge()"
       >
         <app-advisory-suggestion
           [suggestion]="lead.scoreSuggestion"
           heading="Likelihood to qualify (0–100)"
           [labels]="scoreLevelLabels" />
+        @if (lead.scoreSuggestion) {
+          <app-advisory-actions
+            subject="the lead score advisory"
+            [recorded]="scoreDecision()?.outcome"
+            [recordedReason]="scoreDecision()?.reason"
+            (decided)="onAdvisoryDecided(lead, $event)" />
+        }
       </app-agent-panel>
 
       <div class="detail-grid">
@@ -275,6 +294,7 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
     }
     .record-highlights { display: contents; }
     app-agent-panel { display: block; margin-bottom: var(--crm-space-lg, 16px); }
+    .highlight-value--advisory { display: inline-flex; align-items: center; gap: var(--crm-space-sm, 8px); flex-wrap: wrap; }
     .status-banners:empty { display: none; }
     .status-banners { margin-bottom: var(--crm-space-lg, 16px); }
     .detail-grid {
@@ -351,6 +371,14 @@ export class LeadDetailComponent {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly decisionAudit = inject(DecisionAuditService);
+  protected readonly agentPanel = viewChild(AgentPanelComponent);
+
+  /** The person's latest decision on the current score advisory (client telemetry). */
+  readonly scoreDecision = computed(() => {
+    const lead = this.service.selectedLead();
+    return lead ? this.decisionAudit.latestFor('LEAD', lead.id, lead.scoreSuggestion) : null;
+  });
 
   id = input.required<string>();
   protected readonly pendingAction = signal<'contact' | 'qualify' | 'convert' | 'lose' | null>(null);
@@ -378,12 +406,19 @@ export class LeadDetailComponent {
     ];
   }
 
-  onAdvisoryDismiss(): void {
-    this.snackBar.open('Advisory dismissed (no record change)', undefined, { duration: 2500 });
-  }
-
-  onAdvisoryAcknowledge(): void {
-    this.snackBar.open('Advisory acknowledged (not a decision)', undefined, { duration: 2500 });
+  /** Records the person's decision in client telemetry only; the lead and its score are not changed. */
+  onAdvisoryDecided(lead: LeadDto, decision: AdvisoryDecision): void {
+    if (!lead.scoreSuggestion) {
+      return;
+    }
+    this.decisionAudit.record({
+      recordType: 'LEAD',
+      recordId: lead.id,
+      area: 'lead-score',
+      suggestion: lead.scoreSuggestion,
+      decision,
+    });
+    this.snackBar.open('Decision recorded (no change to the lead)', undefined, { duration: 2500 });
   }
 
   clearError(): void {

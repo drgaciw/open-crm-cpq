@@ -12,7 +12,7 @@ import { DealDto, DealStage } from '@frontend/shared-models';
 import { DealService } from '../deal.service';
 import { DealLoseReasonDialogComponent } from '../lose-reason-dialog/lose-reason-dialog.component';
 import { dealActionErrorMessage } from '../deal-action-error';
-import { AgentPanelComponent, PageHeaderComponent, StagePathComponent, StagePathItem, StagePathState } from '@frontend/shared-ui';
+import { AdvisoryChipComponent, AgentPanelComponent, PageHeaderComponent, StagePathComponent, StagePathItem, StagePathState } from '@frontend/shared-ui';
 import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealStageLabel } from '../deal-stage';
 
 @Component({
@@ -21,7 +21,7 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
   imports: [
     RouterLink, MatCardModule, MatButtonModule, MatIconModule, MatChipsModule,
     MatProgressSpinnerModule, MatDividerModule, CurrencyPipe, DatePipe,
-    AgentPanelComponent, StagePathComponent, PageHeaderComponent,
+    AdvisoryChipComponent, AgentPanelComponent, StagePathComponent, PageHeaderComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -113,7 +113,6 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
       <app-agent-panel
         title="Opportunity advisory"
         state="disabled"
-        disabledMessage="Deal probability is out of scope for Jev advisory (ADR-015). This shell stays visible and labelled; runtime flags remain off."
       />
 
       <div class="detail-grid">
@@ -130,7 +129,7 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
               } @else if (deal.amount && !deal.baseCurrency) {
                 <div class="info-item" data-testid="base-amount-missing"><span class="label">Base amount</span><span class="value">Not converted: no FX rate for {{ deal.currency }}</span></div>
               }
-              <div class="info-item"><span class="label">Probability</span><span class="value">{{ deal.probability !== null && deal.probability !== undefined ? deal.probability + '%' : '—' }}</span></div>
+              <div class="info-item" data-testid="deal-probability"><span class="label">Probability</span><span class="value-row"><span class="value">{{ deal.probability !== null && deal.probability !== undefined ? deal.probability + '%' : '—' }}</span><app-advisory-chip [notActive]="true" /></span></div>
               <div class="info-item"><span class="label">Expected Close</span><span class="value">{{ deal.expectedCloseDate ? (deal.expectedCloseDate | date:'mediumDate') : '—' }}</span></div>
               <div class="info-item" data-testid="deal-term"><span class="label">Term</span><span class="value">{{ deal.termMonths ? deal.termMonths + (deal.termMonths === 1 ? ' month' : ' months') : '—' }}</span></div>
               <div class="info-item"><span class="label">Created</span><span class="value">{{ deal.createdAt | date:'mediumDate' }}</span></div>
@@ -195,6 +194,7 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
     }
     .deal-stage-path { display: block; margin-bottom: var(--crm-space-lg, 16px); }
     app-agent-panel { display: block; margin-bottom: var(--crm-space-lg, 16px); }
+    .value-row { display: inline-flex; align-items: center; gap: var(--crm-space-sm, 8px); flex-wrap: wrap; }
     .stage-badge {
       display: inline-flex;
       align-items: center;

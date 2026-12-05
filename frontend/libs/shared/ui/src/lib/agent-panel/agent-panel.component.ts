@@ -1,7 +1,9 @@
 import {
   Component,
   ChangeDetectionStrategy,
+  ElementRef,
   computed,
+  inject,
   input,
   output,
   signal,
@@ -44,13 +46,14 @@ export type AgentPanelState =
       class="agent-panel"
       [class.agent-panel--collapsed]="!accordionItem.expanded"
       data-testid="agent-panel"
+      tabindex="-1"
       [attr.aria-label]="title() + ' (advisory)'"
     >
       <header class="agent-panel__header">
         <div class="agent-panel__title-row">
           <mat-icon class="agent-panel__icon" aria-hidden="true">smart_toy</mat-icon>
           <h2 class="agent-panel__title">{{ title() }}</h2>
-          <mat-chip class="agent-panel__chip" disableRipple>Advisory — not a decision</mat-chip>
+          <mat-chip class="agent-panel__chip" disableRipple>Advisory, not a decision</mat-chip>
         </div>
         <button
           mat-icon-button
@@ -224,9 +227,7 @@ export class AgentPanelComponent {
   state = input<AgentPanelState>('empty');
   emptyMessage = input('No advisory available yet.');
   loadingMessage = input('Loading advisory…');
-  disabledMessage = input(
-    'Advisory is off in this environment. Jev runtime flags stay disabled (ADR-015).',
-  );
+  disabledMessage = input('AI advice is not turned on for this area.');
   errorMessage = input<string | null>(null);
   validationMessage = input('Check inputs before requesting an advisory.');
   evidence = input<string[]>([]);
@@ -242,6 +243,16 @@ export class AgentPanelComponent {
   readonly collapsed = computed(
     () => this.collapseOverride() ?? this.initiallyCollapsed(),
   );
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** Expand the panel and bring it into view, for an inline advisory chip that opens it. */
+  reveal(): void {
+    this.collapseOverride.set(false);
+    const panel = this.host.nativeElement.querySelector<HTMLElement>('.agent-panel');
+    panel?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    panel?.focus({ preventScroll: true });
+  }
 
   toggleCollapsed(): void {
     this.collapseOverride.set(!this.collapsed());
