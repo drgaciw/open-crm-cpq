@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Evidence chain</title>
+    <style>
+        @page { size: A4 landscape; margin: 15mm; }
+        body { font-family: Arial, sans-serif; font-size: 11px; color: #333; margin: 0; }
+        h1 { color: #2563eb; font-size: 20px; margin: 0 0 4px; }
+        .meta { color: #555; margin-bottom: 16px; }
+        .verdict { font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background-color: #2563eb; color: white; text-align: left; padding: 6px; font-size: 10px; }
+        td { border-bottom: 1px solid #e5e7eb; padding: 6px; font-size: 10px; vertical-align: top; word-wrap: break-word; }
+        .nowrap { white-space: nowrap; }
+        .status-MISSING, .status-UNAVAILABLE { color: #b91c1c; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Evidence chain</h1>
+    <div class="meta" th:text="'Quote ' + ${chain.quoteNumber} + ' (id ' + ${chain.quoteId} + '), generated ' + ${chain.generatedAt}">Quote Q-1</div>
+    <div class="meta verdict" th:text="${chain.complete} ? 'COMPLETE' : 'INCOMPLETE'">INCOMPLETE</div>
+    <table>
+        <thead>
+            <tr><th>#</th><th>Stage</th><th>Status</th><th>Reference</th><th>Recorded</th><th>Detail</th><th>Links</th></tr>
+        </thead>
+        <tbody>
+            <tr th:each="link : ${chain.links}">
+                <td th:text="${link.sequence}">1</td>
+                <td class="nowrap" th:text="${link.stage}">CONFIGURATION</td>
+                <td th:class="'nowrap status-' + ${link.status}" th:text="${link.status}">PRESENT</td>
+                <td class="nowrap" th:text="${link.reference}">line:1</td>
+                <td class="nowrap" th:text="${link.occurredAt}"></td>
+                <td th:text="${link.detail}"></td>
+                <td><div th:each="entry : ${link.links}" th:text="${entry.key} + ': ' + ${entry.value}"></div></td>
+            </tr>
+        </tbody>
+    </table>
+</body>
+</html>
