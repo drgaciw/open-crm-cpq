@@ -11,6 +11,7 @@ import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.opencrm.approval.repository.ApprovalTimelineRepository;
 import com.opencrm.common.event.EventContractRegistry;
+import com.opencrm.common.event.EventCorrelation;
 import com.opencrm.common.event.EventHeaders;
 import com.opencrm.common.event.KafkaInbox;
 import com.opencrm.common.event.KafkaTopics;
@@ -33,12 +34,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -231,6 +234,24 @@ class DecisionRecordEventConsumerTest {
         consumer.handle(granted(EVENT_ID, null));
 
         assertThat(persisted().getCorrelationId()).isEqualTo(EVENT_ID);
+    }
+
+    @Test
+    @DisplayName("AC3: a record with neither header publishes DecisionRecorded under the correlation id it persisted")
+    void legacyRecordPublishesUnderPersistedCorrelation() {
+        AtomicReference<EventCorrelation.Context> atPublish = new AtomicReference<>();
+        doAnswer(call -> {
+            atPublish.set(EventCorrelation.current().orElse(null));
+            return null;
+        }).when(outboxEventPublisher).publish(anyString(), anyString(), any(), any());
+
+        consumer.handle(granted(null, null));
+
+        String persistedCorrelation = persisted().getCorrelationId();
+        assertThat(atPublish.get()).as("correlation scope while the outbox row is written").isNotNull();
+        assertThat(atPublish.get().correlationId()).isEqualTo(persistedCorrelation);
+        assertThat(emitted().correlationId()).isEqualTo(persistedCorrelation);
+        assertThat(EventCorrelation.current()).as("scope closed after the record").isEmpty();
     }
 
     @Test
