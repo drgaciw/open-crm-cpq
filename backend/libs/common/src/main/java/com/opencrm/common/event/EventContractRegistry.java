@@ -377,7 +377,7 @@ public final class EventContractRegistry {
      * by quote-service's single emission point. Registered PUBLISHED with its first producer; recommended, pending
      * owner confirmation (docs/renewals-amendments/prereq/delegated-drg-449-decisions-2026-12-05.md).
      */
-    public static final EventContract QUOTE_PRICED_V1 = reserved(
+    public static final EventContract QUOTE_PRICED_V1 = published(
             "QuotePriced", "quote-service", KafkaTopics.QUOTE_PRICED, QuotePricedEvent.class);
 
     private static final List<EventContract> ALL = List.of(
