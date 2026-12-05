@@ -174,11 +174,11 @@ public class AssetHistoryProjection {
     @Transactional(readOnly = true)
     public SupersedeChainDto chain(String assetId, String direction) {
         InstalledBaseReadScope scope = InstalledBaseReadScope.current();
-        if (!scope.open() || !visible(scope, assetId)) {
+        Set<String> visible = scope.open() ? visibleIds(scope.tenantId(), null) : Set.of();
+        if (!scope.open() || blank(assetId) || (visible != null && !visible.contains(assetId))) {
             throw new ResourceNotFoundException("Asset", assetId);
         }
         String selected = directionOf(direction);
-        Set<String> visible = visibleIds(scope.tenantId(), null);
         Map<String, List<AssetHistoryEntry>> successorsOf = new HashMap<>();
         Map<String, List<AssetHistoryEntry>> predecessorsOf = new HashMap<>();
         for (AssetHistoryEntry link : supersededLinks(visible)) {
