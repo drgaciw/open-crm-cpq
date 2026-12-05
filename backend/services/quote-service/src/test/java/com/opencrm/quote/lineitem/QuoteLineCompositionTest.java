@@ -215,6 +215,22 @@ class QuoteLineCompositionTest {
         }
 
         @Test
+        @DisplayName("DRG-449: an update that resets the line's price drops the margin from the earlier calculate")
+        void updateDropsStaleMargin() {
+            Quote quote = quote(QuoteStatus.DRAFT);
+            QuoteLineItem line = line(quote, 20L, 2, HASH);
+            line.setMarginFraction(new java.math.BigDecimal("0.35"));
+            when(quotes.findByIdAndDeletedFalse(QUOTE_ID)).thenReturn(Optional.of(quote));
+            when(lines.findByIdAndDeletedFalse(20L)).thenReturn(Optional.of(line));
+            when(lines.save(any(QuoteLineItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            QuoteLineItemDto dto = service.updateLineItem(QUOTE_ID, 20L, request(null));
+
+            assertThat(line.getMarginFraction()).isNull();
+            assertThat(dto.getMarginFraction()).isNull();
+        }
+
+        @Test
         @DisplayName("an update repeating the same hash is accepted")
         void updateWithSameHash() {
             Quote quote = quote(QuoteStatus.DRAFT);
