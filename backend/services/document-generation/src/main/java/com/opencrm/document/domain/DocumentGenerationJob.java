@@ -23,7 +23,11 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class DocumentGenerationJob extends BaseEntity {
-    
+
+    /** Owning tenant (DRG-951). Null on rows written without one; the job API does not serve those. */
+    @Column(name = "tenant_id", updatable = false, length = 100)
+    private String tenantId;
+
     @Column(name = "quote_id", nullable = false)
     private String quoteId;
     
