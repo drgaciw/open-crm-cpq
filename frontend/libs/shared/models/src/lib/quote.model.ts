@@ -270,6 +270,8 @@ export interface QuoteLineItemDto {
   /** DRG-448. GroupLines label. */
   groupName?: string;
   pricingExplanationCode?: string;
+  /** DRG-449. Cost-basis margin from the last calculate, as a fraction (0.35 = 35%). Absent when pricing derived none. */
+  marginFraction?: number;
   notes?: string;
   /** Absent means the line has no schedule and prices as one implicit period. */
   schedule?: RampSchedule;
