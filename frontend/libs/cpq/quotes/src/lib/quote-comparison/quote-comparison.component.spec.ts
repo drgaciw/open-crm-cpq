@@ -32,6 +32,17 @@ describe('QuoteComparisonComponent', () => {
     fixture.detectChanges();
   });
 
+  it('styles the Primary pill through CRM_STATUS_TONES and uses Material buttons', () => {
+    component.load(); fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const badge = el.querySelector<HTMLElement>('.badge');
+    expect(badge?.style.getPropertyValue('--badge-fill')).toBe('var(--crm-color-success-container)');
+    expect(badge?.style.getPropertyValue('--badge-tone')).toBe('var(--crm-color-success-ink)');
+    expect(el.querySelector('button.mark-primary')?.hasAttribute('mat-button')).toBe(true);
+    const refresh = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('Refresh comparison'));
+    expect(refresh?.hasAttribute('mat-stroked-button')).toBe(true);
+  });
+
   it('loads on demand and renders quote columns, primary badge and unavailable margin', () => {
     expect(service.compare).not.toHaveBeenCalled();
     component.load(); fixture.detectChanges();

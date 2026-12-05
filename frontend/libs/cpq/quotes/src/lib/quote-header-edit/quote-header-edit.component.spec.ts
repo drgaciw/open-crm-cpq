@@ -127,6 +127,26 @@ describe('QuoteHeaderEditComponent', () => {
     expect(component.saving()).toBe(false);
   });
 
+  it('uses the SLDS 2 button variants: neutral Edit, text Cancel, brand Save (§5.5)', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const find = (label: string) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.header-actions button')).find((b) =>
+        (b.textContent ?? '').includes(label),
+      );
+    expect(find('Edit')?.hasAttribute('mat-stroked-button')).toBe(true);
+
+    component.startEdit();
+    fixture.detectChanges();
+    expect(find('Cancel')?.hasAttribute('mat-button')).toBe(true);
+    const save = find('Save');
+    expect(save?.hasAttribute('mat-flat-button')).toBe(true);
+    expect(save?.hasAttribute('mat-raised-button')).toBe(false);
+    // Outline fields only (§5.6).
+    const fields = Array.from(el.querySelectorAll('mat-form-field'));
+    expect(fields.length).toBeGreaterThan(0);
+    expect(fields.every((f) => f.classList.contains('mat-form-field-appearance-outline'))).toBe(true);
+  });
+
   it('hides Edit/Save when not editable', () => {
     fixture.componentRef.setInput('editable', false);
     fixture.detectChanges();

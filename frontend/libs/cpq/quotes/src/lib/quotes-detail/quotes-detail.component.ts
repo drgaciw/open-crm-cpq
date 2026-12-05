@@ -126,7 +126,7 @@ function httpErrorMessage(err: unknown): string {
         variant="record"
         objectLabel="Quote"
         icon="request_quote"
-        iconTone="success"
+        iconTone="info"
         [title]="quote.name"
       >
         <div actions class="header-actions">
@@ -149,8 +149,7 @@ function httpErrorMessage(err: unknown): string {
             Calculate
           </button>
           <button
-            mat-raised-button
-            color="primary"
+            mat-flat-button
             type="button"
             (click)="onSubmit()"
             [disabled]="!canSubmit() || actionBusy()"
@@ -164,8 +163,7 @@ function httpErrorMessage(err: unknown): string {
             Submit
           </button>
           <button
-            mat-raised-button
-            color="primary"
+            mat-flat-button
             type="button"
             (click)="onSend()"
             [disabled]="!canSend() || actionBusy()"
@@ -179,8 +177,7 @@ function httpErrorMessage(err: unknown): string {
             Send
           </button>
           <button
-            mat-raised-button
-            color="accent"
+            mat-flat-button
             type="button"
             (click)="onAccept()"
             [disabled]="!canAccept() || actionBusy()"
@@ -730,19 +727,19 @@ function httpErrorMessage(err: unknown): string {
       .loading {
         display: flex;
         justify-content: center;
-        padding: 48px;
+        padding: var(--crm-space-xxl, 32px);
       }
 
       .header-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
       }
 
       app-agent-panel {
         display: block;
-        margin-bottom: 16px;
+        margin-bottom: var(--crm-space-lg, 16px);
       }
 
       .quote-highlights {
@@ -752,8 +749,9 @@ function httpErrorMessage(err: unknown): string {
       .highlight-copy-value {
         display: inline-flex;
         align-items: center;
-        gap: var(--crm-space-xs);
+        gap: var(--crm-space-xs, 4px);
       }
+
       .error-banner {
         display: flex;
         align-items: center;
@@ -773,6 +771,7 @@ function httpErrorMessage(err: unknown): string {
         gap: var(--crm-space-lg, 16px);
       }
 
+      /* Card per §5.7: radius lg(20), surface, 1px line, shadow-card; title 16px / 700. */
       .detail-body mat-card {
         background: var(--crm-color-surface, #fff);
         border: 1px solid var(--crm-color-line, #e5e5e5);
@@ -781,9 +780,9 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .detail-body mat-card-title {
-        font-size: 0.875rem;
-        font-weight: 600;
-        line-height: 1.4;
+        font-size: var(--crm-font-size-xl, 1rem);
+        font-weight: var(--crm-font-weight-bold, 700);
+        line-height: 1.25;
         color: var(--crm-color-ink, #181818);
       }
 
@@ -793,13 +792,16 @@ function httpErrorMessage(err: unknown): string {
         background: var(--crm-color-warning-container, #fef1cd);
         color: var(--crm-color-warning-ink, #8c4b02);
       }
-      .ramp-feedback p { margin: 8px 0 0; }
+
+      .ramp-feedback p {
+        margin: var(--crm-space-sm, 8px) 0 0;
+      }
 
       .info-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 20px;
-        margin-top: 16px;
+        gap: var(--crm-space-md, 12px) var(--crm-space-xxl, 32px);
+        margin-top: var(--crm-space-lg, 16px);
       }
 
       .info-item {
@@ -816,13 +818,13 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .label {
-        font-size: 0.75rem;
+        font-size: var(--crm-font-size-xs, 0.75rem);
         line-height: 1.25;
         color: var(--crm-color-muted, #5c5c5c);
       }
 
       .value {
-        font-size: 0.875rem;
+        font-size: var(--crm-font-size-md, 0.875rem);
         color: var(--crm-color-ink, #181818);
       }
 
@@ -831,23 +833,26 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .empty-lines {
-        margin: 16px 0 0;
+        margin: var(--crm-space-lg, 16px) 0 0;
         color: var(--crm-color-muted, #5c5c5c);
       }
 
       .line-table {
-        margin-top: 12px;
+        margin-top: var(--crm-space-md, 12px);
         display: flex;
         flex-direction: column;
-        gap: 4px;
       }
 
+      /* Rows follow the data-table spec (§5.4): 36px rows, 13px ink, 1px line separators. */
       .line-row {
         display: grid;
         grid-template-columns: 1.2fr 1.2fr 0.6fr 1fr 1fr 1.2fr;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
-        padding: 8px 4px;
+        min-height: 36px;
+        padding: var(--crm-space-xs, 4px) var(--crm-space-sm, 8px);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-ink, #181818);
         border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
 
@@ -864,11 +869,11 @@ function httpErrorMessage(err: unknown): string {
       .bulk-actions {
         display: flex;
         align-items: center;
-        gap: 12px;
-        margin-top: 12px;
-        padding: 8px 4px;
-        color: var(--crm-color-muted, #757575);
-        font-size: 13px;
+        gap: var(--crm-space-md, 12px);
+        margin-top: var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px);
+        color: var(--crm-color-muted, #5c5c5c);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
       }
 
       .quote-tabs {
@@ -878,21 +883,25 @@ function httpErrorMessage(err: unknown): string {
       .tab-panel {
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        padding: 16px 0;
+        gap: var(--crm-space-lg, 16px);
+        padding: var(--crm-space-lg, 16px) 0;
       }
 
+      /* Header band (§5.4): 32px, neutral-container fill, 12px / 600 muted. */
       .line-head {
-        font-size: 12px;
-        font-weight: 600;
+        min-height: 32px;
+        padding-top: 0;
+        padding-bottom: 0;
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
         color: var(--crm-color-muted, #5c5c5c);
-        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+        background: var(--crm-color-neutral-container, #f3f3f3);
       }
 
       .line-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--crm-space-xs, 4px);
         align-items: center;
       }
 
@@ -911,9 +920,9 @@ function httpErrorMessage(err: unknown): string {
       .line-form {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: var(--crm-space-md, 12px);
         align-items: flex-start;
-        margin-top: 8px;
+        margin-top: var(--crm-space-sm, 8px);
       }
 
       .line-form mat-form-field {
@@ -931,12 +940,12 @@ function httpErrorMessage(err: unknown): string {
 
       .clone-note {
         margin: 0;
-        font-size: 13px;
+        font-size: var(--crm-font-size-sm, 0.8125rem);
         color: var(--crm-color-muted, #5c5c5c);
         line-height: 1.5;
       }
 
-      @media (max-width: 768px) {
+      @media (max-width: 767.98px) {
         .line-table {
           overflow-x: auto;
         }

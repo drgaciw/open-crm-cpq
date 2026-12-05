@@ -286,7 +286,7 @@ function finiteOrNull(value: number | null): number | null {
   styles: [
     `
       .ramp-card {
-        margin-top: 16px;
+        margin-top: var(--crm-space-lg, 16px);
       }
 
       .ramp-actions,
@@ -294,36 +294,37 @@ function finiteOrNull(value: number | null): number | null {
       .row-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
       }
 
       .hint,
       .line-note {
-        margin: 0 0 12px;
-        color: #616161;
-        font-size: 13px;
+        margin: 0 0 var(--crm-space-md, 12px);
+        color: var(--crm-color-muted, #5c5c5c);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
         line-height: 1.5;
       }
 
       .error-banner,
       .issue-list {
-        margin: 0 0 12px;
+        margin: 0 0 var(--crm-space-md, 12px);
       }
 
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px 12px;
-        border-radius: 4px;
-        background: #ffebee;
-        color: #b71c1c;
+        flex-wrap: wrap;
+        gap: var(--crm-space-sm, 8px);
+        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       .issue-list {
-        padding-left: 20px;
-        color: #b71c1c;
+        padding-left: var(--crm-space-xl, 24px);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       .period-row,
@@ -331,16 +332,16 @@ function finiteOrNull(value: number | null): number | null {
       .metrics {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
         align-items: flex-start;
       }
 
       .period-row {
-        margin-bottom: 8px;
+        margin-bottom: var(--crm-space-sm, 8px);
       }
 
       .metrics {
-        margin-top: 12px;
+        margin-top: var(--crm-space-md, 12px);
       }
 
       .metric {
@@ -349,13 +350,13 @@ function finiteOrNull(value: number | null): number | null {
 
       .label {
         display: block;
-        font-size: 12px;
-        color: #757575;
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        color: var(--crm-color-muted, #5c5c5c);
       }
 
       .preview-wrap {
         overflow-x: auto;
-        margin-top: 8px;
+        margin-top: var(--crm-space-sm, 8px);
       }
 
       table {
@@ -366,9 +367,16 @@ function finiteOrNull(value: number | null): number | null {
       th,
       td {
         text-align: left;
-        padding: 8px;
-        border-bottom: 1px solid #e0e0e0;
+        padding: var(--crm-space-sm, 8px);
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
         white-space: nowrap;
+      }
+
+      th {
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-muted, #5c5c5c);
+        background: var(--crm-color-neutral-container, #f3f3f3);
       }
 
       .sr-only {
@@ -382,7 +390,7 @@ function finiteOrNull(value: number | null): number | null {
         border: 0;
       }
 
-      @media (max-width: 768px) {
+      @media (max-width: 767.98px) {
         .period-row,
         .escalator-row,
         .metrics {

@@ -171,6 +171,55 @@ describe('QuotesCreateComponent', () => {
     );
   });
 
+  it('renders the shared PageHeader (page variant) with a breadcrumb back to Quotes', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const header = host.querySelector('app-page-header') as HTMLElement;
+    expect(header).toBeTruthy();
+    expect(header.getAttribute('variant')).toBe('page');
+    // No object label / highlights: this is a create page, not a record header.
+    expect(header.querySelector('.page-header-object-label')).toBeNull();
+    expect(header.querySelector('.page-header-highlights [highlights]')).toBeNull();
+    expect(header.querySelector('h1')?.textContent?.trim()).toBe('New Quote');
+
+    const back = header.querySelector<HTMLButtonElement>('nav[breadcrumb] button');
+    // UAT quotes.create.go-back locates this button by its accessible name.
+    expect(back?.getAttribute('aria-label')).toBe('Go back');
+    expect(back?.textContent).toContain('Quotes');
+    back?.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/quotes']);
+  });
+
+  it('lays the form out in the shared crm-form-shell with sections and a sticky actions bar', () => {
+    const host = fixture.nativeElement as HTMLElement;
+    const shell = host.querySelector('mat-card.crm-form-shell') as HTMLElement;
+    expect(shell).toBeTruthy();
+    expect(Array.from(shell.querySelectorAll('.section-title')).map(t => t.textContent?.trim())).toEqual([
+      'Quote Information',
+      'Commercial Terms',
+      'Opportunity',
+    ]);
+    expect(shell.querySelectorAll('.form-row').length).toBe(5);
+    const fields = Array.from(shell.querySelectorAll('mat-form-field'));
+    expect(fields.every(f => f.classList.contains('mat-form-field-appearance-outline'))).toBe(true);
+
+    const actions = shell.querySelector('form .form-actions') as HTMLElement;
+    const buttons = Array.from(actions.querySelectorAll('button')).map(b => b.textContent?.trim());
+    expect(buttons).toEqual(['Cancel', 'Create quote']);
+    const submit = actions.querySelector<HTMLButtonElement>('button[type="submit"]');
+    expect(submit?.hasAttribute('mat-flat-button')).toBe(true);
+  });
+
+  it('keeps the error banner outside the form card', () => {
+    createSpy.mockReturnValue(throwError(() => ({ error: { message: 'Boom' } })));
+    component.form.patchValue({ name: 'Fail', customerExternalId: 'cust-x' });
+    component.onSubmit();
+    fixture.detectChanges();
+
+    const banner = (fixture.nativeElement as HTMLElement).querySelector('.error-banner[role="alert"]');
+    expect(banner?.textContent).toContain('Boom');
+    expect(banner?.closest('mat-card')).toBeNull();
+  });
+
   it('navigates back to list on cancel', () => {
     component.goBack();
     expect(router.navigate).toHaveBeenCalledWith(['/quotes']);
