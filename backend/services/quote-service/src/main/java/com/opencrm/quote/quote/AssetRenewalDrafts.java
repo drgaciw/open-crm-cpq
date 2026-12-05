@@ -416,6 +416,8 @@ final class AssetRenewalDrafts {
                 .netPrice(unit)
                 .extendedAmount(unit.multiply(BigDecimal.valueOf(pricedLine.quantity())))
                 .sortOrder(sort)
+                // DRG-448: a new renewal draft numbers its lines 1..n in their displayed order.
+                .lineNumber(sort + 1)
                 .metadata(write(Map.of("assetId", pricedLine.asset().assetId(), "renewalSourceMode", SOURCE_MODE)))
                 .build();
         var prepared = attacher.prepare(quote, LineItemCreateRequest.builder()

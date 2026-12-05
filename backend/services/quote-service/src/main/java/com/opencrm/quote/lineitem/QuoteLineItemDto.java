@@ -35,6 +35,12 @@ public class QuoteLineItemDto {
     private BigDecimal extendedAmount;
     private String billingFrequency;
     private int sortOrder;
+    /** DRG-448. Stable line number on the quote. */
+    private Integer lineNumber;
+    /** DRG-448. Frozen configuration the line references, when it has one. */
+    private String configurationHash;
+    /** DRG-448. GroupLines label, when the line is grouped. */
+    private String groupName;
     private String pricingExplanationCode;
     private String notes;
     private RampScheduleDto schedule;

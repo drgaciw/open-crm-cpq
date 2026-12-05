@@ -1,6 +1,8 @@
 package com.opencrm.quote.lineitem;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -12,4 +14,11 @@ public interface QuoteLineItemRepository extends JpaRepository<QuoteLineItem, Lo
     Optional<QuoteLineItem> findByIdAndDeletedFalse(Long id);
 
     List<QuoteLineItem> findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(Long quoteId);
+
+    /**
+     * DRG-448. Highest line number ever assigned on the quote, removed (soft-deleted) lines included, or 0. Callers
+     * hold the quote row lock, so the next number is this plus one and is never reused.
+     */
+    @Query("select coalesce(max(l.lineNumber), 0) from QuoteLineItem l where l.quote.id = :quoteId")
+    int findMaxLineNumberIncludingRemoved(@Param("quoteId") Long quoteId);
 }

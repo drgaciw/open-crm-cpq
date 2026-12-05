@@ -45,7 +45,15 @@ public class QuoteLineItemController {
         return ApiResponse.success(item, "Line item updated successfully");
     }
 
-    @PostMapping("/bulk-remove")
+    @PostMapping("/group")
+    @Operation(summary = "Group or ungroup selected line items of the displayed quote version (DRG-448 GroupLines)")
+    public ApiResponse<List<QuoteLineItemDto>> group(
+            @PathVariable Long quoteId,
+            @Valid @RequestBody GroupLinesRequest request) {
+        return ApiResponse.success(lineItemService.groupLines(quoteId, request), "Line items grouped successfully");
+    }
+
+        @PostMapping("/bulk-remove")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Remove selected line items atomically from the displayed quote version")
     public void bulkRemove(@PathVariable Long quoteId, @Valid @RequestBody BulkLineItemRemovalRequest request) {
