@@ -188,12 +188,42 @@ pipeline {
 
     stage('Security Audit') {
       steps {
-        catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
-          sh '''
-            set -o pipefail
-            mkdir -p ci-reports
-            bash scripts/ci/run-core.sh security-audit 2>&1 | tee ci-reports/security-audit-console.txt
-          '''
+        script {
+          catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+            // DRG-945: same settings as the GHA nightly.
+            // - The NVD database goes in a sibling of the workspace (like @tmp).
+            //   checkout scm does not clean it, so it persists between builds on this agent.
+            //   The agent image's HOME (~/.m2) is not on a mounted volume in the
+            //   build-agent overlay, so the plugin's default data directory is not reliable.
+            // - NVD_API_KEY comes from the optional 'nvd-api-key' credential. If that
+            //   credential does not exist the run stays keyless, exactly as before.
+            //   Adding the credential is an owner decision (DRG-945 AC-1, gate G05).
+            def runSecurityAudit = {
+              sh '''
+                set -o pipefail
+                mkdir -p ci-reports
+                DC_DATA_DIR="${WORKSPACE}@dependency-check-data"
+                mkdir -p "${DC_DATA_DIR}"
+                export MAVEN_OPTS="${MAVEN_OPTS:-} -DdataDirectory=${DC_DATA_DIR}"
+                bash scripts/ci/run-core.sh security-audit 2>&1 | tee ci-reports/security-audit-console.txt
+              '''
+            }
+            def nvdKeyBound = false
+            try {
+              withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
+                nvdKeyBound = true
+                runSecurityAudit()
+              }
+            } catch (err) {
+              // Rethrow any failure from the audit itself (findings or scanner error).
+              // Fall back only when the credential could not be bound.
+              if (nvdKeyBound) {
+                throw err
+              }
+              echo "No usable 'nvd-api-key' credential (${err}); running the NVD update keyless"
+              runSecurityAudit()
+            }
+          }
         }
       }
       post {
