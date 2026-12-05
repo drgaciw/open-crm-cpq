@@ -214,6 +214,11 @@
                     <configuration>
                         <failBuildOnCVSS>${dependency-check.failBuildOnCVSS}</failBuildOnCVSS>
                         <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
+                        <!-- DRG-945: read an NVD API key from env NVD_API_KEY if one is set.
+                             12.2.2 calls setStringIfNotEmpty(System.getenv(...)), so an unset or
+                             empty variable leaves the keyless behaviour unchanged. Env-var form
+                             (not nvdApiKey) so Maven debug logs cannot print the key. -->
+                        <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
                     </configuration>
                 </plugin>
             </plugins>
