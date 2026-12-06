@@ -40,6 +40,7 @@ import com.opencrm.common.event.dto.QuoteEvaluatedEvent;
 import com.opencrm.common.event.dto.QuoteExpiredEvent;
 import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.event.dto.QuotePricedEvent;
+import com.opencrm.common.event.dto.QuoteRevisedEvent;
 import com.opencrm.common.event.dto.RampAppliedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
@@ -389,6 +390,14 @@ public final class EventContractRegistry {
     /** DRG-420 / BC-01-03. ComposeBundle: a bundle's component structure was (re)defined. */
     public static final EventContract BUNDLE_COMPOSED_V1 = published(
             "BundleComposed", "product-service", KafkaTopics.BUNDLE_COMPOSED, BundleComposedEvent.class);
+
+    /**
+     * DRG-450 / BC-05-04. ReviseQuote: one event per revision, written in the revision's transaction by
+     * quote-service's single emission point. Registered PUBLISHED with its first producer; recommended, pending
+     * owner confirmation (docs/renewals-amendments/prereq/delegated-drg-450-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_REVISED_V1 = published(
+            "QuoteRevised", "quote-service", KafkaTopics.QUOTE_REVISED, QuoteRevisedEvent.class);
 
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
