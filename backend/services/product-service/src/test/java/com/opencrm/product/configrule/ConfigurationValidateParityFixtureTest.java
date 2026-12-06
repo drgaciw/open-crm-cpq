@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ConfigurationValidationResult;
 import com.opencrm.common.dto.ConfigurationViolation;
+import com.opencrm.product.catalog.Product;
 import com.opencrm.product.catalog.ProductRepository;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -28,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -97,6 +100,10 @@ class ConfigurationValidateParityFixtureTest {
         List<Long> selected = toLongList(fixtureCase.get("selectedProductIds"));
         List<ConfigurationRule> rules = toRules(fixtureCase.get("rules"));
         List<String> expectedErrors = toStringList(fixtureCase.get("expectedProductErrors"));
+
+        // DRG-970: the selected products are the caller's (no tenant on either side).
+        lenient().when(productRepository.findByIdAndDeletedFalse(anyLong())).thenAnswer(invocation ->
+                Optional.of(Product.builder().id(invocation.getArgument(0)).build()));
 
         // Empty selection returns early without hitting the repository (strict stubs).
         if (!selected.isEmpty()) {
