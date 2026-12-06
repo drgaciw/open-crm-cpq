@@ -98,6 +98,12 @@ class BundleStructureRulesIntegrationTest {
     @Autowired
     private ProductBundleRepository bundles;
 
+    @Autowired
+    private BundleItemRepository items;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private MockMvc mvc;
     private String tenantA;
     private String tenantB;
@@ -272,6 +278,155 @@ class BundleStructureRulesIntegrationTest {
         compose(tenantA, nest.l1, component("L2", nest.version, 1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.components[0].sku").value("L2"));
+    }
+
+    // ----- nothing commits when compose fails (fix round) -----
+
+    @Test
+    void composeOverAnUnpinnedChildCommitsNothing() throws Exception {
+        Nest nest = nest();
+        addItem(tenantA, nest.l2, productId(tenantA, "LEAF")).andExpect(status().isOk());
+
+        compose(tenantA, nest.l1, component("L2", nest.version, 1))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("BUNDLE_COMPONENT_UNPINNED"));
+
+        resolve(tenantA, nest.l1).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.components.length()").value(0));
+        Long composed = jdbc.queryForObject("SELECT count(*) FROM product.outbox_events WHERE topic = ? "
+                + "AND aggregate_id = ?", Long.class, "cpq.product.bundle.composed", String.valueOf(nest.l1));
+        org.assertj.core.api.Assertions.assertThat(composed).isZero();
+    }
+
+    // ----- multi-parent trees, ancestors of other tenants -----
+
+    @Test
+    void aSharedChildUnderTwoParentsResolvesAndIsDepthCheckedThroughBoth() throws Exception {
+        Nest nest = nest();
+        // TOP(l1) -> A(l2), B(l3) ; both contain S(l4); S contains LEAF
+        compose(tenantA, nest.l4, component("LEAF", nest.version, 1)).andExpect(status().isOk());
+        compose(tenantA, nest.l2, component("L4", nest.version, 1)).andExpect(status().isOk());
+        compose(tenantA, nest.l3, component("L4", nest.version, 1)).andExpect(status().isOk());
+        compose(tenantA, nest.l1, component("L2", nest.version, 1), component("L3", nest.version, 1))
+                .andExpect(status().isOk());
+
+        resolve(tenantA, nest.l1).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.components[0].bundle.components[0].bundle.components[0].sku")
+                        .value("LEAF"))
+                .andExpect(jsonPath("$.data.components[1].bundle.components[0].bundle.components[0].sku")
+                        .value("LEAF"));
+        // S is at level 3 under both parents; a bundle below it would be level 4 through either one.
+        long extra = bundle(tenantA, product(tenantA, "EXTRA"));
+        String version = publish(tenantA);
+        compose(tenantA, extra, component("LEAF", version, 1)).andExpect(status().isOk());
+        refused(compose(tenantA, nest.l4, component("EXTRA", version, 1)), "BUNDLE_DEPTH_EXCEEDED");
+    }
+
+    @Test
+    void aBundleOfAnotherTenantAboveAProductDoesNotCountForThisTenant() throws Exception {
+        Product leafA = product(tenantA, "LEAF");
+        // Legacy data: tenant B has a three-level chain whose bottom bundle lists tenant A's product.
+        long b1 = bundle(tenantB, product(tenantB, "B1"));
+        long b2 = bundle(tenantB, product(tenantB, "B2"));
+        long b3 = bundle(tenantB, product(tenantB, "B3"));
+        link(b1, productId(tenantB, "B2"));
+        link(b2, productId(tenantB, "B3"));
+        link(b3, leafA.getId());
+
+        long bundleOnLeaf = bundle(tenantA, leafA);
+        product(tenantA, "SEAT");
+        addItem(tenantA, bundleOnLeaf, productId(tenantA, "SEAT")).andExpect(status().isOk());
+    }
+
+    // ----- negatives for compose and resolve -----
+
+    @Test
+    void composeAndResolveOfAnUnknownBundleAreNotFound() throws Exception {
+        Nest nest = nest();
+        compose(tenantA, 999_999_999L, component("LEAF", nest.version, 1)).andExpect(status().isNotFound());
+        resolve(tenantA, 999_999_999L).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anotherTenantCannotResolveOrComposeAndTheStructureIsUnchanged() throws Exception {
+        Nest nest = nest();
+        compose(tenantA, nest.l1, component("L2", nest.version, 1)).andExpect(status().isOk());
+        product(tenantB, "L2");
+        String versionB = publish(tenantB);
+
+        resolve(tenantB, nest.l1).andExpect(status().isNotFound());
+        compose(tenantB, nest.l1, component("L2", versionB, 1)).andExpect(status().isNotFound());
+        resolve(tenantA, nest.l1).andExpect(jsonPath("$.data.components.length()").value(1));
+    }
+
+    // ----- concurrency: one lock for every write path -----
+
+    @Test
+    void twoParallelComposesCannotCreateACycle() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            tenantA = "tenant-c-" + UUID.randomUUID();
+            Nest nest = nest();
+            List<Integer> statuses = parallel(
+                    () -> compose(tenantA, nest.l1, component("L2", nest.version, 1)),
+                    () -> compose(tenantA, nest.l2, component("L1", nest.version, 1)));
+            org.assertj.core.api.Assertions.assertThat(statuses).containsExactlyInAnyOrder(200, 400);
+        }
+    }
+
+    @Test
+    void twoParallelAddItemsCannotExceedTheComponentLimit() throws Exception {
+        long bundle = bundle(tenantA, product(tenantA, "ROOT"));
+        for (int i = 0; i < 99; i++) {
+            addItem(tenantA, bundle, product(tenantA, "C" + i).getId()).andExpect(status().isOk());
+        }
+        long p1 = product(tenantA, "P1").getId();
+        long p2 = product(tenantA, "P2").getId();
+
+        List<Integer> statuses = parallel(() -> addItem(tenantA, bundle, p1), () -> addItem(tenantA, bundle, p2));
+        org.assertj.core.api.Assertions.assertThat(statuses).containsExactlyInAnyOrder(200, 400);
+    }
+
+    @Test
+    void twoParallelComposesCannotJointlyExceedTheDepthLimit() throws Exception {
+        Nest nest = nest();
+        compose(tenantA, nest.l1, component("L2", nest.version, 1)).andExpect(status().isOk());
+        compose(tenantA, nest.l4, component("LEAF", nest.version, 1)).andExpect(status().isOk());
+        // l2 -> l3 and l3 -> l4 each fit alone (3 levels) but together make four.
+        List<Integer> statuses = parallel(
+                () -> compose(tenantA, nest.l2, component("L3", nest.version, 1)),
+                () -> compose(tenantA, nest.l3, component("L4", nest.version, 1)));
+        org.assertj.core.api.Assertions.assertThat(statuses).containsExactlyInAnyOrder(200, 400);
+    }
+
+    private interface Call {
+        ResultActions run() throws Exception;
+    }
+
+    private List<Integer> parallel(Call first, Call second) throws Exception {
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            List<java.util.concurrent.Future<Integer>> futures = new ArrayList<>();
+            for (Call call : List.of(first, second)) {
+                futures.add(pool.submit(() -> {
+                    go.await();
+                    return call.run().andReturn().getResponse().getStatus();
+                }));
+            }
+            go.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (java.util.concurrent.Future<Integer> future : futures) {
+                statuses.add(future.get(60, java.util.concurrent.TimeUnit.SECONDS));
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private void link(long bundleId, long productId) {
+        items.saveAndFlush(BundleItem.builder().bundle(bundles.findById(bundleId).orElseThrow())
+                .productId(productId).quantity(1).sortOrder(0).build());
     }
 
     // ----- helpers -----

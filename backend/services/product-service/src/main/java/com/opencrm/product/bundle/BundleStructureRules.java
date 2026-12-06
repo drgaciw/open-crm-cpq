@@ -4,7 +4,10 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.product.catalog.CatalogPublishLock;
 import com.opencrm.product.catalog.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +45,11 @@ class BundleStructureRules {
     private final BundleItemRepository bundleItemRepository;
     private final ProductRepository productRepository;
     private final CatalogPublishLock advisoryLock;
+    private final JdbcTemplate jdbc;
+
+    /** How long a bundle write waits for the tenant-wide structure lock before it answers 503. */
+    @Value("${opencrm.product.bundle.lock-timeout-ms:5000}")
+    private long lockTimeoutMs = 5000;
 
     private record Shape(int levels, long nodes) {
     }
@@ -49,7 +57,21 @@ class BundleStructureRules {
     /** Serializes same-tenant bundle writes so two of them cannot jointly create a cycle or break a limit. */
     @Transactional(propagation = Propagation.MANDATORY)
     void lock(String tenantId) {
-        advisoryLock.lock("bundle-compose:" + Objects.toString(tenantId, ""));
+        // A waiter that cannot get the lock in time gives up, so waiters cannot hold every pooled connection.
+        jdbc.query("SELECT set_config('lock_timeout', ?, true)", rs -> null, lockTimeoutMs + "ms");
+        try {
+            advisoryLock.lock("bundle-compose:" + Objects.toString(tenantId, ""));
+        } catch (DataAccessException e) {
+            throw new BusinessException("Another change to this tenant's bundles is in progress; retry shortly",
+                    HttpStatus.SERVICE_UNAVAILABLE, "BUNDLE_WRITE_BUSY");
+        } finally {
+            // Best effort: after a timeout the transaction is aborted and this is skipped by the rollback.
+            try {
+                jdbc.query("SELECT set_config('lock_timeout', '0', true)", rs -> null);
+            } catch (DataAccessException ignored) {
+                // the transaction is already aborted
+            }
+        }
     }
 
     /**

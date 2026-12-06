@@ -16,10 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -54,7 +51,6 @@ public class BundleStructureService {
     private final CatalogVersionRepository catalogVersionRepository;
     private final CatalogVersionProductRepository catalogVersionProductRepository;
     private final BundleStructureRules rules;
-    private final PlatformTransactionManager transactionManager;
     private final OutboxEventPublisher outboxEventPublisher;
     private final ProductBundleService bundleService;
 
@@ -63,18 +59,11 @@ public class BundleStructureService {
     }
 
     /**
-     * Replaces the bundle's structure and emits BundleComposed. The write holds the tenant-wide structure lock only
-     * until it commits; the response is expanded afterwards in a separate read-only transaction.
+     * Replaces the bundle's structure and emits BundleComposed. The check, the write and the response expansion run
+     * in one transaction, so no error path leaves a committed change behind. The expansion is bounded by the node cap
+     * and reuses subtrees, so the tenant-wide lock is held for a bounded time.
      */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ResolvedBundleDto compose(Long bundleId, ComposeBundleRequest request) {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> write(bundleId, request));
-        TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
-        readOnly.setReadOnly(true);
-        return readOnly.execute(status -> resolve(bundleId));
-    }
-
-    private void write(Long bundleId, ComposeBundleRequest request) {
         String tenantId = ProductTenantResolver.currentTenantId();
         // Serializes same-tenant bundle writes so two of them cannot jointly create a cycle or break a limit.
         rules.lock(tenantId);
@@ -95,6 +84,7 @@ public class BundleStructureService {
 
         publishComposed(saved, tenantId, added);
         log.info("Composed bundle {} with {} components", saved.getId(), added.size());
+        return expand(saved, requireProduct(saved.getProductId()), 1, new HashSet<>(), tenantId, new Expansion());
     }
 
     /** Expands the bundle to its component tree. */
