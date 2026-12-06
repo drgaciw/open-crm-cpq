@@ -67,9 +67,14 @@ class SignatureEnvelopeRoleSecurityTest {
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
     @Import({TestJwtDecoderConfiguration.class, SignatureEnvelopeController.class,
-            SignatureEnvelopeRoleConfiguration.class, GlobalExceptionHandler.class})
+            SignatureEnvelopeWebhookController.class, SignatureEnvelopeRoleConfiguration.class,
+            GlobalExceptionHandler.class})
     static class App {
         @Bean SignatureCoordinationService coordinationService() { return COORDINATION; }
+        @Bean SignatureEnvelopeRepository envelopeRepository() { return Mockito.mock(SignatureEnvelopeRepository.class); }
+        @Bean com.opencrm.contract.signature.acl.StubESignatureProviderAdapter stubAdapter() {
+            return new com.opencrm.contract.signature.acl.StubESignatureProviderAdapter();
+        }
         @Bean SignatureEnvelopeMapper mapper() { return Mockito.mock(SignatureEnvelopeMapper.class); }
     }
 
@@ -172,7 +177,7 @@ class SignatureEnvelopeRoleSecurityTest {
                 ENVELOPE, ENVELOPE + "/", ENVELOPE + "/void", ENVELOPE + "/void/"};
         for (String path : paths) {
             for (HttpMethod method : new HttpMethod[] {HttpMethod.GET, HttpMethod.HEAD, HttpMethod.POST,
-                    HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE}) {
+                    HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE, HttpMethod.OPTIONS}) {
                 assertThat(status(MockMvcRequestBuilders.request(method, path)
                         .contentType(MediaType.APPLICATION_JSON).content("{}")
                         .header(HttpHeaders.AUTHORIZATION, bearer))).as("%s %s", method, path).isEqualTo(403);
@@ -206,11 +211,17 @@ class SignatureEnvelopeRoleSecurityTest {
     void everyControllerMappingHasARoleRule() throws Exception {
         RequestMappingHandlerMapping mappings = context.getBean(RequestMappingHandlerMapping.class);
         int seen = 0;
+        int webhooks = 0;
         for (var entry : mappings.getHandlerMethods().entrySet()) {
-            if (entry.getValue().getBeanType() != SignatureEnvelopeController.class) {
+            if (!entry.getValue().getBeanType().getPackageName().equals("com.opencrm.contract.signature")) {
                 continue;
             }
             for (String pattern : entry.getKey().getPathPatternsCondition().getPatternValues()) {
+                if (pattern.contains("/webhooks/")) {
+                    // Provider webhook: a service route gated by Internal.Invoke in its own rule (#1274), not here.
+                    webhooks++;
+                    continue;
+                }
                 String path = pattern.replaceAll("\\{[^/}]+}", UUID.randomUUID().toString());
                 for (RequestMethod method : entry.getKey().getMethodsCondition().getMethods()) {
                     assertThat(status(MockMvcRequestBuilders.request(HttpMethod.valueOf(method.name()), path)
@@ -221,7 +232,8 @@ class SignatureEnvelopeRoleSecurityTest {
                 }
             }
         }
-        assertThat(seen).as("controller mappings checked").isEqualTo(ROUTES.size());
+        assertThat(seen).as("user-route mappings checked").isEqualTo(ROUTES.size());
+        assertThat(webhooks).as("webhook mappings recognised as covered elsewhere").isEqualTo(1);
         verifyNoInteractions(COORDINATION);
     }
 
