@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +38,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/internal/v1/authorization")
 @RequiredArgsConstructor
+// DRG-965: Internal.Invoke is not enough to change roles or permissions (quote-service and pricing-service hold it).
+// Every route needs an allowlisted administrator client unless it opts out below, so a new route fails closed.
+@PreAuthorize("@authorizationAdministrators.permits(authentication)")
 @Tag(name = "Authorization", description = "Role/permission model: AssignRole, GrantPermission, Authorize")
 public class AuthorizationController {
 
@@ -65,6 +69,7 @@ public class AuthorizationController {
     }
 
     @GetMapping("/authorize")
+    @PreAuthorize("permitAll()") // read-only query for every Internal.Invoke caller; the chain still requires that role
     @Operation(summary = "Authorize(principal, action, resource): evaluated from a Caffeine cache in under 10ms warm")
     public ApiResponse<AuthorizationDecision> authorize(@RequestParam String principalId,
                                                           @RequestParam String action,
