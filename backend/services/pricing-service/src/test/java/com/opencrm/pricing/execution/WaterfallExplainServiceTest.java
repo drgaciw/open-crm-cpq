@@ -73,6 +73,26 @@ class WaterfallExplainServiceTest {
     }
 
     @Test
+    void undecodableTraceOnOverflowRowIsInvalid() {
+        PricingAuditLog overflow = row(1);
+        overflow.setTraceStatus(com.opencrm.pricing.execution.trace.TraceStatus.OVERFLOW);
+        overflow.setWaterfallTrace("not json at all");
+        when(repository.findById(1L)).thenReturn(Optional.of(overflow));
+        assertThatThrownBy(() -> service.explain("Q-1", 1L)).isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("AUDIT_WATERFALL_INVALID"));
+    }
+
+    @Test
+    void wrappedTraceWithMarginButNoWaterfallIsInvalid() {
+        PricingAuditLog overflow = row(1);
+        overflow.setTraceStatus(com.opencrm.pricing.execution.trace.TraceStatus.OVERFLOW);
+        overflow.setWaterfallTrace("{\"margin\":{\"unitCost\":4.10}}");
+        when(repository.findById(1L)).thenReturn(Optional.of(overflow));
+        assertThatThrownBy(() -> service.explain("Q-1", 1L)).isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("AUDIT_WATERFALL_INVALID"));
+    }
+
+    @Test
     void doesNotExposeAnAuditBelongingToAnotherQuote() {
         when(repository.findById(1L)).thenReturn(Optional.of(row(1)));
         assertThatThrownBy(() -> service.explain("OTHER", 1L)).isInstanceOf(ResourceNotFoundException.class);
