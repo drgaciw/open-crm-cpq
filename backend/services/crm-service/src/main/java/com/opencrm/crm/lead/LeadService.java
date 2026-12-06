@@ -1,5 +1,6 @@
 package com.opencrm.crm.lead;
 
+import com.opencrm.crm.config.RecordOwner;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.crm.contact.Contact;
@@ -48,6 +49,7 @@ public class LeadService {
         log.debug("Creating lead with title: {}", request.getTitle());
 
         Lead lead = leadMapper.toEntity(request);
+        lead.setOwnerId(RecordOwner.ownerOrCaller(lead.getOwnerId()));
 
         // Set contact if provided
         if (request.getContactId() != null) {

@@ -93,6 +93,25 @@ class ContactServiceTest {
     @DisplayName("create")
     class Create {
 
+        @org.junit.jupiter.api.AfterEach
+        void clearSecurity() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        @DisplayName("records the calling person as owner when the request names none")
+        void recordsCallerAsOwner() {
+            com.opencrm.crm.config.RecordOwnerTest.signInUser("oid-7");
+            when(contactRepository.existsByEmailIgnoreCaseAndDeletedFalse("john@example.com")).thenReturn(false);
+            when(contactMapper.toEntity(createRequest)).thenReturn(contact);
+            when(contactRepository.save(contact)).thenReturn(contact);
+            when(contactMapper.toDto(contact)).thenReturn(contactDto);
+
+            contactService.create(createRequest);
+
+            assertThat(contact.getOwnerId()).isEqualTo("oid-7");
+        }
+
         @Test
         @DisplayName("should create contact successfully")
         void shouldCreateContact() {

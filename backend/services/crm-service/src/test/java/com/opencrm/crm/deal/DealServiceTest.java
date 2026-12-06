@@ -109,6 +109,40 @@ class DealServiceTest {
     @DisplayName("create")
     class Create {
 
+        @org.junit.jupiter.api.AfterEach
+        void clearSecurity() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        @DisplayName("leaves the owner empty for a service caller and for no caller")
+        void serviceOrNoCallerLeavesOwnerEmpty() {
+            when(dealMapper.toEntity(createRequest)).thenReturn(deal);
+            when(dealRepository.save(deal)).thenReturn(deal);
+            when(dealMapper.toDto(deal)).thenReturn(dealDto);
+
+            com.opencrm.crm.config.RecordOwnerTest.signInService();
+            dealService.create(createRequest);
+            assertThat(deal.getOwnerId()).isNull();
+
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            dealService.create(createRequest);
+            assertThat(deal.getOwnerId()).isNull();
+        }
+
+        @Test
+        @DisplayName("records the calling person as owner when the request names none")
+        void recordsCallerAsOwner() {
+            com.opencrm.crm.config.RecordOwnerTest.signInUser("oid-7");
+            when(dealMapper.toEntity(createRequest)).thenReturn(deal);
+            when(dealRepository.save(deal)).thenReturn(deal);
+            when(dealMapper.toDto(deal)).thenReturn(dealDto);
+
+            dealService.create(createRequest);
+
+            assertThat(deal.getOwnerId()).isEqualTo("oid-7");
+        }
+
         @Test
         @DisplayName("should create deal successfully")
         void shouldCreateDeal() {

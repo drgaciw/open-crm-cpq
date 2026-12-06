@@ -1,5 +1,6 @@
 package com.opencrm.crm.organization;
 
+import com.opencrm.crm.config.RecordOwner;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.common.valueobject.AccountId;
 import com.opencrm.crm.contact.ContactDto;
@@ -48,6 +49,7 @@ public class OrganizationService {
         if (request.getParentOrganizationId() != null) throw hierarchyUnavailable();
         // Convert request to entity
         Organization organization = organizationMapper.toEntity(request);
+        organization.setOwnerId(RecordOwner.ownerOrCaller(organization.getOwnerId()));
 
         // Save and return
         Organization saved = organizationRepository.save(organization);
