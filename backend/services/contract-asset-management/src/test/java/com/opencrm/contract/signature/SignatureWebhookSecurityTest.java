@@ -160,7 +160,15 @@ class SignatureWebhookSecurityTest {
     void pathVariantsOfTheWebhookAreRefusedForAUserToken(String path) throws Exception {
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(BODY)
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("am-1", "Admin", "CPQ.User").bearer()))
-                .andExpect(result -> assertThat(result.getResponse().getStatus()).isEqualTo(path.contains("/Webhooks/") ? 500 : 403));
+                .andExpect(result -> {
+                    int code = result.getResponse().getStatus();
+                    if (path.contains("/Webhooks/")) {
+                        // Matches no route; the exact status here is the test slice's handler, so only "not 2xx".
+                        assertThat(code / 100).isNotEqualTo(2);
+                    } else {
+                        assertThat(code).isEqualTo(403);
+                    }
+                });
         verifyNoInteractions(coordination, repository);
     }
 
