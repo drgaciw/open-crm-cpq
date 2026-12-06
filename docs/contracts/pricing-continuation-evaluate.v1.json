@@ -1,0 +1,62 @@
+{
+  "_comment": "DRG-974 contract for POST /api/v1/pricing/continuation/evaluate. Read by pricing-service (ContinuationEvaluateContractTest, provider) and quote-service (LifecycleContinuationContractTest, consumer). Change this file only together with both sides; either test fails when the shapes drift.",
+  "request": {
+    "currency": "USD",
+    "lines": [
+      {
+        "lineRef": "11111111-1111-4111-8111-111111111111",
+        "action": "UPDATE",
+        "quantitySemantics": "DELTA",
+        "startQuantity": "10.0000",
+        "deltaQuantity": "5.0000",
+        "endQuantity": "15.0000",
+        "amendMode": "RETAIN_CONTRACTED",
+        "prorationMethod": "DAILY",
+        "effectiveFrom": "2026-11-01",
+        "effectiveTo": "2027-10-31",
+        "productExternalId": "sku-seat"
+      },
+      {
+        "lineRef": "22222222-2222-4222-8222-222222222222",
+        "action": "ADD",
+        "quantitySemantics": "ABSOLUTE",
+        "startQuantity": "0.0000",
+        "deltaQuantity": "2.0000",
+        "endQuantity": "2.0000",
+        "amendMode": "RETAIN_CONTRACTED",
+        "prorationMethod": "DAILY",
+        "effectiveFrom": "2026-11-01",
+        "effectiveTo": "2027-10-31",
+        "productExternalId": "sku-seat"
+      }
+    ]
+  },
+  "response": {
+    "success": true,
+    "traceId": "trace-example",
+    "data": {
+      "traceId": "trace-example",
+      "policyId": "rs-default-001",
+      "policyVersion": "1",
+      "lines": [
+        {
+          "lineRef": "11111111-1111-4111-8111-111111111111",
+          "policyDecisionId": "decision-example",
+          "policyId": "rs-default-001",
+          "policyVersion": "1",
+          "traceId": "trace-example",
+          "productExternalId": "sku-seat",
+          "endQuantity": "15.0000",
+          "procedureStatus": "UNBOUND",
+          "inputsDigest": "digest-example",
+          "explanationCodes": ["PRORATION_PROCEDURE_UNBOUND"]
+        }
+      ]
+    }
+  },
+  "consumerView": {
+    "fields": ["traceId", "policyId", "policyVersion", "lines"],
+    "lineFields": ["lineRef", "policyDecisionId", "policyId", "policyVersion", "traceId", "productExternalId",
+      "pricebookVersion", "configurationHash", "procedureStatus", "unitRate", "amount", "endQuantity"]
+  }
+}

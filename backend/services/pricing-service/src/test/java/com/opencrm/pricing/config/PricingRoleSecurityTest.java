@@ -80,7 +80,8 @@ class PricingRoleSecurityTest {
             r(HttpMethod.GET, "/api/v1/pricing/audit/Q-1"),
             r(HttpMethod.GET, "/api/v1/pricing/waterfall/Q-1"),
             r(HttpMethod.GET, "/api/v1/pricing/waterfall/Q-1/lines/0"),
-            r(HttpMethod.GET, "/api/v1/pricing/contracted-prices/resolve"));
+            r(HttpMethod.GET, "/api/v1/pricing/contracted-prices/resolve"),
+            r(HttpMethod.POST, "/api/v1/pricing/continuation/evaluate"));
 
     /** Customer reads: commercial roles only. */
     private static final List<Route> CUSTOMER_READS = List.of(
@@ -239,7 +240,8 @@ class PricingRoleSecurityTest {
         String noRole = TestTokens.user("bob").bearer();
         for (String path : List.of("/api/v1/pricing/execute", "/api/v1/pricing/audit/Q-1",
                 "/api/v1/pricing/waterfall/Q-1", "/api/v1/pricing/contracted-prices/resolve",
-                "/api/v1/pricing/price-lines", "/api/v1/pricing-customers", "/api/v1/rules/1",
+                "/api/v1/pricing/price-lines", "/api/v1/pricing/continuation/evaluate",
+                "/api/v1/pricing-customers", "/api/v1/rules/1",
                 "/api/v1/rule-sets", "/api/v1/pricing/guidance-bands", "/api/v1/pricing/currency-rates/1",
                 "/api/v1/pricing/procedures")) {
             for (HttpMethod method : List.of(HttpMethod.HEAD, HttpMethod.PATCH, HttpMethod.DELETE)) {
@@ -255,7 +257,8 @@ class PricingRoleSecurityTest {
     void pathVariants() throws Exception {
         String noRole = TestTokens.user("bob").bearer();
         for (String path : List.of("/api/v1/pricing/execute/", "/api/v1/pricing/audit/Q-1/",
-                "/api/v1/pricing-customers/", "/api/v1/rules/1/", "/api/v1/rule-sets/",
+                "/api/v1/pricing-customers/", "/api/v1/pricing/continuation/evaluate/", "/api/v1/rules/1/",
+                "/api/v1/rule-sets/",
                 "/api/v1/pricing/guidance-bands/", "/api/v1/pricing/currency-rates/",
                 "/api/v1/pricing//execute")) {
             int status = call(r(HttpMethod.POST, path), noRole);

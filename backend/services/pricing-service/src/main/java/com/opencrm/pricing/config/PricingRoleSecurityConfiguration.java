@@ -14,7 +14,8 @@ import java.util.stream.Stream;
  * In {@code dev} mode the chain permits everything, as for every other API.
  *
  * <ul>
- *   <li><b>Execution</b> (execute, price-lines, audit, waterfall, contracted-price resolve): {@code CPQ.User},
+ *   <li><b>Execution</b> (execute, price-lines, audit, waterfall, contracted-price resolve, and the DRG-974
+ *       continuation evaluate, which quote-service calls with the relayed user token): {@code CPQ.User},
  *       {@code DealDesk}, {@code SalesVP}, {@code CFO}, {@code Admin}, and {@code Internal.Invoke}. quote-service
  *       relays the user's token and falls back to its own service token when no user is on the thread, so service
  *       tokens must pass here.</li>
@@ -45,7 +46,8 @@ class PricingRoleSecurityConfiguration {
         return rules -> rules
                 .requestMatchers("/api/v1/pricing/execute", "/api/v1/pricing/execute/**",
                         "/api/v1/pricing/price-lines", "/api/v1/pricing/price-lines/**",
-                        "/api/v1/pricing/audit/**", "/api/v1/pricing/waterfall/**")
+                        "/api/v1/pricing/audit/**", "/api/v1/pricing/waterfall/**",
+                        "/api/v1/pricing/continuation", "/api/v1/pricing/continuation/**")
                 .hasAnyAuthority(execution)
                 .requestMatchers(HttpMethod.POST, "/api/v1/pricing/contracted-prices/**")
                 .hasAuthority(admin)
