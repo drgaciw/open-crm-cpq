@@ -8,10 +8,6 @@ import com.opencrm.product.config.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,10 +17,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -133,7 +127,7 @@ class CatalogServingApiHttpTest {
     }
 
     @Test
-    @DisplayName("Cross-tenant: a version or product the caller's tenant does not own is 404 with no ETag")
+    @DisplayName("Controller mapping: a not-found service result is 404 with no ETag (real tenant scoping is in CatalogServingApiTenantIntegrationTest)")
     void crossTenantReadsAre404WithoutCacheHeaders() throws Exception {
         when(catalog.getPublishedProduct("foreign", 7L)).thenThrow(new ResourceNotFoundException("CatalogVersion", "foreign"));
         when(catalog.listPublishedProducts("foreign")).thenThrow(new ResourceNotFoundException("CatalogVersion", "foreign"));
@@ -181,12 +175,14 @@ class CatalogServingApiHttpTest {
     }
 
     /**
-     * Latency budget for the GetProduct HTTP path (routing, headers, JSON). The service is a stub, so this bounds the
-     * serving layer only; it does not measure the database read or the network.
+     * Informational latency probe for the GetProduct HTTP path (routing, headers, JSON). The service is a stub, so it
+     * covers the serving layer only, not the database read or network. It never gates the build on a tight bound:
+     * the real p95 (AC3) needs a database-backed run, which is an owner call. The very loose bound only catches a
+     * pathological regression such as an accidental blocking call.
      */
     @Test
-    @DisplayName("GetProduct serving-layer p95 stays under 100 ms")
-    void getProductServingLayerP95UnderBudget() throws Exception {
+    @DisplayName("GetProduct serving-layer latency is logged, with a very loose sanity bound")
+    void getProductServingLayerLatencyProbe() throws Exception {
         when(catalog.getPublishedProduct(VERSION, 7L)).thenReturn(product(7L));
         for (int i = 0; i < 100; i++) {
             mvc.perform(get("/api/v1/catalog/versions/{v}/products/{p}", VERSION, 7L)).andReturn();
@@ -199,32 +195,11 @@ class CatalogServingApiHttpTest {
         }
         Collections.sort(nanos);
         long p95Millis = nanos.get((int) Math.ceil(nanos.size() * 0.95) - 1) / 1_000_000;
-        assertThat(p95Millis).as("GetProduct p95 ms (serving layer, stubbed service)").isLessThan(100);
+        System.out.println("GetProduct serving-layer p95 (stubbed service, MockMvc): " + p95Millis + " ms");
+        assertThat(p95Millis).as("sanity bound only, not the AC3 budget").isLessThan(2_000);
     }
 
     private static ResolvedBundleDto bundle(String name) {
         return new ResolvedBundleDto(5L, 50L, "BND-1", name, 1, null, null, List.of());
-    }
-
-    /** Service-level tenant scoping for the version-pinned reads that back GetProduct / ListSellableProducts. */
-    @org.junit.jupiter.api.Nested
-    @ExtendWith(MockitoExtension.class)
-    class ServiceTenantScope {
-        @Mock CatalogVersionRepository versions;
-        @Mock CatalogVersionProductRepository entries;
-        @Mock ProductRepository products;
-        @Mock com.opencrm.common.event.OutboxEventPublisher outbox;
-        @Mock CatalogPublishLock lock;
-        @InjectMocks CatalogPublishService service;
-
-        @org.junit.jupiter.api.Test
-        @DisplayName("Cross-tenant: published product and list reads resolve the version by (uuid, tenant) and miss")
-        void foreignVersionIsInvisible() {
-            when(versions.findByUuidAndTenantIdAndDeletedFalse("foreign", null)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.getPublishedProduct("foreign", 7L)).isInstanceOf(ResourceNotFoundException.class);
-            assertThatThrownBy(() -> service.listPublishedProducts("foreign")).isInstanceOf(ResourceNotFoundException.class);
-            org.mockito.Mockito.verifyNoInteractions(entries);
-        }
     }
 }

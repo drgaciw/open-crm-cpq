@@ -4,6 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 
@@ -17,6 +20,11 @@ import org.springframework.http.ResponseEntity;
 public final class CatalogHttpCache {
 
     public static final String CATALOG_VERSION_HEADER = "X-Catalog-Version";
+
+    private static final JsonMapper CANONICAL = JsonMapper.builder()
+            .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .build();
 
     private CatalogHttpCache() {
     }
@@ -33,13 +41,18 @@ public final class CatalogHttpCache {
 
     /**
      * Weak ETag derived from the DTO payload (not the envelope, which carries a timestamp), for content that is
-     * not tied to one catalog version (live bundle structure). Relies on deterministic record/list toString.
+     * not tied to one catalog version (live bundle structure). The payload is hashed through a Jackson mapper with
+     * sorted properties and map keys, so the tag does not depend on {@code toString} formatting.
      */
     public static <T> ResponseEntity<T> contentHashed(T body, Object payload) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noCache().cachePrivate())
-                .eTag("W/\"" + sha256(String.valueOf(payload)) + "\"")
+                .eTag("W/\"" + sha256(canonicalJson(payload)) + "\"")
                 .body(body);
+    }
+
+    private static String canonicalJson(Object payload) {
+        return CANONICAL.writeValueAsString(payload);
     }
 
     private static String sha256(String value) {
