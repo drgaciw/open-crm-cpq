@@ -11,11 +11,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -31,11 +33,15 @@ public class ProductBundleService {
     private final ProductRepository productRepository;
     private final ProductBundleMapper bundleMapper;
     private final OutboxEventPublisher outboxEventPublisher;
+    private final BundleStructureRules rules;
 
     public ProductBundleDto create(ProductBundleCreateRequest request) {
         log.debug("Creating bundle for product ID: {}", request.getProductId());
 
+        String tenantId = ProductTenantResolver.currentTenantId();
+        rules.lock(tenantId);
         requireOwnedProduct(request.getProductId());
+        rules.verify(null, request.getProductId(), List.of(), tenantId);
 
         ProductBundle bundle = bundleMapper.toEntity(request);
         ProductBundle saved = bundleRepository.save(bundle);
@@ -118,6 +124,8 @@ public class ProductBundleService {
     public ProductBundleDto addItem(Long bundleId, BundleItemCreateRequest request) {
         log.debug("Adding item to bundle ID: {}", bundleId);
 
+        String tenantId = ProductTenantResolver.currentTenantId();
+        rules.lock(tenantId);
         ProductBundle bundle = requireOwnedBundle(bundleId);
         requireOwnedProduct(request.getProductId());
 
@@ -126,6 +134,19 @@ public class ProductBundleService {
                     "Bundle has reached maximum items (" + bundle.getMaxItems() + ")",
                     "BUNDLE_MAX_ITEMS_EXCEEDED"
             );
+        }
+        List<Long> components = new ArrayList<>(bundle.getItems().stream()
+                .filter(existing -> !existing.isDeleted()).map(BundleItem::getProductId).toList());
+        if (components.size() >= BundleStructureRules.MAX_COMPONENTS) {
+            throw new BusinessException("Bundle has reached the limit of "
+                    + BundleStructureRules.MAX_COMPONENTS + " components", "BUNDLE_MAX_ITEMS_EXCEEDED");
+        }
+        components.add(request.getProductId());
+        if (rules.verify(bundle.getId(), bundle.getProductId(), components, tenantId)) {
+            // A nested bundle's items must be pinned to a SKU and catalog version, or its parents stop resolving.
+            throw new BusinessException("Bundle " + bundleId + " is part of another bundle; change its components "
+                    + "with the compose route so they are pinned to a SKU and catalog version",
+                    HttpStatus.CONFLICT, "BUNDLE_ITEM_REQUIRES_COMPOSE");
         }
 
         BundleItem item = BundleItem.builder()

@@ -43,6 +43,9 @@ class ProductBundleLifecycleEventTest {
     @Mock
     private OutboxEventPublisher outboxEventPublisher;
 
+    @Mock
+    private BundleStructureRules rules;
+
     @InjectMocks
     private ProductBundleService bundleService;
 

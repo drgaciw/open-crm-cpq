@@ -5,7 +5,6 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.BundleComposedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
-import com.opencrm.product.catalog.CatalogPublishLock;
 import com.opencrm.product.catalog.CatalogVersion;
 import com.opencrm.product.catalog.CatalogVersionProduct;
 import com.opencrm.product.catalog.CatalogVersionProductRepository;
@@ -17,13 +16,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -42,14 +46,15 @@ import java.util.Set;
 public class BundleStructureService {
 
     /** Most bundle levels in one tree, counting the requested bundle as level 1. */
-    static final int MAX_LEVELS = 3;
+    static final int MAX_LEVELS = BundleStructureRules.MAX_LEVELS;
 
     private final ProductBundleRepository bundleRepository;
     private final BundleItemRepository bundleItemRepository;
     private final ProductRepository productRepository;
     private final CatalogVersionRepository catalogVersionRepository;
     private final CatalogVersionProductRepository catalogVersionProductRepository;
-    private final CatalogPublishLock advisoryLock;
+    private final BundleStructureRules rules;
+    private final PlatformTransactionManager transactionManager;
     private final OutboxEventPublisher outboxEventPublisher;
     private final ProductBundleService bundleService;
 
@@ -57,16 +62,28 @@ public class BundleStructureService {
                           int quantity, int sortOrder) {
     }
 
-    /** Replaces the bundle's structure and emits BundleComposed. */
+    /**
+     * Replaces the bundle's structure and emits BundleComposed. The write holds the tenant-wide structure lock only
+     * until it commits; the response is expanded afterwards in a separate read-only transaction.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ResolvedBundleDto compose(Long bundleId, ComposeBundleRequest request) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> write(bundleId, request));
+        TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
+        readOnly.setReadOnly(true);
+        return readOnly.execute(status -> resolve(bundleId));
+    }
+
+    private void write(Long bundleId, ComposeBundleRequest request) {
         String tenantId = ProductTenantResolver.currentTenantId();
-        // Serializes same-tenant composes so two of them cannot jointly create a cycle or a fourth level.
-        advisoryLock.lock("bundle-compose:" + Objects.toString(tenantId, ""));
+        // Serializes same-tenant bundle writes so two of them cannot jointly create a cycle or break a limit.
+        rules.lock(tenantId);
         ProductBundle bundle = requireBundle(bundleId, tenantId);
 
         checkItemLimits(request);
         List<Pinned> components = pin(request, tenantId);
-        checkNesting(bundle.getProductId(), components, tenantId);
+        rules.verify(bundle.getId(), bundle.getProductId(),
+                components.stream().map(component -> component.snapshot().getProductId()).toList(), tenantId);
 
         bundle.getItems().forEach(BundleItem::softDelete);
         List<BundleItem> added = components.stream().map(component -> toItem(bundle, component)).toList();
@@ -78,7 +95,6 @@ public class BundleStructureService {
 
         publishComposed(saved, tenantId, added);
         log.info("Composed bundle {} with {} components", saved.getId(), added.size());
-        return expand(saved, requireProduct(saved.getProductId()), 1, new HashSet<>(), tenantId);
     }
 
     /** Expands the bundle to its component tree. */
@@ -86,7 +102,7 @@ public class BundleStructureService {
     public ResolvedBundleDto resolve(Long bundleId) {
         String tenantId = ProductTenantResolver.currentTenantId();
         ProductBundle bundle = requireBundle(bundleId, tenantId);
-        return expand(bundle, requireProduct(bundle.getProductId()), 1, new HashSet<>(), tenantId);
+        return expand(bundle, requireProduct(bundle.getProductId()), 1, new HashSet<>(), tenantId, new Expansion());
     }
 
     private ProductBundle requireBundle(Long bundleId, String tenantId) {
@@ -154,90 +170,55 @@ public class BundleStructureService {
                         .map(product -> new Snapshot(version, product)));
     }
 
-    /** The bundle that defines a product's structure, if it is a bundle. More than one cannot be expanded. */
-    private Optional<ProductBundle> childBundle(Long productId) {
-        List<ProductBundle> bundles = bundleRepository.findByProductIdAndDeletedFalse(productId);
-        if (bundles.size() > 1) {
-            throw new BusinessException("Product " + productId + " has more than one bundle; cannot expand it",
-                    "BUNDLE_COMPONENT_AMBIGUOUS");
+    /** Per-resolve state: expanded subtrees are reused, and the total node count is bounded. */
+    private static final class Expansion {
+        private record Done(ResolvedBundleDto dto, long nodes) {
         }
-        return bundles.stream().findFirst();
-    }
 
-    /** Refuses a cycle, or a tree deeper than {@link #MAX_LEVELS} through this bundle, above or below it. */
-    private void checkNesting(Long rootProductId, List<Pinned> components, String tenantId) {
-        Set<Long> path = new HashSet<>(Set.of(rootProductId));
-        int below = 0;
-        for (Pinned component : components) {
-            below = Math.max(below, levelsOf(component.snapshot().getProductId(), path));
-        }
-        int above = levelsAbove(rootProductId, new HashSet<>(Set.of(rootProductId)), tenantId);
-        if (above + 1 + below > MAX_LEVELS) {
-            throw depthExceeded();
-        }
-    }
+        private final Map<String, Done> expanded = new HashMap<>();
+        private long nodes;
 
-    /** Bundle levels in the tree rooted at a product: 0 for a product that is not a bundle. */
-    private int levelsOf(Long productId, Set<Long> path) {
-        if (path.contains(productId)) {
-            throw cycle(productId);
-        }
-        Optional<ProductBundle> bundle = childBundle(productId);
-        if (bundle.isEmpty()) {
-            return 0;
-        }
-        path.add(productId);
-        if (path.size() > MAX_LEVELS) {
-            throw depthExceeded();
-        }
-        int below = 0;
-        for (BundleItem item : bundle.get().getItems()) {
-            below = Math.max(below, levelsOf(item.getProductId(), path));
-        }
-        path.remove(productId);
-        return 1 + below;
-    }
-
-    /** Longest chain of this tenant's bundles that contain a product, directly or transitively. */
-    private int levelsAbove(Long productId, Set<Long> path, String tenantId) {
-        int above = 0;
-        for (BundleItem item : bundleItemRepository.findByProductIdAndDeletedFalse(productId)) {
-            ProductBundle parent = item.getBundle();
-            Long parentProductId = parent.getProductId();
-            if (parent.isDeleted() || path.contains(parentProductId) || !ownedBy(parentProductId, tenantId)) {
-                continue;
+        private void count(long added) {
+            nodes += added;
+            if (nodes > BundleStructureRules.MAX_NODES) {
+                throw BundleStructureRules.tooLarge();
             }
-            path.add(parentProductId);
-            // Stop climbing once the chain alone is already too long.
-            int higher = path.size() > MAX_LEVELS ? 0 : levelsAbove(parentProductId, path, tenantId);
-            above = Math.max(above, 1 + higher);
-            path.remove(parentProductId);
         }
-        return above;
     }
 
     private ResolvedBundleDto expand(ProductBundle bundle, Product product, int level, Set<Long> path,
-                                     String tenantId) {
+                                     String tenantId, Expansion expansion) {
         if (level > MAX_LEVELS) {
             throw depthExceeded();
         }
+        String key = bundle.getId() + "@" + level;
+        Expansion.Done done = expansion.expanded.get(key);
+        if (done != null) {
+            expansion.count(done.nodes());
+            return done.dto();
+        }
+        long before = expansion.nodes;
         path.add(bundle.getProductId());
         List<ResolvedBundleDto.Component> components = bundle.getItems().stream()
                 .filter(item -> !item.isDeleted())
                 .sorted(Comparator.comparingInt(BundleItem::getSortOrder))
-                .map(item -> expandItem(item, level, path, tenantId))
+                .map(item -> expandItem(item, level, path, tenantId, expansion))
                 .toList();
         path.remove(bundle.getProductId());
-        return new ResolvedBundleDto(bundle.getId(), bundle.getProductId(), product.getSku(), bundle.getName(), level,
-                bundle.getMinItems(), bundle.getMaxItems(), components);
+        ResolvedBundleDto dto = new ResolvedBundleDto(bundle.getId(), bundle.getProductId(), product.getSku(),
+                bundle.getName(), level, bundle.getMinItems(), bundle.getMaxItems(), components);
+        expansion.expanded.put(key, new Expansion.Done(dto, expansion.nodes - before));
+        return dto;
     }
 
-    private ResolvedBundleDto.Component expandItem(BundleItem item, int level, Set<Long> path, String tenantId) {
+    private ResolvedBundleDto.Component expandItem(BundleItem item, int level, Set<Long> path, String tenantId,
+                                                   Expansion expansion) {
         if (!item.isPinned()) {
             throw new BusinessException("Bundle item " + item.getId()
                     + " has no SKU and catalog version; compose the bundle first",
                     HttpStatus.CONFLICT, "BUNDLE_COMPONENT_UNPINNED");
         }
+        expansion.count(1);
         Snapshot snapshot = findSnapshot(item.getCatalogVersionId(), item.getComponentSku(), tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "SKU " + item.getComponentSku() + " in catalog version " + item.getCatalogVersionId()));
@@ -245,8 +226,8 @@ public class BundleStructureService {
         if (path.contains(productId)) {
             throw cycle(productId);
         }
-        ResolvedBundleDto nested = childBundle(productId)
-                .map(child -> expand(child, requireProduct(productId), level + 1, path, tenantId))
+        ResolvedBundleDto nested = rules.childBundle(productId)
+                .map(child -> expand(child, requireProduct(productId), level + 1, path, tenantId, expansion))
                 .orElse(null);
         return new ResolvedBundleDto.Component(productId, snapshot.product().getSku(), snapshot.product().getName(),
                 item.getCatalogVersionId(), snapshot.version().getVersionNumber(), !item.isOptional(),
