@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * DRG-419: V1_13 on real Postgres. Hibernate {@code validate} checks the new entities against the migrated
+ * DRG-419: V1_14 on real Postgres. Hibernate {@code validate} checks the new entities against the migrated
  * schema, the tenant query runs for both a named and the null tenant, and the constraints hold.
  */
 @Tag("integration")
