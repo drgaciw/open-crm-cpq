@@ -148,6 +148,9 @@ class EventContractRegistryTest {
                 "ContractedPriceRecorded v1, pricing-service, PUBLISHED");
         // DRG-310 / BC-20-02: RecordDecision; approval-routing hosts the decision ledger, pending owner confirmation.
         expected.put("cpq.audit.decision.recorded", "DecisionRecorded v1, approval-routing, PUBLISHED");
+        // DRG-456 / BC-06-03: RenderDocument's single producer.
+        expected.put("cpq.document.rendered", "DocumentRendered v1, document-generation, PUBLISHED");
+
         // DRG-420 / BC-01-03: ComposeBundle's single producer.
         expected.put("cpq.product.bundle.composed", "BundleComposed v1, product-service, PUBLISHED");
         // DRG-463 / BC-07-06: PUBLISHED with its first producer, FulfilObligation.
