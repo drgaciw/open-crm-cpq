@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { SKIP_NOT_FOUND_TOAST } from '@frontend/shared-data-access';
 import {
   AttributeValueDto,
   AttributeValueSetRequest,
@@ -37,9 +38,11 @@ export class ProductAttributeService {
     );
   }
 
+  /** A 404 means the product is not visible to the caller; the caller handles it, so no global toast. */
   listValues(productId: number): Observable<AttributeValueDto[]> {
     return this.http.get<AttributeValueDto[]>(
       `${this.basePath}/products/${productId}/values`,
+      { context: new HttpContext().set(SKIP_NOT_FOUND_TOAST, true) },
     );
   }
 

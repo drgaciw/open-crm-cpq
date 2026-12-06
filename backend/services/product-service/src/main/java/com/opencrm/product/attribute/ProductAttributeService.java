@@ -3,6 +3,7 @@ package com.opencrm.product.attribute;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.product.catalog.ProductRepository;
+import com.opencrm.product.catalog.ProductTenantResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -67,8 +69,7 @@ public class ProductAttributeService {
     public AttributeValueDto setAttributeValue(Long productId, AttributeValueSetRequest request) {
         log.debug("Setting attribute {} for product {}", request.getAttributeId(), productId);
 
-        productRepository.findByIdAndDeletedFalse(productId)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
+        requireOwnedProduct(productId);
 
         ProductAttribute attribute = attributeRepository.findByIdAndDeletedFalse(request.getAttributeId())
                 .orElseThrow(() -> new ResourceNotFoundException("ProductAttribute", request.getAttributeId()));
@@ -97,6 +98,7 @@ public class ProductAttributeService {
 
     @Transactional(readOnly = true)
     public List<AttributeValueDto> getAttributeValues(Long productId) {
+        requireOwnedProduct(productId);
         List<ProductAttributeValue> values = attributeValueRepository.findByProductIdAndDeletedFalse(productId);
 
         Set<Long> attributeIds = values.stream()
@@ -115,5 +117,13 @@ public class ProductAttributeService {
                 .value(v.getValue())
                 .build()
         ).toList();
+    }
+
+    /** Same tenant rule as the bundle routes: a null tenant matches only a product without one. */
+    private void requireOwnedProduct(Long productId) {
+        String tenantId = ProductTenantResolver.currentTenantId();
+        productRepository.findByIdAndDeletedFalse(productId)
+                .filter(product -> Objects.equals(product.getTenantId(), tenantId))
+                .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
     }
 }
