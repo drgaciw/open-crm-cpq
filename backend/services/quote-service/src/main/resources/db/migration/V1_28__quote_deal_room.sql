@@ -1,6 +1,6 @@
 -- DRG-453 / BC-05-07: deal room shares (single-use acceptance tokens) and activity timeline.
 -- Additive: two new tables, no change to existing ones. Only the SHA-256 of a token is stored.
--- V1_25 and V1_27 belong to DRG-450; this number may need renumbering at merge.
+-- V1_25 and V1_27 belong to DRG-450; this migration follows them at V1_28.
 -- Rollback (manual; apply in the quote schema, discards deal room history):
 --   DROP TABLE IF EXISTS quote_deal_room_activities;
 --   DROP TABLE IF EXISTS quote_deal_room_shares;
