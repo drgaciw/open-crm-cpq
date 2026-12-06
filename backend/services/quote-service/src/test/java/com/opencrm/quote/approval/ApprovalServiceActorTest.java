@@ -46,7 +46,7 @@ class ApprovalServiceActorTest {
     }
 
     private Quote quote(QuoteStatus status) {
-        Quote quote = Quote.builder().quoteNumber("Q-42").status(status).build();
+        Quote quote = Quote.builder().quoteNumber("Q-42").status(status).approvalTier("DEAL_DESK").build();
         quote.setId(42L);
         when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
         return quote;
