@@ -141,17 +141,12 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public Page<ProductDto> list(Pageable pageable, ProductType productType, ProductCategory category, ProductStatus status) {
-        Page<Product> products;
-
-        if (productType != null) {
-            products = productRepository.findByProductTypeAndDeletedFalse(productType, pageable);
-        } else if (category != null) {
-            products = productRepository.findByCategoryAndDeletedFalse(category, pageable);
-        } else if (status != null) {
-            products = productRepository.findByStatusAndDeletedFalse(status, pageable);
-        } else {
-            products = productRepository.findByDeletedFalse(pageable);
-        }
+        // The list keeps its one-filter precedence (type, then category, then status); only the tenant is new.
+        ProductType type = productType;
+        ProductCategory cat = productType == null ? category : null;
+        ProductStatus stat = productType == null && category == null ? status : null;
+        Page<Product> products = productRepository.listByTenant(
+                ProductTenantResolver.currentTenantId(), type, cat, stat, pageable);
 
         return products.map(productMapper::toDto);
     }
@@ -164,7 +159,7 @@ public class ProductService {
     /** Text search narrowed by optional category and status across the whole result set (DRG-754). */
     @Transactional(readOnly = true)
     public Page<ProductDto> search(String query, ProductCategory category, ProductStatus status, Pageable pageable) {
-        return productRepository.search(query, category, status, pageable).map(productMapper::toDto);
+        return productRepository.search(ProductTenantResolver.currentTenantId(), query, category, status, pageable).map(productMapper::toDto);
     }
 
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)
