@@ -5,6 +5,9 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionRatePeriod;
 import com.opencrm.contract.repository.SubscriptionRepository;
+import com.opencrm.contract.security.CallerTenant;
+import com.opencrm.security.SecurityUtils;
+import com.opencrm.security.web.EntraRoleAuthorities;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,6 +30,7 @@ public class RampScheduleService {
     private final SubscriptionRepository subscriptions;
     private final SubscriptionRatePeriodRepository periods;
     private final JdbcTemplate jdbc;
+    private static final String INTERNAL_AUTHORITY = EntraRoleAuthorities.authorityFor("Internal.Invoke");
 
     public RampScheduleDto byNumber(String number, LocalDate asOf) {
         return byNumber(number, asOf, false);
@@ -37,14 +41,28 @@ public class RampScheduleService {
     }
 
     private RampScheduleDto byNumber(String number, LocalDate asOf, boolean internal) {
-        Subscription subscription = subscriptions.findBySubscriptionNumberAndDeletedFalse(number)
+        UUID tenant = internal ? null : CallerTenant.currentOrNull();
+        Subscription subscription = (tenant == null
+                ? subscriptions.findBySubscriptionNumberAndDeletedFalse(number)
+                : subscriptions.findBySubscriptionNumberAndTenantIdAndDeletedFalse(number, tenant))
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription", number));
         return map(subscription, asOf == null ? LocalDate.now(java.time.Clock.systemUTC()) : asOf, internal);
     }
     public RampScheduleDto byId(Long id, LocalDate asOf) {
-        Subscription subscription = subscriptions.findById(id).filter(value -> !value.isDeleted())
+        UUID tenant = isInternalService() ? null : CallerTenant.currentOrNull();
+        Subscription subscription = (tenant == null ? subscriptions.findById(id)
+                : subscriptions.findByIdAndTenantId(id, tenant)).filter(value -> !value.isDeleted())
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription", id));
         return map(subscription, asOf == null ? LocalDate.now(java.time.Clock.systemUTC()) : asOf, false);
+    }
+
+    /**
+     * quote-service reads this route with its own service token when a renewal event arrives. A token that carries
+     * {@code Internal.Invoke} is an application, not a user, and is trusted as the internal route is (DRG-958 AC-5).
+     */
+    private static boolean isInternalService() {
+        return SecurityUtils.getCurrentCaller()
+                .map(caller -> caller.hasAuthority(INTERNAL_AUTHORITY)).orElse(false);
     }
 
     private RampScheduleDto map(Subscription subscription, LocalDate asOf, boolean internal) {
