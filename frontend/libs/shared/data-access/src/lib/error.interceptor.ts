@@ -1,8 +1,11 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { ApiError } from '@frontend/shared-models';
 import { NotificationService } from './notification.service';
+
+/** Set on a request whose 404 is an expected answer: no toast is shown; the error is still re-thrown. */
+export const SKIP_NOT_FOUND_TOAST = new HttpContextToken<boolean>(() => false);
 
 /**
  * Interceptor that catches HTTP errors and displays user-friendly notifications.
@@ -70,7 +73,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       // Display the error notification
-      notificationService.error(errorMessage);
+      const expectedNotFound =
+        error instanceof HttpErrorResponse && error.status === 404 && req.context.get(SKIP_NOT_FOUND_TOAST);
+      if (!expectedNotFound) {
+        notificationService.error(errorMessage);
+      }
 
       // Re-throw the error so it can be handled by the calling code if needed
       return throwError(() => error);

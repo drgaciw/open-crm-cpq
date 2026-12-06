@@ -285,6 +285,39 @@ class QuoteContinuationServiceTest {
         verify(repository).save(any(Quote.class));
     }
 
+    @Test void userAuthoredContinuationStoresTheCallerTid() {
+        TestCallers.user("caller-tid");
+        soldBy("synthetic-customer","origin-tid");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isEqualTo("caller-tid");
+    }
+    @Test void eventRenewalDraftStoresTheTenantOfTheQuoteThatSoldTheSourceLine() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        soldBy("synthetic-customer","origin-tid");
+        continuations.draftRenewal(renewalEvent(), null, "event-1", null);
+        assertThat(saved.getTenantId()).isEqualTo("origin-tid");
+    }
+    @Test void serviceTokenTidIsNotStampedWhenNoSourceQuoteIsKnown() {
+        TestCallers.service("service-tid");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+    }
+    @Test void sourceQuoteOfAnotherCustomerOrWithoutTenantLeavesTheTenantNull() {
+        soldBy("another-customer","origin-tid");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+        soldBy("synthetic-customer",null);
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+        soldBy("synthetic-customer","  ");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+    }
+    @AfterEach void clearCaller() { TestCallers.clear(); }
+    private void soldBy(String customer,String tenant) {
+        when(lines.findByUuid("source-line")).thenReturn(Optional.of(TestCallers.soldLine(customer,tenant)));
+    }
+
     private SubscriptionRenewalEligibleEvent renewalEvent() {
         return new SubscriptionRenewalEligibleEvent("SUB-R3", LocalDate.of(2029, 12, 1), "Growth", "HIGH", null);
     }

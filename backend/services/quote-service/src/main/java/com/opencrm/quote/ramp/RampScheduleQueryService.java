@@ -1,7 +1,7 @@
 package com.opencrm.quote.ramp;
 
-import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.lineitem.QuoteLineItemService;
 import com.opencrm.quote.quote.QuoteRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,9 +24,7 @@ public class RampScheduleQueryService {
 
     @Transactional(readOnly = true)
     public RampScheduleDto expand(Long quoteId, RampExpandRequest request) {
-        if (quoteRepository.findByIdAndDeletedFalse(quoteId).isEmpty()) {
-            throw new ResourceNotFoundException("Quote", quoteId);
-        }
+        QuoteVisibility.requireVisible(quoteRepository, quoteId);
         if (!properties.isEnabled()) {
             throw RampScheduleException.notSupported();
         }
@@ -51,9 +49,7 @@ public class RampScheduleQueryService {
         if ((request.getLineItemId() == null) != (request.getExpectedQuoteVersion() == null)) {
             throw new BusinessException("lineItemId and expectedQuoteVersion must be supplied together", "VALIDATION_ERROR");
         }
-        if (quoteRepository.findByIdAndDeletedFalse(quoteId).isEmpty()) {
-            throw new ResourceNotFoundException("Quote", quoteId);
-        }
+        QuoteVisibility.requireVisible(quoteRepository, quoteId);
         if (!properties.isEnabled()) {
             throw RampScheduleException.notSupported();
         }
