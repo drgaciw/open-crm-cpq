@@ -6,6 +6,7 @@ import com.opencrm.contract.signature.acl.StubESignatureProviderAdapter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +28,7 @@ import java.util.List;
  * Re-posting the same {@code deliveryId} for the same envelope is the idempotent-redelivery case this story asks
  * for: the service, not this controller, is what makes the second call a no-op.
  */
+@Profile("dev | test")
 @RestController
 @RequestMapping("/api/v1/signature-envelopes")
 @RequiredArgsConstructor
