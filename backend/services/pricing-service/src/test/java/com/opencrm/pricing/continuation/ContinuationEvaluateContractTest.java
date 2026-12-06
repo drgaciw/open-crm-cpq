@@ -65,7 +65,7 @@ class ContinuationEvaluateContractTest {
                 .effectiveDate(LocalDate.now().minusDays(1)).uuid("rs-default-001").build();
         when(repository.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), any()))
                 .thenReturn(List.of(active));
-        return new ContinuationEvaluationService(repository);
+        return new ContinuationEvaluationService(repository, java.time.Clock.systemUTC());
     }
 
     private JsonNode respond() throws IOException {

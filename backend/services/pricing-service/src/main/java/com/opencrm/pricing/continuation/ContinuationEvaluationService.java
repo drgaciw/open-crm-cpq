@@ -13,7 +13,9 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -40,13 +42,17 @@ public class ContinuationEvaluationService {
     private static final Set<String> SEMANTICS = Set.of("DELTA", "ABSOLUTE");
 
     private final RuleSetRepository ruleSets;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public ContinuationEvaluateResponse evaluate(ContinuationEvaluateRequest request) {
         if (request.currency() == null || !request.currency().matches("[A-Z]{3}")) {
             throw rejected("currency must be a three-letter upper-case code");
         }
-        LocalDate asOf = request.policyAsOf() == null ? LocalDate.now() : date(request.policyAsOf(), "policyAsOf");
+        // DRG-983 AC-2: an absent policyAsOf is today's date in UTC, not the server's default zone. Jev decided this
+        // with LOW confidence (0.60); it is an owner-revisable default, not a settled rule.
+        LocalDate asOf = request.policyAsOf() == null
+                ? LocalDate.now(clock.withZone(ZoneOffset.UTC)) : date(request.policyAsOf(), "policyAsOf");
         List<ValidLine> lines = validate(request.lines());
         RuleSet policy = selectPolicy(request, asOf);
         String policyId = policy.getUuid();

@@ -153,6 +153,20 @@ class ContinuationEvaluateRoleSecurityTest {
     }
 
     @Test
+    @DisplayName("DRG-983: no tenant gate exists; a role-holding caller is served whatever its tid (none, own or foreign)")
+    void roleHolderIsServedWhateverItsTenant() throws Exception {
+        // Owner question on the PR: pricing rule sets are global (no tenant column), so there is no TENANT_REQUIRED or
+        // cross-tenant 404 to assert. This pins the real behaviour: the rule table above is the only gate.
+        String tidLess = TestTokens.user("caller", "CPQ.User").bearer();
+        String foreign = TestTokens.user("mallory", "CPQ.User").tenant("11111111-1111-4111-8111-111111111111").bearer();
+        for (Rule rule : RULES) {
+            assertThat(status(rule.request().header(HttpHeaders.AUTHORIZATION, tidLess))).isEqualTo(200);
+            assertThat(status(rule.request().header(HttpHeaders.AUTHORIZATION, foreign))).isEqualTo(200);
+        }
+        verify(SERVICE, Mockito.times(2 * RULES.size())).evaluate(any());
+    }
+
+    @Test
     @DisplayName("other verbs and a trailing slash are refused for a refused caller and 401 anonymously")
     void verbsAndPathVariants() throws Exception {
         String refused = TestTokens.user("caller", "NotARealRole").bearer();
