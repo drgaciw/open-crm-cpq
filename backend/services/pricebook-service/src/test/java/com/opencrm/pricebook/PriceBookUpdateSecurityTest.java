@@ -160,11 +160,11 @@ class PriceBookUpdateSecurityTest {
     }
 
     @Test
-    void cpqUserEntryUpdateIsNotAdminGated() throws Exception {
+    void cpqUserEntryUpdateIs403() throws Exception {
         mvc.perform(put("/api/v1/price-books/42/entries/7").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"listPrice\":1}")
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "CPQ.User").bearer()))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
     }
 
     @Test
