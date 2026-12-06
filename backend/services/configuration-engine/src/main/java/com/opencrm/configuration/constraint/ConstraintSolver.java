@@ -113,12 +113,23 @@ public class ConstraintSolver {
     /** Option key under which ApplyDefaults records a defaulted product (DRG-427). */
     public static final String DEFAULT_KEY_PREFIX = "default-";
 
+    /** Option key under which ApplyDefaults records a product added because a selected product REQUIRES it (DRG-971). */
+    public static final String REQUIRED_KEY_PREFIX = "required-";
+
     /** Upper bound on default-of-default passes, so a rule cycle cannot loop. */
     static final int MAX_DEFAULT_PASSES = 10;
 
-    /** A DEFAULT target ApplyDefaults did not apply, and why. */
+    /** Why ApplyDefaults considered a target: a DEFAULT rule, or a REQUIRES rule of a selected product (DRG-971). */
+    public enum DefaultSource { DEFAULT, REQUIRED }
+
+    /** A DEFAULT or REQUIRES target ApplyDefaults did not apply, and why. */
     public record SkippedDefault(Long ruleId, Long sourceProductId, Long targetProductId,
-                                 ProductRuleEvaluationCore.DefaultSkip reason) {
+                                 ProductRuleEvaluationCore.DefaultSkip reason, DefaultSource source,
+                                 Long blockedByProductId) {
+        public SkippedDefault(Long ruleId, Long sourceProductId, Long targetProductId,
+                              ProductRuleEvaluationCore.DefaultSkip reason) {
+            this(ruleId, sourceProductId, targetProductId, reason, DefaultSource.DEFAULT, targetProductId);
+        }
     }
 
     /**
@@ -152,8 +163,10 @@ public class ConstraintSolver {
         if (session.getSelections() != null) {
             usedKeys.addAll(session.getSelections().keySet());
         }
+        // A hard REQUIRES outranks a soft DEFAULT within a pass (hub's choice, DRG-971 review F1); then rule id, target id.
         Comparator<ProductConfigurationRuleDto> order = Comparator
-                .comparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .comparing((ProductConfigurationRuleDto r) -> "REQUIRES".equals(ruleType(r)) ? 0 : 1)
+                .thenComparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(ProductConfigurationRuleDto::getTargetProductId,
                         Comparator.nullsLast(Comparator.naturalOrder()));
         boolean changed = false;
@@ -161,7 +174,8 @@ public class ConstraintSolver {
             List<ProductConfigurationRuleDto> candidates = new ArrayList<>();
             for (Long source : selected) {
                 for (ProductConfigurationRuleDto rule : activeRules(source)) {
-                    if (rule.getTargetProductId() != null && "DEFAULT".equals(ruleType(rule))
+                    String type = ruleType(rule);
+                    if (rule.getTargetProductId() != null && ("DEFAULT".equals(type) || "REQUIRES".equals(type))
                             && (rule.getSourceProductId() == null || source.equals(rule.getSourceProductId()))) {
                         candidates.add(rule);
                     }
@@ -171,20 +185,49 @@ public class ConstraintSolver {
             changed = false;
             for (ProductConfigurationRuleDto rule : candidates) {
                 Long target = rule.getTargetProductId();
-                String key = DEFAULT_KEY_PREFIX + target;
+                boolean required = "REQUIRES".equals(ruleType(rule));
+                DefaultSource kind = required ? DefaultSource.REQUIRED : DefaultSource.DEFAULT;
+                String key = (required ? REQUIRED_KEY_PREFIX : DEFAULT_KEY_PREFIX) + target;
                 if (selected.contains(target) || usedKeys.contains(key)) {
                     continue;
                 }
-                ProductRuleEvaluationCore.DefaultSkip why =
-                        ProductRuleEvaluationCore.defaultSkipReason(target, selected, ruleClient::getRulesForProduct);
+                // A required target brings the REQUIRES targets it needs itself (A requires B requires C), so the set
+                // is checked as a whole. A default is checked alone, as in DRG-427.
+                List<Long> group = new ArrayList<>(List.of(target));
+                if (required) {
+                    group = requiresClosure(target, selected);
+                    if (group == null) {
+                        skipped.put(key, new SkippedDefault(rule.getId(), rule.getSourceProductId(), target,
+                                ProductRuleEvaluationCore.DefaultSkip.DEPTH_EXCEEDED, kind, target));
+                        continue;
+                    }
+                }
+                Set<Long> withGroup = new LinkedHashSet<>(selected);
+                withGroup.addAll(group);
+                ProductRuleEvaluationCore.DefaultSkip why = null;
+                Long blockedBy = target;
+                for (Long member : group) {
+                    why = ProductRuleEvaluationCore.defaultSkipReason(member, withGroup, ruleClient::getRulesForProduct);
+                    if (why != null) {
+                        blockedBy = member;
+                        break;
+                    }
+                }
                 if (why != null) {
-                    skipped.put(key, new SkippedDefault(rule.getId(), rule.getSourceProductId(), target, why));
+                    skipped.put(key, new SkippedDefault(rule.getId(), rule.getSourceProductId(), target, why, kind,
+                            blockedBy));
                     continue;
                 }
                 skipped.remove(key);
-                selected.add(target);
-                usedKeys.add(key);
-                added.put(key, String.valueOf(target));
+                for (Long member : group) {
+                    String memberKey = (member.equals(target) ? key : REQUIRED_KEY_PREFIX + member);
+                    selected.add(member);
+                    // The member is in now, so a skip recorded for it under either kind no longer applies (F4).
+                    skipped.remove(DEFAULT_KEY_PREFIX + member);
+                    skipped.remove(REQUIRED_KEY_PREFIX + member);
+                    usedKeys.add(memberKey);
+                    added.put(memberKey, String.valueOf(member));
+                }
                 changed = true;
             }
             if (!changed) {
@@ -193,7 +236,42 @@ public class ConstraintSolver {
         }
         // A skipped default that a later pass applied was removed above; anything still skipped stays reported.
         skipped.keySet().removeAll(added.keySet());
-        return new DefaultsResult(added, List.copyOf(skipped.values()), changed);
+        boolean depthExceeded = skipped.values().stream()
+                .anyMatch(k -> k.reason() == ProductRuleEvaluationCore.DefaultSkip.DEPTH_EXCEEDED);
+        return new DefaultsResult(added, List.copyOf(skipped.values()), changed || depthExceeded);
+    }
+
+    /**
+     * {@code target} plus the targets its active REQUIRES rules need that are not selected yet, depth first and in
+     * rule order; {@code null} when that chain is deeper than {@link #MAX_DEFAULT_PASSES} (reported as truncated).
+     */
+    private List<Long> requiresClosure(Long target, Set<Long> selected) {
+        List<Long> out = new ArrayList<>();
+        return collectRequires(target, selected, out, 0) ? out : null;
+    }
+
+    private boolean collectRequires(Long product, Set<Long> selected, List<Long> out, int depth) {
+        if (depth >= MAX_DEFAULT_PASSES) {
+            return false;
+        }
+        out.add(product);
+        List<ProductConfigurationRuleDto> needs = new ArrayList<>();
+        for (ProductConfigurationRuleDto rule : activeRules(product)) {
+            if ("REQUIRES".equals(ruleType(rule)) && rule.getTargetProductId() != null
+                    && (rule.getSourceProductId() == null || product.equals(rule.getSourceProductId()))) {
+                needs.add(rule);
+            }
+        }
+        needs.sort(Comparator
+                .comparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductConfigurationRuleDto::getTargetProductId));
+        for (ProductConfigurationRuleDto rule : needs) {
+            Long next = rule.getTargetProductId();
+            if (!selected.contains(next) && !out.contains(next) && !collectRequires(next, selected, out, depth + 1)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private List<ProductConfigurationRuleDto> activeRules(Long productId) {

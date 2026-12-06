@@ -22,8 +22,6 @@ import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModel;
 import com.opencrm.configuration.model.ConfigurationModelCache;
 import com.opencrm.configuration.model.ConfigurationModelCompiler;
-import com.opencrm.security.Caller;
-import com.opencrm.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -180,7 +178,7 @@ public class ConfigurationSessionService {
      * transaction when the selection actually changed.
      */
     public ConfigurationSessionDto addSelection(Long sessionId, String optionKey, String optionValue) {
-        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ConfigurationSession session = findEntityById(sessionId);
         ensureSelectable(session);
 
         List<Long> availableBefore = constraintSolver.availableOptionIds(session);
@@ -197,7 +195,7 @@ public class ConfigurationSessionService {
      * {@link #addSelection}. Emits {@code OptionSelected} (action DESELECTED) when an option was actually removed.
      */
     public ConfigurationSessionDto removeSelection(Long sessionId, String optionKey) {
-        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ConfigurationSession session = findEntityById(sessionId);
         ensureSelectable(session);
 
         List<Long> availableBefore = constraintSolver.availableOptionIds(session);
@@ -211,10 +209,10 @@ public class ConfigurationSessionService {
     /**
      * ApplyDefaults (DRG-427 / BC-02-04): fills the session with the targets of its active DEFAULT rules, skipping any
      * that would introduce a hard constraint violation, and marks each as defaulted. Emits {@code OptionSelected}
-     * (SELECTED) per added default in the same transaction. Same tenant and owner rules as SelectOption.
+     * (SELECTED) per added default in the same transaction. Same tenant rule as SelectOption.
      */
     public ConfigurationSessionDto applyDefaults(Long sessionId) {
-        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ConfigurationSession session = findEntityById(sessionId);
         ensureSelectable(session);
 
         ConstraintSolver.DefaultsResult outcome = constraintSolver.defaultSelections(session);
@@ -230,7 +228,8 @@ public class ConfigurationSessionService {
         dto.setOpenViolations(result.getViolations() == null ? List.of() : result.getViolations());
         dto.setAvailableOptionIds(constraintSolver.availableOptionIds(saved));
         dto.setSkippedDefaults(outcome.skipped().stream()
-                .map(k -> new SkippedDefaultDto(k.ruleId(), k.sourceProductId(), k.targetProductId(), k.reason().name()))
+                .map(k -> new SkippedDefaultDto(k.ruleId(), k.sourceProductId(), k.targetProductId(), k.reason().name(),
+                        k.source().name(), k.blockedByProductId()))
                 .toList());
         dto.setDefaultsTruncated(outcome.truncated());
         return dto;
@@ -311,7 +310,7 @@ public class ConfigurationSessionService {
      * moment it was frozen and must not be recomputed in place.
      */
     public ConfigurationSessionDto validate(Long sessionId) {
-        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ConfigurationSession session = findEntityById(sessionId);
         ensureNotFrozen(session);
         configurationModelCache.getOrCompile(
                 subjectId(session.getProductId(), session.getBundleId()), configurationModelCompiler);
@@ -359,7 +358,7 @@ public class ConfigurationSessionService {
      * when bundle-item expansion actually lands.
      */
     public ConfigurationSessionDto complete(Long sessionId) {
-        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ConfigurationSession session = findEntityById(sessionId);
         ensureNotFrozen(session);
         if (session.getBundleId() != null) {
             throw new BusinessException(
@@ -419,7 +418,7 @@ public class ConfigurationSessionService {
      * bundle-item expansion lands.
      */
     public ConfigurationSessionDto freeze(Long sessionId) {
-        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ConfigurationSession session = findEntityById(sessionId);
         ensureFreezable(session);
 
         String hash = ConfigurationHasher.compute(
@@ -639,7 +638,7 @@ public class ConfigurationSessionService {
     }
 
     public ConfigurationSessionDto cancel(Long sessionId) {
-        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ConfigurationSession session = findEntityById(sessionId);
 
         if (session.getStatus() == ConfigurationStatus.COMPLETED) {
             throw new IllegalStateException("Cannot cancel a completed session");
@@ -660,22 +659,5 @@ public class ConfigurationSessionService {
         return sessionRepository.findById(id)
                 .filter(candidate -> callerTenantId.equals(candidate.getTenantId()))
                 .orElseThrow(() -> new ResourceNotFoundException("ConfigurationSession", id));
-    }
-
-    /**
-     * {@link #findEntityById} plus the owner rule for changes (DRG-950 AC-2, Proposed for drg): within the
-     * tenant, only the user who started the session may change it; other users in the tenant may still read it.
-     * Fails closed: no verified caller, or a caller other than the recorded owner, is 403.
-     */
-    private ConfigurationSession findOwnedEntityById(Long id) {
-        ConfigurationSession session = findEntityById(id);
-        String callerActorId = SecurityUtils.getCurrentCaller().map(Caller::actorId).orElse(null);
-        if (callerActorId == null || !callerActorId.equals(session.getUserId())) {
-            throw new BusinessException(
-                    "Only the user who started this configuration session may change it",
-                    HttpStatus.FORBIDDEN,
-                    "CONFIGURATION_SESSION_NOT_OWNER");
-        }
-        return session;
     }
 }

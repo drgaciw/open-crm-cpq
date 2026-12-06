@@ -85,13 +85,13 @@ class ConstraintSolverDefaultsTest {
     }
 
     @Test
-    @DisplayName("AC1: a pre-existing violation does not block an unrelated default")
-    void preExistingViolationDoesNotBlockUnrelatedDefault() {
+    @DisplayName("AC1 (DRG-971): an unmet REQUIRES no longer blocks an unrelated default; its target is filled too")
+    void unmetRequiresDoesNotBlockUnrelatedDefault() {
         rules(10L, rule(1, "REQUIRES", 10L, 99L), rule(2, "DEFAULT", 10L, 20L));
         rules(20L);
         rules(99L);
 
-        assertThat(solver.defaultSelections(session("10", Map.of())).applied()).containsOnlyKeys("default-20");
+        assertThat(solver.defaultSelections(session("10", Map.of())).applied()).containsOnlyKeys("default-20", "required-99");
     }
 
     @Test

@@ -92,7 +92,7 @@ class ApprovalMatrixSecurityTest {
     }
 
     @Test
-    @DisplayName("submit from another tenant is 403 and writes nothing")
+    @DisplayName("submit for another tenant's quote is 403 CROSS_TENANT and writes nothing")
     void submitCrossTenant() throws Exception {
         mvc.perform(post("/api/v1/approvals/matrix-submissions")
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("seller", "CPQ.User").bearer())
@@ -134,8 +134,8 @@ class ApprovalMatrixSecurityTest {
         mvc.perform(get("/api/v1/approvals/inbox")
                         .param("tenantId", OTHER_TENANT)
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("desk", "DealDesk").bearer()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("CROSS_TENANT"));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
 
         mvc.perform(get("/api/v1/approvals/inbox")
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service").bearer()))

@@ -30,6 +30,8 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerResponse;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -45,8 +47,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @TestPropertySource(properties = "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER)
 @DisplayName("configuration-engine ApplyDefaults: role check outside dev")
 class ConfigurationRoleSecurityTest {
-
-    private static final String DEFAULTS = "/api/v1/configurations/7/defaults";
 
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
@@ -78,39 +78,72 @@ class ConfigurationRoleSecurityTest {
         return mvc.perform(request).andReturn().getResponse().getStatus();
     }
 
+    private static List<ConfigurationRouteRules.Route> routes(ConfigurationRouteRules.Rule rule) {
+        return ConfigurationRouteRules.ROUTES.stream().filter(r -> r.rule() == rule).toList();
+    }
+
+    private int call(ConfigurationRouteRules.Route route, String bearer) throws Exception {
+        return call(route.method(), route.url(), bearer);
+    }
+
     @Test
-    @DisplayName("anonymous is 401")
+    @DisplayName("anonymous is 401 on every route")
     void anonymous() throws Exception {
-        assertEquals(401, call(HttpMethod.POST, DEFAULTS, null));
-    }
-
-    @Test
-    @DisplayName("a token with no app role is 403")
-    void noRole() throws Exception {
-        assertEquals(403, call(HttpMethod.POST, DEFAULTS, TestTokens.user("bob").bearer()));
-    }
-
-    @Test
-    @DisplayName("another tenant's token with no role is 403; tid never grants a role")
-    void foreignTenantNoRole() throws Exception {
-        String other = TestTokens.user("mallory").tenant("11111111-1111-4111-8111-111111111111").bearer();
-        assertEquals(403, call(HttpMethod.POST, DEFAULTS, other));
-    }
-
-    @Test
-    @DisplayName("an unrelated role (Admin only) is 403; the four commercial roles pass")
-    void rolesPass() throws Exception {
-        assertEquals(403, call(HttpMethod.POST, DEFAULTS, TestTokens.user("bob", "Admin").bearer()));
-        for (String role : ConfigurationRoleSecurityConfiguration.ROLES) {
-            assertEquals(200, call(HttpMethod.POST, DEFAULTS, TestTokens.user("bob", role).bearer()), role);
+        for (var route : ConfigurationRouteRules.ROUTES) {
+            assertEquals(401, call(route, null), route.key());
         }
     }
 
     @Test
-    @DisplayName("other session routes are unchanged: authentication only")
-    void otherRoutesUnchanged() throws Exception {
+    @DisplayName("a token with no app role is 403 on every gated route, also from another tenant (tid is no role)")
+    void noRole() throws Exception {
+        String other = TestTokens.user("mallory").tenant("11111111-1111-4111-8111-111111111111").bearer();
+        for (var route : routes(ConfigurationRouteRules.Rule.ROLE)) {
+            assertEquals(403, call(route, TestTokens.user("bob").bearer()), route.key());
+            assertEquals(403, call(route, other), route.key());
+        }
+    }
+
+    @Test
+    @DisplayName("Admin only and service tokens (Internal.Invoke) are 403 on every gated route")
+    void adminAndServiceTokensAreRefused() throws Exception {
+        for (var route : routes(ConfigurationRouteRules.Rule.ROLE)) {
+            assertEquals(403, call(route, TestTokens.user("bob", "Admin").bearer()), route.key());
+            assertEquals(403, call(route, TestTokens.service("quote-service", "Internal.Invoke").bearer()),
+                    route.key());
+        }
+    }
+
+    @Test
+    @DisplayName("each of CPQ.User, DealDesk, SalesVP and CFO passes every gated route")
+    void commercialRolesPass() throws Exception {
+        for (String role : ConfigurationRoleSecurityConfiguration.ROLES) {
+            for (var route : routes(ConfigurationRouteRules.Rule.ROLE)) {
+                assertEquals(200, call(route, TestTokens.user("bob", role).bearer()), role + " " + route.key());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("reads and stateless evaluate keep their rule: authentication only")
+    void readsAndEvaluateUnchanged() throws Exception {
         String roleless = TestTokens.user("bob").bearer();
-        assertEquals(200, call(HttpMethod.POST, "/api/v1/configurations/7/validate", roleless));
-        assertEquals(200, call(HttpMethod.GET, "/api/v1/configurations/7", roleless));
+        for (var route : ConfigurationRouteRules.ROUTES) {
+            if (route.rule() != ConfigurationRouteRules.Rule.ROLE) {
+                assertEquals(200, call(route, roleless), route.key());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("fails closed: a verb or path with no listed route under the session base needs a role")
+    void unlistedVerbsAndPathsNeedARole() throws Exception {
+        String roleless = TestTokens.user("bob").bearer();
+        String role = TestTokens.user("bob", "CPQ.User").bearer();
+        for (HttpMethod method : List.of(HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+            assertEquals(403, call(method, "/api/v1/configurations/7", roleless), method.name());
+            assertEquals(200, call(method, "/api/v1/configurations/7", role), method.name());
+        }
+        assertEquals(403, call(HttpMethod.POST, "/api/v1/configurations/7/some-new-action", roleless));
     }
 }
