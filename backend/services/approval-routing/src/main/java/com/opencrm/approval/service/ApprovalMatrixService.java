@@ -373,10 +373,9 @@ public class ApprovalMatrixService {
             throw new BusinessException("Approvals are submitted by the quote service, not directly",
                     HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED");
         }
-        if (actingUserId == null || actingUserId.isBlank() || actingUserId.strip().startsWith(Caller.SERVICE_PREFIX)) {
-            throw new BusinessException("actingUserId must be a person", HttpStatus.BAD_REQUEST, "INVALID_ACTING_USER");
-        }
-        return actingUserId.strip();
+        String person = ActingUser.require(actingUserId);
+        log.info("Matrix submit by {} on behalf of {}", caller.map(c -> c.actorId()).orElse("dev"), person);
+        return person;
     }
 
     private static void validateRules(List<MatrixRuleRequest> rules) {

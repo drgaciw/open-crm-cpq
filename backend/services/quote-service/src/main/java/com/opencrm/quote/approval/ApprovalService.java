@@ -170,6 +170,7 @@ public class ApprovalService {
         RoutingApprovalDto remote = approvalRoutingClient.submit(RoutingApprovalSubmitRequest.builder()
                 .idempotencyKey("quote-submit:" + quote.getId() + ":" + quote.getUuid() + ":" + submissionVersion)
                 .quoteId(String.valueOf(quoteId))
+                .actingAccountId(quote.getCustomerExternalId())
                 .tier(tier)
                 .reason("Quote approval submitted via BFF")
                 .pricingFingerprint(fingerprint)

@@ -384,7 +384,7 @@ public class ApprovalService {
                     + new TreeSet<>(ApprovalAuthority.decidersOf(request.getApprovalTier())),
                     HttpStatus.FORBIDDEN, "APPROVER_ROLE_REQUIRED");
         }
-        if (forbidSelf && user.actorId().equals(request.getRequesterId())) {
+        if (forbidSelf && user.actorId().equalsIgnoreCase(request.getRequesterId())) {
             log.warn("Refused self-approval of approval {} by its requester {}", request.getId(), user.actorId());
             throw new BusinessException("The requester cannot decide their own approval",
                     HttpStatus.FORBIDDEN, "SELF_APPROVAL");
@@ -479,10 +479,8 @@ public class ApprovalService {
             }
             throw new BusinessException("actingUserId is required", HttpStatus.BAD_REQUEST, "ACTING_USER_REQUIRED");
         }
-        String person = actingUserId.strip();
-        if (person.startsWith(Caller.SERVICE_PREFIX)) {
-            throw new BusinessException("actingUserId must be a person", HttpStatus.BAD_REQUEST, "INVALID_ACTING_USER");
-        }
+        String person = ActingUser.require(actingUserId);
+        log.info("Approval submit by {} on behalf of {}", caller.map(c -> c.actorId()).orElse("dev"), person);
         return person;
     }
 

@@ -59,7 +59,7 @@ class ApprovalRoutingClientTest {
     void submitsNameTheActingUser() {
         submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
                 .andExpect(content().json("{\"quoteId\":\"42\",\"actingUserId\":\"" + alice
-                        + "\",\"quoteTenantId\":\"tenant-1\",\"actingAccountId\":\"acct-1\"}"))
+                        + "\",\"quoteTenantId\":\"tenant-1\"}"))
                 .andRespond(withSuccess("{\"success\":true,\"data\":{\"id\":1,\"quoteId\":\"42\"}}",
                         MediaType.APPLICATION_JSON));
         submitServer.expect(requestTo("http://routing.test/api/v1/approvals/matrix-submissions"))
@@ -176,7 +176,7 @@ class ApprovalRoutingClientTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
                         {"quoteId":"42","tier":"DEAL_DESK","reason":"Quote approval submitted via BFF",
-                         "actingUserId":"%s","quoteTenantId":"tenant-1","actingAccountId":"acct-1"}
+                         "actingUserId":"%s","quoteTenantId":"tenant-1"}
                         """.formatted(alice), true))
                 .andRespond(withSuccess("""
                         {
@@ -213,7 +213,7 @@ class ApprovalRoutingClientTest {
                 .andExpect(content().json("""
                         {"quoteId":"42","tier":"SALES_VP","reason":"Ramp governance",
                          "pricingFingerprint":"%s","governingPeriod":2,"actingUserId":"%s",
-                         "quoteTenantId":"tenant-1","actingAccountId":"acct-1"}
+                         "quoteTenantId":"tenant-1"}
                         """.formatted(fingerprint, alice), true))
                 .andRespond(withSuccess("""
                         {"success":true,"data":{"id":9002,"quoteId":"42","status":"PENDING",
@@ -331,7 +331,7 @@ class ApprovalRoutingClientTest {
     void keyedSubmissionSendsKeyAsHeaderNotPayload() {
         submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("Idempotency-Key", "quote-submit:42:v7"))
-                .andExpect(content().json("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\",\"reason\":null,\"actingUserId\":\"" + alice + "\",\"quoteTenantId\":\"tenant-1\",\"actingAccountId\":\"acct-1\"}", true))
+                .andExpect(content().json("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\",\"reason\":null,\"actingUserId\":\"" + alice + "\",\"quoteTenantId\":\"tenant-1\"}", true))
                 .andRespond(withSuccess("{\"success\":true,\"data\":{\"id\":9001,\"quoteId\":\"42\",\"status\":\"PENDING\"}}", MediaType.APPLICATION_JSON));
         assertThat(client.submit(RoutingApprovalSubmitRequest.builder().quoteId("42").tier("DEAL_DESK")
                 .idempotencyKey("quote-submit:42:v7").build()).getId()).isEqualTo(9001L);

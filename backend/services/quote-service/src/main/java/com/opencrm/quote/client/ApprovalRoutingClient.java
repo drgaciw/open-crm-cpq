@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
-import com.opencrm.quote.quote.QuoteAccountResolver;
 import com.opencrm.quote.quote.QuoteTenantResolver;
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
@@ -84,7 +83,6 @@ public class ApprovalRoutingClient {
         log.debug("Submitting approval to routing for quoteId={} tier={}", request.getQuoteId(), request.getTier());
         request.setActingUserId(actingUserId());
         request.setQuoteTenantId(QuoteTenantResolver.currentTenantId());
-        request.setActingAccountId(QuoteAccountResolver.currentAccountId());
         try {
             ApiResponse<RoutingApprovalDto> response = approvalRoutingSubmitRestClient.post()
                     .uri("/api/v1/approvals")

@@ -304,6 +304,30 @@ class ApprovalMatrixServiceTest {
         verify(requests, never()).save(any());
     }
 
+    @Test
+    @DisplayName("the inbox is the caller's tenant and only tiers they may decide")
+    void inboxFiltersTenantAndRole() {
+        ApprovalRequest dealDesk = pending("DEAL_DESK", MatrixSessions.TENANT_A);
+        ApprovalRequest salesVp = pending("SALES_VP", MatrixSessions.TENANT_A);
+        ApprovalRequest otherTenant = pending("DEAL_DESK", MatrixSessions.TENANT_B);
+        when(requests.findPendingVisibleToTenant(MatrixSessions.TENANT_A)).thenReturn(List.of(dealDesk, salesVp, otherTenant));
+
+        MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
+        assertThat(service.listPendingApprovals(null, null)).extracting(ApprovalRequestDto::getApprovalTier)
+                .containsExactly("DEAL_DESK");
+
+        assertThatThrownBy(() -> service.listPendingApprovals("CFO", null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo("APPROVER_ROLE_REQUIRED");
+        assertThatThrownBy(() -> service.listPendingApprovals(null, MatrixSessions.TENANT_B))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        MatrixSessions.service("quote-service");
+        assertThatThrownBy(() -> service.listPendingApprovals(null, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo("REQUESTER_MUST_BE_A_USER");
+    }
+
     // H4 (owner decision 2026-11-24): a matrix id that belongs to another tenant answers exactly like a missing id,
     // so the response is not an oracle for which matrix ids exist in other tenants. A tenant parameter that does
     // not match the token is 404: submit quoteTenantId (DRG-980) and inbox ?tenantId (DRG-960).

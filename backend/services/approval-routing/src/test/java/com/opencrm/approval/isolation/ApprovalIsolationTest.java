@@ -216,7 +216,7 @@ class ApprovalIsolationTest {
         com.opencrm.security.test.TestCallers.signInServiceInTenant("quote-service", TENANT_B, "Internal.Invoke");
         ApprovalSubmitRequest request = objectMapper.readValue(
                 "{\"quoteId\":\"Q-42\",\"tier\":\"DEAL_DESK\",\"tenantId\":\"" + TENANT_A
-                        + "\",\"accountId\":\"" + ACCOUNT_1 + "\",\"actingUserId\":\"seller-oid\",\"quoteTenantId\":\""
+                        + "\",\"accountId\":\"" + ACCOUNT_1 + "\",\"actingUserId\":\"00000000-0000-4000-8000-0000000005e1\",\"quoteTenantId\":\""
                         + TENANT_B + "\",\"actingAccountId\":\"" + ACCOUNT_2 + "\"}",
                 ApprovalSubmitRequest.class);
         when(approvalRequestRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -245,7 +245,7 @@ class ApprovalIsolationTest {
         ApprovalRequestDto created = approvalService.submit(ApprovalSubmitRequest.builder()
                 .quoteId("Q-42")
                 .tier(QuoteApprovalTier.DEAL_DESK)
-                .actingUserId("seller-oid").quoteTenantId(TENANT_A).actingAccountId(ACCOUNT_1)
+                .actingUserId("00000000-0000-4000-8000-0000000005e1").quoteTenantId(TENANT_A).actingAccountId(ACCOUNT_1)
                 .build());
 
         assertThat(created.getId()).isEqualTo(50L);
