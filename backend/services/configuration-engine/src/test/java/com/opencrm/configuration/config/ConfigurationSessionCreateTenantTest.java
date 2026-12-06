@@ -42,6 +42,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -75,9 +76,15 @@ class ConfigurationSessionCreateTenantTest {
         }
 
         @Bean
-        ConfigurationSessionService sessionService(ConfigurationSessionRepository repository) {
+        OutboxEventPublisher outboxEventPublisher() {
+            return mock(OutboxEventPublisher.class);
+        }
+
+        @Bean
+        ConfigurationSessionService sessionService(ConfigurationSessionRepository repository,
+                                                   OutboxEventPublisher outbox) {
             return new ConfigurationSessionService(repository, mock(ConstraintSolver.class),
-                    mock(OutboxEventPublisher.class), new ConfigurationModelCache(),
+                    outbox, new ConfigurationModelCache(),
                     new ConfigurationModelCompiler(), mock(ConfigurationSessionMapper.class));
         }
 
@@ -89,12 +96,13 @@ class ConfigurationSessionCreateTenantTest {
 
     @Autowired private WebApplicationContext context;
     @Autowired private ConfigurationSessionRepository repository;
+    @Autowired private OutboxEventPublisher outbox;
 
     private MockMvc mvc;
 
     @BeforeEach
     void build() {
-        reset(repository);
+        reset(repository, outbox);
         when(repository.save(any(ConfigurationSession.class))).thenAnswer(call -> call.getArgument(0));
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
@@ -113,6 +121,7 @@ class ConfigurationSessionCreateTenantTest {
                 .andExpect(jsonPath("$.errorCode").value("CONFIGURATION_TENANT_REQUIRED"));
 
         verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test
