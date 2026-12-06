@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** DRG-962: the quote routes that checked tenant only, or nothing, now follow the QuoteVisibility rule. */
-@DisplayName("Remaining quote routes use the caller's tenant and account scope (DRG-962)")
+@DisplayName("Remaining quote routes use the caller's tenant scope (DRG-962)")
 class QuoteScopingGapsTest {
 
     private final QuoteRepository quotes = mock(QuoteRepository.class);

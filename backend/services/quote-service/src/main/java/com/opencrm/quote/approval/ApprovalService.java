@@ -90,6 +90,10 @@ public class ApprovalService {
      */
     public QuotePolicyEvaluationResponse evaluatePolicy(Long quoteId) {
         requireSeller();
+        // A user without a tenant is refused as before, whatever the principal type (DRG-962).
+        SecurityUtils.getCurrentUser().map(UserContext::getTenantId).filter(value -> !value.isBlank())
+                .orElseThrow(() -> new BusinessException(
+                        "Tenant identity is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED"));
         // 404 for a missing, another tenant's, or untenanted quote (DRG-962), as on the core quote routes.
         Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
         QuotePolicyVerdict verdict = quotePolicyEvaluation.evaluate(quote);

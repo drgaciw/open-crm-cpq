@@ -84,8 +84,8 @@ public class QuoteService {
 
     private com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation;
 
-    /** DRG-962. Setter-injected so direct constructions in tests stay on the pre-evaluator path. */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    /** DRG-962. Required in the application context; tests that construct the service directly must set it. */
+    @org.springframework.beans.factory.annotation.Autowired
     public void setPolicyEvaluation(com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation) {
         this.policyEvaluation = policyEvaluation;
     }
@@ -371,14 +371,17 @@ public class QuoteService {
 
     /**
      * DRG-962. Passing a review here must not skip the tiered approval commercial policy asks for. Anything but a
-     * configured PASS verdict is sent to the approval submission. Evaluator errors propagate (fail closed).
+     * configured PASS verdict is refused: a missing or unconfigured evaluator and evaluator errors fail closed.
      */
     private void refuseWhenPolicyNeedsApproval(Quote quote) {
-        if (policyEvaluation == null) {
-            return;
+        com.opencrm.quote.approval.QuotePolicyVerdict verdict = policyEvaluation == null
+                ? com.opencrm.quote.approval.QuotePolicyVerdict.notConfigured()
+                : policyEvaluation.evaluate(quote);
+        if (!verdict.configured()) {
+            throw new BusinessException("Commercial policy evaluation is not available",
+                    HttpStatus.SERVICE_UNAVAILABLE, "POLICY_EVALUATOR_UNAVAILABLE");
         }
-        com.opencrm.quote.approval.QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
-        if (verdict.configured() && !"PASS".equals(verdict.verdict())) {
+        if (!"PASS".equals(verdict.verdict())) {
             throw new BusinessException(
                     "Quote " + quote.getQuoteNumber() + " needs a tiered approval; submit it for approval instead",
                     HttpStatus.CONFLICT,

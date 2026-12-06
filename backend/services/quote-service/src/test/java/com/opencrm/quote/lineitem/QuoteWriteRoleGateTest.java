@@ -49,7 +49,7 @@ class QuoteWriteRoleGateTest {
 
     private static final QuoteLineItemService LINES = mock(QuoteLineItemService.class);
     private static final ComparisonService COMPARISON = mock(ComparisonService.class);
-    private static final String LINE_BODY = "{\"productExternalId\":\"sku\",\"quantity\":1}";
+    private static final String LINE_BODY = "{\"productExternalId\":\"sku\",\"quantity\":1,\"listPrice\":10}";
 
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
@@ -120,7 +120,7 @@ class QuoteWriteRoleGateTest {
     }
 
     @ParameterizedTest(name = "{0} by {1} is not refused")
-    @CsvSource({"REMOVE,CPQ.User", "REMOVE,DealDesk", "GROUP,SalesVP", "PRIMARY,CFO", "PRIMARY,CPQ.User"})
+    @CsvSource({"ADD,CPQ.User", "UPDATE,DealDesk", "ADD,CFO", "UPDATE,SalesVP", "REMOVE,CPQ.User", "REMOVE,DealDesk", "GROUP,SalesVP", "PRIMARY,CFO", "PRIMARY,CPQ.User"})
     void allowedRoleIsNotRefused(String route, String role) throws Exception {
         mvc.perform(write(route).header(HttpHeaders.AUTHORIZATION, TestTokens.user("editor", role).bearer()))
                 .andExpect(status().is2xxSuccessful());

@@ -26,6 +26,15 @@ dropped under that ruling.
 2. Whether the legacy approve and reject routes should be retired (the gate above is the smaller step).
 3. Whether the recorded 403 `TENANT_MISMATCH` on policy evaluation and exception should stay 404 as now.
 
+## Deferred and follow-ups
+
+- Ramp schedule expand and extend writes are flag-gated and off: `opencrm.pricing.ramp.enabled: false`
+  (`backend/services/quote-service/src/main/resources/application.yml:121-122`). Fix before that flag is enabled.
+- PUT/DELETE `/quotes/{id}`, calculate, clone and submit are deferred.
+- Follow-ups: the existing `LINE_ITEM_QUOTE_MISMATCH` existence oracle, and the remaining unaudited
+  `findByIdAndDeletedFalse` uses (`ApprovalService`, `QuoteService`).
+- The legacy approve gate fails closed (503 when the evaluator is missing or unconfigured; evaluator errors propagate).
+
 ## Not done here
 
 - Server-derived tier, verdict and breaches (seller-chosen tier on submit, client verdict on matrix submit). The

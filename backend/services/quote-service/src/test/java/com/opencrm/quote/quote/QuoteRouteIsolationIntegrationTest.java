@@ -75,6 +75,10 @@ class QuoteRouteIsolationIntegrationTest {
             return mock(QuoteContinuationService.class);
         }
 
+        @Bean com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation() {
+            return q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
+        }
+
         @Bean
         QuoteService quoteService(QuoteRepository quotes, QuoteLineItemRepository lines) {
             return new QuoteService(quotes, Mappers.getMapper(QuoteMapper.class), mock(QuoteNumberGenerator.class),

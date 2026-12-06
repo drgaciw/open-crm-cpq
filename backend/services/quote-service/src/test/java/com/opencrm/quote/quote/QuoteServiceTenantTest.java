@@ -98,6 +98,7 @@ class QuoteServiceTenantTest {
                 outboxEventPublisher,
                 new CurrentActor("service:quote-service", false),
                 RampScheduleTestSupport.guard(quoteLineItemRepository, outboxEventPublisher));
+        quoteService.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
     }
 
     @AfterEach

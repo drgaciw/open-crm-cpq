@@ -97,6 +97,10 @@ class RampHttpConcurrencyIntegrationTest {
         }
         @Bean com.opencrm.quote.client.PricingServiceClient pricing() { return mock(com.opencrm.quote.client.PricingServiceClient.class); }
         @Bean com.opencrm.quote.quote.QuoteContinuationService continuation() { return mock(com.opencrm.quote.quote.QuoteContinuationService.class); }
+        @Bean com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation() {
+            return q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
+        }
+
         @Bean QuoteService quotesService(QuoteRepository q, QuoteLineItemRepository l, com.opencrm.quote.client.PricingServiceClient p,
                 RampScheduleGuard g, ObjectMapper mapper) {
             var qm=org.mapstruct.factory.Mappers.getMapper(QuoteMapper.class);
