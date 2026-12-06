@@ -159,6 +159,40 @@ class ProductBundleTenantScopeIntegrationTest {
         send(tenantA, get(BASE + "/" + untenanted)).andExpect(status().isNotFound());
     }
 
+    @Test
+    void theListPagesAndSortsWithinTheCallersTenant() throws Exception {
+        long alpha = bundle(tenantA, product(tenantA, "ALPHA"));
+        bundle(tenantB, product(tenantB, "BETA"));
+        long zulu = bundle(tenantA, product(tenantA, "ZULU"));
+
+        // setUp's bundle is "ROOT bundle", so the name order is ALPHA, ROOT, ZULU.
+        send(tenantA, get(BASE + "?page=0&size=2&sort=name,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.content[0].id").value(alpha))
+                .andExpect(jsonPath("$.data.content[1].id").value(bundleA));
+        send(tenantA, get(BASE + "?page=1&size=2&sort=name,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].id").value(zulu));
+    }
+
+    @Test
+    void lookupByAnUnknownProductIsNotFound() throws Exception {
+        send(tenantA, get(BASE + "/product/" + Long.MAX_VALUE)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aBundleWhoseParentProductIsDeletedReadsAsNotFound() throws Exception {
+        jdbc.update("UPDATE product.products SET is_deleted = TRUE WHERE id = ?", rootA.getId());
+
+        send(tenantA, get(BASE + "/" + bundleA)).andExpect(status().isNotFound());
+        send(tenantA, get(BASE + "/product/" + rootA.getId())).andExpect(status().isNotFound());
+        assertThat(listedIds(tenantA)).isEmpty();
+        refusedWithoutEffect(tenantA, delete(BASE + "/" + bundleA), "");
+    }
+
     // ----- writes: 404, nothing written, nothing published -----
 
     @Test
