@@ -71,13 +71,13 @@ public class ConfigurationSessionService {
      * the compiled rule-set version in effect, and the caller's tenant. Emits {@code SessionStarted}.
      */
     public ConfigurationSessionDto create(String productId, String bundleId, String catalogVersion, String userId) {
+        String tenantId = requireCallerTenant("A tenant-scoped caller is required to start a configuration session");
         validateProductOrBundle(productId, bundleId);
         log.debug("Starting configuration session for product: {}, bundle: {}, catalogVersion: {}, user: {}",
                 productId, bundleId, catalogVersion, userId);
 
         Instant startedAt = Instant.now();
         String ruleSetVersion = resolveRuleSetVersion(productId, bundleId);
-        String tenantId = ConfigurationSessionTenantResolver.currentTenantId();
 
         ConfigurationSession session = ConfigurationSession.builder()
                 .productId(productId)
