@@ -15,6 +15,7 @@ import com.opencrm.common.event.dto.QuoteExpiredEvent;
 import com.opencrm.common.event.dto.QuotePricedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.client.PricedPeriodView;
 import com.opencrm.quote.client.PricingExecuteView;
 import com.opencrm.quote.client.PricingFinancialMetricsView;
@@ -168,21 +169,18 @@ public class QuoteService {
 
     @Transactional(readOnly = true)
     public QuoteDto getById(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
         return quoteMapper.toDto(quote);
     }
 
     @Transactional(readOnly = true)
     public QuoteDto getByQuoteNumber(String quoteNumber) {
-        Quote quote = quoteRepository.findByQuoteNumberAndDeletedFalse(quoteNumber)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote with number: " + quoteNumber));
+        Quote quote = QuoteVisibility.requireVisibleByNumber(quoteRepository, quoteNumber);
         return quoteMapper.toDto(quote);
     }
 
     public QuoteDto update(Long id, QuoteUpdateRequest request) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         boolean clearStartDate = Boolean.TRUE.equals(request.getClearStartDate());
         boolean clearEndDate = Boolean.TRUE.equals(request.getClearEndDate());
@@ -233,8 +231,7 @@ public class QuoteService {
     }
 
     public void delete(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() == QuoteStatus.ACCEPTED) {
             throw new BusinessException("Cannot delete an accepted quote", "QUOTE_ACCEPTED_NO_DELETE");
@@ -252,7 +249,7 @@ public class QuoteService {
 
     @Transactional(readOnly = true)
     public Page<QuoteDto> list(Pageable pageable, QuoteStatus status, DealType dealType, String customerExternalId) {
-        Specification<Quote> spec = QuoteSpecifications.notDeleted();
+        Specification<Quote> spec = QuoteSpecifications.notDeleted().and(QuoteVisibility.visibleToCaller());
 
         if (status != null) {
             spec = spec.and(QuoteSpecifications.hasStatus(status));
@@ -269,8 +266,7 @@ public class QuoteService {
     }
 
     public QuoteDto submitForReview(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.DRAFT) {
             throw new BusinessException("Only draft quotes can be submitted for review", "INVALID_STATUS_TRANSITION");
@@ -349,8 +345,7 @@ public class QuoteService {
      * may do it, and the quote's creator may not pass their own quote (ADR-016, owner decision 1).
      */
     public QuoteDto approve(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         authorizeReview(quote, true);
         refuseWhileRouted(quote);
@@ -370,8 +365,7 @@ public class QuoteService {
      * decided there. Failing your own quote is allowed: it only holds the quote back.
      */
     public QuoteDto reject(Long id, String reason) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         authorizeReview(quote, false);
         refuseWhileRouted(quote);
@@ -438,8 +432,7 @@ public class QuoteService {
     }
 
     public QuoteDto send(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.APPROVED) {
             throw new BusinessException("Only approved quotes can be sent", "INVALID_STATUS_TRANSITION");
@@ -453,8 +446,7 @@ public class QuoteService {
     }
 
     public QuoteDto accept(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.SENT) {
             throw new BusinessException("Only sent quotes can be accepted", "INVALID_STATUS_TRANSITION");
@@ -494,8 +486,7 @@ public class QuoteService {
     }
 
     public QuoteDto expire(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.SENT) {
             throw new BusinessException("Only sent quotes can expire", "INVALID_STATUS_TRANSITION");
@@ -582,8 +573,7 @@ public class QuoteService {
     }
 
     public QuoteDto cancel(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() == QuoteStatus.ACCEPTED) {
             throw new BusinessException("Cannot cancel an accepted quote", "CANNOT_CANCEL_ACCEPTED");
@@ -596,8 +586,7 @@ public class QuoteService {
     }
 
     public QuoteDto clone(Long id) {
-        Quote original = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote original = QuoteVisibility.requireVisible(quoteRepository, id);
 
         Quote cloned = Quote.builder()
                 .quoteNumber(quoteNumberGenerator.generate())
@@ -694,8 +683,7 @@ public class QuoteService {
      * Calculate quote pricing by invoking pricing-service and persisting results.
      */
     public QuoteDto calculate(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() == QuoteStatus.ACCEPTED) {
             throw new BusinessException("Accepted quote pricing is immutable; create a new version",

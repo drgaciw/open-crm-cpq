@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
+import { SKIP_NOT_FOUND_TOAST } from '@frontend/shared-data-access';
 import { PaginationMeta, SpringPageResponse } from '@frontend/shared-models';
 import {
   ProductBundleDto,
@@ -70,29 +71,38 @@ export class ProductBundleService {
 
   /**
    * Optional product filter via GET /product/{productId} (non-paginated list).
+   * A 404 means there are no bundles to show for that product.
    */
   listByProductId(productId: number): void {
     this.beginListRead();
     this.http
-      .get<ProductBundleDto[]>(`${this.basePath}/product/${productId}`)
+      .get<ProductBundleDto[]>(`${this.basePath}/product/${productId}`, {
+        context: new HttpContext().set(SKIP_NOT_FOUND_TOAST, true),
+      })
       .pipe(takeUntil(this.listSuperseded), finalize(() => this.loading.set(false)))
       .subscribe({
-        next: (rows) => {
-          const list = Array.isArray(rows) ? rows : [];
-          this.bundles.set(list);
-          this.pagination.set({
-            page: 0,
-            size: list.length || 20,
-            totalElements: list.length,
-            totalPages: 1,
-          });
-        },
+        next: (rows) => this.setProductRows(Array.isArray(rows) ? rows : []),
         error: (err) => {
+          // Rows from an earlier read do not belong to this product.
+          this.setProductRows([]);
+          if (err instanceof HttpErrorResponse && err.status === 404) {
+            return;
+          }
           this.error.set(
             bundleHttpErrorMessage(err, 'An error occurred'),
           );
         },
       });
+  }
+
+  private setProductRows(rows: ProductBundleDto[]): void {
+    this.bundles.set(rows);
+    this.pagination.set({
+      page: 0,
+      size: rows.length || 20,
+      totalElements: rows.length,
+      totalPages: 1,
+    });
   }
 
   private beginListRead(): void {

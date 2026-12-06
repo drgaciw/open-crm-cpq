@@ -91,6 +91,7 @@ public class QuoteContinuationService {
         Quote quote=Quote.builder().name(request.getName() == null ? request.getOperation()+" "+target.getSubscriptionNumber() : request.getName())
                 .quoteNumber(numbers.generate()).customerExternalId(target.getCustomerId()).currency(target.getCurrencyCode())
                 .dealType(dealType(request.getOperation())).continuationOperation(request.getOperation())
+                .tenantId(draftTenant(lines,target.getCustomerId(),List.of(source)))
                 .targetSubscriptionNumber(target.getSubscriptionNumber())
                 .observedRevision(target.getCommercialRevision()).subscriptionEffectiveDate(effective)
                 .durationInMonths(plan.termMonths()).startDate(plan.startDate()).endDate(plan.endDate())
@@ -113,6 +114,28 @@ public class QuoteContinuationService {
         }
         line=lines.save(line);quote.getLineItems().add(line);
         return mapper.toDto(quote);
+    }
+
+    /**
+     * DRG-956. Tenant for a new continuation draft: the verified user's {@code tid}, as on create and clone. Without
+     * one (the renewal eligibility consumer, service tokens, dev mode), the tenant stored on the quote that sold the
+     * source lines, when that quote has the subscription's customer and every source line gives the same value.
+     * Otherwise null. Never read from the request or the event.
+     */
+    static String draftTenant(QuoteLineItemRepository lines, String customerId,
+                              List<SubscriptionScheduleView.Line> sources) {
+        String caller = QuoteTenantResolver.currentTenantId();
+        if (caller != null) return caller;
+        Set<String> sold = new HashSet<>();
+        for (SubscriptionScheduleView.Line source : sources) {
+            sold.add(lines.findByUuid(source.getAcceptedLineUuid())
+                    .map(QuoteLineItem::getQuote)
+                    .filter(quote -> Objects.equals(customerId, quote.getCustomerExternalId()))
+                    .map(Quote::getTenantId)
+                    .filter(tenant -> !tenant.isBlank())
+                    .orElse(null));
+        }
+        return sold.size() == 1 ? sold.iterator().next() : null;
     }
 
     /**

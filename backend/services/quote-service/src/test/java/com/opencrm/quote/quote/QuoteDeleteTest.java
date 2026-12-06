@@ -91,8 +91,8 @@ class QuoteDeleteTest {
 
     private Quote stored(QuoteStatus status) {
         Quote quote = Quote.builder().id(7L).quoteNumber("Q-7").status(status)
-                .approvalState(ApprovalState.PENDING).tenantId("stored-tenant").build();
-        when(ports.quotes.findByIdAndDeletedFalse(7L)).thenReturn(Optional.of(quote));
+                .approvalState(ApprovalState.PENDING).tenantId(TestTokens.TENANT).build();
+        when(ports.quotes.findByIdAndTenantIdAndDeletedFalse(7L, TestTokens.TENANT)).thenReturn(Optional.of(quote));
         return quote;
     }
 
@@ -107,7 +107,7 @@ class QuoteDeleteTest {
         com.fasterxml.jackson.databind.JsonNode after = new ObjectMapper().valueToTree(quote);
         assertThat(after).isEqualTo(before);
         assertThat(quote.isDeleted()).isFalse();
-        verify(ports.quotes).findByIdAndDeletedFalse(7L);
+        verify(ports.quotes).findByIdAndTenantIdAndDeletedFalse(7L, TestTokens.TENANT);
         ports.noOtherEffects();
     }
 
@@ -118,7 +118,7 @@ class QuoteDeleteTest {
                 .andExpect(jsonPath("$.errorCode").value("QUOTE_ACCEPTED_NO_DELETE"));
         assertThat(quote.isDeleted()).isFalse();
         assertThat(quote.getStatus()).isEqualTo(QuoteStatus.ACCEPTED);
-        verify(ports.quotes).findByIdAndDeletedFalse(7L);
+        verify(ports.quotes).findByIdAndTenantIdAndDeletedFalse(7L, TestTokens.TENANT);
         ports.noOtherEffects();
     }
 
@@ -130,17 +130,17 @@ class QuoteDeleteTest {
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         assertThat(quote.isDeleted()).isTrue();
         assertThat(quote.getStatus()).isEqualTo(status);
-        assertThat(quote.getTenantId()).isEqualTo("stored-tenant");
-        verify(ports.quotes).findByIdAndDeletedFalse(7L);
+        assertThat(quote.getTenantId()).isEqualTo(TestTokens.TENANT);
+        verify(ports.quotes).findByIdAndTenantIdAndDeletedFalse(7L, TestTokens.TENANT);
         verify(ports.quotes).save(quote);
         ports.noOtherEffects();
     }
 
     @Test void absentOrAlreadyDeletedQuoteRetains404WithoutMutation() throws Exception {
-        when(ports.quotes.findByIdAndDeletedFalse(7L)).thenReturn(Optional.empty());
+        when(ports.quotes.findByIdAndTenantIdAndDeletedFalse(7L, TestTokens.TENANT)).thenReturn(Optional.empty());
         mvc.perform(delete("/api/v1/quotes/7").header("Authorization", TestTokens.user("seller", "CPQ.User").bearer()))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
-        verify(ports.quotes).findByIdAndDeletedFalse(7L);
+        verify(ports.quotes).findByIdAndTenantIdAndDeletedFalse(7L, TestTokens.TENANT);
         ports.noOtherEffects();
     }
 

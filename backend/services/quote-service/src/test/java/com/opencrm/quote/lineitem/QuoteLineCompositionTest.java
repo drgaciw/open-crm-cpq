@@ -361,7 +361,7 @@ class QuoteLineCompositionTest {
         @DisplayName("refuses a stale quote version with 409")
         void refusesStaleVersion() {
             Quote quote = quote(QuoteStatus.DRAFT);
-            when(quotes.findByIdAndTenantIdAndDeletedFalse(eq(QUOTE_ID), isNull())).thenReturn(Optional.of(quote));
+            when(quotes.findByIdAndDeletedFalse(QUOTE_ID)).thenReturn(Optional.of(quote));
 
             assertThatThrownBy(() -> service.groupLines(QUOTE_ID,
                     new GroupLinesRequest(List.of(40L), "Hardware", 4L)))
@@ -375,7 +375,7 @@ class QuoteLineCompositionTest {
         @DisplayName("refuses a quote that cannot be edited")
         void refusesNonEditableQuote() {
             Quote quote = quote(QuoteStatus.SENT);
-            when(quotes.findByIdAndTenantIdAndDeletedFalse(eq(QUOTE_ID), isNull())).thenReturn(Optional.of(quote));
+            when(quotes.findByIdAndDeletedFalse(QUOTE_ID)).thenReturn(Optional.of(quote));
 
             assertThatThrownBy(() -> service.groupLines(QUOTE_ID,
                     new GroupLinesRequest(List.of(40L), "Hardware", 5L)))
@@ -384,7 +384,7 @@ class QuoteLineCompositionTest {
         }
 
         private void stubGroupable(Quote quote, QuoteLineItem... active) {
-            when(quotes.findByIdAndTenantIdAndDeletedFalse(eq(QUOTE_ID), isNull())).thenReturn(Optional.of(quote));
+            when(quotes.findByIdAndDeletedFalse(QUOTE_ID)).thenReturn(Optional.of(quote));
             when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(QUOTE_ID)).thenReturn(List.of(active));
         }
     }
