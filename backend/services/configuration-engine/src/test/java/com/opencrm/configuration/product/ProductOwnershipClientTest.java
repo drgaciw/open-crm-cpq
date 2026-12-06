@@ -114,6 +114,72 @@ class ProductOwnershipClientTest {
         }
     }
 
+    @ParameterizedTest(name = "an unfollowed {0} is not a pass: 502 for product and bundle")
+    @EnumSource(value = HttpStatus.class, names = {"FOUND", "SEE_OTHER", "NOT_MODIFIED", "TEMPORARY_REDIRECT"})
+    @DisplayName("any non-2xx other than 404 fails closed, including a redirect that was not followed")
+    void nonSuccessWithoutErrorStatusFailsClosed(HttpStatus upstream) {
+        server.expect(requestTo("http://product.test/api/v1/products/10")).andRespond(withStatus(upstream));
+        server.expect(requestTo("http://product.test/api/v1/product-bundles/7")).andRespond(withStatus(upstream));
+
+        for (Runnable check : new Runnable[] {
+                () -> client.requireVisibleToCaller("10"), () -> client.requireBundleVisibleToCaller("7")}) {
+            assertThatThrownBy(check::run).isInstanceOfSatisfying(BusinessException.class, e -> {
+                assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                assertThat(e.getErrorCode()).isEqualTo("PRODUCT_OWNERSHIP_CHECK_FAILED");
+            });
+        }
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("DRG-984: a bundle the caller can read passes")
+    void ownedBundlePasses() {
+        server.expect(requestTo("http://product.test/api/v1/product-bundles/7"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":{\"id\":7}}", MediaType.APPLICATION_JSON));
+
+        assertThatCode(() -> client.requireBundleVisibleToCaller("7")).doesNotThrowAnyException();
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("DRG-984: a bundle product-service hides is a 404; a non-numeric id is a 404 without a call")
+    void hiddenBundleIsNotFound() {
+        server.expect(requestTo("http://product.test/api/v1/product-bundles/7"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThatThrownBy(() -> client.requireBundleVisibleToCaller("7"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> client.requireBundleVisibleToCaller("abc"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        server.verify();
+    }
+
+    @ParameterizedTest(name = "bundle read: product-service {0} fails closed as 502")
+    @EnumSource(value = HttpStatus.class,
+            names = {"UNAUTHORIZED", "FORBIDDEN", "INTERNAL_SERVER_ERROR", "SERVICE_UNAVAILABLE"})
+    @DisplayName("DRG-984: bundle check errors fail closed")
+    void bundleUpstreamErrorsFailClosed(HttpStatus upstream) {
+        server.expect(requestTo("http://product.test/api/v1/product-bundles/7"))
+                .andRespond(withStatus(upstream));
+
+        assertThatThrownBy(() -> client.requireBundleVisibleToCaller("7"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(e.getErrorCode()).isEqualTo("PRODUCT_OWNERSHIP_CHECK_FAILED");
+                });
+    }
+
+    @Test
+    @DisplayName("DRG-984: product-service unreachable on a bundle check is a 503")
+    void bundleUnreachableIs503() {
+        server.expect(requestTo("http://product.test/api/v1/product-bundles/7"))
+                .andRespond(withException(new IOException("down")));
+
+        assertThatThrownBy(() -> client.requireBundleVisibleToCaller("7"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
     @Test
     @DisplayName("product-service unreachable is a 503")
     void unreachableIs503() {
