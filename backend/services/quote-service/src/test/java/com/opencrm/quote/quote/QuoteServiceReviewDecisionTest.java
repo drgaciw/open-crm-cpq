@@ -272,4 +272,33 @@ class QuoteServiceReviewDecisionTest {
         assertThat(ReviewAuthority.REVIEWERS)
                 .containsExactlyInAnyOrder("ROLE_DEAL_DESK", "ROLE_SALES_VP", "ROLE_CFO");
     }
+
+    @Test
+    @DisplayName("DRG-962: approve here cannot pass a quote whose policy verdict needs a tiered approval")
+    void legacyApproveRefusedWhenPolicyNeedsApproval() {
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
+        for (String verdict : new String[]{"REQUIRES_APPROVAL", "BLOCKED"}) {
+            Quote quote = quote(QuoteStatus.IN_REVIEW);
+            QuoteService service = quoteService();
+            service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, verdict, 1L, null));
+
+            assertRefused(HttpStatus.CONFLICT, "APPROVAL_REQUIRED", () -> service.approve(7L));
+            assertThat(quote.getStatus()).isEqualTo(QuoteStatus.IN_REVIEW);
+        }
+        verify(quoteRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("DRG-962: approve here still passes a quote whose policy verdict is PASS")
+    void legacyApprovePassesWhenPolicyPasses() {
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
+        Quote quote = quote(QuoteStatus.IN_REVIEW);
+        expectSaveAndDto(quote, QuoteStatus.APPROVED);
+        QuoteService service = quoteService();
+        service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
+
+        service.approve(7L);
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.APPROVED);
+    }
 }

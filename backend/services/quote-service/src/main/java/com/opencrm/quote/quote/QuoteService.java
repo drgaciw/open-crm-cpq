@@ -82,6 +82,14 @@ public class QuoteService {
     /** DRG-451. Validity is judged on the UTC date; tests pin it with a fixed clock. */
     private Clock clock = Clock.systemUTC();
 
+    private com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation;
+
+    /** DRG-962. Setter-injected so direct constructions in tests stay on the pre-evaluator path. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPolicyEvaluation(com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation) {
+        this.policyEvaluation = policyEvaluation;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void setContinuationService(QuoteContinuationService continuationService) {
         this.continuationService = continuationService;
@@ -352,12 +360,30 @@ public class QuoteService {
         if (quote.getStatus() != QuoteStatus.IN_REVIEW) {
             throw new BusinessException("Quote must be in review to approve", "INVALID_STATUS_TRANSITION");
         }
+        refuseWhenPolicyNeedsApproval(quote);
 
         quote.setStatus(QuoteStatus.APPROVED);
         quote.setApprovalState(ApprovalState.APPROVED);
         Quote saved = quoteRepository.save(quote);
         log.info("Quote {} approved", saved.getQuoteNumber());
         return quoteMapper.toDto(saved);
+    }
+
+    /**
+     * DRG-962. Passing a review here must not skip the tiered approval commercial policy asks for. Anything but a
+     * configured PASS verdict is sent to the approval submission. Evaluator errors propagate (fail closed).
+     */
+    private void refuseWhenPolicyNeedsApproval(Quote quote) {
+        if (policyEvaluation == null) {
+            return;
+        }
+        com.opencrm.quote.approval.QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
+        if (verdict.configured() && !"PASS".equals(verdict.verdict())) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber() + " needs a tiered approval; submit it for approval instead",
+                    HttpStatus.CONFLICT,
+                    "APPROVAL_REQUIRED");
+        }
     }
 
     /**
