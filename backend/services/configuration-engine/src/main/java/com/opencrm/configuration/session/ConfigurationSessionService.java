@@ -228,7 +228,8 @@ public class ConfigurationSessionService {
         dto.setOpenViolations(result.getViolations() == null ? List.of() : result.getViolations());
         dto.setAvailableOptionIds(constraintSolver.availableOptionIds(saved));
         dto.setSkippedDefaults(outcome.skipped().stream()
-                .map(k -> new SkippedDefaultDto(k.ruleId(), k.sourceProductId(), k.targetProductId(), k.reason().name()))
+                .map(k -> new SkippedDefaultDto(k.ruleId(), k.sourceProductId(), k.targetProductId(), k.reason().name(),
+                        k.source().name()))
                 .toList());
         dto.setDefaultsTruncated(outcome.truncated());
         return dto;
