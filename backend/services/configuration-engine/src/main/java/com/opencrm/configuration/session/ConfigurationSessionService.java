@@ -16,6 +16,7 @@ import com.opencrm.configuration.constraint.ConstraintSolver;
 import com.opencrm.configuration.dto.ConfigurationComparisonDto;
 import com.opencrm.configuration.dto.ConfigurationDriftDto;
 import com.opencrm.configuration.dto.ConfigurationSessionDto;
+import com.opencrm.configuration.dto.SkippedDefaultDto;
 import com.opencrm.configuration.hash.ConfigurationHasher;
 import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModel;
@@ -216,7 +217,8 @@ public class ConfigurationSessionService {
         ConfigurationSession session = findOwnedEntityById(sessionId);
         ensureSelectable(session);
 
-        Map<String, String> defaults = constraintSolver.defaultSelections(session);
+        ConstraintSolver.DefaultsResult outcome = constraintSolver.defaultSelections(session);
+        Map<String, String> defaults = outcome.applied();
         defaults.forEach(session::addDefaultedSelection);
         ConfigurationValidationResult result = constraintSolver.evaluate(session);
         applyConstraintResult(session, result);
@@ -227,6 +229,10 @@ public class ConfigurationSessionService {
         ConfigurationSessionDto dto = sessionMapper.toDto(saved);
         dto.setOpenViolations(result.getViolations() == null ? List.of() : result.getViolations());
         dto.setAvailableOptionIds(constraintSolver.availableOptionIds(saved));
+        dto.setSkippedDefaults(outcome.skipped().stream()
+                .map(k -> new SkippedDefaultDto(k.ruleId(), k.sourceProductId(), k.targetProductId(), k.reason().name()))
+                .toList());
+        dto.setDefaultsTruncated(outcome.truncated());
         return dto;
     }
 

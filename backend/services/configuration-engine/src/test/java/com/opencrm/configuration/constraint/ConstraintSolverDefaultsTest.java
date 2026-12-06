@@ -1,5 +1,6 @@
 package com.opencrm.configuration.constraint;
 
+import com.opencrm.configuration.evaluate.ProductRuleEvaluationCore;
 import com.opencrm.configuration.product.ProductConfigurationRuleClient;
 import com.opencrm.configuration.product.ProductConfigurationRuleDto;
 import com.opencrm.configuration.session.ConfigurationSession;
@@ -50,7 +51,7 @@ class ConstraintSolverDefaultsTest {
         rules(10L, rule(1, "DEFAULT", 10L, 20L));
         rules(20L);
 
-        Map<String, String> added = solver.defaultSelections(session("10", Map.of()));
+        Map<String, String> added = solver.defaultSelections(session("10", Map.of())).applied();
 
         assertThat(added).containsExactly(Map.entry("default-20", "20"));
     }
@@ -61,7 +62,7 @@ class ConstraintSolverDefaultsTest {
         rules(10L, rule(1, "DEFAULT", 10L, 20L), rule(2, "EXCLUDES", 10L, 20L));
         rules(20L);
 
-        assertThat(solver.defaultSelections(session("10", Map.of()))).isEmpty();
+        assertThat(solver.defaultSelections(session("10", Map.of())).applied()).isEmpty();
     }
 
     @Test
@@ -70,7 +71,7 @@ class ConstraintSolverDefaultsTest {
         rules(10L, rule(1, "DEFAULT", 10L, 20L));
         rules(20L, rule(2, "EXCLUDES", 20L, 10L));
 
-        assertThat(solver.defaultSelections(session("10", Map.of()))).isEmpty();
+        assertThat(solver.defaultSelections(session("10", Map.of())).applied()).isEmpty();
     }
 
     @Test
@@ -80,7 +81,7 @@ class ConstraintSolverDefaultsTest {
         rules(20L, rule(3, "EXCLUDES", 20L, 30L));
         rules(30L);
 
-        assertThat(solver.defaultSelections(session("10", Map.of()))).containsOnlyKeys("default-20");
+        assertThat(solver.defaultSelections(session("10", Map.of())).applied()).containsOnlyKeys("default-20");
     }
 
     @Test
@@ -90,7 +91,7 @@ class ConstraintSolverDefaultsTest {
         rules(20L);
         rules(99L);
 
-        assertThat(solver.defaultSelections(session("10", Map.of()))).containsOnlyKeys("default-20");
+        assertThat(solver.defaultSelections(session("10", Map.of())).applied()).containsOnlyKeys("default-20");
     }
 
     @Test
@@ -103,7 +104,7 @@ class ConstraintSolverDefaultsTest {
         rules(30L);
         rules(40L);
 
-        Map<String, String> added = solver.defaultSelections(session("10", Map.of("addon", "40")));
+        Map<String, String> added = solver.defaultSelections(session("10", Map.of("addon", "40"))).applied();
 
         assertThat(added).containsOnlyKeys("default-20", "default-30");
     }
@@ -118,5 +119,71 @@ class ConstraintSolverDefaultsTest {
         solver.defaultSelections(s);
 
         assertThat(s.getSelections()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a default whose own REQUIRES target is not selected is skipped and reported")
+    void requiresUnmetIsSkippedAndReported() {
+        rules(10L, rule(1, "DEFAULT", 10L, 20L));
+        rules(20L, rule(2, "REQUIRES", 20L, 99L));
+        rules(99L);
+
+        ConstraintSolver.DefaultsResult result = solver.defaultSelections(session("10", Map.of()));
+
+        assertThat(result.applied()).isEmpty();
+        assertThat(result.skipped()).containsExactly(new ConstraintSolver.SkippedDefault(
+                1L, 10L, 20L, ProductRuleEvaluationCore.DefaultSkip.REQUIRES_UNMET));
+        assertThat(result.truncated()).isFalse();
+    }
+
+    @Test
+    @DisplayName("an excluded default is reported as EXCLUDED")
+    void excludedIsReported() {
+        rules(10L, rule(1, "DEFAULT", 10L, 20L), rule(2, "EXCLUDES", 10L, 20L));
+        rules(20L);
+
+        assertThat(solver.defaultSelections(session("10", Map.of())).skipped())
+                .extracting(ConstraintSolver.SkippedDefault::reason)
+                .containsExactly(ProductRuleEvaluationCore.DefaultSkip.EXCLUDED);
+    }
+
+    @Test
+    @DisplayName("a default cycle terminates and applies each product once")
+    void cycleTerminates() {
+        rules(10L, rule(1, "DEFAULT", 10L, 20L));
+        rules(20L, rule(2, "DEFAULT", 20L, 30L));
+        rules(30L, rule(3, "DEFAULT", 30L, 10L));
+
+        ConstraintSolver.DefaultsResult result = solver.defaultSelections(session("10", Map.of()));
+
+        assertThat(result.applied()).containsOnlyKeys("default-20", "default-30");
+        assertThat(result.truncated()).isFalse();
+    }
+
+    @Test
+    @DisplayName("the pass limit is reported, not silent: a chain longer than the limit is flagged truncated")
+    void passLimitIsReported() {
+        int length = ConstraintSolver.MAX_DEFAULT_PASSES + 2;
+        for (long id = 10; id < 10 + length; id++) {
+            rules(id, rule(id, "DEFAULT", id, id + 1));
+        }
+        rules(10L + length);
+
+        ConstraintSolver.DefaultsResult result = solver.defaultSelections(session("10", Map.of()));
+
+        assertThat(result.applied()).hasSize(ConstraintSolver.MAX_DEFAULT_PASSES);
+        assertThat(result.truncated()).isTrue();
+    }
+
+    @Test
+    @DisplayName("order is fixed by rule id, not by map iteration or rule list order")
+    void orderIsDeterministic() {
+        rules(10L, rule(5, "DEFAULT", 10L, 50L), rule(2, "DEFAULT", 10L, 20L), rule(9, "DEFAULT", 10L, 30L));
+        rules(20L);
+        rules(30L);
+        rules(50L);
+
+        assertThat(solver.defaultSelections(session("10", Map.of())).applied().keySet())
+                .containsExactly("default-20", "default-50", "default-30");
     }
 }

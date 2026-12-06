@@ -43,6 +43,13 @@ public class ConfigurationSessionDto {
      * by the seller. Empty when none.
      */
     private Set<String> defaultedOptionKeys;
+    /** ApplyDefaults response only (DRG-427): DEFAULT targets not applied, and why. Absent from other responses. */
+    private List<SkippedDefaultDto> skippedDefaults;
+    /**
+     * ApplyDefaults response only (DRG-427): true when the pass limit was reached while defaults were still being
+     * found, so more may remain; call again to continue. Absent from other responses.
+     */
+    private Boolean defaultsTruncated;
     private boolean valid;
     private String validationErrors;
     /**
