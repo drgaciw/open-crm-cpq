@@ -78,6 +78,9 @@ public class ConfigurationSessionService {
         if (productId != null && !productId.isBlank()) {
             // DRG-982: the product must be visible to the caller's tenant (404 otherwise), before any compile or save.
             productOwnership.requireVisibleToCaller(productId);
+        } else {
+            // DRG-984: likewise for a bundle subject (validateProductOrBundle guarantees exactly one is set).
+            productOwnership.requireBundleVisibleToCaller(bundleId);
         }
         log.debug("Starting configuration session for product: {}, bundle: {}, catalogVersion: {}, user: {}",
                 productId, bundleId, catalogVersion, userId);

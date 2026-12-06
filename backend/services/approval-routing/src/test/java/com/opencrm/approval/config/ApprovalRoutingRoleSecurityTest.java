@@ -47,7 +47,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @WebAppConfiguration
 @ContextConfiguration(classes = ApprovalRoutingRoleSecurityTest.ProbeApp.class,
         initializers = ConfigDataApplicationContextInitializer.class)
-@TestPropertySource(properties = "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER)
+@TestPropertySource(properties = {"opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
+        "opencrm.approvals.submitters.client-ids=quote-service"})
 @DisplayName("approval-routing routes: role checks outside dev")
 class ApprovalRoutingRoleSecurityTest {
 
@@ -75,7 +76,6 @@ class ApprovalRoutingRoleSecurityTest {
     private static final List<Route> EVALUATE = List.of(r(HttpMethod.POST, "/api/v1/commercial-policies/evaluate"));
 
     private static final List<Route> SUBMIT_AND_READS = List.of(
-            r(HttpMethod.POST, "/api/v1/approvals"),
             r(HttpMethod.GET, "/api/v1/approvals/1"),
             r(HttpMethod.GET, "/api/v1/approvals/quote/Q-1"),
             r(HttpMethod.GET, "/api/v1/approvals/quote/1"),
@@ -87,7 +87,10 @@ class ApprovalRoutingRoleSecurityTest {
             r(HttpMethod.POST, "/api/v1/approvals/matrices"),
             r(HttpMethod.GET, "/api/v1/approvals/matrices/1"));
 
-    private static final List<Route> MATRIX_SUBMIT = List.of(r(HttpMethod.POST, "/api/v1/approvals/matrix-submissions"));
+    /** DRG-980: both submit routes are service-only. */
+    private static final List<Route> SERVICE_SUBMIT = List.of(
+            r(HttpMethod.POST, "/api/v1/approvals"),
+            r(HttpMethod.POST, "/api/v1/approvals/matrix-submissions"));
 
     /** History, comments, decisions, inbox and policy exceptions: the deal-desk deciders only. */
     private static final List<Route> DECIDERS = List.of(
@@ -142,7 +145,7 @@ class ApprovalRoutingRoleSecurityTest {
     }
 
     private static List<Route> all() {
-        return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, MATRIX_ADMIN, MATRIX_SUBMIT, DECIDERS)
+        return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, MATRIX_ADMIN, DECIDERS)
                 .flatMap(List::stream).toList();
     }
 
@@ -206,7 +209,7 @@ class ApprovalRoutingRoleSecurityTest {
     }
 
     @Test
-    @DisplayName("submit and approval reads: CPQ.User, the tiers and the service fallback pass; Admin does not")
+    @DisplayName("approval reads: CPQ.User, the tiers and the service fallback pass; Admin does not")
     void submitAndReads() throws Exception {
         for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO"}) {
             expect(SUBMIT_AND_READS, user(role), 200, role);
@@ -226,13 +229,16 @@ class ApprovalRoutingRoleSecurityTest {
     }
 
     @Test
-    @DisplayName("matrix submit: CPQ.User and the tiers pass; Admin and a service do not")
-    void matrixSubmit() throws Exception {
-        for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO"}) {
-            expect(MATRIX_SUBMIT, user(role), 200, role);
+    @DisplayName("submit and matrix submit: only the allowlisted Internal.Invoke service passes (DRG-980)")
+    void serviceOnlySubmit() throws Exception {
+        for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin"}) {
+            expect(SERVICE_SUBMIT, user(role), 403, role);
         }
-        expect(MATRIX_SUBMIT, user("Admin"), 403, "Admin");
-        expect(MATRIX_SUBMIT, service(), 403, "service");
+        expect(SERVICE_SUBMIT, user("CPQ.User", "Internal.Invoke"), 403, "person holding Internal.Invoke");
+        expect(SERVICE_SUBMIT, TestTokens.service("quote-service").bearer(), 403, "service without the role");
+        expect(SERVICE_SUBMIT, TestTokens.service("pricing-service", "Internal.Invoke").bearer(), 403,
+                "service off the allowlist");
+        expect(SERVICE_SUBMIT, service(), 200, "allowlisted service");
     }
 
     @Test

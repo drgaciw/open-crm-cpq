@@ -14,7 +14,9 @@ import java.time.Instant;
 /**
  * Create/submit payload for quote BFF → approval-routing (S2C-12 / Wave G3).
  * Internal to agents; agent-facing URLs remain under {@code /api/v1/quotes/{id}/approvals}.
- * The requester is the authenticated caller, never a field (ADR-016 decision 6).
+ * DRG-980: only an allowlisted service identity may submit. The person who asked is {@link #actingUserId}, set by
+ * quote-service from the verified user token it served, and {@link #quoteTenantId} is that quote's tenant. The
+ * discount and margin figures are not read by the service.
  */
 @Data
 @Builder
@@ -27,6 +29,17 @@ public class ApprovalSubmitRequest {
 
     @NotNull(message = "tier is required")
     private QuoteApprovalTier tier;
+
+    /** Entra object id of the person who asked. Never a service actor. */
+    @NotBlank(message = "actingUserId is required")
+    private String actingUserId;
+
+    /** The quote's tenant. Must equal the service token's {@code tid}, else 404. */
+    @NotBlank(message = "quoteTenantId is required")
+    private String quoteTenantId;
+
+    /** The asking person's {@code account_id} claim, when they are account-scoped. */
+    private String actingAccountId;
 
     private String lineId;
 

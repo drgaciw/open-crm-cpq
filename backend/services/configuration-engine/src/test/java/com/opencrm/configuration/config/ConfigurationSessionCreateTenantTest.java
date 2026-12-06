@@ -168,13 +168,41 @@ class ConfigurationSessionCreateTenantTest {
         verify(repository).save(any(ConfigurationSession.class));
     }
 
+    private MockHttpServletRequestBuilder createBundle(String bearer) {
+        return post("/api/v1/configurations").param("bundleId", "7").header(HttpHeaders.AUTHORIZATION, bearer);
+    }
+
     @Test
-    @DisplayName("DRG-982: a bundle subject is not checked against the product catalog")
-    void bundleSubjectSkipsProductCheck() throws Exception {
-        mvc.perform(post("/api/v1/configurations").param("bundleId", "b1")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "CPQ.User").tenant(TENANT_A).bearer()))
+    @DisplayName("DRG-984: a bundle in another tenant is 404 and nothing is saved or published")
+    void bundleInAnotherTenantIsNotFound() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceNotFoundException("Bundle", "7"))
+                .when(productOwnership).requireBundleVisibleToCaller("7");
+
+        mvc.perform(createBundle(TestTokens.user("alice", "CPQ.User").tenant(TENANT_A).bearer()))
+                .andExpect(status().isNotFound());
+
+        verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
+    }
+
+    @Test
+    @DisplayName("DRG-984: a bundle in the caller's own tenant still creates the session")
+    void bundleInOwnTenantStillCreates() throws Exception {
+        mvc.perform(createBundle(TestTokens.user("alice", "CPQ.User").tenant(TENANT_A).bearer()))
                 .andExpect(status().isCreated());
 
+        verify(productOwnership).requireBundleVisibleToCaller("7");
+        verify(productOwnership, never()).requireVisibleToCaller(any());
+        verify(repository).save(any(ConfigurationSession.class));
+    }
+
+    @Test
+    @DisplayName("DRG-984: a caller with no configuration role is 403 before any lookup")
+    void callerWithoutRoleIsForbidden() throws Exception {
+        mvc.perform(createBundle(TestTokens.user("mallory", "Some.OtherRole").tenant(TENANT_A).bearer()))
+                .andExpect(status().isForbidden());
+
         verifyNoInteractions(productOwnership);
+        verify(repository, never()).save(any());
     }
 }

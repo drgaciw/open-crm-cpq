@@ -168,13 +168,14 @@ class ApprovalDecisionSecurityTest {
     }
 
     @Test
-    @DisplayName("submit records the token's user as requester; a requesterId in the body is ignored")
+    @DisplayName("submit records the acting user the service names as requester; a requesterId in the body is ignored")
     void submitRecordsTheCaller() throws Exception {
         mvc.perform(post("/api/v1/approvals")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"quoteId":"1001","tier":"DEAL_DESK","requesterId":"someone-else"}""")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("rep-1", "CPQ.User").bearer()))
+                                {"quoteId":"1001","tier":"DEAL_DESK","requesterId":"someone-else",
+                                "actingUserId":"%s","quoteTenantId":"%s"}""".formatted(requester, TestTokens.TENANT))
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.requesterId").value(requester));
 
@@ -190,8 +191,9 @@ class ApprovalDecisionSecurityTest {
         mvc.perform(post("/api/v1/approvals")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"quoteId":"1001","tier":"DEAL_DESK","tenantId":"tenant-b","accountId":"acct-b"}""")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("rep-1", "CPQ.User").bearer()))
+                                {"quoteId":"1001","tier":"DEAL_DESK","tenantId":"tenant-b","accountId":"acct-b",
+                                "actingUserId":"%s","quoteTenantId":"%s"}""".formatted(requester, TestTokens.TENANT))
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer()))
                 .andExpect(status().isCreated());
         ArgumentCaptor<ApprovalRequest> saved = ArgumentCaptor.forClass(ApprovalRequest.class);
         verify(repository).save(saved.capture());

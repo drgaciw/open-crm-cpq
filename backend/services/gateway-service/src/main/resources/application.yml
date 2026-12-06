@@ -220,6 +220,16 @@ spring:
                     fallbackUri: forward:/fallback/configuration
 
             # Approval Routing routes
+            # DRG-980: approval submits are service-only (quote-service's own token). The gateway answers 404 and never
+            # proxies POST to the two submit paths; reads and decisions still go to approval-routing below.
+            - id: approval-submit-not-routed
+              uri: no://op
+              predicates:
+                - Method=POST
+                - Path=/api/v1/approvals,/api/v1/approvals/,/api/v1/approvals/matrix-submissions,/api/v1/approvals/matrix-submissions/,/api/v1/cpq/approvals,/api/v1/cpq/approvals/,/api/v1/cpq/approvals/matrix-submissions,/api/v1/cpq/approvals/matrix-submissions/
+              filters:
+                - SetStatus=404
+
             - id: approval-routing
               uri: ${APPROVAL_ROUTING_URI:http://localhost:8085}
               predicates:
@@ -633,6 +643,16 @@ spring:
                   args:
                     name: configurationCircuitBreaker
                     fallbackUri: forward:/fallback/configuration
+
+            # DRG-980: approval submits are service-only (quote-service's own token). The gateway answers 404 and never
+            # proxies POST to the two submit paths; reads and decisions still go to approval-routing below.
+            - id: approval-submit-not-routed
+              uri: no://op
+              predicates:
+                - Method=POST
+                - Path=/api/v1/approvals,/api/v1/approvals/,/api/v1/approvals/matrix-submissions,/api/v1/approvals/matrix-submissions/,/api/v1/cpq/approvals,/api/v1/cpq/approvals/,/api/v1/cpq/approvals/matrix-submissions,/api/v1/cpq/approvals/matrix-submissions/
+              filters:
+                - SetStatus=404
 
             - id: approval-routing
               uri: http://localhost:8085

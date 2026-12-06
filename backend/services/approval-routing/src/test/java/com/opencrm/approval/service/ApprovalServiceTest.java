@@ -308,9 +308,10 @@ class ApprovalServiceTest {
     }
 
     @Test
-    @DisplayName("submit DEAL_DESK → PENDING QUOTE approval, requested by the authenticated user")
+    @DisplayName("submit DEAL_DESK → PENDING QUOTE approval, requested by the acting user the service names")
     void submitDealDeskCreatesPendingQuoteApproval() {
-        String rep = signIn("rep-1", "CPQ.User");
+        String rep = TestTokens.oidOf("rep-1");
+        TestCallers.signInServiceInTenant("quote-service", TENANT, "Internal.Invoke");
         when(approvalRequestRepository.save(any(ApprovalRequest.class))).thenAnswer(invocation -> {
             ApprovalRequest saved = invocation.getArgument(0);
             saved.setId(42L);
@@ -321,6 +322,7 @@ class ApprovalServiceTest {
                 .quoteId("1001")
                 .tier(QuoteApprovalTier.DEAL_DESK)
                 .reason("Margin below 35%")
+                .actingUserId(rep).quoteTenantId(TENANT)
                 .build();
 
         ApprovalRequestDto result = approvalService.submit(request);
@@ -338,19 +340,29 @@ class ApprovalServiceTest {
     }
 
     @Test
-    @DisplayName("submit by a service token records service:<client-id> and that token's tenant")
+    @DisplayName("submit by a service records the acting user it names and that token's tenant; a person's token is refused")
     void submitRecordsServiceActors() {
         when(approvalRequestRepository.save(any(ApprovalRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        TestCallers.signInServiceInTenant("quote-client-id", TENANT);
+        TestCallers.signInServiceInTenant("quote-client-id", TENANT, "Internal.Invoke");
         ApprovalRequestDto created = approvalService.submit(ApprovalSubmitRequest.builder()
-                .quoteId("Q-77").tier(QuoteApprovalTier.SALES_VP).build());
-        assertEquals("service:quote-client-id", created.getRequesterId());
+                .quoteId("Q-77").tier(QuoteApprovalTier.SALES_VP)
+                .actingUserId(TestTokens.oidOf("rep-1")).quoteTenantId(TENANT).build());
+        assertEquals(TestTokens.oidOf("rep-1"), created.getRequesterId());
         assertEquals(TENANT, savedTenant());
 
+        signIn("rep-1", "CPQ.User");
+        assertRefused(HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED", () -> approvalService.submit(ApprovalSubmitRequest.builder()
+                .quoteId("Q-77").tier(QuoteApprovalTier.SALES_VP)
+                .actingUserId(TestTokens.oidOf("rep-1")).quoteTenantId(TENANT).build()));
+        TestCallers.signInServiceInTenant("quote-client-id", TENANT, "Internal.Invoke");
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.submit(ApprovalSubmitRequest.builder()
+                .quoteId("Q-77").tier(QuoteApprovalTier.SALES_VP)
+                .actingUserId(TestTokens.oidOf("rep-1")).quoteTenantId("another-tenant").build()));
         TestCallers.clear();
         assertRefused(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", () -> approvalService.submit(ApprovalSubmitRequest.builder()
-                .quoteId("Q-77").tier(QuoteApprovalTier.SALES_VP).build()));
+                .quoteId("Q-77").tier(QuoteApprovalTier.SALES_VP)
+                .actingUserId(TestTokens.oidOf("rep-1")).quoteTenantId(TENANT).build()));
     }
 
     @Test
@@ -370,7 +382,7 @@ class ApprovalServiceTest {
     @Test
     @DisplayName("submit CFO → PENDING GOVERNANCE approval")
     void submitCfoCreatesPendingGovernanceApproval() {
-        signIn("cfo-1", "CFO");
+        TestCallers.signInServiceInTenant("quote-service", TENANT, "Internal.Invoke");
         when(approvalRequestRepository.save(any(ApprovalRequest.class))).thenAnswer(invocation -> {
             ApprovalRequest saved = invocation.getArgument(0);
             saved.setId(7L);
@@ -383,6 +395,7 @@ class ApprovalServiceTest {
                 .requestedDiscount(BigDecimal.valueOf(40))
                 .marginDelta(BigDecimal.valueOf(12.5))
                 .currencyCode("USD")
+                .actingUserId(TestTokens.oidOf("cfo-1")).quoteTenantId(TENANT)
                 .build());
 
         ArgumentCaptor<ApprovalRequest> captor = ArgumentCaptor.forClass(ApprovalRequest.class);
@@ -392,8 +405,9 @@ class ApprovalServiceTest {
         assertEquals(ApprovalStatus.PENDING, result.getStatus());
         assertEquals("CFO", persisted.getApprovalTier());
         assertEquals(ApprovalType.GOVERNANCE, persisted.getApprovalType());
-        assertEquals(BigDecimal.valueOf(40), persisted.getRequestedDiscount());
-        assertEquals(BigDecimal.valueOf(12.5), persisted.getMarginDelta());
+        // DRG-980: caller-supplied discount and margin figures are not stored.
+        assertNull(persisted.getRequestedDiscount());
+        assertNull(persisted.getMarginDelta());
         assertEquals("USD", persisted.getCurrencyCode());
     }
 
@@ -581,12 +595,13 @@ class ApprovalServiceTest {
         @Test
         @DisplayName("submit stamps the service SLA deadline and ignores a caller-chosen path and deadline")
         void submitStampsDeadlineAndPath() {
-            signIn("rep-1", "CPQ.User");
+            TestCallers.signInServiceInTenant("quote-service", TENANT, "Internal.Invoke");
             when(approvalRequestRepository.save(any(ApprovalRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             approvalService.submit(ApprovalSubmitRequest.builder()
                     .quoteId("1001")
                     .tier(QuoteApprovalTier.DEAL_DESK)
+                    .actingUserId(TestTokens.oidOf("rep-1")).quoteTenantId(TENANT)
                     .escalationPath("DEAL_DESK,CFO")
                     .slaDeadline(now.plus(Duration.ofDays(365)))
                     .build());
@@ -663,11 +678,12 @@ class ApprovalServiceTest {
         @Test
         @DisplayName("C16: create stores the token tenant, not a value carried beside the command")
         void createStoresTokenTenant() {
-            signIn("rep-1", "CPQ.User");
+            TestCallers.signInServiceInTenant("quote-service", TENANT, "Internal.Invoke");
             when(approvalRequestRepository.save(any(ApprovalRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
             approvalService.submit(ApprovalSubmitRequest.builder()
-                    .quoteId("1001").tier(QuoteApprovalTier.DEAL_DESK).reason("tenant-b").build());
+                    .quoteId("1001").tier(QuoteApprovalTier.DEAL_DESK).reason("tenant-b")
+                    .actingUserId(TestTokens.oidOf("rep-1")).quoteTenantId(TENANT).build());
 
             assertEquals(TENANT, savedTenant());
             assertNull(savedAccount());

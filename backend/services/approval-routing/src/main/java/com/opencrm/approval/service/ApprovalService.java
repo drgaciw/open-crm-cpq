@@ -112,23 +112,31 @@ public class ApprovalService {
         }
 
         ApprovalPrincipal.Scope scope = writeScope();
+        // DRG-980: the caller is the allowlisted service. Its token's tenant must be the quote's tenant, else the
+        // quote is not found; the requester is the person the service names.
+        if (scope.enforced() && (request.getQuoteTenantId() == null
+                || !scope.tenantId().equals(request.getQuoteTenantId().strip()))) {
+            throw new ResourceNotFoundException("Quote", request.getQuoteId());
+        }
+        String requesterId = requireActingUser(request.getActingUserId());
         Instant submittedAt = clock.instant();
         ApprovalRequest entity = ApprovalRequest.builder()
                 .quoteId(request.getQuoteId().trim())
                 .lineId(request.getLineId())
                 .approvalType(mapped.approvalType())
                 .status(ApprovalStatus.PENDING)
-                .requestedDiscount(request.getRequestedDiscount())
-                .marginDelta(request.getMarginDelta())
+                // DRG-980: no caller-supplied discount or margin figures are stored.
+                .requestedDiscount(null)
+                .marginDelta(null)
                 .currencyCode(request.getCurrencyCode())
                 .pricingFingerprint(request.getPricingFingerprint())
                 .governingPeriod(request.getGoverningPeriod())
-                .requesterId(currentActor.id())
+                .requesterId(requesterId)
                 .submittedAt(submittedAt)
                 .approvalTier(mapped.approvalTier())
                 .reason(request.getReason() != null ? request.getReason() : "Quote approval submitted via BFF")
                 .tenantId(scope.tenantId())
-                .accountId(scope.accountId())
+                .accountId(blankToNull(request.getActingAccountId()))
                 // DRG-960: the escalation path and SLA deadline are the service's, never the caller's.
                 .escalationPath(null)
                 .slaDeadline(submittedAt.plus(slaWindow))
@@ -376,7 +384,7 @@ public class ApprovalService {
                     + new TreeSet<>(ApprovalAuthority.decidersOf(request.getApprovalTier())),
                     HttpStatus.FORBIDDEN, "APPROVER_ROLE_REQUIRED");
         }
-        if (forbidSelf && user.actorId().equals(request.getRequesterId())) {
+        if (forbidSelf && user.actorId().equalsIgnoreCase(request.getRequesterId())) {
             log.warn("Refused self-approval of approval {} by its requester {}", request.getId(), user.actorId());
             throw new BusinessException("The requester cannot decide their own approval",
                     HttpStatus.FORBIDDEN, "SELF_APPROVAL");
@@ -448,6 +456,32 @@ public class ApprovalService {
         }
         return approvalRequestRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("ApprovalRequest", id));
+    }
+
+    /**
+     * DRG-980: submits come from a service identity, never a person. The requester recorded is the person the
+     * service names (their {@code oid}); a service actor id is not a person. Dev mode, with no caller and no named
+     * person, records this service.
+     */
+    private String requireActingUser(String actingUserId) {
+        Optional<Caller> caller = currentActor.caller();
+        if (caller.isEmpty() && !currentActor.unverifiedCallersAllowed()) {
+            throw new BusinessException("An authenticated service is required to submit approvals",
+                    HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
+        }
+        if (caller.isPresent() && !(caller.get() instanceof Caller.Service)) {
+            throw new BusinessException("Approvals are submitted by the quote service, not directly",
+                    HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED");
+        }
+        if (actingUserId == null || actingUserId.isBlank()) {
+            if (caller.isEmpty()) {
+                return currentActor.self();
+            }
+            throw new BusinessException("actingUserId is required", HttpStatus.BAD_REQUEST, "ACTING_USER_REQUIRED");
+        }
+        String person = ActingUser.require(actingUserId);
+        log.info("Approval submit by {} on behalf of {}", caller.map(c -> c.actorId()).orElse("dev"), person);
+        return person;
     }
 
     private static BusinessException tenantRequired() {
