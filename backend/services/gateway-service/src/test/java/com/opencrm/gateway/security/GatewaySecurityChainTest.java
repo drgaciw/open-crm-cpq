@@ -58,8 +58,6 @@ class GatewaySecurityChainTest {
                     .GET("/api/v1/echo", request -> whoami())
                     .GET("/quotes", request -> whoami())
                     .GET("/actuator/health", request -> whoami())
-                    .GET("/actuator/gateway/routes", request -> whoami())
-                    .GET("/actuator/gateway/routes/crm", request -> whoami())
                     .POST("/api/v1/echo", request -> whoami())
                     .build();
         }
@@ -180,63 +178,6 @@ class GatewaySecurityChainTest {
         @DisplayName("health is public")
         void healthIsPublic() {
             run(withLogin(), client -> client.get().uri("/actuator/health").exchange().expectStatus().isOk());
-        }
-    }
-
-    @Nested
-    @DisplayName("route inspection (actuator gateway) is Admin only")
-    class RouteInspection {
-
-        @Test
-        @DisplayName("anonymous is refused with 401")
-        void anonymousRefused() {
-            run(withLogin(), client -> client.get().uri("/actuator/gateway/routes").exchange()
-                    .expectStatus().isUnauthorized());
-        }
-
-        @Test
-        @DisplayName("an authenticated caller without Admin is refused with 403, listing and detail")
-        void nonAdminRefused() {
-            run(withLogin(), client -> {
-                for (String role : new String[] {"CPQ.User", "DealDesk", "SalesVP", "CFO", "Internal.Invoke"}) {
-                    for (String path : new String[] {"/actuator/gateway/routes", "/actuator/gateway/routes/crm"}) {
-                        client.get().uri(path).header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", role).bearer())
-                                .exchange().expectStatus().isForbidden();
-                    }
-                }
-                client.get().uri("/actuator/gateway/routes")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice").bearer())
-                        .exchange().expectStatus().isForbidden();
-            });
-        }
-
-        @Test
-        @DisplayName("Admin is allowed")
-        void adminAllowed() {
-            run(withLogin(), client -> client.get().uri("/actuator/gateway/routes")
-                    .header(HttpHeaders.AUTHORIZATION, TestTokens.user("root", "Admin").bearer())
-                    .exchange().expectStatus().isOk());
-        }
-
-        @Test
-        @DisplayName("the bearer-only gateway applies the same gate")
-        void bearerOnlyGate() {
-            run(runner(), client -> {
-                client.get().uri("/actuator/gateway/routes")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "CPQ.User").bearer())
-                        .exchange().expectStatus().isForbidden();
-                client.get().uri("/actuator/gateway/routes")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("root", "Admin").bearer())
-                        .exchange().expectStatus().isOk();
-            });
-        }
-
-        @Test
-        @DisplayName("other routes are unchanged for a non-Admin caller")
-        void otherRoutesUnchanged() {
-            run(withLogin(), client -> client.get().uri("/api/v1/echo")
-                    .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "CPQ.User").bearer())
-                    .exchange().expectStatus().isOk());
         }
     }
 

@@ -28,3 +28,10 @@ the startup test reads in process. Operator tooling outside the repository is no
    change and stays with the owner.
 4. Other actuator endpoints on the main port (for example the metrics scrape) are readable by any signed-in user.
    They are out of scope here.
+5. Entra check for browser sessions. The browser lane reads app roles from the ID token. Entra puts app roles in
+   the ID token only if they are defined on the gateway client registration, and
+   [ADR-016](../adr/ADR-016-identity-authentication-service-trust.md) defines them on `api://opencrm-api`. If they
+   are not on the gateway client, a browser Admin gets 403 on this endpoint (fails closed); bearer-token Admins are
+   unaffected. ID-token roles are fixed at login, so a role change applies after the next sign-in.
+6. Role-name matching is the shared mapper's: `admin`, `ADMIN` and ` Admin ` map to the Admin authority, as in every
+   other service. Exact-case matching would be a change to the shared security library.

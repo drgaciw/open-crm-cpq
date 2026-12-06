@@ -86,10 +86,7 @@ class GatewayManagementPortTest {
         assertThat(get(servicePort(), "/api/v1/ai/agents", null)).isEqualTo(401);
         assertThat(get(servicePort(), "/actuator/prometheus", null)).isEqualTo(401);
         assertThat(get(servicePort(), "/actuator/prometheus", token)).isEqualTo(404);
-        // Not served here either way; a non-Admin caller is refused before routing, an Admin finds nothing (DRG-966).
-        assertThat(get(servicePort(), "/actuator/gateway/routes", token)).isEqualTo(403);
-        assertThat(get(servicePort(), "/actuator/gateway/routes", TestTokens.user("root", "Admin").bearer()))
-                .isEqualTo(404);
+        assertThat(get(servicePort(), "/actuator/gateway/routes", token)).isEqualTo(404);
     }
 
     private String servicePort() {

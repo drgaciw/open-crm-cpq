@@ -115,7 +115,7 @@ public class SecurityConfig {
                     exchanges.pathMatchers(HttpMethod.GET, "/api/v1/csrf").permitAll();
                     exchanges.pathMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll();
                     // Route definitions and internal URIs: Admin only (DRG-966).
-                    exchanges.pathMatchers("/actuator/gateway", "/actuator/gateway/**").hasAuthority(ADMIN);
+                    exchanges.matchers(EndpointRequest.to("gateway")).hasAuthority(ADMIN);
                     if (security.isPermitApiDocs()) {
                         exchanges.pathMatchers("/api-docs/**", "/v3/api-docs/**", "/swagger-ui/**",
                                 "/swagger-ui.html", "/webjars/**").permitAll();
