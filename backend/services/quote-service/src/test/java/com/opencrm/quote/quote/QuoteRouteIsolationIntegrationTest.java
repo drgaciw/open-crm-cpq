@@ -7,6 +7,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.PricingServiceClient;
 import com.opencrm.quote.client.ProductServiceClient;
 import com.opencrm.quote.event.QuoteEventPublisher;
+import com.opencrm.quote.lineitem.LineItemCreateRequest;
 import com.opencrm.quote.lineitem.QuoteLineItemRepository;
 import com.opencrm.quote.lineitem.QuoteLineItemService;
 import com.opencrm.quote.lineitem.QuoteTermExtensionAuditWriter;
@@ -184,6 +185,9 @@ class QuoteRouteIsolationIntegrationTest {
         assertThatThrownBy(() -> service.cancel(id)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.delete(id)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.clone(id)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> lineService.addLineItem(id, new LineItemCreateRequest()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> lineService.removeLineItem(id, 1L)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     private List<String> listed(String customerExternalId) {
