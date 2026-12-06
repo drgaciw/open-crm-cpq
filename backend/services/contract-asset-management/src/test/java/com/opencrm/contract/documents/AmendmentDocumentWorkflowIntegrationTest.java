@@ -401,7 +401,9 @@ class AmendmentDocumentWorkflowIntegrationTest {
         Fixture colliding = new Fixture(one.contract, other.tenant, one.lifecycleChangeId, one.targetQuoteId,
                 one.subscriptionId, SignaturePolicy.NOT_REQUIRED, one.changeLineRef);
         assertThatThrownBy(() -> documents.create(one.contract.getId(), create(colliding), context(colliding, "y-key")))
-                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class)
+                .satisfies(failure -> assertThat(String.valueOf(failure.getMessage()))
+                        .doesNotContain(first.id().toString()));
         assertThat(documentRows.findByTenantIdAndLifecycleChangeId(one.tenant, one.lifecycleChangeId)
                 .orElseThrow().getId()).isEqualTo(first.id());
     }
