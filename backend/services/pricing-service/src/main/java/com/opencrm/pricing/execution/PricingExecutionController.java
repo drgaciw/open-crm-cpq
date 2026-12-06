@@ -22,6 +22,8 @@ import java.util.List;
 public class PricingExecutionController {
 
     private final PricingExecutionService pricingExecutionService;
+    private final PriceOverridePolicy priceOverridePolicy;
+    private final PricingAuditViews auditViews;
 
     private WaterfallExplainService waterfallExplainService;
 
@@ -50,6 +52,7 @@ public class PricingExecutionController {
     @PostMapping("/execute")
     @Operation(summary = "Execute pricing", description = "Execute pricing calculation with full audit trail")
     public ApiResponse<PricingResult> execute(@Valid @RequestBody PricingContext context) {
+        priceOverridePolicy.requireAllowed(context);
         PricingResult result = pricingExecutionService.execute(context);
         return ApiResponse.success(result, "Pricing executed successfully");
     }
@@ -81,8 +84,8 @@ public class PricingExecutionController {
      */
     @GetMapping("/audit/{quoteExternalId}")
     @Operation(summary = "Get audit trail", description = "Retrieve pricing audit trail for a quote")
-    public ApiResponse<List<PricingAuditLog>> getAuditTrail(@PathVariable String quoteExternalId) {
+    public ApiResponse<List<?>> getAuditTrail(@PathVariable String quoteExternalId) {
         List<PricingAuditLog> auditLogs = pricingExecutionService.getAuditTrail(quoteExternalId);
-        return ApiResponse.success(auditLogs);
+        return ApiResponse.success(auditViews.forCaller(auditLogs));
     }
 }
