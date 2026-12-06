@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -30,6 +31,18 @@ public class GlobalExceptionHandler {
         log.warn("Business exception: {} [traceId={}]", ex.getMessage(), traceId);
         return ResponseEntity.status(ex.getStatus())
                 .body(ApiResponse.error(ex.getMessage(), ex.getErrorCode(), traceId));
+    }
+
+    /**
+     * DRG-965: {@code @PreAuthorize} refusals raise this from inside the controller call, where the catch-all below
+     * would turn it into a 500 and an ERROR log. Answer 403 with no detail about the rule or the caller.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
+        String traceId = MDC.get(TRACE_ID_KEY);
+        log.warn("Access denied [traceId={}]", traceId);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error("Access denied.", "ACCESS_DENIED", traceId));
     }
 
     @ExceptionHandler(Exception.class)
