@@ -44,7 +44,8 @@ public class SignatureEnvelopeWebhookController {
     public ResponseEntity<Void> receiveStubProviderWebhook(@PathVariable String envelopeId,
             @RequestBody StubWebhookPayload payload) {
         SignatureEnvelope envelope = envelopeRepository.findByUuid(envelopeId)
-                .orElseThrow(() -> new SignatureEnvelopeNotFoundException(envelopeId));
+                .orElseThrow(() -> new com.opencrm.common.exception.ResourceNotFoundException(
+                        "No signature envelope found for id " + envelopeId));
 
         // The stub adapter doubles as "the provider" here: a real adapter would use its own provider's
         // envelope/signer identifiers to make this same translation from webhook body to ACL snapshot.

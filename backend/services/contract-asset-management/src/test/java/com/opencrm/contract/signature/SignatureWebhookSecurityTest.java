@@ -140,6 +140,29 @@ class SignatureWebhookSecurityTest {
     }
 
     @Test
+    void anUnknownEnvelopeIsNotFoundForAnAuthorisedCaller() throws Exception {
+        when(repository.findByUuid(ENVELOPE)).thenReturn(Optional.empty());
+
+        mvc.perform(hook().header(HttpHeaders.AUTHORIZATION,
+                        TestTokens.service("signature-provider", "Internal.Invoke").bearer()))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(coordination);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/signature-envelopes/" + ENVELOPE + "/webhooks/stub-provider/",
+            "/api/v1//signature-envelopes/" + ENVELOPE + "/webhooks/stub-provider",
+            "/api/v1/signature-envelopes/" + ENVELOPE + "/webhooks//stub-provider",
+            "/api/v1/signature-envelopes/" + ENVELOPE + "/Webhooks/stub-provider",
+            "/api/v1/signature-envelopes/" + ENVELOPE + "/webhooks/stub-provider/x"})
+    void pathVariantsOfTheWebhookIsNeverSuccessfulForAUserToken(String path) throws Exception {
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(BODY)
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("am-1", "Admin", "CPQ.User").bearer()))
+                .andExpect(result -> assertThat(result.getResponse().getStatus() / 100).isNotEqualTo(2));
+        verifyNoInteractions(coordination, repository);
+    }
+
+    @Test
     void theWebhookBeanExistsOnlyInLocalAndTestProfiles() {
         for (String profile : new String[] {"dev", "test"}) {
             assertThat(controllerBeans(profile)).as(profile).isEqualTo(1);
