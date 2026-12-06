@@ -46,6 +46,7 @@ class RenditionRenderServiceTest {
         when(tenant.requiredActor()).thenReturn("seller-1");
         DocumentRendition rendition = DocumentRendition.builder().id(20L).tenantId("tenant-a").jobId(10L).build();
         when(renditions.findByIdAndTenantIdAndDeletedFalse(20L, "tenant-a")).thenReturn(Optional.of(rendition));
+        when(renditions.lockByIdAndTenantId(20L, "tenant-a")).thenReturn(Optional.of(rendition));
         job(DocumentType.QUOTE_PDF);
         when(files.findByRenditionIdAndTenantIdAndQuoteVersionAndLocaleAndFormat(any(), any(), anyInt(), any(), any()))
                 .thenAnswer(i -> stored.stream().findFirst());

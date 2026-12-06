@@ -56,7 +56,9 @@ public class RenditionRenderService {
     public RenderedFileDto render(Long renditionId, RenderDocumentRequest request) {
         String tenantId = tenant.requiredTenant();
         String actor = tenant.requiredActor();
-        DocumentRendition rendition = requireRendition(renditionId, tenantId);
+        // Locked before the lookup below: an overlapping identical request waits here and then finds the stored file.
+        DocumentRendition rendition = renditions.lockByIdAndTenantId(renditionId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("DocumentRendition", renditionId));
         DocumentGenerationJob job = jobs.findById(rendition.getJobId())
                 .orElseThrow(() -> new ResourceNotFoundException("DocumentGenerationJob", rendition.getJobId()));
         if (job.getDocumentType() != DocumentType.QUOTE_PDF) {
@@ -97,8 +99,7 @@ public class RenditionRenderService {
     public List<RenderedFileDto> list(Long renditionId) {
         String tenantId = tenant.requiredTenant();
         requireRendition(renditionId, tenantId);
-        return files.findByRenditionIdAndTenantIdOrderByIdAsc(renditionId, tenantId).stream()
-                .map(RenditionRenderService::toDto).toList();
+        return files.findMetadata(renditionId, tenantId);
     }
 
     @Transactional(readOnly = true)
