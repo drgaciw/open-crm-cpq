@@ -75,7 +75,7 @@ class ApprovalServiceSingleWriterTest {
     void submitDoesNotDualWriteLocalApprovalRequest() {
         Quote quote = Quote.builder()
                 .quoteNumber("Q-100")
-                .status(QuoteStatus.DRAFT)
+                .status(QuoteStatus.DRAFT).approvalTier("DEAL_DESK")
                 .build();
         quote.setId(42L);
 
