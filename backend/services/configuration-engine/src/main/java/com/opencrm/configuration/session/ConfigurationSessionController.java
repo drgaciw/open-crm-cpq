@@ -107,6 +107,17 @@ public class ConfigurationSessionController {
         return ApiResponse.success(session, "Selection removed");
     }
 
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04). Role-gated in {@code ConfigurationRoleSecurityConfiguration} (filter chain, so a role-less caller is 403); the session is still tenant- and
+     * owner-scoped in the service. No account or owner claim is read (drg ruling 2026-12-06, roles only).
+     */
+    @PostMapping("/{id}/defaults")
+    @Operation(summary = "Apply default options to the configuration (ApplyDefaults)")
+    public ApiResponse<ConfigurationSessionDto> applyDefaults(@PathVariable Long id) {
+        ConfigurationSessionDto session = sessionService.applyDefaults(id);
+        return ApiResponse.success(session, "Defaults applied");
+    }
+
     @PostMapping("/{id}/validate")
     @Operation(summary = "Validate the current configuration")
     public ApiResponse<ConfigurationSessionDto> validate(@PathVariable Long id) {
