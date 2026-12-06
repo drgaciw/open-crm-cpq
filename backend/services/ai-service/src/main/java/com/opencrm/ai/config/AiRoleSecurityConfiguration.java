@@ -19,8 +19,10 @@ import java.util.stream.Stream;
  *       {@code Admin} and {@code Internal.Invoke}.</li>
  *   <li><b>Agent and orchestration invoke and stream</b> (any method other than the GET listings): {@code CPQ.User}, {@code DealDesk},
  *       {@code SalesVP}, {@code CFO}, {@code Admin}.</li>
+ *   <li><b>Selling profile</b>: reads by the same commercial roles; PUT and ingest-url by {@code Admin} only.
+ *       The controller's own check is aligned to {@code Admin} ({@code WorkspaceAdmin} is not a registered role).</li>
  * </ul>
- * Agent and workflow listings and the selling-profile routes (which check an admin role in code) are unchanged.
+ * Agent and workflow listings are unchanged (authenticated only).
  */
 @Configuration(proxyBeanMethods = false)
 class AiRoleSecurityConfiguration {
@@ -41,6 +43,10 @@ class AiRoleSecurityConfiguration {
                 .hasAnyAuthority(ledger)
                 .requestMatchers("/api/v1/ai/usage", "/api/v1/ai/usage/**")
                 .hasAnyAuthority(usage)
+                .requestMatchers(HttpMethod.GET, "/api/v1/ai/selling-profile")
+                .hasAnyAuthority(commercial)
+                .requestMatchers("/api/v1/ai/selling-profile", "/api/v1/ai/selling-profile/**")
+                .hasAuthority(EntraRoleAuthorities.authorityFor(ADMIN))
                 .requestMatchers(HttpMethod.GET, "/api/v1/ai/agents", "/api/v1/ai/orchestrations")
                 .authenticated()
                 .requestMatchers("/api/v1/ai/agents", "/api/v1/ai/agents/**",
