@@ -106,6 +106,27 @@ class ApprovalPolicyGateTest {
         assertThat(quote.getApprovalTier()).isEqualTo("CFO");
     }
 
+    @Test
+    @DisplayName("DRG-960 AC-4: an identical retry after a priced-tier submit replays instead of conflicting")
+    void retryAfterPricedTierSubmitIsIdempotent() {
+        Quote quote = draft();
+        quote.setApprovalTier("CFO");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "50", "25", null))));
+        RoutingApprovalDto cfo = RoutingApprovalDto.builder().id(9001L).quoteId("42").status("PENDING")
+                .approvalTier("CFO").requesterId("seller").submittedAt(Instant.parse("2026-11-24T00:00:00Z")).build();
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(cfo);
+        when(approvalRoutingClient.getById(9001L)).thenReturn(cfo);
+
+        approvalService.submitForApproval(42L, command());
+        ApprovalRequestDto replay = approvalService.submitForApproval(42L, command());
+
+        assertThat(replay.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+        verify(approvalRoutingClient, org.mockito.Mockito.times(1)).submit(any(RoutingApprovalSubmitRequest.class));
+    }
+
     private static Quote draft() {
         Quote quote = Quote.builder().quoteNumber("Q-100").status(QuoteStatus.DRAFT).build();
         quote.setId(42L);

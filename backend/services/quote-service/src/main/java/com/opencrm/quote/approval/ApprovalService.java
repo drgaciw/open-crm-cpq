@@ -127,10 +127,7 @@ public class ApprovalService {
                     && !request.getExpectedVersion().equals(quote.getApprovalSubmissionVersion())) {
                 throw staleSubmission();
             }
-            if (!request.getTier().name().equals(quote.getApprovalTier())) {
-                throw new BusinessException("A different approval tier is already pending",
-                        HttpStatus.CONFLICT, "APPROVAL_SUBMISSION_CONFLICT");
-            }
+            // The submitted tier is server-derived (priced tier), so the request's tier says nothing about a replay.
             // A repeated command must not regress an already committed quote projection.
             return toDtoFromRouting(approvalRoutingClient.getById(quote.getApprovalSubmissionId()));
         }
