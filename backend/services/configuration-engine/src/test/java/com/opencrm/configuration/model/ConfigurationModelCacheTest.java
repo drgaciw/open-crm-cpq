@@ -23,6 +23,7 @@ class ConfigurationModelCacheTest {
     @Test
     @DisplayName("should compile and cache configuration model per product")
     void cachesCompiledModel() {
+        TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
         ConfigurationModel first = cache.getOrCompile("product-1", compiler);
         ConfigurationModel second = cache.getOrCompile("product-1", compiler);
 
@@ -32,6 +33,7 @@ class ConfigurationModelCacheTest {
     @Test
     @DisplayName("should invalidate cache entry when catalog changes")
     void invalidatesOnCatalogChange() {
+        TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
         ConfigurationModel cached = cache.getOrCompile("product-1", compiler);
 
         cache.invalidate("product-1");
@@ -62,16 +64,31 @@ class ConfigurationModelCacheTest {
     }
 
     @Test
-    @DisplayName("null tenant matches only null tenant")
-    void nullTenantMatchesOnlyNull() {
-        ConfigurationModel noTenant = cache.getOrCompile("product-1", compiler);
+    @DisplayName("null tenant is never cached")
+    void nullTenantIsNeverCached() {
+        ConfigurationModel first = cache.getOrCompile("product-1", compiler);
+        ConfigurationModel second = cache.getOrCompile("product-1", compiler);
+
+        assertThat(second).isNotSameAs(first);
+        assertThat(cache.get("product-1")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("service token tid keys the entry under that tid")
+    void serviceTokenTidKeysEntry() {
+        TestCallers.signInServiceInTenant("quote-service", "tenant-a");
+        ConfigurationModel forService = cache.getOrCompile("product-1", compiler);
+        assertThat(cache.getOrCompile("product-1", compiler)).isSameAs(forService);
 
         TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
-        assertThat(cache.get("product-1")).isEmpty();
-        assertThat(cache.getOrCompile("product-1", compiler)).isNotSameAs(noTenant);
+        assertThat(cache.getOrCompile("product-1", compiler)).isSameAs(forService);
 
-        TestCallers.clear();
-        assertThat(cache.getOrCompile("product-1", compiler)).isSameAs(noTenant);
+        TestCallers.signInServiceInTenant("quote-service", "tenant-b");
+        assertThat(cache.getOrCompile("product-1", compiler)).isNotSameAs(forService);
+
+        TestCallers.signInService("quote-service");
+        assertThat(cache.getOrCompile("product-1", compiler)).isNotSameAs(forService);
+        assertThat(cache.get("product-1")).isEmpty();
     }
 
     @Test
@@ -82,8 +99,6 @@ class ConfigurationModelCacheTest {
         ConfigurationModel otherProduct = cache.getOrCompile("product-2", compiler);
         TestCallers.signInUserInTenant("bob", "tenant-b", null, "DealDesk");
         cache.getOrCompile("product-1", compiler);
-        TestCallers.clear();
-        cache.getOrCompile("product-1", compiler);
 
         cache.invalidate("product-1");
 
@@ -93,5 +108,7 @@ class ConfigurationModelCacheTest {
         assertThat(cache.get("product-2")).containsSame(otherProduct);
         TestCallers.signInUserInTenant("bob", "tenant-b", null, "DealDesk");
         assertThat(cache.get("product-1")).isEmpty();
+        TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
+        assertThat(cache.get("product-2")).containsSame(otherProduct);
     }
 }

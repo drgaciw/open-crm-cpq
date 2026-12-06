@@ -25,7 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Sync REST fetch of product-service configuration rules
  * ({@code GET /api/v1/configuration/rules/product/{productId}}) with a thin in-process TTL cache (S2B-9).
  * No event-bus invalidation in this wave — entries expire by TTL only. Entries are keyed by (caller tenant,
- * product id); a caller with no tenant matches only entries stored without one.
+ * product id); a caller with no tenant is never cached
+ * (always fetched).
  */
 @Component
 @Slf4j
@@ -61,7 +62,10 @@ public class ProductConfigurationRuleClient {
         }
 
         Instant now = clock.instant();
-        CacheKey key = new CacheKey(ConfigurationSessionTenantResolver.currentTenantId(), productId);
+        CacheKey key = new CacheKey(ConfigurationSessionTenantResolver.currentCacheTenantId(), productId);
+        if (key.tenantId() == null) {
+            return List.copyOf(fetchRules(productId));
+        }
         CacheEntry cached = rulesByTenantAndProduct.get(key);
         if (cached != null && now.isBefore(cached.expiresAt())) {
             return cached.rules();

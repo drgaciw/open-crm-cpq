@@ -78,6 +78,7 @@ class ProductConfigurationRuleClientTest {
     @Test
     @DisplayName("second getRulesForProduct within TTL does not call RestClient")
     void secondFetchWithinTtlUsesCache() throws Exception {
+        TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
         ProductConfigurationRuleClient client = client(Duration.ofSeconds(30));
         ProductConfigurationRuleDto rule = ProductConfigurationRuleDto.builder()
                 .id(1L)
@@ -149,16 +150,31 @@ class ProductConfigurationRuleClientTest {
     }
 
     @Test
-    @DisplayName("null tenant matches only null tenant")
-    void nullTenantMatchesOnlyNull() throws Exception {
+    @DisplayName("null tenant is never cached")
+    void nullTenantIsNeverCached() throws Exception {
         ProductConfigurationRuleClient client = client(Duration.ofSeconds(30));
         server.expect(times(2), requestTo("http://product.test/api/v1/configuration/rules/product/10"))
                 .andRespond(withSuccess(rulesBody(1L), MediaType.APPLICATION_JSON));
 
         client.getRulesForProduct(10L);
-        TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
         client.getRulesForProduct(10L);
-        TestCallers.clear();
+
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("service token tid keys the entry under that tid")
+    void serviceTokenTidKeysEntry() throws Exception {
+        ProductConfigurationRuleClient client = client(Duration.ofSeconds(30));
+        server.expect(times(3), requestTo("http://product.test/api/v1/configuration/rules/product/10"))
+                .andRespond(withSuccess(rulesBody(1L), MediaType.APPLICATION_JSON));
+
+        TestCallers.signInServiceInTenant("quote-service", "tenant-a");
+        client.getRulesForProduct(10L);
+        client.getRulesForProduct(10L);
+        TestCallers.signInServiceInTenant("quote-service", "tenant-b");
+        client.getRulesForProduct(10L);
+        TestCallers.signInService("quote-service");
         client.getRulesForProduct(10L);
 
         server.verify();

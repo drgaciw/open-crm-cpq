@@ -9,7 +9,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * In-memory compile cache for configuration models, invalidated on catalog changes. Entries are keyed by
- * (caller tenant, product id); a caller with no tenant matches only entries stored without one. Invalidation
+ * (caller tenant, product id); a caller with no tenant is never cached
+ * (always compiled fresh). Invalidation
  * is by product id and clears every tenant's entry.
  */
 @Component
@@ -18,7 +19,11 @@ public class ConfigurationModelCache {
     private final Map<Key, ConfigurationModel> cache = new ConcurrentHashMap<>();
 
     public ConfigurationModel getOrCompile(String productId, ConfigurationModelCompiler compiler) {
-        return cache.computeIfAbsent(key(productId), k -> compiler.compile(productId));
+        Key key = key(productId);
+        if (key.tenantId() == null) {
+            return compiler.compile(productId);
+        }
+        return cache.computeIfAbsent(key, k -> compiler.compile(productId));
     }
 
     public Optional<ConfigurationModel> get(String productId) {
@@ -34,7 +39,7 @@ public class ConfigurationModelCache {
     }
 
     private static Key key(String productId) {
-        return new Key(ConfigurationSessionTenantResolver.currentTenantId(), productId);
+        return new Key(ConfigurationSessionTenantResolver.currentCacheTenantId(), productId);
     }
 
     private record Key(String tenantId, String productId) {}
