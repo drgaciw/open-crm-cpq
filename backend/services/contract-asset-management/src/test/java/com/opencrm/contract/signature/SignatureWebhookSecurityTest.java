@@ -21,6 +21,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -151,6 +152,7 @@ class SignatureWebhookSecurityTest {
 
     private static int controllerBeans(String profile) {
         try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.setEnvironment(new MockEnvironment());
             if (!"default".equals(profile)) {
                 ctx.getEnvironment().setActiveProfiles(profile);
             }
