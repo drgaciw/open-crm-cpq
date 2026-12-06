@@ -36,20 +36,22 @@ class CamRoleSecurityConfiguration {
         String[] commercial = authorities(Stream.of(COMMERCIAL));
         String[] tiers = authorities(Stream.of(TIERS_AND_ADMIN));
         String[] commercialAndInternal = authorities(Stream.concat(Stream.of(COMMERCIAL), Stream.of(INTERNAL)));
+        // First match wins: method-specific carve-outs first, then method-less path rules, so HEAD, PUT, DELETE and
+        // a trailing slash meet the same role rule as the mapped method. Each subtree ends in a method-less catch-all
+        // (/**), so a route added later is gated by default.
         return rules -> rules
-                .requestMatchers(HttpMethod.POST, "/api/v1/subscriptions/*/activate",
-                        "/api/v1/subscriptions/*/suspend", "/api/v1/subscriptions/*/cancel")
+                .requestMatchers("/api/v1/subscriptions/*/activate", "/api/v1/subscriptions/*/suspend",
+                        "/api/v1/subscriptions/*/cancel")
                 .hasAnyAuthority(tiers)
                 .requestMatchers(HttpMethod.GET, "/api/v1/subscriptions/*/ramp-schedule")
                 .hasAnyAuthority(commercialAndInternal)
-                .requestMatchers(HttpMethod.GET, "/api/v1/subscriptions", "/api/v1/subscriptions/*",
-                        "/api/v1/subscriptions/customer/*", "/api/v1/subscriptions/status/*",
-                        "/api/v1/subscriptions/by-number/*/ramp-schedule")
+                .requestMatchers("/api/v1/subscriptions", "/api/v1/subscriptions/**")
                 .hasAnyAuthority(commercial)
-                .requestMatchers(HttpMethod.POST, "/api/v1/amendments/*:record-approval",
-                        "/api/v1/amendments/*:accept", "/api/v1/amendments/*:execute")
+                .requestMatchers("/api/v1/amendments/*:record-approval", "/api/v1/amendments/*:accept",
+                        "/api/v1/amendments/*:execute")
                 .hasAnyAuthority(tiers)
-                .requestMatchers("/api/v1/amendments/**", "/api/v1/contracts/*/amendments")
+                .requestMatchers("/api/v1/amendments", "/api/v1/amendments/**", "/api/v1/contracts/*/amendments",
+                        "/api/v1/contracts/*/amendments/**")
                 .hasAnyAuthority(commercial);
     }
 

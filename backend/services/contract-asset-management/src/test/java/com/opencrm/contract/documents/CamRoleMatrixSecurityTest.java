@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -198,6 +199,80 @@ class CamRoleMatrixSecurityTest {
                 TestTokens.user("caller", "Admin").bearer()))).isEqualTo(403);
         assertThat(status(MockMvcRequestBuilders.get(path).header(HttpHeaders.AUTHORIZATION,
                 TestTokens.service("quote-service", "Internal.Invoke").bearer()))).isNotIn(401, 403);
+    }
+
+    /** HEAD, PUT, DELETE, PATCH and a trailing slash meet the same role rule as the mapped method. */
+    @Test
+    void unexpectedMethodsAndTrailingSlashAreRefusedForARefusedRole() throws Exception {
+        String bearer = TestTokens.user("caller", "InstalledBase.Read").bearer();
+        for (Route route : ROUTES) {
+            for (HttpMethod method : new HttpMethod[] {HttpMethod.GET, HttpMethod.HEAD, HttpMethod.POST,
+                    HttpMethod.PUT, HttpMethod.DELETE, HttpMethod.PATCH}) {
+                for (String path : new String[] {route.path(), route.path() + "/"}) {
+                    assertThat(status(MockMvcRequestBuilders.request(method, path)
+                            .header(HttpHeaders.AUTHORIZATION, bearer)))
+                            .as("%s %s %s", route.name(), method, path).isEqualTo(403);
+                    assertThat(status(MockMvcRequestBuilders.request(method, path)))
+                            .as("anonymous %s %s %s", route.name(), method, path).isEqualTo(401);
+                }
+            }
+        }
+        verifyNoInteractions(SUBSCRIPTIONS, DETAIL, RAMP, DOCUMENTS, REVISIONS);
+    }
+
+    /** HEAD of a gated read is gated like the GET (commercial roles only), so it cannot bypass the role rule. */
+    @Test
+    void headFollowsTheRoleRuleOfTheGet() throws Exception {
+        for (Route route : ROUTES) {
+            if (route.method() != HttpMethod.GET) {
+                continue;
+            }
+            for (String role : ALL_ROLES) {
+                String bearer = (role.equals("Internal.Invoke") ? TestTokens.service("quote-service", role)
+                        : TestTokens.user("caller", role)).bearer();
+                int status = status(MockMvcRequestBuilders.head(route.path()).header(HttpHeaders.AUTHORIZATION, bearer));
+                // The Internal.Invoke carve-out is GET only; HEAD falls to the commercial roles.
+                if (route.allowed().contains(role) && !role.equals("Internal.Invoke")) {
+                    assertThat(status).as("HEAD %s allowed for %s", route.name(), role).isNotIn(401, 403);
+                } else {
+                    assertThat(status).as("HEAD %s refused for %s", route.name(), role).isEqualTo(403);
+                }
+            }
+        }
+    }
+
+    /**
+     * Route-drift guard: every mapping the controllers declare under the subscription and amendment trees, for every
+     * method it declares, is gated beyond "authenticated". A route added later without a role rule fails here.
+     */
+    @Test
+    void everyMappedRouteUnderTheGatedTreesHasARoleRule() throws Exception {
+        RequestMappingHandlerMapping mappings = context.getBean(RequestMappingHandlerMapping.class);
+        String roleless = TestTokens.user("caller").bearer();
+        int checked = 0;
+        for (var entry : mappings.getHandlerMethods().entrySet()) {
+            var info = entry.getKey();
+            if (info.getPathPatternsCondition() == null) {
+                continue;
+            }
+            for (var pattern : info.getPathPatternsCondition().getPatterns()) {
+                String raw = pattern.getPatternString();
+                if (!(raw.startsWith("/api/v1/subscriptions") || raw.startsWith("/api/v1/amendments")
+                        || (raw.startsWith("/api/v1/contracts/") && raw.contains("/amendments")))) {
+                    continue;
+                }
+                String path = raw.replaceAll("\\{[^}]+}", "1");
+                var methods = info.getMethodsCondition().getMethods();
+                for (var method : methods.isEmpty()
+                        ? java.util.Set.of(org.springframework.web.bind.annotation.RequestMethod.GET) : methods) {
+                    assertThat(status(MockMvcRequestBuilders.request(HttpMethod.valueOf(method.name()), path)
+                            .header(HttpHeaders.AUTHORIZATION, roleless)))
+                            .as("%s %s has a role rule", method, raw).isEqualTo(403);
+                    checked++;
+                }
+            }
+        }
+        assertThat(checked).as("mapped routes checked").isGreaterThanOrEqualTo(ROUTES.size());
     }
 
     private int status(MockHttpServletRequestBuilder request) throws Exception {

@@ -9,7 +9,7 @@ owner scoping and no `account_id` claim. Cross-tenant and hidden rows return 404
 
 ## What the draft PR delivers
 
-- Role gates (`CamRoleSecurityConfiguration`) on the subscription, ramp-schedule and amendment routes. Existing
+- Role gates (`CamRoleSecurityConfiguration`, path rules for every HTTP method, with a catch-all per route tree) on the subscription, ramp-schedule and amendment routes. Existing
   ADR-016 app roles only; the mapping below is a proposal.
 - Tenant scope from the verified token on subscription list, by id, by customer, by status, activate, suspend,
   cancel, and the public ramp-schedule reads (by id and by number). The lookup for update is scoped too.
@@ -46,6 +46,7 @@ owner scoping and no `account_id` claim. Cross-tenant and hidden rows return 404
 | Gateway, SPA | subscription reads and transitions | relayed user token | Works for the allowed roles. A `CPQ.User` can no longer activate, suspend or cancel (D1). |
 | ERP sync job, renewal scheduler, QuoteAccepted consumer | in-process service calls | none | Not affected: no JWT, no HTTP. |
 | Amendment API | none found | none | No caller in the repository; no gateway route. |
+| `scripts/verification/ramp-lifecycle-acceptance.mjs` | subscription reads, activate | synthetic user tokens | Updated: every synthetic token carries a fixed `tid`, and activation uses the `SalesVP` fixture (a `CPQ.User` can no longer activate). Not run here. |
 
 `ai-service` does not call these routes (the match was a prompt string). Not verified: who holds `Internal.Invoke`
 and the live role assignments, and whether the service token Entra issues to quote-service carries `tid`.
@@ -56,7 +57,7 @@ and the live role assignments, and whether the service token Entra issues to quo
 | --- | --- | --- | --- |
 | D1 | Which roles read, transition and amend | table above | A narrower set (for example `Admin` only, as obligations), or add the roles of record owners once they exist |
 | D2 | Rows with no `tenant_id` (set when the QuoteAccepted tenant is absent or not a GUID) | Hidden from every tenant-scoped caller, visible when there is no JWT, and visible to an internal-service ramp read | Visible to all tenants, or backfill the tenant first (G04 data change) |
-| D3 | The internal ramp read (G19) | Left as is | Scope it by the service token's `tid` once every service token is known to carry one |
+| D3 | The internal ramp read (G19), and the by-id ramp read for `Internal.Invoke` tokens | Internal by-number route left as is. The by-id route (`GET /api/v1/subscriptions/{id}/ramp-schedule`) admits `Internal.Invoke` and, for that role, reads across tenants, so quote-service's renewal read keeps working | Narrower: quote-service reads the `/internal/` by-number route instead, and the by-id route drops `Internal.Invoke` and the exemption. Not implemented; needs a quote-service change and your decision |
 | D4 | `approvalRef` verification | Shape only (1 to 128 characters of letters, digits and `._:/-`), recorded with the token's actor | Verify the reference against an approval-routing record (a cross-service read, needs an approval id contract) |
 | D5 | Amendment routes with no JWT | 401, because the workflow needs a tenant | Allow an unscoped mode in `dev` |
 | D6 | Soft-deleted rows | List, by-customer, by-status and by-id still return them, as before | Filter them out (a behaviour change for readers) |
