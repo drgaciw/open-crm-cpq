@@ -15,10 +15,11 @@ import org.springframework.web.client.RestClientResponseException;
 /**
  * Direct internal schedule read authenticated by the quote service identity.
  *
- * <p>The internal route is not tenant scoped. When a person is calling (preview, authoring, lifecycle), the subscription
- * is first read through CAM's tenant-scoped route with the caller's own token (DRG-989): another tenant's subscription
- * and a missing one both answer 404, and the internal read is not made. Calls with no person (a renewal event) keep the
- * internal read alone. The tenant is never sent as a parameter; CAM takes it from the token.
+ * <p>{@link #byNumber} is the internal read and is not tenant scoped. Where a person supplies the subscription number
+ * (preview, authoring, lifecycle), call {@link #requireVisibleToCaller} first: it reads through CAM's tenant-scoped
+ * route with the caller's own token, so an unowned subscription and a missing one both answer 404 and the internal read
+ * is not made. Stored quotes and event consumers use {@link #byNumber} alone. The tenant is never sent as a parameter;
+ * CAM takes it from the token.
  */
 @Component
 public class SubscriptionScheduleClient {
@@ -37,7 +38,6 @@ public class SubscriptionScheduleClient {
     public SubscriptionScheduleClient(RestClient client) { this(client, null); }
 
     public SubscriptionScheduleView byNumber(String number) {
-        if (ownership != null && SecurityUtils.getCurrentUser().isPresent()) requireVisibleToCaller(number);
         try {
             String raw = client.get().uri("/internal/v1/subscriptions/by-number/{number}/ramp-schedule", number)
                     .retrieve().body(String.class);
@@ -49,7 +49,12 @@ public class SubscriptionScheduleClient {
         }
     }
 
-    private void requireVisibleToCaller(String number) {
+    /**
+     * For a route where the caller supplies the subscription number: 404 unless the caller's tenant can see it.
+     * Does nothing when no person is calling (an event consumer), so call it before {@link #byNumber}.
+     */
+    public void requireVisibleToCaller(String number) {
+        if (ownership == null || SecurityUtils.getCurrentUser().isEmpty()) return;
         try {
             ownership.get().uri("/api/v1/subscriptions/by-number/{number}/ramp-schedule", number)
                     .retrieve().toBodilessEntity();

@@ -77,6 +77,7 @@ public class QuoteContinuationService {
     public QuoteContinuationPolicy.Plan preview(QuoteContinuationRequest request) {
         requireEnabled();
         if (fromActiveAssets(request)) return assetRenewals().preview(request);
+        schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         return QuoteContinuationPolicy.plan(request,schedules.byNumber(request.getTargetSubscriptionNumber()));
     }
 
@@ -84,6 +85,7 @@ public class QuoteContinuationService {
     public QuoteDto author(QuoteContinuationRequest request) {
         requireEnabled();
         if (fromActiveAssets(request)) return assetRenewals().author(request);
+        schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         var target=schedules.byNumber(request.getTargetSubscriptionNumber());
         var plan=QuoteContinuationPolicy.plan(request,target);
         var source=QuoteContinuationPolicy.source(request,target);

@@ -19,6 +19,7 @@ public class ScheduleSubscriptionTargetReader implements SubscriptionTargetReade
 
     @Override
     public SubscriptionTarget read(String targetSubscriptionId) {
+        schedules.requireVisibleToCaller(targetSubscriptionId);
         SubscriptionScheduleView view = schedules.byNumber(targetSubscriptionId);
         return new SubscriptionTarget(targetSubscriptionId, view.getStatus(), view.getCommercialRevision());
     }

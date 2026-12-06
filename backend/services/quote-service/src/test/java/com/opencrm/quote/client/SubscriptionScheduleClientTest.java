@@ -78,13 +78,13 @@ class SubscriptionScheduleClientTest {
         org.mockito.Mockito.verify(auth,org.mockito.Mockito.never()).serviceToken();
     }
 
-    @Test void aPersonsSubscriptionNotVisibleToTheirTenantIsNotFoundAndTheInternalReadIsNotMade() {
+    @Test void aSubscriptionNotVisibleToTheCallersTenantIsNotFoundAndTheInternalReadIsNotMade() {
         signInAs("tenant-a");
         var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
         var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
         tenantServer.expect(requestTo("http://subscription.test/api/v1/subscriptions/by-number/SUB-R3/ramp-schedule"))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
-        assertThatThrownBy(() -> new SubscriptionScheduleClient(internal.build(),tenant.build()).byNumber("SUB-R3"))
+        assertThatThrownBy(() -> new SubscriptionScheduleClient(internal.build(),tenant.build()).requireVisibleToCaller("SUB-R3"))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
         tenantServer.verify();internalServer.verify();
     }
@@ -95,18 +95,30 @@ class SubscriptionScheduleClientTest {
             var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
             var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
             tenantServer.expect(anything()).andRespond(withStatus(failure));
-            assertThatThrownBy(() -> new SubscriptionScheduleClient(internal.build(),tenant.build()).byNumber("SUB-R3"))
+            assertThatThrownBy(() -> new SubscriptionScheduleClient(internal.build(),tenant.build()).requireVisibleToCaller("SUB-R3"))
                     .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY));
             internalServer.verify();
         }
     }
 
-    @Test void aCallWithNoPersonKeepsTheInternalReadAlone() {
+    @Test void byNumberAloneNeverCallsTheTenantScopedRead() {
+        signInAs("tenant-a");
         var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
         var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
         internalServer.expect(requestTo("http://subscription.test/internal/v1/subscriptions/by-number/SUB-R3/ramp-schedule"))
                 .andRespond(withSuccess("{\"success\":true,\"data\":{\"subscriptionNumber\":\"SUB-R3\"}}",MediaType.APPLICATION_JSON));
         assertThat(new SubscriptionScheduleClient(internal.build(),tenant.build()).byNumber("SUB-R3").getSubscriptionNumber()).isEqualTo("SUB-R3");
+        internalServer.verify();tenantServer.verify();
+    }
+
+    @Test void aCallWithNoPersonSkipsTheGuardAndKeepsTheInternalRead() {
+        var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
+        var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
+        internalServer.expect(requestTo("http://subscription.test/internal/v1/subscriptions/by-number/SUB-R3/ramp-schedule"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":{\"subscriptionNumber\":\"SUB-R3\"}}",MediaType.APPLICATION_JSON));
+        var client = new SubscriptionScheduleClient(internal.build(),tenant.build());
+        client.requireVisibleToCaller("SUB-R3");
+        assertThat(client.byNumber("SUB-R3").getSubscriptionNumber()).isEqualTo("SUB-R3");
         internalServer.verify();tenantServer.verify();
     }
 }

@@ -18,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -138,6 +140,7 @@ class QuoteContinuationRoutesAccessTest {
     }
 
     @Autowired WebApplicationContext context;
+    @Autowired QuoteContinuationService continuations;
     @Autowired @Qualifier("internalServer") MockRestServiceServer internal;
     @Autowired @Qualifier("tenantServer") MockRestServiceServer tenantRead;
     private MockMvc mvc;
@@ -259,16 +262,61 @@ class QuoteContinuationRoutesAccessTest {
         assertThat(tenantReads).hasValue(0);
     }
 
-    @Test
-    @DisplayName("CPQ.User, DealDesk, SalesVP and CFO pass the role gate on preview")
-    void commercialRolesPassTheGate() throws Exception {
-        for (String role : new String[] {"CPQ.User", "DealDesk", "SalesVP", "CFO"}) {
-            tenantRead.reset();
-            internal.reset();
-            tenantRead.expect(requestTo(TENANT_READ)).andRespond(withSuccess(SCHEDULE, MediaType.APPLICATION_JSON));
-            internal.expect(requestTo(INTERNAL_READ)).andRespond(withSuccess(SCHEDULE, MediaType.APPLICATION_JSON));
+    @ParameterizedTest(name = "preview passes the role gate for {0}")
+    @ValueSource(strings = {"CPQ.User", "DealDesk", "SalesVP", "CFO"})
+    void previewPassesTheGateForEachCommercialRole(String role) throws Exception {
+        tenantRead.expect(requestTo(TENANT_READ)).andRespond(withSuccess(SCHEDULE, MediaType.APPLICATION_JSON));
+        internal.expect(requestTo(INTERNAL_READ)).andRespond(withSuccess(SCHEDULE, MediaType.APPLICATION_JSON));
 
-            call(PREVIEW, TestTokens.user("u-" + role, role).tenantId("tenant-a").bearer()).andExpect(status().isOk());
+        call(PREVIEW, TestTokens.user("u-" + role, role).tenantId("tenant-a").bearer()).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest(name = "authoring passes the role gate for {0}")
+    @ValueSource(strings = {"CPQ.User", "DealDesk", "SalesVP", "CFO"})
+    void authoringPassesTheGateForEachCommercialRole(String role) throws Exception {
+        tenantRead.expect(requestTo(TENANT_READ)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        countInternalReads();
+
+        // The gate lets the role through; the unowned subscription then ends the call at 404, never 401 or 403.
+        call(AUTHOR, TestTokens.user("u-" + role, role).tenantId("tenant-a").bearer()).andExpect(status().isNotFound());
+    }
+
+    // ----- stored quotes: validation reads the subscription that was checked when the quote was authored -----
+
+    @Test
+    @DisplayName("validating a stored continuation quote for a caller without a commercial role uses the internal read only")
+    void validatingAStoredQuoteDoesNotUseTheCallerGuard() throws Exception {
+        QuoteContinuationRequest request = QuoteContinuationRequest.builder()
+                .operation(QuoteContinuationRequest.Operation.RENEWAL).targetSubscriptionNumber("SUB-R3")
+                .sourceSubscriptionLineUuid("source-line").observedRevision(7L)
+                .customerExternalId("synthetic-customer").currency("USD").quantity(50).build();
+        Quote stored = Quote.builder().quoteNumber("Q-1").name("n").customerExternalId("synthetic-customer")
+                .currency("USD").dealType(DealType.RENEWAL)
+                .continuationOperation(QuoteContinuationRequest.Operation.RENEWAL)
+                .targetSubscriptionNumber("SUB-R3").observedRevision(7L)
+                .continuationRequestJson(new ObjectMapper().findAndRegisterModules().writeValueAsString(request)).build();
+        // CAM would refuse this caller on the tenant-scoped read (no commercial role).
+        tenantRead.expect(manyTimes(), requestTo(TENANT_READ)).andRespond(request1 -> {
+            tenantReads.incrementAndGet();
+            return withStatus(HttpStatus.FORBIDDEN).createResponse(request1);
+        });
+        countInternalReads();
+        var buyer = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none").subject("buyer")
+                .claim("tid", "tenant-a").claim("oid", "buyer-1").claim("scp", "access_as_user").claim("azp", "deal-room").build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                        buyer, org.springframework.security.core.authority.AuthorityUtils.NO_AUTHORITIES));
+        try {
+            try {
+                continuations.validate(stored, java.util.List.of());
+            } catch (com.opencrm.common.exception.BusinessException expectedLaterCheck) {
+                assertThat(expectedLaterCheck.getErrorCode()).isNotEqualTo("SUBSCRIPTION_SCHEDULE_UNAVAILABLE");
+            }
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }
+
+        assertThat(tenantReads).hasValue(0);
+        assertThat(internalReads).hasValue(1);
     }
 }
