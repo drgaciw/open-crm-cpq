@@ -465,7 +465,7 @@ class ContractDocumentsSchemaIntegrationTest {
                     .createdBy("s1-test")
                     .build());
         });
-        AmendmentDocument stored = documents.findByLifecycleChangeId(lifecycleChangeId).orElseThrow();
+        AmendmentDocument stored = documents.findByTenantIdAndLifecycleChangeId(tenant, lifecycleChangeId).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(AmendmentDocumentStatus.DRAFT);
         assertThat(stored.getAmendmentSeq()).isNull();
         assertThat(revisions.findById(new AmendmentRevisionKey(stored.getId(), 1)))

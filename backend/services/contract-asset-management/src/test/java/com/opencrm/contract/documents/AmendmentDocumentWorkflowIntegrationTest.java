@@ -126,7 +126,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Idempotent-Replayed", "true"))
                 .andExpect(jsonPath("$.data.id").exists());
-        assertThat(documentRows.findByLifecycleChangeId(fixture.lifecycleChangeId)).isPresent();
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(fixture.tenant, fixture.lifecycleChangeId)).isPresent();
         assertThat(documentRows.findAll().stream()
                 .filter(row -> fixture.lifecycleChangeId.equals(row.getLifecycleChangeId()))
                 .count()).isEqualTo(1);
@@ -261,7 +261,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 documents.create(fixture.contract.getId(), backdated, context(fixture, "s8-create")));
         assertThat(onCreate.getStatus().value()).isEqualTo(422);
         assertThat(onCreate.getRuleId()).isEqualTo("V6");
-        assertThat(documentRows.findByLifecycleChangeId(fixture.lifecycleChangeId)).isEmpty();
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(fixture.tenant, fixture.lifecycleChangeId)).isEmpty();
 
         AmendmentView draft = documents.create(fixture.contract.getId(), create(fixture), context(fixture, "s8-ok"));
         AmendmentCommandException onRevise = catchCommand(() -> revisions.open(
@@ -365,6 +365,54 @@ class AmendmentDocumentWorkflowIntegrationTest {
         assertThat(after.status()).isEqualTo(AmendmentDocumentStatus.DRAFT);
         assertThat(after.version()).isEqualTo(draft.version());
         assertThat(after.revisions()).hasSize(1);
+    }
+
+    @Test
+    void drg978_sameLifecycleChangeInTwoTenantsGivesTwoIndependentAmendments() throws Exception {
+        Fixture one = fixture(SignaturePolicy.NOT_REQUIRED);
+        Fixture other = fixture(SignaturePolicy.NOT_REQUIRED);
+        Fixture two = new Fixture(other.contract, other.tenant, one.lifecycleChangeId, other.targetQuoteId,
+                other.subscriptionId, SignaturePolicy.NOT_REQUIRED, other.changeLineRef);
+
+        AmendmentView first = documents.create(one.contract.getId(), create(one), context(one, "x-key"));
+        AmendmentView second = documents.create(two.contract.getId(), create(two), context(two, "x-key"));
+        assertThat(second.id()).isNotEqualTo(first.id());
+
+        // Each tenant replays its own document and never sees the other's.
+        AmendmentView replayOne = documents.create(one.contract.getId(), create(one), context(one, "x-key-2"));
+        AmendmentView replayTwo = documents.create(two.contract.getId(), create(two), context(two, "x-key-2"));
+        assertThat(replayOne.id()).isEqualTo(first.id());
+        assertThat(replayTwo.id()).isEqualTo(second.id());
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(one.tenant, one.lifecycleChangeId)
+                .orElseThrow().getId()).isEqualTo(first.id());
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(two.tenant, one.lifecycleChangeId)
+                .orElseThrow().getId()).isEqualTo(second.id());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM (SELECT tenant_id, lifecycle_change_id FROM amendment_documents
+                GROUP BY tenant_id, lifecycle_change_id HAVING count(*) > 1) duplicates
+                """, Long.class)).isZero();
+    }
+
+    @Test
+    void drg978_crossTenantCreateOnAnotherTenantsContractIsNotFoundAndDoesNotNameTheOtherDocument() {
+        Fixture one = fixture(SignaturePolicy.NOT_REQUIRED);
+        Fixture other = fixture(SignaturePolicy.NOT_REQUIRED);
+        AmendmentView first = documents.create(one.contract.getId(), create(one), context(one, "y-key"));
+        Fixture colliding = new Fixture(one.contract, other.tenant, one.lifecycleChangeId, one.targetQuoteId,
+                one.subscriptionId, SignaturePolicy.NOT_REQUIRED, one.changeLineRef);
+        assertThatThrownBy(() -> documents.create(one.contract.getId(), create(colliding), context(colliding, "y-key")))
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(one.tenant, one.lifecycleChangeId)
+                .orElseThrow().getId()).isEqualTo(first.id());
+    }
+
+    @Test
+    void drg978_sameLifecycleChangeInOneTenantStillOnlyHasOneDocument() {
+        Fixture one = fixture(SignaturePolicy.NOT_REQUIRED);
+        AmendmentView first = documents.create(one.contract.getId(), create(one), context(one, "z-key"));
+        assertThat(documents.create(one.contract.getId(), create(one), context(one, "z-key-2")).id()).isEqualTo(first.id());
+        assertThatThrownBy(() -> documents.create(one.contract.getId(), create(one).withCurrency("EUR"), context(one, "z-key-3")))
+                .isInstanceOf(AmendmentCommandException.class);
     }
 
     @Test

@@ -151,7 +151,7 @@ class AmendmentWorkflow {
         if (replay != null) {
             return replay;
         }
-        Optional<AmendmentDocument> existing = documents.findByLifecycleChangeId(command.lifecycleChangeId());
+        Optional<AmendmentDocument> existing = documents.findByTenantIdAndLifecycleChangeId(context.tenantId(), command.lifecycleChangeId());
         if (existing.isPresent()) {
             throw AmendmentCommandException.conflict(existing.get().getId(), "IDEMPOTENCY_CONFLICT",
                     "lifecycle change already has a different document body", context);
@@ -669,7 +669,7 @@ class AmendmentWorkflow {
                 return decide(natural.get(), digest, context);
             }
         } else if (CREATE.equals(operation)) {
-            Optional<AmendmentDocument> existing = documents.findByLifecycleChangeId(lifecycleId);
+            Optional<AmendmentDocument> existing = documents.findByTenantIdAndLifecycleChangeId(context.tenantId(), lifecycleId);
             if (existing.isPresent()) {
                 Optional<AmendmentOperationReceipt> natural = receipts.findByTenantIdAndDocumentIdAndSourceLifecycleChangeIdAndSourceRevisionAndOperation(
                         context.tenantId(), existing.get().getId(), lifecycleId, sourceRevision, operation);
