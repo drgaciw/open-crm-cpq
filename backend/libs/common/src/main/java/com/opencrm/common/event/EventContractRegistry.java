@@ -21,6 +21,7 @@ import com.opencrm.common.event.dto.DealCreatedEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
 import com.opencrm.common.event.dto.DecisionRecordedEvent;
 import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
+import com.opencrm.common.event.dto.DocumentRenderedEvent;
 import com.opencrm.common.event.dto.ExceptionRecordedEvent;
 import com.opencrm.common.event.dto.PriceCalculatedEvent;
 import com.opencrm.common.event.dto.HierarchyChangedEvent;
@@ -402,6 +403,10 @@ public final class EventContractRegistry {
      */
     public static final EventContract QUOTE_PRICED_V1 = published(
             "QuotePriced", "quote-service", KafkaTopics.QUOTE_PRICED, QuotePricedEvent.class);
+
+    /** DRG-456 / BC-06-03. RenderDocument: one event per stored rendition file. */
+    public static final EventContract DOCUMENT_RENDERED_V1 = published(
+            "DocumentRendered", "document-generation", KafkaTopics.DOCUMENT_RENDERED, DocumentRenderedEvent.class);
 
     /** DRG-420 / BC-01-03. ComposeBundle: a bundle's component structure was (re)defined. */
     public static final EventContract BUNDLE_COMPOSED_V1 = published(
