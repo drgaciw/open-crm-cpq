@@ -10,7 +10,7 @@ import org.hibernate.annotations.Immutable;
 
 /**
  * One rendered document of a rendition, for a quote version, locale and format. Written once: Hibernate never updates
- * it and the database rejects UPDATE and DELETE (V1_6).
+ * it and the database rejects UPDATE and DELETE (V1_8).
  */
 @Entity
 @Immutable
