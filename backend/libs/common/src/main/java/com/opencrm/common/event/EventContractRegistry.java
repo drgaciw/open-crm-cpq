@@ -465,7 +465,8 @@ public final class EventContractRegistry {
             QUOTE_LINE_ADDED_V1,
             QUOTE_PRICED_V1,
             CONSENT_RECORDED_V1,
-            BUNDLE_COMPOSED_V1);
+            BUNDLE_COMPOSED_V1,
+            QUOTE_REVISED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {
