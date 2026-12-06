@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { CATALOG_PRODUCT_TYPE_LABELS, PRODUCT_CATEGORY_LABELS, PRODUCT_STATUS_LABELS } from '@frontend/shared-models';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -958,6 +959,17 @@ describe('CatalogDetailComponent', () => {
       expect(section.querySelector('app-empty-state')).toBeNull();
       expect(section.querySelector('table')).toBeNull();
       expect(section.querySelector('form.attr-form')).not.toBeNull();
+    });
+
+    it('shows no values, without an error banner, when the attribute read is a 404 (DRG-969)', async () => {
+      const section = await renderWithAttributeRead(throwError(() => new HttpErrorResponse({
+        status: 404,
+        error: { message: 'Product not found' },
+      })));
+
+      expect(section.querySelector('app-empty-state')?.textContent).toContain('No attribute values');
+      expect(section.querySelector('[role="alert"]')).toBeNull();
+      expect(section.textContent).not.toContain('Product not found');
     });
 
     it('shows the empty state when the attribute read succeeds with no values', async () => {

@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -78,7 +79,7 @@ public final class ProductRuleEvaluationCore {
             return ConfigurationValidationResult.ok();
         }
 
-        Set<Long> working = new HashSet<>(selectedProductIds);
+        Set<Long> working = new LinkedHashSet<>(selectedProductIds);
         List<ProductConfigurationRuleDto> allRules = new ArrayList<>();
 
         for (Long productId : List.copyOf(working)) {
@@ -96,7 +97,10 @@ public final class ProductRuleEvaluationCore {
             }
             Long source = rule.getSourceProductId();
             Long target = rule.getTargetProductId();
-            if (source != null && working.contains(source) && target != null) {
+            // DRG-427: a default that would add a hard failure (EXCLUDES, unmet REQUIRES/VALIDATES target) is not
+            // applied, the same rule ApplyDefaults uses, so evaluation never re-adds a default the solver skipped.
+            if (source != null && working.contains(source) && target != null && !working.contains(target)
+                    && defaultSkipReason(target, working, rulesForProduct) == null) {
                 working.add(target);
             }
         }
@@ -140,6 +144,53 @@ public final class ProductRuleEvaluationCore {
         }
 
         return ConfigurationValidationResult.of(violations);
+    }
+
+    /** Why a DEFAULT target is not applied (DRG-427). */
+    public enum DefaultSkip {
+        /** A selected product EXCLUDES the target, or the target EXCLUDES a selected product. */
+        EXCLUDED,
+        /** The target's own REQUIRES/VALIDATES target is not selected. */
+        REQUIRES_UNMET
+    }
+
+    /**
+     * Whether adding {@code candidate} to {@code selected} as a default would introduce a hard failure; {@code null}
+     * when it is safe. Shared by ApplyDefaults and the evaluation's DEFAULT expansion so both skip the same defaults.
+     */
+    public static DefaultSkip defaultSkipReason(
+            Long candidate, Set<Long> selected, Function<Long, List<ProductConfigurationRuleDto>> rulesForProduct) {
+        for (Long other : selected) {
+            for (ProductConfigurationRuleDto rule : activeOf(rulesForProduct.apply(other))) {
+                if (EXCLUDES.equals(normalize(rule.getRuleType())) && candidate.equals(rule.getTargetProductId())) {
+                    return DefaultSkip.EXCLUDED;
+                }
+            }
+        }
+        boolean unmet = false;
+        for (ProductConfigurationRuleDto rule : activeOf(rulesForProduct.apply(candidate))) {
+            Long target = rule.getTargetProductId();
+            if (target == null) {
+                continue;
+            }
+            String type = normalize(rule.getRuleType());
+            if (EXCLUDES.equals(type) && selected.contains(target)) {
+                return DefaultSkip.EXCLUDED;
+            }
+            if ((REQUIRES.equals(type) || VALIDATES.equals(type))
+                    && !selected.contains(target) && !target.equals(candidate)) {
+                unmet = true;
+            }
+        }
+        return unmet ? DefaultSkip.REQUIRES_UNMET : null;
+    }
+
+    private static List<ProductConfigurationRuleDto> activeOf(List<ProductConfigurationRuleDto> rules) {
+        List<ProductConfigurationRuleDto> active = new ArrayList<>();
+        if (rules != null) {
+            addActiveRules(active, rules);
+        }
+        return active;
     }
 
     private static String normalize(String ruleType) {
