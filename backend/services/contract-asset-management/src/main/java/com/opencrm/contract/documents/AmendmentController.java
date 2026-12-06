@@ -12,13 +12,19 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import com.opencrm.contract.security.CallerTenant;
+import com.opencrm.security.Caller;
+import com.opencrm.security.SecurityUtils;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
- * CAM amendment HTTP API. No gateway route is registered and no role is granted.
- * Ownership checks are not delivered, so these endpoints are not released.
+ * CAM amendment HTTP API. No gateway route is registered. Roles are set in {@code CamRoleSecurityConfiguration};
+ * tenant, caller and actor come from the verified token (DRG-958), never from {@code X-Tenant-Id}, {@code X-Caller-Id}
+ * or {@code X-Actor-*}. Contract or account ownership checks are not delivered, so these endpoints are not released.
  */
 @RestController
 public class AmendmentController {
@@ -67,8 +73,13 @@ public class AmendmentController {
     public ApiResponse<AmendmentView> approve(@PathVariable UUID amendmentId, @RequestBody ApprovalBody body,
                                               @RequestHeader("Idempotency-Key") String idempotencyKey,
                                               HttpServletRequest request) {
-        return ApiResponse.success(documents.recordApproval(amendmentId, body.version(), body.approvalRef(),
-                context(request, idempotencyKey)));
+        CommandContext context = context(request, idempotencyKey);
+        if (context.actorType() != ActorType.USER) {
+            throw new BusinessException("An approval is recorded by a person, not a service", HttpStatus.FORBIDDEN,
+                    "APPROVER_MUST_BE_A_USER");
+        }
+        return ApiResponse.success(documents.recordApproval(amendmentId, body.version(),
+                approvalRef(body.approvalRef()), context));
     }
 
     @PostMapping("/api/v1/amendments/{amendmentId}:accept")
@@ -107,10 +118,22 @@ public class AmendmentController {
         return builder.body(ApiResponse.success(outcome.view()));
     }
 
+    /**
+     * DRG-958: tenant, caller and actor come from the verified token, never from a header. A call with no token is 401;
+     * a token without a GUID {@code tid} is 403 {@code TENANT_REQUIRED}. Only the idempotency key and correlation id
+     * are caller input.
+     */
     private static CommandContext context(HttpServletRequest request, String idempotencyKey) {
-        return new CommandContext(tenantId(request), header(request, "X-Caller-Id"),
-                idempotencyKey, header(request, "X-Actor-Id"), actorType(request),
-                header(request, "X-Actor-Role"), correlationId(request));
+        UUID tenant = CallerTenant.required();
+        Caller caller = SecurityUtils.getCurrentCaller()
+                .orElseThrow(() -> new BusinessException("Authentication is required", HttpStatus.UNAUTHORIZED,
+                        "AUTHENTICATION_REQUIRED"));
+        ActorType type = caller instanceof Caller.User ? ActorType.USER : ActorType.SERVICE;
+        String roles = caller.authorities().stream().filter(a -> a.startsWith("ROLE_")).sorted()
+                .collect(Collectors.joining(","));
+        String role = roles.isEmpty() ? "none" : roles.length() > 255 ? roles.substring(0, 255) : roles;
+        return new CommandContext(tenant, caller.actorId(), idempotencyKey, caller.actorId(), type, role,
+                correlationId(request));
     }
 
     /**
@@ -126,28 +149,14 @@ public class AmendmentController {
         return resolved;
     }
 
-    private static UUID tenantId(HttpServletRequest request) {
-        String raw = header(request, "X-Tenant-Id");
-        try {
-            return UUID.fromString(raw);
-        } catch (IllegalArgumentException ex) {
-            throw new BusinessException("X-Tenant-Id must be a UUID", HttpStatus.BAD_REQUEST, "VALIDATION_REJECTED");
-        }
-    }
+    private static final Pattern APPROVAL_REF = Pattern.compile("[A-Za-z0-9._:/-]{1,128}");
 
-    private static ActorType actorType(HttpServletRequest request) {
-        String raw = header(request, "X-Actor-Type");
-        try {
-            return ActorType.valueOf(raw);
-        } catch (IllegalArgumentException ex) {
-            throw new BusinessException("X-Actor-Type is not a known actor type", HttpStatus.BAD_REQUEST, "VALIDATION_REJECTED");
-        }
-    }
-
-    private static String header(HttpServletRequest request, String name) {
-        String value = request.getHeader(name);
-        if (value == null || value.isBlank()) {
-            throw new BusinessException(name + " is required", HttpStatus.BAD_REQUEST, "VALIDATION_REJECTED");
+    /** The reference is free text from the caller, so only its shape is checked here; see the DRG-958 brief. */
+    private static String approvalRef(String raw) {
+        String value = raw == null ? "" : raw.strip();
+        if (!APPROVAL_REF.matcher(value).matches()) {
+            throw new BusinessException("approvalRef is not a valid reference", HttpStatus.BAD_REQUEST,
+                    "VALIDATION_REJECTED");
         }
         return value;
     }

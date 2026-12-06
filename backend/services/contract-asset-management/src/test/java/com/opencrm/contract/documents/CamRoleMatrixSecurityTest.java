@@ -1,0 +1,206 @@
+package com.opencrm.contract.documents;
+
+import com.opencrm.contract.config.GlobalExceptionHandler;
+import com.opencrm.contract.controller.RampScheduleController;
+import com.opencrm.contract.controller.SubscriptionController;
+import com.opencrm.contract.service.RampScheduleService;
+import com.opencrm.contract.service.SubscriptionDetailService;
+import com.opencrm.contract.service.SubscriptionService;
+import com.opencrm.security.test.TestJwtDecoderConfiguration;
+import com.opencrm.security.test.TestTokens;
+import com.opencrm.security.web.OpenCrmSecurityAutoConfiguration;
+import jakarta.servlet.Filter;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * DRG-958 role matrix for the subscription, ramp-schedule and amendment routes, through the real
+ * {@code libs/security} chain with signed tokens: anonymous is 401, a role outside the set is 403 and reaches no
+ * service, a role inside the set gets past the chain. Roles only, no account scoping.
+ */
+@ExtendWith(SpringExtension.class)
+@WebAppConfiguration
+@ContextConfiguration(classes = CamRoleMatrixSecurityTest.App.class)
+@TestPropertySource(properties = {
+        "opencrm.security.mode=jwt",
+        "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER
+})
+@Tag("unit")
+class CamRoleMatrixSecurityTest {
+
+    private static final String[] ALL_ROLES = {"CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin",
+            "InstalledBase.Read", "Internal.Invoke", "NotARealRole"};
+    private static final Set<String> COMMERCIAL = Set.of("CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin");
+    private static final Set<String> TIERS = Set.of("DealDesk", "SalesVP", "CFO", "Admin");
+    private static final Set<String> COMMERCIAL_AND_INTERNAL = Set.of("CPQ.User", "DealDesk", "SalesVP", "CFO",
+            "Admin", "Internal.Invoke");
+
+    private static final SubscriptionService SUBSCRIPTIONS = mock(SubscriptionService.class);
+    private static final SubscriptionDetailService DETAIL = mock(SubscriptionDetailService.class);
+    private static final RampScheduleService RAMP = mock(RampScheduleService.class);
+    private static final AmendmentDocumentService DOCUMENTS = mock(AmendmentDocumentService.class);
+    private static final AmendmentRevisionService REVISIONS = mock(AmendmentRevisionService.class);
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
+    @ComponentScan(basePackages = "com.opencrm.contract.security")
+    @Import({TestJwtDecoderConfiguration.class, SubscriptionController.class, RampScheduleController.class,
+            AmendmentController.class, GlobalExceptionHandler.class})
+    static class App {
+        @Bean SubscriptionService subscriptionService() { return SUBSCRIPTIONS; }
+        @Bean SubscriptionDetailService subscriptionDetailService() { return DETAIL; }
+        @Bean RampScheduleService rampScheduleService() { return RAMP; }
+        @Bean AmendmentDocumentService amendmentDocumentService() { return DOCUMENTS; }
+        @Bean AmendmentRevisionService amendmentRevisionService() { return REVISIONS; }
+    }
+
+    private record Route(String name, HttpMethod method, String path, Set<String> allowed) {
+        MockHttpServletRequestBuilder request() {
+            MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.request(method, path)
+                    .contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", "k-1");
+            return method == HttpMethod.POST ? builder.content("{\"version\":1,\"approvalRef\":\"APPR-1\"}") : builder;
+        }
+    }
+
+    private static final String AMENDMENT = "/api/v1/amendments/" + UUID.randomUUID();
+    private static final List<Route> ROUTES = routes();
+
+    private static List<Route> routes() {
+        List<Route> routes = new ArrayList<>();
+        routes.add(new Route("list", HttpMethod.GET, "/api/v1/subscriptions", COMMERCIAL));
+        routes.add(new Route("by id", HttpMethod.GET, "/api/v1/subscriptions/1", COMMERCIAL));
+        routes.add(new Route("by customer", HttpMethod.GET, "/api/v1/subscriptions/customer/C-1", COMMERCIAL));
+        routes.add(new Route("by status", HttpMethod.GET, "/api/v1/subscriptions/status/ACTIVE", COMMERCIAL));
+        routes.add(new Route("ramp by number", HttpMethod.GET, "/api/v1/subscriptions/by-number/SUB-1/ramp-schedule",
+                COMMERCIAL));
+        routes.add(new Route("ramp by id", HttpMethod.GET, "/api/v1/subscriptions/1/ramp-schedule",
+                COMMERCIAL_AND_INTERNAL));
+        routes.add(new Route("activate", HttpMethod.POST, "/api/v1/subscriptions/1/activate", TIERS));
+        routes.add(new Route("suspend", HttpMethod.POST, "/api/v1/subscriptions/1/suspend", TIERS));
+        routes.add(new Route("cancel", HttpMethod.POST, "/api/v1/subscriptions/1/cancel", TIERS));
+        routes.add(new Route("amendment create", HttpMethod.POST, "/api/v1/contracts/" + UUID.randomUUID() + "/amendments",
+                COMMERCIAL));
+        routes.add(new Route("amendment read", HttpMethod.GET, AMENDMENT, COMMERCIAL));
+        routes.add(new Route("amendment revise", HttpMethod.POST, AMENDMENT + "/revisions", COMMERCIAL));
+        routes.add(new Route("amendment submit", HttpMethod.POST, AMENDMENT + ":submit", COMMERCIAL));
+        routes.add(new Route("amendment withdraw", HttpMethod.POST, AMENDMENT + ":withdraw", COMMERCIAL));
+        routes.add(new Route("amendment send for signature", HttpMethod.POST, AMENDMENT + ":send-for-signature",
+                COMMERCIAL));
+        routes.add(new Route("amendment record approval", HttpMethod.POST, AMENDMENT + ":record-approval", TIERS));
+        routes.add(new Route("amendment accept", HttpMethod.POST, AMENDMENT + ":accept", TIERS));
+        routes.add(new Route("amendment execute", HttpMethod.POST, AMENDMENT + ":execute", TIERS));
+        return routes;
+    }
+
+    @Autowired
+    private WebApplicationContext context;
+
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
+                .build();
+        reset(SUBSCRIPTIONS, DETAIL, RAMP, DOCUMENTS, REVISIONS);
+        when(DOCUMENTS.createForHttp(any(), any(), any())).thenReturn(mock(AmendmentOutcome.class));
+        when(REVISIONS.openForHttp(any(), any(), any())).thenReturn(mock(AmendmentOutcome.class));
+    }
+
+    @AfterEach
+    void clearSecurity() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void anonymousIsUnauthorizedOnEveryRoute() throws Exception {
+        for (Route route : ROUTES) {
+            assertThat(status(route.request())).as(route.name()).isEqualTo(401);
+        }
+        verifyNoInteractions(SUBSCRIPTIONS, DETAIL, RAMP, DOCUMENTS, REVISIONS);
+    }
+
+    @Test
+    void everyRoleIsAllowedOrRefusedAsTheMatrixSays() throws Exception {
+        for (Route route : ROUTES) {
+            for (String role : ALL_ROLES) {
+                String bearer = (role.equals("Internal.Invoke") ? TestTokens.service("quote-service", role)
+                        : TestTokens.user("caller", role)).bearer();
+                int status = status(route.request().header(HttpHeaders.AUTHORIZATION, bearer));
+                if (route.allowed().contains(role)) {
+                    assertThat(status).as("%s allowed for %s", route.name(), role).isNotIn(401, 403);
+                } else {
+                    assertThat(status).as("%s refused for %s", route.name(), role).isEqualTo(403);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aRolelessTokenIsForbiddenOnEveryRoute() throws Exception {
+        String bearer = TestTokens.user("caller").bearer();
+        for (Route route : ROUTES) {
+            assertThat(status(route.request().header(HttpHeaders.AUTHORIZATION, bearer))).as(route.name()).isEqualTo(403);
+        }
+    }
+
+    /** A refused caller reaches no service, so nothing is read, written or published. */
+    @Test
+    void aRefusedCallerReachesNoService() throws Exception {
+        String bearer = TestTokens.user("caller", "NotARealRole").bearer();
+        for (Route route : ROUTES) {
+            status(route.request().header(HttpHeaders.AUTHORIZATION, bearer));
+        }
+        verifyNoInteractions(SUBSCRIPTIONS, DETAIL, RAMP, DOCUMENTS, REVISIONS);
+    }
+
+    /** The internal ramp read keeps its baseline rule: Internal.Invoke only. */
+    @Test
+    void theInternalRampReadStaysInternalOnly() throws Exception {
+        String path = "/internal/v1/subscriptions/by-number/SUB-1/ramp-schedule";
+        assertThat(status(MockMvcRequestBuilders.get(path).header(HttpHeaders.AUTHORIZATION,
+                TestTokens.user("caller", "Admin").bearer()))).isEqualTo(403);
+        assertThat(status(MockMvcRequestBuilders.get(path).header(HttpHeaders.AUTHORIZATION,
+                TestTokens.service("quote-service", "Internal.Invoke").bearer()))).isNotIn(401, 403);
+    }
+
+    private int status(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request).andReturn().getResponse().getStatus();
+    }
+}
