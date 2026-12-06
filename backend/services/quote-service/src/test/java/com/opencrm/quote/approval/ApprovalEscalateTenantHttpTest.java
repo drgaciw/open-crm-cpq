@@ -3,6 +3,7 @@ package com.opencrm.quote.approval;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.config.GlobalExceptionHandler;
@@ -113,11 +114,13 @@ class ApprovalEscalateTenantHttpTest {
     }
 
     @Test
-    @DisplayName("another tenant's approval is 404 and nothing is escalated or saved")
+    @DisplayName("quote-service escalate: an approval of another tenant is 404, routing is not asked to escalate, quote not saved")
     void otherTenantIsNotFound() throws Exception {
         when(routing.getById(7L)).thenReturn(row("DEAL_DESK"));
         when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote(TestTokens.TENANT)));
         when(quotes.findByIdAndTenantIdAndDeletedFalse(42L, "tenant-b")).thenReturn(Optional.empty());
+        when(routing.escalate(7L)).thenReturn(row("SALES_VP"));
+        when(routing.escalate(7L, 3L)).thenReturn(row("SALES_VP"));
 
         mvc.perform(post(PATH).accept(MediaType.APPLICATION_JSON)
                         .header(HttpHeaders.AUTHORIZATION,
@@ -130,7 +133,7 @@ class ApprovalEscalateTenantHttpTest {
     }
 
     @Test
-    @DisplayName("approval-routing's 403 for a caller without an approver role reaches the caller, nothing is saved")
+    @DisplayName("quote-service escalate: routing's 403 for a caller without an approver role reaches the caller, nothing saved")
     void noApproverRoleIsForbidden() throws Exception {
         when(routing.getById(7L)).thenThrow(new BusinessException(
                 "Deciding a DEAL_DESK approval needs an approver role", HttpStatus.FORBIDDEN, "APPROVER_ROLE_REQUIRED"));
@@ -143,7 +146,7 @@ class ApprovalEscalateTenantHttpTest {
     }
 
     @Test
-    @DisplayName("the same tenant still escalates")
+    @DisplayName("quote-service escalate: an approval of the caller's own tenant still escalates and the quote tier follows")
     void sameTenantEscalates() throws Exception {
         Quote own = quote(TestTokens.TENANT);
         when(routing.getById(7L)).thenReturn(row("DEAL_DESK"));
@@ -157,5 +160,43 @@ class ApprovalEscalateTenantHttpTest {
 
         verify(routing).escalate(7L, 3L);
         assertThat(own.getApprovalTier()).isEqualTo("SALES_VP");
+    }
+
+    @Test
+    @DisplayName("quote-service escalate: another tenant's approval and an unknown approval id answer the same status and error code")
+    void otherTenantMatchesUnknownId() throws Exception {
+        when(routing.getById(7L)).thenReturn(row("DEAL_DESK"));
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(42L, "tenant-b")).thenReturn(Optional.empty());
+        when(routing.getById(8L)).thenThrow(new ResourceNotFoundException("ApprovalRequest", 8L));
+        String bearer = TestTokens.user("desk-b", "DealDesk").tenant("tenant-b").bearer();
+
+        var foreign = mvc.perform(post(PATH).accept(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        var unknown = mvc.perform(post("/api/v1/quotes/approvals/8/escalate").accept(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+
+        assertThat(errorCodeOf(foreign)).isEqualTo(errorCodeOf(unknown));
+    }
+
+    @Test
+    @DisplayName("quote-service escalate: a token without a tenant is refused with 403 and nothing is escalated")
+    void missingTenantIsForbidden() throws Exception {
+        when(routing.getById(7L)).thenReturn(row("DEAL_DESK"));
+        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote(TestTokens.TENANT)));
+        when(routing.escalate(7L)).thenReturn(row("SALES_VP"));
+        when(routing.escalate(7L, 3L)).thenReturn(row("SALES_VP"));
+        mvc.perform(post(PATH).accept(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("desk-x", "DealDesk").tenant("").bearer()))
+                .andExpect(status().isForbidden());
+
+        verify(routing, never()).escalate(any());
+        verify(routing, never()).escalate(any(), any());
+        verify(quotes, never()).save(any());
+    }
+
+    private static String errorCodeOf(String body) throws Exception {
+        return new ObjectMapper().readTree(body).path("errorCode").asText();
     }
 }

@@ -40,6 +40,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -114,7 +115,7 @@ class ApprovalEscalateTenantSecurityTest {
     }
 
     @Test
-    @DisplayName("another tenant gets 404 like a missing id, with nothing saved or published")
+    @DisplayName("approval-routing escalate: an approval of another tenant is 404, nothing saved, no event published")
     void otherTenantIsNotFound() throws Exception {
         mvc.perform(post("/api/v1/approvals/9002/escalate")
                         .header(HttpHeaders.AUTHORIZATION,
@@ -127,7 +128,7 @@ class ApprovalEscalateTenantSecurityTest {
     }
 
     @Test
-    @DisplayName("a caller without an approver role gets 403 and nothing is saved")
+    @DisplayName("approval-routing escalate: a caller without an approver role gets 403 and nothing is saved")
     void noApproverRoleIsForbidden() throws Exception {
         mvc.perform(post("/api/v1/approvals/9002/escalate")
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("rep-2", "CPQ.User").bearer()))
@@ -136,7 +137,7 @@ class ApprovalEscalateTenantSecurityTest {
     }
 
     @Test
-    @DisplayName("the same tenant still escalates to the next tier")
+    @DisplayName("approval-routing escalate: an approval of the caller's own tenant moves to the next tier")
     void sameTenantEscalates() throws Exception {
         mvc.perform(post("/api/v1/approvals/9002/escalate")
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("desk-1", "DealDesk").bearer())
@@ -144,5 +145,34 @@ class ApprovalEscalateTenantSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.approvalTier").value("SALES_VP"));
         verify(repository).save(any(ApprovalRequest.class));
+    }
+
+    @Test
+    @DisplayName("approval-routing escalate: another tenant's approval and an unknown id answer the same status and body")
+    void otherTenantMatchesUnknownId() throws Exception {
+        String bearer = TestTokens.user("desk-b", "DealDesk").tenant("tenant-b").bearer();
+        String foreign = mvc.perform(post("/api/v1/approvals/9002/escalate")
+                        .header(HttpHeaders.AUTHORIZATION, bearer).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        String unknown = mvc.perform(post("/api/v1/approvals/9003/escalate")
+                        .header(HttpHeaders.AUTHORIZATION, bearer).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+
+        assertThat(withoutTimestamp(foreign.replace("9002", "ID"))).isEqualTo(withoutTimestamp(unknown.replace("9003", "ID")));
+    }
+
+    private static String withoutTimestamp(String body) {
+        return body.replaceAll("\"timestamp\":\"[^\"]*\"", "");
+    }
+
+    @Test
+    @DisplayName("approval-routing escalate: a token without a tenant is refused with 403 and nothing is saved")
+    void missingTenantIsForbidden() throws Exception {
+        mvc.perform(post("/api/v1/approvals/9002/escalate")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("desk-x", "DealDesk").tenant("").bearer())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verify(repository, never()).save(any());
+        verify(outbox, never()).publish(anyString(), anyString(), any(), any());
     }
 }
