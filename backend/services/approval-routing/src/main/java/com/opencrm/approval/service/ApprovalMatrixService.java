@@ -221,7 +221,8 @@ public class ApprovalMatrixService {
         Caller.User user = requireUser("Listing pending approvals");
         String tenantId = requireTenant();
         if (requestedTenantId != null && !requestedTenantId.isBlank() && !tenantId.equals(requestedTenantId.trim())) {
-            throw crossTenant();
+            // quote-service never sends this parameter, so the 404 convention applies here (hub, 2026-12-06).
+            throw new ResourceNotFoundException("ApprovalRequest", "inbox of another tenant");
         }
         Set<String> held = exactRoles(user);
         if (tier != null && !tier.isBlank() && !held.contains(tier.trim().toUpperCase(Locale.ROOT))) {
@@ -351,7 +352,11 @@ public class ApprovalMatrixService {
         return tenantId;
     }
 
-    /** For a tenant request parameter that differs from the token tenant. It touches no stored row. */
+    /**
+     * For a tenant request parameter that differs from the token tenant. It touches no stored row. Stays 403: the
+     * quote BFF client turns only 401, 403 and 409 into a refusal, so a 404 here would surface as a 502 there. The
+     * 404 convention can switch once quote-service treats 404 as a refusal (follow-up, DRG-960).
+     */
     private static BusinessException crossTenant() {
         return new BusinessException("The quote tenant does not match the caller",
                 HttpStatus.FORBIDDEN, "CROSS_TENANT");

@@ -579,7 +579,7 @@ class ApprovalServiceTest {
         }
 
         @Test
-        @DisplayName("submit stamps an SLA deadline and the escalation path")
+        @DisplayName("submit stamps the service SLA deadline and ignores a caller-chosen path and deadline")
         void submitStampsDeadlineAndPath() {
             signIn("rep-1", "CPQ.User");
             when(approvalRequestRepository.save(any(ApprovalRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -588,12 +588,13 @@ class ApprovalServiceTest {
                     .quoteId("1001")
                     .tier(QuoteApprovalTier.DEAL_DESK)
                     .escalationPath("DEAL_DESK,CFO")
+                    .slaDeadline(now.plus(Duration.ofDays(365)))
                     .build());
 
             ArgumentCaptor<ApprovalRequest> saved = ArgumentCaptor.forClass(ApprovalRequest.class);
             verify(approvalRequestRepository).save(saved.capture());
             assertEquals(TENANT, saved.getValue().getTenantId());
-            assertEquals("DEAL_DESK,CFO", saved.getValue().getEscalationPath());
+            org.junit.jupiter.api.Assertions.assertNull(saved.getValue().getEscalationPath());
             assertEquals(now.plus(Duration.ofHours(24)), saved.getValue().getSlaDeadline());
             verify(outboxEventPublisher, never()).publish(any(), any(), any(), any());
         }
