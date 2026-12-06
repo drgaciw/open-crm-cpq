@@ -1,6 +1,7 @@
 package com.opencrm.contract.signature;
 
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.contract.security.CallerTenant;
 import com.opencrm.contract.signature.acl.SignerRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,7 +35,7 @@ public class SignatureEnvelopeController {
         List<SignerRequest> signers = request.signers().stream()
                 .map(s -> new SignerRequest(s.signerRef(), s.name(), s.email()))
                 .toList();
-        SignatureEnvelope envelope = coordinationService.sendForSignature(
+        SignatureEnvelope envelope = coordinationService.sendForSignature(CallerTenant.currentOrNull(),
                 request.aggregateType(), request.aggregateId(), request.documentTitle(), signers);
         return ApiResponse.success(mapper.toDto(envelope));
     }
@@ -43,14 +44,14 @@ public class SignatureEnvelopeController {
     @Operation(summary = "VoidEnvelope")
     public ApiResponse<SignatureEnvelopeDto> voidEnvelope(@PathVariable String envelopeId,
             @RequestBody VoidEnvelopeRequest request) {
-        SignatureEnvelope envelope = coordinationService.voidEnvelope(envelopeId, request.reason());
+        SignatureEnvelope envelope = coordinationService.voidEnvelope(CallerTenant.currentOrNull(), envelopeId, request.reason());
         return ApiResponse.success(mapper.toDto(envelope));
     }
 
     @GetMapping("/{envelopeId}")
     @Operation(summary = "GetEnvelopeStatus (poll)")
     public ApiResponse<SignatureEnvelopeDto> getEnvelopeStatus(@PathVariable String envelopeId) {
-        SignatureEnvelope envelope = coordinationService.getEnvelopeStatus(envelopeId);
+        SignatureEnvelope envelope = coordinationService.getEnvelopeStatus(CallerTenant.currentOrNull(), envelopeId);
         return ApiResponse.success(mapper.toDto(envelope));
     }
 }

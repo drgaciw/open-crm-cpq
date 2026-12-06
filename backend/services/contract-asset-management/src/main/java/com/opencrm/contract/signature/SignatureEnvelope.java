@@ -14,6 +14,7 @@ import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * DRG-457 / BC-06-04. An envelope sent (or about to be sent) to an e-sign provider for signature.
@@ -27,7 +28,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "signature_envelopes", indexes = {
         @Index(name = "idx_signature_envelope_aggregate", columnList = "aggregate_type, aggregate_id"),
-        @Index(name = "idx_signature_envelope_provider_ref", columnList = "provider_envelope_ref")
+        @Index(name = "idx_signature_envelope_provider_ref", columnList = "provider_envelope_ref"),
+        @Index(name = "idx_signature_envelope_tenant", columnList = "tenant_id")
 })
 @Getter
 @Setter
@@ -41,6 +43,13 @@ public class SignatureEnvelope extends BaseEntity {
 
     @Column(name = "aggregate_id", nullable = false, length = 64)
     private String aggregateId;
+
+    /**
+     * Owning tenant (the creator's token {@code tid}), stamped once at send (DRG-959). Null for rows created before
+     * the column existed: those are hidden from tenant-scoped callers.
+     */
+    @Column(name = "tenant_id", updatable = false)
+    private UUID tenantId;
 
     /** Opaque ACL handle; never a provider SDK type, never parsed outside the ACL adapter. */
     @Column(name = "provider_envelope_ref")
