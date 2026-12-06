@@ -36,6 +36,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -119,6 +120,8 @@ class QuoteVersionHttpIntegrationTest {
         JsonNode frozen = data(get(quote.getId(), "/versions/1"));
         assertThat(frozen.get("current").asBoolean()).isFalse();
         assertThat(frozen.get("snapshot").get("lines").get(0).get("quantity").asInt()).isEqualTo(2);
+        assertThat(frozen.get("snapshot").get("startDate").asText()).isEqualTo("2027-01-01");
+        assertThat(frozen.get("snapshot").get("validUntil").asText()).isEqualTo("2027-01-31");
         assertThat(data(get(quote.getId(), "/versions"))).hasSize(2);
 
         JsonNode diff = data(get(quote.getId(), "/versions/compare?from=1&to=2"));
@@ -156,7 +159,8 @@ class QuoteVersionHttpIntegrationTest {
 
     private Quote savedQuote() {
         return quotes.saveAndFlush(Quote.builder().quoteNumber("Q-" + UUID.randomUUID()).name("DRG-450 synthetic")
-                .customerExternalId("synthetic-customer").status(QuoteStatus.APPROVED).build());
+                .customerExternalId("synthetic-customer").status(QuoteStatus.APPROVED)
+                .startDate(LocalDate.of(2027, 1, 1)).validUntil(LocalDate.of(2027, 1, 31)).build());
     }
 
     private HttpResponse<String> revise(Long quoteId, Long expectedVersion) throws IOException, InterruptedException {
