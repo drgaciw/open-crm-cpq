@@ -28,27 +28,33 @@ public class ProductOwnershipClient {
 
     /** @throws ResourceNotFoundException when the caller's tenant cannot see the product (404) */
     public void requireVisibleToCaller(String productId) {
+        requireVisible("Product", "/api/v1/products/{id}", productId);
+    }
+
+    /** DRG-984: same check for a bundle subject ({@code GET /api/v1/product-bundles/{id}}, tenant-scoped, DRG-954). */
+    public void requireBundleVisibleToCaller(String bundleId) {
+        requireVisible("Bundle", "/api/v1/product-bundles/{id}", bundleId);
+    }
+
+    private void requireVisible(String label, String uri, String rawId) {
         long id;
         try {
-            id = Long.parseLong(productId.trim());
+            id = Long.parseLong(rawId.trim());
         } catch (NumberFormatException e) {
-            throw new ResourceNotFoundException("Product", productId);
+            throw new ResourceNotFoundException(label, rawId);
         }
         try {
-            productServiceRestClient.get()
-                    .uri("/api/v1/products/{id}", id)
-                    .retrieve()
-                    .toBodilessEntity();
+            productServiceRestClient.get().uri(uri, id).retrieve().toBodilessEntity();
         } catch (HttpClientErrorException.NotFound e) {
-            throw new ResourceNotFoundException("Product", productId);
+            throw new ResourceNotFoundException(label, rawId);
         } catch (ResourceAccessException e) {
             throw new BusinessException(
-                    "Product service unavailable while checking the product",
+                    "Product service unavailable while checking the " + label.toLowerCase(),
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "PRODUCT_SERVICE_UNAVAILABLE");
         } catch (RestClientException e) {
             throw new BusinessException(
-                    "Could not verify the product for this tenant",
+                    "Could not verify the " + label.toLowerCase() + " for this tenant",
                     HttpStatus.BAD_GATEWAY,
                     "PRODUCT_OWNERSHIP_CHECK_FAILED");
         }
