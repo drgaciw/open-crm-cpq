@@ -1,5 +1,6 @@
 package com.opencrm.authorization.security;
 
+import com.opencrm.authorization.config.GlobalExceptionHandler;
 import com.opencrm.authorization.controller.AuthorizationController;
 import com.opencrm.authorization.service.AuthorizationQueryService;
 import com.opencrm.authorization.service.PermissionGrantService;
@@ -57,7 +58,7 @@ abstract class AuthorizationWriteGuardTestSupport {
     @Configuration(proxyBeanMethods = false)
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
-    @Import({TestJwtDecoderConfiguration.class, AuthorizationController.class})
+    @Import({TestJwtDecoderConfiguration.class, AuthorizationController.class, GlobalExceptionHandler.class})
     @ComponentScan(basePackages = "com.opencrm.authorization.security")
     static class App {
     }
