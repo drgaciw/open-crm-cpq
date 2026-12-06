@@ -87,6 +87,8 @@ class EventContractRegistryTest {
         expected.put("cpq.product.defined", "ProductDefined v1, product-service, PUBLISHED");
         expected.put("cpq.product.revised", "ProductRevised v1, product-service, PUBLISHED");
         expected.put("cpq.catalog.published", "CatalogPublished v1, product-service, PUBLISHED");
+        // DRG-493 / BC-15-01: ClassifyProduct's single producer; recommended, pending owner confirmation.
+        expected.put("cpq.product.classified", "ProductClassified v1, product-service, PUBLISHED");
         expected.put("cpq.subscription.renewal.eligible",
                 "SubscriptionRenewalEligible v1, contract-asset-management, PUBLISHED");
         expected.put("cpq.configuration.committed", "ConfigurationCommitted v1, configuration-engine, PUBLISHED");

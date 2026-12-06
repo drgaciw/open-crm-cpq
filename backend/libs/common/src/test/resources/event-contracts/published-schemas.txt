@@ -318,6 +318,12 @@ PricingProcedureReleased@v1 PricingProcedureReleasedEvent.procedureUuid: java.la
 PricingProcedureReleased@v1 PricingProcedureReleasedEvent.releasedAt: java.time.Instant
 PricingProcedureReleased@v1 PricingProcedureReleasedEvent.stages: java.util.List<java.lang.String>
 PricingProcedureReleased@v1 PricingProcedureReleasedEvent.versionNumber: java.lang.Integer
+ProductClassified@v1 ProductClassifiedEvent.classifiedAt: java.time.Instant
+ProductClassified@v1 ProductClassifiedEvent.countryOfOrigin: java.lang.String
+ProductClassified@v1 ProductClassifiedEvent.eccn: java.lang.String
+ProductClassified@v1 ProductClassifiedEvent.hsCode: java.lang.String
+ProductClassified@v1 ProductClassifiedEvent.productId: java.lang.String
+ProductClassified@v1 ProductClassifiedEvent.sku: java.lang.String
 ProductDefined@v1 ProductDefinedEvent.definedAt: java.time.Instant
 ProductDefined@v1 ProductDefinedEvent.effectiveFrom: java.time.LocalDate
 ProductDefined@v1 ProductDefinedEvent.effectiveTo: java.time.LocalDate
