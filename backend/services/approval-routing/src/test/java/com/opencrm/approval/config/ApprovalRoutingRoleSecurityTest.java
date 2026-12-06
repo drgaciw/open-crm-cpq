@@ -88,8 +88,10 @@ class ApprovalRoutingRoleSecurityTest {
             r(HttpMethod.POST, "/api/v1/approvals"),
             r(HttpMethod.GET, "/api/v1/approvals/1"),
             r(HttpMethod.GET, "/api/v1/approvals/quote/Q-1"),
+            r(HttpMethod.GET, "/api/v1/approvals/quote/1"),
             r(HttpMethod.GET, "/api/v1/approvals/pending"),
-            r(HttpMethod.GET, "/api/v1/approvals/pending/tier/CFO"));
+            r(HttpMethod.GET, "/api/v1/approvals/pending/tier/CFO"),
+            r(HttpMethod.GET, "/api/v1/approvals/pending/tier/1"));
 
     private static final List<Route> MATRIX_ADMIN = List.of(
             r(HttpMethod.POST, "/api/v1/approvals/matrices"),
@@ -100,6 +102,7 @@ class ApprovalRoutingRoleSecurityTest {
     /** History, comments, decisions, inbox and policy exceptions: the deal-desk deciders only. */
     private static final List<Route> DECIDERS = List.of(
             r(HttpMethod.GET, "/api/v1/approvals/quote/Q-1/history"),
+            r(HttpMethod.GET, "/api/v1/approvals/quote/1/history"),
             r(HttpMethod.GET, "/api/v1/approvals/1/history"),
             r(HttpMethod.POST, "/api/v1/approvals/1/comments"),
             r(HttpMethod.POST, "/api/v1/approvals/1/approve"),

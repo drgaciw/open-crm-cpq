@@ -106,8 +106,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
                         .amount(new BigDecimal("25000"))
                         .build()))
                 .build()))
-                .isInstanceOf(BusinessException.class)
-                .extracting("errorCode").isEqualTo("CROSS_TENANT");
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
     }
 
     @Test

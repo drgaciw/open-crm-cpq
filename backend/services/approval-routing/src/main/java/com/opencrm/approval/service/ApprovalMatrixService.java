@@ -351,10 +351,12 @@ public class ApprovalMatrixService {
         return tenantId;
     }
 
-    /** For a tenant request parameter that differs from the token tenant. It touches no stored row. */
-    private static BusinessException crossTenant() {
-        return new BusinessException("The quote tenant does not match the caller",
-                HttpStatus.FORBIDDEN, "CROSS_TENANT");
+    /**
+     * For a tenant request parameter that differs from the token tenant. It touches no stored row. Answers 404 like a
+     * missing resource (convention relayed by the hub, 2026-12-06, DRG-960), so it does not confirm another tenant's quote.
+     */
+    private static ResourceNotFoundException crossTenant() {
+        return new ResourceNotFoundException("Quote", "in caller tenant");
     }
 
     private static void validateRules(List<MatrixRuleRequest> rules) {

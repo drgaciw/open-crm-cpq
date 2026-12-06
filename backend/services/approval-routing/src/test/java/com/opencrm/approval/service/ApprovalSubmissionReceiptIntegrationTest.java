@@ -25,6 +25,7 @@ class ApprovalSubmissionReceiptIntegrationTest {
     private TransactionTemplate tx;
     private IdempotentApprovalSubmission submission;
     private ApprovalSubmitRequest command;
+    private CurrentActor actor;
 
     @BeforeAll static void database() {
         if (System.getProperty("receipt.test.jdbc") == null) {
@@ -46,7 +47,7 @@ class ApprovalSubmissionReceiptIntegrationTest {
             Long id = jdbc.queryForObject("INSERT INTO canonical_test_approvals DEFAULT VALUES RETURNING id", Long.class);
             return ApprovalRequestDto.builder().id(id).quoteId("42").status(ApprovalStatus.PENDING).approvalTier("DEAL_DESK").build();
         });
-        CurrentActor actor = mock(CurrentActor.class); when(actor.id()).thenReturn("seller");
+        actor = mock(CurrentActor.class); when(actor.id()).thenReturn("seller");
         submission = new IdempotentApprovalSubmission(jdbc, approvals, actor);
         command = ApprovalSubmitRequest.builder().quoteId("42").tier(QuoteApprovalTier.DEAL_DESK).build();
     }
@@ -70,6 +71,16 @@ class ApprovalSubmissionReceiptIntegrationTest {
         command.setTier(QuoteApprovalTier.CFO);
         assertThatThrownBy(this::submit).isInstanceOf(BusinessException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM canonical_test_approvals", Integer.class)).isEqualTo(1);
+    }
+    @Test void sameKeyFromAnotherCallerIsItsOwnReceiptNotAReplayOrAConflict() {
+        // DRG-960: the receipt key is scoped by caller, so one caller cannot replay or block another's key.
+        Long first = submit().getId();
+        when(actor.id()).thenReturn("another-seller");
+        Long second = submit().getId();
+        assertThat(second).isNotEqualTo(first);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM approval_submit_receipts", Integer.class)).isEqualTo(2);
+        when(actor.id()).thenReturn("seller");
+        assertThat(submit().getId()).isEqualTo(first);
     }
     @Test void rollbackDoesNotLeaveAnIncompleteReceipt() {
         assertThatThrownBy(() -> tx.execute(status -> {

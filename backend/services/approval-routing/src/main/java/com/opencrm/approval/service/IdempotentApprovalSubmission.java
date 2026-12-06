@@ -32,7 +32,8 @@ public class IdempotentApprovalSubmission {
         if (key == null || key.isBlank() || key.length() > 200) {
             throw new BusinessException("Invalid Idempotency-Key", HttpStatus.BAD_REQUEST, "INVALID_IDEMPOTENCY_KEY");
         }
-        String keyHash = digest(key);
+        // DRG-960: the receipt key is scoped by tenant and caller, so one caller's key never collides with another's.
+        String keyHash = digest(encode(ApprovalTenancy.currentTenantId()) + ":" + encode(actor.id()) + ":" + key);
         String payload = encode(request);
         // The verified requester is part of the binding: a different caller cannot replay another user's response.
         String fingerprint = digest(encode(actor.id()) + ":" + payload);

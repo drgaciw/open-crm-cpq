@@ -18,6 +18,8 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import com.opencrm.security.test.TestCallers;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -38,6 +40,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * GetApprovalHistory against PostgreSQL 16 after Flyway, including a comment thread.
@@ -156,8 +159,42 @@ class ApprovalHistoryIntegrationTest {
         assertThat(rows).extracting(ApprovalHistoryEntryDto::getApprovalId).containsOnly(caseId);
     }
 
+    @Test
+    @DisplayName("DRG-960: a caller in another tenant sees no history and cannot comment (real repositories)")
+    void crossTenantHistoryIsNotFound() {
+        Long mine = tx.execute(status -> saveApproval("77", "tenant-a"));
+        Long theirs = tx.execute(status -> saveApproval("77", "tenant-b"));
+        tx.execute(status -> {
+            history.recordGranted(new ApprovalGrantedEvent(mine, "77", "mgr", "DEAL_DESK", "mine", T0), 1L);
+            history.recordGranted(new ApprovalGrantedEvent(theirs, "77", "mgr", "DEAL_DESK", "theirs", T0.plusSeconds(1)), 1L);
+            return null;
+        });
+        try {
+            TestCallers.signInUserInTenant("desk-1", "tenant-a", null, "DealDesk");
+            List<ApprovalHistoryEntryDto> byQuote = tx.execute(status -> history.getApprovalHistory("77"));
+            assertThat(byQuote).extracting(ApprovalHistoryEntryDto::getBody).containsExactly("mine");
+            List<ApprovalHistoryEntryDto> byCase = tx.execute(status -> history.getApprovalHistoryForCase(mine));
+            assertThat(byCase).hasSize(1);
+            assertThatThrownBy(() -> tx.execute(status -> history.getApprovalHistoryForCase(theirs)))
+                    .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
+            assertThatThrownBy(() -> tx.execute(status -> history.addComment(theirs,
+                    ApprovalCommentRequest.builder().body("hi").quoteVersion(1L).build())))
+                    .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
+            List<ApprovalTimelineEntry> stored = tx.execute(status -> timeline
+                    .findByApprovalRequestIdAndDeletedFalseOrderByOccurredAtAscIdAsc(theirs));
+            assertThat(stored).hasSize(1);
+        } finally {
+            TestCallers.clear();
+        }
+    }
+
     private static Long saveApproval(String quoteId) {
+        return saveApproval(quoteId, null);
+    }
+
+    private static Long saveApproval(String quoteId, String tenantId) {
         ApprovalRequest request = ApprovalRequest.builder()
+                .tenantId(tenantId)
                 .quoteId(quoteId)
                 .approvalType(ApprovalType.QUOTE)
                 .status(ApprovalStatus.PENDING)
