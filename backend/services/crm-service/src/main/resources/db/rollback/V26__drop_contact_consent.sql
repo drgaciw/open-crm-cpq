@@ -1,5 +1,5 @@
 -- DATA-DESTRUCTIVE: DROP TABLE contact_consent permanently deletes every recorded consent and revocation.
--- Running it is an owner data gate (G04). Exact rollback of V24__contact_consent. Not a Flyway migration.
+-- Running it is an owner data gate (G04). Exact rollback of V26__contact_consent. Not a Flyway migration.
 -- db/rollback is outside classpath:db/migration.
 -- Does not drop any object from V1 through V23.
 -- Run in the crm schema. This script does not change flyway_schema_history.

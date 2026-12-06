@@ -10,7 +10,7 @@
 
 ## 1. What the draft PR builds
 
-- CRM Flyway `V24__contact_consent.sql`: a new, append-only `contact_consent` table. Additive; no existing row is
+- CRM Flyway `V26__contact_consent.sql`: a new, append-only `contact_consent` table. Additive; no existing row is
   read, changed or backfilled.
 - `POST /api/v1/contacts/{contactId}/consents` (RecordConsent), `POST .../consents/{purpose}/revoke`
   (RevokeConsent) and `GET .../consents` (history, newest first).

@@ -245,6 +245,12 @@ HierarchyChanged@v1 HierarchyChangedEvent.organizationId: java.lang.String
 HierarchyChanged@v1 HierarchyChangedEvent.parentAccountId: java.lang.String
 HierarchyChanged@v1 HierarchyChangedEvent.parentOrganizationId: java.lang.Long
 HierarchyChanged@v1 HierarchyChangedEvent.previousParentOrganizationId: java.lang.Long
+LegalHoldPlaced@v1 LegalHoldPlacedEvent.holdId: java.lang.String
+LegalHoldPlaced@v1 LegalHoldPlacedEvent.placedAt: java.time.Instant
+LegalHoldPlaced@v1 LegalHoldPlacedEvent.placedBy: java.lang.String
+LegalHoldPlaced@v1 LegalHoldPlacedEvent.recordId: java.lang.String
+LegalHoldPlaced@v1 LegalHoldPlacedEvent.recordType: java.lang.String
+LegalHoldPlaced@v1 LegalHoldPlacedEvent.tenantId: java.lang.String
 LinesPriced@v1 Line.finalAmount: java.math.BigDecimal
 LinesPriced@v1 Line.lineIndex: int
 LinesPriced@v1 Line.productExternalId: java.lang.String

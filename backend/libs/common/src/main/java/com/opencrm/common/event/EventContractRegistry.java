@@ -24,6 +24,7 @@ import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
 import com.opencrm.common.event.dto.ExceptionRecordedEvent;
 import com.opencrm.common.event.dto.PriceCalculatedEvent;
 import com.opencrm.common.event.dto.HierarchyChangedEvent;
+import com.opencrm.common.event.dto.LegalHoldPlacedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
 import com.opencrm.common.event.dto.LinesPricedEvent;
@@ -291,6 +292,13 @@ public final class EventContractRegistry {
     public static final EventContract SOLUTION_DERIVED_V1 = published(
             "SolutionDerived", "crm-service", KafkaTopics.SOLUTION_DERIVED, SolutionDerivedEvent.class);
 
+    /**
+     * DRG-313 / BC-20-05. PlaceLegalHold: a new active hold on one CRM record. Re-placing an already active hold
+     * emits nothing. Release has no contract yet. Recommended, pending owner confirmation.
+     */
+    public static final EventContract LEGAL_HOLD_PLACED_V1 = published(
+            "LegalHoldPlaced", "crm-service", KafkaTopics.LEGAL_HOLD_PLACED, LegalHoldPlacedEvent.class);
+
     /** DRG-441 / BC-04-01. A commercial policy version (discount/margin/term/clause thresholds) is defined. */
     public static final EventContract POLICY_DEFINED_V1 = published(
             "PolicyDefined", "approval-routing", KafkaTopics.POLICY_DEFINED, PolicyDefinedEvent.class);
@@ -444,6 +452,7 @@ public final class EventContractRegistry {
             TERRITORY_ASSIGNED_V1,
             ACCOUNTS_MERGED_V1,
             SOLUTION_DERIVED_V1,
+            LEGAL_HOLD_PLACED_V1,
             POLICY_DEFINED_V1,
             QUOTE_EVALUATED_V1,
             APPROVAL_REQUESTED_V1,
