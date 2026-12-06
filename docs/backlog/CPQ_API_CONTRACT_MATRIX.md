@@ -196,8 +196,8 @@ Routes used by cpq-agent-016 (and related catalog checks) outside configuration/
 | POST | `/api/v1/product-options/groups/{groupId}/options` | product-service (8083) | stable | — | Add option to group. FE catalog-detail (Wave O2). |
 | DELETE | `/api/v1/product-options/groups/{id}` | product-service (8083) | stable | — | Delete option group. FE ConfirmDialog (Wave O2). |
 | GET | `/api/v1/product-attributes` | product-service (8083) | **agent-contract** | cpq-agent-016 | Attribute definitions for data-quality validation. FE catalog-detail picker (Wave O2). |
-| GET | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | **agent-contract** | cpq-agent-016 | Required/type/range validation. FE nested on catalog-detail (Wave O2). |
-| POST | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | stable | — | Set attribute values (configuration workflow). FE catalog-detail (Wave O2). |
+| GET | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | **agent-contract** | cpq-agent-016 | Required/type/range validation. FE nested on catalog-detail (Wave O2). 404 for a product outside the caller's tenant, including an unknown id (DRG-969); FE shows no values. |
+| POST | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | stable | — | Set attribute values (configuration workflow). FE catalog-detail (Wave O2). 404 for a product outside the caller's tenant (DRG-969). |
 | POST | `/api/v1/products` | product-service (8083) | stable | — | Create product (FE catalog create — Wave J4). |
 | PUT | `/api/v1/products/{id}` | product-service (8083) | stable | — | Update product (FE catalog-detail Edit/Save — Wave K3). |
 | GET | `/api/v1/products/search` | product-service (8083) | stable | — | Search by name/SKU. |
