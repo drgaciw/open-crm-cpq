@@ -122,8 +122,13 @@ class RampApprovalBindingKafkaIntegrationTest {
         assertThat(current.getRequestedDiscount()).isEqualByComparingTo(original.getRequestedDiscount());
         assertThat(replaced.getSupersededBy()).isEqualTo(current.getId());
 
+        // DRG-960: a role outside the decider set is refused at the security chain, before the service (no body).
         mvc.perform(post("/api/v1/approvals/{id}/approve", replaced.getId())
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("rep-late", "CPQ.User").bearer()))
+                .andExpect(status().isForbidden());
+        // A decider role below the tier passes the chain and is refused by the tier rule, with the service's code.
+        mvc.perform(post("/api/v1/approvals/{id}/approve", replaced.getId())
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("desk-late", "DealDesk").bearer()))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("APPROVER_ROLE_REQUIRED"));
         mvc.perform(post("/api/v1/approvals/{id}/approve", replaced.getId())
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("vp-late", "SalesVP").bearer()))
