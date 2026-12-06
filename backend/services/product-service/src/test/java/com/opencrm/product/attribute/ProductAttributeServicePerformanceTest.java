@@ -62,6 +62,8 @@ public class ProductAttributeServicePerformanceTest {
             values.add(val);
         }
 
+        when(productRepository.findByIdAndDeletedFalse(productId))
+                .thenReturn(Optional.of(new com.opencrm.product.catalog.Product()));
         when(attributeValueRepository.findByProductIdAndDeletedFalse(productId))
                 .thenReturn(values);
 
