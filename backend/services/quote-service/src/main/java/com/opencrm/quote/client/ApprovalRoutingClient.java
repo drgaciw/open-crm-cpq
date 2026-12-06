@@ -5,6 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.quote.QuoteAccountResolver;
+import com.opencrm.quote.quote.QuoteTenantResolver;
+import com.opencrm.security.Caller;
+import com.opencrm.security.CurrentActor;
+import com.opencrm.security.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
@@ -22,9 +27,10 @@ import java.util.List;
 /**
  * HTTP client for approval-routing (canonical approval writer for S2C-12).
  * <p>
- * It sends no identity: approval-routing records the caller of the relayed user token as requester or approver, and
- * decides whether their role may decide the tier (ADR-016 decisions 6 and 7). Its refusals (401, 403, 409) reach the
- * caller with approval-routing's status, code and message instead of turning into a 502.
+ * Reads and decisions relay the user's token: approval-routing records the caller as approver and decides whether their
+ * role may decide the tier (ADR-016 decisions 6 and 7). Submits (DRG-980) do not: they go with quote-service's own
+ * client-credentials token and name the signed-in person as {@code actingUserId}. Its refusals (401, 403, 404, 409)
+ * reach the caller with approval-routing's status, code and message instead of turning into a 502.
  */
 @Slf4j
 @Component
@@ -45,16 +51,42 @@ public class ApprovalRoutingClient {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final RestClient approvalRoutingRestClient;
+    private final RestClient approvalRoutingSubmitRestClient;
+    private final CurrentActor currentActor;
 
     public ApprovalRoutingClient(
-            @Qualifier("approvalRoutingRestClient") RestClient approvalRoutingRestClient) {
+            @Qualifier("approvalRoutingRestClient") RestClient approvalRoutingRestClient,
+            @Qualifier("approvalRoutingSubmitRestClient") RestClient approvalRoutingSubmitRestClient,
+            CurrentActor currentActor) {
         this.approvalRoutingRestClient = approvalRoutingRestClient;
+        this.approvalRoutingSubmitRestClient = approvalRoutingSubmitRestClient;
+        this.currentActor = currentActor;
+    }
+
+    /**
+     * The person who asked, as approval-routing records the requester: their Entra object id. A submit made without a
+     * signed-in person is refused here. In {@code dev} mode (no verified caller anywhere) the field stays empty and
+     * approval-routing records itself.
+     */
+    private String actingUserId() {
+        Caller caller = SecurityUtils.getCurrentCaller().orElse(null);
+        if (caller instanceof Caller.User user) {
+            return user.actorId();
+        }
+        if (caller == null && currentActor.unverifiedCallersAllowed()) {
+            return null;
+        }
+        throw new BusinessException("Submitting for approval needs a signed-in person",
+                HttpStatus.FORBIDDEN, "ACTOR_REQUIRED");
     }
 
     public RoutingApprovalDto submit(RoutingApprovalSubmitRequest request) {
         log.debug("Submitting approval to routing for quoteId={} tier={}", request.getQuoteId(), request.getTier());
+        request.setActingUserId(actingUserId());
+        request.setQuoteTenantId(QuoteTenantResolver.currentTenantId());
+        request.setActingAccountId(QuoteAccountResolver.currentAccountId());
         try {
-            ApiResponse<RoutingApprovalDto> response = approvalRoutingRestClient.post()
+            ApiResponse<RoutingApprovalDto> response = approvalRoutingSubmitRestClient.post()
                     .uri("/api/v1/approvals")
                     .headers(headers -> {
                         if (request.getIdempotencyKey() != null) {
@@ -255,8 +287,9 @@ public class ApprovalRoutingClient {
 
     public List<RoutingApprovalDto> submitMatrix(RoutingMatrixSubmitRequest request) {
         log.debug("Submitting matrix approval for quoteId={}", request.getQuoteId());
+        request.setActingUserId(actingUserId());
         try {
-            ApiResponse<List<RoutingApprovalDto>> response = approvalRoutingRestClient.post()
+            ApiResponse<List<RoutingApprovalDto>> response = approvalRoutingSubmitRestClient.post()
                     .uri("/api/v1/approvals/matrix-submissions")
                     .body(request)
                     .retrieve()

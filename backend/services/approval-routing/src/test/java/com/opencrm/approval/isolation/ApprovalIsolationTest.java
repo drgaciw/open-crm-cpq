@@ -213,29 +213,29 @@ class ApprovalIsolationTest {
     @DisplayName("submit: persisted scope is the caller, not the body or a client header")
     void submitStampsCallerScopeNotBodyOrHeader() throws Exception {
         spoofClientHeaders();
-        ApprovalCallerScope.signIn("manager-1", TENANT_B, ACCOUNT_2);
-        assertCallerIs(TENANT_B, ACCOUNT_2);
+        com.opencrm.security.test.TestCallers.signInServiceInTenant("quote-service", TENANT_B, "Internal.Invoke");
         ApprovalSubmitRequest request = objectMapper.readValue(
                 "{\"quoteId\":\"Q-42\",\"tier\":\"DEAL_DESK\",\"tenantId\":\"" + TENANT_A
-                        + "\",\"accountId\":\"" + ACCOUNT_1 + "\"}",
+                        + "\",\"accountId\":\"" + ACCOUNT_1 + "\",\"actingUserId\":\"seller-oid\",\"quoteTenantId\":\""
+                        + TENANT_B + "\",\"actingAccountId\":\"" + ACCOUNT_2 + "\"}",
                 ApprovalSubmitRequest.class);
         when(approvalRequestRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         approvalService.submit(request);
 
         ApprovalRequest saved = saved();
-        assertThat(ApprovalRowTenant.read(saved))
-                .as("%s is the caller tid, not the body or X-Tenant-Id", ApprovalRowTenant.COLUMN)
-                .isEqualTo(ApprovalRowTenant.fromCaller());
+        assertThat(ApprovalRowTenant.read(saved).tenantId())
+                .as("%s is the service token tid, not the body tenantId or X-Tenant-Id", ApprovalRowTenant.COLUMN)
+                .isEqualTo(TENANT_B);
         assertThat(StoredScope.read(saved, "accountId"))
-                .as("accountId is the caller account_id claim, not the body or X-Account-Id")
+                .as("accountId is the acting account the service names, not the body accountId or X-Account-Id")
                 .isEqualTo(ACCOUNT_2);
     }
 
     @Test
     @DisplayName("submit: the same tenant and account creates a pending request")
     void submitReturnsPendingForTheCaller() {
-        ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
+        com.opencrm.security.test.TestCallers.signInServiceInTenant("quote-service", TENANT_A, "Internal.Invoke");
         when(approvalRequestRepository.save(any())).thenAnswer(invocation -> {
             ApprovalRequest saved = invocation.getArgument(0);
             saved.setId(50L);
@@ -245,6 +245,7 @@ class ApprovalIsolationTest {
         ApprovalRequestDto created = approvalService.submit(ApprovalSubmitRequest.builder()
                 .quoteId("Q-42")
                 .tier(QuoteApprovalTier.DEAL_DESK)
+                .actingUserId("seller-oid").quoteTenantId(TENANT_A).actingAccountId(ACCOUNT_1)
                 .build());
 
         assertThat(created.getId()).isEqualTo(50L);

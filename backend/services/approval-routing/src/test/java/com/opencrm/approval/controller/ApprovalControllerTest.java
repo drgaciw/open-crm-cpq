@@ -136,7 +136,8 @@ class ApprovalControllerTest {
         MvcResult result = mockMvc.perform(post("/api/v1/approvals")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"quoteId":"42","tier":"DEAL_DESK","reason":"Quote approval submitted via BFF"}
+                                {"quoteId":"42","tier":"DEAL_DESK","reason":"Quote approval submitted via BFF",
+                                "actingUserId":"u-1","quoteTenantId":"t-1"}
                                 """)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated())
@@ -296,7 +297,7 @@ class ApprovalControllerTest {
     void keyedSubmissionUsesDurableReceiptBoundary() throws Exception {
         when(idempotentSubmission.submit(org.mockito.ArgumentMatchers.eq("quote:42:v7"), any())).thenReturn(sampleDto);
         mockMvc.perform(post("/api/v1/approvals").header("Idempotency-Key", "quote:42:v7")
-                .contentType(MediaType.APPLICATION_JSON).content("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\",\"actingUserId\":\"u-1\",\"quoteTenantId\":\"t-1\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(9001));
         org.mockito.Mockito.verifyNoInteractions(approvalService);
     }

@@ -57,7 +57,7 @@ class PricingServiceClientContextTest {
         assertThat(context.getBean(AssetReadClient.class)).isNotNull();
         assertThat(context.getBean(RenewalPolicyClient.class)).isInstanceOf(HttpRenewalPolicyClient.class);
         assertThat(context.getBeansOfType(RestClient.class))
-                .containsOnlyKeys("pricingRestClient", "configurationEngineRestClient", "approvalRoutingRestClient",
+                .containsOnlyKeys("pricingRestClient", "configurationEngineRestClient", "approvalRoutingRestClient", "approvalRoutingSubmitRestClient",
                         "subscriptionScheduleRestClient", "assetReadRestClient");
         assertThat(context.getBean(OutboundAuth.class)).isNotNull();
     }

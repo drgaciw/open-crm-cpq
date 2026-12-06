@@ -91,7 +91,7 @@ class SubmitForApprovalMatrixTest {
                     .matrixVersion(row.getMatrixVersion())
                     .build()).toList();
         });
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
     }
 
     @AfterEach
@@ -152,6 +152,7 @@ class SubmitForApprovalMatrixTest {
                 .quoteVersion(QUOTE_VERSION_ID)
                 .verdict(verdict)
                 .quoteTenantId(MatrixSessions.TENANT_A)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
                 .matrixId(MATRIX_ID)
                 .matrixVersion(MATRIX_VERSION)
                 .breaches(List.of(PolicyBreachRequest.builder()

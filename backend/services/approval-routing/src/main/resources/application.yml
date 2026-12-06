@@ -63,6 +63,9 @@ opencrm:
       enabled: true
   approvals:
     sla-window: ${APPROVAL_SLA_WINDOW:PT24H}
+    # DRG-980 (G05, owner sets per environment): client ids allowed to call the submit routes. Empty means nobody.
+    submitters:
+      client-ids: ${OPENCRM_APPROVALS_SUBMITTERS_CLIENT_IDS:}
     escalation:
       sweep-enabled: ${APPROVAL_ESCALATION_SWEEP_ENABLED:true}
       sweep-delay-ms: ${APPROVAL_ESCALATION_SWEEP_DELAY_MS:60000}

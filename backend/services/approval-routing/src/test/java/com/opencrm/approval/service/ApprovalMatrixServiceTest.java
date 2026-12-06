@@ -234,7 +234,7 @@ class ApprovalMatrixServiceTest {
     @Test
     @DisplayName("serial submit leaves the later step WAITING and emits ApprovalRequested")
     void serialSubmitCreatesWaitingStepAndEvent() {
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(any(), any())).thenReturn(List.of());
         when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
                 .thenReturn(List.of(serialMatrix()));
@@ -256,7 +256,7 @@ class ApprovalMatrixServiceTest {
     @Test
     @DisplayName("parallel submit makes every role in the step PENDING")
     void parallelSubmitIsPendingTogether() {
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(any(), any())).thenReturn(List.of());
         when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
                 .thenReturn(List.of(parallelMatrix()));
@@ -271,7 +271,7 @@ class ApprovalMatrixServiceTest {
     @Test
     @DisplayName("Pass writes nothing and Blocked is refused")
     void passAndBlockedDoNotWrite() {
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
                 .thenReturn(List.of(serialMatrix()));
         assertThat(service.submitForApproval(submission(PolicyVerdict.PASS))).isEmpty();
@@ -283,55 +283,30 @@ class ApprovalMatrixServiceTest {
     }
 
     @Test
-    @DisplayName("another tenant and a role that cannot submit are refused")
-    void crossTenantAndRoleNegatives() {
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+    @DisplayName("another tenant's quote is 404; a person, or a service actor as acting user, is refused (DRG-980)")
+    void crossTenantAndCallerNegatives() {
+        MatrixSessions.service("quote-service");
         SubmitForApprovalRequest otherTenant = submission(PolicyVerdict.REQUIRES_APPROVAL);
         otherTenant.setQuoteTenantId(MatrixSessions.TENANT_B);
         assertThatThrownBy(() -> service.submitForApproval(otherTenant))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
-                .containsExactly(HttpStatus.FORBIDDEN, "CROSS_TENANT");
-
-        MatrixSessions.user("admin", MatrixSessions.TENANT_A, "Admin");
-        assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
-                .isInstanceOf(BusinessException.class)
-                .extracting("errorCode").isEqualTo("REQUESTER_ROLE_REQUIRED");
-
-        MatrixSessions.service("quote-service");
-        assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
-                .isInstanceOf(BusinessException.class)
-                .extracting("errorCode").isEqualTo("REQUESTER_MUST_BE_A_USER");
-        verify(requests, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("the inbox is the caller's tenant and only tiers they may decide")
-    void inboxFiltersTenantAndRole() {
-        ApprovalRequest dealDesk = pending("DEAL_DESK", MatrixSessions.TENANT_A);
-        ApprovalRequest salesVp = pending("SALES_VP", MatrixSessions.TENANT_A);
-        ApprovalRequest otherTenant = pending("DEAL_DESK", MatrixSessions.TENANT_B);
-        when(requests.findPendingVisibleToTenant(MatrixSessions.TENANT_A)).thenReturn(List.of(dealDesk, salesVp, otherTenant));
-
-        MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
-        assertThat(service.listPendingApprovals(null, null)).extracting(ApprovalRequestDto::getApprovalTier)
-                .containsExactly("DEAL_DESK");
-
-        assertThatThrownBy(() -> service.listPendingApprovals("CFO", null))
-                .isInstanceOf(BusinessException.class)
-                .extracting("errorCode").isEqualTo("APPROVER_ROLE_REQUIRED");
-        assertThatThrownBy(() -> service.listPendingApprovals(null, MatrixSessions.TENANT_B))
                 .isInstanceOf(ResourceNotFoundException.class);
 
-        MatrixSessions.service("quote-service");
-        assertThatThrownBy(() -> service.listPendingApprovals(null, null))
+        SubmitForApprovalRequest serviceActor = submission(PolicyVerdict.REQUIRES_APPROVAL);
+        serviceActor.setActingUserId("service:quote-service");
+        assertThatThrownBy(() -> service.submitForApproval(serviceActor))
                 .isInstanceOf(BusinessException.class)
-                .extracting("errorCode").isEqualTo("REQUESTER_MUST_BE_A_USER");
+                .extracting("errorCode").isEqualTo("INVALID_ACTING_USER");
+
+        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo("SERVICE_CALLER_REQUIRED");
+        verify(requests, never()).save(any());
     }
 
     // H4 (owner decision 2026-11-24): a matrix id that belongs to another tenant answers exactly like a missing id,
     // so the response is not an oracle for which matrix ids exist in other tenants. A tenant parameter that does
-    // not match the token: submit quoteTenantId stays 403 CROSS_TENANT (quote-service refusal handling), inbox ?tenantId is 404 (DRG-960).
+    // not match the token is 404: submit quoteTenantId (DRG-980) and inbox ?tenantId (DRG-960).
 
     @Test
     @DisplayName("reading another tenant's matrix id answers exactly like a missing id")
@@ -355,7 +330,7 @@ class ApprovalMatrixServiceTest {
     @Test
     @DisplayName("a seller submitting with another tenant's matrix id gets the same answer as a missing id")
     void submittingWithAnotherTenantsMatrixIsIndistinguishableFromMissing() {
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         SubmitForApprovalRequest request = submission(PolicyVerdict.REQUIRES_APPROVAL);
         request.setMatrixId(9L);
         assertNoMatrixOracle(() -> service.submitForApproval(request));
@@ -385,6 +360,7 @@ class ApprovalMatrixServiceTest {
                 .quoteVersion("7")
                 .verdict(verdict)
                 .quoteTenantId(MatrixSessions.TENANT_A)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
                 .breaches(List.of(PolicyBreachRequest.builder()
                         .breachType("DISCOUNT_PERCENT")
                         .actual(new BigDecimal("30"))

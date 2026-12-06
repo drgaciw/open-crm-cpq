@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * Body for approval-routing {@code POST /api/v1/approvals/matrix-submissions}.
- * The quote BFF copies {@code quoteTenantId} from the quote row. It names no requester.
+ * The quote BFF copies {@code quoteTenantId} from the quote row. DRG-980: the client adds the acting user; the call carries quote-service's own token.
  */
 @Data
 @Builder
@@ -23,6 +23,9 @@ public class RoutingMatrixSubmitRequest {
     private String quoteVersion;
     private String verdict;
     private String quoteTenantId;
+    /** DRG-980: set by {@code ApprovalRoutingClient} from the signed-in person. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String actingUserId;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long matrixId;
     private List<Breach> breaches;

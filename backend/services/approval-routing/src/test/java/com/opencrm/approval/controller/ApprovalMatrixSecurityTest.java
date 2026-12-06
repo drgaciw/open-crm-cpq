@@ -52,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("Approval matrix submit and inbox refusals")
 class ApprovalMatrixSecurityTest {
 
+    private static final String ACTING_USER = TestTokens.oidOf("seller");
     private static final String OTHER_TENANT = "11111111-1111-4111-8111-111111111111";
 
     @Configuration(proxyBeanMethods = false)
@@ -92,33 +93,35 @@ class ApprovalMatrixSecurityTest {
     }
 
     @Test
-    @DisplayName("submit for another tenant's quote is 403 CROSS_TENANT and writes nothing")
+    @DisplayName("submit for another tenant's quote is 404 and writes nothing")
     void submitCrossTenant() throws Exception {
         mvc.perform(post("/api/v1/approvals/matrix-submissions")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("seller", "CPQ.User").bearer())
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(OTHER_TENANT)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("CROSS_TENANT"));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
         verify(requests, never()).save(any());
     }
 
     @Test
-    @DisplayName("Admin cannot submit, and a service token cannot submit")
-    void submitRoleNegatives() throws Exception {
-        mvc.perform(post("/api/v1/approvals/matrix-submissions")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("admin", "Admin").bearer())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(null)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("REQUESTER_ROLE_REQUIRED"));
+    @DisplayName("a person cannot submit (SERVICE_CALLER_REQUIRED), and a service actor is not a person")
+    void submitCallerNegatives() throws Exception {
+        for (String role : new String[]{"Admin", "CPQ.User"}) {
+            mvc.perform(post("/api/v1/approvals/matrix-submissions")
+                            .header(HttpHeaders.AUTHORIZATION, TestTokens.user("seller", role).bearer())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body(null)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.errorCode").value("SERVICE_CALLER_REQUIRED"));
+        }
 
         mvc.perform(post("/api/v1/approvals/matrix-submissions")
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(null)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("REQUESTER_MUST_BE_A_USER"));
+                        .content(body(null).replace(ACTING_USER, "service:quote-service")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_ACTING_USER"));
         verify(requests, never()).save(any());
     }
 
@@ -147,7 +150,7 @@ class ApprovalMatrixSecurityTest {
         String tenant = tenantOverride == null ? "00000000-0000-4000-8000-00000000c0de" : tenantOverride;
         return """
                 {"quoteId":"42","quoteVersion":"7","verdict":"REQUIRES_APPROVAL","quoteTenantId":"%s",
-                "breaches":[{"breachType":"DISCOUNT_PERCENT","amount":25000}]}
-                """.formatted(tenant);
+                "actingUserId":"%s","breaches":[{"breachType":"DISCOUNT_PERCENT","amount":25000}]}
+                """.formatted(tenant, ACTING_USER);
     }
 }
