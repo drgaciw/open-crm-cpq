@@ -12,6 +12,7 @@ import com.opencrm.common.event.dto.CatalogPublishedEvent;
 import com.opencrm.common.event.dto.ConfigurationCommittedEvent;
 import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
 import com.opencrm.common.event.dto.ConfigurationSessionStartedEvent;
+import com.opencrm.common.event.dto.ConsentRecordedEvent;
 import com.opencrm.common.event.dto.ContactCreatedEvent;
 import com.opencrm.common.event.dto.ContractExecutedEvent;
 import com.opencrm.common.event.dto.ContractedPriceRecordedEvent;
@@ -236,6 +237,13 @@ public final class EventContractRegistry {
 
     public static final EventContract CONTACT_CREATED_V1 = published(
             "ContactCreated", "crm-service", KafkaTopics.CONTACT_CREATED, ContactCreatedEvent.class);
+
+    /**
+     * DRG-308 / BC-19-04. RecordConsent and RevokeConsent both publish this contract; {@code status} says which.
+     * One contract, not a separate revoke event, pending owner confirmation.
+     */
+    public static final EventContract CONSENT_RECORDED_V1 = published(
+            "ConsentRecorded", "crm-service", KafkaTopics.CONSENT_RECORDED, ConsentRecordedEvent.class);
 
     public static final EventContract DEAL_STAGE_CHANGED_V1 = published(
             "DealStageChanged", "crm-service", KafkaTopics.DEAL_STAGE_CHANGED, DealStageChangedEvent.class);
@@ -479,6 +487,7 @@ public final class EventContractRegistry {
             DECISION_RECORDED_V1,
             QUOTE_LINE_ADDED_V1,
             QUOTE_PRICED_V1,
+            CONSENT_RECORDED_V1,
             DOCUMENT_RENDERED_V1,
             BUNDLE_COMPOSED_V1,
             QUOTE_REVISED_V1,

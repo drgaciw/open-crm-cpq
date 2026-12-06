@@ -101,6 +101,9 @@ public final class KafkaTopics {
     /** DRG-484. One organization merged into an explicitly chosen survivor. */
     public static final String ACCOUNTS_MERGED = "cpq.crm.account.merged";
 
+    /** DRG-308 / BC-19-04. Consent for one purpose recorded on a contact, or revoked (status field). */
+    public static final String CONSENT_RECORDED = "cpq.crm.contact.consent-recorded";
+
     /** DRG-487 / BC-13-03. Advisory solution derived from a guided selling session. */
     public static final String SOLUTION_DERIVED = "cpq.crm.opportunity.solution-derived";
 

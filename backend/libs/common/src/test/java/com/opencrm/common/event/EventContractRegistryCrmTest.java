@@ -28,6 +28,13 @@ class EventContractRegistryCrmTest {
                 "DealClosed", "DealClosedEvent");
     }
 
+    @Test
+    @DisplayName("DRG-308: ConsentRecorded is PUBLISHED by crm-service")
+    void consentRecordedIsPublishedByCrmService() throws Exception {
+        assertPublished("CONSENT_RECORDED", "cpq.crm.contact.consent-recorded",
+                "ConsentRecorded", "ConsentRecordedEvent");
+    }
+
     private static void assertPublished(String constant, String topic, String eventType, String payloadSimpleName)
             throws Exception {
         EventContract contract = EventContractRegistry.forTopic(topic).orElse(null);

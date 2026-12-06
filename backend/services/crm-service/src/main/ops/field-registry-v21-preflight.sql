@@ -57,7 +57,9 @@ BEGIN
                                      AND NOT (version = '23' AND type = 'SQL' AND script = 'V23__saved_view.sql')
                                      -- V25 (retention_policy, legal_hold, DRG-313) does not touch the registry.
                                      AND NOT (version = '25' AND type = 'SQL'
-                                              AND script = 'V25__retention_policy_and_legal_hold.sql'))))
+                                              AND script = 'V25__retention_policy_and_legal_hold.sql')
+                                     -- V26 (contact_consent, DRG-308) does not touch the registry.
+                                     AND NOT (version = '26' AND type = 'SQL' AND script = 'V26__contact_consent.sql'))))
       INTO v20_rows, valid_v20_rows, v21_rows, valid_v21_rows, retired_v21_rows,
            v22_rows, valid_v22_rows, unexpected_history_rows
       FROM crm.flyway_schema_history;
