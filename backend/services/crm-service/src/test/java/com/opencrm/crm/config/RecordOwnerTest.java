@@ -26,6 +26,13 @@ public class RecordOwnerTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, java.util.List.of()));
     }
 
+    /** Signs in a service caller (application token, no {@code scp}). */
+    public static void signInService() {
+        Jwt app = Jwt.withTokenValue("t").header("alg", "none").subject("svc").claim("azp", "worker")
+                .claim("idtyp", "app").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(app, java.util.List.of()));
+    }
+
     @Test
     @DisplayName("a blank owner becomes the calling person")
     void blankBecomesCaller() {

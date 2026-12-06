@@ -129,6 +129,22 @@ class LeadServiceTest {
         }
 
         @Test
+        @DisplayName("leaves the owner empty for a service caller and for no caller")
+        void serviceOrNoCallerLeavesOwnerEmpty() {
+            when(leadMapper.toEntity(createRequest)).thenReturn(lead);
+            when(leadRepository.save(lead)).thenReturn(lead);
+            when(leadMapper.toDto(lead)).thenReturn(leadDto);
+
+            com.opencrm.crm.config.RecordOwnerTest.signInService();
+            leadService.create(createRequest);
+            assertThat(lead.getOwnerId()).isNull();
+
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            leadService.create(createRequest);
+            assertThat(lead.getOwnerId()).isNull();
+        }
+
+        @Test
         @DisplayName("records the calling person as owner when the request names none")
         void recordsCallerAsOwner() {
             com.opencrm.crm.config.RecordOwnerTest.signInUser("oid-7");
