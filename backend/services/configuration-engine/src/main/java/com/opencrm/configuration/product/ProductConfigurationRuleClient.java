@@ -2,6 +2,7 @@ package com.opencrm.configuration.product;
 
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.configuration.session.ConfigurationSessionTenantResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -23,7 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Sync REST fetch of product-service configuration rules
  * ({@code GET /api/v1/configuration/rules/product/{productId}}) with a thin in-process TTL cache (S2B-9).
- * No event-bus invalidation in this wave — entries expire by TTL only.
+ * No event-bus invalidation in this wave — entries expire by TTL only. Entries are keyed by (caller tenant,
+ * product id); a caller with no tenant is never cached
+ * (always fetched).
  */
 @Component
 @Slf4j
@@ -35,7 +38,7 @@ public class ProductConfigurationRuleClient {
     private final RestClient productServiceRestClient;
     private final Duration rulesCacheTtl;
     private final InstantSource clock;
-    private final ConcurrentHashMap<Long, CacheEntry> rulesByProductId = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<CacheKey, CacheEntry> rulesByTenantAndProduct = new ConcurrentHashMap<>();
 
     @Autowired
     public ProductConfigurationRuleClient(
@@ -59,7 +62,11 @@ public class ProductConfigurationRuleClient {
         }
 
         Instant now = clock.instant();
-        CacheEntry cached = rulesByProductId.get(productId);
+        CacheKey key = new CacheKey(ConfigurationSessionTenantResolver.currentCacheTenantId(), productId);
+        if (key.tenantId() == null) {
+            return List.copyOf(fetchRules(productId));
+        }
+        CacheEntry cached = rulesByTenantAndProduct.get(key);
         if (cached != null && now.isBefore(cached.expiresAt())) {
             return cached.rules();
         }
@@ -67,7 +74,7 @@ public class ProductConfigurationRuleClient {
         List<ProductConfigurationRuleDto> fetched = fetchRules(productId);
         List<ProductConfigurationRuleDto> stored = List.copyOf(fetched);
         if (!rulesCacheTtl.isNegative() && !rulesCacheTtl.isZero()) {
-            rulesByProductId.put(productId, new CacheEntry(stored, now.plus(rulesCacheTtl)));
+            rulesByTenantAndProduct.put(key, new CacheEntry(stored, now.plus(rulesCacheTtl)));
         }
         return stored;
     }
@@ -95,6 +102,8 @@ public class ProductConfigurationRuleClient {
                     "PRODUCT_RULES_FETCH_ERROR");
         }
     }
+
+    private record CacheKey(String tenantId, Long productId) {}
 
     private record CacheEntry(List<ProductConfigurationRuleDto> rules, Instant expiresAt) {}
 }
