@@ -37,9 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * DRG-987: who may call {@code POST /api/v1/quotes/continuations/preview}, through the real security chain with the
  * service mocked. The route takes a subscription number, not a quote id, so there is no quote to hide for another
- * tenant. The chain adds no role rule for it today: it needs a valid token and nothing else. The owner has not
- * decided which roles may call it (DRG-987 AC-3); the last test records the current behaviour so a later role gate
- * turns it red on purpose.
+ * tenant. The chain adds no role rule for it today: it needs a valid token and nothing else. Which roles may call
+ * it is an owner decision (DRG-987 AC-3), so no role case is pinned here.
  */
 @ExtendWith(SpringExtension.class)
 @WebAppConfiguration
@@ -101,16 +100,6 @@ class QuoteContinuationPreviewAccessTest {
     void sellerReachesTheService() throws Exception {
         mvc.perform(post(PREVIEW).contentType(MediaType.APPLICATION_JSON).content(BODY)
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("seller", "CPQ.User").bearer()))
-                .andExpect(status().isOk());
-
-        verify(continuations).preview(any());
-    }
-
-    @Test
-    @DisplayName("current behaviour, pending an owner decision: a token with no role is not refused by the chain")
-    void noRoleTokenIsNotRefusedToday() throws Exception {
-        mvc.perform(post(PREVIEW).contentType(MediaType.APPLICATION_JSON).content(BODY)
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("nobody").bearer()))
                 .andExpect(status().isOk());
 
         verify(continuations).preview(any());
