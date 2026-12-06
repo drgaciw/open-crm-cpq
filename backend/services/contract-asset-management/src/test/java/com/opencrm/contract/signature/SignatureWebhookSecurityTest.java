@@ -156,10 +156,11 @@ class SignatureWebhookSecurityTest {
             "/api/v1/signature-envelopes/" + ENVELOPE + "/webhooks//stub-provider",
             "/api/v1/signature-envelopes/" + ENVELOPE + "/Webhooks/stub-provider",
             "/api/v1/signature-envelopes/" + ENVELOPE + "/webhooks/stub-provider/x"})
-    void pathVariantsOfTheWebhookIsNeverSuccessfulForAUserToken(String path) throws Exception {
+    /** Case variant matches no route; the 500 is this test slice's catch-all handler, not a success. */
+    void pathVariantsOfTheWebhookAreRefusedForAUserToken(String path) throws Exception {
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(BODY)
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("am-1", "Admin", "CPQ.User").bearer()))
-                .andExpect(result -> assertThat(result.getResponse().getStatus() / 100).isNotEqualTo(2));
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isEqualTo(path.contains("/Webhooks/") ? 500 : 403));
         verifyNoInteractions(coordination, repository);
     }
 
