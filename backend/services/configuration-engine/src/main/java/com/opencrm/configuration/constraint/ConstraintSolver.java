@@ -11,7 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -106,6 +108,100 @@ public class ConstraintSolver {
         candidates.removeAll(selectedIds);
         candidates.removeIf(candidate -> excludesAnyOf(candidate, selectedIds));
         return List.copyOf(candidates);
+    }
+
+    /** Option key under which ApplyDefaults records a defaulted product (DRG-427). */
+    public static final String DEFAULT_KEY_PREFIX = "default-";
+
+    /** Upper bound on default-of-default passes, so a rule cycle cannot loop. */
+    static final int MAX_DEFAULT_PASSES = 10;
+
+    /** A DEFAULT target ApplyDefaults did not apply, and why. */
+    public record SkippedDefault(Long ruleId, Long sourceProductId, Long targetProductId,
+                                 ProductRuleEvaluationCore.DefaultSkip reason) {
+    }
+
+    /**
+     * Outcome of {@link #defaultSelections}: {@code applied} is {@code optionKey -> productId} in application order;
+     * {@code skipped} lists defaults left out (deterministic order); {@code truncated} is true when the pass limit
+     * was reached while defaults were still being found, so more may remain.
+     */
+    public record DefaultsResult(Map<String, String> applied, List<SkippedDefault> skipped, boolean truncated) {
+    }
+
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04): the selections to add so each active DEFAULT rule of a selected product has
+     * its target selected. Defaults of defaults are followed for up to {@link #MAX_DEFAULT_PASSES} passes; reaching
+     * the limit is reported, never silent. Candidates are taken in a fixed order (rule id, then target id), so the
+     * outcome does not depend on map iteration order.
+     *
+     * <p>A default never violates a constraint: it is skipped when {@link ProductRuleEvaluationCore#defaultSkipReason}
+     * says it would add a hard failure. The evaluation core's DEFAULT expansion uses the same check, so evaluating the
+     * result does not re-add a skipped default. Pre-existing violations do not block an unrelated default. The session
+     * is not modified. Uses the existing DEFAULT rule type only: no rule-set versioning (DRG-426 / BC-18), no new
+     * rule syntax.
+     */
+    public DefaultsResult defaultSelections(ConfigurationSession session) {
+        Map<String, String> added = new LinkedHashMap<>();
+        Map<String, SkippedDefault> skipped = new LinkedHashMap<>();
+        if (session == null) {
+            return new DefaultsResult(added, List.of(), false);
+        }
+        Set<Long> selected = new LinkedHashSet<>(selectedProductIds(session));
+        Set<String> usedKeys = new LinkedHashSet<>();
+        if (session.getSelections() != null) {
+            usedKeys.addAll(session.getSelections().keySet());
+        }
+        Comparator<ProductConfigurationRuleDto> order = Comparator
+                .comparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductConfigurationRuleDto::getTargetProductId,
+                        Comparator.nullsLast(Comparator.naturalOrder()));
+        boolean changed = false;
+        for (int pass = 0; pass < MAX_DEFAULT_PASSES; pass++) {
+            List<ProductConfigurationRuleDto> candidates = new ArrayList<>();
+            for (Long source : selected) {
+                for (ProductConfigurationRuleDto rule : activeRules(source)) {
+                    if (rule.getTargetProductId() != null && "DEFAULT".equals(ruleType(rule))
+                            && (rule.getSourceProductId() == null || source.equals(rule.getSourceProductId()))) {
+                        candidates.add(rule);
+                    }
+                }
+            }
+            candidates.sort(order);
+            changed = false;
+            for (ProductConfigurationRuleDto rule : candidates) {
+                Long target = rule.getTargetProductId();
+                String key = DEFAULT_KEY_PREFIX + target;
+                if (selected.contains(target) || usedKeys.contains(key)) {
+                    continue;
+                }
+                ProductRuleEvaluationCore.DefaultSkip why =
+                        ProductRuleEvaluationCore.defaultSkipReason(target, selected, ruleClient::getRulesForProduct);
+                if (why != null) {
+                    skipped.put(key, new SkippedDefault(rule.getId(), rule.getSourceProductId(), target, why));
+                    continue;
+                }
+                skipped.remove(key);
+                selected.add(target);
+                usedKeys.add(key);
+                added.put(key, String.valueOf(target));
+                changed = true;
+            }
+            if (!changed) {
+                break;
+            }
+        }
+        // A skipped default that a later pass applied was removed above; anything still skipped stays reported.
+        skipped.keySet().removeAll(added.keySet());
+        return new DefaultsResult(added, List.copyOf(skipped.values()), changed);
+    }
+
+    private List<ProductConfigurationRuleDto> activeRules(Long productId) {
+        List<ProductConfigurationRuleDto> rules = ruleClient.getRulesForProduct(productId);
+        if (rules == null) {
+            return List.of();
+        }
+        return rules.stream().filter(ProductRuleEvaluationCore::isActiveRule).toList();
     }
 
     /** True when the candidate's own active EXCLUDES rules target any selected product. */

@@ -75,6 +75,8 @@ class ConfigurationSessionAccessTest {
     void permissiveSolver() {
         lenient().when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
         lenient().when(constraintSolver.availableOptionIds(any())).thenReturn(List.of());
+        lenient().when(constraintSolver.defaultSelections(any()))
+                .thenReturn(new ConstraintSolver.DefaultsResult(java.util.Map.of(), List.of(), false));
         lenient().when(sessionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(configurationModelCache.getOrCompile(any(), any()))
                 .thenReturn(new ConfigurationModel("PROD-001", "rules-v1", Instant.now()));
@@ -99,6 +101,7 @@ class ConfigurationSessionAccessTest {
                 new Route("POST /{id}/selections", true, (s, id) -> s.addSelection(id, "color", "red")),
                 new Route("DELETE /{id}/selections/{optionKey}", true, (s, id) -> s.removeSelection(id, "color")),
                 new Route("POST /{id}/validate", true, ConfigurationSessionService::validate),
+                new Route("POST /{id}/defaults", true, ConfigurationSessionService::applyDefaults),
                 new Route("POST /{id}/complete", true, ConfigurationSessionService::complete),
                 new Route("POST /{id}/freeze", true, ConfigurationSessionService::freeze),
                 new Route("POST /{id}/cancel", true, ConfigurationSessionService::cancel));

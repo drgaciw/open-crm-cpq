@@ -16,6 +16,7 @@ import com.opencrm.configuration.constraint.ConstraintSolver;
 import com.opencrm.configuration.dto.ConfigurationComparisonDto;
 import com.opencrm.configuration.dto.ConfigurationDriftDto;
 import com.opencrm.configuration.dto.ConfigurationSessionDto;
+import com.opencrm.configuration.dto.SkippedDefaultDto;
 import com.opencrm.configuration.hash.ConfigurationHasher;
 import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModel;
@@ -205,6 +206,34 @@ public class ConfigurationSessionService {
         session.removeSelection(optionKey);
         return applySelectionChange(session, availableBefore, changed, OptionSelectedEvent.ACTION_DESELECTED,
                 optionKey, null, previousValue);
+    }
+
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04): fills the session with the targets of its active DEFAULT rules, skipping any
+     * that would introduce a hard constraint violation, and marks each as defaulted. Emits {@code OptionSelected}
+     * (SELECTED) per added default in the same transaction. Same tenant and owner rules as SelectOption.
+     */
+    public ConfigurationSessionDto applyDefaults(Long sessionId) {
+        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ensureSelectable(session);
+
+        ConstraintSolver.DefaultsResult outcome = constraintSolver.defaultSelections(session);
+        Map<String, String> defaults = outcome.applied();
+        defaults.forEach(session::addDefaultedSelection);
+        ConfigurationValidationResult result = constraintSolver.evaluate(session);
+        applyConstraintResult(session, result);
+        ConfigurationSession saved = sessionRepository.save(session);
+        defaults.forEach((key, value) ->
+                publishOptionSelected(saved, OptionSelectedEvent.ACTION_SELECTED, key, value, null));
+
+        ConfigurationSessionDto dto = sessionMapper.toDto(saved);
+        dto.setOpenViolations(result.getViolations() == null ? List.of() : result.getViolations());
+        dto.setAvailableOptionIds(constraintSolver.availableOptionIds(saved));
+        dto.setSkippedDefaults(outcome.skipped().stream()
+                .map(k -> new SkippedDefaultDto(k.ruleId(), k.sourceProductId(), k.targetProductId(), k.reason().name()))
+                .toList());
+        dto.setDefaultsTruncated(outcome.truncated());
+        return dto;
     }
 
     private static void ensureSelectable(ConfigurationSession session) {

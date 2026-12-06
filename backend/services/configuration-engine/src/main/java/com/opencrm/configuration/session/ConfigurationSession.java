@@ -7,7 +7,9 @@ import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Configuration session entity - maintains session-safe configuration state.
@@ -69,6 +71,17 @@ public class ConfigurationSession extends BaseEntity {
     @Builder.Default
     private Map<String, String> selections = new HashMap<>();
     
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04): option keys in {@link #selections} that were filled by a default rather than
+     * chosen by the seller. A key leaves this set when the seller selects or removes it.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "configuration_defaulted_selections",
+                     joinColumns = @JoinColumn(name = "session_id"))
+    @Column(name = "option_key")
+    @Builder.Default
+    private Set<String> defaultedOptionKeys = new LinkedHashSet<>();
+
     @Column(name = "is_valid", nullable = false)
     @Builder.Default
     private boolean valid = false;
@@ -108,14 +121,23 @@ public class ConfigurationSession extends BaseEntity {
 
     public void addSelection(String optionKey, String optionValue) {
         this.selections.put(optionKey, optionValue);
+        this.defaultedOptionKeys.remove(optionKey); // a seller choice is no longer a default
         this.valid = false; // Invalidate until re-validated
     }
     
     public void removeSelection(String optionKey) {
         this.selections.remove(optionKey);
+        this.defaultedOptionKeys.remove(optionKey);
         this.valid = false;
     }
     
+    /** ApplyDefaults (DRG-427): selects {@code optionKey} as a default and marks it so. */
+    public void addDefaultedSelection(String optionKey, String optionValue) {
+        this.selections.put(optionKey, optionValue);
+        this.defaultedOptionKeys.add(optionKey);
+        this.valid = false;
+    }
+
     public void markAsValid() {
         this.valid = true;
         this.validationErrors = null;
