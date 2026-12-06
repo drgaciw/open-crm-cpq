@@ -114,6 +114,23 @@ class ProductOwnershipClientTest {
         }
     }
 
+    @ParameterizedTest(name = "an unfollowed {0} is not a pass: 502 for product and bundle")
+    @EnumSource(value = HttpStatus.class, names = {"FOUND", "SEE_OTHER", "NOT_MODIFIED", "TEMPORARY_REDIRECT"})
+    @DisplayName("any non-2xx other than 404 fails closed, including a redirect that was not followed")
+    void nonSuccessWithoutErrorStatusFailsClosed(HttpStatus upstream) {
+        server.expect(requestTo("http://product.test/api/v1/products/10")).andRespond(withStatus(upstream));
+        server.expect(requestTo("http://product.test/api/v1/product-bundles/7")).andRespond(withStatus(upstream));
+
+        for (Runnable check : new Runnable[] {
+                () -> client.requireVisibleToCaller("10"), () -> client.requireBundleVisibleToCaller("7")}) {
+            assertThatThrownBy(check::run).isInstanceOfSatisfying(BusinessException.class, e -> {
+                assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                assertThat(e.getErrorCode()).isEqualTo("PRODUCT_OWNERSHIP_CHECK_FAILED");
+            });
+        }
+        server.verify();
+    }
+
     @Test
     @DisplayName("DRG-984: a bundle the caller can read passes")
     void ownedBundlePasses() {

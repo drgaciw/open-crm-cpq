@@ -4,6 +4,7 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
@@ -44,7 +45,15 @@ public class ProductOwnershipClient {
             throw new ResourceNotFoundException(label, rawId);
         }
         try {
-            productServiceRestClient.get().uri(uri, id).retrieve().toBodilessEntity();
+            // retrieve() only raises for 4xx/5xx; an unfollowed 3xx (or 1xx) would otherwise read as success.
+            HttpStatusCode status = productServiceRestClient.get().uri(uri, id).retrieve()
+                    .toBodilessEntity().getStatusCode();
+            if (!status.is2xxSuccessful()) {
+                throw new BusinessException(
+                        "Could not verify the " + label.toLowerCase() + " for this tenant",
+                        HttpStatus.BAD_GATEWAY,
+                        "PRODUCT_OWNERSHIP_CHECK_FAILED");
+            }
         } catch (HttpClientErrorException.NotFound e) {
             throw new ResourceNotFoundException(label, rawId);
         } catch (ResourceAccessException e) {
