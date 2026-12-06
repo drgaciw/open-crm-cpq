@@ -5,6 +5,7 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -57,8 +58,7 @@ public class QuoteLineItemService {
     public QuoteLineItemDto addLineItem(Long quoteId, LineItemCreateRequest request) {
         log.debug("Adding line item to quote ID: {}", quoteId);
 
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
 
         if (!canEdit(quote)) {
             throw new BusinessException("Cannot modify line items in " + quote.getStatus() + " status", "QUOTE_NOT_EDITABLE");
@@ -179,13 +179,13 @@ public class QuoteLineItemService {
 
     @Transactional(readOnly = true)
     public List<QuoteLineItemDto> getLineItems(Long quoteId) {
+        QuoteVisibility.requireVisibleWhenScoped(quoteRepository, quoteId);
         return lineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(quoteId)
                 .stream().map(this::toDto).toList();
     }
 
     public void removeLineItem(Long quoteId, Long lineItemId) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
 
         if (!canEdit(quote)) {
             throw new BusinessException("Cannot modify line items in " + quote.getStatus() + " status", "QUOTE_NOT_EDITABLE");
@@ -246,8 +246,7 @@ public class QuoteLineItemService {
     }
 
     public QuoteLineItemDto updateLineItem(Long quoteId, Long lineItemId, LineItemCreateRequest request) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
 
         if (!canEdit(quote)) {
             throw new BusinessException("Cannot modify line items in " + quote.getStatus() + " status", "QUOTE_NOT_EDITABLE");
@@ -331,8 +330,7 @@ public class QuoteLineItemService {
     /** Save only the selected schedule and quote term in the caller's transaction. */
     public Quote persistExtendedRamp(Long quoteId, Long lineItemId, int durationInMonths,
                                    Long expectedQuoteVersion, com.opencrm.quote.ramp.RampScheduleDto schedule) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
         if (!canEdit(quote)) {
             throw new BusinessException("Cannot modify line items in " + quote.getStatus() + " status", "QUOTE_NOT_EDITABLE");
         }
