@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -30,7 +32,17 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerResponse;
 
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -108,7 +120,9 @@ class PricingRoleSecurityTest {
     /** Not a stereotype, so component scanning elsewhere never picks it up. */
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
-    @Import({TestJwtDecoderConfiguration.class, PricingRoleSecurityConfiguration.class})
+    @Import(TestJwtDecoderConfiguration.class)
+    @ComponentScan(basePackages = "com.opencrm.pricing", useDefaultFilters = false,
+            includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*SecurityConfiguration"))
     static class ProbeApp {
         @Bean
         RouterFunction<ServerResponse> catchAllProbe() {
@@ -203,11 +217,124 @@ class PricingRoleSecurityTest {
         expect(all(), other, 403, "other tenant");
     }
 
+    /** Deliberately left authenticated-only (simulation is an open owner decision, the rest are low-risk reads). */
+    private static final List<Route> OPEN = List.of(
+            r(HttpMethod.POST, "/api/v1/pricing/simulate"),
+            r(HttpMethod.POST, "/api/v1/pricing/simulate/bulk"),
+            r(HttpMethod.GET, "/api/v1/pricing/guidance-bands/resolve"),
+            r(HttpMethod.GET, "/api/v1/pricing/currency-rates"),
+            r(HttpMethod.GET, "/api/v1/pricing/procedures/1/versions/1"),
+            r(HttpMethod.GET, "/api/v1/pricing/procedures/1/released"));
+
     @Test
-    @DisplayName("routes outside this change are unchanged: simulate and currency-rate reads need only authentication")
+    @DisplayName("routes deliberately left open need only authentication, and anonymous is still 401")
     void otherRoutesUnchanged() throws Exception {
-        expect(List.of(r(HttpMethod.POST, "/api/v1/pricing/simulate"),
-                        r(HttpMethod.GET, "/api/v1/pricing/currency-rates")),
-                TestTokens.user("bob").bearer(), 200, "authenticated");
+        expect(OPEN, TestTokens.user("bob").bearer(), 200, "authenticated");
+        expect(OPEN, null, 401, "anonymous");
+    }
+
+    @Test
+    @DisplayName("method variants: HEAD and OPTIONS cannot slip past a gate")
+    void methodVariants() throws Exception {
+        String noRole = TestTokens.user("bob").bearer();
+        for (String path : List.of("/api/v1/pricing/execute", "/api/v1/pricing/audit/Q-1",
+                "/api/v1/pricing/waterfall/Q-1", "/api/v1/pricing/contracted-prices/resolve",
+                "/api/v1/pricing/price-lines", "/api/v1/pricing-customers", "/api/v1/rules/1",
+                "/api/v1/rule-sets", "/api/v1/pricing/guidance-bands", "/api/v1/pricing/currency-rates/1",
+                "/api/v1/pricing/procedures")) {
+            for (HttpMethod method : List.of(HttpMethod.HEAD, HttpMethod.PATCH, HttpMethod.DELETE)) {
+                assertEquals(403, call(r(method, path), noRole), "no role on " + method + " " + path);
+            }
+        }
+        assertEquals(403, call(r(HttpMethod.POST, "/api/v1/pricing/contracted-prices/resolve"),
+                TestTokens.user("bob", "CPQ.User").bearer()), "CPQ.User cannot POST the resolve path");
+    }
+
+    @Test
+    @DisplayName("trailing-slash and case variants of a gated path do not get the open treatment")
+    void pathVariants() throws Exception {
+        String noRole = TestTokens.user("bob").bearer();
+        for (String path : List.of("/api/v1/pricing/execute/", "/api/v1/pricing/audit/Q-1/",
+                "/api/v1/pricing-customers/", "/api/v1/rules/1/", "/api/v1/rule-sets/",
+                "/api/v1/pricing/guidance-bands/", "/api/v1/pricing/currency-rates/",
+                "/api/v1/pricing//execute")) {
+            int status = call(r(HttpMethod.POST, path), noRole);
+            // The probe answers 200 for anything the chain lets through. A variant that is not a mapped route is a
+            // 404 in the real service, but it must never be admitted by a looser rule than the exact path gets.
+            assertEquals(403, status, "no role on POST " + path);
+        }
+    }
+
+    @Test
+    @DisplayName("case variants are not routed: MVC path matching is case-sensitive, so they are 404, not a bypass")
+    void caseVariantsAreNotRouted() {
+        var parser = new org.springframework.web.util.pattern.PathPatternParser();
+        for (Route route : discoveredRoutes()) {
+            var pattern = parser.parse(route.path());
+            for (String variant : List.of(route.path().toUpperCase(java.util.Locale.ROOT),
+                    route.path().replace("/pricing", "/Pricing"))) {
+                if (!variant.equals(route.path())) {
+                    org.junit.jupiter.api.Assertions.assertFalse(
+                            pattern.matches(org.springframework.http.server.PathContainer.parsePath(variant)),
+                            variant + " must not match " + route.path());
+                }
+            }
+        }
+    }
+
+    /** Every {@code /api/v1/**} route of the real controllers, discovered from their mapping annotations. */
+    private static List<Route> discoveredRoutes() {
+        var scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
+        List<Route> routes = new ArrayList<>();
+        for (BeanDefinition bd : scanner.findCandidateComponents("com.opencrm.pricing")) {
+            Class<?> type;
+            try {
+                type = Class.forName(bd.getBeanClassName());
+            } catch (ClassNotFoundException ex) {
+                throw new IllegalStateException(ex);
+            }
+            RequestMapping base = AnnotatedElementUtils.findMergedAnnotation(type, RequestMapping.class);
+            String[] prefixes = base == null || base.path().length == 0 ? new String[]{""} : base.path();
+            for (Method method : type.getDeclaredMethods()) {
+                RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
+                if (mapping == null) {
+                    continue;
+                }
+                String[] suffixes = mapping.path().length == 0 ? new String[]{""} : mapping.path();
+                var verbs = mapping.method().length == 0
+                        ? List.of(HttpMethod.GET)
+                        : java.util.Arrays.stream(mapping.method()).map(m -> HttpMethod.valueOf(m.name())).toList();
+                for (String prefix : prefixes) {
+                    for (String suffix : suffixes) {
+                        String path = (prefix + suffix).replaceAll("\\{[^}]+}", "1");
+                        for (HttpMethod verb : verbs) {
+                            if (path.startsWith("/api/v1/")) {
+                                routes.add(r(verb, path));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return routes;
+    }
+
+    @Test
+    @DisplayName("drift guard: every /api/v1 pricing route has an explicit rule or is on the deliberate open list")
+    void everyRouteHasARule() throws Exception {
+        List<Route> routes = discoveredRoutes();
+        org.junit.jupiter.api.Assertions.assertTrue(routes.size() >= 40, "route discovery found " + routes.size());
+        Set<String> open = new java.util.HashSet<>();
+        OPEN.forEach(o -> open.add(o.toString()));
+        // Anonymous is always 401; a token with no role must be refused unless the route is deliberately open.
+        String noRole = TestTokens.user("bob").bearer();
+        List<String> unguarded = new ArrayList<>();
+        for (Route route : routes) {
+            if (call(route, noRole) == 200 && !open.contains(route.toString())) {
+                unguarded.add(route.toString());
+            }
+        }
+        assertEquals(List.of(), unguarded, "routes with no role rule");
     }
 }

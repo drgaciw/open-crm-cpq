@@ -24,7 +24,8 @@ import java.util.stream.Stream;
  *   <li><b>Administration writes</b> (customers, rules, rule sets, currency rates, guidance bands, procedures):
  *       {@code Admin}, as for cost basis and contracted-price recording.</li>
  * </ul>
- * Simulation, guidance-band resolve, currency-rate reads and procedure reads are left as they were (authenticated).
+ * Simulation (simulate, simulate/bulk), guidance-band resolve, currency-rate reads and procedure reads stay
+ * authenticated-only; simulation is an open owner decision. Admin matchers are method-less, with explicit GET carve-outs.
  * The existing matchers (cost basis, traces, optimization, contracted-price POST) cover disjoint paths or methods.
  */
 @Configuration(proxyBeanMethods = false)
@@ -42,10 +43,13 @@ class PricingRoleSecurityConfiguration {
         String[] commercial = authorities(Stream.of(COMMERCIAL));
         String[] tiers = authorities(Stream.of(APPROVAL_TIERS_AND_ADMIN));
         return rules -> rules
-                .requestMatchers("/api/v1/pricing/execute", "/api/v1/pricing/price-lines",
+                .requestMatchers("/api/v1/pricing/execute", "/api/v1/pricing/execute/**",
+                        "/api/v1/pricing/price-lines", "/api/v1/pricing/price-lines/**",
                         "/api/v1/pricing/audit/**", "/api/v1/pricing/waterfall/**")
                 .hasAnyAuthority(execution)
-                .requestMatchers(HttpMethod.GET, "/api/v1/pricing/contracted-prices/resolve")
+                .requestMatchers(HttpMethod.POST, "/api/v1/pricing/contracted-prices/**")
+                .hasAuthority(admin)
+                .requestMatchers("/api/v1/pricing/contracted-prices/resolve", "/api/v1/pricing/contracted-prices/resolve/**")
                 .hasAnyAuthority(execution)
                 .requestMatchers(HttpMethod.GET, "/api/v1/pricing-customers", "/api/v1/pricing-customers/**")
                 .hasAnyAuthority(commercial)
@@ -54,9 +58,12 @@ class PricingRoleSecurityConfiguration {
                 .requestMatchers("/api/v1/pricing-customers", "/api/v1/pricing-customers/**",
                         "/api/v1/rules", "/api/v1/rules/**", "/api/v1/rule-sets", "/api/v1/rule-sets/**")
                 .hasAuthority(admin)
-                .requestMatchers(HttpMethod.POST, "/api/v1/pricing/currency-rates",
-                        "/api/v1/pricing/guidance-bands", "/api/v1/pricing/procedures",
-                        "/api/v1/pricing/procedures/**")
+                .requestMatchers(HttpMethod.GET, "/api/v1/pricing/currency-rates",
+                        "/api/v1/pricing/guidance-bands/resolve", "/api/v1/pricing/procedures/**")
+                .authenticated()
+                .requestMatchers("/api/v1/pricing/currency-rates", "/api/v1/pricing/currency-rates/**",
+                        "/api/v1/pricing/guidance-bands", "/api/v1/pricing/guidance-bands/**",
+                        "/api/v1/pricing/procedures", "/api/v1/pricing/procedures/**")
                 .hasAuthority(admin);
     }
 
