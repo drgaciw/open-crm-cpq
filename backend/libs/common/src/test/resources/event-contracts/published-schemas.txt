@@ -271,6 +271,13 @@ LinesPriced@v1 LinesPricedEvent.pricingDate: java.time.LocalDate
 LinesPriced@v1 LinesPricedEvent.pricingId: java.lang.String
 LinesPriced@v1 LinesPricedEvent.quoteExternalId: java.lang.String
 LinesPriced@v1 LinesPricedEvent.totalAmount: java.math.BigDecimal
+ObligationFulfilled@v1 ObligationFulfilledEvent.contractId: java.lang.String
+ObligationFulfilled@v1 ObligationFulfilledEvent.dueDate: java.time.LocalDate
+ObligationFulfilled@v1 ObligationFulfilledEvent.fulfilledAt: java.time.Instant
+ObligationFulfilled@v1 ObligationFulfilledEvent.fulfilledBy: java.lang.String
+ObligationFulfilled@v1 ObligationFulfilledEvent.obligationId: java.lang.String
+ObligationFulfilled@v1 ObligationFulfilledEvent.obligationType: java.lang.String
+ObligationFulfilled@v1 ObligationFulfilledEvent.tenantId: java.lang.String
 OptionSelected@v1 CorrelationSnapshot.causationId: java.lang.String
 OptionSelected@v1 CorrelationSnapshot.correlationId: java.lang.String
 OptionSelected@v1 CorrelationSnapshot.sourceService: java.lang.String

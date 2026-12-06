@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * DRG-902 AC5 / P02 / AM05 / AM09. Postgres 16: Hibernate validate, dedupe, SKIP LOCKED,
- * check constraints, and an empty-schema migrate to V1_25.
+ * check constraints, and an empty-schema migrate to the latest version (V1_26).
  */
 @Tag("integration")
 @Testcontainers
@@ -77,8 +77,8 @@ class AssetLifecycleScheduleIntegrationTest {
     @Autowired PlatformTransactionManager transactionManager;
 
     @Test
-    void migratesAnEmptyDatabaseToV1_25ValidatesAndRemigratesWithNothingPending() throws Exception {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1.25");
+    void migratesAnEmptyDatabaseToTheLatestVersionAndRemigratesWithNothingPending() throws Exception {
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1.26");
         flyway.validate();
 
         try (Connection admin = admin()) {
@@ -96,7 +96,7 @@ class AssetLifecycleScheduleIntegrationTest {
                 .load();
         MigrateResult first = fresh.migrate();
         assertThat(first.migrationsExecuted).isPositive();
-        assertThat(fresh.info().current().getVersion().getVersion()).isEqualTo("1.25");
+        assertThat(fresh.info().current().getVersion().getVersion()).isEqualTo("1.26");
         fresh.validate();
         assertThat(fresh.info().pending()).isEmpty();
         MigrateResult second = fresh.migrate();

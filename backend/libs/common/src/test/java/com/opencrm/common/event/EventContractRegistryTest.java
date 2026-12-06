@@ -153,6 +153,9 @@ class EventContractRegistryTest {
 
         // DRG-420 / BC-01-03: ComposeBundle's single producer.
         expected.put("cpq.product.bundle.composed", "BundleComposed v1, product-service, PUBLISHED");
+        // DRG-463 / BC-07-06: PUBLISHED with its first producer, FulfilObligation.
+        expected.put("cpq.contract.obligation.fulfilled",
+                "ObligationFulfilled v1, contract-asset-management, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
         for (EventContract contract : EventContractRegistry.all()) {
             actual.put(contract.topic(), contract.eventType() + " v" + contract.eventVersion() + ", "
