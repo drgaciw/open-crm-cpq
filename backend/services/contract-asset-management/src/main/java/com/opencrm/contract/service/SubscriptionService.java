@@ -8,6 +8,7 @@ import com.opencrm.contract.domain.SubscriptionStatus;
 import com.opencrm.contract.dto.SubscriptionDto;
 import com.opencrm.contract.mapper.SubscriptionMapper;
 import com.opencrm.contract.repository.SubscriptionRepository;
+import com.opencrm.contract.security.CallerTenant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Service layer for subscription lifecycle management.
@@ -41,21 +43,34 @@ public class SubscriptionService {
 
     @Transactional(readOnly = true)
     public Page<SubscriptionDto> list(Pageable pageable) {
-        return subscriptionRepository.findAll(pageable).map(subscriptionMapper::toDto);
+        UUID tenant = CallerTenant.currentOrNull();
+        Page<Subscription> page = tenant == null
+                ? subscriptionRepository.findAll(pageable)
+                : subscriptionRepository.findByTenantId(tenant, pageable);
+        return page.map(subscriptionMapper::toDto);
     }
 
     @Transactional(readOnly = true)
     public List<SubscriptionDto> getByCustomerId(String customerId) {
-        return subscriptionMapper.toDtoList(subscriptionRepository.findByCustomerId(customerId));
+        UUID tenant = CallerTenant.currentOrNull();
+        return subscriptionMapper.toDtoList(tenant == null
+                ? subscriptionRepository.findByCustomerId(customerId)
+                : subscriptionRepository.findByCustomerIdAndTenantId(customerId, tenant));
     }
 
     @Transactional(readOnly = true)
     public List<SubscriptionDto> getByStatus(SubscriptionStatus status) {
-        return subscriptionMapper.toDtoList(subscriptionRepository.findByStatus(status));
+        UUID tenant = CallerTenant.currentOrNull();
+        return subscriptionMapper.toDtoList(tenant == null
+                ? subscriptionRepository.findByStatus(status)
+                : subscriptionRepository.findByStatusAndTenantId(status, tenant));
     }
 
     public SubscriptionDto activate(Long id) {
-        Subscription subscription = subscriptionRepository.findByIdForUpdate(id)
+        UUID tenant = CallerTenant.currentOrNull();
+        Subscription subscription = (tenant == null
+                ? subscriptionRepository.findByIdForUpdate(id)
+                : subscriptionRepository.findByIdAndTenantIdForUpdate(id, tenant))
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription", id));
         // DRG-469: the shared PENDING to ACTIVE transition writes SubscriptionActivated in this transaction.
         activation.activate(subscription, SubscriptionActivationService.Source.API);
@@ -97,7 +112,10 @@ public class SubscriptionService {
     }
 
     private Subscription findEntityById(Long id) {
-        return subscriptionRepository.findById(id)
+        UUID tenant = CallerTenant.currentOrNull();
+        return (tenant == null
+                ? subscriptionRepository.findById(id)
+                : subscriptionRepository.findByIdAndTenantId(id, tenant))
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription", id));
     }
 }

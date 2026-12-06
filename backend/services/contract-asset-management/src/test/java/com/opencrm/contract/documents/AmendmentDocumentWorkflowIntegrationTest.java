@@ -104,6 +104,11 @@ class AmendmentDocumentWorkflowIntegrationTest {
         mvc = MockMvcBuilders.webAppContextSetup(web).build();
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void clearToken() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @Test
     void acS3_1_sameLifecycleChangeCreatesOneDocumentAndReplays() throws Exception {
         Fixture fixture = fixture(SignaturePolicy.NOT_REQUIRED);
@@ -707,11 +712,8 @@ class AmendmentDocumentWorkflowIntegrationTest {
     private org.springframework.http.HttpHeaders headers(Fixture fixture, String key) {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("Idempotency-Key", key);
-        headers.add("X-Tenant-Id", fixture.tenant.toString());
-        headers.add("X-Caller-Id", "s5-caller");
-        headers.add("X-Actor-Id", "seller-1");
-        headers.add("X-Actor-Type", "USER");
-        headers.add("X-Actor-Role", "seller");
+        // DRG-958: identity is the verified token's; the tenant comes from tid, never from a header.
+        AmendmentControllerIdentityTest.signIn(fixture.tenant.toString(), "seller-1", false, "ROLE_CPQ_USER");
         headers.add("X-Correlation-Id", "corr-" + key);
         return headers;
     }

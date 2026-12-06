@@ -159,7 +159,7 @@ class AmendmentWorkflow {
         v6(null, command.actionDate(), command.contractEffectiveDate(), command.backdatingReasonCode(), context);
         validateLines(null, command.lines(), context);
         ContractHeader contract = lockContract(contractId);
-        requireTenant(contract.getTenantId(), context);
+        requireTenant(contract.getTenantId(), "Contract", contractId, context);
         UUID documentId = UUID.randomUUID();
         AmendmentDocument document = AmendmentDocument.builder()
                 .id(documentId)
@@ -834,12 +834,13 @@ class AmendmentWorkflow {
     }
 
     private void requireTenant(AmendmentDocument document, CommandContext context) {
-        requireTenant(document.getTenantId(), context);
+        requireTenant(document.getTenantId(), "Amendment", document.getId(), context);
     }
 
-    private void requireTenant(UUID tenantId, CommandContext context) {
+    /** Another tenant's row, a row with no tenant and a missing row answer the same 404, naming only the requested id. */
+    private void requireTenant(UUID tenantId, String kind, UUID id, CommandContext context) {
         if (context.tenantId() == null || !context.tenantId().equals(tenantId)) {
-            throw new ResourceNotFoundException("Amendment", tenantId == null ? "tenant" : tenantId.toString());
+            throw new ResourceNotFoundException(kind, id.toString());
         }
     }
 

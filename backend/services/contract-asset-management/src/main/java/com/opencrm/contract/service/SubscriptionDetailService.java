@@ -8,6 +8,7 @@ import com.opencrm.contract.dto.SubscriptionDto;
 import com.opencrm.contract.dto.SubscriptionLineDto;
 import com.opencrm.contract.mapper.SubscriptionMapper;
 import com.opencrm.contract.repository.SubscriptionRepository;
+import com.opencrm.contract.security.CallerTenant;
 import com.opencrm.contract.repository.documents.ContractLineRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -41,7 +42,9 @@ public class SubscriptionDetailService {
     private final ContractLineRepository contractLines;
 
     public SubscriptionDto getById(Long id) {
-        Subscription subscription = subscriptions.findById(id)
+        UUID tenant = CallerTenant.currentOrNull();
+        Subscription subscription = (tenant == null ? subscriptions.findById(id)
+                : subscriptions.findByIdAndTenantId(id, tenant))
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription", id));
         SubscriptionDto dto = mapper.toDto(subscription);
         SubscriptionDto.SubscriptionDtoBuilder detail = dto.toBuilder()
