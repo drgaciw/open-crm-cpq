@@ -18,7 +18,6 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -29,19 +28,22 @@ import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.mock.web.MockServletContext;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.function.RequestPredicates;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerResponse;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -248,56 +250,107 @@ class CrmRouteAuthorizationSecurityTest {
         assertEquals(403, call(r(HttpMethod.PATCH, "/api/v1/field-definitions/1"), seller));
     }
 
-    /** Every {@code /api/v1/**} route of the real controllers, discovered from their mapping annotations. */
-    private static List<Route> discoveredRoutes() {
-        var scanner = new ClassPathScanningCandidateComponentProvider(false);
-        scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
-        List<Route> routes = new ArrayList<>();
-        for (BeanDefinition bd : scanner.findCandidateComponents("com.opencrm.crm")) {
-            Class<?> type;
-            try {
-                type = Class.forName(bd.getBeanClassName());
-            } catch (ClassNotFoundException ex) {
-                throw new IllegalStateException(ex);
-            }
-            RequestMapping base = AnnotatedElementUtils.findMergedAnnotation(type, RequestMapping.class);
-            String[] prefixes = base == null || base.path().length == 0 ? new String[]{""} : base.path();
-            for (Method method : type.getDeclaredMethods()) {
-                RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
-                if (mapping == null) {
-                    continue;
-                }
-                String[] suffixes = mapping.path().length == 0 ? new String[]{""} : mapping.path();
-                var verbs = mapping.method().length == 0
-                        ? List.of(HttpMethod.GET)
-                        : Arrays.stream(mapping.method()).map(m -> HttpMethod.valueOf(m.name())).toList();
-                for (String prefix : prefixes) {
-                    for (String suffix : suffixes) {
-                        String path = (prefix + suffix).replaceAll("\\{[^}]+}", "1");
-                        for (HttpMethod verb : verbs) {
-                            if (path.startsWith("/api/v1/")) {
-                                routes.add(r(verb, path));
-                            }
-                        }
+    private enum Access { COMMERCIAL, ADMIN, SALES_OPS_HELD }
+
+    /** Scans the real controllers lazily (no instances), so only the mapping metadata is registered. */
+    @EnableWebMvc
+    @ComponentScan(basePackages = "com.opencrm.crm", useDefaultFilters = false, lazyInit = true,
+            includeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = RestController.class))
+    static class DiscoveryApp {
+    }
+
+    /** What the role table says each route is. Independent of the chain's matchers on purpose. */
+    private static Access expected(Route route) {
+        String p = route.path();
+        boolean get = route.method() == HttpMethod.GET;
+        if (p.startsWith("/api/v1/audit-entries") || p.startsWith("/api/v1/retention")
+                || p.startsWith("/api/v1/organizations/territory-rules")
+                || p.matches("/api/v1/organizations/[^/]+/territory-assignment")) {
+            return Access.ADMIN;
+        }
+        if (p.equals("/api/v1/organizations/merge")
+                || p.matches("/api/v1/(organizations|contacts)/[^/]+/duplicate-candidates")) {
+            return Access.SALES_OPS_HELD;
+        }
+        if (p.startsWith("/api/v1/playbooks")) {
+            return get ? Access.COMMERCIAL : Access.ADMIN;
+        }
+        if (p.startsWith("/api/v1/field-definitions")) {
+            boolean values = p.matches("/api/v1/field-definitions/[^/]+/values");
+            return get || (values && (route.method() == HttpMethod.PUT || route.method() == HttpMethod.DELETE))
+                    ? Access.COMMERCIAL : Access.ADMIN;
+        }
+        if (p.matches("/api/v1/(leads|deals|contacts|organizations|activities|guided-sessions|saved-views)(/.*)?")) {
+            return Access.COMMERCIAL;
+        }
+        throw new AssertionError("route has no entry in the role table: " + route);
+    }
+
+    private record Discovery(List<Route> routes, int controllers) {
+    }
+
+    /** Every route Spring MVC registers for the real controllers (inherited handlers included). */
+    private static Discovery discover() {
+        try (var ctx = new AnnotationConfigWebApplicationContext()) {
+            ctx.setServletContext(new MockServletContext());
+            ctx.register(DiscoveryApp.class);
+            ctx.refresh();
+            var handlerMapping = ctx.getBean(RequestMappingHandlerMapping.class);
+            List<Route> routes = new ArrayList<>();
+            Set<Class<?>> controllers = new HashSet<>();
+            for (var entry : handlerMapping.getHandlerMethods().entrySet()) {
+                RequestMappingInfo info = entry.getKey();
+                controllers.add(entry.getValue().getBeanType());
+                Set<String> patterns = info.getPathPatternsCondition() == null
+                        ? Set.of() : info.getPathPatternsCondition().getPatternValues();
+                List<HttpMethod> verbs = info.getMethodsCondition().getMethods().isEmpty()
+                        ? List.of(HttpMethod.GET, HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE)
+                        : info.getMethodsCondition().getMethods().stream().map(m -> HttpMethod.valueOf(m.name())).toList();
+                for (String pattern : patterns) {
+                    for (HttpMethod verb : verbs) {
+                        routes.add(r(verb, pattern.replaceAll("\\{[^}]+}", "1")));
                     }
                 }
             }
+            return new Discovery(routes, controllers.size());
         }
-        return routes;
+    }
+
+    private static int scannedControllerCount() {
+        var scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
+        return scanner.findCandidateComponents("com.opencrm.crm").size();
     }
 
     @Test
-    @DisplayName("drift guard: no /api/v1 route of crm-service is reachable with a token that has no role")
-    void everyRouteHasARule() throws Exception {
-        List<Route> routes = discoveredRoutes();
-        assertTrue(routes.size() >= 80, "route discovery found " + routes.size());
-        String noRole = TestTokens.user("bob").bearer();
-        List<String> unguarded = new ArrayList<>();
-        for (Route route : routes) {
-            if (call(route, noRole) != 403) {
-                unguarded.add(route.toString());
-            }
+    @DisplayName("drift guard: every route Spring MVC registers has the role class the table says, nothing is unguarded")
+    void everyRouteHasItsRoleClass() throws Exception {
+        Discovery discovery = discover();
+        assertEquals(scannedControllerCount(), discovery.controllers(),
+                "every @RestController must contribute at least one registered route");
+        assertTrue(!discovery.routes().isEmpty(), "no routes registered");
+        String roleless = TestTokens.user("bob").bearer();
+        String seller = TestTokens.user("bob", "CPQ.User").bearer();
+        String admin = TestTokens.user("alice", "Admin").bearer();
+        String salesOps = TestTokens.user("carol", "SalesOps.AccountMerge").bearer();
+        List<String> wrong = new ArrayList<>();
+        for (Route route : discovery.routes()) {
+            Access access = expected(route);
+            check(wrong, route, "anonymous", call(route, null), 401);
+            check(wrong, route, "no role", call(route, roleless), 403);
+            check(wrong, route, "CPQ.User", call(route, seller), access == Access.ADMIN ? 403 : 200);
+            check(wrong, route, "Admin", call(route, admin), 200);
+            check(wrong, route, "SalesOps.AccountMerge", call(route, salesOps),
+                    access == Access.SALES_OPS_HELD ? 200 : 403);
         }
-        assertEquals(List.of(), unguarded, "routes with no role rule");
+        assertEquals(List.of(), wrong, "routes whose role class differs from the table (" + discovery.routes().size()
+                + " routes, " + discovery.controllers() + " controllers)");
+    }
+
+    private static void check(List<String> wrong, Route route, String who, int actual, int expected) {
+        if (actual != expected) {
+            wrong.add(route + " as " + who + ": expected " + expected + " got " + actual);
+        }
     }
 }
+

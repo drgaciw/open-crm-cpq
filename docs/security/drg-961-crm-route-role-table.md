@@ -12,12 +12,13 @@ Existing ADR-016 app roles only. Gate: `backend/services/crm-service/src/main/ja
 | --- | --- | --- |
 | Leads, deals (incl. buying roles, recommended products, pipeline), contacts, organizations (incl. contacts, hierarchy, segment), activities, guided sessions, saved views | `CPQ.User`, `DealDesk`, `SalesVP`, `CFO`, `Admin` | no role, `Internal.Invoke`, `InstalledBase.Read`, app-only tokens without a role |
 | Fact ledger (propose, list, accept, dismiss under contacts and organizations) | same commercial roles | same |
-| Duplicate candidates, merge (held) | same commercial roles, in addition to the existing in-service merge authority check | same |
+| Duplicate candidates (organizations and contacts), merge (held) | the commercial roles and `SalesOps.AccountMerge` (the role the in-service check requires); the in-service check still runs after the gate and the holds (503/403) are unchanged. `SalesOps.AccountMerge` admits no other route | no role, `Internal.Invoke`, `InstalledBase.Read`, app-only tokens |
 | Playbook reads | commercial roles | same |
 | Playbook writes (create, update, steps) | `Admin` | all others |
 | Field definitions: reads and record field values (PUT/DELETE `/{id}/values`) | commercial roles | same |
 | Field-definition administration (create, update, archive, options) | `Admin` | all others |
 | Territory rules and assignment (held, 503 behind the gate) | `Admin` | all others |
+| Segment read `GET /api/v1/organizations/{id}/segment` (held, 503) | commercial roles. Owner decision F3: it is the v1 GetSegment read that downstream consumers call, so it stays with the other record reads while territory rules and assignment (writes) are Admin | same |
 | Audit search `GET /api/v1/audit-entries` | `Admin`; tenant is taken from the token `tid`. A different `tenantId` parameter, or a token without `tid`, answers 404 | all others |
 | Retention and legal holds | `Admin` (existing rule, `RetentionSecurityConfiguration`, unchanged) | all others |
 

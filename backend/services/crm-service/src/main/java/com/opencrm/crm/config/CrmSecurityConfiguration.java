@@ -22,19 +22,26 @@ import java.util.stream.Stream;
  * </ul>
  * A token with no app role, or only {@code Internal.Invoke}/{@code InstalledBase.Read}, is refused with 403. The
  * held territory, merge, duplicate-candidate, hierarchy, field-definition and saved-view routes get their caller
- * check here; their holds (503) are unchanged and answer only after the role passes. Retention
+ * check here; their holds (503) are unchanged and answer only after the role passes. The merge and
+ * duplicate-candidate routes also admit {@code SalesOps.AccountMerge} (the role their in-service check requires) and
+ * no other route does. {@code GET /api/v1/organizations/{id}/segment} is the v1 GetSegment read for downstream
+ * consumers and stays on the commercial roles while territory rules and assignment are Admin (owner decision DRG-961 F3). Retention
  * ({@code /api/v1/retention/**}) keeps its own Admin rule and is not matched here. Rules are first-match.
  */
 @Configuration(proxyBeanMethods = false)
 class CrmSecurityConfiguration {
 
     private static final String ADMIN = "Admin";
+    /** The role the in-service merge and duplicate-candidate checks require (AccountMergeService, DuplicateCandidateAccess). */
+    private static final String SALES_OPS_ACCOUNT_MERGE = "SalesOps.AccountMerge";
     private static final String[] COMMERCIAL = {"CPQ.User", "DealDesk", "SalesVP", "CFO", ADMIN};
 
     @Bean
     OpenCrmSecurityCustomizer crmRoleRules() {
         String admin = EntraRoleAuthorities.authorityFor(ADMIN);
         String[] commercial = Stream.of(COMMERCIAL).map(EntraRoleAuthorities::authorityFor).toArray(String[]::new);
+        String[] commercialOrSalesOps = Stream.concat(Stream.of(commercial),
+                Stream.of(EntraRoleAuthorities.authorityFor(SALES_OPS_ACCOUNT_MERGE))).toArray(String[]::new);
         return rules -> rules
                 // Admin-only: audit search, territory (held), playbook writes, field-definition administration.
                 .requestMatchers("/api/v1/audit-entries", "/api/v1/audit-entries/**").hasAuthority(admin)
@@ -48,6 +55,11 @@ class CrmSecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/v1/field-definitions", "/api/v1/field-definitions/**")
                 .hasAnyAuthority(commercial)
                 .requestMatchers("/api/v1/field-definitions", "/api/v1/field-definitions/**").hasAuthority(admin)
+                // Held merge and duplicate-candidate routes: the in-service check requires SalesOps.AccountMerge, so
+                // that role must reach it (503/403 unchanged). It admits nothing else here.
+                .requestMatchers("/api/v1/organizations/merge", "/api/v1/organizations/*/duplicate-candidates",
+                        "/api/v1/contacts/*/duplicate-candidates")
+                .hasAnyAuthority(commercialOrSalesOps)
                 // Commercial roles: the CRM record families.
                 .requestMatchers("/api/v1/leads", "/api/v1/leads/**",
                         "/api/v1/deals", "/api/v1/deals/**",
