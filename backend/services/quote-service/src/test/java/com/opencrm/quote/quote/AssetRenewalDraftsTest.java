@@ -15,6 +15,7 @@ import com.opencrm.quote.ramp.RampPricingProperties;
 import com.opencrm.quote.ramp.RampScheduleAttacher;
 import com.opencrm.quote.ramp.RampScheduleValidator;
 import com.opencrm.security.CurrentActor;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -113,6 +115,38 @@ class AssetRenewalDraftsTest {
         assertThat(unchanged.getLineItems()).hasSize(1);
         assertThat(unchanged.getLineItems().getFirst().getQuantity()).isEqualTo(20);
         verify(assets).installedBase("synthetic-customer", TERM_END);
+    }
+
+    @Test
+    void userAuthoredAssetRenewalStoresTheCallerTid() {
+        TestCallers.user("caller-tid");
+        continuations.author(assetRequest());
+        assertThat(saved.getTenantId()).isEqualTo("caller-tid");
+    }
+
+    @Test
+    void assetRenewalWithoutAUserInheritsOnlyAnUnambiguousSourceQuoteTenant() {
+        soldBy("source-line", "origin-tid");
+        continuations.author(assetRequest());
+        assertThat(saved.getTenantId()).isNull();
+
+        soldBy("source-line-2", "other-tid");
+        continuations.author(assetRequest());
+        assertThat(saved.getTenantId()).isNull();
+
+        soldBy("source-line-2", "origin-tid");
+        continuations.author(assetRequest());
+        assertThat(saved.getTenantId()).isEqualTo("origin-tid");
+    }
+
+    @AfterEach
+    void clearCaller() {
+        TestCallers.clear();
+    }
+
+    private void soldBy(String lineUuid, String tenant) {
+        when(lines.findByUuid(lineUuid))
+                .thenReturn(Optional.of(TestCallers.soldLine("synthetic-customer", tenant)));
     }
 
     @Test
