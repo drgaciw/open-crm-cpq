@@ -52,7 +52,7 @@ class ApprovalProjectionJpaIntegrationTest {
     @BeforeEach void setup() {
         initial = tx.execute(status -> {
             Quote q = Quote.builder().name("Retry test").quoteNumber(UUID.randomUUID().toString())
-                    .customerExternalId("synthetic-customer").createdAt(Instant.now()).status(QuoteStatus.DRAFT).build();
+                    .customerExternalId("synthetic-customer").createdAt(Instant.now()).status(QuoteStatus.DRAFT).approvalTier("DEAL_DESK").build();
             return quotes.saveAndFlush(q);
         });
         routing = mock(ApprovalRoutingClient.class);

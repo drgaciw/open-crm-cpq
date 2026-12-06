@@ -112,8 +112,8 @@ public class ApprovalService {
         }
     }
 
-    /** Fail-closed tier when pricing sets none: the last, highest-authority value of {@link ApprovalTier}. */
-    private static final ApprovalTier HIGHEST_TIER = ApprovalTier.values()[ApprovalTier.values().length - 1];
+    /** Fail-closed tier when pricing sets none. CFO is the highest authority; ApprovalPolicyGateTest guards the choice. */
+    private static final ApprovalTier HIGHEST_TIER = ApprovalTier.CFO;
 
     public ApprovalRequestDto submitForApproval(Long quoteId, ApprovalSubmitRequest request) {
         log.debug("Submitting quote {} for approval at tier {} via approval-routing", quoteId, request.getTier());

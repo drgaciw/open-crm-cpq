@@ -331,6 +331,7 @@ class QuoteApprovalIsolationTest {
                 .name("Scoped")
                 .customerExternalId(accountId)
                 .status(QuoteStatus.DRAFT)
+                .approvalTier("DEAL_DESK")
                 .build();
         quote.setId(id);
         quote.setUuid("quote-" + id);
