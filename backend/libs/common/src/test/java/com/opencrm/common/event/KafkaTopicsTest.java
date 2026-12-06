@@ -38,6 +38,7 @@ class KafkaTopicsTest {
         assertThat(KafkaTopics.QUOTE_EXPIRED).isEqualTo("cpq.quote.expired");
         assertThat(KafkaTopics.QUOTE_LINE_ADDED).isEqualTo("cpq.quote.line.added");
         assertThat(KafkaTopics.QUOTE_PRICED).isEqualTo("cpq.quote.priced");
+        assertThat(KafkaTopics.QUOTE_REVISED).isEqualTo("cpq.quote.revised");
         assertThat(KafkaTopics.PRICE_CALCULATED).isEqualTo("cpq.price.calculated");
         assertThat(KafkaTopics.DISCOUNT_APPROVAL_REQUIRED).isEqualTo("cpq.discount.approval.required");
         assertThat(KafkaTopics.PRODUCT_STATUS_RETIRED).isEqualTo("cpq.product.status.retired");

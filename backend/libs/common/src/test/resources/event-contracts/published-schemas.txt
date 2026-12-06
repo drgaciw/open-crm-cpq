@@ -498,6 +498,17 @@ QuotePriced@v1 QuotePricedEvent.subtotal: java.math.BigDecimal
 QuotePriced@v1 QuotePricedEvent.tenantId: java.lang.String
 QuotePriced@v1 QuotePricedEvent.totalAmount: java.math.BigDecimal
 QuotePriced@v1 QuotePricedEvent.totalDiscount: java.math.BigDecimal
+QuoteRevised@v1 QuoteRevisedEvent.currentVersionNumber: java.lang.Integer
+QuoteRevised@v1 QuoteRevisedEvent.eventId: java.lang.String
+QuoteRevised@v1 QuoteRevisedEvent.eventType: java.lang.String
+QuoteRevised@v1 QuoteRevisedEvent.eventVersion: java.lang.Integer
+QuoteRevised@v1 QuoteRevisedEvent.occurredAt: java.time.Instant
+QuoteRevised@v1 QuoteRevisedEvent.previousStatus: java.lang.String
+QuoteRevised@v1 QuoteRevisedEvent.quoteId: java.lang.String
+QuoteRevised@v1 QuoteRevisedEvent.quoteNumber: java.lang.String
+QuoteRevised@v1 QuoteRevisedEvent.quoteUuid: java.lang.String
+QuoteRevised@v1 QuoteRevisedEvent.revisedVersionNumber: java.lang.Integer
+QuoteRevised@v1 QuoteRevisedEvent.tenantId: java.lang.String
 RampApplied@v1 RampAppliedEvent.acceptedLineUuid: java.lang.String
 RampApplied@v1 RampAppliedEvent.arr: java.math.BigDecimal
 RampApplied@v1 RampAppliedEvent.currencyCode: java.lang.String
