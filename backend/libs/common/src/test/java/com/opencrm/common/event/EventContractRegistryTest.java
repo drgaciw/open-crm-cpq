@@ -115,6 +115,7 @@ class EventContractRegistryTest {
         expected.put("cpq.crm.account.hierarchy-changed", "HierarchyChanged v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.account.territory-assigned", "TerritoryAssigned v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.account.merged", "AccountsMerged v1, crm-service, PUBLISHED");
+        expected.put("cpq.crm.contact.consent-recorded", "ConsentRecorded v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.opportunity.solution-derived", "SolutionDerived v1, crm-service, PUBLISHED");
         // DRG-313 / BC-20-05: PlaceLegalHold's single producer; recommended, pending owner confirmation.
         expected.put("cpq.crm.retention.legal-hold-placed", "LegalHoldPlaced v1, crm-service, PUBLISHED");

@@ -156,6 +156,13 @@ ConfigurationSessionStarted@v1 ConfigurationSessionStartedEvent.userId: java.lan
 ConfigurationSessionStarted@v1 CorrelationSnapshot.causationId: java.lang.String
 ConfigurationSessionStarted@v1 CorrelationSnapshot.correlationId: java.lang.String
 ConfigurationSessionStarted@v1 CorrelationSnapshot.sourceService: java.lang.String
+ConsentRecorded@v1 ConsentRecordedEvent.consentId: java.lang.String
+ConsentRecorded@v1 ConsentRecordedEvent.contactId: java.lang.String
+ConsentRecorded@v1 ConsentRecordedEvent.occurredAt: java.time.Instant
+ConsentRecorded@v1 ConsentRecordedEvent.purpose: java.lang.String
+ConsentRecorded@v1 ConsentRecordedEvent.source: java.lang.String
+ConsentRecorded@v1 ConsentRecordedEvent.status: java.lang.String
+ConsentRecorded@v1 ConsentRecordedEvent.tenantId: java.lang.String
 ContactCreated@v1 ContactCreatedEvent.contactId: java.lang.String
 ContactCreated@v1 ContactCreatedEvent.createdAt: java.time.Instant
 ContactCreated@v1 ContactCreatedEvent.email: java.lang.String
