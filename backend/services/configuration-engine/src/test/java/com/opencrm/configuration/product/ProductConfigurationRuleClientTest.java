@@ -2,6 +2,8 @@ package com.opencrm.configuration.product;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.security.test.TestCallers;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,6 +117,50 @@ class ProductConfigurationRuleClientTest {
         assertThat(client.getRulesForProduct(10L)).hasSize(1);
         now.set(now.get().plusSeconds(30));
         assertThat(client.getRulesForProduct(10L)).hasSize(1);
+        server.verify();
+    }
+
+    @AfterEach
+    void clearCaller() {
+        TestCallers.clear();
+    }
+
+    private String rulesBody(long id) throws Exception {
+        return objectMapper.writeValueAsString(ApiResponse.success(List.of(
+                ProductConfigurationRuleDto.builder().id(id).ruleType("REQUIRES")
+                        .sourceProductId(10L).targetProductId(20L).build())));
+    }
+
+    @Test
+    @DisplayName("rulesAreCachedPerTenantAndProduct")
+    void rulesAreCachedPerTenantAndProduct() throws Exception {
+        ProductConfigurationRuleClient client = client(Duration.ofSeconds(30));
+        server.expect(times(2), requestTo("http://product.test/api/v1/configuration/rules/product/10"))
+                .andRespond(withSuccess(rulesBody(1L), MediaType.APPLICATION_JSON));
+
+        TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
+        client.getRulesForProduct(10L);
+        client.getRulesForProduct(10L);
+        TestCallers.signInUserInTenant("bob", "tenant-b", null, "DealDesk");
+        client.getRulesForProduct(10L);
+        client.getRulesForProduct(10L);
+
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("null tenant matches only null tenant")
+    void nullTenantMatchesOnlyNull() throws Exception {
+        ProductConfigurationRuleClient client = client(Duration.ofSeconds(30));
+        server.expect(times(2), requestTo("http://product.test/api/v1/configuration/rules/product/10"))
+                .andRespond(withSuccess(rulesBody(1L), MediaType.APPLICATION_JSON));
+
+        client.getRulesForProduct(10L);
+        TestCallers.signInUserInTenant("alice", "tenant-a", null, "DealDesk");
+        client.getRulesForProduct(10L);
+        TestCallers.clear();
+        client.getRulesForProduct(10L);
+
         server.verify();
     }
 }
