@@ -2,6 +2,7 @@ package com.opencrm.contract.repository;
 
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import jakarta.persistence.LockModeType;
 
 @Repository
@@ -22,6 +24,21 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
     List<Subscription> findByCustomerId(String customerId);
 
     List<Subscription> findByStatus(SubscriptionStatus status);
+
+    /** DRG-958: tenant-scoped reads. A row without a tenant matches none of these. */
+    Page<Subscription> findByTenantId(UUID tenantId, Pageable pageable);
+
+    List<Subscription> findByCustomerIdAndTenantId(String customerId, UUID tenantId);
+
+    List<Subscription> findByStatusAndTenantId(SubscriptionStatus status, UUID tenantId);
+
+    Optional<Subscription> findByIdAndTenantId(Long id, UUID tenantId);
+
+    Optional<Subscription> findBySubscriptionNumberAndTenantIdAndDeletedFalse(String subscriptionNumber, UUID tenantId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Subscription s WHERE s.id = :id AND s.tenantId = :tenantId AND s.deleted = false")
+    Optional<Subscription> findByIdAndTenantIdForUpdate(@Param("id") Long id, @Param("tenantId") UUID tenantId);
 
     @Query("SELECT s FROM Subscription s WHERE s.renewalDate <= :date AND s.status = 'ACTIVE'")
     List<Subscription> findRenewalEligible(LocalDate date);

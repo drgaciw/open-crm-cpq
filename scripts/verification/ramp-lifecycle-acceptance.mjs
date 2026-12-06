@@ -30,11 +30,13 @@ const report = {
     'downstream QuoteAccepted CRM/subscription consumption', 'rollback fault injection',
     'historical distinct-event replay monotonic ordering', 'broader browser UAT/chaos'],
 };
+// DRG-958: subscription routes are tenant scoped, so every synthetic token carries one fixed tenant.
+const fixtureTenant = '00000000-0000-4000-8000-0000000fa11e';
 const jwt = (claims = {}) => {
   const now = Math.floor(Date.now() / 1000);
   const parts = [
     Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: jwk.kid })).toString('base64url'),
-    Buffer.from(JSON.stringify({ iss: issuer, aud: 'api://opencrm-api', iat: now, nbf: now - 5, exp: now + 3600, ...claims })).toString('base64url'),
+    Buffer.from(JSON.stringify({ iss: issuer, aud: 'api://opencrm-api', iat: now, nbf: now - 5, exp: now + 3600, tid: fixtureTenant, ...claims })).toString('base64url'),
   ];
   return `${parts.join('.')}.${sign('RSA-SHA256', Buffer.from(parts.join('.')), privateKey).toString('base64url')}`;
 };
@@ -293,7 +295,7 @@ async function runContractIngestAcceptance(accepted, customerExternalId) {
   await manage('stop', ['contract-asset-management']);
 }
 async function runContinuationAcceptance(subscription, original, customerExternalId) {
-  const activated = await request(`/api/v1/subscriptions/${subscription.id}/activate`, { method: 'POST', body: {} });
+  const activated = await request(`/api/v1/subscriptions/${subscription.id}/activate`, { method: 'POST', body: {}, token: vp() });
   assert.equal(activated.status, 'ACTIVE');
   // This invokes the repository's local ERP placeholder; it does not certify ERP delivery.
   await manage('start', ['pricing-service', 'pricebook-service']);
