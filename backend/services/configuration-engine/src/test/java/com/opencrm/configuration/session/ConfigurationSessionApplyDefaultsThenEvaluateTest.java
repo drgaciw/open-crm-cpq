@@ -69,7 +69,8 @@ class ConfigurationSessionApplyDefaultsThenEvaluateTest {
         TestCallers.signInUserInTenant("user-1", TENANT, null, "CPQ.User");
         constraintSolver = new ConstraintSolver(ruleClient);
         service = new ConfigurationSessionService(sessionRepository, constraintSolver, outboxEventPublisher,
-                configurationModelCache, configurationModelCompiler, sessionMapper);
+                configurationModelCache, configurationModelCompiler, sessionMapper,
+                org.mockito.Mockito.mock(com.opencrm.configuration.product.ProductOwnershipClient.class));
         session = ConfigurationSession.builder()
                 .productId("10").userId(OWNER).tenantId(TENANT).status(ConfigurationStatus.IN_PROGRESS)
                 .selections(new HashMap<>()).build();

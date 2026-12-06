@@ -66,6 +66,9 @@ class ConfigurationSessionServiceTest {
     @Mock
     private ConfigurationSessionMapper sessionMapper;
 
+    @Mock
+    private com.opencrm.configuration.product.ProductOwnershipClient productOwnership;
+
     @InjectMocks
     private ConfigurationSessionService sessionService;
 

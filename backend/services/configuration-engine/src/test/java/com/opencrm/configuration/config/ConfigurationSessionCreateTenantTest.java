@@ -1,6 +1,8 @@
 package com.opencrm.configuration.config;
 
 import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.configuration.product.ProductOwnershipClient;
 import com.opencrm.configuration.constraint.ConstraintSolver;
 import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModelCache;
@@ -81,11 +83,17 @@ class ConfigurationSessionCreateTenantTest {
         }
 
         @Bean
+        ProductOwnershipClient productOwnershipClient() {
+            return mock(ProductOwnershipClient.class);
+        }
+
+        @Bean
         ConfigurationSessionService sessionService(ConfigurationSessionRepository repository,
-                                                   OutboxEventPublisher outbox) {
+                                                   OutboxEventPublisher outbox,
+                                                   ProductOwnershipClient productOwnership) {
             return new ConfigurationSessionService(repository, mock(ConstraintSolver.class),
                     outbox, new ConfigurationModelCache(),
-                    new ConfigurationModelCompiler(), mock(ConfigurationSessionMapper.class));
+                    new ConfigurationModelCompiler(), mock(ConfigurationSessionMapper.class), productOwnership);
         }
 
         @Bean
@@ -97,12 +105,13 @@ class ConfigurationSessionCreateTenantTest {
     @Autowired private WebApplicationContext context;
     @Autowired private ConfigurationSessionRepository repository;
     @Autowired private OutboxEventPublisher outbox;
+    @Autowired private ProductOwnershipClient productOwnership;
 
     private MockMvc mvc;
 
     @BeforeEach
     void build() {
-        reset(repository, outbox);
+        reset(repository, outbox, productOwnership);
         when(repository.save(any(ConfigurationSession.class))).thenAnswer(call -> call.getArgument(0));
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
@@ -134,5 +143,38 @@ class ConfigurationSessionCreateTenantTest {
         ArgumentCaptor<ConfigurationSession> saved = ArgumentCaptor.forClass(ConfigurationSession.class);
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().getTenantId()).isEqualTo(TENANT_A);
+    }
+
+    @Test
+    @DisplayName("DRG-982: a product in another tenant is 404 and nothing is saved or published")
+    void productInAnotherTenantIsNotFound() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceNotFoundException("Product", "10"))
+                .when(productOwnership).requireVisibleToCaller("10");
+
+        mvc.perform(create(TestTokens.user("alice", "CPQ.User").tenant(TENANT_A).bearer()))
+                .andExpect(status().isNotFound());
+
+        verify(repository, never()).save(any());
+        verifyNoInteractions(outbox);
+    }
+
+    @Test
+    @DisplayName("DRG-982: a product in the caller's own tenant still creates the session")
+    void productInOwnTenantStillCreates() throws Exception {
+        mvc.perform(create(TestTokens.user("alice", "CPQ.User").tenant(TENANT_A).bearer()))
+                .andExpect(status().isCreated());
+
+        verify(productOwnership).requireVisibleToCaller("10");
+        verify(repository).save(any(ConfigurationSession.class));
+    }
+
+    @Test
+    @DisplayName("DRG-982: a bundle subject is not checked against the product catalog")
+    void bundleSubjectSkipsProductCheck() throws Exception {
+        mvc.perform(post("/api/v1/configurations").param("bundleId", "b1")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "CPQ.User").tenant(TENANT_A).bearer()))
+                .andExpect(status().isCreated());
+
+        verifyNoInteractions(productOwnership);
     }
 }
