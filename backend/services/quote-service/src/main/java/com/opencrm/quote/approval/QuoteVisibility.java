@@ -3,12 +3,14 @@ package com.opencrm.quote.approval;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.util.Optional;
 
 /**
  * The quote lookup scoped by the verified token's tenant ({@code tid}) and account ({@code account_id}), for
- * readers outside this package (DRG-312 evidence chain). Same rule as {@code ApprovalService.requireQuote}, built
+ * callers outside this package. Same rule as {@code ApprovalService.requireQuote}, built
  * on the same {@link ApprovalAccess} scope:
  * <ul>
  *   <li>no JWT (dev permit-all, unit tests): not scoped;</li>
@@ -30,10 +32,43 @@ public final class QuoteVisibility {
                     .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
         }
         Optional<Quote> own = quoteRepository.findByIdAndTenantIdAndDeletedFalse(id, scope.tenantId());
-        if (own.isPresent()
-                && (scope.accountId() == null || scope.accountId().equals(own.get().getCustomerExternalId()))) {
+        if (own.isPresent() && inAccount(scope, own.get())) {
             return own.get();
         }
         throw new ResourceNotFoundException("Quote", id);
+    }
+
+    /** {@link #requireVisible} by quote number: a hidden quote and a missing one give the same 404. */
+    public static Quote requireVisibleByNumber(QuoteRepository quoteRepository, String quoteNumber) {
+        ApprovalAccess.Scope scope = ApprovalAccess.current();
+        return quoteRepository.findByQuoteNumberAndDeletedFalse(quoteNumber)
+                .filter(quote -> !scope.enforced()
+                        || (scope.tenantId().equals(quote.getTenantId()) && inAccount(scope, quote)))
+                .orElseThrow(() -> new ResourceNotFoundException("Quote with number: " + quoteNumber));
+    }
+
+    /** For a read that does not otherwise load the quote: an unscoped call looks nothing up, as before. */
+    public static void requireVisibleWhenScoped(QuoteRepository quoteRepository, Long id) {
+        if (ApprovalAccess.current().enforced()) {
+            requireVisible(quoteRepository, id);
+        }
+    }
+
+    /** The same rule as a list filter. Matches every row when the caller is not scoped. */
+    public static Specification<Quote> visibleToCaller() {
+        ApprovalAccess.Scope scope = ApprovalAccess.current();
+        return (root, query, cb) -> {
+            if (!scope.enforced()) {
+                return cb.conjunction();
+            }
+            Predicate tenant = cb.equal(root.get("tenantId"), scope.tenantId());
+            return scope.accountId() == null
+                    ? tenant
+                    : cb.and(tenant, cb.equal(root.get("customerExternalId"), scope.accountId()));
+        };
+    }
+
+    private static boolean inAccount(ApprovalAccess.Scope scope, Quote quote) {
+        return scope.accountId() == null || scope.accountId().equals(quote.getCustomerExternalId());
     }
 }

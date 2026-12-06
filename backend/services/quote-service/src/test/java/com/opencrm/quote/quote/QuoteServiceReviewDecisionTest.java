@@ -25,6 +25,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,6 +60,8 @@ class QuoteServiceReviewDecisionTest {
     @Mock
     private OutboxEventPublisher outboxEventPublisher;
 
+    private static final String TENANT = "tenant-a";
+
     private QuoteService quoteService(boolean devMode) {
         return new QuoteService(quoteRepository, quoteMapper, quoteNumberGenerator, eventPublisher,
                 quoteLineItemRepository, pricingServiceClient, productServiceClient, new ObjectMapper(),
@@ -79,7 +82,10 @@ class QuoteServiceReviewDecisionTest {
         Quote quote = Quote.builder().quoteNumber("Q-7").status(status).build();
         quote.setId(7L);
         quote.setCreatedBy(createdBy);
-        when(quoteRepository.findByIdAndDeletedFalse(7L)).thenReturn(Optional.of(quote));
+        quote.setTenantId(TENANT);
+        lenient().when(quoteRepository.findByIdAndDeletedFalse(7L)).thenReturn(Optional.of(quote));
+        lenient().when(quoteRepository.findByIdAndTenantIdAndDeletedFalse(7L, TENANT))
+                .thenReturn(Optional.of(quote));
         return quote;
     }
 
@@ -102,7 +108,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("a PENDING_APPROVAL quote cannot be approved or rejected here: 409 APPROVAL_PENDING")
     void routedQuoteIsRefused() {
-        TestCallers.signInUser("reviewer-1", "DealDesk");
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
         Quote quote = quote(QuoteStatus.PENDING_APPROVAL);
 
         for (Runnable decision : new Runnable[]{() -> quoteService().approve(7L), () -> quoteService().reject(7L, "no")}) {
@@ -115,7 +121,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("an IN_REVIEW quote still passes or fails its review here, for a reviewer")
     void reviewIsDecidedHere() {
-        TestCallers.signInUser("reviewer-1", "DealDesk");
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
         Quote quote = quote(QuoteStatus.IN_REVIEW);
         expectSaveAndDto(quote, QuoteStatus.APPROVED);
 
@@ -128,7 +134,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("other states are still an invalid transition")
     void otherStatesAreInvalid() {
-        TestCallers.signInUser("reviewer-1", "DealDesk");
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
         quote(QuoteStatus.DRAFT);
 
         assertThatThrownBy(() -> quoteService().reject(7L, null)).isInstanceOfSatisfying(BusinessException.class,
@@ -139,7 +145,7 @@ class QuoteServiceReviewDecisionTest {
     @ValueSource(strings = {"DealDesk", "SalesVP", "CFO"})
     @DisplayName("Deal Desk, Sales VP and CFO are the reviewers")
     void reviewerRolesMayDecide(String role) {
-        TestCallers.signInUser("reviewer-1", role);
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, role);
         Quote quote = quote(QuoteStatus.IN_REVIEW, TestTokens.oidOf("author-1"));
         expectSaveAndDto(quote, QuoteStatus.APPROVED);
 
@@ -152,7 +158,7 @@ class QuoteServiceReviewDecisionTest {
     @ValueSource(strings = {"CPQ.User", "Admin", "CPQ.User,Admin"})
     @DisplayName("CPQ.User and Admin review nothing")
     void otherRolesAreRefused(String roles) {
-        TestCallers.signInUser("author-1", roles.split(","));
+        TestCallers.signInUserInTenant("author-1", TENANT, null, roles.split(","));
         Quote quote = quote(QuoteStatus.IN_REVIEW, TestTokens.oidOf("someone-else"));
 
         for (Runnable decision : new Runnable[]{() -> quoteService().approve(7L), () -> quoteService().reject(7L, "no")}) {
@@ -165,7 +171,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("a person with no app role at all is refused")
     void noRoleIsRefused() {
-        TestCallers.signInUser("author-1");
+        TestCallers.signInUserInTenant("author-1", TENANT, null);
         quote(QuoteStatus.IN_REVIEW);
 
         assertRefused(HttpStatus.FORBIDDEN, "REVIEWER_ROLE_REQUIRED", () -> quoteService().approve(7L));
@@ -174,7 +180,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("authorization comes before the state check, so a non-reviewer learns nothing about the quote's state")
     void authorizationPrecedesState() {
-        TestCallers.signInUser("author-1", "CPQ.User");
+        TestCallers.signInUserInTenant("author-1", TENANT, null, "CPQ.User");
         quote(QuoteStatus.DRAFT);
 
         assertRefused(HttpStatus.FORBIDDEN, "REVIEWER_ROLE_REQUIRED", () -> quoteService().approve(7L));
@@ -183,7 +189,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("a service token is refused even with a reviewer role: reviews are decided by people")
     void serviceIsRefused() {
-        TestCallers.signInService("agent-client", "DealDesk");
+        TestCallers.signInServiceInTenant("agent-client", TENANT, "DealDesk");
         quote(QuoteStatus.IN_REVIEW);
 
         assertRefused(HttpStatus.FORBIDDEN, "REVIEWER_MUST_BE_A_USER", () -> quoteService().approve(7L));
@@ -215,7 +221,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("the creator cannot pass their own review, even with a reviewer role: 403 SELF_REVIEW")
     void creatorCannotPassOwnReview() {
-        String author = TestCallers.signInUser("author-1", "DealDesk");
+        String author = TestCallers.signInUserInTenant("author-1", TENANT, null, "DealDesk");
         Quote quote = quote(QuoteStatus.IN_REVIEW, author);
 
         assertRefused(HttpStatus.FORBIDDEN, "SELF_REVIEW", () -> quoteService().approve(7L));
@@ -227,7 +233,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("the creator may fail their own quote: that only holds it back")
     void creatorMayFailOwnQuote() {
-        String author = TestCallers.signInUser("author-1", "DealDesk");
+        String author = TestCallers.signInUserInTenant("author-1", TENANT, null, "DealDesk");
         Quote quote = quote(QuoteStatus.IN_REVIEW, author);
         expectSaveAndDto(quote, QuoteStatus.REJECTED);
 
@@ -239,7 +245,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("another reviewer may pass the author's quote")
     void anotherReviewerMayPass() {
-        TestCallers.signInUser("reviewer-1", "SalesVP");
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "SalesVP");
         Quote quote = quote(QuoteStatus.IN_REVIEW, TestTokens.oidOf("author-1"));
         expectSaveAndDto(quote, QuoteStatus.APPROVED);
 
@@ -251,7 +257,7 @@ class QuoteServiceReviewDecisionTest {
     @Test
     @DisplayName("a quote with no recorded creator (made before ADR-016 step 4) has no four-eyes check but still needs the role")
     void legacyQuoteStillNeedsTheRole() {
-        TestCallers.signInUser("reviewer-1", "DealDesk");
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
         Quote quote = quote(QuoteStatus.IN_REVIEW, null);
         expectSaveAndDto(quote, QuoteStatus.APPROVED);
 

@@ -90,6 +90,8 @@ final class AssetRenewalDrafts {
                 .dealType(DealType.RENEWAL)
                 .continuationOperation(QuoteContinuationRequest.Operation.RENEWAL)
                 .targetSubscriptionNumber(schedule.getSubscriptionNumber())
+                .tenantId(QuoteContinuationService.draftTenant(lines, schedule.getCustomerId(),
+                        priced.lines().stream().map(PricedLine::source).toList()))
                 .observedRevision(schedule.getCommercialRevision())
                 .subscriptionEffectiveDate(plan.startDate())
                 .durationInMonths(plan.termMonths())

@@ -13,6 +13,9 @@ public interface QuoteLineItemRepository extends JpaRepository<QuoteLineItem, Lo
 
     Optional<QuoteLineItem> findByIdAndDeletedFalse(Long id);
 
+    /** DRG-956. Provenance read: the quote line a subscription line was sold from, removed or not. */
+    Optional<QuoteLineItem> findByUuid(String uuid);
+
     List<QuoteLineItem> findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(Long quoteId);
 
     /**
