@@ -63,10 +63,10 @@ class ProductSearchFiltersTest {
         var repository = mock(ProductRepository.class);
         var service = new ProductService(repository, mock(ProductMapper.class), mock(OutboxEventPublisher.class));
         Pageable page = PageRequest.of(0, 20);
-        when(repository.search("H4", ProductCategory.SUPPORT, null, page)).thenReturn(new PageImpl<>(List.of()));
+        when(repository.search(null, "H4", ProductCategory.SUPPORT, null, page)).thenReturn(new PageImpl<>(List.of()));
 
         service.search("H4", ProductCategory.SUPPORT, null, page);
 
-        verify(repository).search("H4", ProductCategory.SUPPORT, null, page);
+        verify(repository).search(null, "H4", ProductCategory.SUPPORT, null, page);
     }
 }
