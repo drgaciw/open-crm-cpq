@@ -56,6 +56,8 @@ public final class KafkaTopics {
     public static final String QUOTE_LINE_ADDED = "cpq.quote.line.added";
     /** DRG-449 / BC-05-03. RequestPricing: a quote was priced by calculate. */
     public static final String QUOTE_PRICED = "cpq.quote.priced";
+    /** DRG-450 / BC-05-04. ReviseQuote: a quote version was frozen and the quote reopened as the next one. */
+    public static final String QUOTE_REVISED = "cpq.quote.revised";
 
     // Approval Events
     public static final String APPROVAL_STEP_DECIDED = "cpq.approval.step.decided";

@@ -40,6 +40,7 @@ import com.opencrm.common.event.dto.QuoteEvaluatedEvent;
 import com.opencrm.common.event.dto.QuoteExpiredEvent;
 import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.event.dto.QuotePricedEvent;
+import com.opencrm.common.event.dto.QuoteRevisedEvent;
 import com.opencrm.common.event.dto.RampAppliedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
