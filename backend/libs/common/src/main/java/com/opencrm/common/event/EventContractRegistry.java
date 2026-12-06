@@ -30,6 +30,7 @@ import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
 import com.opencrm.common.event.dto.PricingProcedureReleasedEvent;
 import com.opencrm.common.event.dto.ProductCatalogLifecycleEvent;
+import com.opencrm.common.event.dto.ProductClassifiedEvent;
 import com.opencrm.common.event.dto.ProductDefinedEvent;
 import com.opencrm.common.event.dto.ProductRetiredEvent;
 import com.opencrm.common.event.dto.ProductRevisedEvent;
@@ -147,6 +148,10 @@ public final class EventContractRegistry {
     /** DRG-421 / BC-01-04. PublishCatalog: immutable catalog version published. */
     public static final EventContract CATALOG_PUBLISHED_V1 = published(
             "CatalogPublished", "product-service", KafkaTopics.CATALOG_PUBLISHED, CatalogPublishedEvent.class);
+
+    /** DRG-493 / BC-15-01. ClassifyProduct: the product's ClassificationRecord was set or replaced. */
+    public static final EventContract PRODUCT_CLASSIFIED_V1 = published(
+            "ProductClassified", "product-service", KafkaTopics.PRODUCT_CLASSIFIED, ProductClassifiedEvent.class);
 
     public static final EventContract SUBSCRIPTION_RENEWAL_ELIGIBLE_V1 = published(
             "SubscriptionRenewalEligible", "contract-asset-management", KafkaTopics.SUBSCRIPTION_RENEWAL_ELIGIBLE,
@@ -407,6 +412,7 @@ public final class EventContractRegistry {
             PRODUCT_DEFINED_V1,
             PRODUCT_REVISED_V1,
             CATALOG_PUBLISHED_V1,
+            PRODUCT_CLASSIFIED_V1,
             SUBSCRIPTION_RENEWAL_ELIGIBLE_V1,
             CONFIGURATION_COMMITTED_V1,
             CONFIGURATION_SESSION_STARTED_V1,
