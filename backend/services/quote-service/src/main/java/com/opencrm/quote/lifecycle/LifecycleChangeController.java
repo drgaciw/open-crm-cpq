@@ -24,6 +24,13 @@ import java.util.UUID;
  * {@code RATE_LIMIT_BURST_CAPACITY}). This controller is disabled by default. Do not enable it or
  * route it through the gateway until pricing and tenant/contract-scoped target ownership are
  * implemented and the apply boundary atomically rechecks observed revisions.
+ *
+ * <p>DRG-974: pricing-service now serves {@code POST /api/v1/pricing/continuation/evaluate}, but every line it
+ * returns is {@code UNBOUND} with no unit rate or amount (the Daily proration procedure and its accepted-rate
+ * evidence are not bound there), and {@code price} rejects such a line. Do not enable
+ * {@code opencrm.lifecycle-change.enabled} until a pricing story binds that procedure and the consumer contract
+ * test ({@code LifecycleContinuationContractTest}) covers a {@code PRICED} line. Enabling the flag is the owner's
+ * decision (G03).
  */
 @RestController
 @RequestMapping("/api/v1/lifecycle-changes")
