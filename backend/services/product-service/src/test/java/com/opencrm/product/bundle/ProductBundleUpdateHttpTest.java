@@ -31,8 +31,9 @@ class ProductBundleUpdateHttpTest {
     private final ProductBundle bundle = ProductBundle.builder().id(7L).productId(45L).name("Original").build();
     private final BundleItem item = BundleItem.builder().id(8L).bundle(bundle).productId(46L).quantity(1).build();
     private final ProductRepository products = mock(ProductRepository.class);
+    private final BundleStructureRules rules = mock(BundleStructureRules.class);
     private final ProductBundleService service = new ProductBundleService(bundles, items,
-            products, Mappers.getMapper(ProductBundleMapper.class), outbox);
+            products, Mappers.getMapper(ProductBundleMapper.class), outbox, rules);
     private final org.springframework.test.web.servlet.MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new ProductBundleController(service))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
