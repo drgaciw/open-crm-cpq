@@ -195,4 +195,105 @@ class ConfigurationSessionApplyRequiredTest {
 
         assertThatThrownBy(() -> service.applyDefaults(1L)).isInstanceOf(ResourceNotFoundException.class);
     }
+
+    private void chain(int targets) {
+        for (long p = 10; p < 10 + targets; p++) {
+            rules(p, rule(p, "REQUIRES", p, p + 1));
+        }
+        rules(10L + targets);
+    }
+
+    @Test
+    @DisplayName("F1: a lower-id DEFAULT does not displace a hard REQUIRES that it excludes")
+    void requiresOutranksDefault() {
+        rules(10L, rule(1, "DEFAULT", 10L, 20L), rule(2, "REQUIRES", 10L, 30L));
+        rules(20L, rule(5, "EXCLUDES", 20L, 30L));
+        rules(30L);
+
+        ConfigurationSessionDto dto = service.applyDefaults(1L);
+
+        assertThat(dto.getSelections()).containsEntry("required-30", "30").doesNotContainKey("default-20");
+        assertThat(dto.getSkippedDefaults()).singleElement().satisfies(k -> {
+            assertThat(k.targetProductId()).isEqualTo(20L);
+            assertThat(k.reason()).isEqualTo("EXCLUDED");
+            assertThat(k.source()).isEqualTo("DEFAULT");
+        });
+        assertThat(solver.evaluate(session).getViolations()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("F2: ten required targets fit under the cap")
+    void tenDeepChainFits() {
+        chain(10);
+
+        ConfigurationSessionDto dto = service.applyDefaults(1L);
+
+        assertThat(dto.getSelections()).hasSize(10);
+        assertThat(dto.getSkippedDefaults()).isEmpty();
+        assertThat(dto.getDefaultsTruncated()).isFalse();
+    }
+
+    @Test
+    @DisplayName("F2: eleven required targets are over the cap: skipped with DEPTH_EXCEEDED and flagged truncated")
+    void elevenDeepChainIsReported() {
+        chain(11);
+
+        ConfigurationSessionDto dto = service.applyDefaults(1L);
+
+        assertThat(dto.getSelections()).isEmpty();
+        assertThat(dto.getDefaultsTruncated()).isTrue();
+        assertThat(dto.getSkippedDefaults()).singleElement().satisfies(k -> {
+            assertThat(k.reason()).isEqualTo("DEPTH_EXCEEDED");
+            assertThat(k.source()).isEqualTo("REQUIRED");
+            assertThat(k.targetProductId()).isEqualTo(11L);
+        });
+    }
+
+    @Test
+    @DisplayName("F2: a depth skip is cleared when a later pass fills the item by a shorter route")
+    void depthSkipClearedByShorterRoute() {
+        rules(10L, rule(100, "REQUIRES", 10L, 11L), rule(200, "REQUIRES", 10L, 18L));
+        for (long p = 11; p < 22; p++) {
+            rules(p, rule(p, "REQUIRES", p, p + 1));
+        }
+        rules(22L);
+
+        ConfigurationSessionDto dto = service.applyDefaults(1L);
+
+        assertThat(dto.getSelections()).containsKeys("required-11", "required-18", "required-22");
+        assertThat(dto.getSkippedDefaults()).isEmpty();
+        assertThat(dto.getDefaultsTruncated()).isFalse();
+        assertThat(solver.evaluate(session).getViolations()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("F3: the skip names the deeper product in the chain that the reason applies to")
+    void skipNamesBlockingMember() {
+        session.getSelections().put("opt", "40");
+        rules(10L, rule(1, "REQUIRES", 10L, 20L));
+        rules(20L, rule(2, "REQUIRES", 20L, 30L));
+        rules(30L);
+        rules(40L, rule(3, "EXCLUDES", 40L, 30L));
+
+        ConfigurationSessionDto dto = service.applyDefaults(1L);
+
+        assertThat(dto.getSkippedDefaults()).singleElement().satisfies(k -> {
+            assertThat(k.targetProductId()).isEqualTo(20L);
+            assertThat(k.blockedByProductId()).isEqualTo(30L);
+            assertThat(k.reason()).isEqualTo("EXCLUDED");
+        });
+    }
+
+    @Test
+    @DisplayName("F4: a target both defaulted and required is filled once as required, with no stale default skip")
+    void requiredFillLeavesNoStaleDefaultSkip() {
+        rules(10L, rule(1, "DEFAULT", 10L, 20L), rule(2, "REQUIRES", 10L, 20L));
+        rules(20L, rule(3, "REQUIRES", 20L, 50L));
+        rules(50L);
+
+        ConfigurationSessionDto dto = service.applyDefaults(1L);
+
+        assertThat(dto.getSelections()).containsOnlyKeys("required-20", "required-50");
+        assertThat(dto.getSkippedDefaults()).isEmpty();
+    }
 }

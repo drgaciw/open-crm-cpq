@@ -124,10 +124,11 @@ public class ConstraintSolver {
 
     /** A DEFAULT or REQUIRES target ApplyDefaults did not apply, and why. */
     public record SkippedDefault(Long ruleId, Long sourceProductId, Long targetProductId,
-                                 ProductRuleEvaluationCore.DefaultSkip reason, DefaultSource source) {
+                                 ProductRuleEvaluationCore.DefaultSkip reason, DefaultSource source,
+                                 Long blockedByProductId) {
         public SkippedDefault(Long ruleId, Long sourceProductId, Long targetProductId,
                               ProductRuleEvaluationCore.DefaultSkip reason) {
-            this(ruleId, sourceProductId, targetProductId, reason, DefaultSource.DEFAULT);
+            this(ruleId, sourceProductId, targetProductId, reason, DefaultSource.DEFAULT, targetProductId);
         }
     }
 
@@ -162,12 +163,13 @@ public class ConstraintSolver {
         if (session.getSelections() != null) {
             usedKeys.addAll(session.getSelections().keySet());
         }
+        // A hard REQUIRES outranks a soft DEFAULT within a pass (hub's choice, DRG-971 review F1); then rule id, target id.
         Comparator<ProductConfigurationRuleDto> order = Comparator
-                .comparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .comparing((ProductConfigurationRuleDto r) -> "REQUIRES".equals(ruleType(r)) ? 0 : 1)
+                .thenComparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(ProductConfigurationRuleDto::getTargetProductId,
                         Comparator.nullsLast(Comparator.naturalOrder()));
         boolean changed = false;
-        boolean depthExceeded = false;
         for (int pass = 0; pass < MAX_DEFAULT_PASSES; pass++) {
             List<ProductConfigurationRuleDto> candidates = new ArrayList<>();
             for (Long source : selected) {
@@ -195,27 +197,34 @@ public class ConstraintSolver {
                 if (required) {
                     group = requiresClosure(target, selected);
                     if (group == null) {
-                        depthExceeded = true;
+                        skipped.put(key, new SkippedDefault(rule.getId(), rule.getSourceProductId(), target,
+                                ProductRuleEvaluationCore.DefaultSkip.DEPTH_EXCEEDED, kind, target));
                         continue;
                     }
                 }
                 Set<Long> withGroup = new LinkedHashSet<>(selected);
                 withGroup.addAll(group);
                 ProductRuleEvaluationCore.DefaultSkip why = null;
+                Long blockedBy = target;
                 for (Long member : group) {
                     why = ProductRuleEvaluationCore.defaultSkipReason(member, withGroup, ruleClient::getRulesForProduct);
                     if (why != null) {
+                        blockedBy = member;
                         break;
                     }
                 }
                 if (why != null) {
-                    skipped.put(key, new SkippedDefault(rule.getId(), rule.getSourceProductId(), target, why, kind));
+                    skipped.put(key, new SkippedDefault(rule.getId(), rule.getSourceProductId(), target, why, kind,
+                            blockedBy));
                     continue;
                 }
                 skipped.remove(key);
                 for (Long member : group) {
                     String memberKey = (member.equals(target) ? key : REQUIRED_KEY_PREFIX + member);
                     selected.add(member);
+                    // The member is in now, so a skip recorded for it under either kind no longer applies (F4).
+                    skipped.remove(DEFAULT_KEY_PREFIX + member);
+                    skipped.remove(REQUIRED_KEY_PREFIX + member);
                     usedKeys.add(memberKey);
                     added.put(memberKey, String.valueOf(member));
                 }
@@ -227,6 +236,8 @@ public class ConstraintSolver {
         }
         // A skipped default that a later pass applied was removed above; anything still skipped stays reported.
         skipped.keySet().removeAll(added.keySet());
+        boolean depthExceeded = skipped.values().stream()
+                .anyMatch(k -> k.reason() == ProductRuleEvaluationCore.DefaultSkip.DEPTH_EXCEEDED);
         return new DefaultsResult(added, List.copyOf(skipped.values()), changed || depthExceeded);
     }
 

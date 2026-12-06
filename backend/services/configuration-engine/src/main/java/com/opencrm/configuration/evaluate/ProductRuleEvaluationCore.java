@@ -151,7 +151,9 @@ public final class ProductRuleEvaluationCore {
         /** A selected product EXCLUDES the target, or the target EXCLUDES a selected product. */
         EXCLUDED,
         /** The target's own REQUIRES/VALIDATES target is not selected. */
-        REQUIRES_UNMET
+        REQUIRES_UNMET,
+        /** A required chain is deeper than the pass cap, so it was not added (DRG-971). */
+        DEPTH_EXCEEDED
     }
 
     /**
