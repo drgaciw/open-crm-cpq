@@ -104,6 +104,9 @@ public final class KafkaTopics {
     /** DRG-487 / BC-13-03. Advisory solution derived from a guided selling session. */
     public static final String SOLUTION_DERIVED = "cpq.crm.opportunity.solution-derived";
 
+    /** DRG-313 / BC-20-05. A legal hold was placed on a CRM record; retention purge must skip it. */
+    public static final String LEGAL_HOLD_PLACED = "cpq.crm.retention.legal-hold-placed";
+
     /** DRG-441 / BC-04-01. A commercial policy version (discount/margin/term/clause thresholds) is defined. */
     public static final String POLICY_DEFINED = "cpq.approval.policy.defined";
 
