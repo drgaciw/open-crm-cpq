@@ -10,16 +10,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ContextConfiguration;
@@ -29,8 +25,6 @@ import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.function.RequestPredicates;
@@ -38,14 +32,10 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerResponse;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * DRG-960: commercial policy define and deprecate, evaluate, approval submit and reads, matrix routes, history,
@@ -270,6 +260,10 @@ class ApprovalRoutingRoleSecurityTest {
             }
         }
         // a method nobody mapped is refused even for the strongest role: no rule yet means no access
+        assertEquals(403, call(r(HttpMethod.DELETE, "/api/v1/policy-exceptions/1"), user("CFO")));
+        assertEquals(403, call(r(HttpMethod.GET, "/api/v1/policy-exceptions"), user("CFO")));
+        assertEquals(403, call(r(HttpMethod.PUT, "/api/v1/commercial-policies"), user("Admin")));
+        assertEquals(403, call(r(HttpMethod.GET, "/api/v1/commercial-policies/1/deprecate"), user("Admin")));
         assertEquals(403, call(r(HttpMethod.DELETE, "/api/v1/approvals/1"), user("CFO")));
         assertEquals(403, call(r(HttpMethod.PUT, "/api/v1/commercial-policies/1"), user("DealDesk")));
     }
@@ -286,61 +280,8 @@ class ApprovalRoutingRoleSecurityTest {
         }
     }
 
-    /** Every {@code /api/v1/**} route of the real controllers, discovered from their mapping annotations. */
-    private static List<Route> discoveredRoutes() {
-        var scanner = new ClassPathScanningCandidateComponentProvider(false);
-        scanner.addIncludeFilter(new AnnotationTypeFilter(RestController.class));
-        List<Route> routes = new ArrayList<>();
-        for (BeanDefinition bd : scanner.findCandidateComponents("com.opencrm.approval")) {
-            Class<?> type;
-            try {
-                type = Class.forName(bd.getBeanClassName());
-            } catch (ClassNotFoundException ex) {
-                throw new IllegalStateException(ex);
-            }
-            RequestMapping base = AnnotatedElementUtils.findMergedAnnotation(type, RequestMapping.class);
-            String[] prefixes = base == null || base.path().length == 0 ? new String[]{""} : base.path();
-            for (Method method : type.getDeclaredMethods()) {
-                RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
-                if (mapping == null) {
-                    continue;
-                }
-                String[] suffixes = mapping.path().length == 0 ? new String[]{""} : mapping.path();
-                var verbs = mapping.method().length == 0
-                        ? List.of(HttpMethod.GET)
-                        : Arrays.stream(mapping.method()).map(m -> HttpMethod.valueOf(m.name())).toList();
-                for (String prefix : prefixes) {
-                    for (String suffix : suffixes) {
-                        String path = (prefix + suffix).replaceAll("\\{[^}]+}", "1");
-                        for (HttpMethod verb : verbs) {
-                            if (path.startsWith("/api/v1/")) {
-                                routes.add(r(verb, path));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return routes;
-    }
-
-    @Test
-    @DisplayName("drift guard: every /api/v1 approval-routing route has a role rule; none is open to a role-less token")
-    void everyRouteHasARule() throws Exception {
-        List<Route> routes = discoveredRoutes();
-        assertTrue(routes.size() >= 20, "route discovery found " + routes.size());
-        List<String> unguarded = new ArrayList<>();
-        List<String> unlisted = new ArrayList<>();
-        List<String> listed = all().stream().map(Route::toString).toList();
-        for (Route route : routes) {
-            if (call(route, user()) == 200) {
-                unguarded.add(route.toString());
-            }
-            if (!listed.contains(route.toString())) {
-                unlisted.add(route.toString());
-            }
-        }
-        assertEquals(List.of(), unguarded, "routes with no role rule");
-        assertEquals(List.of(), unlisted, "routes the role test does not cover");
+    /** The inventory the drift guard ({@link ApprovalRoutingRouteInventoryTest}) compares the mapped routes with. */
+    static List<String> declaredRoutes() {
+        return all().stream().map(Route::toString).toList();
     }
 }

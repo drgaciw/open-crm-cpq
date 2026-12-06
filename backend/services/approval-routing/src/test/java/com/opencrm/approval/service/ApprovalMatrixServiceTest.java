@@ -289,7 +289,9 @@ class ApprovalMatrixServiceTest {
         SubmitForApprovalRequest otherTenant = submission(PolicyVerdict.REQUIRES_APPROVAL);
         otherTenant.setQuoteTenantId(MatrixSessions.TENANT_B);
         assertThatThrownBy(() -> service.submitForApproval(otherTenant))
-                .isInstanceOf(ResourceNotFoundException.class);
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                .containsExactly(HttpStatus.FORBIDDEN, "CROSS_TENANT");
 
         MatrixSessions.user("admin", MatrixSessions.TENANT_A, "Admin");
         assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
@@ -329,7 +331,7 @@ class ApprovalMatrixServiceTest {
 
     // H4 (owner decision 2026-11-24): a matrix id that belongs to another tenant answers exactly like a missing id,
     // so the response is not an oracle for which matrix ids exist in other tenants. A tenant parameter that does
-    // not match the token (submit quoteTenantId, inbox ?tenantId) is 404 too (DRG-960, convention relayed by the hub).
+    // not match the token: submit quoteTenantId stays 403 CROSS_TENANT (quote-service refusal handling), inbox ?tenantId is 404 (DRG-960).
 
     @Test
     @DisplayName("reading another tenant's matrix id answers exactly like a missing id")

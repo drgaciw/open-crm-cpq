@@ -37,6 +37,13 @@ public class IdempotentApprovalSubmission {
         String payload = encode(request);
         // The verified requester is part of the binding: a different caller cannot replay another user's response.
         String fingerprint = digest(encode(actor.id()) + ":" + payload);
+        // A receipt written before the key was scoped (sha256 of the key alone) still answers a retry that spans the
+        // deploy. It is honoured only for the same caller and command (matching request hash) and only once completed.
+        Receipt legacy = jdbc.query("SELECT request_hash, response_json FROM approval_submit_receipts WHERE key_hash = ?",
+                (rs, row) -> new Receipt(rs.getString(1), rs.getString(2)), digest(key)).stream().findFirst().orElse(null);
+        if (legacy != null && fingerprint.equals(legacy.requestHash()) && legacy.response() != null) {
+            return decode(legacy.response());
+        }
         // PostgreSQL waits on an uncommitted conflicting insert. A rollback frees the key for the next attempt.
         jdbc.update("INSERT INTO approval_submit_receipts (key_hash, request_hash) VALUES (?, ?) ON CONFLICT DO NOTHING",
                 keyHash, fingerprint);

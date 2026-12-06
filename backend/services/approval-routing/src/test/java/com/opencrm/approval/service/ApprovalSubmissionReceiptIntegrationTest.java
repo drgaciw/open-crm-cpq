@@ -82,6 +82,53 @@ class ApprovalSubmissionReceiptIntegrationTest {
         when(actor.id()).thenReturn("seller");
         assertThat(submit().getId()).isEqualTo(first);
     }
+    @Test void receiptKeyCarriesTheTenantOfARealSignedToken() {
+        // DRG-960: a signed test token puts the tenant in the key; null tenant would hash the string "null".
+        String tenantA = "00000000-0000-4000-8000-0000000000a1";
+        String tenantB = "00000000-0000-4000-8000-0000000000b2";
+        try {
+            com.opencrm.security.test.TestCallers.signInUserInTenant("seller", tenantA, null, "CPQ.User");
+            Long inA = submit().getId();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM approval_submit_receipts WHERE key_hash = ?", Integer.class,
+                    sha("\"" + tenantA + "\":\"seller\":quote:42:v7"))).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM approval_submit_receipts WHERE key_hash = ?", Integer.class,
+                    sha("null:\"seller\":quote:42:v7"))).isZero();
+            com.opencrm.security.test.TestCallers.signInUserInTenant("seller", tenantB, null, "CPQ.User");
+            assertThat(submit().getId()).isNotEqualTo(inA);
+            com.opencrm.security.test.TestCallers.signInUserInTenant("seller", tenantA, null, "CPQ.User");
+            assertThat(submit().getId()).isEqualTo(inA);
+        } finally {
+            com.opencrm.security.test.TestCallers.clear();
+        }
+    }
+    @Test void aReceiptWrittenBeforeKeyScopingStillAnswersTheRetry() {
+        // DRG-960: a retry that spans the deploy must not create a second approval.
+        Long id = submit().getId();
+        jdbc.update("UPDATE approval_submit_receipts SET key_hash = ?", sha("quote:42:v7"));
+        assertThat(submit().getId()).isEqualTo(id);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM canonical_test_approvals", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM approval_submit_receipts", Integer.class)).isEqualTo(1);
+    }
+    @Test void aLegacyReceiptIsNotHonouredForADifferentCommandOrCaller() {
+        submit();
+        jdbc.update("UPDATE approval_submit_receipts SET key_hash = ?", sha("quote:42:v7"));
+        command.setTier(QuoteApprovalTier.CFO);
+        Long fresh = submit().getId();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM canonical_test_approvals", Integer.class)).isEqualTo(2);
+        assertThat(fresh).isNotNull();
+        command.setTier(QuoteApprovalTier.DEAL_DESK);
+        when(actor.id()).thenReturn("another-seller");
+        submit();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM canonical_test_approvals", Integer.class)).isEqualTo(3);
+    }
+    private static String sha(String value) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
     @Test void rollbackDoesNotLeaveAnIncompleteReceipt() {
         assertThatThrownBy(() -> tx.execute(status -> {
             submission.submit("quote:42:v7", command); throw new IllegalStateException("before commit");

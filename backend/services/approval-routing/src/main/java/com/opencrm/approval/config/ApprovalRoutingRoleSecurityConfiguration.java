@@ -47,13 +47,17 @@ class ApprovalRoutingRoleSecurityConfiguration {
                 // commercial policies
                 .requestMatchers(HttpMethod.POST, "/api/v1/commercial-policies/evaluate")
                 .hasAnyAuthority(submittersAndService)
-                .requestMatchers(HttpMethod.GET, "/api/v1/commercial-policies", "/api/v1/commercial-policies/**")
+                .requestMatchers(HttpMethod.GET, "/api/v1/commercial-policies", "/api/v1/commercial-policies/*")
                 .hasAnyAuthority(tiersAndAdmin)
-                .requestMatchers("/api/v1/commercial-policies", "/api/v1/commercial-policies/**")
+                .requestMatchers(HttpMethod.POST, "/api/v1/commercial-policies", "/api/v1/commercial-policies/*/deprecate")
                 .hasAuthority(admin)
+                .requestMatchers("/api/v1/commercial-policies", "/api/v1/commercial-policies/**")
+                .denyAll()
                 // policy exceptions
-                .requestMatchers("/api/v1/policy-exceptions", "/api/v1/policy-exceptions/**")
+                .requestMatchers(HttpMethod.POST, "/api/v1/policy-exceptions")
                 .hasAnyAuthority(tiers)
+                .requestMatchers("/api/v1/policy-exceptions", "/api/v1/policy-exceptions/**")
+                .denyAll()
                 // approval matrix, matrix submit, inbox
                 .requestMatchers("/api/v1/approvals/matrices", "/api/v1/approvals/matrices/**")
                 .hasAnyAuthority(tiersAndAdmin)
