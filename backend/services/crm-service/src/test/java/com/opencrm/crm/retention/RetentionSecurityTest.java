@@ -75,21 +75,30 @@ class RetentionSecurityTest {
     }
 
     @Test
-    @DisplayName("sellers, approval tiers and service tokens are 403 on every retention route")
+    @DisplayName("sellers and approval tiers are 403 on every retention route")
     void nonAdmin() throws Exception {
         for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO"}) {
             String bearer = TestTokens.user("bob", role).bearer();
-            mvc.perform(get("/api/v1/retention/policies").header(HttpHeaders.AUTHORIZATION, bearer))
-                    .andExpect(status().isForbidden());
-            mvc.perform(put("/api/v1/retention/policies/CONTACT").header(HttpHeaders.AUTHORIZATION, bearer))
-                    .andExpect(status().isForbidden());
-            mvc.perform(post("/api/v1/retention/legal-holds").header(HttpHeaders.AUTHORIZATION, bearer))
-                    .andExpect(status().isForbidden());
-            mvc.perform(post("/api/v1/retention/legal-holds/h/release").header(HttpHeaders.AUTHORIZATION, bearer))
-                    .andExpect(status().isForbidden());
+            assertEveryRouteRefused(bearer);
         }
-        mvc.perform(post("/api/v1/retention/legal-holds").header(HttpHeaders.AUTHORIZATION,
-                        TestTokens.service("quote-service", "Internal.Invoke").bearer()))
+    }
+
+    @Test
+    @DisplayName("a service token (Internal.Invoke) is 403 on every retention route")
+    void serviceTokenRefusedEverywhere() throws Exception {
+        assertEveryRouteRefused(TestTokens.service("quote-service", "Internal.Invoke").bearer());
+    }
+
+    private void assertEveryRouteRefused(String bearer) throws Exception {
+        mvc.perform(get("/api/v1/retention/policies").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/retention/policies/CONTACT").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/retention/legal-holds").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/retention/legal-holds").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/retention/legal-holds/h/release").header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isForbidden());
     }
 

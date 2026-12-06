@@ -23,7 +23,9 @@ class RetentionMigrationTest {
                 "CHECK (record_type IN ('CONTACT', 'ORGANIZATION', 'DEAL', 'LEAD'))",
                 "CREATE UNIQUE INDEX uq_legal_hold_active ON legal_hold (tenant, record_type, record_id) "
                         + "WHERE released_at IS NULL",
-                "BEFORE DELETE ON legal_hold", "BEFORE UPDATE ON legal_hold");
+                "BEFORE DELETE ON legal_hold", "BEFORE UPDATE ON legal_hold",
+                // A NULL reason would make the CHECK evaluate to NULL, which PostgreSQL accepts.
+                "AND release_reason IS NOT NULL AND length(btrim(release_reason)) > 0");
         assertThat(body.toUpperCase()).doesNotContain("DELETE FROM", "TRUNCATE", "DROP ", "ALTER TABLE",
                 "INSERT INTO", "AUDIT_ENTRIES");
         assertThat(body).doesNotContainPattern("(?im)^\\s*UPDATE\\s");

@@ -38,7 +38,8 @@ CREATE TABLE legal_hold (
     CONSTRAINT ck_legal_hold_reason CHECK (length(btrim(reason)) > 0),
     CONSTRAINT ck_legal_hold_release CHECK (
         (released_at IS NULL AND released_by IS NULL AND release_reason IS NULL)
-        OR (released_at IS NOT NULL AND released_by IS NOT NULL AND length(btrim(release_reason)) > 0))
+        OR (released_at IS NOT NULL AND released_by IS NOT NULL
+            AND release_reason IS NOT NULL AND length(btrim(release_reason)) > 0))
 );
 
 -- At most one active hold per record and tenant. Placing a second one is a no-op in LegalHoldStore.

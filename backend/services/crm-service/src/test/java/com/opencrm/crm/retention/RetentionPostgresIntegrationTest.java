@@ -151,6 +151,17 @@ class RetentionPostgresIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void aReleaseWithoutAReasonIsRefusedByTheDatabase() {
+        String holdId = legalHoldService.place(TENANT_A, new LegalHoldRequest("LEAD", RECORD, "Hold")).hold().holdId();
+
+        assertThatThrownBy(() -> jdbc.update(
+                "UPDATE crm.legal_hold SET released_at = NOW(), released_by = 'user:x' WHERE uuid = ?", holdId))
+                .hasMessageContaining("ck_legal_hold_release");
+        assertThat(legalHoldService.list(TENANT_A, true)).singleElement()
+                .satisfies(hold -> assertThat(hold.active()).isTrue());
+    }
+
+    @Test
     void theAuditTrailStaysAppendOnly() {
         // DRG-309's append-only triggers are untouched by V25, and retention has no audit record type.
         assertThat(jdbc.queryForObject("""
