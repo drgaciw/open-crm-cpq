@@ -20,9 +20,11 @@ import com.opencrm.common.event.dto.DealCreatedEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
 import com.opencrm.common.event.dto.DecisionRecordedEvent;
 import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
+import com.opencrm.common.event.dto.DocumentRenderedEvent;
 import com.opencrm.common.event.dto.ExceptionRecordedEvent;
 import com.opencrm.common.event.dto.PriceCalculatedEvent;
 import com.opencrm.common.event.dto.HierarchyChangedEvent;
+import com.opencrm.common.event.dto.LegalHoldPlacedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
 import com.opencrm.common.event.dto.LinesPricedEvent;
@@ -283,6 +285,13 @@ public final class EventContractRegistry {
     public static final EventContract SOLUTION_DERIVED_V1 = published(
             "SolutionDerived", "crm-service", KafkaTopics.SOLUTION_DERIVED, SolutionDerivedEvent.class);
 
+    /**
+     * DRG-313 / BC-20-05. PlaceLegalHold: a new active hold on one CRM record. Re-placing an already active hold
+     * emits nothing. Release has no contract yet. Recommended, pending owner confirmation.
+     */
+    public static final EventContract LEGAL_HOLD_PLACED_V1 = published(
+            "LegalHoldPlaced", "crm-service", KafkaTopics.LEGAL_HOLD_PLACED, LegalHoldPlacedEvent.class);
+
     /** DRG-441 / BC-04-01. A commercial policy version (discount/margin/term/clause thresholds) is defined. */
     public static final EventContract POLICY_DEFINED_V1 = published(
             "PolicyDefined", "approval-routing", KafkaTopics.POLICY_DEFINED, PolicyDefinedEvent.class);
@@ -387,6 +396,10 @@ public final class EventContractRegistry {
     public static final EventContract QUOTE_PRICED_V1 = published(
             "QuotePriced", "quote-service", KafkaTopics.QUOTE_PRICED, QuotePricedEvent.class);
 
+    /** DRG-456 / BC-06-03. RenderDocument: one event per stored rendition file. */
+    public static final EventContract DOCUMENT_RENDERED_V1 = published(
+            "DocumentRendered", "document-generation", KafkaTopics.DOCUMENT_RENDERED, DocumentRenderedEvent.class);
+
     /** DRG-420 / BC-01-03. ComposeBundle: a bundle's component structure was (re)defined. */
     public static final EventContract BUNDLE_COMPOSED_V1 = published(
             "BundleComposed", "product-service", KafkaTopics.BUNDLE_COMPOSED, BundleComposedEvent.class);
@@ -436,6 +449,7 @@ public final class EventContractRegistry {
             TERRITORY_ASSIGNED_V1,
             ACCOUNTS_MERGED_V1,
             SOLUTION_DERIVED_V1,
+            LEGAL_HOLD_PLACED_V1,
             POLICY_DEFINED_V1,
             QUOTE_EVALUATED_V1,
             APPROVAL_REQUESTED_V1,
@@ -456,6 +470,7 @@ public final class EventContractRegistry {
             DECISION_RECORDED_V1,
             QUOTE_LINE_ADDED_V1,
             QUOTE_PRICED_V1,
+            DOCUMENT_RENDERED_V1,
             BUNDLE_COMPOSED_V1,
             QUOTE_REVISED_V1);
 

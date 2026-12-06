@@ -116,6 +116,8 @@ class EventContractRegistryTest {
         expected.put("cpq.crm.account.territory-assigned", "TerritoryAssigned v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.account.merged", "AccountsMerged v1, crm-service, PUBLISHED");
         expected.put("cpq.crm.opportunity.solution-derived", "SolutionDerived v1, crm-service, PUBLISHED");
+        // DRG-313 / BC-20-05: PlaceLegalHold's single producer; recommended, pending owner confirmation.
+        expected.put("cpq.crm.retention.legal-hold-placed", "LegalHoldPlaced v1, crm-service, PUBLISHED");
         expected.put("cpq.approval.policy.defined", "PolicyDefined v1, approval-routing, PUBLISHED");
         expected.put("cpq.approval.quote.evaluated", "QuoteEvaluated v1, approval-routing, PUBLISHED");
         expected.put("cpq.approval.requested", "ApprovalRequested v1, approval-routing, PUBLISHED");
@@ -146,6 +148,9 @@ class EventContractRegistryTest {
                 "ContractedPriceRecorded v1, pricing-service, PUBLISHED");
         // DRG-310 / BC-20-02: RecordDecision; approval-routing hosts the decision ledger, pending owner confirmation.
         expected.put("cpq.audit.decision.recorded", "DecisionRecorded v1, approval-routing, PUBLISHED");
+        // DRG-456 / BC-06-03: RenderDocument's single producer.
+        expected.put("cpq.document.rendered", "DocumentRendered v1, document-generation, PUBLISHED");
+
         // DRG-420 / BC-01-03: ComposeBundle's single producer.
         expected.put("cpq.product.bundle.composed", "BundleComposed v1, product-service, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
