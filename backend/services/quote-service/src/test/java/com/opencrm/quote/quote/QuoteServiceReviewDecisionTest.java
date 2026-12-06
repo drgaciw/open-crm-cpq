@@ -63,6 +63,12 @@ class QuoteServiceReviewDecisionTest {
     private static final String TENANT = "tenant-a";
 
     private QuoteService quoteService(boolean devMode) {
+        QuoteService service = newQuoteService(devMode);
+        service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
+        return service;
+    }
+
+    private QuoteService newQuoteService(boolean devMode) {
         return new QuoteService(quoteRepository, quoteMapper, quoteNumberGenerator, eventPublisher,
                 quoteLineItemRepository, pricingServiceClient, productServiceClient, new ObjectMapper(),
                 outboxEventPublisher, new CurrentActor("service:quote-service", devMode),
@@ -271,5 +277,55 @@ class QuoteServiceReviewDecisionTest {
     void reviewerSet() {
         assertThat(ReviewAuthority.REVIEWERS)
                 .containsExactlyInAnyOrder("ROLE_DEAL_DESK", "ROLE_SALES_VP", "ROLE_CFO");
+    }
+
+    @Test
+    @DisplayName("DRG-962: approve here cannot pass a quote whose policy verdict needs a tiered approval")
+    void legacyApproveRefusedWhenPolicyNeedsApproval() {
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
+        for (String verdict : new String[]{"REQUIRES_APPROVAL", "BLOCKED"}) {
+            Quote quote = quote(QuoteStatus.IN_REVIEW);
+            QuoteService service = quoteService();
+            service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, verdict, 1L, null));
+
+            assertRefused(HttpStatus.CONFLICT, "APPROVAL_REQUIRED", () -> service.approve(7L));
+            assertThat(quote.getStatus()).isEqualTo(QuoteStatus.IN_REVIEW);
+        }
+        verify(quoteRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("DRG-962: approve here still passes a quote whose policy verdict is PASS")
+    void legacyApprovePassesWhenPolicyPasses() {
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
+        Quote quote = quote(QuoteStatus.IN_REVIEW);
+        expectSaveAndDto(quote, QuoteStatus.APPROVED);
+        QuoteService service = quoteService();
+        service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
+
+        service.approve(7L);
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.APPROVED);
+    }
+
+    @Test
+    @DisplayName("DRG-962: approve here fails closed with no evaluator, an unconfigured verdict, or an evaluator error")
+    void legacyApproveFailsClosed() {
+        TestCallers.signInUserInTenant("reviewer-1", TENANT, null, "DealDesk");
+        Quote quote = quote(QuoteStatus.IN_REVIEW);
+
+        QuoteService none = newQuoteService(false);
+        assertRefused(HttpStatus.SERVICE_UNAVAILABLE, "POLICY_EVALUATOR_UNAVAILABLE", () -> none.approve(7L));
+
+        QuoteService unconfigured = newQuoteService(false);
+        unconfigured.setPolicyEvaluation(com.opencrm.quote.approval.QuotePolicyEvaluation.notConfigured());
+        assertRefused(HttpStatus.SERVICE_UNAVAILABLE, "POLICY_EVALUATOR_UNAVAILABLE", () -> unconfigured.approve(7L));
+
+        QuoteService failing = newQuoteService(false);
+        failing.setPolicyEvaluation(q -> { throw new IllegalStateException("routing down"); });
+        assertThatThrownBy(() -> failing.approve(7L)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.IN_REVIEW);
+        verify(quoteRepository, never()).save(any());
     }
 }

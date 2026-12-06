@@ -54,6 +54,10 @@ class QuoteDeleteTest {
     static class App {
         @Bean QuoteContinuationService continuation(Ports p) { return p.continuation; }
         @Bean Ports ports() { return new Ports(); }
+        @Bean com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation() {
+            return q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
+        }
+
         @Bean QuoteService quoteService(Ports p) {
             return new QuoteService(p.quotes, p.mapper, p.numbers, p.events, p.lines, p.pricing,
                     p.products, new ObjectMapper(), p.outbox, p.actor, p.ramps);
