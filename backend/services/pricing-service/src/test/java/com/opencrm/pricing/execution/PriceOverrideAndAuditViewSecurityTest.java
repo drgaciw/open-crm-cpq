@@ -12,17 +12,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.web.WebAppConfiguration;
@@ -78,21 +77,14 @@ class PriceOverrideAndAuditViewSecurityTest {
     @ComponentScan(basePackages = "com.opencrm.pricing", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*SecurityConfiguration"))
     static class App {
-        @Bean
-        PricingExecutionService pricingExecutionService() {
-            return Mockito.mock(PricingExecutionService.class);
-        }
-
-        @Bean
-        WaterfallExplainService waterfallExplainService() {
-            return Mockito.mock(WaterfallExplainService.class);
-        }
     }
 
     @Autowired
     private WebApplicationContext context;
-    @Autowired
+    @MockitoBean
     private PricingExecutionService service;
+    @MockitoBean
+    private WaterfallExplainService waterfallExplainService;
 
     private MockMvc mvc;
 

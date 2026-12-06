@@ -728,6 +728,9 @@ public class PricingExecutionService {
                     .waterfallTrace(marginAssessment == null ? objectMapper.writeValueAsString(result.getWaterfall())
                             : marginStage.trace(marginAssessment, result.getWaterfall()))
                     .executedAt(run.clock.instant())
+                    // DRG-972: the verified token's actor, never a value from the request body. Null when there is none.
+                    .executedBy(com.opencrm.security.SecurityUtils.getCurrentCaller()
+                            .map(com.opencrm.security.Caller::actorId).orElse(null))
                     .executionTimeMs(executionTime)
                     .configHash(run.configurationHash)
                     .priceBookVersion(priceBookVersion)
