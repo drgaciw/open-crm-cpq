@@ -291,6 +291,6 @@ class ObligationIntegrationTest {
 
     private static MockHttpServletRequestBuilder as(UUID tenant, MockHttpServletRequestBuilder request) {
         return request.header(HttpHeaders.AUTHORIZATION,
-                TestTokens.user("am-1", "CPQ.User").tenant(tenant.toString()).bearer());
+                TestTokens.user("am-1", "Admin").tenant(tenant.toString()).bearer());
     }
 }

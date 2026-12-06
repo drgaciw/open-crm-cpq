@@ -8,7 +8,8 @@ Owner decision: _(blank, drg)_
 - RecordObligation, a per-contract list and FulfilObligation in contract-asset-management.
 - `ObligationStatus` is `OPEN`, `FULFILLED` or `BREACHED` (enum and database check).
 - `ObligationFulfilled` v1 on `cpq.contract.obligation.fulfilled`, written to the outbox with the transition.
-- Tenant and actor from the verified token. No gateway route, no UI, no asset write path.
+- Every route needs the `Admin` app role (fail-closed default, D4). Tenant and actor from the verified token.
+- No gateway route, no UI, no asset write path. The routes are not rate limited.
 
 ## API
 
@@ -23,9 +24,13 @@ Owner decision: _(blank, drg)_
 | Caller | Record | List | Fulfil |
 | --- | --- | --- | --- |
 | Anonymous | 401 | 401 | 401 |
-| Token without a GUID `tid` | 403 | 403 | 403 |
-| Token of another tenant | 404 | 404 | 404 |
-| Token of the contract's tenant, any role | allowed | allowed | allowed |
+| Token without the `Admin` role (another role, a service token, no role) | 403 | 403 | 403 |
+| `Admin` token without a GUID `tid` | 403 | 403 | 403 |
+| `Admin` token of another tenant | 404 | 404 | 404 |
+| `Admin` token of the contract's tenant | allowed | allowed | allowed |
+
+CAM's other `/api/v1` write routes (subscriptions, amendments, signature envelopes) declare no role rule, so there
+was no CAM role to reuse. The rule follows pricing-service's `ContractedPriceSecurityConfiguration`.
 
 ## Transitions (as built)
 
@@ -44,7 +49,7 @@ Both acceptance criteria are covered without these. None of them is implemented.
 | D1 | Who moves an obligation to `BREACHED`? | A. manual command; B. scheduled job when `dueDate` passes (with or without grace, per type); C. both | Nothing writes `BREACHED` |
 | D2 | Can a breached obligation still be fulfilled (late fulfilment)? | A. no, breach is final; B. yes, keeping a separate breach record | Refused with 409 |
 | D3 | Should breach emit an event? | A. `ObligationBreached` v1 with D1; B. no event | No event |
-| D4 | Which app role may record, read and fulfil, and may service tokens do so? | A. a new obligation role; B. an existing role; C. any authenticated tenant user | Any token with a GUID `tid`; not reachable through the gateway |
+| D4 | Which app role may record, read and fulfil, and may service tokens do so? drg may relax the default. | A. a new obligation role; B. another existing role; C. any authenticated tenant user; D. keep `Admin` only | `Admin` only (fail-closed default); other roles and service tokens get 403; not reachable through the gateway |
 | D5 | When to release through the gateway and build a screen? | After D4; CAM browser writes are currently held (AGENT.md) | Held |
 
 ## Limits

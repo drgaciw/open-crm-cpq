@@ -20,8 +20,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * DRG-463 / BC-07-06. Tenant and actor come from the verified token only; without a GUID {@code tid} every route is
- * 403. No gateway route is registered and no app role is required yet, so these endpoints are not released.
+ * DRG-463 / BC-07-06. Every route needs the {@code Admin} app role ({@link ObligationSecurityConfiguration}). Tenant
+ * and actor come from the verified token only; without a GUID {@code tid} every route is 403. No gateway route is
+ * registered and the routes are not rate limited, so these endpoints are not released.
  */
 @RestController
 @Tag(name = "Contract/Asset Management", description = "Contractual obligation tracking")
