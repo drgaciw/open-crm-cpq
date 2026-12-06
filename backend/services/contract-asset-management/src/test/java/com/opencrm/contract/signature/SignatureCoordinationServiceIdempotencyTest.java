@@ -151,8 +151,8 @@ class SignatureCoordinationServiceIdempotencyTest {
                 .thenReturn(new EnvelopeStatusSnapshot("poll:stub-env-abc:SENT", SignatureEnvelopeStatus.SENT,
                         List.of()));
 
-        SignatureEnvelope firstPoll = service.getEnvelopeStatus("envelope-uuid-1");
-        SignatureEnvelope secondPoll = service.getEnvelopeStatus("envelope-uuid-1");
+        SignatureEnvelope firstPoll = service.getEnvelopeStatus(null, "envelope-uuid-1");
+        SignatureEnvelope secondPoll = service.getEnvelopeStatus(null, "envelope-uuid-1");
 
         assertThat(firstPoll.getStatus()).isEqualTo(SignatureEnvelopeStatus.SENT);
         assertThat(secondPoll.getStatus()).isEqualTo(SignatureEnvelopeStatus.SENT);
@@ -165,7 +165,7 @@ class SignatureCoordinationServiceIdempotencyTest {
     void terminalEnvelopeIsNotPolledAgain() {
         envelope.setStatus(SignatureEnvelopeStatus.COMPLETED);
 
-        SignatureEnvelope result = service.getEnvelopeStatus("envelope-uuid-1");
+        SignatureEnvelope result = service.getEnvelopeStatus(null, "envelope-uuid-1");
 
         assertThat(result.getStatus()).isEqualTo(SignatureEnvelopeStatus.COMPLETED);
         verify(providerAdapter, never()).getEnvelopeStatus(any());
@@ -178,7 +178,7 @@ class SignatureCoordinationServiceIdempotencyTest {
         when(providerAdapter.sendForSignature(any(SignatureRequest.class)))
                 .thenReturn(new EnvelopeHandle("stub-env-new"));
 
-        SignatureEnvelope created = service.sendForSignature("ContractDocument", "doc-2", "MSA",
+        SignatureEnvelope created = service.sendForSignature(null, "ContractDocument", "doc-2", "MSA",
                 List.of(new SignerRequest("signer-1", "Ada Lovelace", "ada@example.com")));
 
         assertThat(created.getStatus()).isEqualTo(SignatureEnvelopeStatus.SENT);
@@ -191,7 +191,7 @@ class SignatureCoordinationServiceIdempotencyTest {
     void voidRefusesATerminalEnvelope() {
         envelope.setStatus(SignatureEnvelopeStatus.COMPLETED);
 
-        assertThatThrownBy(() -> service.voidEnvelope("envelope-uuid-1", "no longer needed"))
+        assertThatThrownBy(() -> service.voidEnvelope(null, "envelope-uuid-1", "no longer needed"))
                 .isInstanceOf(InvalidSignatureTransitionException.class);
         verify(providerAdapter, never()).voidEnvelope(eq("stub-env-abc"), anyString());
     }
