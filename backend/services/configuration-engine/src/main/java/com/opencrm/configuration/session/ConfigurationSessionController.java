@@ -108,8 +108,8 @@ public class ConfigurationSessionController {
     }
 
     /**
-     * ApplyDefaults (DRG-427 / BC-02-04). Role-gated in {@code ConfigurationRoleSecurityConfiguration} (filter chain, so a role-less caller is 403); the session is still tenant- and
-     * owner-scoped in the service. No account or owner claim is read (drg ruling 2026-12-06, roles only).
+     * ApplyDefaults (DRG-427 / BC-02-04). Role-gated in {@code ConfigurationRoleSecurityConfiguration} (filter chain, so a role-less caller is 403); the session is still
+     * tenant-scoped in the service. No account or owner claim is read (drg ruling 2026-12-06, roles only).
      */
     @PostMapping("/{id}/defaults")
     @Operation(summary = "Apply default options to the configuration (ApplyDefaults)")

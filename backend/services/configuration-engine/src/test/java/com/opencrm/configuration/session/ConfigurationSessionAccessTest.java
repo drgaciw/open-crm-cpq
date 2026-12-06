@@ -44,12 +44,13 @@ import static org.mockito.Mockito.when;
 
 /**
  * DRG-950: every {@code /api/v1/configurations/{id}} route resolves its session through one tenant- and
- * owner-scoped lookup. Another tenant's session, and a legacy session with no tenant, are 404 for a tenant
- * caller; a caller with no tenant is 403 ({@code CONFIGURATION_TENANT_REQUIRED}, the DRG-429 rule); within the
- * tenant, only the session owner may change it (Proposed for drg, AC-2), while reads stay open.
+ * scoped lookup. Another tenant's session, and a legacy session with no tenant, are 404 for a tenant
+ * caller; a caller with no tenant is 403 ({@code CONFIGURATION_TENANT_REQUIRED}, the DRG-429 rule). DRG-973 removed
+ * the DRG-950 owner-only mutation rule (drg ruling 2026-12-06, roles only): within the tenant, role checks in the
+ * filter chain are the access control, so any caller in the tenant may read or change a session.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("DRG-950 configuration session access: tenant isolation and owner-only mutation")
+@DisplayName("DRG-950/DRG-973 configuration session access: tenant isolation, no owner scoping")
 class ConfigurationSessionAccessTest {
 
     private static final String TENANT_A = "tenant-a";
@@ -196,23 +197,19 @@ class ConfigurationSessionAccessTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("mutatingRoutes")
-    @DisplayName("AC-2 (Proposed): another user in the same tenant may not change the session (403)")
-    void sameTenantNonOwnerCannotMutate(Route route) {
+    @DisplayName("DRG-973 behaviour change: a second user in the same tenant can now mutate the first user's session")
+    void secondUserInSameTenantCanNowMutateFirstUsersSession(Route route) {
         String alice = TestCallers.signInUserInTenant("alice", TENANT_A, null, "CPQ.User");
-        TestCallers.signInUserInTenant("dave", TENANT_A, null, "CPQ.User");
-        when(sessionRepository.findById(ID)).thenReturn(Optional.of(session(alice, TENANT_A)));
+        TestCallers.signInUserInTenant("dave", TENANT_A, null, "DealDesk");
+        ConfigurationSession aliceSession = session(alice, TENANT_A);
+        when(sessionRepository.findById(ID)).thenReturn(Optional.of(aliceSession));
 
-        assertThatThrownBy(() -> route.call().accept(sessionService, ID))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
-                    assertThat(ex.getErrorCode()).isEqualTo("CONFIGURATION_SESSION_NOT_OWNER");
-                });
-        verify(sessionRepository, never()).save(any());
-        verifyNoInteractions(outboxEventPublisher);
+        assertThatCode(() -> route.call().accept(sessionService, ID)).doesNotThrowAnyException();
+        assertThat(aliceSession.getUserId()).as("the recorded creator is not changed").isEqualTo(alice);
     }
 
     @Test
-    @DisplayName("AC-2 (Proposed): another user in the same tenant may read the session")
+    @DisplayName("DRG-973: another user in the same tenant may read the session")
     void sameTenantNonOwnerCanRead() {
         String alice = TestCallers.signInUserInTenant("alice", TENANT_A, null, "CPQ.User");
         TestCallers.signInUserInTenant("dave", TENANT_A, null, "CPQ.User");

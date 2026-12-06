@@ -62,7 +62,15 @@ class ApprovalHistoryServiceTest {
                 .approvalTier("DEAL_DESK")
                 .build();
         approval.setId(7L);
+        approval.setTenantId("tenant-a");
         when(approvals.findById(7L)).thenReturn(Optional.of(approval));
+        List<ApprovalRequest> visibleCases = new java.util.ArrayList<>();
+        for (long id : new long[]{2L, 3L, 4L, 5L, 7L}) {
+            ApprovalRequest visible = ApprovalRequest.builder().quoteId("42").tenantId("tenant-a").build();
+            visible.setId(id);
+            visibleCases.add(visible);
+        }
+        when(approvals.findScopedByQuoteId("42", "tenant-a", null)).thenReturn(visibleCases);
     }
 
     @AfterEach
@@ -73,7 +81,7 @@ class ApprovalHistoryServiceTest {
     @Test
     @DisplayName("timeline is oldest first, and the same timestamp keeps id order")
     void ordersByTimeThenIdAndKeepsLinks() {
-        TestCallers.signInUser("desk-1", "DealDesk");
+        TestCallers.signInUserInTenant("desk-1", "tenant-a", null, "DealDesk");
         when(timeline.findByQuoteIdAndDeletedFalseOrderByOccurredAtAscIdAsc("42")).thenReturn(List.of(
                 row(30L, T0.plusSeconds(30), ApprovalTimelineKind.GRANTED, "ApprovalGranted", "ship it", 5L, null, null,
                         null, "DEAL_DESK"),
@@ -125,7 +133,7 @@ class ApprovalHistoryServiceTest {
     @Test
     @DisplayName("a comment and its reply land on the timeline with quote and thread links")
     void commentAndReplyRecordLinks() {
-        TestCallers.signInUser("desk-1", "DealDesk");
+        TestCallers.signInUserInTenant("desk-1", "tenant-a", null, "DealDesk");
         when(comments.save(any(ApprovalCaseComment.class))).thenAnswer(invocation -> {
             ApprovalCaseComment comment = invocation.getArgument(0);
             comment.setId(comment.getParentCommentId() == null ? 100L : 101L);
@@ -166,6 +174,52 @@ class ApprovalHistoryServiceTest {
         assertEquals("42", first.getQuoteId());
         assertEquals(101L, reply.getCommentId());
         assertEquals(100L, reply.getParentCommentId());
+    }
+
+    @Test
+    @DisplayName("DRG-960: another tenant's case is not found for history and comments, and nothing is written")
+    void anotherTenantsCaseIsNotFound() {
+        TestCallers.signInUserInTenant("desk-2", "tenant-b", null, "DealDesk");
+
+        assertThrows(com.opencrm.common.exception.ResourceNotFoundException.class,
+                () -> history.getApprovalHistoryForCase(7L));
+        assertThrows(com.opencrm.common.exception.ResourceNotFoundException.class,
+                () -> history.addComment(7L, ApprovalCommentRequest.builder().body("hi").quoteVersion(1L).build()));
+
+        verify(timeline, never()).findByApprovalRequestIdAndDeletedFalseOrderByOccurredAtAscIdAsc(any());
+        verify(timeline, never()).save(any());
+        verify(comments, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("DRG-960: another account's case is not found when the token carries an account")
+    void anotherAccountsCaseIsNotFound() {
+        approvals.findById(7L).orElseThrow().setAccountId("acct-1");
+        TestCallers.signInUserInTenant("desk-1", "tenant-a", "acct-2", "DealDesk");
+
+        assertThrows(com.opencrm.common.exception.ResourceNotFoundException.class,
+                () -> history.getApprovalHistoryForCase(7L));
+    }
+
+    @Test
+    @DisplayName("DRG-960: the by-quote timeline holds only the caller's cases")
+    void byQuoteTimelineIsFilteredToVisibleCases() {
+        TestCallers.signInUserInTenant("desk-2", "tenant-b", null, "DealDesk");
+        when(timeline.findByQuoteIdAndDeletedFalseOrderByOccurredAtAscIdAsc("42")).thenReturn(List.of(
+                row(1L, T0, ApprovalTimelineKind.GRANTED, "ApprovalGranted", "other tenant", 5L, null, null, null, "DEAL_DESK")));
+        when(approvals.findScopedByQuoteId("42", "tenant-b", null)).thenReturn(List.of());
+
+        assertEquals(List.of(), history.getApprovalHistory("42"));
+    }
+
+    @Test
+    @DisplayName("DRG-960: a token without tid is refused")
+    void tokenWithoutTenantIsRefused() {
+        TestCallers.signInUser("desk-1", "DealDesk");
+
+        BusinessException refused = assertThrows(BusinessException.class, () -> history.getApprovalHistory("42"));
+        assertEquals("TENANT_REQUIRED", refused.getErrorCode());
+        assertThrows(BusinessException.class, () -> history.getApprovalHistoryForCase(7L));
     }
 
     @ParameterizedTest(name = "{0} is refused")

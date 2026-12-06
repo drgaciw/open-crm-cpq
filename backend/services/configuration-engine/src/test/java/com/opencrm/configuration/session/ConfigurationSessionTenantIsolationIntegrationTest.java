@@ -52,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * DRG-950 cross-tenant negative test (DoD C17): every {@code /api/v1/configurations/{id}} route, through the real
  * controller, exception handler, service and Flyway schema on PostgreSQL. A tenant-b caller gets 404 for a tenant-a
  * session and for a legacy session with no tenant, and the rows are left unchanged; a caller with no tenant gets
- * 403; within tenant-a, a user other than the owner may read but not change the session. The signed-in caller is
+ * 403; within tenant-a, any caller may read and change the session (DRG-973 removed the owner-only rule). The signed-in caller is
  * put in the security context directly ({@link TestCallers}); the token filter chain itself is covered by
  * {@code SecurityBaselineTest}.
  */
@@ -76,7 +76,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                         + "com.azure.spring.cloud.autoconfigure.implementation.aadb2c.configuration.AadB2cResourceServerAutoConfiguration,"
                         + "com.azure.spring.cloud.autoconfigure.implementation.kafka.AzureEventHubsKafkaOAuth2AutoConfiguration"
         })
-@DisplayName("DRG-950 configuration session routes: cross-tenant isolation on PostgreSQL")
+@DisplayName("DRG-950/DRG-973 configuration session routes: cross-tenant isolation on PostgreSQL")
 class ConfigurationSessionTenantIsolationIntegrationTest {
 
     private static final String TENANT_A = "tenant-a";
@@ -138,6 +138,7 @@ class ConfigurationSessionTenantIsolationIntegrationTest {
                 get("/api/v1/configurations/{id}", id),
                 post("/api/v1/configurations/{id}/selections", id).param("optionKey", "color").param("optionValue", "blue"),
                 delete("/api/v1/configurations/{id}/selections/{optionKey}", id, "color"),
+                post("/api/v1/configurations/{id}/defaults", id),
                 post("/api/v1/configurations/{id}/validate", id),
                 post("/api/v1/configurations/{id}/complete", id),
                 post("/api/v1/configurations/{id}/freeze", id),
@@ -209,21 +210,20 @@ class ConfigurationSessionTenantIsolationIntegrationTest {
     }
 
     @Test
-    @DisplayName("AC-2 (Proposed): another tenant-a user may read the session but every change is 403")
-    void sameTenantNonOwnerReadsButCannotChange() throws Exception {
-        Map<String, Object> before = row(aliceSession);
-        TestCallers.signInUserInTenant("dave", TENANT_A, null, "CPQ.User");
+    @DisplayName("DRG-973 behaviour change: a second tenant-a user can now change the first user's session")
+    void secondUserInSameTenantCanNowChangeFirstUsersSession() throws Exception {
+        TestCallers.signInUserInTenant("dave", TENANT_A, null, "DealDesk");
 
-        List<RequestBuilder> routes = idRoutes(aliceSession);
-        mvc.perform(routes.get(0)).andExpect(status().isOk());
-        for (RequestBuilder change : routes.subList(1, routes.size())) {
-            mvc.perform(change)
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.errorCode").value("CONFIGURATION_SESSION_NOT_OWNER"));
-        }
+        mvc.perform(get("/api/v1/configurations/{id}", aliceSession)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/configurations/{id}/selections", aliceSession)
+                        .param("optionKey", "color").param("optionValue", "blue"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/configurations/{id}/validate", aliceSession)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/configurations/{id}/cancel", aliceSession)).andExpect(status().isOk());
 
-        assertThat(row(aliceSession)).isEqualTo(before);
-        assertThat(selections(aliceSession)).containsExactly(Map.entry("color", "red"));
+        assertThat(selections(aliceSession)).containsExactly(Map.entry("color", "blue"));
+        assertThat(row(aliceSession).get("status")).isEqualTo("CANCELLED");
+        assertThat(row(aliceSession).get("user_id")).as("the recorded creator is not changed").isEqualTo(alice);
     }
 
     @Test

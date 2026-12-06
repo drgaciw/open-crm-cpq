@@ -129,8 +129,9 @@ public class ApprovalService {
                 .reason(request.getReason() != null ? request.getReason() : "Quote approval submitted via BFF")
                 .tenantId(scope.tenantId())
                 .accountId(scope.accountId())
-                .escalationPath(blankToNull(request.getEscalationPath()))
-                .slaDeadline(request.getSlaDeadline() != null ? request.getSlaDeadline() : submittedAt.plus(slaWindow))
+                // DRG-960: the escalation path and SLA deadline are the service's, never the caller's.
+                .escalationPath(null)
+                .slaDeadline(submittedAt.plus(slaWindow))
                 .build();
 
         ApprovalRequest saved = approvalRequestRepository.save(entity);
@@ -400,17 +401,7 @@ public class ApprovalService {
      * another tenant (user decision, 2026-11-24). Dev mode returns before this method.
      */
     void requireSameTenant(ApprovalRequest request) {
-        ApprovalPrincipal.Scope scope = ApprovalPrincipal.current();
-        if (!scope.enforced()) {
-            return;
-        }
-        String owner = request.getTenantId() == null ? null : request.getTenantId().strip();
-        if (owner == null || owner.isEmpty() || !owner.equals(scope.tenantId())) {
-            throw new ResourceNotFoundException("ApprovalRequest", request.getId());
-        }
-        if (scope.accountId() != null && !scope.accountId().equals(request.getAccountId())) {
-            throw new ResourceNotFoundException("ApprovalRequest", request.getId());
-        }
+        ApprovalTenancy.requireSameTenant(request);
     }
 
     /**

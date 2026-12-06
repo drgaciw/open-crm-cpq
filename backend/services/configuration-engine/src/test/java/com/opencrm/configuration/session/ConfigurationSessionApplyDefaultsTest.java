@@ -137,16 +137,6 @@ class ConfigurationSessionApplyDefaultsTest {
     }
 
     @Test
-    @DisplayName("only the session owner may apply defaults (403)")
-    void nonOwnerIsForbidden() {
-        session.setUserId(TestTokens.oidOf("someone-else"));
-        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
-
-        assertThatThrownBy(() -> service.applyDefaults(1L)).isInstanceOf(BusinessException.class);
-        verify(constraintSolver, never()).defaultSelections(any());
-    }
-
-    @Test
     @DisplayName("a frozen configuration rejects ApplyDefaults")
     void frozenIsRejected() {
         session.setStatus(ConfigurationStatus.FROZEN);

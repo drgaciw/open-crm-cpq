@@ -70,6 +70,19 @@ class AgentLedgerControllerTest {
         authenticate(null); mvc.perform(get("/api/v1/ai/usage")).andExpect(status().isForbidden());
         verifyNoInteractions(ledger);
     }
+    @Test void missingTenantIsForbiddenOnEveryRoute() throws Exception {
+        authenticate(null);
+        String json="application/json";
+        mvc.perform(post("/api/v1/ai/runs").contentType(json).content("{\"taskId\":\""+id+"\",\"provider\":\"azure\",\"model\":\"gpt\"}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/ai/runs/"+id)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/ai/runs/"+id+"/complete")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/ai/runs/"+id+"/fail").contentType(json).content("{\"errorCode\":\"TIMEOUT\"}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/ai/runs/"+id+"/actions").contentType(json).content("{\"kind\":\"LLM\",\"tool\":\"chat\",\"provider\":\"azure\",\"model\":\"gpt\",\"promptTokens\":1,\"completionTokens\":2,\"inputUsdPerMillion\":0.125,\"outputUsdPerMillion\":0.375,\"latencyMs\":7}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/ai/runs/"+id+"/actions")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/ai/runs/"+id+"/audit-events").contentType(json).content("{\"eventType\":\"REVIEWED\"}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/ai/runs/"+id+"/audit-events")).andExpect(status().isForbidden());
+        verifyNoInteractions(ledger);
+    }
     @Test void anonymousIsUnauthorizedEvenIfHeaderPresent() throws Exception {
         clear(); mvc.perform(get("/api/v1/ai/usage").header("X-Tenant-Id","tenant"))
                 .andExpect(status().isUnauthorized()); verifyNoInteractions(ledger);
