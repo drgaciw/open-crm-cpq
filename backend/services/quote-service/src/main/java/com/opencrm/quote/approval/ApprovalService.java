@@ -165,18 +165,22 @@ public class ApprovalService {
             throw new PolicyBlockedException(policyVerdict.summary(), policyVerdict.reasonCodes());
         }
 
+        // DRG-960 AC-4: the tier priced for this quote is the tier submitted. The request's tier is used only when
+        // pricing has not set one. The quote mapper never takes approvalTier from a request body.
+        String tier = quote.getApprovalTier() != null ? quote.getApprovalTier() : request.getTier().name();
+
         Long submissionVersion = quote.getVersion();
         RoutingApprovalDto remote = approvalRoutingClient.submit(RoutingApprovalSubmitRequest.builder()
                 .idempotencyKey("quote-submit:" + quote.getId() + ":" + quote.getUuid() + ":" + submissionVersion)
                 .quoteId(String.valueOf(quoteId))
-                .tier(request.getTier().name())
+                .tier(tier)
                 .reason("Quote approval submitted via BFF")
                 .pricingFingerprint(fingerprint)
                 .governingPeriod(fingerprint == null ? null : 1)
                 .build());
 
         if (!String.valueOf(quoteId).equals(remote.getQuoteId()) || remote.getId() == null
-                || !request.getTier().name().equals(remote.getApprovalTier()) || !"PENDING".equals(remote.getStatus())) {
+                || !tier.equals(remote.getApprovalTier()) || !"PENDING".equals(remote.getStatus())) {
             throw new BusinessException("Routing returned an incompatible submission",
                     HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_INVALID_RESPONSE");
         }
@@ -185,7 +189,7 @@ public class ApprovalService {
         RoutingApprovalDto current = approvalRoutingClient.getById(remote.getId());
         if (current == null || !remote.getId().equals(current.getId())
                 || !String.valueOf(quoteId).equals(current.getQuoteId())
-                || !request.getTier().name().equals(current.getApprovalTier())
+                || !tier.equals(current.getApprovalTier())
                 || !java.util.Set.of("PENDING", "APPROVED", "REJECTED").contains(current.getStatus())) {
             throw new BusinessException("Canonical approval changed; refresh before continuing",
                     HttpStatus.CONFLICT, "APPROVAL_SUBMISSION_STATE_CHANGED");
@@ -195,11 +199,11 @@ public class ApprovalService {
         // Single-writer: do NOT persist a local ApprovalRequest on submit.
         quote.setStatus(quoteStatusFor(current.getStatus()));
         quote.setApprovalState(ApprovalState.valueOf(current.getStatus()));
-        quote.setApprovalTier(request.getTier().name());
+        quote.setApprovalTier(tier);
         quoteRepository.save(quote);
 
         log.info("Quote {} submitted for {} approval (routing id={})",
-                quote.getQuoteNumber(), request.getTier(), remote.getId());
+                quote.getQuoteNumber(), tier, remote.getId());
         return toDtoFromRouting(current);
     }
 

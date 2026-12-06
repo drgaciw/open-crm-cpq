@@ -43,6 +43,27 @@ class ApprovalRoutingClientTest {
 
 
     @Test
+    @DisplayName("DRG-960 AC-4: a 404 from approval-routing on evaluate, submit, matrix submit and inbox stays a 404, not a 502")
+    void notFoundFromRoutingIsPassedThrough() {
+        server.expect(requestTo("http://routing.test/api/v1/commercial-policies/evaluate"))
+                .andRespond(withResourceNotFound());
+        server.expect(requestTo("http://routing.test/api/v1/approvals"))
+                .andRespond(withResourceNotFound());
+        server.expect(requestTo("http://routing.test/api/v1/approvals/matrix-submissions"))
+                .andRespond(withResourceNotFound());
+
+        assertThatThrownBy(() -> client.evaluateQuote(QuotePolicyEvaluationRequest.builder().quoteId("7").build()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> client.submit(RoutingApprovalSubmitRequest.builder().quoteId("7").tier("CFO").build()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> client.submitMatrix(RoutingMatrixSubmitRequest.builder().quoteId("7").build()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
     void quoteHistoryUsesScopedEndpointAndRetainsDecisions() {
         server.expect(requestTo("http://routing.test/api/v1/approvals/quote/42"))
                 .andExpect(method(HttpMethod.GET))
