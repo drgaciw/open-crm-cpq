@@ -48,6 +48,7 @@ class ConfigurationRuleUpdateHttpTest {
         ConfigurationRule rule = ConfigurationRule.builder().id(3L).name("Legacy").sourceProductId(12L)
                 .targetProductId(13L).ruleType(ConfigRuleType.REQUIRES).status("ACTIVE").build();
         when(rules.findByIdAndDeletedFalse(3L)).thenReturn(Optional.of(rule));
+        when(products.findByIdAndDeletedFalse(12L)).thenReturn(Optional.of(Product.builder().id(12L).build()));
         when(products.findByIdAndDeletedFalse(13L)).thenReturn(Optional.of(Product.builder().id(13L).build()));
         when(rules.save(rule)).thenReturn(rule);
         when(rules.findBySourceProductIdInAndDeletedFalse(List.of(12L))).thenReturn(List.of(rule));

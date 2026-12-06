@@ -1,7 +1,11 @@
 package com.opencrm.product.catalog;
 
+import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.SecurityUtils;
 import com.opencrm.security.UserContext;
+
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Entra {@code tid} of the current user token, the same deliberately weak per-deployment interim quote-service
@@ -22,5 +26,18 @@ public final class ProductTenantResolver {
                 .filter(value -> !value.isBlank())
                 .map(String::strip)
                 .orElse(null);
+    }
+
+    /**
+     * DRG-970: the product's tenant must equal the caller's; a null tenant matches only a null-tenant caller.
+     * An unknown, deleted or foreign id is the same {@link ResourceNotFoundException}, so a 404 never says which.
+     */
+    public static Product requireOwned(ProductRepository repository, Long id, String label) {
+        return findOwned(repository, id).orElseThrow(() -> new ResourceNotFoundException(label, id));
+    }
+
+    public static Optional<Product> findOwned(ProductRepository repository, Long id) {
+        String tenantId = currentTenantId();
+        return repository.findByIdAndDeletedFalse(id).filter(product -> Objects.equals(product.getTenantId(), tenantId));
     }
 }

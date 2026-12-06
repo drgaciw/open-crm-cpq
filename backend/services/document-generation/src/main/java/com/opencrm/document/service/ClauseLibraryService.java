@@ -49,10 +49,22 @@ public class ClauseLibraryService {
     public ClauseDto approve(Long versionId) {
         ClauseVersion version = findVersion(versionId);
         if (version.getStatus() != ClauseStatus.DRAFT) throw new IllegalStateException("Only DRAFT clauses can be approved");
+        String approver = tenant.requiredActor();
+        requireSecondPerson(version, approver);
         version.setStatus(ClauseStatus.APPROVED);
-        version.setApprovedBy(tenant.requiredActor());
+        version.setApprovedBy(approver);
         version.setApprovedAt(Instant.now());
         return toDto(versions.save(version));
+    }
+
+    /**
+     * Author/approver separation (owner decision pending, see docs/security/drg-959-clause-role-table.md). Rows
+     * with no recorded author (created before auditing) are not refused. Drop this method and its call to remove
+     * the rule.
+     */
+    private static void requireSecondPerson(ClauseVersion version, String approver) {
+        if (approver.equals(version.getCreatedBy()))
+            throw new BusinessException("Approver must differ from the revision's author", HttpStatus.FORBIDDEN);
     }
 
     @Transactional

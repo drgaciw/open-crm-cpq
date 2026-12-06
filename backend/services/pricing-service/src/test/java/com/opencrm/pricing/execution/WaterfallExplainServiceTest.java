@@ -27,7 +27,7 @@ class WaterfallExplainServiceTest {
     void setup() {
         repository = mock(PricingAuditLogRepository.class);
         service = new WaterfallExplainService(repository, mapper);
-        PricingExecutionController controller = new PricingExecutionController(mock(PricingExecutionService.class));
+        PricingExecutionController controller = new PricingExecutionController(mock(PricingExecutionService.class), new PriceOverridePolicy(new com.opencrm.security.CurrentActor("service:test", true)), new PricingAuditViews());
         controller.setWaterfallExplainService(service);
         mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
     }

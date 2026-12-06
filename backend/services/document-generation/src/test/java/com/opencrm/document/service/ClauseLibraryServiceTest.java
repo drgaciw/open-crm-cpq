@@ -9,6 +9,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -64,6 +65,38 @@ class ClauseLibraryServiceTest {
         assertEquals(ClauseStatus.APPROVED, result.status());
         assertEquals("verified-user", result.approvedBy());
         assertNotNull(result.approvedAt());
+    }
+    @Test void authorCannotApproveOwnRevision() {
+        ClauseVersion v = version(ClauseStatus.DRAFT);
+        v.setCreatedBy("alice");
+        when(versions.findByIdAndTenantIdAndDeletedFalse(10L, "tenant-a")).thenReturn(Optional.of(v));
+        when(tenant.requiredActor()).thenReturn("alice");
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.approve(10L));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+    }
+    @Test void selfApprovalRefusedAndSelectionUnchanged() {
+        ClauseVersion v = version(ClauseStatus.DRAFT);
+        v.setCreatedBy("alice");
+        when(versions.findByIdAndTenantIdAndDeletedFalse(10L, "tenant-a")).thenReturn(Optional.of(v));
+        when(tenant.requiredActor()).thenReturn("alice");
+        assertThrows(BusinessException.class, () -> service.approve(10L));
+        assertEquals(ClauseStatus.DRAFT, v.getStatus());
+        assertNull(v.getApprovedBy());
+        assertNull(v.getApprovedAt());
+        verify(versions, never()).save(any());
+    }
+    @Test void aDifferentActorMayApprove() {
+        ClauseVersion v = version(ClauseStatus.DRAFT);
+        v.setCreatedBy("alice");
+        when(versions.findByIdAndTenantIdAndDeletedFalse(10L, "tenant-a")).thenReturn(Optional.of(v));
+        when(tenant.requiredActor()).thenReturn("bob");
+        when(versions.save(v)).thenReturn(v);
+        assertEquals("bob", service.approve(10L).approvedBy());
+    }
+    @Test void crossTenantApproveAndRetireAreNotFoundAndChangeNothing() {
+        assertThrows(ResourceNotFoundException.class, () -> service.approve(10L));
+        assertThrows(ResourceNotFoundException.class, () -> service.retire(10L));
+        verify(versions, never()).save(any());
     }
     @Test void approvedOrRetiredRevisionsCannotBeReapproved() {
         for (ClauseStatus status : List.of(ClauseStatus.APPROVED, ClauseStatus.RETIRED)) {

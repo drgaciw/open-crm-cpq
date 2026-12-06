@@ -28,6 +28,14 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.util.StringUtils;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.authority.mapping.GrantedAuthoritiesMapper;
+import org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority;
+import com.opencrm.security.web.EntraRoleAuthorities;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -80,6 +88,7 @@ public class GatewayLoginConfiguration {
 
         OidcAuthorizationCodeReactiveAuthenticationManager authenticationManager =
                 new OidcAuthorizationCodeReactiveAuthenticationManager(codeClient, new OidcReactiveOAuth2UserService());
+        authenticationManager.setAuthoritiesMapper(roleAuthorities(security.getJwt().getRolesClaim()));
 
         OidcClientInitiatedServerLogoutSuccessHandler logout =
                 new OidcClientInitiatedServerLogoutSuccessHandler(registrations);
@@ -94,6 +103,24 @@ public class GatewayLoginConfiguration {
                         ? "workload identity" : "client secret");
         return new GatewayLogin(registration.getRegistrationId(), registrations, authorizedClients, clientManager,
                 authenticationManager, logout, login.getSuccessUrl());
+    }
+
+    /** Adds the ID token's app roles as authorities, the same mapping the bearer lane uses. */
+    static GrantedAuthoritiesMapper roleAuthorities(String rolesClaim) {
+        return authorities -> {
+            Set<GrantedAuthority> mapped = new LinkedHashSet<>(authorities);
+            for (GrantedAuthority authority : authorities) {
+                if (authority instanceof OidcUserAuthority oidc) {
+                    List<String> roles = oidc.getIdToken().getClaimAsStringList(rolesClaim);
+                    if (roles != null) {
+                        roles.stream().filter(StringUtils::hasText)
+                                .map(role -> new SimpleGrantedAuthority(EntraRoleAuthorities.authorityFor(role)))
+                                .forEach(mapped::add);
+                    }
+                }
+            }
+            return mapped;
+        };
     }
 
     /** Redeems the authorization code, authenticating the gateway with {@code clientAuthentication}. */

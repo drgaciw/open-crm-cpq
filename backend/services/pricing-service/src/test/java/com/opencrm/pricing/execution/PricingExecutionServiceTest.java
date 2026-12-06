@@ -116,6 +116,30 @@ class PricingExecutionServiceTest {
     }
 
     @Test
+    @DisplayName("DRG-972: the audit row records the token's actor, never anything from the request body")
+    void executeRecordsActorFromToken() throws Exception {
+        doNothing().when(contextValidator).validate(any(PricingContext.class));
+        when(customerRepository.findByExternalIdAndDeletedFalse("CUST-001"))
+                .thenReturn(java.util.Optional.of(defaultCustomer));
+        when(ruleSetRepository.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), any()))
+                .thenReturn(new ArrayList<>());
+        when(priceBookResolutionClient.resolveBatch(eq("NA"), eq(List.of("PROD-001"))))
+                .thenReturn(batchWithEntry(BigDecimal.valueOf(100.0)));
+        when(metricsCalculator.calculate(any(PricingResult.class), eq(12), eq(defaultCustomer)))
+                .thenReturn(defaultMetrics);
+        when(objectMapper.writeValueAsString(any())).thenReturn("{}");
+        String actor = com.opencrm.security.test.TestCallers.signInUser("dana", "DealDesk");
+        try {
+            executionService.execute(defaultContext);
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+        org.mockito.ArgumentCaptor<PricingAuditLog> saved = org.mockito.ArgumentCaptor.forClass(PricingAuditLog.class);
+        verify(auditLogRepository).save(saved.capture());
+        assertEquals(actor, saved.getValue().getExecutedBy());
+    }
+
+    @Test
     @DisplayName("simulate() should calculate pricing without persisting audit log")
     void simulateShouldCalculatePricingWithoutAudit() {
         doNothing().when(contextValidator).validate(any(PricingContext.class));

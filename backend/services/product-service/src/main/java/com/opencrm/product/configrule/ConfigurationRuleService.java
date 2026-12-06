@@ -3,6 +3,7 @@ package com.opencrm.product.configrule;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.product.catalog.ProductRepository;
+import com.opencrm.product.catalog.ProductTenantResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -28,12 +29,10 @@ public class ConfigurationRuleService {
     public ConfigurationRuleDto create(ConfigRuleCreateRequest request) {
         log.debug("Creating config rule: {}", request.getName());
 
-        productRepository.findByIdAndDeletedFalse(request.getSourceProductId())
-                .orElseThrow(() -> new ResourceNotFoundException("Source Product", request.getSourceProductId()));
+        ProductTenantResolver.requireOwned(productRepository, request.getSourceProductId(), "Source Product");
 
         if (request.getTargetProductId() != null) {
-            productRepository.findByIdAndDeletedFalse(request.getTargetProductId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Target Product", request.getTargetProductId()));
+            ProductTenantResolver.requireOwned(productRepository, request.getTargetProductId(), "Target Product");
         }
 
         ConfigurationRule rule = configRuleMapper.toEntity(request);
@@ -47,11 +46,9 @@ public class ConfigurationRuleService {
     }
 
     public ConfigurationRuleDto update(Long id, ConfigRuleUpdateRequest request) {
-        ConfigurationRule rule = configRuleRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("ConfigurationRule", id));
+        ConfigurationRule rule = requireOwnedRule(id);
         if (request.targetProductId() != null) {
-            productRepository.findByIdAndDeletedFalse(request.targetProductId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Target Product", request.targetProductId()));
+            ProductTenantResolver.requireOwned(productRepository, request.targetProductId(), "Target Product");
         }
 
         rule.setName(request.name().trim());
@@ -67,25 +64,24 @@ public class ConfigurationRuleService {
 
     @Transactional(readOnly = true)
     public ConfigurationRuleDto getById(Long id) {
-        ConfigurationRule rule = configRuleRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("ConfigurationRule", id));
+        ConfigurationRule rule = requireOwnedRule(id);
         return configRuleMapper.toDto(rule);
     }
 
     @Transactional(readOnly = true)
     public List<ConfigurationRuleDto> getBySourceProduct(Long sourceProductId) {
+        ProductTenantResolver.requireOwned(productRepository, sourceProductId, "Product");
         return configRuleRepository.findBySourceProductIdAndDeletedFalseOrderByPriorityDesc(sourceProductId)
                 .stream().map(configRuleMapper::toDto).toList();
     }
 
     @Transactional(readOnly = true)
     public Page<ConfigurationRuleDto> list(Pageable pageable) {
-        return configRuleRepository.findByDeletedFalse(pageable).map(configRuleMapper::toDto);
+        return configRuleRepository.findOwnedByTenant(ProductTenantResolver.currentTenantId(), pageable).map(configRuleMapper::toDto);
     }
 
     public void delete(Long id) {
-        ConfigurationRule rule = configRuleRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("ConfigurationRule", id));
+        ConfigurationRule rule = requireOwnedRule(id);
         rule.softDelete();
         configRuleRepository.save(rule);
         log.info("Deleted config rule ID: {}", id);
@@ -98,6 +94,11 @@ public class ConfigurationRuleService {
 
         if (selectedProductIds == null || selectedProductIds.isEmpty()) {
             return errors;
+        }
+
+        // DRG-970: every selected product must be the caller's; a foreign or unknown id is a 404, like the other routes.
+        for (Long productId : new HashSet<>(selectedProductIds)) {
+            ProductTenantResolver.requireOwned(productRepository, productId, "Product");
         }
 
         Set<Long> productSet = new HashSet<>(selectedProductIds);
@@ -125,5 +126,12 @@ public class ConfigurationRuleService {
         }
 
         return errors;
+    }
+
+    /** DRG-970: a rule belongs to the tenant of its source product; a foreign rule reads as not found. */
+    private ConfigurationRule requireOwnedRule(Long id) {
+        return configRuleRepository.findByIdAndDeletedFalse(id)
+                .filter(rule -> ProductTenantResolver.findOwned(productRepository, rule.getSourceProductId()).isPresent())
+                .orElseThrow(() -> new ResourceNotFoundException("ConfigurationRule", id));
     }
 }

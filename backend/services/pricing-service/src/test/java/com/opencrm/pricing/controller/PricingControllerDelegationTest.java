@@ -115,7 +115,8 @@ class PricingControllerDelegationTest {
 
     @Test
     void executionController_coversEndpoints() {
-        PricingExecutionController controller = new PricingExecutionController(pricingExecutionService);
+        PricingExecutionController controller = new PricingExecutionController(pricingExecutionService,
+                new com.opencrm.pricing.execution.PriceOverridePolicy(new com.opencrm.security.CurrentActor("service:test", true)), new com.opencrm.pricing.execution.PricingAuditViews());
         PricingContext ctx = PricingContext.builder().quoteExternalId("Q1").build();
         PricingResult result = new PricingResult();
         BulkPricingSimulationResponse bulk = new BulkPricingSimulationResponse();

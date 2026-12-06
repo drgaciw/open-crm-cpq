@@ -3,6 +3,7 @@ package com.opencrm.gateway.config;
 import com.opencrm.gateway.security.GatewayAuthenticationEntryPoint;
 import com.opencrm.gateway.security.GatewayBffProperties;
 import com.opencrm.gateway.security.GatewayLogin;
+import com.opencrm.security.web.EntraRoleAuthorities;
 import com.opencrm.security.web.ManagementEndpoints;
 import com.opencrm.security.web.OpenCrmSecurityAutoConfiguration;
 import com.opencrm.security.web.OpenCrmSecurityProperties;
@@ -18,6 +19,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
@@ -74,6 +80,9 @@ import java.util.Set;
 @EnableConfigurationProperties({OpenCrmSecurityProperties.class, GatewayBffProperties.class})
 public class SecurityConfig {
 
+    /** The authority of the {@code Admin} app role. */
+    static final String ADMIN = EntraRoleAuthorities.authorityFor("Admin");
+
     private static final Set<HttpMethod> SAFE_METHODS =
             Set.of(HttpMethod.GET, HttpMethod.HEAD, HttpMethod.TRACE, HttpMethod.OPTIONS);
 
@@ -105,6 +114,8 @@ public class SecurityConfig {
         http.authorizeExchange(exchanges -> {
                     exchanges.pathMatchers(HttpMethod.GET, "/api/v1/csrf").permitAll();
                     exchanges.pathMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll();
+                    // Route definitions and internal URIs: Admin only (DRG-966).
+                    exchanges.matchers(EndpointRequest.to("gateway")).hasAuthority(ADMIN);
                     if (security.isPermitApiDocs()) {
                         exchanges.pathMatchers("/api-docs/**", "/v3/api-docs/**", "/swagger-ui/**",
                                 "/swagger-ui.html", "/webjars/**").permitAll();
@@ -113,7 +124,9 @@ public class SecurityConfig {
                 })
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(
                         new GatewayAuthenticationEntryPoint(login == null ? null : login.loginPath())))
-                .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt.jwtDecoder(jwtDecoder)));
+                .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt
+                        .jwtDecoder(jwtDecoder)
+                        .jwtAuthenticationConverter(bearerAuthentication(security))));
         if (login != null) {
             http.oauth2Login(oauth2 -> oauth2
                             .clientRegistrationRepository(login.registrations())
@@ -126,6 +139,13 @@ public class SecurityConfig {
                             .logoutSuccessHandler(login.logoutSuccessHandler()));
         }
         return http.build();
+    }
+
+    /** Bearer tokens carry app roles in the roles claim; map them to authorities as every other service does. */
+    static Converter<Jwt, Mono<AbstractAuthenticationToken>> bearerAuthentication(OpenCrmSecurityProperties security) {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(new EntraRoleAuthorities(security.getJwt().getRolesClaim()));
+        return new ReactiveJwtAuthenticationConverterAdapter(converter);
     }
 
     /**

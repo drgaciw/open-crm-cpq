@@ -2,6 +2,7 @@ package com.opencrm.product.option;
 
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.product.catalog.ProductRepository;
+import com.opencrm.product.catalog.ProductTenantResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,7 @@ public class ProductOptionService {
     public ProductOptionGroupDto createGroup(OptionGroupCreateRequest request) {
         log.debug("Creating option group for product ID: {}", request.getProductId());
 
-        productRepository.findByIdAndDeletedFalse(request.getProductId())
-                .orElseThrow(() -> new ResourceNotFoundException("Product", request.getProductId()));
+        ProductTenantResolver.requireOwned(productRepository, request.getProductId(), "Product");
 
         optionGroupConstraintValidator.validateGroupDefinition(
                 request.getMinSelections(),
@@ -43,11 +43,13 @@ public class ProductOptionService {
     public ProductOptionGroupDto getGroupById(Long id) {
         ProductOptionGroup group = optionGroupRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("ProductOptionGroup", id));
+        requireOwnedGroup(group);
         return optionMapper.toGroupDto(group);
     }
 
     @Transactional(readOnly = true)
     public List<ProductOptionGroupDto> getGroupsByProductId(Long productId) {
+        ProductTenantResolver.requireOwned(productRepository, productId, "Product");
         return optionGroupRepository.findByProductIdAndDeletedFalseOrderBySortOrderAsc(productId)
                 .stream().map(optionMapper::toGroupDto).toList();
     }
@@ -57,6 +59,10 @@ public class ProductOptionService {
 
         ProductOptionGroup group = optionGroupRepository.findByIdAndDeletedFalse(groupId)
                 .orElseThrow(() -> new ResourceNotFoundException("ProductOptionGroup", groupId));
+        requireOwnedGroup(group);
+        if (request.getProductId() != null) {
+            ProductTenantResolver.requireOwned(productRepository, request.getProductId(), "Product");
+        }
 
         ProductOption option = ProductOption.builder()
                 .optionGroup(group)
@@ -80,8 +86,16 @@ public class ProductOptionService {
     public void deleteGroup(Long id) {
         ProductOptionGroup group = optionGroupRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("ProductOptionGroup", id));
+        requireOwnedGroup(group);
         group.softDelete();
         optionGroupRepository.save(group);
         log.info("Deleted option group ID: {}", id);
+    }
+
+    /** DRG-970: a group belongs to the tenant of its product; a foreign group reads as not found. */
+    private void requireOwnedGroup(ProductOptionGroup group) {
+        if (ProductTenantResolver.findOwned(productRepository, group.getProductId()).isEmpty()) {
+            throw new ResourceNotFoundException("ProductOptionGroup", group.getId());
+        }
     }
 }
