@@ -83,6 +83,24 @@ class OrganizationServiceTest {
     @DisplayName("create")
     class Create {
 
+        @org.junit.jupiter.api.AfterEach
+        void clearSecurity() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        @DisplayName("records the calling person as owner when the request names none")
+        void recordsCallerAsOwner() {
+            com.opencrm.crm.config.RecordOwnerTest.signInUser("oid-7");
+            when(organizationMapper.toEntity(createRequest)).thenReturn(organization);
+            when(organizationRepository.save(organization)).thenReturn(organization);
+            when(organizationMapper.toDto(organization)).thenReturn(organizationDto);
+
+            organizationService.create(createRequest);
+
+            assertThat(organization.getOwnerId()).isEqualTo("oid-7");
+        }
+
         @Test
         @DisplayName("should create organization successfully")
         void shouldCreateOrganization() {
