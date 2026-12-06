@@ -124,6 +124,28 @@ class ApprovalPolicyGateTest {
         ApprovalRequestDto replay = approvalService.submitForApproval(42L, command());
 
         assertThat(replay.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+        assertThat(replay.getId()).isEqualTo(9001L);
+        assertThat(replay.getTier()).isEqualTo(ApprovalTier.CFO);
+        verify(approvalRoutingClient, org.mockito.Mockito.times(1)).submit(any(RoutingApprovalSubmitRequest.class));
+    }
+
+    @Test
+    @DisplayName("DRG-960 AC-4: with no priced tier, a later request for a different tier gets the pending approval back")
+    void differentTierWhilePendingReturnsTheExistingApproval() {
+        Quote quote = draft();
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null))));
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(pending());
+        when(approvalRoutingClient.getById(9001L)).thenReturn(pending());
+
+        approvalService.submitForApproval(42L, command());
+        ApprovalRequestDto again = approvalService.submitForApproval(42L,
+                ApprovalSubmitRequest.builder().tier(ApprovalTier.CFO).expectedVersion(0L).build());
+
+        assertThat(again.getId()).isEqualTo(9001L);
+        assertThat(again.getTier()).isEqualTo(ApprovalTier.DEAL_DESK);
         verify(approvalRoutingClient, org.mockito.Mockito.times(1)).submit(any(RoutingApprovalSubmitRequest.class));
     }
 
