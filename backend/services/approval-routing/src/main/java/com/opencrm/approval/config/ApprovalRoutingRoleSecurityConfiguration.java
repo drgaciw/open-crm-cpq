@@ -2,9 +2,13 @@ package com.opencrm.approval.config;
 
 import com.opencrm.security.web.EntraRoleAuthorities;
 import com.opencrm.security.web.OpenCrmSecurityCustomizer;
+import com.opencrm.security.web.OpenCrmSecurityProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 
 import java.util.stream.Stream;
 
@@ -20,9 +24,12 @@ import java.util.stream.Stream;
  *   <li><b>Evaluate</b>: {@code CPQ.User}, the three approval tiers and {@code Internal.Invoke}. quote-service
  *       evaluates on the seller's relayed token and falls back to its own service token when no user is on the
  *       thread; the service still refuses a non-user with {@code ACTOR_REQUIRED}.</li>
- *   <li><b>Submit and approval reads</b>: {@code CPQ.User} and the three approval tiers, plus {@code Internal.Invoke}
+ *   <li><b>Approval reads</b>: {@code CPQ.User} and the three approval tiers, plus {@code Internal.Invoke}
  *       for the same relay fallback.</li>
- *   <li><b>Matrix define and read</b>: tiers and {@code Admin}. <b>Matrix submit</b>: {@code CPQ.User} and the tiers.</li>
+ *   <li><b>Submit and matrix submit (DRG-980)</b>: {@code Internal.Invoke} and an allowlisted client id only
+ *       ({@link ApprovalSubmitters}). A person's token is refused here, before the body is read; quote-service
+ *       submits with its own token and names the asking person in the body.</li>
+ *   <li><b>Matrix define and read</b>: tiers and {@code Admin}.</li>
  *   <li><b>Decide, escalate, history, comments, inbox, policy exceptions</b>: {@code DealDesk}, {@code SalesVP},
  *       {@code CFO}.</li>
  * </ul>
@@ -30,6 +37,7 @@ import java.util.stream.Stream;
  * controller prefix ends with a catch-all {@code denyAll()}, so a new route is refused until it gets a rule.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(ApprovalSubmitterProperties.class)
 class ApprovalRoutingRoleSecurityConfiguration {
 
     private static final String ADMIN = "Admin";
@@ -37,11 +45,16 @@ class ApprovalRoutingRoleSecurityConfiguration {
     private static final String[] TIERS = {"DealDesk", "SalesVP", "CFO"};
 
     @Bean
-    OpenCrmSecurityCustomizer approvalRoutingRoleRules() {
+    ApprovalSubmitters approvalSubmitters(ApprovalSubmitterProperties properties,
+                                          OpenCrmSecurityProperties securityProperties, Environment environment) {
+        return new ApprovalSubmitters(properties, securityProperties, environment);
+    }
+
+    @Bean
+    OpenCrmSecurityCustomizer approvalRoutingRoleRules(ApprovalSubmitters submitters) {
         String admin = EntraRoleAuthorities.authorityFor(ADMIN);
         String[] tiers = authorities(Stream.of(TIERS));
         String[] tiersAndAdmin = authorities(Stream.concat(Stream.of(TIERS), Stream.of(ADMIN)));
-        String[] submitters = authorities(Stream.concat(Stream.of("CPQ.User"), Stream.of(TIERS)));
         String[] submittersAndService = authorities(Stream.concat(Stream.of("CPQ.User", INTERNAL), Stream.of(TIERS)));
         return rules -> rules
                 // commercial policies
@@ -61,8 +74,10 @@ class ApprovalRoutingRoleSecurityConfiguration {
                 // approval matrix, matrix submit, inbox
                 .requestMatchers("/api/v1/approvals/matrices", "/api/v1/approvals/matrices/**")
                 .hasAnyAuthority(tiersAndAdmin)
+                .requestMatchers(HttpMethod.POST, "/api/v1/approvals/matrix-submissions")
+                .access((authentication, context) -> new AuthorizationDecision(submitters.permits(authentication.get())))
                 .requestMatchers("/api/v1/approvals/matrix-submissions", "/api/v1/approvals/matrix-submissions/**")
-                .hasAnyAuthority(submitters)
+                .denyAll()
                 .requestMatchers("/api/v1/approvals/inbox", "/api/v1/approvals/inbox/**")
                 .hasAnyAuthority(tiers)
                 // history, comments and decisions: the deal-desk deciders
@@ -72,7 +87,7 @@ class ApprovalRoutingRoleSecurityConfiguration {
                 .hasAnyAuthority(tiers)
                 // submit and reads
                 .requestMatchers(HttpMethod.POST, "/api/v1/approvals")
-                .hasAnyAuthority(submittersAndService)
+                .access((authentication, context) -> new AuthorizationDecision(submitters.permits(authentication.get())))
                 .requestMatchers(HttpMethod.GET, "/api/v1/approvals/pending", "/api/v1/approvals/pending/tier/*",
                         "/api/v1/approvals/quote/*", "/api/v1/approvals/*")
                 .hasAnyAuthority(submittersAndService)

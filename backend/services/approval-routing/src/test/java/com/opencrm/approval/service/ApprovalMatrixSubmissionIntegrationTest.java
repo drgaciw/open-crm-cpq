@@ -76,7 +76,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
                 .build());
         assertThat(defined.getMatrixVersion()).isEqualTo(1);
 
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         List<ApprovalRequestDto> created = matrices.submitForApproval(submit(defined.getId()));
         assertThat(created).extracting(ApprovalRequestDto::getStatus)
                 .containsExactly(com.opencrm.approval.domain.ApprovalStatus.PENDING,
@@ -95,19 +95,21 @@ class ApprovalMatrixSubmissionIntegrationTest {
 
         MatrixSessions.user("other", MatrixSessions.TENANT_B, "DealDesk");
         assertThat(matrices.listPendingApprovals(null, null)).isEmpty();
+        MatrixSessions.service("quote-service");
         assertThatThrownBy(() -> matrices.submitForApproval(SubmitForApprovalRequest.builder()
                 .quoteId("42")
                 .quoteVersion("7")
                 .verdict(PolicyVerdict.REQUIRES_APPROVAL)
-                .quoteTenantId(MatrixSessions.TENANT_A)
+                .quoteTenantId(MatrixSessions.TENANT_B)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
                 .matrixId(defined.getId())
                 .breaches(List.of(PolicyBreachRequest.builder()
                         .breachType("DISCOUNT_PERCENT")
                         .amount(new BigDecimal("25000"))
                         .build()))
                 .build()))
-                .isInstanceOf(BusinessException.class)
-                .extracting("errorCode").isEqualTo("CROSS_TENANT");
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
     }
 
     @Test
@@ -120,12 +122,13 @@ class ApprovalMatrixSubmissionIntegrationTest {
                         rule(1, MatrixStepMode.PARALLEL, QuoteApprovalTier.CFO)))
                 .build());
 
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         List<ApprovalRequestDto> created = matrices.submitForApproval(SubmitForApprovalRequest.builder()
                 .quoteId("99")
                 .quoteVersion("1")
                 .verdict(PolicyVerdict.REQUIRES_APPROVAL)
                 .quoteTenantId(MatrixSessions.TENANT_A)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
                 .matrixId(defined.getId())
                 .breaches(List.of(PolicyBreachRequest.builder()
                         .breachType("DISCOUNT_PERCENT")
@@ -155,6 +158,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
                 .quoteVersion("7")
                 .verdict(PolicyVerdict.REQUIRES_APPROVAL)
                 .quoteTenantId(MatrixSessions.TENANT_A)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
                 .matrixId(matrixId)
                 .breaches(List.of(PolicyBreachRequest.builder()
                         .breachType("DISCOUNT_PERCENT")

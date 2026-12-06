@@ -83,6 +83,20 @@ public class RestClientConfig {
                 .build();
     }
 
+    /**
+     * approval-routing approval submits (DRG-980): always quote-service's own token, never the user's. The signed-in
+     * person travels as {@code actingUserId} in the body. The routes accept only an allowlisted service identity.
+     */
+    @Bean("approvalRoutingSubmitRestClient")
+    public RestClient approvalRoutingSubmitRestClient(
+            @Value("${services.approval-routing.url}") String approvalRoutingServiceUrl, OutboundAuth outboundAuth) {
+        return RestClient.builder()
+                .baseUrl(approvalRoutingServiceUrl)
+                .requestFactory(createRequestFactory())
+                .requestInterceptor(outboundAuth.serviceToken())
+                .build();
+    }
+
     private SimpleClientHttpRequestFactory createRequestFactory() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));

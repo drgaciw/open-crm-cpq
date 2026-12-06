@@ -2,6 +2,9 @@ package com.opencrm.quote.client;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.security.CurrentActor;
+import com.opencrm.security.test.TestCallers;
+import com.opencrm.security.test.TestTokens;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,12 +36,51 @@ class ApprovalRoutingClientTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder().baseUrl("http://routing.test");
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new ApprovalRoutingClient(builder.build());
+        RestClient.Builder submitBuilder = RestClient.builder().baseUrl("http://routing.test");
+        submitServer = MockRestServiceServer.bindTo(submitBuilder).build();
+        client = new ApprovalRoutingClient(builder.build(), submitBuilder.build(),
+                new CurrentActor("service:quote-service", false));
+        alice = TestCallers.signInUserInTenant("alice", "tenant-1", "acct-1", "CPQ.User");
     }
 
     @AfterEach
     void verifyServer() {
+        TestCallers.clear();
         server.verify();
+        submitServer.verify();
+    }
+
+    /** Submits go through the submit client (quote-service's own token), everything else through the relay client. */
+    private MockRestServiceServer submitServer;
+    private String alice;
+
+    @Test
+    @DisplayName("DRG-980: submit and matrix submit use the service-token client and name the signed-in person")
+    void submitsNameTheActingUser() {
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
+                .andExpect(content().json("{\"quoteId\":\"42\",\"actingUserId\":\"" + alice
+                        + "\",\"quoteTenantId\":\"tenant-1\"}"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":{\"id\":1,\"quoteId\":\"42\"}}",
+                        MediaType.APPLICATION_JSON));
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals/matrix-submissions"))
+                .andExpect(content().json("{\"quoteId\":\"42\",\"actingUserId\":\"" + alice + "\"}"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":[]}", MediaType.APPLICATION_JSON));
+
+        client.submit(RoutingApprovalSubmitRequest.builder().quoteId("42").tier("CFO").build());
+        client.submitMatrix(RoutingMatrixSubmitRequest.builder().quoteId("42").build());
+    }
+
+    @Test
+    @DisplayName("DRG-980: a submit without a signed-in person is refused before any call")
+    void submitWithoutAPersonIsRefused() {
+        TestCallers.signInService("quote-service");
+        assertThatThrownBy(() -> client.submit(RoutingApprovalSubmitRequest.builder().quoteId("42").tier("CFO").build()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getErrorCode()).isEqualTo("ACTOR_REQUIRED"));
+        assertThatThrownBy(() -> client.submitMatrix(RoutingMatrixSubmitRequest.builder().quoteId("42").build()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getErrorCode()).isEqualTo("ACTOR_REQUIRED"));
+        TestCallers.clear();
+        assertThatThrownBy(() -> client.submit(RoutingApprovalSubmitRequest.builder().quoteId("42").tier("CFO").build()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
 
@@ -47,9 +89,9 @@ class ApprovalRoutingClientTest {
     void notFoundFromRoutingIsPassedThrough() {
         server.expect(requestTo("http://routing.test/api/v1/commercial-policies/evaluate"))
                 .andRespond(withResourceNotFound());
-        server.expect(requestTo("http://routing.test/api/v1/approvals"))
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
                 .andRespond(withResourceNotFound());
-        server.expect(requestTo("http://routing.test/api/v1/approvals/matrix-submissions"))
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals/matrix-submissions"))
                 .andRespond(withResourceNotFound());
 
         assertThatThrownBy(() -> client.evaluateQuote(QuotePolicyEvaluationRequest.builder().quoteId("7").build()))
@@ -130,11 +172,12 @@ class ApprovalRoutingClientTest {
     @Test
     @DisplayName("submit POSTs to /api/v1/approvals and parses PENDING")
     void submitParsesCreated() {
-        server.expect(requestTo("http://routing.test/api/v1/approvals"))
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
-                        {"quoteId":"42","tier":"DEAL_DESK","reason":"Quote approval submitted via BFF"}
-                        """, true))
+                        {"quoteId":"42","tier":"DEAL_DESK","reason":"Quote approval submitted via BFF",
+                         "actingUserId":"%s","quoteTenantId":"tenant-1"}
+                        """.formatted(alice), true))
                 .andRespond(withSuccess("""
                         {
                           "success": true,
@@ -165,12 +208,13 @@ class ApprovalRoutingClientTest {
     @Test
     void submitIncludesRampBindingWhenPresent() {
         String fingerprint = "a".repeat(64);
-        server.expect(requestTo("http://routing.test/api/v1/approvals"))
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().json("""
                         {"quoteId":"42","tier":"SALES_VP","reason":"Ramp governance",
-                         "pricingFingerprint":"%s","governingPeriod":2}
-                        """.formatted(fingerprint), true))
+                         "pricingFingerprint":"%s","governingPeriod":2,"actingUserId":"%s",
+                         "quoteTenantId":"tenant-1"}
+                        """.formatted(fingerprint, alice), true))
                 .andRespond(withSuccess("""
                         {"success":true,"data":{"id":9002,"quoteId":"42","status":"PENDING",
                          "approvalTier":"SALES_VP","pricingFingerprint":"%s","governingPeriod":2}}
@@ -285,9 +329,9 @@ class ApprovalRoutingClientTest {
     }
     @Test
     void keyedSubmissionSendsKeyAsHeaderNotPayload() {
-        server.expect(requestTo("http://routing.test/api/v1/approvals"))
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("Idempotency-Key", "quote-submit:42:v7"))
-                .andExpect(content().json("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\",\"reason\":null}", true))
+                .andExpect(content().json("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\",\"reason\":null,\"actingUserId\":\"" + alice + "\",\"quoteTenantId\":\"tenant-1\"}", true))
                 .andRespond(withSuccess("{\"success\":true,\"data\":{\"id\":9001,\"quoteId\":\"42\",\"status\":\"PENDING\"}}", MediaType.APPLICATION_JSON));
         assertThat(client.submit(RoutingApprovalSubmitRequest.builder().quoteId("42").tier("DEAL_DESK")
                 .idempotencyKey("quote-submit:42:v7").build()).getId()).isEqualTo(9001L);
