@@ -10,5 +10,5 @@ import java.util.UUID;
 @Repository
 public interface AmendmentDocumentRepository extends JpaRepository<AmendmentDocument, UUID> {
 
-    Optional<AmendmentDocument> findByLifecycleChangeId(UUID lifecycleChangeId);
+    Optional<AmendmentDocument> findByTenantIdAndLifecycleChangeId(UUID tenantId, UUID lifecycleChangeId);
 }

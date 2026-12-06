@@ -21,7 +21,7 @@ import java.util.UUID;
 /** Amendment document aggregate root. State transitions are DRG-581; this mapping only stores the row. */
 @Entity
 @Table(name = "amendment_documents", uniqueConstraints = {
-        @UniqueConstraint(name = "uq_amendment_document_lifecycle", columnNames = "lifecycle_change_id"),
+        @UniqueConstraint(name = "uq_amendment_document_lifecycle", columnNames = {"tenant_id", "lifecycle_change_id"}),
         @UniqueConstraint(name = "uq_amendment_document_seq", columnNames = {"contract_id", "amendment_seq"})
 })
 @Getter
