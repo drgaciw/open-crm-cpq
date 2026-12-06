@@ -1,13 +1,13 @@
 package com.opencrm.pricing.execution.margin;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.opencrm.pricing.execution.MetricsCalculator;
 import com.opencrm.pricing.execution.PricingAuditLog;
 import com.opencrm.pricing.execution.PricingAuditLogRepository;
+import com.opencrm.pricing.execution.trace.CalculationTraceCodec;
 import com.opencrm.pricing.product.PricingProduct;
 import com.opencrm.pricing.waterfall.FinancialMetrics;
 import com.opencrm.pricing.waterfall.PricingContext;
@@ -112,7 +112,7 @@ public final class MarginStage {
      * change to the input prices on the current cost basis. The evaluator still refuses the candidate unless every
      * recorded cost was present and is fresh today (M1).
      */
-    private MarginAssessment findReplay(PricingContext context) throws JsonProcessingException {
+    MarginAssessment findReplay(PricingContext context) throws JsonProcessingException {
         if (context.getQuoteExternalId() == null) {
             return null;
         }
@@ -122,9 +122,8 @@ public final class MarginStage {
         if (prior == null || prior.isEmpty()) {
             return null;
         }
-        // Exact decimals: a recorded unit cost must not pass through a double on its way back.
-        ObjectReader exact = objectMapper.readerFor(JsonNode.class)
-                .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+        // Exact decimals: a recorded unit cost must not pass through a double on its way back, nor lose its scale.
+        ObjectReader exact = CalculationTraceCodec.exactTreeReader(objectMapper);
         JsonNode input = exact.readValue(objectMapper.writeValueAsString(context));
         for (PricingAuditLog audit : prior) {
             if (audit.getWaterfallTrace() == null || audit.getInputSnapshot() == null) {
