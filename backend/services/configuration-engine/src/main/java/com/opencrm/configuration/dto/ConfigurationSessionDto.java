@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * API response DTO for configuration sessions.
@@ -37,6 +38,18 @@ public class ConfigurationSessionDto {
     private String tenantId;
     private ConfigurationStatus status;
     private Map<String, String> selections;
+    /**
+     * ApplyDefaults (DRG-427): the option keys in {@code selections} that were filled by a default rather than chosen
+     * by the seller. Empty when none.
+     */
+    private Set<String> defaultedOptionKeys;
+    /** ApplyDefaults response only (DRG-427): DEFAULT targets not applied, and why. Absent from other responses. */
+    private List<SkippedDefaultDto> skippedDefaults;
+    /**
+     * ApplyDefaults response only (DRG-427): true when the pass limit was reached while defaults were still being
+     * found, so more may remain; call again to continue. Absent from other responses.
+     */
+    private Boolean defaultsTruncated;
     private boolean valid;
     private String validationErrors;
     /**
