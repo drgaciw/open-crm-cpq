@@ -112,6 +112,9 @@ public class ApprovalService {
         }
     }
 
+    /** Fail-closed tier when pricing sets none. CFO is the highest authority; ApprovalPolicyGateTest guards the choice. */
+    private static final ApprovalTier HIGHEST_TIER = ApprovalTier.CFO;
+
     public ApprovalRequestDto submitForApproval(Long quoteId, ApprovalSubmitRequest request) {
         log.debug("Submitting quote {} for approval at tier {} via approval-routing", quoteId, request.getTier());
 
@@ -162,9 +165,15 @@ public class ApprovalService {
             throw new PolicyBlockedException(policyVerdict.summary(), policyVerdict.reasonCodes());
         }
 
-        // DRG-960 AC-4: the tier priced for this quote is the tier submitted. The request's tier is used only when
-        // pricing has not set one. The quote mapper never takes approvalTier from a request body.
-        String tier = quote.getApprovalTier() != null ? quote.getApprovalTier() : request.getTier().name();
+        // DRG-960 AC-4: the tier priced for this quote is the tier submitted. The quote mapper never takes
+        // approvalTier from a request body. DRG-983 AC-4: when pricing has set no tier the request does not choose
+        // one either; the submit fails closed to the highest-authority tier.
+        String tier = quote.getApprovalTier();
+        if (tier == null || tier.isBlank()) {
+            tier = HIGHEST_TIER.name();
+            log.warn("Quote {} has no priced approval tier; routing to {} (request tier {} ignored)",
+                    quoteId, tier, request.getTier());
+        }
 
         Long submissionVersion = quote.getVersion();
         RoutingApprovalDto remote = approvalRoutingClient.submit(RoutingApprovalSubmitRequest.builder()

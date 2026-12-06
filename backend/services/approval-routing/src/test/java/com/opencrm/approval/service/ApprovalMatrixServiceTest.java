@@ -305,6 +305,44 @@ class ApprovalMatrixServiceTest {
     }
 
     @Test
+    @DisplayName("DRG-983 AC-5: more than one active matrix and no named matrix fails closed with 409, a code and a log line")
+    void moreThanOneActiveMatrixFailsClosed() {
+        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
+                .thenReturn(List.of(serialMatrix(), parallelMatrix()));
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ApprovalMatrixService.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender =
+                new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                    .containsExactly(HttpStatus.CONFLICT, "MATRIX_AMBIGUOUS");
+            assertThat(appender.list).anySatisfy(event -> {
+                assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.WARN);
+                assertThat(event.getFormattedMessage()).contains("MATRIX_AMBIGUOUS").contains(MatrixSessions.TENANT_A);
+            });
+        } finally {
+            logger.detachAppender(appender);
+        }
+        verify(requests, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("DRG-983: no active matrix keeps returning 404")
+    void noActiveMatrixIsNotFound() {
+        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
+                .thenReturn(List.of());
+        assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(requests, never()).save(any());
+    }
+
+    @Test
     @DisplayName("the inbox is the caller's tenant and only tiers they may decide")
     void inboxFiltersTenantAndRole() {
         ApprovalRequest dealDesk = pending("DEAL_DESK", MatrixSessions.TENANT_A);

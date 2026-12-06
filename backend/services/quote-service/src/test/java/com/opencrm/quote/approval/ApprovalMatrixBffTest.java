@@ -107,6 +107,28 @@ class ApprovalMatrixBffTest {
     }
 
     @Test
+    @DisplayName("DRG-983 (unchanged): a non-numeric clause actual is sent with amount 0 so it lands in the lowest band")
+    void clauseActualUsesAmountZero() {
+        Quote quote = new Quote();
+        quote.setStatus(QuoteStatus.DRAFT);
+        quote.setTenantId("tenant-a");
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(policyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 4L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "CLAUSE", "NON_STANDARD_PAYMENT_TERMS", null, null))));
+        when(routing.submitMatrix(any())).thenReturn(List.of());
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder().build());
+        }
+        ArgumentCaptor<RoutingMatrixSubmitRequest> sent = ArgumentCaptor.forClass(RoutingMatrixSubmitRequest.class);
+        verify(routing).submitMatrix(sent.capture());
+        assertThat(sent.getValue().getBreaches()).singleElement().satisfies(b -> {
+            assertThat(b.getAmount()).isEqualByComparingTo("0");
+            assertThat(b.getClauseCode()).isEqualTo("NON_STANDARD_PAYMENT_TERMS");
+        });
+    }
+
+    @Test
     @DisplayName("DRG-960 AC-4: a server BLOCKED verdict is refused before routing, whatever the body says")
     void blockedVerdictIsNotRouted() {
         Quote quote = new Quote();
