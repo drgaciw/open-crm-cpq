@@ -10,6 +10,7 @@ export const ATTRIBUTE_DATA_TYPES = [
   'BOOLEAN',
   'DATE',
   'ENUM',
+  'MONEY',
 ] as const;
 
 export type AttributeDataType = (typeof ATTRIBUTE_DATA_TYPES)[number];
@@ -20,6 +21,7 @@ export const ATTRIBUTE_DATA_TYPE_LABELS: Record<AttributeDataType, string> = {
   BOOLEAN: 'Boolean',
   DATE: 'Date',
   ENUM: 'Enum',
+  MONEY: 'Money',
 };
 
 export function isAttributeDataType(
