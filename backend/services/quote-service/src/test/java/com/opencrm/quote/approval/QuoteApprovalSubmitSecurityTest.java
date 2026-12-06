@@ -115,6 +115,15 @@ class QuoteApprovalSubmitSecurityTest {
     }
 
     @Test
+    @DisplayName("CPQ.User passes the chain and the legacy route answers 201")
+    void cpqUserSubmitIs201() throws Exception {
+        when(APPROVALS.submitForApproval(any(), any())).thenReturn(new ApprovalRequestDto());
+        org.junit.jupiter.api.Assertions.assertEquals(201, call(LEGACY, TestTokens.user("bob", "CPQ.User").bearer(),
+                "{\"tier\":\"DEAL_DESK\",\"expectedVersion\":1}"));
+        verify(APPROVALS).submitForApproval(any(), any());
+    }
+
+    @Test
     @DisplayName("a service token has no seller role: 403 on both routes")
     void serviceTokenIs403() throws Exception {
         String bearer = TestTokens.service("quote-service", "Internal.Invoke").bearer();
