@@ -5,6 +5,15 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.opencrm.security.client.OutboundAuth;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import java.time.Instant;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -16,6 +25,7 @@ import java.io.IOException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
@@ -66,13 +76,42 @@ class ProductOwnershipClientTest {
         server.verify();
     }
 
-    @Test
+    @ParameterizedTest(name = "product-service {0} fails closed as 502")
+    @EnumSource(value = HttpStatus.class,
+            names = {"UNAUTHORIZED", "FORBIDDEN", "INTERNAL_SERVER_ERROR", "SERVICE_UNAVAILABLE"})
     @DisplayName("product-service errors fail closed")
-    void upstreamErrorsFailClosed() {
+    void upstreamErrorsFailClosed(HttpStatus upstream) {
         server.expect(requestTo("http://product.test/api/v1/products/10"))
-                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+                .andRespond(withStatus(upstream));
 
-        assertThatThrownBy(() -> client.requireVisibleToCaller("10")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> client.requireVisibleToCaller("10"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(e.getErrorCode()).isEqualTo("PRODUCT_OWNERSHIP_CHECK_FAILED");
+                });
+    }
+
+    @Test
+    @DisplayName("the caller's bearer token reaches product-service through the relay interceptor")
+    void callersTokenIsRelayed() {
+        Jwt jwt = Jwt.withTokenValue("caller-token").header("alg", "RS256").subject("alice")
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600)).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, AuthorityUtils.createAuthorityList("ROLE_CPQ_USER")));
+        try {
+            RestClient.Builder builder = RestClient.builder().baseUrl("http://product.test")
+                    .requestInterceptor(OutboundAuth.withoutServiceIdentity().relayUserToken());
+            MockRestServiceServer relayed = MockRestServiceServer.bindTo(builder).build();
+            relayed.expect(requestTo("http://product.test/api/v1/products/10"))
+                    .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer caller-token"))
+                    .andRespond(withSuccess("{\"success\":true}", MediaType.APPLICATION_JSON));
+
+            new ProductOwnershipClient(builder.build()).requireVisibleToCaller("10");
+
+            relayed.verify();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
