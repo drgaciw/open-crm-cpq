@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -105,6 +106,18 @@ public class ConfigurationSessionController {
             @PathVariable String optionKey) {
         ConfigurationSessionDto session = sessionService.removeSelection(id, optionKey);
         return ApiResponse.success(session, "Selection removed");
+    }
+
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04). Role-gated like the other seller actions; the session is still tenant- and
+     * owner-scoped in the service. No account or owner claim is read (drg ruling 2026-12-06, roles only).
+     */
+    @PostMapping("/{id}/defaults")
+    @PreAuthorize("hasAnyAuthority('ROLE_CPQ_USER','ROLE_DEAL_DESK','ROLE_SALES_VP','ROLE_CFO')")
+    @Operation(summary = "Apply default options to the configuration (ApplyDefaults)")
+    public ApiResponse<ConfigurationSessionDto> applyDefaults(@PathVariable Long id) {
+        ConfigurationSessionDto session = sessionService.applyDefaults(id);
+        return ApiResponse.success(session, "Defaults applied");
     }
 
     @PostMapping("/{id}/validate")

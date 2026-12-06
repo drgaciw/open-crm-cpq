@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -106,6 +107,92 @@ public class ConstraintSolver {
         candidates.removeAll(selectedIds);
         candidates.removeIf(candidate -> excludesAnyOf(candidate, selectedIds));
         return List.copyOf(candidates);
+    }
+
+    /** Option key under which ApplyDefaults records a defaulted product (DRG-427). */
+    public static final String DEFAULT_KEY_PREFIX = "default-";
+
+    /** Upper bound on default-of-default passes, so a rule cycle cannot loop. */
+    private static final int MAX_DEFAULT_PASSES = 10;
+
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04): the selections to add so each active DEFAULT rule of a selected product has
+     * its target selected, as {@code optionKey -> productId} in rule order. Defaults of defaults are followed.
+     *
+     * <p>A default never violates a constraint. A candidate is skipped when adding it would create a hard failure:
+     * a selected product's EXCLUDES targets it, its own EXCLUDES targets a selected product, or its own
+     * REQUIRES/VALIDATES target is not selected. (Checked directly rather than through {@link #evaluate}, because the
+     * shared evaluation core already treats DEFAULT targets as selected.) Pre-existing violations do not block an
+     * unrelated default. The session is not modified. Uses the existing DEFAULT rule type only, so it needs no
+     * rule-set versioning (DRG-426 / BC-18) and no new rule syntax.
+     */
+    public Map<String, String> defaultSelections(ConfigurationSession session) {
+        Map<String, String> added = new LinkedHashMap<>();
+        if (session == null) {
+            return added;
+        }
+        Set<Long> selected = new LinkedHashSet<>(selectedProductIds(session));
+        Set<String> usedKeys = new LinkedHashSet<>();
+        if (session.getSelections() != null) {
+            usedKeys.addAll(session.getSelections().keySet());
+        }
+        for (int pass = 0; pass < MAX_DEFAULT_PASSES; pass++) {
+            boolean changed = false;
+            for (Long source : List.copyOf(selected)) {
+                for (ProductConfigurationRuleDto rule : activeRules(source)) {
+                    Long target = rule.getTargetProductId();
+                    String key = target == null ? null : DEFAULT_KEY_PREFIX + target;
+                    if (target == null || !"DEFAULT".equals(ruleType(rule))
+                            || (rule.getSourceProductId() != null && !source.equals(rule.getSourceProductId()))
+                            || selected.contains(target) || usedKeys.contains(key)
+                            || conflictsWith(target, selected)) {
+                        continue;
+                    }
+                    selected.add(target);
+                    usedKeys.add(key);
+                    added.put(key, String.valueOf(target));
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                break;
+            }
+        }
+        return added;
+    }
+
+    private List<ProductConfigurationRuleDto> activeRules(Long productId) {
+        List<ProductConfigurationRuleDto> rules = ruleClient.getRulesForProduct(productId);
+        if (rules == null) {
+            return List.of();
+        }
+        return rules.stream().filter(ProductRuleEvaluationCore::isActiveRule).toList();
+    }
+
+    /** True when adding {@code candidate} to {@code selected} would introduce a hard rule failure. */
+    private boolean conflictsWith(Long candidate, Set<Long> selected) {
+        for (Long other : selected) {
+            for (ProductConfigurationRuleDto rule : activeRules(other)) {
+                if ("EXCLUDES".equals(ruleType(rule)) && candidate.equals(rule.getTargetProductId())) {
+                    return true;
+                }
+            }
+        }
+        for (ProductConfigurationRuleDto rule : activeRules(candidate)) {
+            Long target = rule.getTargetProductId();
+            if (target == null) {
+                continue;
+            }
+            String type = ruleType(rule);
+            if ("EXCLUDES".equals(type) && selected.contains(target)) {
+                return true;
+            }
+            if (("REQUIRES".equals(type) || "VALIDATES".equals(type))
+                    && !selected.contains(target) && !target.equals(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True when the candidate's own active EXCLUDES rules target any selected product. */

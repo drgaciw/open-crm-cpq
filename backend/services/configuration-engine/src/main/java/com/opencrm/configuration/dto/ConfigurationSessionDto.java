@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * API response DTO for configuration sessions.
@@ -37,6 +38,11 @@ public class ConfigurationSessionDto {
     private String tenantId;
     private ConfigurationStatus status;
     private Map<String, String> selections;
+    /**
+     * ApplyDefaults (DRG-427): the option keys in {@code selections} that were filled by a default rather than chosen
+     * by the seller. Empty when none.
+     */
+    private Set<String> defaultedOptionKeys;
     private boolean valid;
     private String validationErrors;
     /**

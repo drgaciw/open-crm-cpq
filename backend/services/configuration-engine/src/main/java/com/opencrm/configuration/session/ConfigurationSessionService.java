@@ -207,6 +207,29 @@ public class ConfigurationSessionService {
                 optionKey, null, previousValue);
     }
 
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04): fills the session with the targets of its active DEFAULT rules, skipping any
+     * that would introduce a hard constraint violation, and marks each as defaulted. Emits {@code OptionSelected}
+     * (SELECTED) per added default in the same transaction. Same tenant and owner rules as SelectOption.
+     */
+    public ConfigurationSessionDto applyDefaults(Long sessionId) {
+        ConfigurationSession session = findOwnedEntityById(sessionId);
+        ensureSelectable(session);
+
+        Map<String, String> defaults = constraintSolver.defaultSelections(session);
+        defaults.forEach(session::addDefaultedSelection);
+        ConfigurationValidationResult result = constraintSolver.evaluate(session);
+        applyConstraintResult(session, result);
+        ConfigurationSession saved = sessionRepository.save(session);
+        defaults.forEach((key, value) ->
+                publishOptionSelected(saved, OptionSelectedEvent.ACTION_SELECTED, key, value, null));
+
+        ConfigurationSessionDto dto = sessionMapper.toDto(saved);
+        dto.setOpenViolations(result.getViolations() == null ? List.of() : result.getViolations());
+        dto.setAvailableOptionIds(constraintSolver.availableOptionIds(saved));
+        return dto;
+    }
+
     private static void ensureSelectable(ConfigurationSession session) {
         ensureNotFrozen(session);
         if (session.getStatus() != ConfigurationStatus.IN_PROGRESS) {
