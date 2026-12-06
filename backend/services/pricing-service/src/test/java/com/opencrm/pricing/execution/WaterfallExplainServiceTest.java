@@ -58,6 +58,21 @@ class WaterfallExplainServiceTest {
     }
 
     @Test
+    void overflowCostBasisRowExplainsFromWrappedTraceWithoutCostAndKeepsScale() {
+        PricingAuditLog overflow = row(1);
+        overflow.setTraceStatus(com.opencrm.pricing.execution.trace.TraceStatus.OVERFLOW);
+        overflow.setWaterfallTrace("{\"margin\":{\"unitCost\":4.10,\"marginFraction\":0.5},\"waterfall\":"
+                + "{\"steps\":[{\"stepType\":\"DISCOUNT\",\"amount\":-1.20,\"marginPercent\":12.5},"
+                + "{\"stepType\":\"NET_PRICE\",\"amount\":8.80}]}}");
+        when(repository.findById(1L)).thenReturn(Optional.of(overflow));
+        var waterfall = service.explain("Q-1", 1L);
+        assertThat(waterfall.getSteps()).extracting(step -> step.getStepType().name())
+                .containsExactly("DISCOUNT", "NET_PRICE");
+        assertThat(waterfall.getSteps().getFirst().getAmount()).isEqualTo(new java.math.BigDecimal("-1.20"));
+        assertThat(waterfall.getSteps().get(1).getAmount()).isEqualTo(new java.math.BigDecimal("8.80"));
+    }
+
+    @Test
     void doesNotExposeAnAuditBelongingToAnotherQuote() {
         when(repository.findById(1L)).thenReturn(Optional.of(row(1)));
         assertThatThrownBy(() -> service.explain("OTHER", 1L)).isInstanceOf(ResourceNotFoundException.class);
