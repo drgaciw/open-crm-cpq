@@ -51,4 +51,74 @@ class SubscriptionScheduleClientTest {
         assertThatThrownBy(() -> new SubscriptionScheduleClient(builder.build()).byNumber("SUB-R3")).isInstanceOf(BusinessException.class);
         server.verify();
     }
+
+    private static void signInAs(String tid) {
+        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t").header("alg", "none").subject("seller")
+                .claim("tid", tid).claim("oid", "seller-1").claim("scp", "access_as_user").claim("azp", "quote-ui").build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                        jwt, org.springframework.security.core.authority.AuthorityUtils.NO_AUTHORITIES));
+    }
+
+    @org.junit.jupiter.api.AfterEach void clearCaller() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @Test void ownershipClientRelaysTheCallersTokenAndTheInternalClientDoesNot() {
+        var auth=org.mockito.Mockito.mock(com.opencrm.security.client.OutboundAuth.class);
+        org.mockito.Mockito.when(auth.relayUserToken()).thenReturn((request,body,execution) -> {
+            request.getHeaders().setBearerAuth("synthetic-user-token");return execution.execute(request,body);
+        });
+        var builder=new com.opencrm.quote.config.RestClientConfig().subscriptionOwnershipRestClient("http://subscription.test",auth).mutate();
+        var server=MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://subscription.test/api/v1/subscriptions/by-number/SUB-R3/ramp-schedule"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION,"Bearer synthetic-user-token")).andRespond(withSuccess("{}",MediaType.APPLICATION_JSON));
+        builder.build().get().uri("/api/v1/subscriptions/by-number/{n}/ramp-schedule","SUB-R3").retrieve().toBodilessEntity();
+        server.verify();
+        org.mockito.Mockito.verify(auth,org.mockito.Mockito.never()).serviceToken();
+    }
+
+    @Test void aSubscriptionNotVisibleToTheCallersTenantIsNotFoundAndTheInternalReadIsNotMade() {
+        signInAs("tenant-a");
+        var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
+        var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
+        tenantServer.expect(requestTo("http://subscription.test/api/v1/subscriptions/by-number/SUB-R3/ramp-schedule"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> new SubscriptionScheduleClient(internal.build(),tenant.build()).requireVisibleToCaller("SUB-R3"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        tenantServer.verify();internalServer.verify();
+    }
+
+    @Test void aTenantScopedReadThatFailsOtherwiseFailsClosedAsUnavailable() {
+        signInAs("tenant-a");
+        for(HttpStatus failure:new HttpStatus[]{HttpStatus.FORBIDDEN,HttpStatus.BAD_GATEWAY}) {
+            var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
+            var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
+            tenantServer.expect(anything()).andRespond(withStatus(failure));
+            assertThatThrownBy(() -> new SubscriptionScheduleClient(internal.build(),tenant.build()).requireVisibleToCaller("SUB-R3"))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY));
+            internalServer.verify();
+        }
+    }
+
+    @Test void byNumberAloneNeverCallsTheTenantScopedRead() {
+        signInAs("tenant-a");
+        var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
+        var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
+        internalServer.expect(requestTo("http://subscription.test/internal/v1/subscriptions/by-number/SUB-R3/ramp-schedule"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":{\"subscriptionNumber\":\"SUB-R3\"}}",MediaType.APPLICATION_JSON));
+        assertThat(new SubscriptionScheduleClient(internal.build(),tenant.build()).byNumber("SUB-R3").getSubscriptionNumber()).isEqualTo("SUB-R3");
+        internalServer.verify();tenantServer.verify();
+    }
+
+    @Test void aCallWithNoPersonSkipsTheGuardAndKeepsTheInternalRead() {
+        var internal=RestClient.builder().baseUrl("http://subscription.test");var internalServer=MockRestServiceServer.bindTo(internal).build();
+        var tenant=RestClient.builder().baseUrl("http://subscription.test");var tenantServer=MockRestServiceServer.bindTo(tenant).build();
+        internalServer.expect(requestTo("http://subscription.test/internal/v1/subscriptions/by-number/SUB-R3/ramp-schedule"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":{\"subscriptionNumber\":\"SUB-R3\"}}",MediaType.APPLICATION_JSON));
+        var client = new SubscriptionScheduleClient(internal.build(),tenant.build());
+        client.requireVisibleToCaller("SUB-R3");
+        assertThat(client.byNumber("SUB-R3").getSubscriptionNumber()).isEqualTo("SUB-R3");
+        internalServer.verify();tenantServer.verify();
+    }
 }
