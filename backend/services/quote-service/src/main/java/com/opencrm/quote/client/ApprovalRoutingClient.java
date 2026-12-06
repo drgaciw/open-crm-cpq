@@ -543,10 +543,14 @@ public class ApprovalRoutingClient {
         return response.getData();
     }
 
-    /** 401, 403 and 409 are approval-routing's decisions about the caller or the request, not a gateway failure. */
+    /**
+     * 401, 403, 404 and 409 are approval-routing's decisions about the caller or the request, not a gateway failure.
+     * A 404 is how approval-routing hides a quote or case in another tenant, so it must stay a 404 here (DRG-960).
+     * Routes that map a 404 to {@link ResourceNotFoundException} register that handler first and are unchanged.
+     */
     private static boolean isRefusal(HttpStatusCode status) {
         int code = status.value();
-        return code == 401 || code == 403 || code == 409;
+        return code == 401 || code == 403 || code == 404 || code == 409;
     }
 
     /** approval-routing's refusal with its status, error code and message, e.g. 403 {@code APPROVER_ROLE_REQUIRED}. */
