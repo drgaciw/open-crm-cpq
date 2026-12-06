@@ -290,6 +290,28 @@ class BundleStructureIntegrationTest {
     }
 
     @Test
+    void resolveEtagIsTenantScopedAndAnotherTenantNeverGetsNotModified() throws Exception {
+        Product root = product(tenantA, "ROOT");
+        product(tenantA, "SEAT");
+        long bundle = bundle(tenantA, root);
+        String versionA = publish(tenantA);
+        compose(tenantA, bundle, component("SEAT", versionA, true, 1, 1, 1)).andExpect(status().isOk());
+
+        String etag = resolve(tenantA, bundle).andExpect(status().isOk())
+                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        assertThat(etag).startsWith("W/\"");
+        assertThat(resolveConditional(tenantA, bundle, etag).andExpect(status().isNotModified()).andReturn()
+                .getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(etag);
+
+        // Tenant B presenting tenant A's ETag (or *) gets 404, never 304, and no ETag for A's row.
+        for (String presented : List.of(etag, "*")) {
+            var response = resolveConditional(tenantB, bundle, presented).andExpect(status().isNotFound())
+                    .andReturn().getResponse();
+            assertThat(response.getHeader(HttpHeaders.ETAG)).isNull();
+        }
+    }
+
+    @Test
     void aBundleCannotReferenceAnotherTenantsCatalogVersion() throws Exception {
         product(tenantA, "SEAT");
         String versionA = publish(tenantA);
@@ -373,6 +395,12 @@ class BundleStructureIntegrationTest {
 
     private ResultActions resolve(String tenantId, long bundle) throws Exception {
         return mvc.perform(get("/api/v1/product-bundles/" + bundle + "/resolve")
+                .header(HttpHeaders.AUTHORIZATION, TestTokens.user("reader", "CPQ.User").tenantId(tenantId).bearer()));
+    }
+
+    private ResultActions resolveConditional(String tenantId, long bundle, String ifNoneMatch) throws Exception {
+        return mvc.perform(get("/api/v1/product-bundles/" + bundle + "/resolve")
+                .header(HttpHeaders.IF_NONE_MATCH, ifNoneMatch)
                 .header(HttpHeaders.AUTHORIZATION, TestTokens.user("reader", "CPQ.User").tenantId(tenantId).bearer()));
     }
 
