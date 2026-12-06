@@ -10,14 +10,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -25,7 +31,7 @@ import static org.mockito.Mockito.when;
 class ContinuationEvaluationServiceTest {
 
     private final RuleSetRepository repository = mock(RuleSetRepository.class);
-    private final ContinuationEvaluationService service = new ContinuationEvaluationService(repository);
+    private final ContinuationEvaluationService service = new ContinuationEvaluationService(repository, Clock.systemUTC());
 
     private static RuleSet set(String uuid, int version, LocalDate expires) {
         return RuleSet.builder().name(uuid).status(RuleSetStatus.ACTIVE).ruleSetVersion(version)
@@ -69,6 +75,64 @@ class ContinuationEvaluationServiceTest {
             assertThat(l.procedureStatus()).isEqualTo("UNBOUND");
             assertThat(l.inputsDigest()).hasSize(64);
         });
+    }
+
+    private static Clock fixedAt(String instant, ZoneId zone) {
+        return Clock.fixed(Instant.parse(instant), zone);
+    }
+
+    @Test
+    @DisplayName("DRG-983: an absent policyAsOf is today's UTC date, even when the server zone is already on the next day")
+    void absentPolicyAsOfDefaultsToTodayUtc() {
+        // 2026-12-06T23:30Z is already 2026-12-07 in Auckland; the default must still be the UTC date.
+        ContinuationEvaluationService utc = new ContinuationEvaluationService(repository,
+                fixedAt("2026-12-06T23:30:00Z", ZoneId.of("Pacific/Auckland")));
+        active(set("rs-1", 1, null));
+        utc.evaluate(request(ok("a")));
+        verify(repository).findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), eq(LocalDate.of(2026, 12, 6)));
+    }
+
+    @Test
+    @DisplayName("DRG-983: an explicit policyAsOf wins over the clock")
+    void explicitPolicyAsOfWins() {
+        ContinuationEvaluationService utc = new ContinuationEvaluationService(repository,
+                fixedAt("2026-12-06T10:00:00Z", ZoneOffset.UTC));
+        active(RuleSet.builder().name("rs-1").status(RuleSetStatus.ACTIVE).ruleSetVersion(1)
+                .effectiveDate(LocalDate.of(2026, 1, 1)).uuid("rs-1").build());
+        utc.evaluate(new ContinuationEvaluateRequest("USD", "2026-03-15", null, null, List.of(ok("a"))));
+        verify(repository).findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), eq(LocalDate.of(2026, 3, 15)));
+    }
+
+    @Test
+    @DisplayName("DRG-983: an absent policyAsOf uses the clock, so a set expiring the day before the clock date is excluded")
+    void defaultDateDrivesEligibility() {
+        ContinuationEvaluationService later = new ContinuationEvaluationService(repository,
+                fixedAt("2026-12-06T10:00:00Z", ZoneOffset.UTC));
+        active(set("lapsed", 1, LocalDate.of(2026, 12, 5)), set("current", 2, LocalDate.of(2026, 12, 6)));
+        assertThat(later.evaluate(request(ok("a"))).policyId()).isEqualTo("current");
+    }
+
+    @Test
+    @DisplayName("DRG-983: UTC boundary, 23:59:59.999Z is that day and 00:00:00Z is the next day")
+    void utcBoundary() {
+        active(RuleSet.builder().name("rs-1").status(RuleSetStatus.ACTIVE).ruleSetVersion(1)
+                .effectiveDate(LocalDate.of(2026, 1, 1)).uuid("rs-1").build());
+        new ContinuationEvaluationService(repository,
+                fixedAt("2026-12-06T23:59:59.999Z", ZoneId.of("America/Los_Angeles"))).evaluate(request(ok("a")));
+        verify(repository).findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), eq(LocalDate.of(2026, 12, 6)));
+        new ContinuationEvaluationService(repository,
+                fixedAt("2026-12-07T00:00:00Z", ZoneId.of("America/Los_Angeles"))).evaluate(request(ok("a")));
+        verify(repository).findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), eq(LocalDate.of(2026, 12, 7)));
+    }
+
+    @Test
+    @DisplayName("DRG-983: the same request against the same rule-set data selects the same policy every time")
+    void sameRequestSamePolicy() {
+        // The service takes no tenant, so this says nothing about tenant isolation; the HTTP-layer behaviour for a
+        // role-holding caller with any tid is pinned in ContinuationEvaluateRoleSecurityTest.
+        active(set("rs-1", 1, null));
+        assertThat(service.evaluate(request(ok("a"))).policyId()).isEqualTo("rs-1");
+        assertThat(service.evaluate(request(ok("a"))).policyId()).isEqualTo("rs-1");
     }
 
     @Test
