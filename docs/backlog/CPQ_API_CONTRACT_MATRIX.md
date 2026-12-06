@@ -202,8 +202,14 @@ Routes used by cpq-agent-016 (and related catalog checks) outside configuration/
 | PUT | `/api/v1/products/{id}` | product-service (8083) | stable | — | Update product (FE catalog-detail Edit/Save — Wave K3). |
 | GET | `/api/v1/products/search` | product-service (8083) | stable | — | Search by name/SKU. |
 | GET | `/api/v1/subscriptions` | contract-asset-management | stable | — | Paginated `SubscriptionDto` list (Wave O3). **No FE.** |
+| POST | `/api/v1/catalog/category-tree` | product-service (8083) | stable | — | Add a CategoryTree node, root or child, max 10 levels (DRG-419). Admin; caller tenant. |
+| GET | `/api/v1/catalog/category-tree` | product-service (8083) | stable | — | Caller tenant's nested CategoryTree (DRG-419). |
+| PUT | `/api/v1/catalog/category-tree/{nodeId}/attributes/{attributeId}` | product-service (8083) | stable | — | AssignAttribute to a node and its subtree; idempotent (DRG-419). Admin. |
+| GET | `/api/v1/catalog/category-tree/{nodeId}/attribute-schema` | product-service (8083) | stable | — | GetAttributeSchema for a node, including ancestors' attributes (DRG-419). |
+| PUT | `/api/v1/products/{id}/category-node` | product-service (8083) | stable | — | Place a product in one CategoryTree node (DRG-419). Admin. |
+| GET | `/api/v1/products/{id}/attribute-schema` | product-service (8083) | stable | — | GetAttributeSchema for a product: node schema plus attributes it holds values for. Types: STRING (text), NUMBER, ENUM, BOOLEAN, DATE, MONEY (`19.99 USD`) (DRG-419). |
 
-**Subsection row count:** 20
+**Subsection row count:** 26
 
 ### 7b. CRM (crm-service)
 
@@ -302,7 +308,7 @@ External clients and agents should call **only through the gateway** (default po
 | §4b Price book APIs | 11 |
 | §5 Rules / DRL APIs | 14 |
 | §6 Quote & approval APIs | 21 |
-| §7 Cross-service integrity | 27 |
-| **Total matrix rows** | **104** |
+| §7 Cross-service integrity | 33 |
+| **Total matrix rows** | **110** |
 
 **Routes not assignable to an implemented backend service:** 0 (§7c ERP rows route through gateway stub; erp-adapter-service is future work).
