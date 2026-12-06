@@ -307,7 +307,7 @@ class ApprovalMatrixServiceTest {
     @Test
     @DisplayName("DRG-983 AC-5: more than one active matrix and no named matrix fails closed with 409, a code and a log line")
     void moreThanOneActiveMatrixFailsClosed() {
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
                 .thenReturn(List.of(serialMatrix(), parallelMatrix()));
         ch.qos.logback.classic.Logger logger =
@@ -334,7 +334,7 @@ class ApprovalMatrixServiceTest {
     @Test
     @DisplayName("DRG-983: no active matrix keeps returning 404")
     void noActiveMatrixIsNotFound() {
-        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        MatrixSessions.service("quote-service");
         when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
                 .thenReturn(List.of());
         assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
