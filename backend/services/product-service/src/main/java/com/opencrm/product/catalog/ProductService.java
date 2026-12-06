@@ -66,11 +66,10 @@ public class ProductService {
         return productMapper.toDto(saved);
     }
 
-    @Cacheable(value = "products", key = "#id")
+    @Cacheable(value = "products", key = "T(com.opencrm.product.catalog.ProductTenantResolver).currentTenantId() + ':' + #id")
     @Transactional(readOnly = true)
     public ProductDto getById(Long id) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
         return productMapper.toDto(product);
     }
 
@@ -89,8 +88,7 @@ public class ProductService {
     public ProductDto update(Long id, ProductUpdateRequest request) {
         log.debug("Updating product ID: {}", id);
 
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // DRG-418: the generic revise endpoint can still change status directly (pre-existing shape, kept for the
         // CRM product-detail form), but LifecycleState transitions must be legal even here, not only through the
@@ -134,8 +132,7 @@ public class ProductService {
     public void delete(Long id) {
         log.debug("Deleting product ID: {}", id);
 
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         product.softDelete();
         productRepository.save(product);
@@ -172,8 +169,7 @@ public class ProductService {
 
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)
     public ProductDto activate(Long id) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // DRG-418: Draft -> Active only, enforced by the entity's state machine (Product.isLegalTransition).
         product.activate();
@@ -185,8 +181,7 @@ public class ProductService {
 
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)
     public ProductDto deprecate(Long id) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // Active -> Deprecated only, enforced by the entity's state machine (Product.isLegalTransition).
         product.deprecate();
@@ -197,8 +192,7 @@ public class ProductService {
     
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)
     public ProductDto retire(Long id, String reason) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // Use state machine method
         product.retire(reason);

@@ -4,6 +4,7 @@ import com.opencrm.audit.AuditTrailService;
 import com.opencrm.audit.dto.AuditEntryDto;
 import com.opencrm.audit.dto.SearchAuditTrailQuery;
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.common.exception.ResourceNotFoundException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -51,7 +55,7 @@ public class AuditTrailController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @PageableDefault(size = 20) Pageable pageable) {
         Page<AuditEntryDto> result = auditTrailService.search(
-                new SearchAuditTrailQuery(tenantId, aggregateType, aggregateId, principal, from, to), pageable);
+                new SearchAuditTrailQuery(effectiveTenant(tenantId), aggregateType, aggregateId, principal, from, to), pageable);
 
         ApiResponse.PageInfo pageInfo = ApiResponse.PageInfo.builder()
                 .page(result.getNumber())
@@ -63,5 +67,23 @@ public class AuditTrailController {
                 .build();
 
         return ApiResponse.success(result.getContent(), pageInfo);
+    }
+
+    /**
+     * DRG-961: with a verified token the tenant is the token's {@code tid}; the parameter may only repeat it. A
+     * different tenant answers 404, as does a token with no tenant, so a caller never reaches another tenant's rows
+     * and a null tenant never matches all rows. Without a JWT (dev mode) the parameter is passed through unchanged.
+     */
+    private static String effectiveTenant(String requested) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwtAuth)) {
+            return requested;
+        }
+        String tid = jwtAuth.getToken().getClaimAsString("tid");
+        if (tid == null || tid.isBlank()
+                || (requested != null && !requested.isBlank() && !tid.strip().equals(requested.strip()))) {
+            throw new ResourceNotFoundException("Audit entries", "tenant");
+        }
+        return tid.strip();
     }
 }
