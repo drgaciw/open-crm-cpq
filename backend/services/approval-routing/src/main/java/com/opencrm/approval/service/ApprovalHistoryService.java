@@ -28,8 +28,10 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Deal-desk collaboration on an approval case, and GetApprovalHistory.
@@ -40,8 +42,8 @@ import java.util.UUID;
  * the same transaction that publishes them.
  * <p>
  * Who may collaborate is the deal-desk decider set (DealDesk, SalesVP, CFO). {@code CPQ.User} and
- * {@code Admin} are refused. This service does not read a tenant column. The quote BFF scopes the
- * query by the quote's tenant before it calls here.
+ * {@code Admin} are refused. A case is loaded through the same tenant and account rule as approve and reject
+ * (DRG-960); the by-quote timeline lists only cases the caller may see.
  */
 @Service
 @RequiredArgsConstructor
@@ -110,7 +112,21 @@ public class ApprovalHistoryService implements ApprovalHistoryRecorder {
         if (quoteId == null || quoteId.isBlank()) {
             throw new BusinessException("quoteId is required", HttpStatus.BAD_REQUEST, "INVALID_APPROVAL_HISTORY");
         }
-        return present(timelineRepository.findByQuoteIdAndDeletedFalseOrderByOccurredAtAscIdAsc(quoteId.trim()));
+        String quote = quoteId.trim();
+        List<ApprovalTimelineEntry> rows = timelineRepository.findByQuoteIdAndDeletedFalseOrderByOccurredAtAscIdAsc(quote);
+        ApprovalPrincipal.Scope scope = ApprovalPrincipal.current();
+        if (scope.jwtWithoutTenant()) {
+            throw new BusinessException("Tenant is not on the verified token", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
+        }
+        if (scope.enforced()) {
+            // Only cases the caller may see (same tenant, and account when the token has one) contribute rows.
+            Set<Long> visible = approvalRequestRepository
+                    .findScopedByQuoteId(quote, scope.tenantId(), scope.accountId()).stream()
+                    .map(ApprovalRequest::getId)
+                    .collect(Collectors.toSet());
+            rows = rows.stream().filter(row -> visible.contains(row.getApprovalRequestId())).toList();
+        }
+        return present(rows);
     }
 
     @Transactional(readOnly = true)
@@ -158,9 +174,12 @@ public class ApprovalHistoryService implements ApprovalHistoryRecorder {
     }
 
     private ApprovalRequest findCase(Long approvalId) {
-        return approvalRequestRepository.findById(approvalId)
+        ApprovalRequest found = approvalRequestRepository.findById(approvalId)
                 .filter(request -> !request.isDeleted())
                 .orElseThrow(() -> new ResourceNotFoundException("ApprovalRequest", approvalId));
+        // DRG-960: same tenant and account rule as approve and reject; another tenant's case reads as not found.
+        ApprovalTenancy.requireSameTenant(found);
+        return found;
     }
 
     private List<ApprovalHistoryEntryDto> present(List<ApprovalTimelineEntry> rows) {
