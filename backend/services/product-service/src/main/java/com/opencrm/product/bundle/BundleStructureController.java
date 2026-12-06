@@ -1,15 +1,22 @@
 package com.opencrm.product.bundle;
 
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.product.catalog.CatalogHttpCache;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 /** ComposeBundle and ResolveBundle (DRG-420 / BC-01-03). Compose is Admin-only (CatalogPutAuthorization). */
@@ -31,7 +38,8 @@ public class BundleStructureController {
 
     @GetMapping("/{id}/resolve")
     @Operation(summary = "ResolveBundle — expand a bundle to its component tree")
-    public ApiResponse<ResolvedBundleDto> resolve(@PathVariable Long id) {
-        return ApiResponse.success(structureService.resolve(id));
+    public ResponseEntity<ApiResponse<ResolvedBundleDto>> resolve(@PathVariable Long id) {
+        ResolvedBundleDto resolved = structureService.resolve(id);
+        return CatalogHttpCache.contentHashed(ApiResponse.success(resolved), resolved);
     }
 }
