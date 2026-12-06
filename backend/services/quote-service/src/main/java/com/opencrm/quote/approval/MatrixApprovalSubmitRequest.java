@@ -12,7 +12,8 @@ import java.util.List;
 
 /**
  * Quote-BFF body for {@code SubmitForApproval}. Tenant and quote version come from the quote row.
- * The verdict is the DRG-442 stand-in: PASS, REQUIRES_APPROVAL, or BLOCKED.
+ * DRG-960 AC-4: the verdict and the breaches are derived on the server from EvaluateQuote. Any value sent in this body
+ * is accepted for compatibility and ignored; only {@code matrixId} is read.
  */
 @Data
 @Builder
@@ -20,7 +21,7 @@ import java.util.List;
 @AllArgsConstructor
 public class MatrixApprovalSubmitRequest {
 
-    @NotNull
+    /** Ignored. The server evaluates the quote and uses its own verdict. */
     private String verdict;
 
     private Long matrixId;
