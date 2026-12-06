@@ -101,6 +101,7 @@ class OptionSelectedOutboxIntegrationTest {
     @Autowired PlatformTransactionManager transactions;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean ProductConfigurationRuleClient rules;
+    @MockitoBean com.opencrm.configuration.product.ProductOwnershipClient productOwnership;
 
     private final ObjectMapper json = new ObjectMapper();
 

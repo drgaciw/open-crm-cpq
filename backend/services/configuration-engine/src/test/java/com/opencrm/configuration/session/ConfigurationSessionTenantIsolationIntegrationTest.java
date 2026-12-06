@@ -111,6 +111,7 @@ class ConfigurationSessionTenantIsolationIntegrationTest {
     @Autowired ConfigurationSessionService sessions;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean ProductConfigurationRuleClient rules;
+    @MockitoBean com.opencrm.configuration.product.ProductOwnershipClient productOwnership;
 
     private MockMvc mvc;
     private String alice;

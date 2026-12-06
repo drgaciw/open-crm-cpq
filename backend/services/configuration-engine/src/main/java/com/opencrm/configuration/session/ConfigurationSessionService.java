@@ -22,6 +22,7 @@ import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModel;
 import com.opencrm.configuration.model.ConfigurationModelCache;
 import com.opencrm.configuration.model.ConfigurationModelCompiler;
+import com.opencrm.configuration.product.ProductOwnershipClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -54,6 +55,7 @@ public class ConfigurationSessionService {
     private final ConfigurationModelCache configurationModelCache;
     private final ConfigurationModelCompiler configurationModelCompiler;
     private final ConfigurationSessionMapper sessionMapper;
+    private final ProductOwnershipClient productOwnership;
 
     /**
      * Backward-compatible shorthand for a product-only start with no catalog version pin.
@@ -73,6 +75,10 @@ public class ConfigurationSessionService {
     public ConfigurationSessionDto create(String productId, String bundleId, String catalogVersion, String userId) {
         String tenantId = requireCallerTenant("A tenant-scoped caller is required to start a configuration session");
         validateProductOrBundle(productId, bundleId);
+        if (productId != null && !productId.isBlank()) {
+            // DRG-982: the product must be visible to the caller's tenant (404 otherwise), before any compile or save.
+            productOwnership.requireVisibleToCaller(productId);
+        }
         log.debug("Starting configuration session for product: {}, bundle: {}, catalogVersion: {}, user: {}",
                 productId, bundleId, catalogVersion, userId);
 
