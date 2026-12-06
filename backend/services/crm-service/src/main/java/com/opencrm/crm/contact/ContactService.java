@@ -1,5 +1,6 @@
 package com.opencrm.crm.contact;
 
+import com.opencrm.crm.config.RecordOwner;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.common.valueobject.AccountId;
@@ -48,6 +49,7 @@ public class ContactService {
 
         // Convert request to entity
         Contact contact = contactMapper.toEntity(request);
+        contact.setOwnerId(RecordOwner.ownerOrCaller(contact.getOwnerId()));
 
         if (request.getOrganizationId() != null) {
             contact.setOrganization(requireActiveOrganization(OrganizationAccountIds.fromExternalId(request.getOrganizationId(), organizationRepository)));

@@ -123,6 +123,24 @@ class LeadServiceTest {
     @DisplayName("create")
     class Create {
 
+        @org.junit.jupiter.api.AfterEach
+        void clearSecurity() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        @DisplayName("records the calling person as owner when the request names none")
+        void recordsCallerAsOwner() {
+            com.opencrm.crm.config.RecordOwnerTest.signInUser("oid-7");
+            when(leadMapper.toEntity(createRequest)).thenReturn(lead);
+            when(leadRepository.save(lead)).thenReturn(lead);
+            when(leadMapper.toDto(lead)).thenReturn(leadDto);
+
+            leadService.create(createRequest);
+
+            assertThat(lead.getOwnerId()).isEqualTo("oid-7");
+        }
+
         @Test
         @DisplayName("should create lead successfully")
         void shouldCreateLead() {
