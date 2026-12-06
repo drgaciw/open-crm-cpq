@@ -38,12 +38,7 @@ public class QuotePolicyExceptionService {
     public PolicyExceptionResponse record(Long quoteId, RecordQuotePolicyExceptionRequest request) {
         requireRecorder();
         String tenant = requireTenant();
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
-        if (quote.getTenantId() != null && !tenant.equals(quote.getTenantId())) {
-            throw new BusinessException(
-                    "Quote tenant does not match the caller", HttpStatus.FORBIDDEN, "TENANT_MISMATCH");
-        }
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
         if (request.getQuoteVersion() == null || quote.getVersion() == null
                 || !request.getQuoteVersion().equals(quote.getVersion())) {
             throw new BusinessException(

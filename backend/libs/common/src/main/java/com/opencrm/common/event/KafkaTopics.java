@@ -160,4 +160,7 @@ public final class KafkaTopics {
 
     /** DRG-420 / BC-01-03: ComposeBundle. */
     public static final String BUNDLE_COMPOSED = "cpq.product.bundle.composed";
+
+    /** DRG-463 / BC-07-06. A contractual obligation was fulfilled. */
+    public static final String OBLIGATION_FULFILLED = "cpq.contract.obligation.fulfilled";
 }

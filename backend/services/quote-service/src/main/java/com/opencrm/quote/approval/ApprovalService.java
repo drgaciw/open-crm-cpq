@@ -90,15 +90,12 @@ public class ApprovalService {
      */
     public QuotePolicyEvaluationResponse evaluatePolicy(Long quoteId) {
         requireSeller();
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
-        String tenantId = SecurityUtils.getCurrentUser().map(UserContext::getTenantId)
-                .filter(value -> !value.isBlank()).orElseThrow(() -> new BusinessException(
+        // A user without a tenant is refused as before, whatever the principal type (DRG-962).
+        SecurityUtils.getCurrentUser().map(UserContext::getTenantId).filter(value -> !value.isBlank())
+                .orElseThrow(() -> new BusinessException(
                         "Tenant identity is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED"));
-        if (quote.getTenantId() != null && !tenantId.equals(quote.getTenantId())) {
-            throw new BusinessException(
-                    "Quote tenant does not match the caller", HttpStatus.FORBIDDEN, "TENANT_MISMATCH");
-        }
+        // 404 for a missing, another tenant's, or untenanted quote (DRG-962), as on the core quote routes.
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
         QuotePolicyVerdict verdict = quotePolicyEvaluation.evaluate(quote);
         if (!verdict.configured()) {
             throw new BusinessException(

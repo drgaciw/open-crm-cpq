@@ -82,6 +82,14 @@ public class QuoteService {
     /** DRG-451. Validity is judged on the UTC date; tests pin it with a fixed clock. */
     private Clock clock = Clock.systemUTC();
 
+    private com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation;
+
+    /** DRG-962. Required in the application context; tests that construct the service directly must set it. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPolicyEvaluation(com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation) {
+        this.policyEvaluation = policyEvaluation;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void setContinuationService(QuoteContinuationService continuationService) {
         this.continuationService = continuationService;
@@ -352,12 +360,33 @@ public class QuoteService {
         if (quote.getStatus() != QuoteStatus.IN_REVIEW) {
             throw new BusinessException("Quote must be in review to approve", "INVALID_STATUS_TRANSITION");
         }
+        refuseWhenPolicyNeedsApproval(quote);
 
         quote.setStatus(QuoteStatus.APPROVED);
         quote.setApprovalState(ApprovalState.APPROVED);
         Quote saved = quoteRepository.save(quote);
         log.info("Quote {} approved", saved.getQuoteNumber());
         return quoteMapper.toDto(saved);
+    }
+
+    /**
+     * DRG-962. Passing a review here must not skip the tiered approval commercial policy asks for. Anything but a
+     * configured PASS verdict is refused: a missing or unconfigured evaluator and evaluator errors fail closed.
+     */
+    private void refuseWhenPolicyNeedsApproval(Quote quote) {
+        com.opencrm.quote.approval.QuotePolicyVerdict verdict = policyEvaluation == null
+                ? com.opencrm.quote.approval.QuotePolicyVerdict.notConfigured()
+                : policyEvaluation.evaluate(quote);
+        if (!verdict.configured()) {
+            throw new BusinessException("Commercial policy evaluation is not available",
+                    HttpStatus.SERVICE_UNAVAILABLE, "POLICY_EVALUATOR_UNAVAILABLE");
+        }
+        if (!"PASS".equals(verdict.verdict())) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber() + " needs a tiered approval; submit it for approval instead",
+                    HttpStatus.CONFLICT,
+                    "APPROVAL_REQUIRED");
+        }
     }
 
     /**

@@ -128,7 +128,7 @@ class QuotePolicyEvaluationEndpointTest {
     @Test
     void sellerInTheQuoteTenantReceivesTheVerdict() throws Exception {
         Quote quote = quote(TENANT);
-        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(42L, TENANT)).thenReturn(Optional.of(quote));
         when(evaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 3L,
                 List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null))));
 
@@ -170,13 +170,12 @@ class QuotePolicyEvaluationEndpointTest {
     }
 
     @Test
-    void otherTenantIsForbidden() throws Exception {
+    void otherTenantIsNotFound() throws Exception {
         when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote("other-tenant")));
 
         mvc.perform(post("/api/v1/quotes/42/policy-evaluation")
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.user("seller", "CPQ.User").bearer()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("TENANT_MISMATCH"));
+                .andExpect(status().isNotFound());
         verify(evaluation, never()).evaluate(any());
     }
 
