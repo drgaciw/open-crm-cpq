@@ -635,6 +635,12 @@ public class ConfigurationSessionService {
      * selections, catalog version and rule-set version; among duplicates the newest frozen one is linked. A
      * frozen configuration from another tenant, or with no tenant, is reported as not found rather than
      * leaking its selections.
+     *
+     * <p>DRG-967: deliberately tenant scoped and <em>not</em> owner scoped. Access model is "roles only" (drg ruling,
+     * Linear comment on DRG-953, 2026-12-06): everyone signed in to a deployment is trusted at the data level and
+     * the role checks on the routes are the control. A frozen configuration is shared within its tenant, so
+     * {@code reconfigureFrom} and {@code compare} (the only callers) read any frozen row of the caller's tenant
+     * and the route role rules gate who may call them. Do not add an owner filter here without a new ruling.
      */
     private ConfigurationSession findFrozenByHash(String hash, String callerTenantId) {
         return sessionRepository.findByConfigurationHashAndStatus(hash, ConfigurationStatus.FROZEN).stream()
