@@ -61,8 +61,11 @@ public class PricingAuditViews {
                 log.getTraceStatus() == null ? null : log.getTraceStatus().name());
     }
 
-    /** A cost-basis trace is {@code {"margin":..,"waterfall":..}}; only the waterfall is served. */
-    private static String waterfallOnly(String trace) {
+    /**
+     * A cost-basis trace is {@code {"margin":..,"waterfall":..}}; only the waterfall is served, with cost keys
+     * scrubbed and decimal scale kept. Also used by {@link WaterfallExplainService} (DRG-981).
+     */
+    static String waterfallOnly(String trace) {
         JsonNode root = parse(trace);
         if (root == null) {
             return null;

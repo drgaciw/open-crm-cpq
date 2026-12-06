@@ -44,8 +44,14 @@ public class WaterfallExplainService {
             return recorded;
         }
         try {
-            PricingWaterfall waterfall = audit.getWaterfallTrace() != null && !audit.getWaterfallTrace().isBlank()
-                    ? objectMapper.readValue(audit.getWaterfallTrace(), PricingWaterfall.class)
+            // A cost-basis row stores {"margin":..,"waterfall":..}; waterfallOnly unwraps it (DRG-981) and drops cost keys.
+            String trace = audit.getWaterfallTrace() == null || audit.getWaterfallTrace().isBlank()
+                    ? null : PricingAuditViews.waterfallOnly(audit.getWaterfallTrace());
+            if (audit.getWaterfallTrace() != null && !audit.getWaterfallTrace().isBlank() && trace == null) {
+                throw new BusinessException("Recorded pricing waterfall is missing", "AUDIT_WATERFALL_INVALID");
+            }
+            PricingWaterfall waterfall = trace != null
+                    ? objectMapper.readValue(trace, PricingWaterfall.class)
                     : objectMapper.readValue(audit.getOutputSnapshot(), PricingResult.class).getWaterfall();
             if (waterfall == null || waterfall.getSteps() == null) {
                 throw new BusinessException("Recorded pricing waterfall is missing", "AUDIT_WATERFALL_INVALID");
