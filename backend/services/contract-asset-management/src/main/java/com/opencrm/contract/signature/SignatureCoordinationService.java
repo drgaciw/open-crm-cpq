@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * DRG-457 / BC-06-04. Application service coordinating SendForSignature / VoidEnvelope / GetEnvelopeStatus behind
@@ -41,13 +42,17 @@ public class SignatureCoordinationService {
         this.eventPublisher = eventPublisher;
     }
 
-    /** SendForSignature. Creates the envelope row, then dispatches through the ACL adapter. */
+    /**
+     * SendForSignature. Creates the envelope row, then dispatches through the ACL adapter. {@code tenant} is the
+     * caller's token tenant, stamped on the row; null (no token) leaves the row without a tenant.
+     */
     @Transactional
-    public SignatureEnvelope sendForSignature(String aggregateType, String aggregateId, String documentTitle,
+    public SignatureEnvelope sendForSignature(UUID tenant, String aggregateType, String aggregateId, String documentTitle,
             List<SignerRequest> signers) {
         SignatureEnvelope envelope = envelopeRepository.save(SignatureEnvelope.builder()
                 .aggregateType(aggregateType)
                 .aggregateId(aggregateId)
+                .tenantId(tenant)
                 .status(SignatureEnvelopeStatus.DRAFT)
                 .build());
 
@@ -60,10 +65,12 @@ public class SignatureCoordinationService {
         return envelopeRepository.save(envelope);
     }
 
-    /** VoidEnvelope. Refuses a terminal envelope (ADR-457: a provider specific error code never crosses the ACL). */
+    /**
+     * VoidEnvelope. {@code tenant} is the caller's token tenant (null: not scoped); another tenant's envelope and an
+     * envelope without a tenant are not found. Refuses a terminal envelope (ADR-457: a provider specific error code never crosses the ACL). */
     @Transactional
-    public SignatureEnvelope voidEnvelope(String envelopeUuid, String reason) {
-        SignatureEnvelope envelope = requireEnvelope(envelopeUuid);
+    public SignatureEnvelope voidEnvelope(UUID tenant, String envelopeUuid, String reason) {
+        SignatureEnvelope envelope = requireVisibleEnvelope(tenant, envelopeUuid);
         if (envelope.getStatus().isTerminal()) {
             throw new InvalidSignatureTransitionException(envelope.getStatus(), SignatureEnvelopeStatus.VOIDED);
         }
@@ -78,8 +85,8 @@ public class SignatureCoordinationService {
      * unchanged rather than calling the provider again.
      */
     @Transactional
-    public SignatureEnvelope getEnvelopeStatus(String envelopeUuid) {
-        SignatureEnvelope envelope = requireEnvelope(envelopeUuid);
+    public SignatureEnvelope getEnvelopeStatus(UUID tenant, String envelopeUuid) {
+        SignatureEnvelope envelope = requireVisibleEnvelope(tenant, envelopeUuid);
         if (envelope.getStatus().isTerminal()) {
             return envelope;
         }
@@ -87,7 +94,11 @@ public class SignatureCoordinationService {
         return applyStatusReport(envelope, snapshot, "poll");
     }
 
-    /** GetEnvelopeStatus, webhook path. {@code snapshot} is already ACL-translated by the calling adapter. */
+    /**
+     * GetEnvelopeStatus, webhook path. {@code snapshot} is already ACL-translated by the calling adapter. Deliberately
+     * not tenant scoped: the provider webhook is a service call (Internal.Invoke) with no user tenant, and it loads
+     * the envelope by id alone.
+     */
     @Transactional
     public SignatureEnvelope handleProviderWebhook(String envelopeUuid, EnvelopeStatusSnapshot snapshot) {
         SignatureEnvelope envelope = requireEnvelope(envelopeUuid);
@@ -153,6 +164,15 @@ public class SignatureCoordinationService {
     private SignerEvidence toPublishedSignerEvidence(ProviderSignerEvidence provider) {
         return new SignerEvidence(provider.signerRef(), provider.name(), provider.email(), provider.signedAt(),
                 provider.ipAddress(), provider.authenticationMethod());
+    }
+
+    /** An envelope the caller may see: unscoped (null tenant) sees all, a scoped caller sees only its own tenant's. */
+    private SignatureEnvelope requireVisibleEnvelope(UUID tenant, String envelopeUuid) {
+        SignatureEnvelope envelope = requireEnvelope(envelopeUuid);
+        if (tenant != null && !tenant.equals(envelope.getTenantId())) {
+            throw new SignatureEnvelopeNotFoundException(envelopeUuid);
+        }
+        return envelope;
     }
 
     private SignatureEnvelope requireEnvelope(String envelopeUuid) {
