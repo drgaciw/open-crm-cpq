@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * JDBC persistence for {@code crm.legal_hold} (V24). Every query is scoped by tenant. There is no delete: the table's
+ * JDBC persistence for {@code crm.legal_hold} (V25). Every query is scoped by tenant. There is no delete: the table's
  * trigger refuses DELETE, and the only update is releasing an active hold once.
  */
 @Repository

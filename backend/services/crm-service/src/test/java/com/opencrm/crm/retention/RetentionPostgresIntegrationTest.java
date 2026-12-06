@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * DRG-313 against the schema installed by CRM Flyway (V24): tenant isolation, purge exclusion for held records,
+ * DRG-313 against the schema installed by CRM Flyway (V25): tenant isolation, purge exclusion for held records,
  * the outbox event, and the table-level refusal to delete or rewrite a hold. Docker is required.
  */
 @Tag("integration")
@@ -152,7 +152,7 @@ class RetentionPostgresIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void theAuditTrailStaysAppendOnly() {
-        // DRG-309's append-only triggers are untouched by V24, and retention has no audit record type.
+        // DRG-309's append-only triggers are untouched by V25, and retention has no audit record type.
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
                  WHERE c.relname = 'audit_entries'

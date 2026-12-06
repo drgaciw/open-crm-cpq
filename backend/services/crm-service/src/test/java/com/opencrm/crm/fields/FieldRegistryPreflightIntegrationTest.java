@@ -181,8 +181,8 @@ class FieldRegistryPreflightIntegrationTest {
             assertThat(toV22.migrate().migrationsExecuted).isEqualTo(1);
             toV22.validate();
             assertAllowed(probe(database), "CRM_V22_ALREADY_APPLIED");
-            // DRG-901 / DRG-313: V23 (saved_view) and V24 (retention, legal hold) do not trip the history check.
-            assertThat(latest.migrate().migrations).extracting(migration -> migration.version).containsExactly("23", "24");
+            // DRG-901 / DRG-313: V23 (saved_view) and V25 (retention, legal hold) do not trip the history check.
+            assertThat(latest.migrate().migrations).extracting(migration -> migration.version).containsExactly("23", "25");
             latest.validate();
             assertAllowed(probe(database), "CRM_V22_ALREADY_APPLIED");
             assertThat(jdbc.queryForMap("SELECT script, checksum FROM crm.flyway_schema_history WHERE version = '22'"))

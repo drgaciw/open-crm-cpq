@@ -14,8 +14,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RetentionMigrationTest {
 
     @Test
-    void v24AddsOnlyTheRetentionAndHoldTables() throws IOException {
-        String body = resource("db/migration/V24__retention_policy_and_legal_hold.sql").replaceAll("(?m)--.*$", "");
+    void v25AddsOnlyTheRetentionAndHoldTables() throws IOException {
+        String body = resource("db/migration/V25__retention_policy_and_legal_hold.sql").replaceAll("(?m)--.*$", "");
 
         assertThat(body).contains("CREATE TABLE retention_policy", "CREATE TABLE legal_hold",
                 "CONSTRAINT uq_retention_policy_tenant_type UNIQUE (tenant, record_type)",
@@ -30,8 +30,8 @@ class RetentionMigrationTest {
     }
 
     @Test
-    void rollbackDropsOnlyTheV24Objects() throws IOException {
-        String sql = resource("db/rollback/V24__drop_retention_policy_and_legal_hold.sql");
+    void rollbackDropsOnlyTheV25Objects() throws IOException {
+        String sql = resource("db/rollback/V25__drop_retention_policy_and_legal_hold.sql");
         String body = sql.replaceAll("(?m)--.*$", "");
 
         assertThat(sql).contains("DATA-DESTRUCTIVE");

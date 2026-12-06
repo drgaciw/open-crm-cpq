@@ -9,7 +9,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 
-/** JDBC persistence for {@code crm.retention_policy} (V24). Every statement binds parameters. */
+/** JDBC persistence for {@code crm.retention_policy} (V25). Every statement binds parameters. */
 @Repository
 public class RetentionPolicyStore {
 

@@ -10,11 +10,11 @@ Every choice below is recommended and pending owner confirmation.
 
 ## What the DRG-313 pull request does
 
-- **Retention windows (AC1).** These live in CRM Flyway V24 `retention_policy`, with one row per tenant and record type.
+- **Retention windows (AC1).** These live in CRM Flyway V25 `retention_policy`, with one row per tenant and record type.
   - Record types are `CONTACT`, `ORGANIZATION`, `DEAL` and `LEAD`.
   - The window is 1 to 3650 days. A tenant without a row uses the ADR-033 D-02 default of 90 days, held in code.
   - The routes are `GET /api/v1/retention/policies` and `PUT /api/v1/retention/policies/{recordType}`.
-- **Legal holds (AC2, AC3).** These live in V24 `legal_hold`.
+- **Legal holds (AC2, AC3).** These live in V25 `legal_hold`.
   - `POST /api/v1/retention/legal-holds` places a hold. A new hold returns 201 and writes one `LegalHoldPlaced` v1 outbox event in the same transaction. If the record is already held, it returns 200 and writes no event.
   - `POST /api/v1/retention/legal-holds/{holdId}/release` releases a hold. The row stays, with who released it and why.
   - A trigger refuses `DELETE` on the table. It allows only one change to a row: releasing an active hold.
@@ -46,5 +46,5 @@ Every choice below is recommended and pending owner confirmation.
 ## Gates
 
 - G03: enabling any purge flag.
-- G04: running a purge, or running the V24 rollback script on a database that holds real holds. The rollback drops every hold.
+- G04: running a purge, or running the V25 rollback script on a database that holds real holds. The rollback drops every hold.
 - G01: merge.
