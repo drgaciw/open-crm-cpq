@@ -393,6 +393,14 @@ public final class EventContractRegistry {
             "BundleComposed", "product-service", KafkaTopics.BUNDLE_COMPOSED, BundleComposedEvent.class);
 
     /**
+     * DRG-450 / BC-05-04. ReviseQuote: one event per revision, written in the revision's transaction by
+     * quote-service's single emission point. Registered PUBLISHED with its first producer; recommended, pending
+     * owner confirmation (docs/renewals-amendments/prereq/delegated-drg-450-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_REVISED_V1 = published(
+            "QuoteRevised", "quote-service", KafkaTopics.QUOTE_REVISED, QuoteRevisedEvent.class);
+
+    /**
      * DRG-463 / BC-07-06. FulfilObligation: written to the outbox in the transaction that moves the obligation from
      * OPEN to FULFILLED. PUBLISHED with its single producer in contract-asset-management.
      */
@@ -458,6 +466,7 @@ public final class EventContractRegistry {
             QUOTE_LINE_ADDED_V1,
             QUOTE_PRICED_V1,
             BUNDLE_COMPOSED_V1,
+            QUOTE_REVISED_V1,
             OBLIGATION_FULFILLED_V1);
 
     /** Every registered contract, published and reserved. */
