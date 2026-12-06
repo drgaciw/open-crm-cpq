@@ -4,11 +4,11 @@ pricing-service route behind the lifecycle-change preview (DRG-974). It is read-
 
 ## `409 POLICY_SELECTION_AMBIGUOUS` during a policy rollover
 
-The route selects exactly one active rule set as of `policyAsOf`. While a new version is being activated, the old and the new version can both be active and in effect for a short time, so the route refuses with `409 POLICY_SELECTION_AMBIGUOUS` and prices nothing.
+The route selects exactly one active rule set as of `policyAsOf`. If more than one is active and in effect for that date, it refuses with `409 POLICY_SELECTION_AMBIGUOUS` and prices nothing. Nothing in the code orders or times a rollover, so the 409 is deterministic: the same request keeps returning it until the rule-set data changes.
 
 - The 409 is safe to retry: the call wrote nothing, so a retry cannot double anything.
-- Retry after the rollover finishes (the superseded version is expired or deactivated). The same request then succeeds with the new `policyId` and `policyVersion`.
-- If the 409 persists after the rollover is done, two rule sets are active for the same date by mistake. Expire one; do not keep retrying.
+- Retry after the rollover completes (the superseded version is expired or deactivated). The same request then succeeds with the new `policyId` and `policyVersion`.
+- If the 409 persists after the rollover is done, two rule sets are active for the same date. Expire one; do not keep retrying.
 - A caller that needs a stable answer can pin `policyId` and `policyVersion` in the request; a pinned request does not go through selection and is not ambiguous.
 
 ## `policyAsOf` default
