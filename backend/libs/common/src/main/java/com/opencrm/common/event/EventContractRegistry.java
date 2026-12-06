@@ -26,6 +26,7 @@ import com.opencrm.common.event.dto.HierarchyChangedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
 import com.opencrm.common.event.dto.LinesPricedEvent;
+import com.opencrm.common.event.dto.ObligationFulfilledEvent;
 import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
 import com.opencrm.common.event.dto.PricingProcedureReleasedEvent;
@@ -385,6 +386,14 @@ public final class EventContractRegistry {
     public static final EventContract BUNDLE_COMPOSED_V1 = published(
             "BundleComposed", "product-service", KafkaTopics.BUNDLE_COMPOSED, BundleComposedEvent.class);
 
+    /**
+     * DRG-463 / BC-07-06. FulfilObligation: written to the outbox in the transaction that moves the obligation from
+     * OPEN to FULFILLED. PUBLISHED with its single producer in contract-asset-management.
+     */
+    public static final EventContract OBLIGATION_FULFILLED_V1 = published(
+            "ObligationFulfilled", "contract-asset-management", KafkaTopics.OBLIGATION_FULFILLED,
+            ObligationFulfilledEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -441,7 +450,8 @@ public final class EventContractRegistry {
             DECISION_RECORDED_V1,
             QUOTE_LINE_ADDED_V1,
             QUOTE_PRICED_V1,
-            BUNDLE_COMPOSED_V1);
+            BUNDLE_COMPOSED_V1,
+            OBLIGATION_FULFILLED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {
