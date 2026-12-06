@@ -24,6 +24,10 @@ public class QuoteLineBulkRemoveAuthorization {
                         "/api/v1/quotes/*/line-items", "/api/v1/quotes/*/line-items/group",
                         "/api/v1/quotes/*/primary")
                 .hasAnyAuthority(LifecycleAuthority.ALLOWED.toArray(String[]::new))
+                // DRG-989: continuation preview and authoring take the same set. Role set is Jev's recommendation;
+                // drg confirms.
+                .requestMatchers(HttpMethod.POST, "/api/v1/quotes/continuations", "/api/v1/quotes/continuations/preview")
+                .hasAnyAuthority(LifecycleAuthority.ALLOWED.toArray(String[]::new))
                 .requestMatchers(HttpMethod.PUT, "/api/v1/quotes/*/line-items/*")
                 .hasAnyAuthority(LifecycleAuthority.ALLOWED.toArray(String[]::new))
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/quotes/*/line-items/*")
