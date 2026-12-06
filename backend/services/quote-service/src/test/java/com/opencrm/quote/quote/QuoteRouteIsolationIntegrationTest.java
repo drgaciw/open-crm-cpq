@@ -7,6 +7,8 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.PricingServiceClient;
 import com.opencrm.quote.client.ProductServiceClient;
 import com.opencrm.quote.event.QuoteEventPublisher;
+import com.opencrm.quote.lineitem.BulkLineItemRemovalRequest;
+import com.opencrm.quote.lineitem.GroupLinesRequest;
 import com.opencrm.quote.lineitem.LineItemCreateRequest;
 import com.opencrm.quote.lineitem.QuoteLineItemRepository;
 import com.opencrm.quote.lineitem.QuoteLineItemService;
@@ -176,6 +178,37 @@ class QuoteRouteIsolationIntegrationTest {
         });
     }
 
+    @Test
+    @DisplayName("a service token cannot group or bulk-remove lines of a quote without a tenant")
+    void serviceTokenAndQuoteWithoutTenant() {
+        long id = save("Q-ISO-SVC", null, "account-a").getId();
+        GroupLinesRequest group = new GroupLinesRequest(List.of(1L), "g", 0L);
+        BulkLineItemRemovalRequest remove = new BulkLineItemRemovalRequest(List.of(1L), 0L);
+
+        signInService("tenant-a");
+        assertThatThrownBy(() -> lineService.groupLines(id, group)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> lineService.bulkRemoveLineItems(id, remove))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        signInService(null);
+        assertThatThrownBy(() -> lineService.groupLines(id, group)).isInstanceOfSatisfying(BusinessException.class,
+                refused -> assertThat(refused.getErrorCode()).isEqualTo("TENANT_REQUIRED"));
+        assertThatThrownBy(() -> lineService.bulkRemoveLineItems(id, remove))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        refused -> assertThat(refused.getErrorCode()).isEqualTo("TENANT_REQUIRED"));
+    }
+
+    private static void signInService(String tenantId) {
+        Jwt.Builder jwt = Jwt.withTokenValue("test-token").header("alg", "none").subject("service")
+                .claim("azp", "client").claim("idtyp", "app")
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600));
+        if (tenantId != null) {
+            jwt.claim("tid", tenantId);
+        }
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt.build(), List.of(new SimpleGrantedAuthority("ROLE_User"))));
+    }
+
     private void assertNotVisible(Quote quote) {
         long id = quote.getId();
         assertThatThrownBy(() -> service.getById(id)).isInstanceOf(ResourceNotFoundException.class);
@@ -188,6 +221,10 @@ class QuoteRouteIsolationIntegrationTest {
         assertThatThrownBy(() -> lineService.addLineItem(id, new LineItemCreateRequest()))
                 .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> lineService.removeLineItem(id, 1L)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> lineService.groupLines(id, new GroupLinesRequest(List.of(1L), "g", 0L)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> lineService.bulkRemoveLineItems(id, new BulkLineItemRemovalRequest(List.of(1L), 0L)))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     private List<String> listed(String customerExternalId) {

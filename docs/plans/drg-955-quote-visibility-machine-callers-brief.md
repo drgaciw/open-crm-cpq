@@ -17,6 +17,7 @@ No service exemption is part of this change.
 | Path | Behaviour under the rule |
 | --- | --- |
 | Scheduled quote expiry | Runs without a token. Unchanged. |
+| Line group and bulk-remove | Same rule. Without a token they are no longer limited to untenanted quotes. No in-repo machine caller found. |
 | `ai-service` line-item read | Relays the user token. Without a user context it sends the service token, which then sees only quotes of its own `tid`. |
 | `scripts/verification/ramp-lifecycle-acceptance.mjs` | Its synthetic tokens carry no `tid`, so quote routes answer 403 until the fixture adds one. |
 | Renewal drafts opened from `SubscriptionRenewalEligible` | Created without a token, and the event carries no tenant. Token callers get 404. |

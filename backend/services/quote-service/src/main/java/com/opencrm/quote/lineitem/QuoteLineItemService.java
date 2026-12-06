@@ -9,7 +9,6 @@ import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
-import com.opencrm.quote.quote.QuoteTenantResolver;
 import com.opencrm.quote.ramp.RampPricingSnapshot;
 import com.opencrm.quote.ramp.RampScheduleAttacher;
 import com.opencrm.quote.ramp.RampScheduleViews;
@@ -146,9 +145,7 @@ public class QuoteLineItemService {
             throw new BusinessException("Line item selection contains duplicate IDs", "INVALID_LINE_ITEM_SELECTION");
         }
 
-        // Tenant comes from the caller token (QuoteTenantResolver), never from the body or the path.
-        Quote quote = quoteRepository.findByIdAndTenantIdAndDeletedFalse(quoteId, QuoteTenantResolver.currentTenantId())
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
         entityManager.lock(quote, LockModeType.PESSIMISTIC_WRITE);
         if (!Objects.equals(request.expectedQuoteVersion(), quote.getVersion())) {
             throw new BusinessException("Quote changed; reload before editing", HttpStatus.CONFLICT,
@@ -213,9 +210,7 @@ public class QuoteLineItemService {
             throw new BusinessException("Line item selection contains duplicate IDs", "INVALID_LINE_ITEM_SELECTION");
         }
 
-        // Tenant comes from the caller token (QuoteTenantResolver), never from the body or the path.
-        Quote quote = quoteRepository.findByIdAndTenantIdAndDeletedFalse(quoteId, QuoteTenantResolver.currentTenantId())
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
         // All line writers synchronize on the quote. Take the same lock before selecting or changing lines.
         entityManager.lock(quote, LockModeType.PESSIMISTIC_WRITE);
         if (!request.expectedQuoteVersion().equals(quote.getVersion())) {

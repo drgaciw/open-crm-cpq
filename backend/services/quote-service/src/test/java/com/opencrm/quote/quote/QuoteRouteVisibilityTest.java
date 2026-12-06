@@ -7,6 +7,8 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.PricingServiceClient;
 import com.opencrm.quote.client.ProductServiceClient;
 import com.opencrm.quote.event.QuoteEventPublisher;
+import com.opencrm.quote.lineitem.BulkLineItemRemovalRequest;
+import com.opencrm.quote.lineitem.GroupLinesRequest;
 import com.opencrm.quote.lineitem.LineItemCreateRequest;
 import com.opencrm.quote.lineitem.QuoteLineItemRepository;
 import com.opencrm.quote.lineitem.QuoteLineItemService;
@@ -19,6 +21,7 @@ import com.opencrm.quote.ramp.RampScheduleAttacher;
 import com.opencrm.quote.ramp.RampScheduleGuard;
 import com.opencrm.quote.ramp.RampScheduleQueryService;
 import com.opencrm.security.CurrentActor;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +35,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.List;
@@ -69,11 +73,13 @@ class QuoteRouteVisibilityTest {
     private final RampScheduleQueryService rampService = new RampScheduleQueryService(quotes,
             new RampPricingProperties(), mock(RampEscalatorExpander.class), lineService);
 
+    private final EntityManager entityManager = mock(EntityManager.class);
+
     private Quote quote;
 
     enum Route {
         GET, GET_BY_NUMBER, UPDATE, DELETE, SUBMIT, APPROVE, REJECT, SEND, ACCEPT, EXPIRE, CANCEL, CLONE, CALCULATE,
-        LIST_LINES, ADD_LINE, UPDATE_LINE, REMOVE_LINE, EXTEND_SAVE, RAMP_EXPAND, RAMP_EXTEND
+        LIST_LINES, ADD_LINE, UPDATE_LINE, REMOVE_LINE, GROUP, BULK_REMOVE, EXTEND_SAVE, RAMP_EXPAND, RAMP_EXTEND
     }
 
     private Consumer<Route> invoke() {
@@ -96,6 +102,9 @@ class QuoteRouteVisibilityTest {
                 case ADD_LINE -> lineService.addLineItem(QUOTE_ID, new LineItemCreateRequest());
                 case UPDATE_LINE -> lineService.updateLineItem(QUOTE_ID, LINE_ID, new LineItemCreateRequest());
                 case REMOVE_LINE -> lineService.removeLineItem(QUOTE_ID, LINE_ID);
+                case GROUP -> lineService.groupLines(QUOTE_ID, new GroupLinesRequest(List.of(LINE_ID), "g", 0L));
+                case BULK_REMOVE -> lineService.bulkRemoveLineItems(QUOTE_ID,
+                        new BulkLineItemRemovalRequest(List.of(LINE_ID), 0L));
                 case EXTEND_SAVE -> lineService.persistExtendedRamp(QUOTE_ID, LINE_ID, 24, 0L, null);
                 case RAMP_EXPAND -> rampService.expand(QUOTE_ID, new RampExpandRequest());
                 case RAMP_EXTEND -> rampService.extend(QUOTE_ID, new RampExtendRequest());
@@ -105,6 +114,7 @@ class QuoteRouteVisibilityTest {
 
     @BeforeEach
     void setUp() {
+        ReflectionTestUtils.setField(lineService, "entityManager", entityManager);
         quote = Quote.builder().id(QUOTE_ID).quoteNumber(NUMBER).name("A").tenantId("tenant-a")
                 .customerExternalId("account-a").status(QuoteStatus.DRAFT).durationInMonths(12).currency("USD")
                 .build();
@@ -199,6 +209,32 @@ class QuoteRouteVisibilityTest {
         assertThat(quoteService.cancel(QUOTE_ID).getStatus()).isEqualTo(QuoteStatus.CANCELLED);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Route.class, names = {"GROUP", "BULK_REMOVE"})
+    @DisplayName("a service token cannot change lines of a quote without a tenant")
+    void serviceTokenAndQuoteWithoutTenant(Route route) {
+        quote.setTenantId(null);
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(QUOTE_ID, null)).thenReturn(Optional.of(quote));
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(QUOTE_ID, "tenant-a")).thenReturn(Optional.empty());
+
+        signInService("tenant-a");
+        assertNotFound(route);
+        signInService(null);
+        assertTenantRequired(() -> invoke().accept(route));
+        assertNothingWritten();
+    }
+
+    private static void signInService(String tenantId) {
+        Jwt.Builder jwt = Jwt.withTokenValue("test-token").header("alg", "none").subject("service")
+                .claim("azp", "client").claim("idtyp", "app")
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600));
+        if (tenantId != null) {
+            jwt.claim("tid", tenantId);
+        }
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt.build(), List.of(new SimpleGrantedAuthority("ROLE_User"))));
+    }
+
     private void assertNotFound(Route route) {
         assertThatThrownBy(() -> invoke().accept(route)).isInstanceOf(ResourceNotFoundException.class);
         assertNothingWritten();
@@ -214,7 +250,7 @@ class QuoteRouteVisibilityTest {
 
     private void assertNothingWritten() {
         verify(quotes, never()).save(any());
-        verifyNoInteractions(lines, events, outbox);
+        verifyNoInteractions(lines, events, outbox, entityManager);
         assertThat(quote.getStatus()).isEqualTo(QuoteStatus.DRAFT);
         assertThat(quote.isDeleted()).isFalse();
     }
