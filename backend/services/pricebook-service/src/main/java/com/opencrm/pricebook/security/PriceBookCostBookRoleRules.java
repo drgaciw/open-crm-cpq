@@ -29,7 +29,8 @@ public class PriceBookCostBookRoleRules {
                 rules.requestMatchers(method, "/api/v1/price-books/**", "/api/v1/cost-books/**")
                         .hasAuthority(ADMIN);
             }
-            rules.requestMatchers(HttpMethod.GET, "/api/v1/cost-books/**", "/api/v1/price-books/*/cost")
+            // Method-less on purpose: HEAD and OPTIONS must not slip past a GET-only matcher.
+            rules.requestMatchers("/api/v1/cost-books/**", "/api/v1/price-books/*/cost")
                     .hasAuthority(ADMIN);
         };
     }
