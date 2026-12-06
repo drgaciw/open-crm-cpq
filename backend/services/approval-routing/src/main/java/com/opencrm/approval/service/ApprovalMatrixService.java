@@ -265,6 +265,8 @@ public class ApprovalMatrixService {
             throw new ResourceNotFoundException("ApprovalMatrix", "active for tenant");
         }
         if (active.size() > 1) {
+            log.warn("MATRIX_AMBIGUOUS: tenant {} has {} active approval matrices and the submission named none",
+                    tenantId, active.size());
             throw new BusinessException("More than one active approval matrix; name the matrix to bind",
                     HttpStatus.CONFLICT, "MATRIX_AMBIGUOUS");
         }

@@ -208,7 +208,7 @@ class ApprovalTenantIsolationTest {
                 .name("Quote " + id)
                 .customerExternalId(accountId)
                 .tenantId(tenantId)
-                .status(QuoteStatus.DRAFT)
+                .status(QuoteStatus.DRAFT).approvalTier("DEAL_DESK")
                 .build();
         quote.setId(id);
         quote.setVersion(3L);
