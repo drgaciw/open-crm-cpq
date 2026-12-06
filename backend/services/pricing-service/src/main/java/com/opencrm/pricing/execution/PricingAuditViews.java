@@ -23,12 +23,26 @@ public class PricingAuditViews {
 
     private static final String ADMIN_AUTHORITY = EntraRoleAuthorities.authorityFor("Admin");
 
-    /** Keys that carry cost or cost-derived margin anywhere in a snapshot. */
-    private static final Set<String> COST_KEYS = Set.of("margin", "marginGovernance", "marginFraction",
-            "marginPercent", "estimatedMarginPct", "marginSource", "quoteMarginFraction", "cost", "unitCost",
-            "costAsOf", "costBasisAsOf", "components", "missingCostReason");
+    /**
+     * Keys that are cost or cost-derived margin wherever they appear in a snapshot. The generic names {@code cost}
+     * and {@code components} are deliberately absent: they occur only inside the {@code margin} subtree (removed
+     * whole) and can also be caller input, such as bundle components, which must survive.
+     */
+    static final Set<String> COST_KEYS = Set.of("margin", "marginGovernance", "marginFraction",
+            "marginPercent", "estimatedMarginPct", "marginSource", "quoteMarginFraction", "unitCost",
+            "costAsOf", "costBasisAsOf", "missingCostReason");
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    /**
+     * An allowlist for {@code financialMetrics}, the one snapshot object that mixes cost-derived and ordinary
+     * figures: a field added to it later is withheld until it is listed here (a drift test pins the class).
+     */
+    static final Set<String> FINANCIAL_METRICS_ALLOWED = Set.of("arr", "tcv", "acv", "exitArr", "clv", "churnScore",
+            "discountRate", "totalDiscount", "totalSurcharge", "priceMultiplier");
+
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            // Without this a BigDecimal node drops trailing zeros: 99.10 would be served as 99.1.
+            .setNodeFactory(com.fasterxml.jackson.databind.node.JsonNodeFactory.withExactBigDecimals(true));
 
     public List<?> forCaller(List<PricingAuditLog> logs) {
         boolean admin = SecurityUtils.getCurrentCaller().map(c -> c.hasAuthority(ADMIN_AUTHORITY)).orElse(false);
@@ -75,6 +89,10 @@ public class PricingAuditViews {
         if (node.isObject()) {
             ObjectNode object = (ObjectNode) node;
             object.remove(COST_KEYS);
+            JsonNode metrics = object.get("financialMetrics");
+            if (metrics != null && metrics.isObject()) {
+                ((ObjectNode) metrics).retain(FINANCIAL_METRICS_ALLOWED);
+            }
             for (Iterator<JsonNode> it = object.elements(); it.hasNext(); ) {
                 strip(it.next());
             }

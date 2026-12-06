@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -160,6 +161,37 @@ class PriceOverrideAndAuditViewSecurityTest {
             assertThat(execute(other, body)).isEqualTo(403);
         }
         verify(service, never()).execute(any());
+    }
+
+    private static String body(String lines) {
+        return "{\"customerExternalId\":\"C-1\",\"region\":\"NA\",\"currency\":\"USD\",\"quoteExternalId\":\"Q-1\","
+                + "\"lineItems\":" + lines + "}";
+    }
+
+    @Test
+    @DisplayName("any non-null override value is an override: zero, negative, and on a second line are 403 for a seller")
+    void overrideDetectionPinned() throws Exception {
+        String seller = bearer("CPQ.User");
+        for (String lines : new String[]{
+                "[{\"productExternalId\":\"P-1\",\"quantity\":1,\"listPriceOverride\":0}]",
+                "[{\"productExternalId\":\"P-1\",\"quantity\":1,\"listPriceOverride\":-5.00}]",
+                "[{\"productExternalId\":\"P-1\",\"quantity\":1},"
+                        + "{\"productExternalId\":\"P-2\",\"quantity\":1,\"listPriceOverride\":1}]"}) {
+            assertThat(execute(seller, body(lines))).as(lines).isEqualTo(403);
+            assertThat(execute(bearer("DealDesk"), body(lines))).as("reviewer " + lines).isEqualTo(200);
+        }
+        verify(service, Mockito.times(3)).execute(any());
+    }
+
+    @Test
+    @DisplayName("a null override, null lines and a null element are not overrides: the gate does not refuse them")
+    void nullsAreNotOverrides() throws Exception {
+        String seller = bearer("CPQ.User");
+        assertThat(execute(seller, body("[{\"productExternalId\":\"P-1\",\"quantity\":1,\"listPriceOverride\":null}]")))
+                .isEqualTo(200);
+        for (String lines : new String[]{"null", "[null]", "[null,{\"productExternalId\":\"P-1\",\"quantity\":1}]"}) {
+            assertThat(execute(seller, body(lines))).as(lines).isNotEqualTo(403);
+        }
     }
 
     private String audit(String bearer) throws Exception {
