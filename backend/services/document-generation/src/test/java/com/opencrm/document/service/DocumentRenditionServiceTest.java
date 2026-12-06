@@ -46,6 +46,9 @@ class DocumentRenditionServiceTest {
         assertEquals(List.of(selected), result.selectedClauses());
         assertEquals(JobStatus.PENDING, result.status());
         verifyNoInteractions(generation);
+        ArgumentCaptor<DocumentGenerationJob> job = ArgumentCaptor.forClass(DocumentGenerationJob.class);
+        verify(jobs).save(job.capture());
+        assertEquals("tenant-a", job.getValue().getTenantId());
         ArgumentCaptor<Iterable<RenditionSelectedClause>> captor = ArgumentCaptor.forClass(Iterable.class);
         verify(snapshots).saveAll(captor.capture());
         RenditionSelectedClause snapshot = captor.getValue().iterator().next();
