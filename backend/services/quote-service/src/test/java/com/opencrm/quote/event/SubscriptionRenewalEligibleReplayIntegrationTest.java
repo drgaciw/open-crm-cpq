@@ -4,6 +4,8 @@ import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.EventHeaders;
 import com.opencrm.common.event.KafkaInbox;
 import com.opencrm.common.event.KafkaTopics;
+import com.opencrm.quote.lineitem.QuoteLineItem;
+import com.opencrm.quote.lineitem.QuoteLineItemRepository;
 import com.opencrm.quote.client.SubscriptionScheduleClient;
 import com.opencrm.quote.client.SubscriptionScheduleView;
 import com.opencrm.quote.quote.DealType;
@@ -154,6 +156,8 @@ class SubscriptionRenewalEligibleReplayIntegrationTest {
     QuoteRepository quotes;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    QuoteLineItemRepository lines;
 
     @BeforeEach
     void clean() {
@@ -163,6 +167,11 @@ class SubscriptionRenewalEligibleReplayIntegrationTest {
         jdbc.update("DELETE FROM quote_line_items");
         jdbc.update("DELETE FROM quotes");
         jdbc.update("DELETE FROM processed_events");
+        Quote sold = quotes.save(Quote.builder().quoteNumber("Q-SOLD").name("Sold").customerExternalId("synthetic-customer")
+                .status(QuoteStatus.ACCEPTED).tenantId("origin-tid").build());
+        lines.save(QuoteLineItem.builder().quote(sold).uuid("source-line").lineNumber(1)
+                .productExternalId("synthetic-product").productName("Seat").quantity(50)
+                .listPrice(BigDecimal.TEN).build());
     }
 
     @Test
@@ -181,6 +190,7 @@ class SubscriptionRenewalEligibleReplayIntegrationTest {
         assertThat(draft.getStartDate()).isEqualTo(LocalDate.of(2030, 1, 1));
         assertThat(draft.getSubscriptionEffectiveDate()).isEqualTo(LocalDate.of(2030, 1, 1));
         assertThat(draft.getObservedRevision()).isEqualTo(7L);
+        assertThat(draft.getTenantId()).isEqualTo("origin-tid");
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM quote_line_items WHERE quote_id = ? AND is_deleted = false",
                 Integer.class, draft.getId())).isEqualTo(1);

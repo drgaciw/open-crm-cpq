@@ -185,7 +185,7 @@ Routes used by cpq-agent-016 (and related catalog checks) outside configuration/
 | GET | `/api/v1/products/{id}` | product-service (8083) | **agent-contract** | cpq-agent-015, cpq-agent-016 | Lifecycle status (ACTIVE, DRAFT, DEPRECATED, END_OF_LIFE). |
 | GET | `/api/v1/products` | product-service (8083) | stable | — | List/filter catalog. |
 | GET | `/api/v1/product-bundles` | product-service (8083) | stable | — | Paginated list. FE portal list (Wave P1 `@frontend/cpq-product-bundles`). |
-| GET | `/api/v1/product-bundles/product/{productId}` | product-service (8083) | **agent-contract** | cpq-agent-016 | Bundle component status checks. FE optional productId filter (Wave P1). |
+| GET | `/api/v1/product-bundles/product/{productId}` | product-service (8083) | **agent-contract** | cpq-agent-016 | Bundle component status checks. FE optional productId filter (Wave P1). DRG-954: 404 when the product is not found in the caller's tenant, including an unknown id (previously an empty list); the UI shows this as no bundles. |
 | GET | `/api/v1/product-bundles/{id}` | product-service (8083) | stable | — | Single bundle fetch. FE detail + items (Wave P1). |
 | POST | `/api/v1/product-bundles` | product-service (8083) | stable | — | Create bundle. FE create dialog (Wave P1). |
 | POST | `/api/v1/product-bundles/{id}/items` | product-service (8083) | stable | — | Add bundle item. FE add-item dialog (Wave P1). |

@@ -104,6 +104,7 @@ class ProductBundleLifecycleEventTest {
         bundle.getItems().add(item);
 
         when(bundleRepository.findByIdAndDeletedFalse(10L)).thenReturn(Optional.of(bundle));
+        when(productRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(product));
         when(bundleItemRepository.findByIdAndDeletedFalse(20L)).thenReturn(Optional.of(item));
 
         bundleService.removeItem(10L, 20L);

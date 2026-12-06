@@ -159,11 +159,29 @@ describe('ProductBundleService', () => {
 
     const req = httpMock.expectOne('/api/v1/product-bundles/product/10');
     req.flush(
-      { message: 'Product not found', errorCode: 'RESOURCE_NOT_FOUND' },
-      { status: 404, statusText: 'Not Found' },
+      { message: 'Upstream unavailable', errorCode: 'SERVICE_UNAVAILABLE' },
+      { status: 503, statusText: 'Service Unavailable' },
     );
 
-    expect(service.error()).toBe('Product not found [RESOURCE_NOT_FOUND]');
+    expect(service.error()).toBe('Upstream unavailable [SERVICE_UNAVAILABLE]');
+  });
+
+  it.each([
+    [404, 'Not Found', null],
+    [503, 'Service Unavailable', 'Upstream unavailable'],
+  ])('listByProductId drops earlier rows on a %i', (status, statusText, error) => {
+    service.bundles.set([MOCK_PRODUCT_BUNDLES[0]]);
+    service.pagination.set({ page: 0, size: 20, totalElements: 1, totalPages: 1 });
+
+    service.listByProductId(99);
+    httpMock
+      .expectOne('/api/v1/product-bundles/product/99')
+      .flush({ message: 'Upstream unavailable' }, { status, statusText });
+
+    expect(service.bundles()).toEqual([]);
+    expect(service.pagination().totalElements).toBe(0);
+    expect(service.error()).toBe(error);
+    expect(service.loading()).toBe(false);
   });
 
   it('getById sets error banner with message [errorCode]', () => {
