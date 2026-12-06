@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 /**
- * DRG-450 / BC-05-04 against real PostgreSQL and HTTP: V1_25 matches the entity, the four routes resolve, a frozen
+ * DRG-450 / BC-05-04 against real PostgreSQL and HTTP: V1_27 matches the entity, the four routes resolve, a frozen
  * version cannot be changed in the database, and two revisions of the same quote version cannot both win.
  */
 @Tag("integration")

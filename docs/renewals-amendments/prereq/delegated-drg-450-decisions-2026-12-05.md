@@ -17,7 +17,7 @@ no link back, `GET /quotes/compare` compares alternative quotes of one opportuni
 - `POST /api/v1/quotes/{id}/revise`, body `{expectedQuoteVersion, reason?}` (ReviseQuote).
 - `GET /api/v1/quotes/{id}/versions` and `GET /api/v1/quotes/{id}/versions/{n}` (GetVersion).
 - `GET /api/v1/quotes/{id}/versions/compare?from=&to=` (CompareVersions).
-- `quote_versions` (Flyway `V1_25`), append-only.
+- `quote_versions` (Flyway `V1_27`), append-only.
 - `QuoteRevised` v1 on `cpq.quote.revised`, written to the outbox in the revision's transaction.
 
 ## Forks
@@ -33,7 +33,7 @@ no link back, `GET /quotes/compare` compares alternative quotes of one opportuni
 | D7 | Line matching in CompareVersions | **By `lineNumber`** (stable, DRG-448); a row without one (written before `V1_23`) is matched by its line uuid. | A line number is never reused on a quote. | Match by product, as the opportunity comparison does; that is not line-level. |
 | D8 | What CompareVersions reports | Added, removed and changed lines with before and after per field, the unchanged count, and changed header fields. Amounts compare by value. Raw pricing waterfall JSON is stored but not diffed. Either side may be the working version. | AC2 asks for a line-level diff; header changes cost little and explain the totals. | Lines only, or a waterfall step diff. |
 | D9 | Event | **One new contract**: `QuoteRevised` v1, `cpq.quote.revised`, PUBLISHED with its single producer. Payload: quote identity, stored tenant, `revisedVersionNumber`, `currentVersionNumber`, `previousStatus`. The free-text reason is not published. Event id derived from quote uuid and frozen number. | AC3. | Include the snapshot or the reason. |
-| D10 | Migration number | `V1_25`, as assigned to this lane. `V1_26` belongs to DRG-453. | | May need renumbering at merge: if `V1_26` is applied somewhere first, Flyway would refuse a later `V1_25`. |
+| D10 | Migration number | `V1_27`. This lane was first assigned `V1_25`; renumbered because DRG-453 ([#1252](https://github.com/drgaciw/open-crm-cpq/pull/1252)) adds `V1_26` and was set to merge first. | Flyway refuses a version lower than one already applied. | **Merge after #1252.** If this merged first, `V1_26` would become the out-of-order one. |
 
 ## Not done here
 

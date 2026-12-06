@@ -13,7 +13,7 @@ import org.hibernate.annotations.Immutable;
 
 /**
  * DRG-450 / BC-05-04. A frozen quote version. Read-only: this class has no setters of its own, Hibernate never
- * issues an update ({@link Immutable}), the repository exposes no delete, and V1_25 refuses UPDATE and DELETE.
+ * issues an update ({@link Immutable}), the repository exposes no delete, and V1_27 refuses UPDATE and DELETE.
  */
 @Entity
 @Immutable

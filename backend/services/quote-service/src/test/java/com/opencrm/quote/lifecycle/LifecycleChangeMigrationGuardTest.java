@@ -42,7 +42,7 @@ class LifecycleChangeMigrationGuardTest {
             "V1_22__commercial_decision_audit_nullable_subscription.sql",
             "V1_23__quote_line_number_configuration_group.sql",
             "V1_24__quote_line_margin_fraction.sql",
-            "V1_25__quote_versions.sql");
+            "V1_27__quote_versions.sql");
 
     @Test
     @DisplayName("quote-service has exactly these versions, including lifecycle validation evidence")
