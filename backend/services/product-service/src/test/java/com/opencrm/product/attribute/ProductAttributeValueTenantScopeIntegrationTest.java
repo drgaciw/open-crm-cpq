@@ -165,6 +165,24 @@ class ProductAttributeValueTenantScopeIntegrationTest {
         assertThat(storedValues(productA)).containsExactly("blue");
     }
 
+    @Test
+    void aDeletedProductReadsAsNotFoundToItsOwnTenant() throws Exception {
+        jdbc.update("UPDATE product.products SET is_deleted = TRUE WHERE id = ?", productA.getId());
+        send(tenantA, get(valuesPath(productA))).andExpect(status().isNotFound());
+        send(tenantA, post(valuesPath(productA)), setBody("blue")).andExpect(status().isNotFound());
+        assertThat(storedValues(productA)).containsExactly("red");
+    }
+
+    @Test
+    void aServiceTokenWithoutATenantCannotReachATenantProduct() throws Exception {
+        String bearer = TestTokens.service("quote-service", "Admin").bearer();
+        mvc.perform(get(valuesPath(productA)).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().is4xxClientError());
+        mvc.perform(post(valuesPath(productA)).contentType(MediaType.APPLICATION_JSON).content(setBody("blue"))
+                .header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().is4xxClientError());
+        assertThat(storedValues(productA)).containsExactly("red");
+    }
+
     private List<String> storedValues(Product product) {
         return jdbc.queryForList(
                 "SELECT value FROM product.product_attribute_values WHERE product_id = ? AND NOT is_deleted ORDER BY id",

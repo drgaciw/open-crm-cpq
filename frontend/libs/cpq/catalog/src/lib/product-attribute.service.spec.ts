@@ -4,6 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { SKIP_NOT_FOUND_TOAST } from '@frontend/shared-data-access';
 import { firstValueFrom } from 'rxjs';
 import { ProductAttributeService } from './product-attribute.service';
 import {
@@ -82,6 +83,7 @@ describe('ProductAttributeService', () => {
       '/api/v1/product-attributes/products/12/values',
     );
     expect(req.request.method).toBe('GET');
+    expect(req.request.context.get(SKIP_NOT_FOUND_TOAST)).toBe(true);
     req.flush(values);
     await expect(promise).resolves.toEqual(values);
   });
