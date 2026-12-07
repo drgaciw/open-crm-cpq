@@ -180,4 +180,112 @@ class WaterfallExplainServiceTest {
         mvc.perform(get("/api/v1/pricing/waterfall/Q-1")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/pricing/waterfall/missing")).andExpect(status().isNotFound());
     }
+
+    @Test
+    void explainLineOnFlatOnlyOverflowCostRowDerivesAttributedStepsWithoutCostAndPreservesScale() throws Exception {
+        PricingAuditLog overflow = row(1);
+        overflow.setTraceStatus(com.opencrm.pricing.execution.trace.TraceStatus.OVERFLOW);
+        overflow.setWaterfallTrace("{\"margin\":{\"unitCost\":4.10,\"marginFraction\":0.5},\"waterfall\":"
+                + "{\"steps\":[{\"stepType\":\"LIST_PRICE\",\"amount\":100.00,\"runningTotal\":100.00},"
+                + "{\"stepType\":\"NET_PRICE\",\"amount\":87.50,\"runningTotal\":87.50}]}}");
+        overflow.setOutputSnapshot("{\"success\":true,\"lineResults\":[{"
+                + "\"productExternalId\":\"PROD-FLAT\",\"quantity\":2,\"listPrice\":50.00,"
+                + "\"discountAmount\":12.50,\"surchargeAmount\":0.00,\"finalPrice\":87.50,"
+                + "\"metadata\":{\"margin\":{\"unitCost\":4.10,\"marginFraction\":0.5}}}],"
+                + "\"waterfall\":{\"steps\":[{\"stepType\":\"LIST_PRICE\",\"amount\":100.00,\"runningTotal\":100.00},"
+                + "{\"stepType\":\"NET_PRICE\",\"amount\":87.50,\"runningTotal\":87.50}]}}");
+        when(repository.findById(1L)).thenReturn(Optional.of(overflow));
+
+        var result = service.explainLine("Q-1", 1L, 0);
+        assertThat(result.getSteps()).extracting(step -> step.getStepType().name())
+                .containsExactly("LIST_PRICE", "DISCOUNT", "NET_PRICE");
+        assertThat(result.getSteps()).allSatisfy(step -> {
+            assertThat(step.getLineIndex()).isEqualTo(0);
+            assertThat(step.getProductExternalId()).isEqualTo("PROD-FLAT");
+        });
+        assertThat(result.getSteps().get(0).getAmount()).isEqualTo(new java.math.BigDecimal("100.00"));
+        assertThat(result.getSteps().get(1).getAmount()).isEqualTo(new java.math.BigDecimal("-12.50"));
+        assertThat(result.getSteps().get(2).getRunningTotal()).isEqualTo(new java.math.BigDecimal("87.50"));
+
+        String body = mvc.perform(get("/api/v1/pricing/waterfall/Q-1/lines/0").param("auditId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.steps.length()").value(3))
+                .andExpect(jsonPath("$.data.steps[0].lineIndex").value(0))
+                .andExpect(jsonPath("$.data.steps[0].productExternalId").value("PROD-FLAT"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("unitCost", "marginFraction", "marginPercent");
+
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, -1)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, 1)).isInstanceOf(ResourceNotFoundException.class);
+        verify(repository, atLeastOnce()).findById(1L);
+    }
+
+    @Test
+    void explainLineOnMixedQuoteTrailingFlatLineDerivesStepsInsteadOf404() {
+        PricingAuditLog mixed = row(1);
+        mixed.setWaterfallTrace("{\"steps\":["
+                + "{\"stepType\":\"PERIOD_SELECTION\",\"amount\":120.00,\"runningTotal\":120.00,\"lineIndex\":0,\"productExternalId\":\"P-RAMP\"},"
+                + "{\"stepType\":\"NET_PRICE\",\"amount\":170.00,\"runningTotal\":170.00}]}");
+        mixed.setOutputSnapshot("{\"success\":true,\"lineResults\":["
+                + "{\"productExternalId\":\"P-RAMP\",\"quantity\":1,\"listPrice\":10.00,\"finalPrice\":120.00,"
+                + "\"pricedPeriods\":[{\"sequence\":1,\"startMonth\":1,\"months\":12,\"quantity\":1,\"netUnitPrice\":10.00,\"netMonthly\":10.00,\"periodAmount\":120.00}]},"
+                + "{\"productExternalId\":\"P-FLAT-TRAIL\",\"quantity\":5,\"listPrice\":12.00,\"discountAmount\":10.00,\"finalPrice\":50.00}]}");
+        when(repository.findById(1L)).thenReturn(Optional.of(mixed));
+
+        // Ramp line 0 keeps its recorded quote-waterfall slice unchanged
+        var rampLine = service.explainLine("Q-1", 1L, 0);
+        assertThat(rampLine.getSteps()).extracting(step -> step.getStepType().name())
+                .containsExactly("PERIOD_SELECTION");
+        assertThat(rampLine.getSteps().getFirst().getProductExternalId()).isEqualTo("P-RAMP");
+
+        // Trailing flat line 1 derives attributed steps instead of 404
+        var trailingFlat = service.explainLine("Q-1", 1L, 1);
+        assertThat(trailingFlat.getSteps()).extracting(step -> step.getStepType().name())
+                .containsExactly("LIST_PRICE", "DISCOUNT", "NET_PRICE");
+        assertThat(trailingFlat.getSteps()).allSatisfy(step -> {
+            assertThat(step.getLineIndex()).isEqualTo(1);
+            assertThat(step.getProductExternalId()).isEqualTo("P-FLAT-TRAIL");
+        });
+        assertThat(trailingFlat.getSteps().get(0).getAmount()).isEqualTo(new java.math.BigDecimal("60.00"));
+        assertThat(trailingFlat.getSteps().get(2).getRunningTotal()).isEqualTo(new java.math.BigDecimal("50.00"));
+
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, 2)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, -1)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void explainLineOnMixedQuoteInteriorFlatLineDerivesStepsInsteadOfEmpty() {
+        PricingAuditLog mixed = row(1);
+        mixed.setWaterfallTrace("{\"steps\":["
+                + "{\"stepType\":\"PERIOD_SELECTION\",\"amount\":100.00,\"runningTotal\":100.00,\"lineIndex\":0,\"productExternalId\":\"P-RAMP-0\"},"
+                + "{\"stepType\":\"PERIOD_SELECTION\",\"amount\":200.00,\"runningTotal\":300.00,\"lineIndex\":2,\"productExternalId\":\"P-RAMP-2\"},"
+                + "{\"stepType\":\"NET_PRICE\",\"amount\":345.00,\"runningTotal\":345.00}]}");
+        mixed.setOutputSnapshot("{\"success\":true,\"lineResults\":["
+                + "{\"productExternalId\":\"P-RAMP-0\",\"quantity\":1,\"listPrice\":10.00,\"finalPrice\":100.00,"
+                + "\"pricedPeriods\":[{\"sequence\":1,\"startMonth\":1,\"months\":10,\"quantity\":1,\"netUnitPrice\":10.00,\"netMonthly\":10.00,\"periodAmount\":100.00}]},"
+                + "{\"productExternalId\":\"P-FLAT-MID\",\"quantity\":3,\"listPrice\":15.00,\"finalPrice\":45.00},"
+                + "{\"productExternalId\":\"P-RAMP-2\",\"quantity\":2,\"listPrice\":10.00,\"finalPrice\":200.00,"
+                + "\"pricedPeriods\":[{\"sequence\":1,\"startMonth\":1,\"months\":10,\"quantity\":2,\"netUnitPrice\":10.00,\"netMonthly\":20.00,\"periodAmount\":200.00}]}]}");
+        when(repository.findById(1L)).thenReturn(Optional.of(mixed));
+
+        var interiorFlat = service.explainLine("Q-1", 1L, 1);
+        assertThat(interiorFlat.getSteps()).extracting(step -> step.getStepType().name())
+                .containsExactly("LIST_PRICE", "NET_PRICE");
+        assertThat(interiorFlat.getSteps()).allSatisfy(step -> {
+            assertThat(step.getLineIndex()).isEqualTo(1);
+            assertThat(step.getProductExternalId()).isEqualTo("P-FLAT-MID");
+        });
+        assertThat(interiorFlat.getSteps().getLast().getRunningTotal()).isEqualTo(new java.math.BigDecimal("45.00"));
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, 3)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void explainLineGuardsPartialHistoricalLineWithoutListOrFinalPrice() {
+        PricingAuditLog partial = row(1);
+        partial.setOutputSnapshot("{\"success\":true,\"lineResults\":[{\"productExternalId\":\"P-PARTIAL\",\"quantity\":1}]}");
+        when(repository.findById(1L)).thenReturn(Optional.of(partial));
+
+        assertThat(service.explainLine("Q-1", 1L, 0).getSteps()).isEmpty();
+        assertThatThrownBy(() -> service.explainLine("Q-1", 1L, 1)).isInstanceOf(ResourceNotFoundException.class);
+    }
 }

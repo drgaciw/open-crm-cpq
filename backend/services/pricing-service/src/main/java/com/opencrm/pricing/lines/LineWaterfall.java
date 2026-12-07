@@ -11,22 +11,29 @@ import java.util.List;
 
 /**
  * The waterfall steps of one priced line. The quote waterfall attributes steps to ramp lines only, so a flat line's
- * steps are derived here from its priced result.
+ * steps are derived here from its priced result without exposing any cost-basis or margin metadata (DRG-981) while
+ * preserving recorded {@link BigDecimal} scale (DRG-979).
  */
-final class LineWaterfall {
+public final class LineWaterfall {
 
     private LineWaterfall() {
     }
 
-    static List<PricingWaterfallStep> steps(int lineIndex, PricingLineResult line, List<PricingWaterfallStep> quoteSteps) {
+    public static List<PricingWaterfallStep> steps(int lineIndex, PricingLineResult line, List<PricingWaterfallStep> quoteSteps) {
+        if (line == null) {
+            return List.of();
+        }
         if (line.getPricedPeriods() != null) {
-            return rampSteps(lineIndex, quoteSteps);
+            return rampSteps(lineIndex, quoteSteps == null ? List.of() : quoteSteps);
+        }
+        if (line.getListPrice() == null || line.getFinalPrice() == null || line.getQuantity() == null) {
+            return List.of();
         }
         List<PricingWaterfallStep> steps = new ArrayList<>();
         BigDecimal running = line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
         steps.add(step(lineIndex, line, WaterfallStepType.LIST_PRICE, "List price x quantity", running, running));
         ContractedUnitPrice contracted = line.getContractedPrice();
-        if (contracted != null) {
+        if (contracted != null && contracted.unitPrice() != null) {
             BigDecimal negotiated = contracted.unitPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
             PricingWaterfallStep applied = step(lineIndex, line, WaterfallStepType.BASE_PRICE, "Contracted price",
                     negotiated.subtract(running), negotiated);
