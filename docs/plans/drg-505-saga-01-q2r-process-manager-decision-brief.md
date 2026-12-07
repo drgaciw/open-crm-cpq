@@ -1,15 +1,20 @@
 # DRG-505 — Quote-to-Revenue process manager skeleton (SAGA-01) — Decision brief
 
-**Status:** Proposed
+**Status:** Accepted
 **Story:** DRG-505 ([SAGA-01]). **Parent:** DRG-289 (EPIC SAGA). **Siblings:** DRG-506 (SAGA-02), DRG-507 (SAGA-03).
 **Needs first:** an `order-service` with an `orders` schema (ADR-025 D-02, `ADR-025-saga-process-manager.md:47`). No
 Linear story creates them today. **Unblocks:** DRG-464 ([BC-08-01]), which is "SubmitOrder(contract) via the Q2R saga"
 and so needs this saga. Linear links the two only as `relatedTo`.
-**Owner decision:** ____ (words) at ____ (time)
+**Owner decision:** Accepted by Claude Code session b3 under drg's delegation ("i delegate these decision to you", 2026-12-07 ~02:20Z). drg can override.
 **Base:** `main` at `976662c3`. No code changes in this brief.
 
-> Filed by a Claude Code session at drg's request. This is not an owner decision or approval. The status stays
-> **Proposed** until drg decides.
+> **Decisions:**
+> - Q1: option A′. Scaffold story DRG-994, then DRG-505, then DRG-464.
+> - Q2: `order-service` and `orders` are authorized through DRG-994. drg applies the G02/G06 wiring.
+> - Q3: the COMMAND kind waits for SubmitOrder.
+> - Q4: completed sagas and step logs are kept forever for the skeleton.
+>
+> Saga flag default false; enabling it (G03) is drg's. Linear DRG-505 comment f1bbe3e6.
 
 ---
 
