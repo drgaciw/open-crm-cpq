@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
@@ -228,6 +228,39 @@ describe('DealDetailComponent', () => {
       expect(path?.querySelector('[aria-current="step"]')).toBe(lost);
       expect(path?.querySelector('button, [tabindex]')).toBeNull();
     });
+  });
+
+  it('navigates to the guided quote wizard with opportunity entry context (DRG-706)', () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const btn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="start-quote-wizard"]',
+    );
+    expect(btn).toBeTruthy();
+    expect(btn?.getAttribute('title')).toContain('opportunity');
+    expect(btn?.textContent).not.toContain('Deal');
+
+    btn?.click();
+
+    expect(navSpy).toHaveBeenCalledWith(['/quotes', 'wizard'], {
+      queryParams: {
+        source: 'opportunity',
+        dealId: '4',
+        dealUuid: 'u-4',
+        organizationId: '9',
+        customerName: 'Northwind',
+      },
+    });
+  });
+
+  it('hides the quote wizard entry button on LOST opportunities (DRG-706)', () => {
+    selectedDeal.set({ ...openDeal, stage: 'LOST' });
+    fixture.detectChanges();
+
+    const btn = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="start-quote-wizard"]',
+    );
+    expect(btn).toBeNull();
   });
 });
 

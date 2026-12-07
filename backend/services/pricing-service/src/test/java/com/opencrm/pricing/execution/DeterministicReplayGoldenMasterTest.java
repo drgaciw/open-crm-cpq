@@ -75,16 +75,37 @@ class DeterministicReplayGoldenMasterTest {
             int index = i;
             List<PricingWaterfallStep> expected = all.stream()
                     .filter(step -> Integer.valueOf(index).equals(step.getLineIndex())).toList();
-            assertThat(explain.explainLine(quote, 1L, i).getSteps()).isEqualTo(expected);
-            expected.forEach(step -> assertThat(step.getProductExternalId()).isEqualTo("PRODUCT-1"));
+            List<PricingWaterfallStep> explained = explain.explainLine(quote, 1L, i).getSteps();
+            if (!expected.isEmpty()) {
+                assertThat(explained).isEqualTo(expected);
+            } else {
+                // DEC-003 GAP-01: flat lines without quote-level ramp steps derive attributed steps from lineResults.
+                assertThat(explained).isNotEmpty();
+                assertThat(explained.getFirst().getStepType()).isEqualTo(WaterfallStepType.LIST_PRICE);
+                assertThat(explained.getLast().getStepType()).isEqualTo(WaterfallStepType.NET_PRICE);
+                assertThat(explained.getLast().getRunningTotal()).isEqualTo(again.getLineResults().get(i).getFinalPrice());
+            }
+            explained.forEach(step -> {
+                assertThat(step.getLineIndex()).isEqualTo(index);
+                assertThat(step.getProductExternalId()).isEqualTo("PRODUCT-1");
+            });
         }
         // Every per-line step is attributed; only quote-level totals stay unattributed.
         assertThat(all.stream().filter(step -> step.getLineIndex() == null).map(PricingWaterfallStep::getStepType))
                 .containsExactly(WaterfallStepType.LIST_PRICE, WaterfallStepType.BASE_PRICE, WaterfallStepType.NET_PRICE);
-        // Line 0 and line 2 are ramps (2 and 1 periods); the flat line (1) has no periods, hence no steps.
+        // Line 0 and line 2 are ramps (2 and 1 periods); interior flat line 1 derives attributed LIST_PRICE..NET_PRICE steps.
         assertThat(explain.explainLine(quote, 1L, 0).getSteps()).hasSize(2);
-        assertThat(explain.explainLine(quote, 1L, 1).getSteps()).isEmpty();
+        List<PricingWaterfallStep> flatLineSteps = explain.explainLine(quote, 1L, 1).getSteps();
+        assertThat(flatLineSteps).extracting(PricingWaterfallStep::getStepType)
+                .containsExactly(WaterfallStepType.LIST_PRICE, WaterfallStepType.NET_PRICE);
+        assertThat(flatLineSteps).allSatisfy(step -> {
+            assertThat(step.getLineIndex()).isEqualTo(1);
+            assertThat(step.getProductExternalId()).isEqualTo("PRODUCT-1");
+        });
+        assertThat(flatLineSteps.getLast().getRunningTotal()).isEqualTo(again.getLineResults().get(1).getFinalPrice());
         assertThat(explain.explainLine(quote, 1L, 2).getSteps()).hasSize(1);
+        assertThatThrownBy(() -> explain.explainLine(quote, 1L, -1))
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
         assertThatThrownBy(() -> explain.explainLine(quote, 1L, lines))
                 .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
         assertThat(first.getWaterfall().getSteps()).isEqualTo(all);

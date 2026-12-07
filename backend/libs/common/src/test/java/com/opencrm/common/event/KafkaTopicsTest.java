@@ -49,5 +49,11 @@ class KafkaTopicsTest {
         assertThat(KafkaTopics.CONTRACT_EXECUTED).isEqualTo("cpq.contract.executed");
         assertThat(KafkaTopics.CONFIGURATION_OPTION_SELECTED).isEqualTo("cpq.configuration.option.selected");
         assertThat(KafkaTopics.SUBSCRIPTION_ACTIVATED).isEqualTo("cpq.subscription.activated");
+        assertThat(KafkaTopics.ORDER_SUBMITTED).isEqualTo("cpq.order.submitted");
+        assertThat(KafkaTopics.ORDER_SUBMISSION_REJECTED).isEqualTo("cpq.order.submission.rejected");
+        assertThat(KafkaTopics.ORDER_CANCELLED).isEqualTo("cpq.order.cancelled");
+        assertThat(KafkaTopics.ORDER_CANCELLATION_REJECTED).isEqualTo("cpq.order.cancellation.rejected");
+        assertThat(KafkaTopics.ORDER_COMMAND_SUBMIT).isEqualTo("cpq.order.command.submit");
+        assertThat(KafkaTopics.ORDER_COMMAND_CANCEL).isEqualTo("cpq.order.command.cancel");
     }
 }

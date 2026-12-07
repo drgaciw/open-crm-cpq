@@ -13,11 +13,17 @@
 
     <artifactId>order-service</artifactId>
     <name>Order Service</name>
-    <description>DRG-994 / BC-08-00. Empty scaffold of the order orchestration context (ADR-024, ADR-025 D-02): a
-        Spring Boot app with actuator only and the baseline Flyway migration of the orders schema. No endpoints, no
-        consumers, no business tables. The Quote-to-Revenue saga (DRG-505) builds on it.</description>
+    <description>DRG-994 / DRG-505 (BC-08-00 / SAGA-01). Order orchestration context (ADR-024, ADR-025, ADR-027):
+        owns the orders schema and the persisted Quote-to-Revenue process manager behind opencrm.saga.enabled=false.
+        Zero REST controllers until DRG-507.</description>
 
     <dependencies>
+        <!-- Internal: shared event contracts (QuoteAcceptedEvent, KafkaInbox, EventCorrelation, OutboxEvent) -->
+        <dependency>
+            <groupId>com.opencrm</groupId>
+            <artifactId>common</artifactId>
+        </dependency>
+
         <!-- Internal: the ADR-016 security baseline chain -->
         <dependency>
             <groupId>com.opencrm</groupId>
@@ -34,6 +40,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- Spring Kafka: QuoteAccepted listener gated by opencrm.saga.enabled=true (ADR-025, G03) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
 
         <!-- Database: Flyway owns the orders schema (ADR-008) -->

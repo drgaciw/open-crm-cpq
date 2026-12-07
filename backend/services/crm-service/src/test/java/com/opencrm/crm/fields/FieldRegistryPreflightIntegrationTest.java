@@ -181,9 +181,9 @@ class FieldRegistryPreflightIntegrationTest {
             assertThat(toV22.migrate().migrationsExecuted).isEqualTo(1);
             toV22.validate();
             assertAllowed(probe(database), "CRM_V22_ALREADY_APPLIED");
-            // V23 (saved_view), V25 (retention, legal hold) and V26 (contact_consent) do not trip the history check.
+            // Later migrations do not trip the V22 history check.
             assertThat(latest.migrate().migrations).extracting(migration -> migration.version)
-                    .containsExactly("23", "25", "26");
+                    .containsExactly("23", "25", "26", "27");
             latest.validate();
             assertAllowed(probe(database), "CRM_V22_ALREADY_APPLIED");
             assertThat(jdbc.queryForMap("SELECT script, checksum FROM crm.flyway_schema_history WHERE version = '22'"))
@@ -194,6 +194,15 @@ class FieldRegistryPreflightIntegrationTest {
                     .containsEntry("numeric", new BigDecimal("12.5000"))
                     .containsEntry("record_entity", "organization")
                     .containsEntry("storage_class", "numeric");
+
+            jdbc.update("UPDATE crm.flyway_schema_history SET script = 'unexpected.sql' WHERE version = '27'");
+            assertBlocked(probe(database), "CRM_V21_BLOCKED_HISTORY_MISMATCH");
+            jdbc.update("""
+                    UPDATE crm.flyway_schema_history
+                    SET script = 'V27__deal_renewal_source_contract.sql', success = false WHERE version = '27'
+                    """);
+            assertBlocked(probe(database), "CRM_V21_BLOCKED_HISTORY_MISMATCH");
+            jdbc.update("UPDATE crm.flyway_schema_history SET success = true WHERE version = '27'");
 
             jdbc.update("UPDATE crm.flyway_schema_history SET checksum = 0 WHERE version = '22'");
             assertBlocked(probe(database), "CRM_V21_BLOCKED_HISTORY_MISMATCH");

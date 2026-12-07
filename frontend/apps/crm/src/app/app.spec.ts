@@ -59,4 +59,14 @@ describe('App', () => {
     expect(host.textContent).toContain('/settings');
     expect(host.textContent).not.toContain('/nope-first');
   });
+
+  it('redirects /quote-wizard to quotes/wizard inside the application shell (DRG-706)', () => {
+    const shellRoute = appRoutes.find((r) => r.path === '' && Array.isArray(r.children));
+    const wizardRedirect = shellRoute?.children?.find((r) => r.path === 'quote-wizard');
+    expect(wizardRedirect).toEqual({
+      path: 'quote-wizard',
+      redirectTo: 'quotes/wizard',
+      pathMatch: 'full',
+    });
+  });
 });

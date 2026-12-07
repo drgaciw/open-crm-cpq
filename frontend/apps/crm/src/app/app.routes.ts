@@ -42,6 +42,7 @@ export const appRoutes: Route[] = [
         loadChildren: () =>
           import('@frontend/cpq-quotes').then((m) => m.QUOTES_ROUTES),
       },
+      { path: 'quote-wizard', redirectTo: 'quotes/wizard', pathMatch: 'full' },
       {
         path: 'approvals',
         loadChildren: () =>

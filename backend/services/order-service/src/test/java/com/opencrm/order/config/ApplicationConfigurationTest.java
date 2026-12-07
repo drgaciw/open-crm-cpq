@@ -11,11 +11,12 @@ import java.util.Properties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * DRG-994 AC-1 and AC-2: the scaffold's own {@code application.yml}. The service is an empty actuator-only app whose
- * schema is {@code orders}; it declares no Kafka consumer and exposes only the scraped actuator endpoints.
- * No flag is present: a later story adds its flags, and they default to false.
+ * DRG-994 / DRG-505: validates {@code order-service}'s committed {@code application.yml}.
+ * Verifies schema ownership ({@code orders}), port ({@code 8092}), {@code ddl-auto: validate},
+ * {@code opencrm.saga.enabled} defaulting to {@code false} (G03), per-step deadlines (ADR-027 D-03),
+ * outbox relay remaining off (ADR-025 D-07), and no default datasource password outside local profiles (ADR-016).
  */
-@DisplayName("order-service: application.yml of the scaffold")
+@DisplayName("order-service: application.yml configuration invariants")
 class ApplicationConfigurationTest {
 
     private static Properties load() {
@@ -28,24 +29,31 @@ class ApplicationConfigurationTest {
     }
 
     @Test
-    @DisplayName("the application is order-service and owns exactly the orders schema (ADR-008)")
+    @DisplayName("the application is order-service on port 8092 and owns exactly the orders schema (ADR-008)")
     void namesTheServiceAndItsSchema() {
         Properties config = load();
         assertThat(config.getProperty("spring.application.name")).isEqualTo("order-service");
+        assertThat(config.getProperty("server.port")).isEqualTo("8092");
         assertThat(config.getProperty("spring.flyway.schemas")).isEqualTo("${DB_SCHEMA:orders}");
         assertThat(config.getProperty("spring.flyway.default-schema")).isEqualTo("${DB_SCHEMA:orders}");
         assertThat(config.getProperty("spring.flyway.enabled")).isEqualTo("true");
         assertThat(config.getProperty("spring.flyway.baseline-on-migrate")).isEqualTo("false");
         assertThat(config.getProperty("spring.datasource.url")).contains("currentSchema=${DB_SCHEMA:orders}");
+        assertThat(config.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
     }
 
     @Test
-    @DisplayName("only health, info and prometheus are exposed; there is no Kafka or flag configuration yet")
-    void exposesOnlyTheScrapedEndpointsAndDeclaresNoConsumer() {
+    @DisplayName("only health, info and prometheus are exposed; saga flag defaults to false and outbox relay stays off")
+    void exposesOnlyTheScrapedEndpointsAndDefaultsSagaOff() {
         Properties config = load();
         assertThat(config.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health,info,prometheus");
-        assertThat(config.stringPropertyNames()).noneMatch(key -> key.startsWith("spring.kafka"));
-        assertThat(config.stringPropertyNames()).noneMatch(key -> key.startsWith("opencrm.saga"));
+        assertThat(config.getProperty("opencrm.saga.enabled")).isEqualTo("${OPENCRM_SAGA_ENABLED:false}");
+        assertThat(config.getProperty("opencrm.saga.backoff-jitter-factor")).isEqualTo("${OPENCRM_SAGA_BACKOFF_JITTER_FACTOR:0.0}");
+        assertThat(config.getProperty("opencrm.outbox.relay.enabled")).isNotEqualTo("true");
+        assertThat(config.getProperty("opencrm.saga.step-deadlines.CREATE_CONTRACT")).isNotBlank();
+        assertThat(config.getProperty("opencrm.saga.step-deadlines.SUBMIT_ORDER")).isNotBlank();
+        assertThat(config.getProperty("opencrm.saga.step-deadlines.CREATE_BILLING_SCHEDULE")).isNotBlank();
+        assertThat(config.getProperty("opencrm.saga.step-deadlines.IDENTIFY_OBLIGATIONS")).isNotBlank();
     }
 
     @Test

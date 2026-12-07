@@ -329,6 +329,17 @@ describe('QuotesListComponent', () => {
     expect(router.navigate).toHaveBeenCalledWith(['/quotes', 'new']);
   });
 
+  it('opens the guided quote wizard with quote entry source (DRG-706)', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const wizardBtn = compiled.querySelector<HTMLButtonElement>('[data-testid="open-quote-wizard"]');
+    expect(wizardBtn).toBeTruthy();
+
+    wizardBtn?.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/quotes', 'wizard'], {
+      queryParams: { source: 'quote' },
+    });
+  });
+
   it('uses shared-ui data table (not inline MatTable happy path)', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('app-data-table')).toBeTruthy();

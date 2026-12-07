@@ -32,6 +32,12 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
 
     Optional<Subscription> findByIdAndTenantId(Long id, UUID tenantId);
 
+    List<Subscription> findByTenantIdAndContractIdAndStatusAndDeletedFalse(
+            UUID tenantId, UUID contractId, SubscriptionStatus status);
+
+    List<Subscription> findByTenantIdAndContractIdInAndStatusAndDeletedFalse(
+            UUID tenantId, java.util.Collection<UUID> contractIds, SubscriptionStatus status);
+
     Optional<Subscription> findBySubscriptionNumberAndTenantIdAndDeletedFalse(String subscriptionNumber, UUID tenantId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -23,6 +23,12 @@ public interface DealRepository extends JpaRepository<Deal, Long> {
     Optional<Deal> findByUuid(String uuid);
 
     /**
+     * DRG-462: find an active (non-deleted) renewal deal by its idempotency key.
+     */
+    @EntityGraph(attributePaths = {"organization", "primaryContact"})
+    Optional<Deal> findByRenewalDedupeKeyAndDeletedFalse(String renewalDedupeKey);
+
+    /**
      * Find deals by stage (excluding deleted).
      */
     @EntityGraph(attributePaths = {"organization", "primaryContact"})
