@@ -40,12 +40,13 @@ imagined engine would invent the engine's schema and state model, which is DRG-5
 4. **SAGA-01a**: the proposed SAGA-01 implementation story. It is not filed in Linear. It is DRG-505's build work,
    which has only shipped as a brief (section 6). State machine, `saga_instance`, `saga_step_log`, step classes,
    deadline sweeper.
-5. **DRG-464 and DRG-465**: order-domain stories that sit behind the engine. They run parallel to DRG-506 and DRG-507
-   and are not ordered against them.
+5. **DRG-464, then DRG-465**: order-domain stories that sit behind the engine. DRG-465's AC3 (the unmapped-product
+   hold) is owned by DRG-464 under ADR-024:78, so DRG-464 goes first. This track is parallel to DRG-506 and DRG-507
+   and is not ordered against them.
 6. **DRG-506** (harness), then **DRG-507** (observability), because the harness proves the step and park states that
    the observability story displays and acts on.
 
-Order: order-service scaffold, SAGA-01a, then DRG-464 and DRG-465 (parallel track), then DRG-506, then DRG-507.
+Order: order-service scaffold, then SAGA-01a, then two tracks that are not ordered against each other: DRG-464 then DRG-465, and DRG-506 then DRG-507.
 
 ADR-025 O-1 and O-2 (retention; whether `saga_step_log` is the BC-20 audit trail) are G07 questions that gate DRG-507.
 
