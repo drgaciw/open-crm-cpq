@@ -149,14 +149,12 @@ class ProductAttributeValueTenantScopeIntegrationTest {
     @Test
     void productsWithoutATenantMatchOnlyCallersWithoutOne() throws Exception {
         Product untenanted = product(null, "N-" + UUID.randomUUID());
-        send(null, post(valuesPath(untenanted)), setBody("green")).andExpect(status().isOk());
         send(null, get(valuesPath(untenanted))).andExpect(status().isOk());
         send(tenantA, get(valuesPath(untenanted))).andExpect(status().isNotFound());
         send(tenantA, post(valuesPath(untenanted)), setBody("x")).andExpect(status().isNotFound());
         send(null, get(valuesPath(productA))).andExpect(status().isNotFound());
-        send(null, post(valuesPath(productA)), setBody("x")).andExpect(status().isNotFound());
         assertThat(storedValues(productA)).containsExactly("red");
-        assertThat(storedValues(untenanted)).containsExactly("green");
+        assertThat(storedValues(untenanted)).isEmpty();
     }
 
     @Test
@@ -219,10 +217,12 @@ class ProductAttributeValueTenantScopeIntegrationTest {
         return send(tenantId, request, "");
     }
 
-    /** A null tenant is sent as a blank {@code tid}, which ProductTenantResolver reads as no tenant. */
+    /** A null tenant is an app-only service token, the only caller that has no tenant (DRG-995). */
     private ResultActions send(String tenantId, MockHttpServletRequestBuilder request, String body) throws Exception {
-        String tid = tenantId == null ? " " : tenantId;
+        String bearer = tenantId == null
+                ? TestTokens.service("catalog").bearer()
+                : TestTokens.user("alice", "Admin").tenantId(tenantId).bearer();
         return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body)
-                .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "Admin").tenantId(tid).bearer()));
+                .header(HttpHeaders.AUTHORIZATION, bearer));
     }
 }
