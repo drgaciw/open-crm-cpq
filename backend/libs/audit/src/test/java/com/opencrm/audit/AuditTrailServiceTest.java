@@ -15,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -79,7 +80,8 @@ class AuditTrailServiceTest {
     void appendDefaultsOccurredAtToNowWhenNotGiven() {
         when(repository.findTopByOrderByIdDesc()).thenReturn(Optional.empty());
         when(repository.save(any(AuditEntry.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        Instant before = Instant.now();
+        // append keeps microseconds, so the lower bound must too.
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         service.append(new AppendAuditEntryCommand(null, "Lead", "42", null, "CREATE", null, null));
 
