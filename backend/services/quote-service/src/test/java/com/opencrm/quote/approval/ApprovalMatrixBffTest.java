@@ -184,4 +184,18 @@ class ApprovalMatrixBffTest {
         verify(routing, never()).submitMatrix(org.mockito.ArgumentMatchers.any());
         verify(quotes, never()).save(org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    @DisplayName("the inbox without a tenant claim is 403 TENANT_REQUIRED and routing is not called")
+    void inboxWithoutTenantIsForbidden() {
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn(null);
+            assertThatThrownBy(() -> bff.listPendingApprovals("CFO"))
+                    .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo("TENANT_REQUIRED");
+                        assertThat(ex.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+                    });
+        }
+        verify(routing, never()).listInbox(any());
+    }
 }

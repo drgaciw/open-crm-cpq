@@ -220,7 +220,7 @@ public class ApprovalMatrixService {
     @Transactional(readOnly = true)
     public List<ApprovalRequestDto> listPendingApprovals(String tier, String requestedTenantId) {
         Caller.User user = requireUser("Listing pending approvals");
-        String tenantId = requireTenant();
+        String tenantId = requireTenantOrForbidden();
         if (requestedTenantId != null && !requestedTenantId.isBlank() && !tenantId.equals(requestedTenantId.trim())) {
             // quote-service never sends this parameter, so the 404 convention applies here (hub, 2026-12-06).
             throw new ResourceNotFoundException("ApprovalRequest", "inbox of another tenant");
@@ -351,6 +351,15 @@ public class ApprovalMatrixService {
         String tenantId = ApprovalTenancy.currentTenantId();
         if (tenantId == null) {
             throw new BusinessException("A tenant claim is required", HttpStatus.UNAUTHORIZED, "TENANT_REQUIRED");
+        }
+        return tenantId;
+    }
+
+    /** The inbox answers a token with no tenant as 403 {@code TENANT_REQUIRED}, like the other approval endpoints. */
+    private static String requireTenantOrForbidden() {
+        String tenantId = ApprovalTenancy.currentTenantId();
+        if (tenantId == null) {
+            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
         }
         return tenantId;
     }
