@@ -149,6 +149,16 @@ function httpErrorMessage(err: unknown): string {
           <button
             mat-stroked-button
             type="button"
+            (click)="onResumeInWizard()"
+            data-testid="resume-in-wizard"
+            title="Resume this quote in the guided wizard"
+          >
+            <mat-icon>auto_fix_high</mat-icon>
+            Resume in Wizard
+          </button>
+          <button
+            mat-stroked-button
+            type="button"
             (click)="onCalculate()"
             [disabled]="!canCalculate() || actionBusy()"
             [title]="
@@ -1183,6 +1193,14 @@ export class QuotesDetailComponent {
 
   goBack(): void {
     void this.router.navigate(['/quotes']);
+  }
+
+  onResumeInWizard(): void {
+    const current = this.quote();
+    if (!current || !Number.isInteger(current.id) || current.id <= 0) {
+      return;
+    }
+    void this.router.navigate(['/quotes', current.id, 'wizard']);
   }
 
   retry(): void {

@@ -30,9 +30,15 @@ export class QuoteWizardStateService {
 
   /** True after the last server read failed; the last-good quote is kept but advance is refused. */
   private readonly lastReadFailed = signal(false);
+  /** True while a server quote read is in flight. */
+  private readonly pending = signal(false);
+  /** HTTP status code of the last failed quote read (0 for network failure), or null when healthy. */
+  private readonly errorStatus = signal<number | null>(null);
 
   readonly quote = this.current.asReadonly();
   readonly readFailed = this.lastReadFailed.asReadonly();
+  readonly loading = this.pending.asReadonly();
+  readonly lastErrorStatus = this.errorStatus.asReadonly();
 
   readonly state = computed<WizardState>(() => {
     const derived = deriveWizardState(this.current());
@@ -56,9 +62,17 @@ export class QuoteWizardStateService {
     this.read(id, true);
   }
 
+  /** Clears the current quote back to S1 (used when navigating to a fresh /quotes/wizard entry). */
+  reset(): void {
+    this.pendingRead?.unsubscribe();
+    this.pending.set(false);
+    this.setBaseline(null);
+  }
+
   /** Takes the server's response to a wizard action as the new baseline. */
   apply(quote: QuoteDto): void {
     this.pendingRead?.unsubscribe();
+    this.pending.set(false);
     this.setBaseline(quote);
   }
 
@@ -87,8 +101,11 @@ export class QuoteWizardStateService {
 
   private read(id: number, asBaseline: boolean): void {
     this.pendingRead?.unsubscribe();
+    this.pending.set(true);
     this.pendingRead = this.http.get<QuoteDto>(`${this.basePath}/${id}`).subscribe({
       next: (quote) => {
+        this.pending.set(false);
+        this.errorStatus.set(null);
         if (asBaseline) {
           this.setBaseline(quote);
         } else {
@@ -96,11 +113,13 @@ export class QuoteWizardStateService {
           this.current.set(quote);
         }
       },
-      error: () => {
+      error: (err: unknown) => {
+        this.pending.set(false);
         // Keep the last-good quote for this id; a failed first read has none and falls back to S1.
         if (this.state().quoteId !== id) {
           this.setBaseline(null);
         }
+        this.errorStatus.set(readHttpStatus(err));
         this.lastReadFailed.set(true);
       },
     });
@@ -108,8 +127,19 @@ export class QuoteWizardStateService {
 
   private setBaseline(quote: QuoteDto | null): void {
     this.lastReadFailed.set(false);
+    this.errorStatus.set(null);
     this.current.set(quote);
     this.baselineVersion.set(deriveWizardState(quote).version);
     this.conflict.set(null);
   }
+}
+
+function readHttpStatus(error: unknown): number {
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    const status = (error as { status: unknown }).status;
+    if (typeof status === 'number' && Number.isFinite(status)) {
+      return status;
+    }
+  }
+  return 0;
 }
