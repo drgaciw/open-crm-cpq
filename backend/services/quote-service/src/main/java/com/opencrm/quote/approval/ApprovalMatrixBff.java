@@ -82,7 +82,10 @@ public class ApprovalMatrixBff {
 
     @Transactional(readOnly = true)
     public List<RoutingApprovalDto> listPendingApprovals(String tier) {
-        currentTenant();
+        String tenantId = QuoteTenantResolver.currentTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
+        }
         return approvalRoutingClient.listInbox(tier);
     }
 

@@ -206,12 +206,12 @@ class ApprovalInboxSecurityTest {
     }
 
     @Test
-    @DisplayName("inbox: a token without a tenant claim is refused with 401 today and nothing is read")
-    void missingTenantIsRefusedToday() throws Exception {
+    @DisplayName("inbox: a token without a tenant claim is refused with 403 TENANT_REQUIRED and nothing is read")
+    void missingTenantIsForbidden() throws Exception {
         mvc.perform(get(INBOX).header(HttpHeaders.AUTHORIZATION,
                                 TestTokens.user("desk-x", "DealDesk").tenant("").bearer())
                         .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isUnauthorized())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"));
         verifyNoInteractions(repository);
     }
