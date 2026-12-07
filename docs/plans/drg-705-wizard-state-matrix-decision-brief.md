@@ -1,12 +1,17 @@
 # DRG-705 — CPQ wizard step state and resume model — Decision brief
 
-**Status:** Proposed
+**Status:** Accepted
 **Story:** DRG-705 ([UI-CPQ-01.1]). **Parent:** DRG-685. **Blocks:** DRG-706, DRG-707, DRG-708.
-**Owner decision:** ____ (words) at ____ (time)
+**Owner decision:** Accepted with edits by Claude Code session b3 under drg's delegation ("i delegate the DRG-705 decisions to you use jev to make the best choices", 2026-12-07). drg can override.
 **Base:** `main` at `156b1e44`. No code changes in this brief.
 
-> Filed by a Claude Code session at drg's request. This is not an owner decision or approval. The status stays
-> **Proposed** until drg accepts it (G07).
+> Filed by a Claude Code session at drg's request. Status changed to **Accepted** (with the edits below) under drg's
+> delegation; see the owner decision above. drg can override.
+>
+> **Decisions (§4):** Q1: flat quote with no `totalAmount` after the last line change is `STALE_PRICE` (fails closed);
+> general server flag is DRG-996. Q2: Blocked = terminal status or `approvalState = REJECTED`; rule-set and price-book
+> blocks are a later follow-up. Q3: S2 uses quote lines only; no configuration-session client in the first cut.
+> Q4: acceptance does not schedule DRG-705 or DRG-685. Linear DRG-705 comment 9f92d445.
 
 ---
 
