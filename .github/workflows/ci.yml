@@ -287,7 +287,25 @@ jobs:
       contents: read
     env:
       TESTCONTAINERS_RYUK_DISABLED: 'false'
+      # Defined once and used by both the retry and the NVD save guard. This is the
+      # union of the retry match and the #1210 refusal (NvdApiException, UpdateException,
+      # NoDataException). 12.2.2 can throw the CVSS failure before it logs the collected
+      # update exceptions, so the guard also matches MVStoreException and the
+      # "using local data instead" warning. Status codes stay on the NVD sentence, so a
+      # Maven Central "status code: 429" does not match.
+      NVD_DB_ERROR_RE: 'NVD Returned Status Code: (429|50[0234])|Error updating the NVD Data|connectionPool" is null|NvdApiException|UpdateException|NoDataException|MVStoreException|Unable to update 1 or more Cached Web DataSource, using local data instead'
+      # CVSS_FAIL_MARKER depends on showSummary staying at its default of true.
+      # The pom does not set showSummary. dependency-check 12.2.2 then logs
+      # "CVSS score greater than or equal to". If showSummary is turned off, the
+      # mojo logs only "One or more dependencies were identified with vulnerabilities."
+      # and this marker would miss a real CVSS >= 7 failure.
+      CVSS_FAIL_MARKER: 'CVSS score greater than or equal to'
     steps:
+      - name: Record audit job start
+        run: |
+          # The retry cannot use SECONDS. That counter resets at every step, so
+          # checkout, setup, and cache restore would not count against the 90-minute job.
+          echo "AUDIT_JOB_START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
       - name: Scope Maven and npm caches to this job
         run: |
           mkdir -p "$RUNNER_TEMP/m2" "$RUNNER_TEMP/npm-cache"
@@ -326,6 +344,25 @@ jobs:
           # ISO week: one cache entry per week. Later nights restore it and only fetch
           # the NVD changes since the last update.
           echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      # DRG-514 / #716 infra: Maven Central answered HTTP 429 to every attempt on a cold
+      # runner (run 47570259562). Two changes, audit job only:
+      #  - resolver retry: Maven Resolver (1.9.16+ and 2.x) retries 429/502/503/504 itself,
+      #    obeys Retry-After, and grows the delay up to intervalMax. Defaults are count=3,
+      #    interval=5s. Raise them so one rate-limited minute does not fail the gate.
+      #    intervalMax=120000 caps Retry-After at 120s. A longer server delay would
+      #    consume the 90-minute job budget, so the cap is intentional.
+      #  - m2 cache keyed on the pom hash, so a warm run does not touch Central at all.
+      - name: Harden Maven Central access for the audit
+        run: |
+          echo "MAVEN_OPTS=${MAVEN_OPTS:-} -Daether.transport.http.retryHandler.count=5 -Daether.transport.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.intervalMax=120000" >> "$GITHUB_ENV"
+      - name: Restore Maven repository cache
+        id: m2-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/m2
+          key: owasp-audit-m2-${{ runner.os }}-${{ hashFiles('backend/**/pom.xml') }}
+          restore-keys: |
+            owasp-audit-m2-${{ runner.os }}-
       - name: Restore OWASP dependency-check NVD data
         id: dc-cache
         uses: actions/cache/restore@v6
@@ -347,26 +384,232 @@ jobs:
       - name: Security audit (scripted OWASP 12.2.2, CVSS 7 from pom)
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          NVD_CACHE_HIT: ${{ steps.dc-cache.outputs.cache-hit }}
+          NVD_CACHE_MATCHED_KEY: ${{ steps.dc-cache.outputs.cache-matched-key }}
+          NVD_CACHE_PRIMARY_KEY: ${{ steps.dc-cache.outputs.cache-primary-key }}
         run: |
           set -o pipefail
-          bash scripts/ci/run-core.sh security-audit 2>&1 | tee "${RUNNER_TEMP}/security-audit.log"
+          log="${RUNNER_TEMP}/security-audit.log"
+          dir='${{ steps.dc-data.outputs.dir }}'
+          max_attempts=2
+          # 15 minutes between attempts, long enough for a 429 window to clear.
+          pause_sec=900
+          # timeout-minutes on this job. The remaining-time check uses the epoch
+          # recorded at job start, not SECONDS.
+          job_budget_sec=5400
+          # Keyless cold fill of about 440k NVD records. Observed range is 30-45
+          # minutes; the retry budget uses the high end.
+          cold_fill_sec=2700
+          # Incremental update against the restored weekly database.
+          warm_fill_sec=900
+          # Room for the scan after the fill, so the retry does not die on the job timeout.
+          budget_margin_sec=600
+          # Torn H2 database. A retry must not reuse it. Both markers are also in NVD_DB_ERROR_RE.
+          h2_corrupt_re='MVStoreException|connectionPool" is null'
+          # A bad key or a bad URL. Retrying cannot help. The second phrase is the
+          # text dependency-check 12.2.2 rethrows (NvdApiDataSource) after a 403 or 404.
+          nvd_permanent_re='NVD Returned Status Code: (401|403|404)|the NVD returned a 403 or 404 error'
+          # Drop markers left by an earlier job in this runner temp. A stale
+          # clean-attempt file would let the save step trust the wrong log.
+          rm -f \
+            "${RUNNER_TEMP}/security-audit-clean-attempt" \
+            "${RUNNER_TEMP}/security-audit-final-attempt" \
+            "${RUNNER_TEMP}/security-audit-restore" \
+            "${RUNNER_TEMP}/security-audit.log"
+          find "${RUNNER_TEMP}" -maxdepth 1 -name 'security-audit-attempt-*.log' -delete
+          find "${RUNNER_TEMP}" -maxdepth 1 -name 'security-audit-db-nonempty-*' -delete
+          : > "$log"
+          # exact: this week's key. prefix: restore-keys brought back an older week
+          # (cache-hit is false, cache-matched-key is set) or odc.mv.db is already
+          # on disk. cold: nothing restored. Prefix is warm: do not wipe it unless
+          # the log shows a torn H2 database, and budget it as an incremental update.
+          restore=cold
+          if [ "${NVD_CACHE_HIT:-}" = "true" ]; then
+            restore=exact
+          elif [ -n "${NVD_CACHE_MATCHED_KEY:-}" ]; then
+            restore=prefix
+          elif [ -f "${dir}/odc.mv.db" ] && [ "$(stat -c %s "${dir}/odc.mv.db")" -gt 0 ]; then
+            restore=prefix
+          fi
+          echo "$restore" > "${RUNNER_TEMP}/security-audit-restore"
+          # NVD answered 429/503 and dependency-check 12.2.2 then closed its H2 database
+          # while worker threads were still writing: the "connectionPool is null" NullPointer
+          # and MVStoreException floods are that shutdown race, not a second failure
+          # (dependency-check/DependencyCheck#8622; fix merged to main in #8819, in no release).
+          # Each attempt has its own log. The combined log is what the retry reads.
+          attempt=1
+          while true; do
+            echo "$attempt" > "${RUNNER_TEMP}/security-audit-final-attempt"
+            # Non-empty before this attempt means a restored database is still there.
+            # A wipe in the previous pass removes the file, so the next attempt is empty.
+            if [ -f "${dir}/odc.mv.db" ] && [ "$(stat -c %s "${dir}/odc.mv.db")" -gt 0 ]; then
+              echo 1 > "${RUNNER_TEMP}/security-audit-db-nonempty-${attempt}"
+            else
+              rm -f "${RUNNER_TEMP}/security-audit-db-nonempty-${attempt}"
+            fi
+            attempt_log="${RUNNER_TEMP}/security-audit-attempt-${attempt}.log"
+            : > "$attempt_log"
+            rc=0
+            bash scripts/ci/run-core.sh security-audit 2>&1 | tee -a "$attempt_log" | tee -a "$log" || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              exit 0
+            fi
+            # A CVSS >= 7 finding is the gate. Do not retry and do not wipe the data
+            # directory, even when the same log also contains an NVD error string.
+            if grep -qF "$CVSS_FAIL_MARKER" "$log"; then
+              exit "$rc"
+            fi
+            # 401/403/404 is a bad API key or URL, including 12.2.2's rethrow
+            # "the NVD returned a 403 or 404 error". One more attempt fails the same way.
+            if grep -qE "$nvd_permanent_re" "$log"; then
+              echo "::warning title=NVD update failed::HTTP 401/403/404 from services.nvd.nist.gov; not retrying."
+              break
+            fi
+            # One bounded retry, only for an NVD or H2 infrastructure error, and only
+            # when the rest of the 90-minute job can hold the pause, a full fill of
+            # this retry's kind, and the margin above. Any other failure falls through.
+            if [ "$attempt" -lt "$max_attempts" ] && grep -qE "$NVD_DB_ERROR_RE" "$log"; then
+              # Cold means nothing was restored, so the retry fills from empty.
+              # Prefix (last week via restore-keys) and exact (this week) keep the
+              # database unless the log shows it is torn.
+              corrupt=0
+              if grep -qE "$h2_corrupt_re" "$log"; then
+                corrupt=1
+              fi
+              wipe=0
+              if [ "$corrupt" -eq 1 ] || [ "$restore" = "cold" ]; then
+                wipe=1
+              fi
+              # Known limitation: an exact-hit key cannot be replaced. GitHub cache
+              # keys are immutable, and this job's token stays contents:read, so it
+              # cannot delete the entry. The owner has to delete it. Until then every
+              # later night this week restores the same corrupt database and fails closed.
+              if [ "$corrupt" -eq 1 ] && [ "$restore" = "exact" ]; then
+                key="${NVD_CACHE_PRIMARY_KEY:-unknown}"
+                corrupt_msg="The restored NVD cache entry is corrupt (${key}). GitHub cache keys are immutable and this job cannot delete them. The owner should run: gh cache delete ${key}. Later nights this week will fail closed until that entry is gone."
+                echo "::error title=Corrupt NVD cache entry::${corrupt_msg}"
+                echo "### Corrupt NVD cache entry" >> "$GITHUB_STEP_SUMMARY"
+                echo "${corrupt_msg}" >> "$GITHUB_STEP_SUMMARY"
+              fi
+              if [ "$wipe" -eq 1 ]; then
+                fill_sec=$cold_fill_sec
+              else
+                fill_sec=$warm_fill_sec
+              fi
+              start="${AUDIT_JOB_START_EPOCH:?AUDIT_JOB_START_EPOCH is required}"
+              now=$(date +%s)
+              elapsed=$((now - start))
+              remaining=$((job_budget_sec - elapsed))
+              need=$((pause_sec + fill_sec + budget_margin_sec))
+              if [ "$remaining" -lt "$need" ]; then
+                echo "::warning title=NVD update failed::${remaining}s left in the 90-minute job, need ${need}s for a retry; not retrying."
+                break
+              fi
+              if [ "$wipe" -eq 1 ]; then
+                echo "::warning title=NVD update failed::attempt ${attempt}/${max_attempts}; wiping the NVD data directory and retrying in ${pause_sec}s"
+                # Include dotfiles. A glob would leave .h2* lock files behind.
+                find "${dir:?}" -mindepth 1 -delete
+                if [ -d backend/target ]; then
+                  find backend/target -maxdepth 1 -name 'dependency-check-report.*' -delete
+                fi
+                # The next attempt starts from an empty directory. The save step
+                # trusts that attempt's own log when this marker names it.
+                echo "$((attempt + 1))" > "${RUNNER_TEMP}/security-audit-clean-attempt"
+              else
+                echo "::warning title=NVD update failed::attempt ${attempt}/${max_attempts}; retrying on the restored NVD database in ${pause_sec}s"
+              fi
+              sleep "$pause_sec"
+              attempt=$((attempt + 1))
+              continue
+            fi
+            break
+          done
+          # Fail closed with a plain message. Nothing here changes the exit code.
+          # AUDITED ON STALE NVD DATA only when a report exists and the database was
+          # already non-empty before the final attempt: an exact or prefix restore
+          # that this run did not wipe. A cold night, or a wipe before the final
+          # attempt, had no local data to audit, so that is NOT AUDITED.
+          if grep -qE "$NVD_DB_ERROR_RE" "$log"; then
+            final_for_msg=$(cat "${RUNNER_TEMP}/security-audit-final-attempt" 2>/dev/null || echo "")
+            nonempty_before=0
+            if [ -n "$final_for_msg" ] && [ -f "${RUNNER_TEMP}/security-audit-db-nonempty-${final_for_msg}" ]; then
+              nonempty_before=1
+            fi
+            if [ -f backend/target/dependency-check-report.html ] && [ "$nonempty_before" -eq 1 ]; then
+              msg="The scan wrote a report, but the NVD update did not succeed, so the audit ran on stale local NVD data. The gate failed closed. An NVD_API_KEY secret is the durable fix (owner decision, DRG-945 AC-1)."
+              echo "::warning title=Dependency Security Audit: AUDITED ON STALE NVD DATA::${msg}"
+              echo "### Dependency Security Audit: AUDITED ON STALE NVD DATA" >> "$GITHUB_STEP_SUMMARY"
+              echo "${msg}" >> "$GITHUB_STEP_SUMMARY"
+            else
+              msg="NVD update failed (HTTP 429/5xx from services.nvd.nist.gov). No vulnerability data was loaded and no report was produced, so NOTHING WAS AUDITED. The gate failed closed. The H2 and NullPointer stack traces above are a side effect of that failure. An NVD_API_KEY secret is the durable fix (owner decision, DRG-945 AC-1)."
+              echo "::error title=Dependency Security Audit: NOT AUDITED::${msg}"
+              echo "### Dependency Security Audit: NOT AUDITED" >> "$GITHUB_STEP_SUMMARY"
+              echo "${msg}" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          exit "$rc"
       # Save only a complete database. Skip the save when:
-      #  - the job was cancelled (the 90-minute timeout can stop a fill halfway through);
-      #  - this week's entry already exists (cache keys cannot be overwritten);
-      #  - the NVD update logged an error;
-      #  - no HTML report was written (the scan never reached analysis).
+      #  - the job was cancelled, or this week's exact key already exists (the step if);
+      #  - odc.mv.db is missing or under the size floor;
+      #  - no HTML report was written;
+      #  - the final attempt's own log matches NVD_DB_ERROR_RE (that includes
+      #    "using local data instead").
+      # A wipe deletes the partial database, so a later clean attempt is a full fill
+      # and is safe to cache under this week's new key.
+      # A prefix restore is a database that was only saved when it was complete.
+      # A final attempt whose own log is clean finished the incremental update of
+      # that database, so the result is complete and this week's key can be written.
+      # An exact hit cannot be replaced; the corrupt-key case is documented above.
+      # A CVSS >= 7 failure with no NVD_DB_ERROR_RE match still saves when the
+      # database passes the size floor. The non-zero exit is the gate.
       - name: Decide whether to save NVD data
         id: dc-save
         if: ${{ !cancelled() && steps.dc-cache.outputs.cache-hit != 'true' }}
         run: |
           dir='${{ steps.dc-data.outputs.dir }}'
           log="${RUNNER_TEMP}/security-audit.log"
+          final_file="${RUNNER_TEMP}/security-audit-final-attempt"
+          clean_file="${RUNNER_TEMP}/security-audit-clean-attempt"
+          report="backend/target/dependency-check-report.html"
+          # 100 MiB floor. A full NVD H2 database is several hundred MB. Nightly
+          # logs with the on-disk size were not available here, so this rejects
+          # an empty or torn file without pretending to know the exact good size.
+          min_nvd_bytes=104857600
           save=false
-          if [ ! -f "${dir}/odc.mv.db" ]; then
-            echo "::warning::No dependency-check database in ${dir}; NVD cache not saved."
-          elif [ ! -f backend/target/dependency-check-report.html ]; then
+          final=""
+          clean=""
+          restore=cold
+          db_bytes=0
+          if [ -f "$final_file" ]; then
+            final=$(cat "$final_file")
+          fi
+          if [ -f "$clean_file" ]; then
+            clean=$(cat "$clean_file")
+          fi
+          if [ -f "${RUNNER_TEMP}/security-audit-restore" ]; then
+            restore=$(cat "${RUNNER_TEMP}/security-audit-restore")
+          fi
+          if [ -f "${dir}/odc.mv.db" ]; then
+            db_bytes=$(stat -c %s "${dir}/odc.mv.db")
+          fi
+          final_log="${RUNNER_TEMP}/security-audit-attempt-${final}.log"
+          final_clean=0
+          if [ -n "$final" ] && [ -f "$final_log" ] && ! grep -qE "$NVD_DB_ERROR_RE" "$final_log"; then
+            final_clean=1
+          fi
+          # Exact-hit keys are immutable. Refuse here as well as via the step if,
+          # so a corrupt this-week entry is never rewritten by this job.
+          if [ "$restore" = "exact" ]; then
+            echo "::warning::This week's NVD cache entry already exists and cannot be replaced; NVD cache not saved."
+          elif [ "$db_bytes" -lt "$min_nvd_bytes" ]; then
+            echo "::warning::dependency-check database is ${db_bytes} bytes (minimum ${min_nvd_bytes}); NVD cache not saved."
+          elif [ ! -f "$report" ]; then
             echo "dependency-check did not write a report; NVD cache not saved."
-          elif [ ! -f "$log" ] || grep -qE 'Error updating the NVD Data|NvdApiException|UpdateException|NoDataException' "$log"; then
+          elif [ "$final_clean" -eq 1 ] && [ "$final" = "$clean" ]; then
+            save=true
+          elif [ "$restore" = "prefix" ] && [ "$final_clean" -eq 1 ]; then
+            save=true
+          elif [ ! -f "$log" ] || grep -qE "$NVD_DB_ERROR_RE" "$log"; then
             echo "::warning::NVD update did not complete; NVD cache not saved."
           else
             save=true
@@ -378,6 +621,25 @@ jobs:
         with:
           path: ${{ steps.dc-data.outputs.dir }}
           key: ${{ steps.dc-cache.outputs.cache-primary-key }}
+      # Save the Maven repository once the plugin jar resolved, even when the audit itself
+      # failed (NVD, CVSS). A job that died on Central 429 before the plugin resolved saves
+      # nothing. (hashFiles() cannot see $RUNNER_TEMP, so the test is a plain shell test.)
+      - name: Decide whether to save the Maven repository
+        id: m2-save
+        if: ${{ !cancelled() && steps.m2-cache.outputs.cache-hit != 'true' }}
+        run: |
+          if [ -f "${RUNNER_TEMP}/m2/org/owasp/dependency-check-maven/12.2.2/dependency-check-maven-12.2.2.jar" ]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::dependency-check plugin not in ${RUNNER_TEMP}/m2; Maven cache not saved."
+            echo "save=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save Maven repository cache
+        if: ${{ !cancelled() && steps.m2-save.outputs.save == 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/m2
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
       - name: Upload dependency-check report
         if: always()
         uses: actions/upload-artifact@v7
