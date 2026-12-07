@@ -1,5 +1,7 @@
 package com.opencrm.order;
 
+import com.opencrm.order.saga.engine.QuoteAcceptedSagaListener;
+import com.opencrm.order.saga.engine.ScheduledSagaDeadlineSweeper;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
 import org.junit.jupiter.api.Tag;
@@ -77,13 +79,20 @@ class OrderServiceScaffoldIntegrationTest {
     }
 
     @Test
-    void theOrdersSchemaExistsWithoutBusinessTables() {
+    void theOrdersSchemaContainsExpectedSagaTables() {
         Integer schemas = jdbc.queryForObject(
                 "select count(*) from information_schema.schemata where schema_name = 'orders'", Integer.class);
         List<String> tables = jdbc.queryForList(
-                "select table_name from information_schema.tables where table_schema = 'orders'", String.class);
+                "select table_name from information_schema.tables where table_schema = 'orders' order by table_name",
+                String.class);
         assertThat(schemas).isEqualTo(1);
-        assertThat(tables).containsExactly("flyway_schema_history");
+        assertThat(tables).containsExactly(
+                "flyway_schema_history",
+                "outbox_events",
+                "processed_events",
+                "saga_instance",
+                "saga_step_log"
+        );
     }
 
     @Test
@@ -91,5 +100,11 @@ class OrderServiceScaffoldIntegrationTest {
         assertThat(context.getBeansWithAnnotation(RestController.class)).isEmpty();
         assertThat(mappings.getHandlerMethods().values())
                 .noneMatch(m -> m.getBeanType().getName().startsWith("com.opencrm.order"));
+    }
+
+    @Test
+    void sagaListenerAndScheduledSweeperAreDisabledByDefault() {
+        assertThat(context.getBeansOfType(QuoteAcceptedSagaListener.class)).isEmpty();
+        assertThat(context.getBeansOfType(ScheduledSagaDeadlineSweeper.class)).isEmpty();
     }
 }

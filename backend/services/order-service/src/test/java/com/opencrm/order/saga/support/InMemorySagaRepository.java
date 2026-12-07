@@ -1,0 +1,150 @@
+package com.opencrm.order.saga.support;
+
+import com.opencrm.order.saga.model.SagaInstance;
+import com.opencrm.order.saga.model.SagaState;
+import com.opencrm.order.saga.model.SagaStepLogEntry;
+import com.opencrm.order.saga.persistence.DuplicateSagaException;
+import com.opencrm.order.saga.persistence.SagaOptimisticLockException;
+import com.opencrm.order.saga.persistence.SagaRepository;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * In-memory {@link SagaRepository} for Docker-free unit tests, enforcing unique {@code (sagaType, correlationId)},
+ * optimistic locking on {@code version}, tenant-scoped lookups, and due-deadline ordering.
+ */
+public class InMemorySagaRepository implements SagaRepository {
+
+    private final Map<UUID, SagaInstance> byId = new ConcurrentHashMap<>();
+    private final Map<String, UUID> byTypeAndCorrelation = new ConcurrentHashMap<>();
+    private final List<SagaStepLogEntry> stepLogs = new ArrayList<>();
+
+    @Override
+    public synchronized SagaInstance insert(SagaInstance instance) {
+        String key = uniqueKey(instance.sagaType(), instance.correlationId());
+        if (byTypeAndCorrelation.containsKey(key)) {
+            throw new DuplicateSagaException(instance.sagaType(), instance.correlationId(), null);
+        }
+        byTypeAndCorrelation.put(key, instance.id());
+        byId.put(instance.id(), instance);
+        return instance;
+    }
+
+    @Override
+    public synchronized boolean insertIfAbsent(SagaInstance instance) {
+        String key = uniqueKey(instance.sagaType(), instance.correlationId());
+        if (byTypeAndCorrelation.containsKey(key)) {
+            return false;
+        }
+        byTypeAndCorrelation.put(key, instance.id());
+        byId.put(instance.id(), instance);
+        return true;
+    }
+
+    @Override
+    public synchronized SagaInstance updateWithOptimisticLock(SagaInstance instance, long expectedVersion) {
+        SagaInstance existing = byId.get(instance.id());
+        if (existing == null || existing.version() != expectedVersion) {
+            throw new SagaOptimisticLockException(instance.id(), expectedVersion);
+        }
+        SagaInstance incremented = new SagaInstance(
+                instance.id(),
+                instance.sagaType(),
+                instance.correlationId(),
+                instance.quoteId(),
+                instance.tenantId(),
+                instance.state(),
+                instance.currentStep(),
+                instance.currentAttempt(),
+                instance.compensationStep(),
+                instance.compensationAttempt(),
+                instance.completedSteps(),
+                instance.compensatedSteps(),
+                instance.skippedSteps(),
+                expectedVersion + 1,
+                instance.deadlineAt(),
+                instance.remainingDeadlineMs(),
+                instance.holdReason(),
+                instance.preHoldState(),
+                instance.payloadJson(),
+                instance.lastError(),
+                instance.createdAt(),
+                instance.updatedAt(),
+                instance.completedAt()
+        );
+        byId.put(instance.id(), incremented);
+        return incremented;
+    }
+
+    @Override
+    public synchronized Optional<SagaInstance> findById(UUID id) {
+        return Optional.ofNullable(byId.get(id));
+    }
+
+    @Override
+    public synchronized Optional<SagaInstance> findByIdAndTenantId(UUID id, String tenantId) {
+        return Optional.ofNullable(byId.get(id))
+                .filter(s -> Objects.equals(s.tenantId(), tenantId));
+    }
+
+    @Override
+    public synchronized Optional<SagaInstance> findByTypeAndCorrelationId(String sagaType, String correlationId) {
+        UUID id = byTypeAndCorrelation.get(uniqueKey(sagaType, correlationId));
+        return id != null ? Optional.ofNullable(byId.get(id)) : Optional.empty();
+    }
+
+    @Override
+    public synchronized Optional<SagaInstance> findByQuoteIdAndTenantId(String quoteId, String tenantId) {
+        return byId.values().stream()
+                .filter(s -> Objects.equals(s.quoteId(), quoteId) && Objects.equals(s.tenantId(), tenantId))
+                .findFirst();
+    }
+
+    @Override
+    public synchronized List<SagaInstance> findByStateAndTenantId(SagaState state, String tenantId) {
+        return byId.values().stream()
+                .filter(s -> s.state() == state && Objects.equals(s.tenantId(), tenantId))
+                .sorted(Comparator.comparing(SagaInstance::createdAt).thenComparing(SagaInstance::id))
+                .toList();
+    }
+
+    @Override
+    public synchronized List<SagaInstance> leaseDueSagasForSweep(Instant now, int batchSize) {
+        return byId.values().stream()
+                .filter(s -> s.state().isActive() && s.deadlineAt() != null && !s.deadlineAt().isAfter(now))
+                .sorted(Comparator.comparing(SagaInstance::deadlineAt).thenComparing(SagaInstance::id))
+                .limit(batchSize)
+                .toList();
+    }
+
+    @Override
+    public synchronized void appendStepLog(SagaStepLogEntry entry) {
+        stepLogs.add(entry);
+    }
+
+    @Override
+    public synchronized List<SagaStepLogEntry> findStepLogsBySagaId(UUID sagaId) {
+        return stepLogs.stream()
+                .filter(e -> e.sagaId().equals(sagaId))
+                .toList();
+    }
+
+    @Override
+    public synchronized List<SagaStepLogEntry> findStepLogsBySagaIdAndTenantId(UUID sagaId, String tenantId) {
+        return stepLogs.stream()
+                .filter(e -> e.sagaId().equals(sagaId) && Objects.equals(e.tenantId(), tenantId))
+                .toList();
+    }
+
+    private static String uniqueKey(String sagaType, String correlationId) {
+        return sagaType + "::" + correlationId;
+    }
+}
