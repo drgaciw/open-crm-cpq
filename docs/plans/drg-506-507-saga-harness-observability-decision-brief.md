@@ -35,10 +35,9 @@ imagined engine would invent the engine's schema and state model, which is DRG-5
 1. **Owner acceptance of the DRG-505 and DRG-464 briefs** (option A′ or B for DRG-505; DRG-464 relation). Blank today.
 2. **Order-service placement under ADR-025 D-02**, and authorization to create the module and `orders` schema. This is
    drg's G02 (deploy wiring) call; the saga flag default (false) is G03.
-3. **Order-service scaffold story** (empty `order-service`, baseline migration, compose and CI wiring; the new deploy
-   unit, G02). Needed under option A′.
-4. **SAGA-01a**: the proposed SAGA-01 implementation story. It is not filed in Linear. It is DRG-505's build work,
-   which has only shipped as a brief (section 6). State machine, `saga_instance`, `saga_step_log`, step classes,
+3. **DRG-994** ("[BC-08-00] order-service scaffold: empty module and orders schema baseline", Backlog): empty
+   `order-service`, baseline migration, compose and CI wiring; the new deploy unit, G02. Needed under option A′.
+4. **DRG-505 (reopened as the SAGA-01 build story)**: the build work that DRG-505 only shipped as a brief (section 6). State machine, `saga_instance`, `saga_step_log`, step classes,
    deadline sweeper.
 5. **DRG-464, then DRG-465**: order-domain stories that sit behind the engine. DRG-465's AC3 (the unmapped-product
    hold) is owned by DRG-464 under ADR-024:78, so DRG-464 goes first. This track is parallel to DRG-506 and DRG-507
@@ -46,7 +45,7 @@ imagined engine would invent the engine's schema and state model, which is DRG-5
 6. **DRG-506** (harness), then **DRG-507** (observability), because the harness proves the step and park states that
    the observability story displays and acts on.
 
-Order: order-service scaffold, then SAGA-01a, then two tracks that are not ordered against each other: DRG-464 then DRG-465, and DRG-506 then DRG-507.
+Order: DRG-994, then DRG-505 (reopened as the SAGA-01 build story), then two tracks that are not ordered against each other: DRG-464 then DRG-465, and DRG-506 then DRG-507.
 
 ADR-025 O-1 and O-2 (retention; whether `saga_step_log` is the BC-20 audit trail) are G07 questions that gate DRG-507.
 
@@ -91,7 +90,7 @@ Proposed rewording (for drg to adopt or change; this brief does not edit Linear)
 ADR-027 D-06 also applies: an `ON_HOLD` order is not a failure. It does not consume retries, move deadlines or
 compensate, so neither the harness nor the alert may treat holds as stuck.
 
-## 5. What each story needs from SAGA-01a
+## 5. What each story needs from the DRG-505 build
 
 | Needed by | Artifact |
 | --- | --- |
@@ -100,12 +99,12 @@ compensate, so neither the harness nor the alert may treat holds as stuck.
 | DRG-507 | A deadline on the saga instance, a sweeper, a step log with actor and reason for manual actions |
 | DRG-507 | Decisions on ADR-025 O-2 and O-1 (retention) |
 
-## 6. SAGA-01a: the proposed SAGA-01 implementation story (NOT filed in Linear)
+## 6. DRG-505 (reopened as the SAGA-01 build story)
 
-SAGA-01a is the proposed SAGA-01 implementation story and DRG-505's build work, which only shipped as a brief. Proposed title: "[SAGA-01a] Q2R process manager engine in order-service". Filing it is drg's or the hub's call. Scope
-sketch for the owner to accept or edit:
+DRG-505 shipped only as a decision brief, so it is reopened as the SAGA-01 build story rather than a new story being
+filed. Its status is drg's to change. Scope sketch for the owner to accept or edit:
 
-- Module `order-service` (from the scaffold story) with the `orders` schema and a Flyway migration for `saga_instance`
+- Module `order-service` (from DRG-994) with the `orders` schema and a Flyway migration for `saga_instance`
   (id, type, correlation id, state, current step, attempt, version, deadline, timestamps) and `saga_step_log`
   (step, command id, attempt, outcome, error, actor, reason), as ADR-025 describes them.
 - Step model with ADR-027 classes; compensation as commands with replies (ADR-025, ADR-026); idempotent handlers.
@@ -155,9 +154,9 @@ Docker-dependent pieces run as `*IntegrationTest` classes under Testcontainers i
 
 | # | Question | Recommended default |
 | --- | --- | --- |
-| 1 | DRG-505 brief: option A′ (scaffold story first), B, C or D? | A′ |
-| 2 | Authorize creating `order-service` and the `orders` schema (G02)? | Yes, via a scaffold story; saga flag default false (G03) |
-| 3 | File SAGA-01a (section 6) in Linear? | Yes, filed by drg or the hub, not by a lane |
+| 1 | DRG-505 brief: option A′ (DRG-994 scaffold first), B, C or D? | A′ |
+| 2 | Authorize creating `order-service` and the `orders` schema (G02)? | Yes, via DRG-994; saga flag default false (G03) |
+| 3 | Reopen DRG-505 as the SAGA-01 build story (section 6)? | Yes; drg changes the status, not a lane |
 | 4 | Adopt the reworded ACs in section 4 for DRG-506 and DRG-507? | Yes |
 | 5 | ADR-025 O-2: is `saga_step_log` the BC-20 audit trail, or does it feed it? | The step log is the saga-local record and manual actions also write through `AuditTrailService`, in one transaction |
 | 6 | ADR-025 O-1: retention of completed sagas and step logs | Keep forever for the skeleton |
@@ -168,4 +167,4 @@ Docker-dependent pieces run as `*IntegrationTest` classes under Testcontainers i
 ## 10. What this brief does not do
 
 No code, schema, migration, topic, registry entry, flag, deploy, dashboard, alert rule or Linear status change. It does
-not file SAGA-01a. drg decides and changes status.
+not reopen DRG-505. drg decides and changes status.
