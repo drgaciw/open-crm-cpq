@@ -56,8 +56,13 @@ class CrmEventSurfaceTest {
                 .toList();
 
         // Read the compiled annotation so loss of the binding fails even if the topic stays in source.
-        assertThat(listeners).singleElement().satisfies(listener -> {
-            assertThat(listener.topics()).containsExactly("cpq.quote.status.accepted");
+        assertThat(listeners).hasSize(2);
+        assertThat(listeners)
+                .flatExtracting(listener -> Arrays.asList(listener.topics()))
+                .containsExactlyInAnyOrder(
+                        "cpq.quote.status.accepted",
+                        "cpq.contract.renewal-opportunity.created");
+        assertThat(listeners).allSatisfy(listener -> {
             assertThat(listener.groupId()).isEqualTo("crm-service");
             assertThat(listener.topicPattern()).isEmpty();
             assertThat(listener.topicPartitions()).isEmpty();

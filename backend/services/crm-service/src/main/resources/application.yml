@@ -139,6 +139,11 @@ opencrm:
     quote-accepted:
       kafka:
         enabled: ${CRM_QUOTE_ACCEPTED_KAFKA_ENABLED:false}
+    # DRG-462 / BC-07-05: consume RenewalOpportunityCreated from Kafka to create CRM RENEWAL deals.
+    # Off by default; turn on together with contract-asset-management's outbox relay.
+    renewal-opportunity:
+      kafka:
+        enabled: ${CRM_RENEWAL_OPPORTUNITY_KAFKA_ENABLED:false}
   kafka:
     inbox:
       # processed_events (V5): dedupe store for quote acceptance, shared by the Redis and Kafka listeners.

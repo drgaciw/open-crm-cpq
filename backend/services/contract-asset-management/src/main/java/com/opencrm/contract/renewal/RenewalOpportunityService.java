@@ -54,7 +54,8 @@ public class RenewalOpportunityService {
     static final Set<AmendmentDocumentStatus> TERMINAL_RENEWAL_DOC_STATUSES = EnumSet.of(
             AmendmentDocumentStatus.WITHDRAWN,
             AmendmentDocumentStatus.VOID,
-            AmendmentDocumentStatus.REJECTED);
+            AmendmentDocumentStatus.REJECTED,
+            AmendmentDocumentStatus.APPLIED);
 
     private static final String DEFAULT_CURRENCY = "USD";
     private static final BigDecimal TWELVE = BigDecimal.valueOf(12);

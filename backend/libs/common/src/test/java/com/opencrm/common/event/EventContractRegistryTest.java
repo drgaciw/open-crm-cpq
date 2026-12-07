@@ -159,9 +159,9 @@ class EventContractRegistryTest {
         // DRG-463 / BC-07-06: PUBLISHED with its first producer, FulfilObligation.
         expected.put("cpq.contract.obligation.fulfilled",
                 "ObligationFulfilled v1, contract-asset-management, PUBLISHED");
-        // DRG-462 / BC-07-05: RESERVED in Wave 03 (DEC-006 OD-W03-3); promoted to PUBLISHED in Wave 04.
+        // DRG-462 / BC-07-05: PUBLISHED in Wave 04 alongside CAM's single outbox emitter (DEC-006 OD-W03-3).
         expected.put("cpq.contract.renewal-opportunity.created",
-                "RenewalOpportunityCreated v1, contract-asset-management, RESERVED");
+                "RenewalOpportunityCreated v1, contract-asset-management, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
         for (EventContract contract : EventContractRegistry.all()) {
             actual.put(contract.topic(), contract.eventType() + " v" + contract.eventVersion() + ", "

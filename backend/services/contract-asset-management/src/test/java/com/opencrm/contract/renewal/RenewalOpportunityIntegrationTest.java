@@ -1,6 +1,9 @@
 package com.opencrm.contract.renewal;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
+import com.opencrm.common.event.KafkaTopics;
+import com.opencrm.common.event.dto.RenewalOpportunityCreatedEvent;
 import com.opencrm.contract.ContractAssetManagementApplication;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
@@ -10,8 +13,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -31,9 +32,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -48,11 +49,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * DRG-462 / BC-07-05 PostgreSQL 16 integration tests covering Flyway V1_29, candidate window filtering,
  * BC-09 {@code RenewalPolicyRecord} hierarchy, idempotent repeat &amp; concurrent creation over the partial unique
- * index, terminal-row reopen, {@code PRICE_PROTECTION_CONFLICT}, and cross-tenant isolation.
+ * index, transactional {@code outbox_events} emission, terminal-row reopen, completed {@code APPLIED} prior-term
+ * renewal doc eligibility, {@code PRICE_PROTECTION_CONFLICT}, and cross-tenant isolation.
  */
 @Tag("integration")
 @Testcontainers
-@Import({TestJwtDecoderConfiguration.class, RenewalOpportunityIntegrationTest.RecordingPortConfig.class})
+@Import(TestJwtDecoderConfiguration.class)
 @SpringBootTest(classes = ContractAssetManagementApplication.class, properties = {
         "spring.profiles.active=test",
         "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
@@ -61,27 +63,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "opencrm.subscription-ramp.enabled=false",
         "opencrm.outbox.relay.enabled=false"})
 class RenewalOpportunityIntegrationTest {
-
-    @TestConfiguration
-    static class RecordingPortConfig {
-        @Bean
-        RecordingEventPort recordingRenewalOpportunityEventPort() {
-            return new RecordingEventPort();
-        }
-    }
-
-    static class RecordingEventPort implements RenewalOpportunityEventPort {
-        final List<RenewalOpportunityCreatedPayload> events = new CopyOnWriteArrayList<>();
-
-        @Override
-        public void publishCreated(RenewalOpportunityCreatedPayload payload) {
-            events.add(payload);
-        }
-
-        void clear() {
-            events.clear();
-        }
-    }
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -101,7 +82,7 @@ class RenewalOpportunityIntegrationTest {
     @Autowired WebApplicationContext context;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
-    @Autowired RecordingEventPort eventPort;
+    @Autowired ObjectMapper objectMapper;
 
     private MockMvc mvc;
 
@@ -110,8 +91,8 @@ class RenewalOpportunityIntegrationTest {
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
-        eventPort.clear();
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            jdbc.update("DELETE FROM outbox_events");
             jdbc.update("DELETE FROM renewal_opportunities");
             jdbc.update("DELETE FROM renewal_policy_record");
             jdbc.update("DELETE FROM amendment_document_revisions");
@@ -204,14 +185,37 @@ class RenewalOpportunityIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM renewal_opportunities WHERE contract_id = ?",
                 Integer.class, contractId)).isEqualTo(1);
-        assertThat(eventPort.events).hasSize(1);
-        RenewalOpportunityCreatedPayload payload = eventPort.events.getFirst();
+        UUID oppId = jdbc.queryForObject("SELECT id FROM renewal_opportunities WHERE contract_id = ?",
+                UUID.class, contractId);
+        List<Map<String, Object>> outboxRows = jdbc.queryForList(
+                "SELECT aggregate_type, aggregate_id, topic, event_type, event_version, published, payload "
+                        + "FROM outbox_events ORDER BY id ASC");
+        assertThat(outboxRows).hasSize(1);
+        Map<String, Object> outboxRow = outboxRows.getFirst();
+        assertThat(outboxRow.get("aggregate_type")).isEqualTo(OutboxRenewalOpportunityEventPublisher.AGGREGATE_TYPE);
+        assertThat(outboxRow.get("aggregate_id")).isEqualTo(oppId.toString());
+        assertThat(outboxRow.get("topic")).isEqualTo(KafkaTopics.RENEWAL_OPPORTUNITY_CREATED);
+        assertThat(outboxRow.get("event_type")).isEqualTo(KafkaTopics.RENEWAL_OPPORTUNITY_CREATED);
+        assertThat(outboxRow.get("event_version")).isEqualTo(1);
+        assertThat(outboxRow.get("published")).isEqualTo(false);
+        RenewalOpportunityCreatedEvent payload = objectMapper.readValue(
+                (String) outboxRow.get("payload"), RenewalOpportunityCreatedEvent.class);
+        assertThat(payload.renewalOpportunityId()).isEqualTo(oppId.toString());
         assertThat(payload.contractId()).isEqualTo(contractId.toString());
         assertThat(payload.renewalStartDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         assertThat(payload.renewalEndDate()).isEqualTo(LocalDate.of(2027, 12, 31));
         assertThat(payload.upliftMode()).isEqualTo("SAME");
         assertThat(payload.upliftPercentPoints()).isEqualByComparingTo("0.0000");
         assertThat(payload.upliftPrecedenceLevel()).isEqualTo("DEFAULT");
+
+        // Explicit sequential repeat call writes zero additional outbox rows
+        mvc.perform(as(TENANT_A, post("/api/v1/contracts/" + contractId + "/renewal-opportunity")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"renewalTermMonths\":12}")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.created").value(false))
+                .andExpect(jsonPath("$.data.id").value(oppId.toString()));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events", Integer.class)).isEqualTo(1);
 
         // Now candidate list excludes this contract while OPEN
         mvc.perform(as(TENANT_A, get("/api/v1/contracts/renewal-candidates")
@@ -230,7 +234,35 @@ class RenewalOpportunityIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM renewal_opportunities WHERE contract_id = ?",
                 Integer.class, contractId)).isEqualTo(2);
-        assertThat(eventPort.events).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void appliedPriorTermRenewalAmendmentDocumentRemainsEligibleAndWritesOutboxRow() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        UUID contractId = seedContract(TENANT_A, accountId, "C-APPLIED-1", "TERMED", "ACTIVE",
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        seedSubscriptionWithExitPeriod(TENANT_A, accountId, contractId, "CUST-APP-1",
+                new BigDecimal("35000.00"), new BigDecimal("42000.00"));
+        seedRenewalAmendmentDoc(TENANT_A, contractId, "APPLIED");
+
+        mvc.perform(as(TENANT_A, get("/api/v1/contracts/renewal-candidates")
+                        .param("windowStart", "2026-12-01")
+                        .param("windowEnd", "2026-12-31")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].contractId").value(contractId.toString()))
+                .andExpect(jsonPath("$.data[0].priorArr").value(42000.00));
+
+        var result = mvc.perform(as(TENANT_A, post("/api/v1/contracts/" + contractId + "/renewal-opportunity")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.created").value(true))
+                .andExpect(jsonPath("$.data.contractId").value(contractId.toString()))
+                .andReturn();
+        String renewalOppId = JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND topic = ?",
+                Integer.class, renewalOppId, KafkaTopics.RENEWAL_OPPORTUNITY_CREATED)).isEqualTo(1);
     }
 
     @Test
@@ -259,7 +291,7 @@ class RenewalOpportunityIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM renewal_opportunities WHERE contract_id = ?",
                 Integer.class, contractId)).isZero();
-        assertThat(eventPort.events).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events", Integer.class)).isZero();
     }
 
     private UUID seedContract(
@@ -330,7 +362,11 @@ class RenewalOpportunityIntegrationTest {
     private void seedRenewalAmendmentDoc(UUID tenantId, UUID contractId, String status) {
         UUID id = UUID.randomUUID();
         String digest = "0".repeat(64);
-        String revStatus = "WITHDRAWN".equals(status) ? "WITHDRAWN" : "OPEN";
+        String revStatus = switch (status) {
+            case "WITHDRAWN" -> "WITHDRAWN";
+            case "APPLIED" -> "EXECUTED";
+            default -> "OPEN";
+        };
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             jdbc.update("""
                     INSERT INTO amendment_documents (

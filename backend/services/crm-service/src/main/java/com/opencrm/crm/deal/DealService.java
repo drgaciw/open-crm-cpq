@@ -1,5 +1,6 @@
 package com.opencrm.crm.deal;
 
+import com.opencrm.common.event.dto.RenewalOpportunityCreatedEvent;
 import com.opencrm.crm.config.RecordOwner;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
@@ -20,6 +21,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.StringJoiner;
 
 /**
  * Service for managing deals.
@@ -72,6 +74,120 @@ public class DealService {
         log.info("Created deal with ID: {}", saved.getId());
 
         return dealMapper.toDto(saved);
+    }
+
+    /**
+     * DRG-462 / BC-07-05 Slice 3: creates a {@link DealType#RENEWAL} opportunity in {@link DealStage#PROSPECTING}
+     * from a CAM {@link RenewalOpportunityCreatedEvent}, resolving the customer organization when present, recording
+     * BC-09 uplift provenance, and emitting {@code DealCreated} via {@link CrmDomainEvents}.
+     */
+    public Deal createRenewalDeal(RenewalOpportunityCreatedEvent event, String dedupeKey) {
+        Objects.requireNonNull(event, "event");
+        Objects.requireNonNull(dedupeKey, "dedupeKey");
+
+        Organization organization = hasText(event.customerAccountId())
+                ? organizationRepository.findByUuidIgnoreCase(event.customerAccountId().trim()).orElse(null)
+                : null;
+        String currency = hasText(event.currencyCode()) ? event.currencyCode().trim() : "USD";
+
+        Deal deal = Deal.builder()
+                .name(buildRenewalDealName(event))
+                .organization(organization)
+                .type(DealType.RENEWAL)
+                .stage(DealStage.PROSPECTING)
+                .probability(10)
+                .amount(event.upliftedArr())
+                .currency(currency)
+                .expectedCloseDate(event.currentEndDate())
+                .termMonths(event.renewalTermMonths())
+                .sourceContractId(trimToNull(event.contractId()))
+                .sourceTermEnd(event.currentEndDate())
+                .renewalOpportunityId(trimToNull(event.renewalOpportunityId()))
+                .renewalDedupeKey(dedupeKey)
+                .description(buildRenewalUpliftProvenance(event, currency))
+                .build();
+
+        currencyConverter.freeze(deal, event.createdAt());
+
+        Deal saved = dealRepository.saveAndFlush(deal);
+        domainEvents.dealCreated(saved);
+        log.info("Created CRM renewal deal {} (contractId={}, renewalOpportunityId={}, orgLinked={}, amount={} {})",
+                saved.getUuid(),
+                saved.getSourceContractId(),
+                saved.getRenewalOpportunityId(),
+                organization != null,
+                saved.getAmount(),
+                saved.getCurrency());
+        return saved;
+    }
+
+    private static String buildRenewalDealName(RenewalOpportunityCreatedEvent event) {
+        String label = hasText(event.contractNumber())
+                ? event.contractNumber().trim()
+                : (hasText(event.contractId()) ? event.contractId().trim() : "Contract");
+        if (event.currentEndDate() != null) {
+            return "Renewal - " + label + " (" + event.currentEndDate() + ")";
+        }
+        return "Renewal - " + label;
+    }
+
+    private static String buildRenewalUpliftProvenance(RenewalOpportunityCreatedEvent event, String currency) {
+        StringJoiner joiner = new StringJoiner("; ");
+        joiner.add("source=CAM_RENEWAL_OPPORTUNITY");
+        if (hasText(event.contractNumber())) {
+            joiner.add("contractNumber=" + event.contractNumber().trim());
+        }
+        if (hasText(event.contractId())) {
+            joiner.add("contractId=" + event.contractId().trim());
+        }
+        if (hasText(event.renewalOpportunityId())) {
+            joiner.add("renewalOpportunityId=" + event.renewalOpportunityId().trim());
+        }
+        if (event.priorArr() != null) {
+            joiner.add("priorArr=" + event.priorArr().toPlainString() + " " + currency);
+        }
+        if (event.upliftedArr() != null) {
+            joiner.add("upliftedArr=" + event.upliftedArr().toPlainString() + " " + currency);
+        }
+        if (hasText(event.upliftMode())) {
+            joiner.add("upliftMode=" + event.upliftMode().trim());
+        }
+        if (event.upliftPercentPoints() != null) {
+            joiner.add("upliftPercentPoints=" + event.upliftPercentPoints().toPlainString());
+        }
+        if (hasText(event.upliftBasis())) {
+            joiner.add("upliftBasis=" + event.upliftBasis().trim());
+        }
+        if (hasText(event.upliftPrecedenceLevel())) {
+            joiner.add("upliftPrecedenceLevel=" + event.upliftPrecedenceLevel().trim());
+        }
+        if (event.capApplied() != null) {
+            joiner.add("capApplied=" + event.capApplied());
+        }
+        if (event.floorApplied() != null) {
+            joiner.add("floorApplied=" + event.floorApplied());
+        }
+        if (hasText(event.renewalPolicyId())) {
+            joiner.add("renewalPolicyId=" + event.renewalPolicyId().trim());
+        }
+        if (event.renewalPolicyVersion() != null) {
+            joiner.add("renewalPolicyVersion=" + event.renewalPolicyVersion());
+        }
+        if (event.renewalStartDate() != null) {
+            joiner.add("renewalStartDate=" + event.renewalStartDate());
+        }
+        if (event.renewalEndDate() != null) {
+            joiner.add("renewalEndDate=" + event.renewalEndDate());
+        }
+        return joiner.toString();
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static String trimToNull(String value) {
+        return hasText(value) ? value.trim() : null;
     }
 
     /**
