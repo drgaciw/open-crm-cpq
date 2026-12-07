@@ -5,6 +5,13 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:opencrm}?currentSchema=${DB_SCHEMA:orders}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        "[default_schema]": ${DB_SCHEMA:orders}
   flyway:
     enabled: true
     # Refuse to baseline unknown data; the service owns the orders schema and its Flyway history (ADR-008).
@@ -20,6 +27,28 @@ management:
     web:
       exposure:
         include: health,info,prometheus
+
+# DRG-505 / SAGA-01: Kafka consumer inbox (ADR-018 D6) and Quote-to-Revenue process manager (ADR-025, ADR-027).
+# Saga orchestration defaults to false (G03) and must not be enabled until the outbox relay prerequisite holds (ADR-025 D-07).
+opencrm:
+  kafka:
+    inbox:
+      enabled: true
+  saga:
+    enabled: ${OPENCRM_SAGA_ENABLED:false}
+    consumer-group: order-service-q2r-saga
+    max-retries: 2
+    initial-backoff: PT10S
+    backoff-multiplier: 2.0
+    max-backoff: PT5M
+    default-step-deadline: PT30M
+    sweeper-interval: PT15S
+    sweeper-batch-size: 25
+    step-deadlines:
+      CREATE_CONTRACT: PT15M
+      SUBMIT_ORDER: PT30M
+      CREATE_BILLING_SCHEDULE: PT30M
+      IDENTIFY_OBLIGATIONS: PT30M
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret
