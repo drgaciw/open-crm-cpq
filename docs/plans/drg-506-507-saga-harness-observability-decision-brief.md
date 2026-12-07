@@ -21,10 +21,9 @@ Both stories test or observe a saga engine that does not exist. Verified on `mai
 - [ADR-025](../adr/ADR-025-saga-process-manager.md) D-02 places the Quote-to-Revenue saga in an `order-service` with its
   own tables. ADRs 024 to 027 each state that they authorize no code. Creating that service is a G02 call (deploy and
   compose wiring), and turning any saga on is G03 (the flag defaults to false).
-- DRG-505 (SAGA-01) and DRG-464 were closed in Linear on **Proposed decision briefs only**
+- Linear shows DRG-505 and DRG-464 as Done, but only the **Proposed** decision briefs merged
   ([DRG-505](drg-505-saga-01-q2r-process-manager-decision-brief.md), [DRG-464](drg-464-submit-order-decision-brief.md)).
-  The owner decision slot in the DRG-505 brief is blank. A Linear "Done" on DRG-505 therefore reflects a brief, not a
-  saga; the engine that DRG-506 and DRG-507 depend on is not built.
+  The owner decision slot in the DRG-505 brief is blank. The engine that DRG-506 and DRG-507 depend on is not built.
 - The Kafka holds (agent Kafka #241, S2B-9) and the ADR-025 D-07 rule ("no saga runs in an environment until the outbox
   relay runs there and its backlog is triaged") also apply to anything that exercises command topics end to end.
 
@@ -36,11 +35,17 @@ imagined engine would invent the engine's schema and state model, which is DRG-5
 1. **Owner acceptance of the DRG-505 and DRG-464 briefs** (option A′ or B for DRG-505; DRG-464 relation). Blank today.
 2. **Order-service placement under ADR-025 D-02**, and authorization to create the module and `orders` schema. This is
    drg's G02 (deploy wiring) call; the saga flag default (false) is G03.
-3. **Scaffold story** (empty `order-service`, baseline migration, compose and CI wiring). Needed under option A′.
-4. **SAGA-01 implementation story** (proposed in section 6; not filed): state machine, `saga_instance`,
-   `saga_step_log`, step classes, deadline sweeper.
-5. **DRG-506** (harness), then **DRG-507** (observability), because the harness proves the step and park states that
+3. **Order-service scaffold story** (empty `order-service`, baseline migration, compose and CI wiring; the new deploy
+   unit, G02). Needed under option A′.
+4. **SAGA-01a**: the proposed SAGA-01 implementation story. It is not filed in Linear. It is DRG-505's build work,
+   which has only shipped as a brief (section 6). State machine, `saga_instance`, `saga_step_log`, step classes,
+   deadline sweeper.
+5. **DRG-464 and DRG-465**: order-domain stories that sit behind the engine. They run parallel to DRG-506 and DRG-507
+   and are not ordered against them.
+6. **DRG-506** (harness), then **DRG-507** (observability), because the harness proves the step and park states that
    the observability story displays and acts on.
+
+Order: order-service scaffold, SAGA-01a, then DRG-464 and DRG-465 (parallel track), then DRG-506, then DRG-507.
 
 ADR-025 O-1 and O-2 (retention; whether `saga_step_log` is the BC-20 audit trail) are G07 questions that gate DRG-507.
 
@@ -57,7 +62,7 @@ All four ACs are unmet, and none can be built honestly before the dependencies i
 
 ## 4. Conflict between the Linear ACs and ADR-027 D-07
 
-ADR-027 D-07 (`docs/adr/ADR-027-compensation-and-point-of-no-return.md:70-74`) already says SAGA-02's "no orphaned
+ADR-027 D-07 (`docs/adr/ADR-027-compensation-and-point-of-no-return.md:70-76`) already says SAGA-02's "no orphaned
 contracts, subscriptions or schedules remain", and the matching exit criteria on DRG-289 and DRG-290, are replaced.
 Reason: some steps are irreversible (an emailed licence key, a shipped item, a real ERP posting), so
 "all-or-nothing" cannot hold. The Linear ACs still carry the old wording. A lane that builds to the Linear text would
@@ -85,7 +90,7 @@ Proposed rewording (for drg to adopt or change; this brief does not edit Linear)
 ADR-027 D-06 also applies: an `ON_HOLD` order is not a failure. It does not consume retries, move deadlines or
 compensate, so neither the harness nor the alert may treat holds as stuck.
 
-## 5. What each story needs from SAGA-01
+## 5. What each story needs from SAGA-01a
 
 | Needed by | Artifact |
 | --- | --- |
@@ -94,9 +99,9 @@ compensate, so neither the harness nor the alert may treat holds as stuck.
 | DRG-507 | A deadline on the saga instance, a sweeper, a step log with actor and reason for manual actions |
 | DRG-507 | Decisions on ADR-025 O-2 and O-1 (retention) |
 
-## 6. Proposed SAGA-01 implementation story (NOT filed in Linear)
+## 6. SAGA-01a: the proposed SAGA-01 implementation story (NOT filed in Linear)
 
-Proposed title: "[SAGA-01a] Q2R process manager engine in order-service". Filing it is drg's or the hub's call. Scope
+SAGA-01a is the proposed SAGA-01 implementation story and DRG-505's build work, which only shipped as a brief. Proposed title: "[SAGA-01a] Q2R process manager engine in order-service". Filing it is drg's or the hub's call. Scope
 sketch for the owner to accept or edit:
 
 - Module `order-service` (from the scaffold story) with the `orders` schema and a Flyway migration for `saga_instance`
@@ -151,7 +156,7 @@ Docker-dependent pieces run as `*IntegrationTest` classes under Testcontainers i
 | --- | --- | --- |
 | 1 | DRG-505 brief: option A′ (scaffold story first), B, C or D? | A′ |
 | 2 | Authorize creating `order-service` and the `orders` schema (G02)? | Yes, via a scaffold story; saga flag default false (G03) |
-| 3 | File the SAGA-01 implementation story from section 6? | Yes, filed by drg or the hub, not by a lane |
+| 3 | File SAGA-01a (section 6) in Linear? | Yes, filed by drg or the hub, not by a lane |
 | 4 | Adopt the reworded ACs in section 4 for DRG-506 and DRG-507? | Yes |
 | 5 | ADR-025 O-2: is `saga_step_log` the BC-20 audit trail, or does it feed it? | The step log is the saga-local record and manual actions also write through `AuditTrailService`, in one transaction |
 | 6 | ADR-025 O-1: retention of completed sagas and step logs | Keep forever for the skeleton |
@@ -162,4 +167,4 @@ Docker-dependent pieces run as `*IntegrationTest` classes under Testcontainers i
 ## 10. What this brief does not do
 
 No code, schema, migration, topic, registry entry, flag, deploy, dashboard, alert rule or Linear status change. It does
-not file the SAGA-01 implementation story. drg decides and changes status.
+not file SAGA-01a. drg decides and changes status.
