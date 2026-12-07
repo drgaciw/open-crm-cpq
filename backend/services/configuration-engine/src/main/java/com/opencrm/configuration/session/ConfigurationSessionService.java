@@ -74,8 +74,11 @@ public class ConfigurationSessionService {
      */
     public ConfigurationSessionDto create(String productId, String bundleId, String catalogVersion, String userId) {
         String tenantId = requireCallerTenant("A tenant-scoped caller is required to start a configuration session");
+        // DRG-985: a blank id counts as absent everywhere, so it is saved as null and never used as a model key.
+        productId = blankToNull(productId);
+        bundleId = blankToNull(bundleId);
         validateProductOrBundle(productId, bundleId);
-        if (productId != null && !productId.isBlank()) {
+        if (productId != null) {
             // DRG-982: the product must be visible to the caller's tenant (404 otherwise), before any compile or save.
             productOwnership.requireVisibleToCaller(productId);
         } else {
@@ -129,7 +132,12 @@ public class ConfigurationSessionService {
      * guarantees exactly one is set before a session exists).
      */
     private static String subjectId(String productId, String bundleId) {
-        return productId != null ? productId : bundleId;
+        // DRG-985: a blank productId (e.g. on a row saved before create normalised it) falls back to the bundle.
+        return productId != null && !productId.isBlank() ? productId : bundleId;
+    }
+
+    private static String blankToNull(String id) {
+        return id == null || id.isBlank() ? null : id;
     }
 
     private void publishSessionStarted(ConfigurationSession session, Instant startedAt) {
