@@ -8,6 +8,7 @@ import com.opencrm.common.event.dto.ApprovalRejectedEvent;
 import com.opencrm.common.event.dto.ApprovalRequestedEvent;
 import com.opencrm.common.event.dto.AmendmentAuditEvent;
 import com.opencrm.common.event.dto.BundleComposedEvent;
+import com.opencrm.common.event.dto.CancelOrderCommand;
 import com.opencrm.common.event.dto.CatalogPublishedEvent;
 import com.opencrm.common.event.dto.ConfigurationCommittedEvent;
 import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
@@ -32,6 +33,10 @@ import com.opencrm.common.event.dto.LinesPricedEvent;
 import com.opencrm.common.event.dto.ModelVersionCreatedEvent;
 import com.opencrm.common.event.dto.ObligationFulfilledEvent;
 import com.opencrm.common.event.dto.OptionSelectedEvent;
+import com.opencrm.common.event.dto.OrderCancellationRejectedEvent;
+import com.opencrm.common.event.dto.OrderCancelledEvent;
+import com.opencrm.common.event.dto.OrderSubmissionRejectedEvent;
+import com.opencrm.common.event.dto.OrderSubmittedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
 import com.opencrm.common.event.dto.PricingProcedureReleasedEvent;
 import com.opencrm.common.event.dto.ProductCatalogLifecycleEvent;
@@ -53,6 +58,7 @@ import com.opencrm.common.event.dto.SignatureCompletedEvent;
 import com.opencrm.common.event.dto.SolutionDerivedEvent;
 import com.opencrm.common.event.dto.SubscriptionActivatedEvent;
 import com.opencrm.common.event.dto.SubscriptionRenewalEligibleEvent;
+import com.opencrm.common.event.dto.SubmitOrderCommand;
 import com.opencrm.common.event.dto.TerritoryAssignedEvent;
 import com.opencrm.common.event.dto.AssetAmendedEvent;
 import com.opencrm.common.event.dto.AssetAuditEvent;
@@ -63,6 +69,7 @@ import com.opencrm.common.event.dto.AssetTerminatedEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * The published language of CPQ domain events (ADR-011) and the contract for what is on the wire (ADR-018 D5).
@@ -84,38 +91,102 @@ public final class EventContractRegistry {
     private EventContractRegistry() {
     }
 
+    /** ADR-026 D-01 command topic naming pattern: {@code cpq.<context>.command.<verb>}. */
+    public static final Pattern COMMAND_TOPIC_PATTERN =
+            Pattern.compile("^cpq\\.[a-z][a-z0-9-]*\\.command\\.[a-z][a-z0-9-]*$");
+
     /** Whether a contract has a producer. */
     public enum Status {
-        /** Produced: exactly one publish call site, in the owning service. */
+        /** Produced: exactly one publish call site, in the expected producer service. */
         PUBLISHED,
         /** Agreed but not produced. {@link OutboxEventPublisher} refuses it until it is switched to PUBLISHED. */
         RESERVED
     }
 
+    /** ADR-026 contract kind: past-tense domain event vs imperative point-to-point command. */
+    public enum Kind {
+        EVENT,
+        COMMAND
+    }
+
     /**
-     * One published-language event contract.
+     * One published-language event or command contract (ADR-018 D5, ADR-026).
      *
-     * @param payloadClass the class the owner publishes on {@code topic}; required when PUBLISHED, may be {@code null}
-     *                     for a RESERVED contract that has no payload yet
+     * @param payloadClass the class the producer publishes on {@code topic}; required when PUBLISHED, may be
+     *                     {@code null} for a RESERVED contract that has no payload yet
+     * @param kind         {@link Kind#EVENT} or {@link Kind#COMMAND}
+     * @param producer     the service allowed to publish on {@code topic} (equals {@code owner} for events; may be a
+     *                     coordinator such as {@code order-service} for commands)
+     * @param successReplyTopic   for {@link Kind#COMMAND}, the paired success reply topic; {@code null} for events
+     * @param rejectionReplyTopic for {@link Kind#COMMAND}, the paired rejection reply topic; {@code null} for events
      */
-    public record EventContract(String eventType, int eventVersion, String owner, String topic,
-                                Class<?> payloadClass, Status status) {
+    public record EventContract(
+            String eventType,
+            int eventVersion,
+            String owner,
+            String topic,
+            Class<?> payloadClass,
+            Status status,
+            Kind kind,
+            String producer,
+            String successReplyTopic,
+            String rejectionReplyTopic) {
+
+        /** Convenience constructor for {@link Kind#EVENT} contracts (preserves pre-ADR-026 callers). */
+        public EventContract(String eventType, int eventVersion, String owner, String topic,
+                             Class<?> payloadClass, Status status) {
+            this(eventType, eventVersion, owner, topic, payloadClass, status, Kind.EVENT, owner, null, null);
+        }
 
         public EventContract {
             Objects.requireNonNull(eventType, "eventType");
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(topic, "topic");
             Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(producer, "producer");
             if (eventVersion < 1) {
                 throw new IllegalArgumentException("eventVersion must be at least 1: " + topic);
             }
+            if (producer.isBlank()) {
+                throw new IllegalArgumentException("producer must not be blank: " + topic);
+            }
             if (status == Status.PUBLISHED && payloadClass == null) {
                 throw new IllegalArgumentException("A PUBLISHED contract needs its payload class: " + topic);
+            }
+            if (kind == Kind.EVENT) {
+                if (!producer.equals(owner)) {
+                    throw new IllegalArgumentException(
+                            "EVENT contract producer must equal owner (" + owner + "), got " + producer + ": " + topic);
+                }
+            } else {
+                if (!COMMAND_TOPIC_PATTERN.matcher(topic).matches()) {
+                    throw new IllegalArgumentException(
+                            "COMMAND topic must match cpq.<context>.command.<verb> (ADR-026 D-01): " + topic);
+                }
+                if (successReplyTopic == null || successReplyTopic.isBlank()
+                        || rejectionReplyTopic == null || rejectionReplyTopic.isBlank()) {
+                    throw new IllegalArgumentException(
+                            "COMMAND contract must declare non-blank successReplyTopic and rejectionReplyTopic: " + topic);
+                }
+                if (successReplyTopic.equals(rejectionReplyTopic)) {
+                    throw new IllegalArgumentException(
+                            "COMMAND successReplyTopic and rejectionReplyTopic must be distinct: " + topic);
+                }
             }
         }
 
         public boolean isPublished() {
             return status == Status.PUBLISHED;
+        }
+
+        public boolean isCommand() {
+            return kind == Kind.COMMAND;
+        }
+
+        /** Service that owns the single outbox publish call site for this contract. */
+        public String expectedProducer() {
+            return kind == Kind.COMMAND ? producer : owner;
         }
     }
 
@@ -441,12 +512,42 @@ public final class EventContractRegistry {
 
     /**
      * DRG-462 / BC-07-05. CreateRenewalOpportunity: a renewal opportunity was created for an expiring contract with
-     * BC-09 uplift rules applied. Registered RESERVED in Wave 03 (DEC-006 OD-W03-3); promoted to PUBLISHED in Wave 04
-     * alongside contract-asset-management's single outbox publish site.
+     * BC-09 uplift rules applied. Promoted to PUBLISHED in Wave 04 alongside contract-asset-management's single
+     * outbox publish site ({@code OutboxRenewalOpportunityEventPublisher}, DEC-006 OD-W03-3).
      */
-    public static final EventContract RENEWAL_OPPORTUNITY_CREATED_V1 = reserved(
+    public static final EventContract RENEWAL_OPPORTUNITY_CREATED_V1 = published(
             "RenewalOpportunityCreated", "contract-asset-management", KafkaTopics.RENEWAL_OPPORTUNITY_CREATED,
             RenewalOpportunityCreatedEvent.class);
+
+    // --- Order Orchestration (DRG-464 / BC-08-01 / ADR-026) ---------------------------------------------------------
+
+    /** DRG-464 / BC-08-01. Order persisted in SUBMITTED state with 1:1 OrderLine rows (SubmitOrder success reply). */
+    public static final EventContract ORDER_SUBMITTED_V1 = published(
+            "OrderSubmitted", "order-service", KafkaTopics.ORDER_SUBMITTED, OrderSubmittedEvent.class);
+
+    /** DRG-464 / BC-08-01. SubmitOrder rejected (invalid payload or cross-tenant mismatch). */
+    public static final EventContract ORDER_SUBMISSION_REJECTED_V1 = published(
+            "OrderSubmissionRejected", "order-service", KafkaTopics.ORDER_SUBMISSION_REJECTED,
+            OrderSubmissionRejectedEvent.class);
+
+    /** DRG-464 / BC-08-01. Order cancelled (or confirmed cancelled/absent idempotently; CancelOrder success reply). */
+    public static final EventContract ORDER_CANCELLED_V1 = published(
+            "OrderCancelled", "order-service", KafkaTopics.ORDER_CANCELLED, OrderCancelledEvent.class);
+
+    /** DRG-464 / BC-08-01. CancelOrder rejected (order already FULFILLED or cross-tenant mismatch). */
+    public static final EventContract ORDER_CANCELLATION_REJECTED_V1 = published(
+            "OrderCancellationRejected", "order-service", KafkaTopics.ORDER_CANCELLATION_REJECTED,
+            OrderCancellationRejectedEvent.class);
+
+    /** DRG-464 / BC-08-01 / ADR-026. Q2R saga command to submit an order for an accepted quote. */
+    public static final EventContract SUBMIT_ORDER_V1 = publishedCommand(
+            "SubmitOrder", "order-service", "order-service", KafkaTopics.ORDER_COMMAND_SUBMIT,
+            SubmitOrderCommand.class, KafkaTopics.ORDER_SUBMITTED, KafkaTopics.ORDER_SUBMISSION_REJECTED);
+
+    /** DRG-464 / BC-08-01 / ADR-026. Q2R saga compensation command to cancel an order. */
+    public static final EventContract CANCEL_ORDER_V1 = publishedCommand(
+            "CancelOrder", "order-service", "order-service", KafkaTopics.ORDER_COMMAND_CANCEL,
+            CancelOrderCommand.class, KafkaTopics.ORDER_CANCELLED, KafkaTopics.ORDER_CANCELLATION_REJECTED);
 
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
@@ -512,7 +613,13 @@ public final class EventContractRegistry {
             BUNDLE_COMPOSED_V1,
             QUOTE_REVISED_V1,
             OBLIGATION_FULFILLED_V1,
-            RENEWAL_OPPORTUNITY_CREATED_V1);
+            RENEWAL_OPPORTUNITY_CREATED_V1,
+            ORDER_SUBMITTED_V1,
+            ORDER_SUBMISSION_REJECTED_V1,
+            ORDER_CANCELLED_V1,
+            ORDER_CANCELLATION_REJECTED_V1,
+            SUBMIT_ORDER_V1,
+            CANCEL_ORDER_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {
@@ -530,5 +637,18 @@ public final class EventContractRegistry {
 
     private static EventContract reserved(String eventType, String owner, String topic, Class<?> payloadClass) {
         return new EventContract(eventType, 1, owner, topic, payloadClass, Status.RESERVED);
+    }
+
+    private static EventContract publishedCommand(
+            String eventType,
+            String producer,
+            String owner,
+            String topic,
+            Class<?> payloadClass,
+            String successReplyTopic,
+            String rejectionReplyTopic) {
+        return new EventContract(
+                eventType, 1, owner, topic, payloadClass, Status.PUBLISHED,
+                Kind.COMMAND, producer, successReplyTopic, rejectionReplyTopic);
     }
 }

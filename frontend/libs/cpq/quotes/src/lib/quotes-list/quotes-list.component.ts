@@ -66,7 +66,17 @@ interface QuoteTableRow {
         title="Quotes"
         subtitle="Browse quotes from quote-service via gateway"
       >
-        <div actions>
+        <div actions class="quotes-list-actions">
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="onOpenWizard()"
+            data-testid="open-quote-wizard"
+            title="Start the guided quote wizard"
+          >
+            <mat-icon>auto_fix_high</mat-icon>
+            Guided Quote Wizard
+          </button>
           <button
             mat-flat-button
             color="primary"
@@ -149,6 +159,13 @@ interface QuoteTableRow {
   `,
   styles: [
     `
+      .quotes-list-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--crm-space-sm, 8px);
+        align-items: center;
+      }
+
       .list-filters {
         display: flex;
         flex-wrap: wrap;
@@ -324,6 +341,10 @@ export class QuotesListComponent implements OnInit {
 
   onNewQuote(): void {
     void this.router.navigate(['/quotes', 'new']);
+  }
+
+  onOpenWizard(): void {
+    void this.router.navigate(['/quotes', 'wizard'], { queryParams: { source: 'quote' } });
   }
 
   clearError(): void {

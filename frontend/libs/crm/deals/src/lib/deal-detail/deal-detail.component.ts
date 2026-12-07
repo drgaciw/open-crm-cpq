@@ -53,6 +53,18 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
           <button mat-stroked-button type="button" (click)="onEdit()" [disabled]="actionLoading()">
             <mat-icon>edit</mat-icon> Edit
           </button>
+          @if (canStartQuoteWizard(deal)) {
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="onStartQuoteWizard(deal)"
+              [disabled]="actionLoading()"
+              data-testid="start-quote-wizard"
+              title="Start guided quote wizard for this opportunity"
+            >
+              <mat-icon>auto_fix_high</mat-icon> Start Quote Wizard
+            </button>
+          }
           @if (canAdvance(deal.stage)) {
             <button mat-flat-button color="primary" type="button" (click)="onAdvance()" [disabled]="actionLoading()">
               @if (actionLoading()) {
@@ -336,6 +348,29 @@ export class DealDetailComponent {
 
   onEdit(): void {
     this.router.navigate(['/deals', this.id(), 'edit']);
+  }
+
+  canStartQuoteWizard(deal: DealDto): boolean {
+    return Number.isInteger(deal.id) && deal.id > 0 && deal.stage !== 'LOST';
+  }
+
+  onStartQuoteWizard(deal: DealDto): void {
+    if (!this.canStartQuoteWizard(deal)) return;
+    const customerName = deal.organizationName?.trim() || deal.name?.trim();
+    const queryParams: Record<string, string> = {
+      source: 'opportunity',
+      dealId: String(deal.id),
+    };
+    if (deal.uuid?.trim()) {
+      queryParams['dealUuid'] = deal.uuid.trim();
+    }
+    if (deal.organizationId && Number.isInteger(deal.organizationId) && deal.organizationId > 0) {
+      queryParams['organizationId'] = String(deal.organizationId);
+    }
+    if (customerName) {
+      queryParams['customerName'] = customerName;
+    }
+    void this.router.navigate(['/quotes', 'wizard'], { queryParams });
   }
 
   onAdvance(): void {

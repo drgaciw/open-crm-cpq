@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { of, Subject } from 'rxjs';
@@ -203,6 +203,43 @@ describe('LeadDetailComponent status', () => {
     const badge = el.querySelector('app-status-badge');
     expect(badge?.textContent?.trim()).toBe('New');
     expect(el.textContent).not.toMatch(/\bNEW\b/);
+  });
+
+  it('navigates to the guided quote wizard with lead entry context (DRG-706)', async () => {
+    const fixture = await render('QUALIFIED');
+    selectedLead.set({
+      id: 7,
+      title: 'Fresh lead',
+      status: 'QUALIFIED',
+      organizationId: 9,
+      organizationName: 'Northwind',
+    } as LeadDto);
+    fixture.detectChanges();
+
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const btn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="start-quote-wizard"]',
+    );
+    expect(btn).toBeTruthy();
+    btn?.click();
+
+    expect(navSpy).toHaveBeenCalledWith(['/quotes', 'wizard'], {
+      queryParams: {
+        source: 'lead',
+        leadId: '7',
+        organizationId: '9',
+        customerName: 'Northwind',
+      },
+    });
+  });
+
+  it('hides the quote wizard entry button for LOST leads (DRG-706)', async () => {
+    const fixture = await render('LOST');
+    const btn = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="start-quote-wizard"]',
+    );
+    expect(btn).toBeNull();
   });
 });
 

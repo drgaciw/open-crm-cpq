@@ -27,8 +27,8 @@ class RenewalOpportunityCreatedEventContractTest {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     @Test
-    @DisplayName("cpq.contract.renewal-opportunity.created is REGISTERED as RESERVED v1 by contract-asset-management")
-    void registeredAsReservedByContractAssetManagement() {
+    @DisplayName("cpq.contract.renewal-opportunity.created is REGISTERED as PUBLISHED v1 by contract-asset-management")
+    void registeredAsPublishedByContractAssetManagement() {
         assertThat(KafkaTopics.RENEWAL_OPPORTUNITY_CREATED)
                 .isEqualTo("cpq.contract.renewal-opportunity.created");
 
@@ -40,7 +40,7 @@ class RenewalOpportunityCreatedEventContractTest {
         assertThat(contract.eventVersion()).isEqualTo(1);
         assertThat(contract.owner()).isEqualTo("contract-asset-management");
         assertThat(contract.topic()).isEqualTo(KafkaTopics.RENEWAL_OPPORTUNITY_CREATED);
-        assertThat(contract.status()).isEqualTo(Status.RESERVED);
+        assertThat(contract.status()).isEqualTo(Status.PUBLISHED);
         assertThat(contract.payloadClass()).isEqualTo(RenewalOpportunityCreatedEvent.class);
     }
 

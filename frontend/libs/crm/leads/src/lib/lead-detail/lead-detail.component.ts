@@ -119,6 +119,17 @@ import { LoseReasonDialogComponent } from './lose-reason-dialog.component';
               Mark Lost
             </button>
           }
+          @if (canStartQuoteWizard(lead)) {
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="onStartQuoteWizard(lead)"
+              data-testid="start-quote-wizard"
+              title="Start guided quote wizard for this lead"
+            >
+              <mat-icon>auto_fix_high</mat-icon> Start Quote Wizard
+            </button>
+          }
           @if (canEdit(lead.status)) {
             <button mat-stroked-button type="button" (click)="onEdit()">
               <mat-icon>edit</mat-icon> Edit
@@ -576,6 +587,26 @@ export class LeadDetailComponent {
     if (!value) return '—';
     const words = value.toLowerCase().replace(/_/g, ' ');
     return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  canStartQuoteWizard(lead: LeadDto): boolean {
+    return Number.isInteger(lead.id) && lead.id > 0 && lead.status !== 'LOST';
+  }
+
+  onStartQuoteWizard(lead: LeadDto): void {
+    if (!this.canStartQuoteWizard(lead)) return;
+    const customerName = lead.organizationName?.trim() || lead.title?.trim();
+    const queryParams: Record<string, string> = {
+      source: 'lead',
+      leadId: String(lead.id),
+    };
+    if (lead.organizationId && Number.isInteger(lead.organizationId) && lead.organizationId > 0) {
+      queryParams['organizationId'] = String(lead.organizationId);
+    }
+    if (customerName) {
+      queryParams['customerName'] = customerName;
+    }
+    void this.router.navigate(['/quotes', 'wizard'], { queryParams });
   }
 
   canEdit(status: LeadStatus): boolean {
