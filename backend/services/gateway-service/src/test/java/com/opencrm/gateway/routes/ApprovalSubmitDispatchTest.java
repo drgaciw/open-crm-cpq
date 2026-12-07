@@ -60,7 +60,8 @@ class ApprovalSubmitDispatchTest {
                             WebTestClient client = WebTestClient.bindToServer()
                                     .baseUrl("http://127.0.0.1:" + gateway.port())
                                     .responseTimeout(Duration.ofSeconds(10)).build();
-                            for (String path : List.of("/api/v1/approvals", "/api/v1/approvals/",
+                            for (String path : List.of("/api/v1/approvals", "/api/v1/approvals/", "/api/v1/approvals/matrix-submissions/",
+                                    "/api/v1/cpq/approvals/", "/api/v1/cpq/approvals/matrix-submissions/",
                                     "/api/v1/approvals/matrix-submissions", "/api/v1/cpq/approvals",
                                     "/api/v1/cpq/approvals/matrix-submissions")) {
                                 client.post().uri(path).bodyValue("{}").exchange().expectStatus().isNotFound();

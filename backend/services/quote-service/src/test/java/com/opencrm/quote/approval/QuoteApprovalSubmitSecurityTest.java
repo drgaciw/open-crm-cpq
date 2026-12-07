@@ -155,6 +155,67 @@ class QuoteApprovalSubmitSecurityTest {
     }
 
     @Test
+    @DisplayName("any other POST under a quote's approvals, and the slashed forms of the submit paths, is 403 for every "
+            + "seller and tier role, and reaches nothing")
+    void otherApprovalPostsAreRefused() throws Exception {
+        String[] paths = {LEGACY + "/", MATRIX + "/", LEGACY + "//", LEGACY + "/matrix/extra", LEGACY + "/other",
+                "/api/v1/quotes/9/approvals/12/other"};
+        for (String path : paths) {
+            for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin"}) {
+                org.junit.jupiter.api.Assertions.assertEquals(403,
+                        call(path, TestTokens.user("bob", role).bearer(), "{\"tier\":\"DEAL_DESK\",\"expectedVersion\":1}"),
+                        role + " on " + path);
+            }
+            org.junit.jupiter.api.Assertions.assertEquals(403,
+                    call(path, TestTokens.service("quote-service", "Internal.Invoke").bearer(), "{}"), "service on " + path);
+            org.junit.jupiter.api.Assertions.assertEquals(401, call(path, null, "{}"), "anonymous on " + path);
+        }
+        verify(APPROVALS, never()).submitForApproval(any(), any());
+        verify(APPROVALS, never()).addCaseComment(any(), any(), any());
+        verify(QUOTES, never()).findByIdAndTenantIdAndDeletedFalse(any(), any());
+    }
+
+    @Test
+    @DisplayName("double-slash forms of the submit paths get the same decision as the plain path: no role is 403")
+    void doubleSlashFormsAreRefusedWithoutARole() throws Exception {
+        for (String path : new String[]{"/api/v1//quotes/9/approvals", "/api/v1/quotes//9/approvals/matrix"}) {
+            int status;
+            try {
+                status = call(path, TestTokens.user("bob", "Admin").bearer(), "{}");
+            } catch (org.springframework.security.web.firewall.RequestRejectedException rejected) {
+                status = 403; // refused by the servlet firewall before any rule
+            }
+            org.junit.jupiter.api.Assertions.assertEquals(403, status, path);
+        }
+        verify(APPROVALS, never()).submitForApproval(any(), any());
+    }
+
+    @Test
+    @DisplayName("the only POSTs under a quote's approvals are the two submits and the case comment, which keeps its access")
+    void commentRouteIsTheOnlyOtherPostAndIsUnchanged() throws Exception {
+        var mapping = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+        java.util.Set<String> posts = new java.util.TreeSet<>();
+        mapping.getHandlerMethods().forEach((info, method) -> {
+            if (info.getMethodsCondition().getMethods().contains(org.springframework.web.bind.annotation.RequestMethod.POST)
+                    && info.getPathPatternsCondition() != null) {
+                for (String pattern : info.getPathPatternsCondition().getPatternValues()) {
+                    if (pattern.matches("/api/v1/quotes/\\{quoteId}/approvals(/.*)?")) {
+                        posts.add(pattern);
+                    }
+                }
+            }
+        });
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.Set.of("/api/v1/quotes/{quoteId}/approvals",
+                "/api/v1/quotes/{quoteId}/approvals/matrix", "/api/v1/quotes/{quoteId}/approvals/{approvalId}/comments"),
+                posts, "a new POST under a quote's approvals needs an explicit rule in QuoteApprovalSubmitAuthorization");
+
+        String comment = "/api/v1/quotes/9/approvals/12/comments";
+        org.junit.jupiter.api.Assertions.assertEquals(401, call(comment, null, "{\"body\":\"ok\"}"));
+        org.junit.jupiter.api.Assertions.assertEquals(201,
+                call(comment, TestTokens.user("bob", "DealDesk").bearer(), "{\"body\":\"ok\"}"));
+    }
+
+    @Test
     @DisplayName("a seller or tier role passes the chain; another tenant's quote is 404 on the matrix route")
     void allowedRolesReachTheHandlerAndOtherTenantsAre404() throws Exception {
         when(QUOTES.findByIdAndTenantIdAndDeletedFalse(any(), any())).thenReturn(Optional.empty());
