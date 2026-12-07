@@ -172,6 +172,33 @@ class ApprovalInboxSecurityTest {
     }
 
     @Test
+    @DisplayName("inbox: tier-gated requests without the tier role are 403 and nothing is read")
+    void tierGatedRequestsAreForbidden() throws Exception {
+        for (String tier : new String[] {null, "CFO", "DEAL_DESK"}) {
+            var request = get(INBOX);
+            if (tier != null) {
+                request = request.param("tier", tier);
+            }
+            mvc.perform(request.header(HttpHeaders.AUTHORIZATION, TestTokens.user("rep-2", "CPQ.User").bearer()))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get(INBOX).param("tier", "CFO")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("desk-1", "DealDesk").bearer()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    @DisplayName("inbox: a caller without an approver role and a foreign tenant parameter gets 403, never 404")
+    void roleIsCheckedBeforeTenantParameter() throws Exception {
+        mvc.perform(get(INBOX).param("tenantId", "tenant-b")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("rep-2", "CPQ.User").bearer())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     @DisplayName("inbox: no token is 401 and nothing is read")
     void noTokenIsUnauthorized() throws Exception {
         mvc.perform(get(INBOX)).andExpect(status().isUnauthorized());
