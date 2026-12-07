@@ -23,7 +23,7 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
-        default_schema: ai
+        "[default_schema]": ai
 
   # Keep AI migrations and their history in the service's own schema.
   flyway:
@@ -75,7 +75,7 @@ ai:
 
 logging:
   level:
-    com.opencrm.ai: DEBUG
+    "[com.opencrm.ai]": DEBUG
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret

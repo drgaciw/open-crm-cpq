@@ -17,9 +17,9 @@ spring:
             - name: RequestRateLimiter
               args:
                 key-resolver: "#{@clientKeyResolver}"
-                redis-rate-limiter.replenishRate: ${RATE_LIMIT_REPLENISH_RATE:50}
-                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BURST_CAPACITY:100}
-                redis-rate-limiter.requestedTokens: ${RATE_LIMIT_REQUESTED_TOKENS:1}
+                "[redis-rate-limiter.replenishRate]": ${RATE_LIMIT_REPLENISH_RATE:50}
+                "[redis-rate-limiter.burstCapacity]": ${RATE_LIMIT_BURST_CAPACITY:100}
+                "[redis-rate-limiter.requestedTokens]": ${RATE_LIMIT_REQUESTED_TOKENS:1}
           globalcors:
             corsConfigurations:
               '[/**]':
@@ -454,19 +454,19 @@ management:
   metrics:
     distribution:
       percentiles-histogram:
-        http.server.requests: true
+        "[http.server.requests]": true
       percentiles:
-        http.server.requests: 0.5, 0.90, 0.95, 0.99
+        "[http.server.requests]": 0.5, 0.90, 0.95, 0.99
       slo:
-        http.server.requests: 50ms, 100ms, 200ms, 500ms
+        "[http.server.requests]": 50ms, 100ms, 200ms, 500ms
 
 # Logging
 logging:
   level:
-    org.springframework.cloud.gateway: INFO
+    "[org.springframework.cloud.gateway]": INFO
     # DEBUG would log session and token handling details (ADR-016 step 3).
-    org.springframework.security: INFO
-    com.opencrm: DEBUG
+    "[org.springframework.security]": INFO
+    "[com.opencrm]": DEBUG
 
 ---
 # Development profile

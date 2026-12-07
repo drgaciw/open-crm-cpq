@@ -17,7 +17,7 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
-        default_schema: pricing
+        "[default_schema]": pricing
   flyway:
     enabled: true
     schemas: pricing
@@ -31,6 +31,6 @@ spring:
 
 logging:
   level:
-    com.opencrm: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+    "[com.opencrm]": DEBUG
+    "[org.hibernate.SQL]": DEBUG
+    "[org.hibernate.type.descriptor.sql.BasicBinder]": TRACE

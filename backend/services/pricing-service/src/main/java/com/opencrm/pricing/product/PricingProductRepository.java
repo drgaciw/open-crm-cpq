@@ -7,7 +7,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -17,7 +16,6 @@ import java.util.Optional;
 /**
  * Repository for PricingProduct entity.
  */
-@Repository
 public interface PricingProductRepository extends JpaRepository<PricingProduct, Long> {
 
     Optional<PricingProduct> findByIdAndDeletedFalse(Long id);
