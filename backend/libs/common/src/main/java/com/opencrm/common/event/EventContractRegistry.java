@@ -29,6 +29,7 @@ import com.opencrm.common.event.dto.LegalHoldPlacedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
 import com.opencrm.common.event.dto.LinesPricedEvent;
+import com.opencrm.common.event.dto.ModelVersionCreatedEvent;
 import com.opencrm.common.event.dto.ObligationFulfilledEvent;
 import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
@@ -152,6 +153,14 @@ public final class EventContractRegistry {
     /** DRG-421 / BC-01-04. PublishCatalog: immutable catalog version published. */
     public static final EventContract CATALOG_PUBLISHED_V1 = published(
             "CatalogPublished", "product-service", KafkaTopics.CATALOG_PUBLISHED, CatalogPublishedEvent.class);
+
+    /**
+     * DRG-314 / BC-18-01. CreateModelVersion: a ModelVersion (tag, change set, content hash) was recorded.
+     * Owned by the interim BC-18 host, product-service (ADR-040, Proposed).
+     */
+    public static final EventContract MODEL_VERSION_CREATED_V1 = published(
+            "ModelVersionCreated", "product-service", KafkaTopics.MODEL_VERSION_CREATED,
+            ModelVersionCreatedEvent.class);
 
     /** DRG-493 / BC-15-01. ClassifyProduct: the product's ClassificationRecord was set or replaced. */
     public static final EventContract PRODUCT_CLASSIFIED_V1 = published(
@@ -442,6 +451,7 @@ public final class EventContractRegistry {
             PRODUCT_DEFINED_V1,
             PRODUCT_REVISED_V1,
             CATALOG_PUBLISHED_V1,
+            MODEL_VERSION_CREATED_V1,
             PRODUCT_CLASSIFIED_V1,
             SUBSCRIPTION_RENEWAL_ELIGIBLE_V1,
             CONFIGURATION_COMMITTED_V1,
