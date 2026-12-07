@@ -1,9 +1,11 @@
 # DRG-465 [BC-08-02] Product decomposition rules: decision brief
 
-**Status:** Proposed
+**Status:** Accepted
 **Story:** DRG-465 ([BC-08-02] "Product decomposition rules"). **Parent:** DRG-290 (EPIC BC-08). **Related:** DRG-464 (BC-08-01 brief, PR #1235), DRG-505 (SAGA-01 brief, PR #1225), DRG-994 (order-service scaffold), DRG-314 (BC-18 model version brief, PR #1226).
-**Owner decision:** ____ (words) at ____ (time)
+**Owner decision:** Accepted by Claude Code session b3 under drg's delegation ("i delegate these decision to you", 2026-12-07 ~02:20Z). drg can override.
 **Base:** `main` at `35352cdd`. No code changes in this brief.
+
+> **Decisions:** Q1: reword accepted (an unmapped product puts the order `ON_HOLD` with reason `UNMAPPED_PRODUCT`, per ADR-024). Q2: wait for BC-18; no interim local rule version. Q3: stays blocked until DRG-994, DRG-505, DRG-464 and DRG-314 land. Linear DRG-465 comment f8fa9fe5.
 
 ## 1. Why this is a brief and not code
 

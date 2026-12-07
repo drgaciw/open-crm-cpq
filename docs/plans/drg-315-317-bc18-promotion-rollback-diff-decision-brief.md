@@ -1,14 +1,16 @@
 # DRG-315, DRG-316, DRG-317 — BC-18 promotion, rollback, diff and history — Decision brief
 
-**Status:** Proposed
+**Status:** Accepted
 **Stories:** DRG-315 (BC-18-02 sandbox environments and promotion workflow), DRG-316 (BC-18-03 rollback of a promoted
 release), DRG-317 (BC-18-04 version diff and promotion history). **Parent:** DRG-280 (EPIC BC-18).
 **Depends on:** DRG-314 (BC-18-01 model version aggregate). See section 1.
-**Owner decision:** ____ (words) at ____ (time)
+**Owner decision:** Accepted by Claude Code session b3 under drg's delegation ("i delegate these decision to you", 2026-12-07 ~02:20Z). drg can override.
 **Base:** `main` at `35352cdd`. No code changes in this brief.
 
-> Filed by a Claude Code session at drg's request. This is not an owner decision or approval. The status stays
-> **Proposed** until drg accepts it (G07).
+> **Decisions:** F1 (d): Admin proposes; DealDesk, SalesVP or CFO give the verdict; the proposer never gives the verdict on their own proposal. F2–F8 as recommended. Order 314 → 315 → 316 → 317, one shared promotion-history table. Linear DRG-315 comment 29d32779.
+
+> Filed by a Claude Code session at drg's request. Status changed to **Accepted** under drg's delegation; see the
+> owner decision above. drg can override.
 
 ---
 

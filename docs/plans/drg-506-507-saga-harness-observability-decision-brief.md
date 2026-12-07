@@ -1,14 +1,16 @@
 # DRG-506 / DRG-507 — Saga compensation harness (SAGA-02) and saga observability (SAGA-03) — Decision brief
 
-**Status:** Proposed
+**Status:** Accepted
 **Stories:** DRG-506 ([SAGA-02] compensation test harness), DRG-507 ([SAGA-03] saga observability dashboard).
 **Parent:** DRG-289 (EPIC SAGA). **Sibling:** DRG-505 ([SAGA-01], see
 [its brief](drg-505-saga-01-q2r-process-manager-decision-brief.md)). Related: DRG-464 ([BC-08-01]).
-**Owner decision:** ____ (words) at ____ (time)
+**Owner decision:** Accepted by Claude Code session b3 under drg's delegation ("i delegate these decision to you", 2026-12-07 ~02:20Z). drg can override.
 **Base:** `main` at `35352cdd`. No code changes in this brief.
 
-> Filed by a Claude Code session at drg's request. This is not an owner decision or approval. The status stays
-> **Proposed** until drg decides.
+> **Decisions:** §9 defaults all accepted. SAGA-01a is not filed; the reopened DRG-505 is the build story, behind scaffold DRG-994. Linear DRG-505 comment f1bbe3e6.
+
+> Filed by a Claude Code session at drg's request. Status changed to **Accepted** under drg's delegation; see the
+> owner decision above. drg can override.
 
 ---
 
