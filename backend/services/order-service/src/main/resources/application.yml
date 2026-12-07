@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:opencrm}?currentSchema=${DB_SCHEMA:orders}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
+  flyway:
+    enabled: true
+    # Refuse to baseline unknown data; the service owns the orders schema and its Flyway history (ADR-008).
+    baseline-on-migrate: false
+    default-schema: ${DB_SCHEMA:orders}
+    schemas: ${DB_SCHEMA:orders}
+
+server:
+  port: 8092
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+---
+# Local and CI only: the well-known development database password. The default profile has no secret
+# defaults, so a deployment without DB_PASSWORD fails at startup instead of trying "postgres" (ADR-016 step 5).
+spring:
+  config:
+    activate:
+      on-profile: dev | test
+  datasource:
+    password: ${DB_PASSWORD:postgres}
