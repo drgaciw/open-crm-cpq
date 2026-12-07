@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: drg921-postgres
+    environment:
+      POSTGRES_USER: drg921
+      POSTGRES_PASSWORD: drg921local
+      POSTGRES_DB: opencrm_drg921
+    ports: ["127.0.0.1:25432:5432"]
+    volumes: [drg921_pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drg921"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [drg921]
+  redis:
+    image: redis:8-alpine
+    container_name: drg921-redis
+    ports: ["127.0.0.1:26379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [drg921]
+volumes:
+  drg921_pgdata:
+networks:
+  drg921:
+    name: drg921-network
