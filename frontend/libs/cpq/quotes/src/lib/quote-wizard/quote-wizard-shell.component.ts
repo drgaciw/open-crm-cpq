@@ -15,7 +15,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import type { QuoteCreateRequest, QuoteDto } from '@frontend/shared-models';
 import { PageHeaderComponent } from '@frontend/shared-ui';
+import { QuoteService } from '../quote.service';
 import { QuoteWizardStateService } from './quote-wizard-state.service';
 import type { WizardRefusal, WizardStage } from './wizard-state';
 import {
@@ -23,6 +25,10 @@ import {
   parseEntryContext,
   parseQuoteIdParam,
 } from './wizard-entry-context';
+import { WizardConfigureStageComponent } from './stages/configure/wizard-configure-stage.component';
+import { WizardPricingStageComponent } from './stages/pricing/wizard-pricing-stage.component';
+import { WizardApprovalStageComponent } from './stages/approval/wizard-approval-stage.component';
+import { WizardHandoffStageComponent } from './stages/handoff/wizard-handoff-stage.component';
 
 export interface WizardStageMeta {
   readonly id: Exclude<WizardStage, 'TERMINAL'>;
@@ -49,10 +55,21 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
   QUOTE_CLOSED: 'This quote is closed and read-only. Start a new quote or return to Opportunities.',
 };
 
+function formatShellHttpError(err: unknown, fallback = 'Unable to create draft quote'): string {
+  const e = err as {
+    errorCode?: string;
+    error?: { message?: string; errorCode?: string };
+    message?: string;
+  } | null;
+  const code = e?.error?.errorCode || e?.errorCode;
+  const message = e?.error?.message || e?.message || fallback;
+  return code ? `${message} [${code}]` : message;
+}
+
 /**
- * DRG-706 ([UI-CPQ-01.2]) guided quote wizard shell.
- * Wraps landed DRG-705 {@link QuoteWizardStateService} with server-authoritative stage derivation,
- * fail-closed context validation, accessible progress navigation, and explicit loading/unavailable/error/empty states.
+ * DRG-706 / DRG-685 ([UI-CPQ-01]) guided quote wizard shell.
+ * Wraps landed DRG-705 {@link QuoteWizardStateService} and mounts all 4 interactive stage components
+ * (Configure, Pricing, Approval, Handoff) plus inline S1 draft quote creation under a single shell owner.
  */
 @Component({
   selector: 'cpq-quote-wizard-shell',
@@ -67,6 +84,10 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
     MatIconModule,
     MatProgressSpinnerModule,
     PageHeaderComponent,
+    WizardConfigureStageComponent,
+    WizardPricingStageComponent,
+    WizardApprovalStageComponent,
+    WizardHandoffStageComponent,
   ],
   template: `
     <div class="wizard-shell" data-testid="quote-wizard-shell">
@@ -140,7 +161,27 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
         </div>
       }
 
-      @if (wizard.loading()) {
+      @if (stageErrorMessage(); as stageErr) {
+        <div
+          class="stage-error-banner"
+          role="alert"
+          aria-live="polite"
+          data-testid="wizard-stage-error-banner"
+        >
+          <mat-icon aria-hidden="true">error_outline</mat-icon>
+          <span class="banner-copy">{{ stageErr }}</span>
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="dismissStageError()"
+            data-testid="wizard-stage-error-dismiss"
+          >
+            Dismiss
+          </button>
+        </div>
+      }
+
+      @if (wizard.loading() && wizard.quote() === null) {
         <mat-card class="state-card" role="status" aria-live="polite" data-testid="wizard-loading">
           <mat-card-content class="loading-body">
             <mat-spinner diameter="36" aria-label="Loading quote wizard state"></mat-spinner>
@@ -228,17 +269,31 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
               </div>
             </mat-card-content>
           </mat-card>
+
+          @if (wizard.quote(); as terminalQuote) {
+            <cpq-wizard-handoff-stage
+              [quote]="terminalQuote"
+              [wizardState]="wizard.state()"
+              [busy]="wizard.loading()"
+              (quoteUpdated)="onStageQuoteUpdated($event)"
+              (reloadRequested)="onStageReloadRequested()"
+              (conflictDetected)="onStageConflict($event)"
+              (stageError)="onStageError($event)"
+            />
+          }
         } @else if (wizard.quote(); as quote) {
           <mat-card class="stage-card" data-testid="wizard-stage-panel">
             <mat-card-content>
               <div class="stage-header">
                 <div>
-                  <span class="stage-eyebrow">Stage {{ currentStageMeta().stepNumber }} of {{ stages.length }}</span>
-                  <h2 data-testid="wizard-stage-title">{{ currentStageMeta().id }} — {{ currentStageMeta().label }}</h2>
+                  <span class="stage-eyebrow">Stage {{ displayedStageMeta().stepNumber }} of {{ stages.length }}</span>
+                  <h2 data-testid="wizard-stage-title">
+                    {{ displayedStageMeta().id }} — {{ displayedStageMeta().label }}
+                  </h2>
                 </div>
                 <span class="stage-status-chip" data-testid="wizard-quote-status">{{ quote.status }}</span>
               </div>
-              <p class="stage-summary">{{ currentStageMeta().summary }}</p>
+              <p class="stage-summary">{{ displayedStageMeta().summary }}</p>
 
               <dl class="quote-facts">
                 <div>
@@ -273,6 +328,16 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
                 >
                   Open Quote Workspace
                 </a>
+                @if (viewedStage() !== null) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    (click)="viewedStage.set(null)"
+                    data-testid="wizard-return-current-stage"
+                  >
+                    Return to {{ currentStageMeta().id }} — {{ currentStageMeta().label }}
+                  </button>
+                }
                 <button
                   mat-flat-button
                   color="primary"
@@ -286,6 +351,42 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
               </div>
             </mat-card-content>
           </mat-card>
+
+          @if (activeViewStage() === 'S2') {
+            <cpq-wizard-configure-stage
+              [quote]="quote"
+              [wizardState]="wizard.state()"
+              [busy]="wizard.loading()"
+              (quoteUpdated)="onStageQuoteUpdated($event)"
+              (reloadRequested)="onStageReloadRequested()"
+              (conflictDetected)="onStageConflict($event)"
+              (stageError)="onStageError($event)"
+            />
+          } @else if (activeViewStage() === 'S3' || (activeViewStage() === 'S4' && quote.status !== 'IN_REVIEW')) {
+            <cpq-wizard-pricing-stage
+              [quote]="quote"
+              [wizardState]="wizard.state()"
+              [busy]="wizard.loading()"
+              (quoteUpdated)="onStageQuoteUpdated($event)"
+              (reloadRequested)="onStageReloadRequested()"
+              (conflictDetected)="onStageConflict($event)"
+              (stageError)="onStageError($event)"
+            />
+          } @else if (
+            (activeViewStage() === 'S4' && quote.status === 'IN_REVIEW') ||
+            activeViewStage() === 'S5' ||
+            activeViewStage() === 'S6'
+          ) {
+            <cpq-wizard-approval-stage
+              [quote]="quote"
+              [wizardState]="wizard.state()"
+              [busy]="wizard.loading()"
+              (quoteUpdated)="onStageQuoteUpdated($event)"
+              (reloadRequested)="onStageReloadRequested()"
+              (conflictDetected)="onStageConflict($event)"
+              (stageError)="onStageError($event)"
+            />
+          }
         } @else {
           <mat-card class="stage-card" data-testid="wizard-empty-context">
             <mat-card-content>
@@ -300,43 +401,107 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
                   {{ entrySummaryText() }}
                 </p>
                 <p class="stage-summary">
-                  Create a server-backed quote from this validated context to enter Stage 2 (Configure).
+                  Create a server-backed draft quote from this validated context to enter Stage 2 (Configure).
                 </p>
               } @else {
                 <p class="stage-summary">
-                  No quote is selected yet. Start a new quote or pick an existing Opportunity, Lead, or Quote.
+                  No quote is selected yet. Start a draft quote below or pick an existing Opportunity, Lead, or Quote.
                 </p>
               }
-              <div class="recovery-actions">
-                <a
-                  mat-flat-button
-                  color="primary"
-                  [routerLink]="['/quotes', 'new']"
-                  [queryParams]="createQuoteQueryParams()"
-                  data-testid="wizard-create-quote"
-                >
-                  <mat-icon>add</mat-icon>
-                  Create Quote
-                </a>
-                <a mat-stroked-button [routerLink]="['/deals']" data-testid="wizard-link-opportunities">
-                  Browse Opportunities
-                </a>
-                <a mat-stroked-button [routerLink]="['/leads']" data-testid="wizard-link-leads">
-                  Browse Leads
-                </a>
-                <a mat-stroked-button [routerLink]="['/quotes']" data-testid="wizard-link-quotes">
-                  Browse Quotes
-                </a>
-                <button
-                  mat-stroked-button
-                  type="button"
-                  [disabled]="!canAdvance()"
-                  (click)="onAdvance()"
-                  data-testid="wizard-advance-btn"
-                >
-                  Continue
-                </button>
-              </div>
+
+              <form
+                class="s1-create-form"
+                (submit)="onCreateDraftQuote($event)"
+                data-testid="wizard-s1-create-form"
+              >
+                <div class="s1-field-grid">
+                  <label class="s1-field">
+                    <span>Quote Name</span>
+                    <input
+                      type="text"
+                      required
+                      [value]="s1Name()"
+                      [disabled]="creatingDraft()"
+                      placeholder="e.g. Acme Annual Renewal"
+                      data-testid="wizard-s1-name-input"
+                      (input)="onS1NameInput($event)"
+                    />
+                  </label>
+                  <label class="s1-field">
+                    <span>Customer External ID</span>
+                    <input
+                      type="text"
+                      required
+                      [value]="s1CustomerExternalId()"
+                      [disabled]="creatingDraft()"
+                      placeholder="e.g. CUST-100"
+                      data-testid="wizard-s1-customer-input"
+                      (input)="onS1CustomerInput($event)"
+                    />
+                  </label>
+                  <label class="s1-field">
+                    <span>Currency</span>
+                    <input
+                      type="text"
+                      maxlength="3"
+                      [value]="s1Currency()"
+                      [disabled]="creatingDraft()"
+                      data-testid="wizard-s1-currency-input"
+                      (input)="onS1CurrencyInput($event)"
+                    />
+                  </label>
+                  <label class="s1-field">
+                    <span>Duration (Months)</span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      [value]="s1DurationMonths()"
+                      [disabled]="creatingDraft()"
+                      data-testid="wizard-s1-duration-input"
+                      (input)="onS1DurationInput($event)"
+                    />
+                  </label>
+                </div>
+                <div class="recovery-actions">
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="submit"
+                    [disabled]="!canCreateDraft()"
+                    data-testid="wizard-s1-create-btn"
+                  >
+                    <mat-icon>add</mat-icon>
+                    Create Draft Quote
+                  </button>
+                  <a
+                    mat-stroked-button
+                    [routerLink]="['/quotes', 'new']"
+                    [queryParams]="createQuoteQueryParams()"
+                    data-testid="wizard-create-quote"
+                  >
+                    Create Quote
+                  </a>
+                  <a mat-stroked-button [routerLink]="['/deals']" data-testid="wizard-link-opportunities">
+                    Browse Opportunities
+                  </a>
+                  <a mat-stroked-button [routerLink]="['/leads']" data-testid="wizard-link-leads">
+                    Browse Leads
+                  </a>
+                  <a mat-stroked-button [routerLink]="['/quotes']" data-testid="wizard-link-quotes">
+                    Browse Quotes
+                  </a>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="!canAdvance()"
+                    (click)="onAdvance()"
+                    data-testid="wizard-advance-btn"
+                  >
+                    Continue
+                  </button>
+                </div>
+              </form>
             </mat-card-content>
           </mat-card>
         }
@@ -344,166 +509,42 @@ const REFUSAL_COPY: Record<WizardRefusal, string> = {
     </div>
   `,
   styles: [`
-    .wizard-shell {
-      display: flex;
-      flex-direction: column;
-      gap: var(--crm-space-4, 1rem);
-      padding: var(--crm-space-4, 1rem);
-    }
-    .header-actions,
-    .recovery-actions,
-    .stage-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--crm-space-2, 0.5rem);
-    }
-    .wizard-progress {
-      background: var(--crm-color-surface, #fff);
-      border: 1px solid var(--crm-color-border, #e2e8f0);
-      border-radius: var(--crm-radius-md, 0.5rem);
-      padding: var(--crm-space-3, 0.75rem);
-    }
-    .wizard-steps {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-      gap: var(--crm-space-2, 0.5rem);
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    .wizard-step-btn {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.5rem 0.75rem;
-      border-radius: var(--crm-radius-sm, 0.375rem);
-      border: 1px solid var(--crm-color-border, #cbd5e1);
-      background: transparent;
-      color: var(--crm-color-text, #0f172a);
-      cursor: pointer;
-      font: inherit;
-      text-align: left;
-    }
-    .wizard-step-btn:focus-visible {
-      outline: 2px solid var(--crm-color-primary, #0176d3);
-      outline-offset: 2px;
-    }
-    .wizard-step-btn.is-current {
-      border-color: var(--crm-color-primary, #0176d3);
-      background: rgba(1, 118, 211, 0.08);
-      font-weight: 600;
-    }
-    .wizard-step-btn.is-complete {
-      border-color: var(--crm-color-success, #2e844a);
-    }
-    .wizard-step-btn.is-disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-    .step-index {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 1.5rem;
-      height: 1.5rem;
-      border-radius: 999px;
-      background: var(--crm-color-surface-muted, #f1f5f9);
-      font-size: 0.8rem;
-      font-weight: 600;
-      flex-shrink: 0;
-    }
-    .wizard-step-btn.is-current .step-index {
-      background: var(--crm-color-primary, #0176d3);
-      color: #fff;
-    }
-    .refusal-banner,
-    .notice-banner {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.75rem 1rem;
-      border-radius: var(--crm-radius-md, 0.5rem);
-    }
-    .refusal-banner {
-      background: #fef3c7;
-      border: 1px solid #f59e0b;
-      color: #78350f;
-    }
-    .notice-banner {
-      background: #eff6ff;
-      border: 1px solid #93c5fd;
-      color: #1e3a8a;
-    }
-    .refusal-copy {
-      display: flex;
-      flex-direction: column;
-      gap: 0.125rem;
-      flex: 1;
-    }
-    .loading-body {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      padding: 1rem 0;
-    }
-    .alert-heading {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin-bottom: 0.5rem;
-    }
-    .alert-heading h2 {
-      margin: 0;
-      font-size: 1.1rem;
-    }
-    .stage-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 0.5rem;
-    }
-    .stage-header h2 {
-      margin: 0.125rem 0 0;
-      font-size: 1.2rem;
-    }
-    .stage-eyebrow {
-      font-size: 0.75rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--crm-color-text-muted, #475569);
-    }
-    .stage-status-chip {
-      padding: 0.25rem 0.6rem;
-      border-radius: 999px;
-      background: var(--crm-color-surface-muted, #f1f5f9);
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
-    .quote-facts {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-      gap: 0.75rem;
-      margin: 1rem 0;
-    }
-    .quote-facts dt {
-      font-size: 0.75rem;
-      color: var(--crm-color-text-muted, #475569);
-    }
-    .quote-facts dd {
-      margin: 0.125rem 0 0;
-      font-weight: 600;
-    }
-    .context-summary {
-      font-weight: 600;
-      margin-bottom: 0.25rem;
-    }
+    .wizard-shell { display: flex; flex-direction: column; gap: var(--crm-space-4, 1rem); padding: var(--crm-space-4, 1rem); }
+    .header-actions, .recovery-actions, .stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--crm-space-2, 0.5rem); }
+    .wizard-progress { background: var(--crm-color-surface, #fff); border: 1px solid var(--crm-color-border, #e2e8f0); border-radius: var(--crm-radius-md, 0.5rem); padding: var(--crm-space-3, 0.75rem); }
+    .wizard-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--crm-space-2, 0.5rem); list-style: none; margin: 0; padding: 0; }
+    .wizard-step-btn { width: 100%; display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-radius: var(--crm-radius-sm, 0.375rem); border: 1px solid var(--crm-color-border, #cbd5e1); background: transparent; color: var(--crm-color-text, #0f172a); cursor: pointer; font: inherit; text-align: left; }
+    .wizard-step-btn:focus-visible { outline: 2px solid var(--crm-color-primary, #0176d3); outline-offset: 2px; }
+    .wizard-step-btn.is-current { border-color: var(--crm-color-primary, #0176d3); background: var(--crm-color-primary-subtle, rgba(1, 118, 211, 0.08)); font-weight: 600; }
+    .wizard-step-btn.is-complete { border-color: var(--crm-color-success, #2e844a); }
+    .wizard-step-btn.is-disabled { opacity: 0.55; cursor: not-allowed; }
+    .step-index { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--crm-color-surface-muted, #f1f5f9); font-size: 0.8rem; font-weight: 600; flex-shrink: 0; }
+    .wizard-step-btn.is-current .step-index { background: var(--crm-color-primary, #0176d3); color: var(--crm-color-on-primary, #fff); }
+    .refusal-banner, .notice-banner, .stage-error-banner { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: var(--crm-radius-md, 0.5rem); }
+    .refusal-banner { background: var(--crm-status-warning-bg, #fef3c7); border: 1px solid var(--crm-status-warning-border, #f59e0b); color: var(--crm-status-warning-ink, #78350f); }
+    .notice-banner { background: var(--crm-status-info-bg, #eff6ff); border: 1px solid var(--crm-status-info-border, #93c5fd); color: var(--crm-status-info-ink, #1e3a8a); }
+    .stage-error-banner { background: var(--crm-status-danger-bg, #fef2f2); border: 1px solid var(--crm-status-danger-border, #f5b7b1); color: var(--crm-status-danger-ink, #991b1b); }
+    .refusal-copy, .banner-copy { display: flex; flex-direction: column; gap: 0.125rem; flex: 1; }
+    .loading-body { display: flex; align-items: center; gap: 1rem; padding: 1rem 0; }
+    .alert-heading { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+    .alert-heading h2 { margin: 0; font-size: 1.1rem; }
+    .stage-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+    .stage-header h2 { margin: 0.125rem 0 0; font-size: 1.2rem; }
+    .stage-eyebrow { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--crm-color-text-muted, #475569); }
+    .stage-status-chip { padding: 0.25rem 0.6rem; border-radius: 999px; background: var(--crm-color-surface-muted, #f1f5f9); font-size: 0.8rem; font-weight: 600; }
+    .quote-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+    .quote-facts dt { font-size: 0.75rem; color: var(--crm-color-text-muted, #475569); }
+    .quote-facts dd { margin: 0.125rem 0 0; font-weight: 600; }
+    .context-summary { font-weight: 600; margin-bottom: 0.25rem; }
+    .s1-create-form { display: flex; flex-direction: column; gap: 0.85rem; margin-top: 0.75rem; }
+    .s1-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+    .s1-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--crm-color-text-muted, #475569); }
+    .s1-field input { padding: 0.45rem 0.6rem; border: 1px solid var(--crm-color-border, #cbd5e1); border-radius: var(--crm-radius-sm, 0.375rem); background: var(--crm-color-surface, #fff); color: var(--crm-color-text, #0f172a); font: inherit; }
   `],
 })
 export class QuoteWizardShellComponent {
   readonly wizard = inject(QuoteWizardStateService);
+  private readonly quoteService = inject(QuoteService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -516,6 +557,21 @@ export class QuoteWizardShellComponent {
   readonly entryContext = signal<WizardEntryContext>(parseEntryContext({}));
   readonly focusedStepIndex = signal(0);
   readonly navigationNotice = signal<string | null>(null);
+  readonly viewedStage = signal<WizardStage | null>(null);
+  readonly stageErrorMessage = signal<string | null>(null);
+
+  readonly s1Name = signal('');
+  readonly s1CustomerExternalId = signal('');
+  readonly s1Currency = signal('USD');
+  readonly s1DurationMonths = signal(12);
+  readonly creatingDraft = signal(false);
+
+  readonly canCreateDraft = computed<boolean>(
+    () =>
+      !this.creatingDraft() &&
+      this.s1Name().trim().length > 0 &&
+      this.s1CustomerExternalId().trim().length > 0,
+  );
 
   readonly effectiveRefusal = computed<WizardRefusal | null>(() => {
     if (this.routeIdInvalid()) {
@@ -554,7 +610,6 @@ export class QuoteWizardShellComponent {
     if (this.activeQuoteId() === null && ctx.hasParams && !ctx.valid) {
       return true;
     }
-    // Failed initial read (no last-good quote) or non-503 read failure without a quote
     return this.wizard.readFailed() && this.wizard.quote() === null;
   });
 
@@ -567,9 +622,35 @@ export class QuoteWizardShellComponent {
     return idx >= 0 ? idx : 0;
   });
 
+  readonly activeViewStage = computed<WizardStage>(() => {
+    if (this.wizard.quote() === null) {
+      return 'S1';
+    }
+    const derived = this.wizard.stage();
+    if (derived === 'TERMINAL') {
+      return 'TERMINAL';
+    }
+    const viewed = this.viewedStage();
+    if (viewed !== null && viewed !== 'TERMINAL') {
+      const viewedIdx = this.stages.findIndex((s) => s.id === viewed);
+      if (viewedIdx >= 0 && viewedIdx <= this.currentStageIndex()) {
+        return viewed;
+      }
+    }
+    return derived;
+  });
+
   readonly currentStageMeta = computed<WizardStageMeta>(
     () => this.stages[this.currentStageIndex()] ?? this.stages[0],
   );
+
+  readonly displayedStageMeta = computed<WizardStageMeta>(() => {
+    const active = this.activeViewStage();
+    if (active === 'TERMINAL') {
+      return this.stages[this.stages.length - 1];
+    }
+    return this.stages.find((s) => s.id === active) ?? this.currentStageMeta();
+  });
 
   readonly headerTitle = computed<string>(() => {
     const quote = this.wizard.quote();
@@ -615,11 +696,9 @@ export class QuoteWizardShellComponent {
     if (refusal === null) {
       return false;
     }
-    // Clean S1 entry without a quote already shows the dedicated empty S1 context panel.
     if (this.wizard.quote() === null && refusal === 'INVALID_CONTEXT') {
       return false;
     }
-    // Terminal banner already presents QUOTE_CLOSED / APPROVAL_REJECTED copy.
     if (this.wizard.stage() === 'TERMINAL') {
       return false;
     }
@@ -681,6 +760,8 @@ export class QuoteWizardShellComponent {
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.navigationNotice.set(null);
+      this.viewedStage.set(null);
+      this.stageErrorMessage.set(null);
       if (!params.has('id')) {
         this.routeIdInvalid.set(false);
         this.activeQuoteId.set(null);
@@ -702,12 +783,25 @@ export class QuoteWizardShellComponent {
     });
 
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((queryParams) => {
-      this.entryContext.set(parseEntryContext(queryParams));
+      const ctx = parseEntryContext(queryParams);
+      this.entryContext.set(ctx);
+      if (ctx.valid) {
+        if (ctx.customerName && this.s1Name().trim().length === 0) {
+          this.s1Name.set(`Quote — ${ctx.customerName}`);
+        }
+        if (this.s1CustomerExternalId().trim().length === 0) {
+          const customer =
+            ctx.organizationId !== null ? String(ctx.organizationId) : (ctx.customerName ?? '');
+          if (customer) {
+            this.s1CustomerExternalId.set(customer);
+          }
+        }
+      }
     });
   }
 
   isCurrentStage(stageId: WizardStageMeta['id']): boolean {
-    return this.wizard.stage() === stageId;
+    return this.activeViewStage() === stageId;
   }
 
   isCompletedStage(index: number): boolean {
@@ -760,6 +854,11 @@ export class QuoteWizardShellComponent {
       return;
     }
     this.navigationNotice.set(null);
+    if (this.wizard.quote() !== null && this.wizard.stage() !== 'TERMINAL') {
+      if (index <= this.currentStageIndex()) {
+        this.viewedStage.set(stageId === this.wizard.stage() ? null : stageId);
+      }
+    }
   }
 
   onAdvance(): void {
@@ -778,11 +877,15 @@ export class QuoteWizardShellComponent {
 
   onRefresh(): void {
     this.navigationNotice.set(null);
+    this.viewedStage.set(null);
+    this.stageErrorMessage.set(null);
     this.wizard.refresh();
   }
 
   onRetry(): void {
     this.navigationNotice.set(null);
+    this.viewedStage.set(null);
+    this.stageErrorMessage.set(null);
     const qid = this.activeQuoteId();
     if (qid !== null) {
       this.wizard.resume(qid);
@@ -792,5 +895,85 @@ export class QuoteWizardShellComponent {
   onAcknowledge(): void {
     this.navigationNotice.set(null);
     this.wizard.acknowledge();
+  }
+
+  onStageQuoteUpdated(updatedQuote: QuoteDto): void {
+    this.stageErrorMessage.set(null);
+    this.viewedStage.set(null);
+    this.navigationNotice.set(null);
+    this.wizard.apply(updatedQuote);
+  }
+
+  onStageReloadRequested(): void {
+    this.stageErrorMessage.set(null);
+    this.viewedStage.set(null);
+    this.navigationNotice.set(null);
+    const qid = this.activeQuoteId();
+    if (qid !== null) {
+      this.wizard.resume(qid);
+    }
+  }
+
+  onStageConflict(err: unknown): void {
+    this.navigationNotice.set(null);
+    this.wizard.handleConflict(err);
+  }
+
+  onStageError(message: string): void {
+    this.stageErrorMessage.set(message);
+  }
+
+  dismissStageError(): void {
+    this.stageErrorMessage.set(null);
+  }
+
+  onS1NameInput(event: Event): void {
+    this.s1Name.set((event.target as HTMLInputElement | null)?.value ?? '');
+  }
+
+  onS1CustomerInput(event: Event): void {
+    this.s1CustomerExternalId.set((event.target as HTMLInputElement | null)?.value ?? '');
+  }
+
+  onS1CurrencyInput(event: Event): void {
+    this.s1Currency.set((event.target as HTMLInputElement | null)?.value ?? 'USD');
+  }
+
+  onS1DurationInput(event: Event): void {
+    const raw = Number((event.target as HTMLInputElement | null)?.value);
+    this.s1DurationMonths.set(Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 12);
+  }
+
+  onCreateDraftQuote(event: Event): void {
+    event.preventDefault();
+    if (!this.canCreateDraft()) {
+      return;
+    }
+    const ctx = this.entryContext();
+    const request: QuoteCreateRequest = {
+      name: this.s1Name().trim(),
+      customerExternalId: this.s1CustomerExternalId().trim(),
+      currency: this.s1Currency().trim().toUpperCase() || 'USD',
+      durationInMonths: Math.max(1, Math.floor(this.s1DurationMonths() || 12)),
+      ...(ctx.valid && ctx.dealUuid ? { dealExternalId: ctx.dealUuid } : {}),
+    };
+    this.creatingDraft.set(true);
+    this.stageErrorMessage.set(null);
+    this.quoteService
+      .create(request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (created) => {
+          this.creatingDraft.set(false);
+          this.activeQuoteId.set(created.id);
+          this.viewedStage.set(null);
+          this.wizard.apply(created);
+          void this.router.navigate(['/quotes', created.id, 'wizard']);
+        },
+        error: (err: unknown) => {
+          this.creatingDraft.set(false);
+          this.stageErrorMessage.set(formatShellHttpError(err));
+        },
+      });
   }
 }
