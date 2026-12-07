@@ -8,6 +8,7 @@ import com.opencrm.security.SecurityUtils;
 import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,7 @@ public class CatalogPublishService {
     private final ProductRepository productRepository;
     private final OutboxEventPublisher outboxEventPublisher;
     private final CatalogPublishLock catalogPublishLock;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Creates the next immutable catalog version for the caller's tenant from current ACTIVE/DEPRECATED products.
@@ -59,6 +61,10 @@ public class CatalogPublishService {
                 .map(product -> toSnapshotEntry(saved.getId(), product))
                 .toList();
         catalogVersionProductRepository.saveAll(entries);
+
+        // DRG-314 BC-18-01: announce the frozen version in process; the ModelVersion listener records it as a
+        // CATALOG ModelVersion in this same transaction.
+        eventPublisher.publishEvent(new CatalogVersionFrozen(saved, entries));
 
         outboxEventPublisher.publish(
                 "CatalogVersion",

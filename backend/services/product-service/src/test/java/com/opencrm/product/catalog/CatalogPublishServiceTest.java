@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -49,6 +50,9 @@ class CatalogPublishServiceTest {
 
     @Mock
     private CatalogPublishLock catalogPublishLock;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private CatalogPublishService catalogPublishService;
@@ -124,6 +128,12 @@ class CatalogPublishServiceTest {
         assertThat(event.getVersionNumber()).isEqualTo(1);
         assertThat(event.getProductCount()).isEqualTo(1);
         assertThat(event.getPublishedAt()).isNotNull();
+
+        // DRG-314: the frozen version is announced in process; the ModelVersion listener records it in this transaction.
+        ArgumentCaptor<CatalogVersionFrozen> frozen = ArgumentCaptor.forClass(CatalogVersionFrozen.class);
+        verify(eventPublisher).publishEvent(frozen.capture());
+        assertThat(frozen.getValue().version().getUuid()).isEqualTo("catalog-version-uuid-1");
+        assertThat(frozen.getValue().entries()).isEqualTo(entries.getValue());
     }
 
     @Test

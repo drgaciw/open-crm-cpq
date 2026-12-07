@@ -20,6 +20,11 @@ public interface CatalogVersionRepository extends JpaRepository<CatalogVersion, 
     Optional<CatalogVersion> findByUuidAndTenantIdAndDeletedFalse(
             @Param("uuid") String uuid, @Param("tenantId") String tenantId);
 
+    /** DRG-314: the previous catalog version of a tenant, to compute the ModelVersion change set. */
+    @Query("SELECT v FROM CatalogVersion v WHERE v.deleted = false AND v.versionNumber = :number AND "
+           + "((:tenantId IS NULL AND v.tenantId IS NULL) OR v.tenantId = :tenantId)")
+    Optional<CatalogVersion> findByTenantAndNumber(@Param("tenantId") String tenantId, @Param("number") int number);
+
     @Query("SELECT COALESCE(MAX(v.versionNumber), 0) FROM CatalogVersion v WHERE v.deleted = false AND "
            + "((:tenantId IS NULL AND v.tenantId IS NULL) OR v.tenantId = :tenantId)")
     int findMaxVersionNumberByTenantId(@Param("tenantId") String tenantId);
