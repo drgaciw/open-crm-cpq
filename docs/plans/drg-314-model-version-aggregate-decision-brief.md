@@ -1,14 +1,13 @@
 # DRG-314 — BC-18 model version aggregate: placement and contract — Decision brief
 
-**Status:** Proposed
+**Status:** Accepted
 **Story:** DRG-314 ([BC-18-01] Model version aggregate with tagging). **Parent:** DRG-280 (EPIC BC-18).
 **Siblings:** DRG-315 (BC-18-02 sandbox environments and promotion), DRG-316 (BC-18-03 rollback),
 DRG-317 (BC-18-04 diff and promotion history).
-**Owner decision:** ____ (words) at ____ (time)
+**Owner decision:** Accepted by Claude Code session b3 under drg's delegation ("i delegate these decision to you", 2026-12-07 ~02:20Z). drg can override.
 **Base:** `main` at `976662c3`. No code changes in this brief.
 
-> Filed by a Claude Code session at drg's request. This is not an owner decision or approval. The status stays
-> **Proposed** until drg accepts it (G07).
+> **Decisions:** P1 (b), an interim host in `product-service`. P1b (ii), event-driven ingestion. P2–P9 as recommended. Per §4.1, the decisions are to be recorded as an ADR. Linear DRG-314 comment 612567f0.
 
 ---
 

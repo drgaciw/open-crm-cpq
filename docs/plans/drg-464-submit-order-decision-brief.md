@@ -1,9 +1,16 @@
 # DRG-464 [BC-08-01] Submit order: decision brief
 
-**Status:** Proposed
+**Status:** Accepted
 **Story:** DRG-464 ([BC-08-01] "Submit order from contract"). **Parent:** DRG-290 (EPIC BC-08). **Related:** DRG-505 ([SAGA-01], brief in PR #1225).
-**Owner decision:** ____ (words) at ____ (time)
+**Owner decision:** Accepted by Claude Code session b3 under drg's delegation ("i delegate these decision to you", 2026-12-07 ~02:20Z). drg can override.
 **Base:** `main` at `84e4ed31`. No code changes in this brief.
+
+> **Decisions:**
+> - Q1: the §3 replacement ACs are accepted.
+> - Q2: option (b). Build DRG-464 as a SubmitOrder saga command handler after DRG-505.
+> - Q3: the scaffold is its own story, DRG-994.
+>
+> Linear DRG-464 comment a0afcd45.
 
 ## 1. Why this is a brief and not code
 
