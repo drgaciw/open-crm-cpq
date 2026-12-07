@@ -48,6 +48,7 @@ class ApplicationConfigurationTest {
         Properties config = load();
         assertThat(config.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health,info,prometheus");
         assertThat(config.getProperty("opencrm.saga.enabled")).isEqualTo("${OPENCRM_SAGA_ENABLED:false}");
+        assertThat(config.getProperty("opencrm.saga.backoff-jitter-factor")).isEqualTo("${OPENCRM_SAGA_BACKOFF_JITTER_FACTOR:0.0}");
         assertThat(config.getProperty("opencrm.outbox.relay.enabled")).isNotEqualTo("true");
         assertThat(config.getProperty("opencrm.saga.step-deadlines.CREATE_CONTRACT")).isNotBlank();
         assertThat(config.getProperty("opencrm.saga.step-deadlines.SUBMIT_ORDER")).isNotBlank();

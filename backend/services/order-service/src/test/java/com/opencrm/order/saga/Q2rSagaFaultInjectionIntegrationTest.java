@@ -527,4 +527,53 @@ class Q2rSagaFaultInjectionIntegrationTest {
         assertThat(repository.findByStateAndTenantId(SagaState.COMPLETED, "tenant-a")).hasSize(1);
         assertThat(repository.findByStateAndTenantId(SagaState.COMPENSATED, "tenant-b")).hasSize(1);
     }
+
+    @Test
+    @DisplayName("cross-tenant QuoteAccepted duplicate and MISSING_SOURCE_DATA repair are rejected in PostgreSQL without mutating tenant A")
+    void crossTenantQuoteAcceptedDuplicateAndRepairRejectedInPostgres() {
+        // 1. Tenant A saga starts ON_HOLD (MISSING_SOURCE_DATA) with null lineItems
+        QuoteAcceptedEvent missingLinesA = SagaTestFixtures.quoteAcceptedWithoutLineItems("quote-pg-hold-a", "tenant-a");
+        SagaInstance heldA = tx.execute(s -> engine.startFromQuoteAccepted(missingLinesA, "evt-pg-hold-a-1", "evt-pg-hold-a-1"));
+        assertThat(heldA).isNotNull();
+        String originalPayloadA = heldA.payloadJson();
+        assertThat(heldA.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(heldA.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+        assertThat(commandPort.commandsForSaga(heldA.id())).isEmpty();
+
+        // Cross-tenant re-emit with lineItems MUST fail with SagaTenantMismatchException and roll back cleanly
+        QuoteAcceptedEvent spoofRepairB = SagaTestFixtures.quoteAccepted("quote-pg-hold-a", "tenant-b", false);
+        assertThatThrownBy(() -> tx.execute(s -> engine.startFromQuoteAccepted(
+                spoofRepairB, "evt-pg-spoof-repair-b", "evt-pg-spoof-repair-b")))
+                .isInstanceOf(SagaTenantMismatchException.class);
+
+        SagaInstance persistedHeldA = repository.findByIdAndTenantId(heldA.id(), "tenant-a").orElseThrow();
+        assertThat(persistedHeldA.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(persistedHeldA.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+        assertThat(persistedHeldA.payloadJson()).isEqualTo(originalPayloadA);
+        assertThat(commandPort.commandsForSaga(heldA.id())).isEmpty();
+
+        // Same-tenant (tenant-a) repair releases hold and dispatches SUBMIT_ORDER cleanly
+        QuoteAcceptedEvent validRepairA = SagaTestFixtures.quoteAccepted("quote-pg-hold-a", "tenant-a", false);
+        SagaInstance resumedA = tx.execute(s -> engine.startFromQuoteAccepted(validRepairA, "evt-pg-repair-a-2", "evt-pg-repair-a-2"));
+        assertThat(resumedA).isNotNull();
+        assertThat(resumedA.id()).isEqualTo(heldA.id());
+        assertThat(resumedA.state()).isEqualTo(SagaState.RUNNING);
+        assertThat(resumedA.holdReason()).isNull();
+        assertThat(resumedA.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
+        assertThat(commandPort.commandsForSaga(heldA.id())).hasSize(1);
+
+        // 2. Cross-tenant duplicate QuoteAccepted for active tenant-a saga MUST fail without affecting tenant-a
+        QuoteAcceptedEvent spoofDupB = SagaTestFixtures.quoteAccepted("quote-pg-hold-a", "tenant-b", true);
+        assertThatThrownBy(() -> tx.execute(s -> engine.startFromQuoteAccepted(
+                spoofDupB, "evt-pg-spoof-dup-b", "evt-pg-spoof-dup-b")))
+                .isInstanceOf(SagaTenantMismatchException.class);
+        assertThatThrownBy(() -> tx.execute(s -> engine.startFromQuoteAccepted(
+                spoofDupB, "evt-pg-repair-a-2", "evt-pg-repair-a-2")))
+                .isInstanceOf(SagaTenantMismatchException.class);
+
+        SagaInstance stillRunningA = repository.findByIdAndTenantId(heldA.id(), "tenant-a").orElseThrow();
+        assertThat(stillRunningA.state()).isEqualTo(SagaState.RUNNING);
+        assertThat(stillRunningA.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
+        assertThat(commandPort.commandsForSaga(heldA.id())).hasSize(1);
+    }
 }

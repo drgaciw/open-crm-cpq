@@ -405,6 +405,86 @@ class QuoteToRevenueSagaEngineTest {
     }
 
     @Test
+    @DisplayName("tenant isolation: cross-tenant QuoteAccepted duplicate and MISSING_SOURCE_DATA repair are rejected without mutating tenant A")
+    void crossTenantQuoteAcceptedDuplicateAndRepairAreRejected() {
+        // 1. Tenant A saga placed ON_HOLD (MISSING_SOURCE_DATA) due to null lineItems
+        QuoteAcceptedEvent missingLinesA = SagaTestFixtures.quoteAcceptedWithoutLineItems("quote-hold-tenant-a", "tenant-a");
+        SagaInstance heldA = engine.startFromQuoteAccepted(missingLinesA, "evt-hold-a-1", "evt-hold-a-1");
+        String originalPayloadA = heldA.payloadJson();
+        assertThat(heldA.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(heldA.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+        assertThat(commandPort.commandsForSaga(heldA.id())).isEmpty();
+
+        // Cross-tenant re-emit carrying lineItems MUST be rejected and leave tenant-a ON_HOLD with original payloadJson
+        QuoteAcceptedEvent spoofedRepairB = SagaTestFixtures.quoteAccepted("quote-hold-tenant-a", "tenant-b", false);
+        assertThatThrownBy(() -> engine.startFromQuoteAccepted(spoofedRepairB, "evt-spoof-repair-b", "evt-spoof-repair-b"))
+                .isInstanceOf(SagaTenantMismatchException.class);
+
+        SagaInstance afterSpoofRepair = repository.findByIdAndTenantId(heldA.id(), "tenant-a").orElseThrow();
+        assertThat(afterSpoofRepair.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(afterSpoofRepair.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+        assertThat(afterSpoofRepair.payloadJson()).isEqualTo(originalPayloadA);
+        assertThat(commandPort.commandsForSaga(heldA.id())).isEmpty();
+
+        // Same-tenant repair (tenant-a) releases MISSING_SOURCE_DATA hold and dispatches step 1 cleanly
+        QuoteAcceptedEvent validRepairA = SagaTestFixtures.quoteAccepted("quote-hold-tenant-a", "tenant-a", false);
+        SagaInstance resumedA = engine.startFromQuoteAccepted(validRepairA, "evt-repair-a-2", "evt-repair-a-2");
+        assertThat(resumedA.id()).isEqualTo(heldA.id());
+        assertThat(resumedA.state()).isEqualTo(SagaState.RUNNING);
+        assertThat(resumedA.holdReason()).isNull();
+        assertThat(resumedA.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
+        assertThat(commandPort.commandsForSaga(heldA.id())).hasSize(1);
+
+        // 2. Cross-tenant duplicate QuoteAccepted for an active tenant-a saga (different eventId & same eventId)
+        QuoteAcceptedEvent dupFromB = SagaTestFixtures.quoteAccepted("quote-hold-tenant-a", "tenant-b", true);
+        assertThatThrownBy(() -> engine.startFromQuoteAccepted(dupFromB, "evt-dup-b-new", "evt-dup-b-new"))
+                .isInstanceOf(SagaTenantMismatchException.class);
+        assertThatThrownBy(() -> engine.startFromQuoteAccepted(dupFromB, "evt-repair-a-2", "evt-repair-a-2"))
+                .isInstanceOf(SagaTenantMismatchException.class);
+
+        SagaInstance activeA = repository.findByIdAndTenantId(heldA.id(), "tenant-a").orElseThrow();
+        assertThat(activeA.state()).isEqualTo(SagaState.RUNNING);
+        assertThat(activeA.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
+        assertThat(commandPort.commandsForSaga(heldA.id())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("tenant isolation: concurrent insertIfAbsent conflict reload enforces tenant match")
+    void concurrentInsertConflictReloadEnforcesTenantMatch() {
+        // Simulate a race where findByTypeAndCorrelationId initially returns empty, then insertIfAbsent conflicts
+        // with an already-persisted tenant-a row and reloads it via reloadExistingOrFail.
+        java.util.concurrent.atomic.AtomicBoolean hideFirstLookup = new java.util.concurrent.atomic.AtomicBoolean(false);
+        InMemorySagaRepository racingRepo = new InMemorySagaRepository() {
+            @Override
+            public synchronized java.util.Optional<SagaInstance> findByTypeAndCorrelationId(String sagaType, String correlationId) {
+                if (hideFirstLookup.compareAndSet(true, false)) {
+                    return java.util.Optional.empty();
+                }
+                return super.findByTypeAndCorrelationId(sagaType, correlationId);
+            }
+        };
+        QuoteToRevenueSagaEngine racingEngine = new QuoteToRevenueSagaEngine(
+                racingRepo, inboxClaimer, commandPort, new DefaultContractRequirementPolicy(),
+                properties, objectMapper, clock);
+
+        QuoteAcceptedEvent eventA = SagaTestFixtures.quoteAccepted("quote-race-a", "tenant-a", false);
+        SagaInstance createdA = racingEngine.startFromQuoteAccepted(eventA, "evt-race-a-1", "evt-race-a-1");
+
+        // Cross-tenant race -> insertIfAbsent returns false -> reloadExistingOrFail MUST throw SagaTenantMismatchException
+        hideFirstLookup.set(true);
+        QuoteAcceptedEvent raceB = SagaTestFixtures.quoteAccepted("quote-race-a", "tenant-b", false);
+        assertThatThrownBy(() -> racingEngine.startFromQuoteAccepted(raceB, "evt-race-b-2", "evt-race-b-2"))
+                .isInstanceOf(SagaTenantMismatchException.class);
+        assertThat(commandPort.commandsForSaga(createdA.id())).hasSize(1);
+
+        // Same-tenant race -> insertIfAbsent returns false -> reloadExistingOrFail returns existing idempotently
+        hideFirstLookup.set(true);
+        SagaInstance sameTenantReloaded = racingEngine.startFromQuoteAccepted(eventA, "evt-race-a-3", "evt-race-a-3");
+        assertThat(sameTenantReloaded.id()).isEqualTo(createdA.id());
+        assertThat(commandPort.commandsForSaga(createdA.id())).hasSize(1);
+    }
+
+    @Test
     @DisplayName("QuoteAcceptedSagaListener parses valid QuoteAccepted records and rejects malformed payloads as non-retryable")
     void kafkaListenerParsesValidAndRejectsMalformedPayloads() throws Exception {
         QuoteAcceptedSagaListener listener = new QuoteAcceptedSagaListener(objectMapper, engine);
