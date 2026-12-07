@@ -47,6 +47,7 @@ import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.event.dto.QuotePricedEvent;
 import com.opencrm.common.event.dto.QuoteRevisedEvent;
 import com.opencrm.common.event.dto.RampAppliedEvent;
+import com.opencrm.common.event.dto.RenewalOpportunityCreatedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
 import com.opencrm.common.event.dto.SolutionDerivedEvent;
@@ -438,6 +439,15 @@ public final class EventContractRegistry {
             "ObligationFulfilled", "contract-asset-management", KafkaTopics.OBLIGATION_FULFILLED,
             ObligationFulfilledEvent.class);
 
+    /**
+     * DRG-462 / BC-07-05. CreateRenewalOpportunity: a renewal opportunity was created for an expiring contract with
+     * BC-09 uplift rules applied. Registered RESERVED in Wave 03 (DEC-006 OD-W03-3); promoted to PUBLISHED in Wave 04
+     * alongside contract-asset-management's single outbox publish site.
+     */
+    public static final EventContract RENEWAL_OPPORTUNITY_CREATED_V1 = reserved(
+            "RenewalOpportunityCreated", "contract-asset-management", KafkaTopics.RENEWAL_OPPORTUNITY_CREATED,
+            RenewalOpportunityCreatedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -501,7 +511,8 @@ public final class EventContractRegistry {
             DOCUMENT_RENDERED_V1,
             BUNDLE_COMPOSED_V1,
             QUOTE_REVISED_V1,
-            OBLIGATION_FULFILLED_V1);
+            OBLIGATION_FULFILLED_V1,
+            RENEWAL_OPPORTUNITY_CREATED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {
