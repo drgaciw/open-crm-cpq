@@ -1,6 +1,7 @@
 package com.opencrm.common.event;
 
 import com.opencrm.common.event.EventContractRegistry.EventContract;
+import com.opencrm.common.event.EventContractRegistry.Kind;
 import com.opencrm.common.event.EventContractRegistry.Status;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -162,6 +163,13 @@ class EventContractRegistryTest {
         // DRG-462 / BC-07-05: PUBLISHED in Wave 04 alongside CAM's single outbox emitter (DEC-006 OD-W03-3).
         expected.put("cpq.contract.renewal-opportunity.created",
                 "RenewalOpportunityCreated v1, contract-asset-management, PUBLISHED");
+        // DRG-464 / BC-08-01 / ADR-026: order-service commands & reply events (DEC-008).
+        expected.put("cpq.order.submitted", "OrderSubmitted v1, order-service, PUBLISHED");
+        expected.put("cpq.order.submission.rejected", "OrderSubmissionRejected v1, order-service, PUBLISHED");
+        expected.put("cpq.order.cancelled", "OrderCancelled v1, order-service, PUBLISHED");
+        expected.put("cpq.order.cancellation.rejected", "OrderCancellationRejected v1, order-service, PUBLISHED");
+        expected.put("cpq.order.command.submit", "SubmitOrder v1, order-service, PUBLISHED");
+        expected.put("cpq.order.command.cancel", "CancelOrder v1, order-service, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
         for (EventContract contract : EventContractRegistry.all()) {
             actual.put(contract.topic(), contract.eventType() + " v" + contract.eventVersion() + ", "
@@ -197,6 +205,68 @@ class EventContractRegistryTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("eventVersion");
         assertThat(new EventContract("X", 1, "svc", "cpq.x", null, Status.RESERVED).isPublished()).isFalse();
+    }
+
+    @Test
+    @DisplayName("ADR-026: every COMMAND contract matches cpq.<context>.command.<verb> and pairs with EVENT replies owned by the command owner")
+    void commandContractsFollowAdr026Invariants() {
+        List<EventContract> commands = EventContractRegistry.all().stream()
+                .filter(EventContract::isCommand)
+                .toList();
+
+        assertThat(commands).containsExactlyInAnyOrder(
+                EventContractRegistry.SUBMIT_ORDER_V1,
+                EventContractRegistry.CANCEL_ORDER_V1);
+
+        assertThat(commands).allSatisfy(command -> {
+            assertThat(command.topic()).matches(EventContractRegistry.COMMAND_TOPIC_PATTERN);
+            assertThat(command.expectedProducer()).isEqualTo(command.producer());
+
+            EventContract successReply = EventContractRegistry.forTopic(command.successReplyTopic())
+                    .orElseThrow(() -> new AssertionError("Missing success reply contract for " + command.topic()));
+            EventContract rejectionReply = EventContractRegistry.forTopic(command.rejectionReplyTopic())
+                    .orElseThrow(() -> new AssertionError("Missing rejection reply contract for " + command.topic()));
+
+            assertThat(successReply.kind()).isEqualTo(Kind.EVENT);
+            assertThat(rejectionReply.kind()).isEqualTo(Kind.EVENT);
+            assertThat(successReply.owner()).isEqualTo(command.owner());
+            assertThat(rejectionReply.owner()).isEqualTo(command.owner());
+            assertThat(successReply.topic()).isNotEqualTo(rejectionReply.topic());
+        });
+    }
+
+    @Test
+    @DisplayName("ADR-026: malformed COMMAND and mismatched EVENT contracts are rejected by constructor validation")
+    void rejectsMalformedCommandAndEventContracts() {
+        assertThatThrownBy(() -> new EventContract(
+                "BadCmd", 1, "order-service", "cpq.order.bad", Object.class, Status.PUBLISHED,
+                Kind.COMMAND, "order-service", "cpq.order.ok", "cpq.order.err"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cpq.<context>.command.<verb>");
+
+        assertThatThrownBy(() -> new EventContract(
+                "BadCmd", 1, "order-service", "cpq.order.command.submit", Object.class, Status.PUBLISHED,
+                Kind.COMMAND, "order-service", " ", "cpq.order.err"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("successReplyTopic");
+
+        assertThatThrownBy(() -> new EventContract(
+                "BadCmd", 1, "order-service", "cpq.order.command.submit", Object.class, Status.PUBLISHED,
+                Kind.COMMAND, "order-service", "cpq.order.same", "cpq.order.same"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("distinct");
+
+        assertThatThrownBy(() -> new EventContract(
+                "BadEvent", 1, "order-service", "cpq.order.submitted", Object.class, Status.PUBLISHED,
+                Kind.EVENT, "other-service", null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("producer must equal owner");
+
+        assertThatThrownBy(() -> new EventContract(
+                "BlankProducer", 1, "order-service", "cpq.order.command.submit", Object.class, Status.PUBLISHED,
+                Kind.COMMAND, " ", "cpq.order.ok", "cpq.order.err"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("producer");
     }
 
     private static String valueOf(Field field) {

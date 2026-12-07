@@ -167,4 +167,18 @@ public final class KafkaTopics {
 
     /** DRG-463 / BC-07-06. A contractual obligation was fulfilled. */
     public static final String OBLIGATION_FULFILLED = "cpq.contract.obligation.fulfilled";
+
+    // Order Orchestration Events & Commands (DRG-464 / BC-08-01 / ADR-026)
+    /** DRG-464 / BC-08-01. An Order was persisted in SUBMITTED state with 1:1 OrderLine rows. */
+    public static final String ORDER_SUBMITTED = "cpq.order.submitted";
+    /** DRG-464 / BC-08-01. A SubmitOrder command was rejected. */
+    public static final String ORDER_SUBMISSION_REJECTED = "cpq.order.submission.rejected";
+    /** DRG-464 / BC-08-01. An Order was cancelled (or confirmed cancelled/absent idempotently). */
+    public static final String ORDER_CANCELLED = "cpq.order.cancelled";
+    /** DRG-464 / BC-08-01. A CancelOrder compensation command was rejected. */
+    public static final String ORDER_CANCELLATION_REJECTED = "cpq.order.cancellation.rejected";
+    /** DRG-464 / BC-08-01 / ADR-026. Q2R saga command to submit an order from an accepted quote. */
+    public static final String ORDER_COMMAND_SUBMIT = "cpq.order.command.submit";
+    /** DRG-464 / BC-08-01 / ADR-026. Q2R saga compensation command to cancel an order. */
+    public static final String ORDER_COMMAND_CANCEL = "cpq.order.command.cancel";
 }

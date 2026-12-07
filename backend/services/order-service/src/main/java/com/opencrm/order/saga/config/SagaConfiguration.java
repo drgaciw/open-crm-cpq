@@ -2,6 +2,9 @@ package com.opencrm.order.saga.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.event.KafkaInbox;
+import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.order.persistence.JdbcOrderRepository;
+import com.opencrm.order.persistence.OrderRepository;
 import com.opencrm.order.saga.engine.QuoteToRevenueSagaEngine;
 import com.opencrm.order.saga.engine.SagaDeadlineSweeper;
 import com.opencrm.order.saga.persistence.JdbcSagaRepository;
@@ -9,8 +12,10 @@ import com.opencrm.order.saga.persistence.SagaRepository;
 import com.opencrm.order.saga.port.ContractRequirementPolicy;
 import com.opencrm.order.saga.port.DefaultContractRequirementPolicy;
 import com.opencrm.order.saga.port.LoggingSagaCommandPort;
+import com.opencrm.order.saga.port.OutboxSagaCommandPort;
 import com.opencrm.order.saga.port.SagaCommandPort;
 import com.opencrm.order.saga.port.SagaInboxClaimer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,10 +25,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Clock;
 
 /**
- * Spring wiring for the Quote-to-Revenue persisted process manager (DRG-505).
+ * Spring wiring for the Quote-to-Revenue persisted process manager (DRG-505) and order persistence/command port
+ * (DRG-464 / BC-08-01).
  *
- * <p>Core engine and persistence beans are wired here; active Kafka ingestion ({@code QuoteAcceptedSagaListener})
- * and scheduled sweeping ({@code ScheduledSagaDeadlineSweeper}) remain gated by {@code opencrm.saga.enabled=true}.
+ * <p>Wires {@link OutboxSagaCommandPort} whenever {@link OutboxEventPublisher} is available (auto-configured by
+ * {@link OrderOutboxAutoConfiguration} when JPA {@code OutboxEventRepository} is present), falling back to
+ * {@link LoggingSagaCommandPort} for non-JPA context tests. Active Kafka listeners and scheduled sweeping remain
+ * gated by {@code opencrm.saga.enabled=true}.
  */
 @Configuration
 @EnableConfigurationProperties(SagaProperties.class)
@@ -54,8 +62,14 @@ public class SagaConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public SagaCommandPort sagaCommandPort() {
+    @ConditionalOnMissingBean(SagaCommandPort.class)
+    public SagaCommandPort sagaCommandPort(
+            ObjectProvider<OutboxEventPublisher> outboxEventPublisherProvider,
+            ObjectMapper objectMapper) {
+        OutboxEventPublisher publisher = outboxEventPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            return new OutboxSagaCommandPort(publisher, objectMapper);
+        }
         return new LoggingSagaCommandPort();
     }
 
@@ -67,6 +81,12 @@ public class SagaConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    public OrderRepository orderRepository(JdbcTemplate jdbcTemplate) {
+        return new JdbcOrderRepository(jdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public QuoteToRevenueSagaEngine quoteToRevenueSagaEngine(
             SagaRepository sagaRepository,
             SagaInboxClaimer sagaInboxClaimer,
@@ -74,8 +94,7 @@ public class SagaConfiguration {
             ContractRequirementPolicy contractRequirementPolicy,
             SagaProperties sagaProperties,
             ObjectMapper objectMapper,
-            Clock sagaClock
-    ) {
+            Clock sagaClock) {
         return new QuoteToRevenueSagaEngine(
                 sagaRepository,
                 sagaInboxClaimer,
@@ -83,8 +102,7 @@ public class SagaConfiguration {
                 contractRequirementPolicy,
                 sagaProperties,
                 objectMapper,
-                sagaClock
-        );
+                sagaClock);
     }
 
     @Bean
@@ -93,8 +111,7 @@ public class SagaConfiguration {
             SagaRepository sagaRepository,
             QuoteToRevenueSagaEngine quoteToRevenueSagaEngine,
             SagaProperties sagaProperties,
-            Clock sagaClock
-    ) {
+            Clock sagaClock) {
         return new SagaDeadlineSweeper(sagaRepository, quoteToRevenueSagaEngine, sagaProperties, sagaClock);
     }
 }
