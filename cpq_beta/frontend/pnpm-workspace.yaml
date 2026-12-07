@@ -3,3 +3,57 @@ allowBuilds:
   vue-demi: true
   core-js: true
   "@parcel/watcher": true
+
+overrides:
+  "@tiptap/core": 3.30.5
+  "@tiptap/pm": 3.30.5
+  "@tiptap/vue-3": 3.30.5
+  "@tiptap/starter-kit": 3.30.5
+  "@tiptap/extensions": 3.30.5
+  "@tiptap/suggestion": 3.30.5
+  "@tiptap/extension-bubble-menu": 3.30.5
+  "@tiptap/extension-floating-menu": 3.30.5
+  "@tiptap/extension-code": 3.30.5
+  "@tiptap/extension-code-block": 3.30.5
+  "@tiptap/extension-code-block-lowlight": 3.30.5
+  "@tiptap/extension-color": 3.30.5
+  "@tiptap/extension-heading": 3.30.5
+  "@tiptap/extension-highlight": 3.30.5
+  "@tiptap/extension-image": 3.30.5
+  "@tiptap/extension-link": 3.30.5
+  "@tiptap/extension-list": 3.30.5
+  "@tiptap/extension-mention": 3.30.5
+  "@tiptap/extension-node-range": 3.30.5
+  "@tiptap/extension-placeholder": 3.30.5
+  "@tiptap/extension-table": 3.30.5
+  "@tiptap/extension-task-item": 3.30.5
+  "@tiptap/extension-task-list": 3.30.5
+  "@tiptap/extension-text-align": 3.30.5
+  "@tiptap/extension-text-style": 3.30.5
+  "@tiptap/extension-typography": 3.30.5
+  "@tiptap/extension-blockquote": 3.30.5
+  "@tiptap/extension-bold": 3.30.5
+  "@tiptap/extension-bullet-list": 3.30.5
+  "@tiptap/extension-document": 3.30.5
+  "@tiptap/extension-dropcursor": 3.30.5
+  "@tiptap/extension-gapcursor": 3.30.5
+  "@tiptap/extension-hard-break": 3.30.5
+  "@tiptap/extension-horizontal-rule": 3.30.5
+  "@tiptap/extension-italic": 3.30.5
+  "@tiptap/extension-list-item": 3.30.5
+  "@tiptap/extension-list-keymap": 3.30.5
+  "@tiptap/extension-ordered-list": 3.30.5
+  "@tiptap/extension-paragraph": 3.30.5
+  "@tiptap/extension-strike": 3.30.5
+  "@tiptap/extension-text": 3.30.5
+  "@tiptap/extension-underline": 3.30.5
+  prosemirror-view: 1.42.3
+  dompurify: 3.5.1
+  cross-spawn: 7.1.2
+  socket.io-parser: 4.2.7
+  nanoid@5: 5.1.16
+  brace-expansion@2: 2.1.7
+  brace-expansion@5: 5.0.12
+  fast-uri@3: 3.1.9
+  "@babel/plugin-transform-modules-systemjs": 7.29.4
+  ws@8: 8.23.1
