@@ -1565,4 +1565,14 @@ describe('QuotesDetailComponent', () => {
     const copyBtnDebug = fixture.debugElement.query(By.directive(CopyButtonComponent));
     expect(copyBtnDebug).toBeNull();
   });
+
+  it('resumes the loaded quote in the guided quote wizard (DRG-706)', () => {
+    const resumeBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="resume-in-wizard"]',
+    );
+    expect(resumeBtn).toBeTruthy();
+
+    resumeBtn?.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/quotes', 1, 'wizard']);
+  });
 });
