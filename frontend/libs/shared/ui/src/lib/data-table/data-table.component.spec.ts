@@ -270,6 +270,29 @@ describe('DataTableComponent', () => {
     expect(paginator).toBeFalsy();
   });
 
+  it('leaves the table and its scroll area unnamed by default', () => {
+    component.componentRef.setInput('columns', mockColumns);
+    component.componentRef.setInput('data', mockData);
+    component.detectChanges();
+
+    const wrapper = component.nativeElement.querySelector('.table-wrapper') as HTMLElement;
+    expect(component.nativeElement.querySelector('table').hasAttribute('aria-label')).toBe(false);
+    expect(wrapper.hasAttribute('role')).toBe(false);
+    expect(wrapper.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('names the table and makes its scroll area a focusable region when asked', () => {
+    component.componentRef.setInput('columns', mockColumns);
+    component.componentRef.setInput('data', mockData);
+    component.componentRef.setInput('tableLabel', 'Assets');
+    component.componentRef.setInput('scrollRegionLabel', 'Asset columns');
+    component.detectChanges();
+
+    const table = component.nativeElement.querySelector('table[aria-label="Assets"]') as HTMLElement;
+    expect(table).toBeTruthy();
+    expect(table.closest('[role="region"][aria-label="Asset columns"][tabindex="0"]')).toBeTruthy();
+  });
+
   it('should omit actions column when rowActions is empty', () => {
     component.componentRef.setInput('columns', mockColumns);
     component.componentRef.setInput('data', mockData);
@@ -488,6 +511,48 @@ describe('DataTableComponent', () => {
       dataRows(host)[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
       expect(opened).toEqual([rows[0], rows[1]]);
+    });
+  });
+
+  describe('SLDS 2 list-view look', () => {
+    const columns: TableColumn[] = [
+      { key: 'name', header: 'Account Name' },
+      { key: 'industry', header: 'Industry' },
+    ];
+    const rows = [
+      { id: 1, name: 'Acme', industry: 'Retail' },
+      { id: 2, name: 'Globex', industry: 'Energy' },
+    ];
+
+    function render(inputs: Record<string, unknown> = {}): HTMLElement {
+      for (const [name, value] of Object.entries({ columns, data: rows, ...inputs })) {
+        component.componentRef.setInput(name, value);
+      }
+      component.detectChanges();
+      return component.nativeElement as HTMLElement;
+    }
+
+    const primaryCells = (host: HTMLElement) =>
+      Array.from(host.querySelectorAll<HTMLElement>('td.data-table-cell--primary')).map((td) => td.textContent?.trim());
+
+    it('marks the first data column of clickable rows as the record link column', () => {
+      expect(primaryCells(render())).toEqual(['Acme', 'Globex']);
+    });
+
+    it('skips the selection column when picking the link column', () => {
+      expect(primaryCells(render({ selectable: true }))).toEqual(['Acme', 'Globex']);
+    });
+
+    it('does not style cells as links when rows are not clickable', () => {
+      expect(primaryCells(render({ clickable: false }))).toEqual([]);
+    });
+
+    it('renders the compact paginator inside the same card as the table', () => {
+      const host = render({ pagination: { page: 0, size: 10, totalElements: 2, totalPages: 1 } });
+
+      const card = host.querySelector('[data-testid="data-table"]') as HTMLElement;
+      expect(card.classList).toContain('data-table-card');
+      expect(card.querySelector('mat-paginator.data-table-paginator')).not.toBeNull();
     });
   });
 

@@ -5,7 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.opencrm.contract.domain.SubscriptionStatus;
+import com.opencrm.contract.dto.RampScheduleDto;
 import com.opencrm.contract.dto.SubscriptionDto;
+import com.opencrm.contract.dto.SubscriptionLineDto;
+import com.opencrm.contract.service.SubscriptionDetailService;
 import com.opencrm.contract.service.SubscriptionService;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +34,7 @@ import java.time.LocalDate;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,6 +57,9 @@ class SubscriptionControllerTest {
 
     @Mock
     private SubscriptionService subscriptionService;
+
+    @Mock
+    private SubscriptionDetailService subscriptionDetailService;
 
     @InjectMocks
     private SubscriptionController subscriptionController;
@@ -121,7 +128,8 @@ class SubscriptionControllerTest {
     @Test
     @DisplayName("GET /{id} returns DTO JSON without BaseEntity deleted flag")
     void getByIdReturnsDtoOnly() throws Exception {
-        when(subscriptionService.getById(1L)).thenReturn(sampleDto);
+        // DRG-469: the single GET is served by the detail read; assertions unchanged.
+        when(subscriptionDetailService.getById(1L)).thenReturn(sampleDto);
 
         MvcResult result = mockMvc.perform(get("/api/v1/subscriptions/1")
                         .accept(MediaType.APPLICATION_JSON))
@@ -224,6 +232,94 @@ class SubscriptionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].status").value("PENDING"))
                 .andExpect(jsonPath("$.data[0].deleted").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("DRG-469 AC-2: GET /{id} shows lines, term and ramp schedule")
+    void getByIdShowsLinesTermAndRampSchedule() throws Exception {
+        UUID canonical = UUID.fromString("22222222-2222-4222-8222-222222222222");
+        RampScheduleDto.Period p1 = new RampScheduleDto.Period(1, 1, 12, LocalDate.of(2026, 1, 1),
+                LocalDate.of(2026, 12, 31), LocalDate.of(2026, 12, 31), new BigDecimal("10"), new BigDecimal("25"),
+                new BigDecimal("250"), new BigDecimal("3000"), null, null, true, false);
+        RampScheduleDto.Period p2 = new RampScheduleDto.Period(2, 13, 12, LocalDate.of(2027, 1, 1),
+                LocalDate.of(2027, 12, 31), LocalDate.of(2027, 12, 31), new BigDecimal("20"), new BigDecimal("25"),
+                new BigDecimal("500"), new BigDecimal("6000"), null, null, false, false);
+        RampScheduleDto ramp = new RampScheduleDto("SUB-001", "C-001", "USD", SubscriptionStatus.ACTIVE,
+                LocalDate.of(2026, 1, 1), LocalDate.of(2027, 12, 31), 0L,
+                List.of(new RampScheduleDto.Line("line-a", "SKU-A", "Plan A", "ACCEPTED_PRICED", "SAAS_SEAT_NAMED",
+                        "SAAS_SEAT_NAMED", "MONTHLY", LocalDate.of(2026, 1, 1), List.of(p1, p2), null)),
+                new BigDecimal("250"), new BigDecimal("3000"), new BigDecimal("500"), new BigDecimal("6000"),
+                null, null, null);
+        SubscriptionDto detail = sampleDto.toBuilder()
+                .termMonths(24)
+                .lines(List.of(
+                        new SubscriptionLineDto("line-a", canonical, "SKU-A", "Plan A", null, "MONTHLY"),
+                        new SubscriptionLineDto("line-b", null, "SKU-B", "Plan B", new BigDecimal("3"), "ANNUAL")))
+                .rampSchedule(ramp)
+                .build();
+        when(subscriptionDetailService.getById(1L)).thenReturn(detail);
+
+        MvcResult result = mockMvc.perform(get("/api/v1/subscriptions/1").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(1))
+                .andExpect(jsonPath("$.data.startDate").value("2026-01-01"))
+                .andExpect(jsonPath("$.data.endDate").value("2027-01-01"))
+                .andExpect(jsonPath("$.data.termMonths").value(24))
+                .andExpect(jsonPath("$.data.lines.length()").value(2))
+                .andExpect(jsonPath("$.data.lines[0].acceptedLineUuid").value("line-a"))
+                .andExpect(jsonPath("$.data.lines[0].contractLineId").value(canonical.toString()))
+                .andExpect(jsonPath("$.data.lines[0].productExternalId").value("SKU-A"))
+                .andExpect(jsonPath("$.data.lines[0].billingFrequency").value("MONTHLY"))
+                .andExpect(jsonPath("$.data.lines[1].acceptedLineUuid").value("line-b"))
+                .andExpect(jsonPath("$.data.lines[1].contractLineId").doesNotExist())
+                .andExpect(jsonPath("$.data.lines[1].quantity").value(3))
+                .andExpect(jsonPath("$.data.rampSchedule.subscriptionNumber").value("SUB-001"))
+                .andExpect(jsonPath("$.data.rampSchedule.lines[0].acceptedLineUuid").value("line-a"))
+                .andExpect(jsonPath("$.data.rampSchedule.lines[0].periods.length()").value(2))
+                .andExpect(jsonPath("$.data.rampSchedule.lines[0].periods[1].quantity").value(20))
+                .andReturn();
+
+        assertNoEntityLeakFields(result.getResponse().getContentAsString());
+        verifyNoInteractions(subscriptionService);
+    }
+
+    @Test
+    @DisplayName("DRG-469 AC-2: flat subscription GET /{id} has lines and no rampSchedule key")
+    void getByIdFlatSubscriptionOmitsRampSchedule() throws Exception {
+        when(subscriptionDetailService.getById(1L)).thenReturn(sampleDto.toBuilder()
+                .lines(List.of(new SubscriptionLineDto("line-a", null, "SKU-A", "Plan A", new BigDecimal("1"), "MONTHLY")))
+                .build());
+
+        mockMvc.perform(get("/api/v1/subscriptions/1").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lines[0].acceptedLineUuid").value("line-a"))
+                .andExpect(jsonPath("$.data.rampSchedule").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("DRG-469 R3: list endpoints never call the detail read and carry no lines/ramp/term")
+    void listEndpointsDoNotLoadLinesOrRamp() throws Exception {
+        Pageable pageable = PageRequest.of(0, 20);
+        when(subscriptionService.list(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(sampleDto), pageable, 1));
+        when(subscriptionService.getByCustomerId("C-001")).thenReturn(List.of(sampleDto));
+        when(subscriptionService.getByStatus(SubscriptionStatus.PENDING)).thenReturn(List.of(sampleDto));
+
+        mockMvc.perform(get("/api/v1/subscriptions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].lines").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].rampSchedule").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].termMonths").doesNotExist());
+        mockMvc.perform(get("/api/v1/subscriptions/customer/C-001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].lines").doesNotExist())
+                .andExpect(jsonPath("$.data[0].rampSchedule").doesNotExist());
+        mockMvc.perform(get("/api/v1/subscriptions/status/PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].lines").doesNotExist())
+                .andExpect(jsonPath("$.data[0].rampSchedule").doesNotExist());
+
+        verifyNoInteractions(subscriptionDetailService);
     }
 
     private void assertNoEntityLeakFields(String json) throws Exception {

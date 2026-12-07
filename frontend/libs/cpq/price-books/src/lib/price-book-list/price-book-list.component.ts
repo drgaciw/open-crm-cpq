@@ -16,6 +16,8 @@ import { PageEvent } from '@angular/material/paginator';
 import {
   DataTableComponent,
   EmptyStateComponent,
+  ListViewComponent,
+  listViewMeta,
   PageHeaderComponent,
   TableColumn,
   SortChangeEvent,
@@ -23,6 +25,9 @@ import {
 import { PriceBookDto } from '@frontend/shared-models';
 import { PriceBookService } from '@frontend/cpq-pricing-data-access';
 import { PriceBookCreateDialogComponent } from '../price-book-create-dialog/price-book-create-dialog.component';
+
+/** The list's default order (`name,asc`, also for a region filter), as the meta line names it. */
+const DEFAULT_SORT_LABEL = 'Name';
 
 interface PriceBookTableRow {
   id: number;
@@ -42,24 +47,29 @@ interface PriceBookTableRow {
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    ListViewComponent,
     PageHeaderComponent,
     DataTableComponent,
     EmptyStateComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Price Books"
-      subtitle="Browse price books from the pricebook-service API"
-    >
-      <div actions>
-        <button mat-stroked-button type="button" (click)="openCreateDialog()">
-          <mat-icon>add</mat-icon>
-          New Price Book
-        </button>
-      </div>
-      <div search class="filters">
-        <mat-form-field appearance="outline" class="filter-field">
+    <app-list-view object="price-book" icon="menu_book" [meta]="listMeta()">
+      <app-page-header
+        listViewHeader
+        title="Price Books"
+        subtitle="Browse price books from the pricebook-service API"
+      >
+        <div actions>
+          <button mat-flat-button color="primary" type="button" (click)="openCreateDialog()">
+            <mat-icon>add</mat-icon>
+            New Price Book
+          </button>
+        </div>
+      </app-page-header>
+
+      <div listViewControls class="list-filters">
+        <mat-form-field appearance="outline" class="filter-field" subscriptSizing="dynamic">
           <mat-label>Region</mat-label>
           <input
             matInput
@@ -84,78 +94,77 @@ interface PriceBookTableRow {
           </button>
         }
       </div>
-    </app-page-header>
 
-    @if (error()) {
-      <div class="error-banner" role="alert">
-        <mat-icon>error_outline</mat-icon>
-        <span>{{ error() }}</span>
-        <button mat-button type="button" (click)="clearError()">Dismiss</button>
-      </div>
-    }
+      @if (error()) {
+        <div class="error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ error() }}</span>
+          <button mat-button type="button" (click)="clearError()">Dismiss</button>
+        </div>
+      }
 
-    @if (isEmpty()) {
-      <app-empty-state
-        icon="menu_book"
-        [title]="
-          hasActiveFilters() ? 'No matching price books' : 'No price books yet'
-        "
-        [message]="
-          hasActiveFilters()
-            ? 'Try another region filter.'
-            : 'Create a price book to get started.'
-        "
-        [actionLabel]="hasActiveFilters() ? '' : 'New Price Book'"
-        (action)="openCreateDialog()"
-      />
-    } @else if (loading() || tableRows().length > 0) {
-      <app-data-table
-        [columns]="columns"
-        [data]="tableRows()"
-        [loading]="loading()"
-        [pagination]="pagination()"
-        (pageChange)="onPageChange($event)"
-        (sortChange)="onSortChange($event)"
-        (rowClick)="onRowClick($event)"
-      />
-    }
+      @if (isEmpty()) {
+        <app-empty-state
+          icon="menu_book"
+          [title]="
+            hasActiveFilters() ? 'No matching price books' : 'No price books yet'
+          "
+          [message]="
+            hasActiveFilters()
+              ? 'Try another region filter.'
+              : 'Create a price book to get started.'
+          "
+          [actionLabel]="hasActiveFilters() ? '' : 'New Price Book'"
+          (action)="openCreateDialog()"
+        />
+      } @else if (loading() || tableRows().length > 0) {
+        <app-data-table
+          [columns]="columns"
+          [data]="tableRows()"
+          [loading]="loading()"
+          [pagination]="pagination()"
+          (pageChange)="onPageChange($event)"
+          (sortChange)="onSortChange($event)"
+          (rowClick)="onRowClick($event)"
+        />
+      }
+    </app-list-view>
   `,
   styles: [
     `
-      .filters {
+      .list-filters {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
-        align-items: flex-start;
+        gap: var(--crm-space-sm, 8px);
+        align-items: center;
+        justify-content: flex-end;
         width: 100%;
       }
 
       .filter-field {
-        width: 200px;
+        width: 180px;
       }
 
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       @media (max-width: 768px) {
-        .filters {
+        .list-filters {
           flex-direction: column;
+          align-items: stretch;
         }
 
         .filter-field {
           width: 100%;
-        }
-
-        .error-banner {
-          margin: 0 16px 16px;
+          flex-basis: auto;
         }
       }
     `,
@@ -193,6 +202,18 @@ export class PriceBookListComponent implements OnInit {
     () => !this.loading() && !this.error() && !this.dismissedReadError() &&
       this.tableRows().length === 0,
   );
+
+  /** List-view meta line, e.g. "3 items • Sorted by Region". */
+  readonly listMeta = computed(() => {
+    const field = this.sort()?.split(',')[0];
+    const label = field
+      ? (this.columns.find((c) => c.key === field)?.header ?? DEFAULT_SORT_LABEL)
+      : DEFAULT_SORT_LABEL;
+    return listViewMeta(
+      Math.max(this.pagination().totalElements ?? 0, this.tableRows().length),
+      label,
+    );
+  });
 
   ngOnInit(): void {
     this.reload();

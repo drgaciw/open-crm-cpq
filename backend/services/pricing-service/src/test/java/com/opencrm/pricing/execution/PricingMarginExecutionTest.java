@@ -461,6 +461,34 @@ class PricingMarginExecutionTest {
     }
 
     @Test
+    @DisplayName("DRG-311: a trace replay judges cost-basis margin on the recorded date, so April replays October unchanged")
+    void traceReplayUsesRecordedDateForMargin() throws Exception {
+        CostBasisLookup honoursStaleness = (product, effectiveOn, pricedOn) ->
+                CostBasisStaleness.isStale(LocalDate.of(2026, 10, 1), pricedOn)
+                        ? Optional.empty() : fakeLookup.find(product, effectiveOn, pricedOn);
+        PricingExecutionService october = service(MarginSource.COST_BASIS, honoursStaleness, CLOCK);
+        october.setClock(CLOCK);
+        PricingResult original = execute(october, "ramp/ac-09-replay.json");
+        assertThat(original.getFinancialMetrics().getMarginFraction()).isNotNull();
+        com.opencrm.pricing.execution.trace.CalculationTrace trace =
+                new com.opencrm.pricing.execution.trace.CalculationTraceCodec(MAPPER)
+                        .decode(audits.getFirst().getCalculationTrace());
+        int auditsBefore = audits.size();
+
+        // Both the service and the evaluator clocks now read 2027-04-01, past the October cost's freshness.
+        Clock april = Clock.fixed(LocalDate.of(2027, 4, 1).atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
+        PricingExecutionService later = service(MarginSource.COST_BASIS, honoursStaleness, april);
+        later.setClock(april);
+        PricingResult replayed = later.replay(trace).result();
+
+        assertThat(replayed.getFinancialMetrics().getMarginFraction())
+                .isEqualByComparingTo(original.getFinancialMetrics().getMarginFraction());
+        assertThat(replayed.getExplanationCodes()).noneMatch(code -> code.startsWith("MARGIN_COST_MISSING"));
+        assertThat(replayed.getApprovalTier()).isEqualTo(original.getApprovalTier());
+        assertThat(audits).hasSize(auditsBefore);
+    }
+
+    @Test
     @DisplayName("m2: the replay search reads only the bounded query, never every audit row of the quote")
     void replaySearchIsBounded() throws Exception {
         execute(service(MarginSource.COST_BASIS, fakeLookup, CLOCK), "ramp/ac-09-replay.json");

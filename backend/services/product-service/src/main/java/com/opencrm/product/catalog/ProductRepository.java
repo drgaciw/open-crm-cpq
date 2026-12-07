@@ -5,12 +5,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
 
-@Repository
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findByIdAndDeletedFalse(Long id);
@@ -26,22 +24,31 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
            + "((:tenantId IS NULL AND p.tenantId IS NULL) OR p.tenantId = :tenantId)")
     Optional<Product> findByTenantIdAndSkuAndDeletedFalse(@Param("tenantId") String tenantId, @Param("sku") String sku);
 
-    Page<Product> findByDeletedFalse(Pageable pageable);
-
-    Page<Product> findByProductTypeAndDeletedFalse(ProductType productType, Pageable pageable);
-
-    Page<Product> findByCategoryAndDeletedFalse(ProductCategory category, Pageable pageable);
-
-    Page<Product> findByStatusAndDeletedFalse(ProductStatus status, Pageable pageable);
+    /**
+     * DRG-988: list and search are scoped to the caller's tenant, null-tenant callers matching only null-tenant
+     * rows, the same rule as {@link #findByTenantIdAndSkuAndDeletedFalse}. A null filter means "any".
+     */
+    @Query("SELECT p FROM Product p WHERE p.deleted = false AND "
+           + "((:tenantId IS NULL AND p.tenantId IS NULL) OR p.tenantId = :tenantId) AND "
+           + "(:productType IS NULL OR p.productType = :productType) AND "
+           + "(:category IS NULL OR p.category = :category) AND "
+           + "(:status IS NULL OR p.status = :status)")
+    Page<Product> listByTenant(@Param("tenantId") String tenantId,
+                               @Param("productType") ProductType productType,
+                               @Param("category") ProductCategory category,
+                               @Param("status") ProductStatus status,
+                               Pageable pageable);
 
     /** Text search; a null category or status means "any" (DRG-754: filters apply to every page). */
     @Query("SELECT p FROM Product p WHERE p.deleted = false AND " +
+           "((:tenantId IS NULL AND p.tenantId IS NULL) OR p.tenantId = :tenantId) AND " +
            "(LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(p.sku) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(p.description) LIKE LOWER(CONCAT('%', :query, '%'))) AND " +
            "(:category IS NULL OR p.category = :category) AND " +
            "(:status IS NULL OR p.status = :status)")
-    Page<Product> search(@Param("query") String query,
+    Page<Product> search(@Param("tenantId") String tenantId,
+                         @Param("query") String query,
                          @Param("category") ProductCategory category,
                          @Param("status") ProductStatus status,
                          Pageable pageable);

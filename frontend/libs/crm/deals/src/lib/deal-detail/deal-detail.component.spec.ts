@@ -12,6 +12,15 @@ import { DealDetailComponent } from './deal-detail.component';
 import { DealService } from '../deal.service';
 import { DealDto } from '@frontend/shared-models';
 
+function highlightFields(el: HTMLElement): Record<string, string> {
+  const fields: Record<string, string> = {};
+  el.querySelectorAll('app-page-header .page-header-highlights .highlight').forEach((item) => {
+    const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
+    fields[label] = (item.querySelector('.highlight-value')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  });
+  return fields;
+}
+
 function deal(partial: Partial<DealDto> & Pick<DealDto, 'id' | 'name' | 'stage'>): DealDto {
   return {
     uuid: `u-${partial.id}`,
@@ -110,6 +119,29 @@ describe('DealDetailComponent', () => {
     expect(el.textContent).toContain('ada');
     expect(el.querySelector('[data-testid="deal-organization"] a')?.getAttribute('href')).toBe('/organizations/9');
     expect(el.textContent).not.toContain('Linked quote');
+  });
+
+  it('renders the SLDS record highlights panel with key opportunity fields', () => {
+    selectedDeal.set({ ...openDeal, probability: 60, expectedCloseDate: '2027-06-30' });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('app-page-header') as HTMLElement;
+    expect(header).toBeTruthy();
+    // e2e hooks: `.detail-header .stage-badge` (deal-lifecycle.mjs)
+    expect(header.classList).toContain('detail-header');
+    expect(header.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Opportunity');
+    expect(header.querySelector('h1.page-header-title')?.textContent?.trim()).toBe('Expansion');
+    expect(header.querySelector('.page-header-icon mat-icon')?.textContent?.trim()).toBeTruthy();
+    expect(header.querySelector('.page-header-status .stage-badge')?.textContent?.trim()).toBe('Proposal');
+    const fields = highlightFields(el);
+    expect(Object.keys(fields)).toEqual(['Account', 'Amount', 'Close Date', 'Probability', 'Owner']);
+    expect(fields['Account']).toBe('Northwind');
+    expect(fields['Amount']).toContain('42,000');
+    expect(fields['Close Date']).toBe('Jun 30, 2027');
+    expect(fields['Probability']).toBe('60%');
+    expect(fields['Owner']).toBe('ada');
+    expect(header.querySelector('.page-header-highlights a')?.getAttribute('href')).toBe('/organizations/9');
+    expect(el.querySelector('app-agent-panel')).toBeTruthy();
   });
 
   it('shows a probability of 0 as 0%, not as missing (H-CRM-012)', () => {

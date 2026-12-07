@@ -35,6 +35,10 @@ class KafkaTopicsTest {
     @DisplayName("published-language topics are defined for cross-service contracts")
     void publishedLanguageTopicsAreDefined() {
         assertThat(KafkaTopics.QUOTE_STATUS_ACCEPTED).isEqualTo("cpq.quote.status.accepted");
+        assertThat(KafkaTopics.QUOTE_EXPIRED).isEqualTo("cpq.quote.expired");
+        assertThat(KafkaTopics.QUOTE_LINE_ADDED).isEqualTo("cpq.quote.line.added");
+        assertThat(KafkaTopics.QUOTE_PRICED).isEqualTo("cpq.quote.priced");
+        assertThat(KafkaTopics.QUOTE_REVISED).isEqualTo("cpq.quote.revised");
         assertThat(KafkaTopics.PRICE_CALCULATED).isEqualTo("cpq.price.calculated");
         assertThat(KafkaTopics.DISCOUNT_APPROVAL_REQUIRED).isEqualTo("cpq.discount.approval.required");
         assertThat(KafkaTopics.PRODUCT_STATUS_RETIRED).isEqualTo("cpq.product.status.retired");
@@ -43,5 +47,7 @@ class KafkaTopicsTest {
         assertThat(KafkaTopics.BUNDLE_STRUCTURE_CHANGED).isEqualTo("cpq.product.bundle.structure.changed");
         assertThat(KafkaTopics.RULE_SET_PUBLISHED).isEqualTo("cpq.pricing.ruleset.published");
         assertThat(KafkaTopics.CONTRACT_EXECUTED).isEqualTo("cpq.contract.executed");
+        assertThat(KafkaTopics.CONFIGURATION_OPTION_SELECTED).isEqualTo("cpq.configuration.option.selected");
+        assertThat(KafkaTopics.SUBSCRIPTION_ACTIVATED).isEqualTo("cpq.subscription.activated");
     }
 }

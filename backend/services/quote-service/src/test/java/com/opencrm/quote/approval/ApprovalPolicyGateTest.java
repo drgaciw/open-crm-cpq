@@ -72,8 +72,8 @@ class ApprovalPolicyGateTest {
         when(quoteRepository.save(quote)).thenReturn(quote);
         when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
                 List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null))));
-        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(pending());
-        when(approvalRoutingClient.getById(9001L)).thenReturn(pending());
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(pendingAt("CFO"));
+        when(approvalRoutingClient.getById(9001L)).thenReturn(pendingAt("CFO"));
 
         ApprovalRequestDto dto = approvalService.submitForApproval(42L, command());
 
@@ -81,6 +81,93 @@ class ApprovalPolicyGateTest {
         verify(approvalRepository, never()).save(any());
         assertThat(dto.getStatus()).isEqualTo(ApprovalStatus.PENDING);
         assertThat(quote.getStatus()).isEqualTo(QuoteStatus.PENDING_APPROVAL);
+    }
+
+    @Test
+    @DisplayName("DRG-960 AC-4: the tier priced on the quote wins over a lower tier in the request")
+    void pricedTierReplacesTheRequestedTier() {
+        Quote quote = draft();
+        quote.setApprovalTier("CFO");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "50", "25", null))));
+        RoutingApprovalDto cfo = RoutingApprovalDto.builder().id(9001L).quoteId("42").status("PENDING")
+                .approvalTier("CFO").requesterId("seller").submittedAt(Instant.parse("2026-11-24T00:00:00Z")).build();
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(cfo);
+        when(approvalRoutingClient.getById(9001L)).thenReturn(cfo);
+
+        approvalService.submitForApproval(42L, command());
+
+        org.mockito.ArgumentCaptor<RoutingApprovalSubmitRequest> sent =
+                org.mockito.ArgumentCaptor.forClass(RoutingApprovalSubmitRequest.class);
+        verify(approvalRoutingClient).submit(sent.capture());
+        assertThat(sent.getValue().getTier()).isEqualTo("CFO");
+        assertThat(quote.getApprovalTier()).isEqualTo("CFO");
+    }
+
+    @Test
+    @DisplayName("DRG-960 AC-4: an identical retry after a priced-tier submit replays instead of conflicting")
+    void retryAfterPricedTierSubmitIsIdempotent() {
+        Quote quote = draft();
+        quote.setApprovalTier("CFO");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "50", "25", null))));
+        RoutingApprovalDto cfo = RoutingApprovalDto.builder().id(9001L).quoteId("42").status("PENDING")
+                .approvalTier("CFO").requesterId("seller").submittedAt(Instant.parse("2026-11-24T00:00:00Z")).build();
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(cfo);
+        when(approvalRoutingClient.getById(9001L)).thenReturn(cfo);
+
+        approvalService.submitForApproval(42L, command());
+        ApprovalRequestDto replay = approvalService.submitForApproval(42L, command());
+
+        assertThat(replay.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+        assertThat(replay.getId()).isEqualTo(9001L);
+        assertThat(replay.getTier()).isEqualTo(ApprovalTier.CFO);
+        verify(approvalRoutingClient, org.mockito.Mockito.times(1)).submit(any(RoutingApprovalSubmitRequest.class));
+    }
+
+    @Test
+    @DisplayName("DRG-960 AC-4: with a priced tier, a later request for a different tier gets the pending approval back")
+    void differentTierWhilePendingReturnsTheExistingApproval() {
+        Quote quote = draft();
+        quote.setApprovalTier("DEAL_DESK");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null))));
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(pending());
+        when(approvalRoutingClient.getById(9001L)).thenReturn(pending());
+
+        approvalService.submitForApproval(42L, command());
+        ApprovalRequestDto again = approvalService.submitForApproval(42L,
+                ApprovalSubmitRequest.builder().tier(ApprovalTier.CFO).expectedVersion(0L).build());
+
+        assertThat(again.getId()).isEqualTo(9001L);
+        assertThat(again.getTier()).isEqualTo(ApprovalTier.DEAL_DESK);
+        verify(approvalRoutingClient, org.mockito.Mockito.times(1)).submit(any(RoutingApprovalSubmitRequest.class));
+    }
+
+    @Test
+    @DisplayName("DRG-983 AC-4: with no priced tier the submit fails closed to the highest tier, whatever the request asks for")
+    void unpricedQuoteRoutesToTheHighestTier() {
+        Quote quote = draft();
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null))));
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(pendingAt("CFO"));
+        when(approvalRoutingClient.getById(9001L)).thenReturn(pendingAt("CFO"));
+
+        approvalService.submitForApproval(42L, command());
+
+        org.mockito.ArgumentCaptor<RoutingApprovalSubmitRequest> sent =
+                org.mockito.ArgumentCaptor.forClass(RoutingApprovalSubmitRequest.class);
+        verify(approvalRoutingClient).submit(sent.capture());
+        assertThat(sent.getValue().getTier()).isEqualTo("CFO");
+        assertThat(quote.getApprovalTier()).isEqualTo("CFO");
     }
 
     private static Quote draft() {
@@ -96,11 +183,15 @@ class ApprovalPolicyGateTest {
     }
 
     private static RoutingApprovalDto pending() {
+        return pendingAt("DEAL_DESK");
+    }
+
+    private static RoutingApprovalDto pendingAt(String tier) {
         return RoutingApprovalDto.builder()
                 .id(9001L)
                 .quoteId("42")
                 .status("PENDING")
-                .approvalTier("DEAL_DESK")
+                .approvalTier(tier)
                 .requesterId("seller")
                 .submittedAt(Instant.parse("2026-11-24T00:00:00Z"))
                 .build();

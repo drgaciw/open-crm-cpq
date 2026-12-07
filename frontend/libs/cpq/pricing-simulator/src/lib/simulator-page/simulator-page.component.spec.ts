@@ -97,6 +97,22 @@ describe('SimulatorPageComponent', () => {
     expect(compiled.querySelector('.success-banner')).toBeTruthy();
   });
 
+  // SLDS 2 contract: §5.5 brand primary is a flat button; §5.7 panels are cards; §5.4 table header band.
+  it('uses the SLDS 2 brand button, card panels and data-table header', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const simulate = compiled.querySelector<HTMLButtonElement>('app-page-header button');
+    expect(simulate?.getAttribute('mat-flat-button')).not.toBeNull();
+    expect(simulate?.getAttribute('mat-raised-button')).toBeNull();
+    expect(compiled.querySelectorAll('mat-card.panel')).toHaveLength(2);
+
+    executeMock.mockReturnValue(of(mockExecuteOk(component['toContext']())));
+    component.onSimulate();
+    fixture.detectChanges();
+    expect(compiled.querySelectorAll('.metric .metric-label')).toHaveLength(3);
+    expect(Array.from(compiled.querySelectorAll('.line-table th')).map((th) => th.textContent?.trim()))
+      .toEqual(['Product', 'Qty', 'List', 'Unit', 'Final']);
+  });
+
   it('passes quantity and list override into execute context', () => {
     executeMock.mockReturnValue(
       of(

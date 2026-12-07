@@ -117,16 +117,16 @@ export interface StagePathItem {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: var(--crm-space-xs, 4px);
       min-height: 36px;
-      padding: 6px 14px;
+      padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
       border: 1px solid var(--crm-color-line);
-      border-radius: 999px;
+      border-radius: var(--crm-radius-pill, 9999px);
       background: var(--crm-color-track);
       color: var(--crm-color-muted);
       font: inherit;
-      font-size: 0.8125rem;
-      font-weight: 500;
+      font-size: var(--crm-font-size-sm, 0.8125rem);
+      font-weight: 400;
       white-space: nowrap;
       cursor: pointer;
       transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
@@ -162,8 +162,9 @@ export interface StagePathItem {
     }
 
     .stage-path__step:focus-visible {
-      outline: 3px solid var(--crm-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--crm-focus-ring);
+      outline-offset: 1px;
+      box-shadow: var(--crm-focus-ring-shadow);
     }
 
     .stage-path__step--completed {

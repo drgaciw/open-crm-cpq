@@ -27,7 +27,7 @@ class WaterfallExplainServiceTest {
     void setup() {
         repository = mock(PricingAuditLogRepository.class);
         service = new WaterfallExplainService(repository, mapper);
-        PricingExecutionController controller = new PricingExecutionController(mock(PricingExecutionService.class));
+        PricingExecutionController controller = new PricingExecutionController(mock(PricingExecutionService.class), new PriceOverridePolicy(new com.opencrm.security.CurrentActor("service:test", true)), new PricingAuditViews());
         controller.setWaterfallExplainService(service);
         mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
@@ -55,6 +55,41 @@ class WaterfallExplainServiceTest {
                 .containsExactly("DISCOUNT", "NET_PRICE");
         verify(repository).findById(1L);
         verifyNoMoreInteractions(repository);
+    }
+
+    @Test
+    void overflowCostBasisRowExplainsFromWrappedTraceWithoutCostAndKeepsScale() {
+        PricingAuditLog overflow = row(1);
+        overflow.setTraceStatus(com.opencrm.pricing.execution.trace.TraceStatus.OVERFLOW);
+        overflow.setWaterfallTrace("{\"margin\":{\"unitCost\":4.10,\"marginFraction\":0.5},\"waterfall\":"
+                + "{\"steps\":[{\"stepType\":\"DISCOUNT\",\"amount\":-1.20,\"marginPercent\":12.5},"
+                + "{\"stepType\":\"NET_PRICE\",\"amount\":8.80}]}}");
+        when(repository.findById(1L)).thenReturn(Optional.of(overflow));
+        var waterfall = service.explain("Q-1", 1L);
+        assertThat(waterfall.getSteps()).extracting(step -> step.getStepType().name())
+                .containsExactly("DISCOUNT", "NET_PRICE");
+        assertThat(waterfall.getSteps().getFirst().getAmount()).isEqualTo(new java.math.BigDecimal("-1.20"));
+        assertThat(waterfall.getSteps().get(1).getAmount()).isEqualTo(new java.math.BigDecimal("8.80"));
+    }
+
+    @Test
+    void undecodableTraceOnOverflowRowIsInvalid() {
+        PricingAuditLog overflow = row(1);
+        overflow.setTraceStatus(com.opencrm.pricing.execution.trace.TraceStatus.OVERFLOW);
+        overflow.setWaterfallTrace("not json at all");
+        when(repository.findById(1L)).thenReturn(Optional.of(overflow));
+        assertThatThrownBy(() -> service.explain("Q-1", 1L)).isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("AUDIT_WATERFALL_INVALID"));
+    }
+
+    @Test
+    void wrappedTraceWithMarginButNoWaterfallIsInvalid() {
+        PricingAuditLog overflow = row(1);
+        overflow.setTraceStatus(com.opencrm.pricing.execution.trace.TraceStatus.OVERFLOW);
+        overflow.setWaterfallTrace("{\"margin\":{\"unitCost\":4.10}}");
+        when(repository.findById(1L)).thenReturn(Optional.of(overflow));
+        assertThatThrownBy(() -> service.explain("Q-1", 1L)).isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("AUDIT_WATERFALL_INVALID"));
     }
 
     @Test

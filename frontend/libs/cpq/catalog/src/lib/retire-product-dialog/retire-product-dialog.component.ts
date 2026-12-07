@@ -18,9 +18,9 @@ import { FormValidators } from '@frontend/shared-utils';
   template: `
     <h2 mat-dialog-title>Retire product</h2>
     <mat-dialog-content>
-      <p class="hint">A retired product cannot be sold or reactivated.</p>
-      <form [formGroup]="form">
-        <mat-form-field appearance="outline" class="full-width">
+      <p class="crm-dialog-form__intro">A retired product cannot be sold or reactivated.</p>
+      <form [formGroup]="form" class="crm-dialog-form">
+        <mat-form-field appearance="outline">
           <mat-label>Reason</mat-label>
           <textarea matInput formControlName="reason" rows="3" placeholder="Why is this product retired?"></textarea>
           @if (form.get('reason')?.hasError('required')) {
@@ -29,15 +29,10 @@ import { FormValidators } from '@frontend/shared-utils';
         </mat-form-field>
       </form>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="crm-dialog-actions">
       <button mat-button mat-dialog-close>Cancel</button>
-      <button mat-raised-button color="warn" [disabled]="form.invalid" (click)="onSubmit()">Retire</button>
+      <button mat-flat-button color="warn" [disabled]="form.invalid" (click)="onSubmit()">Retire</button>
     </mat-dialog-actions>
-  `,
-  styles: `
-    .full-width { width: 100%; }
-    .hint { margin: 0 0 12px; }
-    mat-dialog-content { min-width: 400px; padding-top: 16px; }
   `,
 })
 export class RetireProductDialogComponent {

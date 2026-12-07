@@ -26,6 +26,9 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { PaginationMeta } from '@frontend/shared-models';
 import { StatusBadgeComponent, StatusType } from '../status-badge/status-badge.component';
 
+// The SLDS list-view card that hosts a data table; re-exported here so `@frontend/shared-ui` exposes it.
+export * from './list-view.component';
+
 export type TableColumnBreakpoint = 'sm' | 'md' | 'lg';
 
 export interface TableColumn {
@@ -119,15 +122,27 @@ export class DataTableCellDefDirective {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="data-table-container" data-testid="data-table">
+    <div class="data-table-container data-table-card" data-testid="data-table">
       @if (loading()) {
         <div class="loading-overlay" role="status" aria-live="polite" aria-label="Loading">
           <mat-spinner diameter="50"></mat-spinner>
         </div>
       }
 
-      <div class="table-wrapper">
-        <table mat-table [dataSource]="data()" [trackBy]="trackById" matSort (matSortChange)="onSortChange($event)">
+      <div
+        class="table-wrapper"
+        [attr.role]="scrollRegionLabel() ? 'region' : null"
+        [attr.aria-label]="scrollRegionLabel() || null"
+        [attr.tabindex]="scrollRegionLabel() ? 0 : null"
+      >
+        <table
+          mat-table
+          [dataSource]="data()"
+          [trackBy]="trackById"
+          [attr.aria-label]="tableLabel() || null"
+          matSort
+          (matSortChange)="onSortChange($event)"
+        >
           @if (selectable()) {
             <ng-container [matColumnDef]="selectColumnKey">
               <th mat-header-cell *matHeaderCellDef class="select-cell">
@@ -165,7 +180,11 @@ export class DataTableCellDefDirective {
               >
                 {{ column.header }}
               </th>
-              <td mat-cell *matCellDef="let row">
+              <td
+                mat-cell
+                *matCellDef="let row"
+                [class.data-table-cell--primary]="clickable() && column.key === primaryColumnKey()"
+              >
                 @if (cellTemplateMap().get(column.key); as customTemplate) {
                   <ng-container
                     *ngTemplateOutlet="
@@ -268,6 +287,7 @@ export class DataTableCellDefDirective {
 
       @if (pagination() && data().length > 0) {
         <mat-paginator
+          class="data-table-paginator"
           [length]="pagination()!.totalElements"
           [pageSize]="pagination()!.size"
           [pageIndex]="pagination()!.page"
@@ -280,21 +300,37 @@ export class DataTableCellDefDirective {
     </div>
   `,
   styles: [`
+    /*
+     * SLDS 2 list-view table: a white card (radius lg, card shadow, 1px line border) holding a
+     * compact table (32px header on the neutral container fill, ~36px rows, 1px row lines),
+     * the record-link column in brand color, and a compact right-aligned paginator.
+     * Inside an <app-list-view> card the table drops its own card chrome (see :host-context).
+     */
+    :host {
+      display: block;
+    }
+
     .data-table-container {
       position: relative;
       width: 100%;
       background: var(--crm-color-surface, #fff);
-      border-radius: var(--crm-radius-sm, 8px);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+      border: 1px solid var(--crm-color-line, #e5e5e5);
+      border-radius: var(--crm-radius-lg, 20px);
+      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
       overflow: hidden;
+      font-family: var(--crm-font-family, inherit);
+    }
+
+    :host-context(.list-view) .data-table-container {
+      border: 0;
+      border-top: 1px solid var(--crm-color-line, #e5e5e5);
+      border-radius: 0;
+      box-shadow: none;
     }
 
     .loading-overlay {
       position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      inset: 0;
       background: color-mix(in srgb, var(--crm-color-surface, #fff) 80%, transparent);
       display: flex;
       align-items: center;
@@ -307,25 +343,78 @@ export class DataTableCellDefDirective {
       max-width: 100%;
     }
 
+    .table-wrapper[role='region']:focus-visible {
+      outline: 1px solid var(--crm-focus-ring, #066afe);
+      outline-offset: -3px;
+      box-shadow: inset var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
+    }
+
     table {
       width: 100%;
+      --mat-table-background-color: var(--crm-color-surface, #fff);
+      --mat-table-header-container-height: 32px;
+      --mat-table-header-headline-color: var(--crm-color-muted, #5c5c5c);
+      --mat-table-header-headline-size: var(--crm-font-size-xs, 12px);
+      --mat-table-header-headline-weight: var(--crm-font-weight-semibold, 600);
+      --mat-table-header-headline-tracking: 0;
+      --mat-table-row-item-container-height: 36px;
+      --mat-table-row-item-label-text-color: var(--crm-color-ink, #181818);
+      --mat-table-row-item-label-text-size: var(--crm-font-size-sm, 13px);
+      --mat-table-row-item-label-text-tracking: 0;
+      --mat-table-row-item-outline-color: var(--crm-color-line, #e5e5e5);
+      --mat-table-row-item-outline-width: 1px;
+    }
+
+    th.mat-mdc-header-cell {
+      background: var(--crm-color-neutral-container, #f3f3f3);
+      white-space: nowrap;
+    }
+
+    th.mat-mdc-header-cell + th.mat-mdc-header-cell {
+      box-shadow: inset 1px 0 0 var(--crm-color-line, #e5e5e5);
+    }
+
+    th.mat-mdc-header-cell,
+    td.mat-mdc-cell {
+      padding-left: var(--crm-space-sm, 8px);
+      padding-right: var(--crm-space-sm, 8px);
+    }
+
+    th.mat-mdc-header-cell:first-of-type,
+    td.mat-mdc-cell:first-of-type {
+      padding-left: var(--crm-space-lg, 16px);
+    }
+
+    th.mat-mdc-header-cell:last-of-type,
+    td.mat-mdc-cell:last-of-type {
+      padding-right: var(--crm-space-lg, 16px);
     }
 
     .table-row {
-      transition: background-color 0.2s ease;
+      transition: background-color 0.15s ease;
     }
 
     .table-row:hover {
-      background-color: var(--crm-color-track, #f5f5f5);
+      background-color: var(--crm-color-neutral-container, #f3f3f3);
     }
 
     .table-row.clickable {
       cursor: pointer;
     }
 
+    td.data-table-cell--primary {
+      color: var(--crm-color-brand, #066afe);
+    }
+
+    .table-row.clickable:hover td.data-table-cell--primary {
+      color: var(--crm-color-brand-strong, #0250d9);
+      text-decoration: underline;
+    }
+
     .table-row.clickable:focus-visible {
-      outline: 3px solid var(--crm-focus-ring, #ffb747);
-      outline-offset: -2px;
+      outline: 1px solid var(--crm-focus-ring, #066afe);
+      outline-offset: -3px;
+      box-shadow: inset var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
     }
 
     .select-cell {
@@ -334,17 +423,25 @@ export class DataTableCellDefDirective {
     }
 
     .actions-cell {
-      width: 56px;
+      width: 48px;
       text-align: right;
     }
 
+    .actions-cell .mat-mdc-icon-button {
+      --mat-icon-button-state-layer-size: 32px;
+      width: 32px;
+      height: 32px;
+      padding: 4px;
+      color: var(--crm-color-muted, #5c5c5c);
+    }
+
     .danger-action {
-      color: var(--crm-color-danger, #c62828);
+      color: var(--crm-color-danger, #ba0517);
     }
 
     .empty-state-cell {
       text-align: center;
-      padding: var(--crm-space-xl, 48px) var(--crm-space-lg, 24px);
+      padding: var(--crm-space-xl, 24px) var(--crm-space-lg, 16px);
     }
 
     .empty-state {
@@ -355,22 +452,37 @@ export class DataTableCellDefDirective {
     }
 
     .empty-state-text {
-      color: var(--crm-color-muted, #757575);
-      font-size: 14px;
+      color: var(--crm-color-muted, #5c5c5c);
+      font-size: var(--crm-font-size-sm, 13px);
       margin: 0;
     }
 
-    mat-header-cell {
-      font-weight: 600;
-      color: var(--crm-color-ink, #424242);
+    .data-table-paginator {
+      --mat-paginator-container-size: 40px;
+      --mat-paginator-container-background-color: var(--crm-color-surface, #fff);
+      --mat-paginator-container-text-color: var(--crm-color-muted, #5c5c5c);
+      --mat-paginator-container-text-size: var(--crm-font-size-xs, 12px);
+      --mat-paginator-select-trigger-text-size: var(--crm-font-size-xs, 12px);
+      --mat-paginator-form-field-container-height: 32px;
+      --mat-paginator-form-field-container-vertical-padding: 4px;
+      --mat-paginator-touch-target-display: none;
+      --mat-paginator-enabled-icon-color: var(--crm-color-muted, #5c5c5c);
+      --mat-paginator-disabled-icon-color: var(--crm-color-line-strong, #c9c9c9);
+      display: block;
+      border-top: 1px solid var(--crm-color-line, #e5e5e5);
     }
 
-    mat-cell {
-      color: var(--crm-color-muted, #616161);
+    .data-table-paginator ::ng-deep .mat-mdc-paginator-container {
+      justify-content: flex-end;
+      padding: 0 var(--crm-space-sm, 8px);
+      min-height: 40px;
     }
 
-    mat-paginator {
-      border-top: 1px solid var(--crm-color-line, #e0e0e0);
+    .data-table-paginator ::ng-deep .mat-mdc-icon-button {
+      --mat-icon-button-state-layer-size: 32px;
+      width: 32px;
+      height: 32px;
+      padding: 4px;
     }
   `],
 })
@@ -405,6 +517,13 @@ export class DataTableComponent<T = unknown> {
   /** Disables the actions trigger (e.g. while a lifecycle mutation is in flight). */
   rowActionsDisabled = input<boolean>(false);
   pageSizeOptions = input<number[]>([10, 25, 50, 100]);
+  /** Optional accessible name of the `<table>` (e.g. "Assets"); omitted, the table has none. */
+  tableLabel = input<string>('');
+  /**
+   * Optional name for the horizontal scroll area: when set, the wrapper becomes a named,
+   * keyboard-focusable region so keyboard users can scroll wide tables (WCAG 2.1.1).
+   */
+  scrollRegionLabel = input<string>('');
 
   pageChange = output<PageEvent>();
   sortChange = output<SortChangeEvent>();
@@ -431,6 +550,11 @@ export class DataTableComponent<T = unknown> {
   });
 
   hasRowActions = computed(() => this.rowActions().length > 0);
+
+  /** First displayed data column: rendered as the record link (brand color) on clickable rows. */
+  readonly primaryColumnKey = computed(
+    () => this.displayedColumns().find((key) => key !== SELECT_COLUMN_KEY && key !== ACTIONS_COLUMN_KEY) ?? null,
+  );
 
   displayedColumns = computed(() => {
     const hidden = this.hiddenBreakpoints();

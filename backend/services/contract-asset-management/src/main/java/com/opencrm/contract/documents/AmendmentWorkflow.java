@@ -151,7 +151,7 @@ class AmendmentWorkflow {
         if (replay != null) {
             return replay;
         }
-        Optional<AmendmentDocument> existing = documents.findByLifecycleChangeId(command.lifecycleChangeId());
+        Optional<AmendmentDocument> existing = documents.findByTenantIdAndLifecycleChangeId(context.tenantId(), command.lifecycleChangeId());
         if (existing.isPresent()) {
             throw AmendmentCommandException.conflict(existing.get().getId(), "IDEMPOTENCY_CONFLICT",
                     "lifecycle change already has a different document body", context);
@@ -159,7 +159,7 @@ class AmendmentWorkflow {
         v6(null, command.actionDate(), command.contractEffectiveDate(), command.backdatingReasonCode(), context);
         validateLines(null, command.lines(), context);
         ContractHeader contract = lockContract(contractId);
-        requireTenant(contract.getTenantId(), context);
+        requireTenant(contract.getTenantId(), "Contract", contractId, context);
         UUID documentId = UUID.randomUUID();
         AmendmentDocument document = AmendmentDocument.builder()
                 .id(documentId)
@@ -669,7 +669,7 @@ class AmendmentWorkflow {
                 return decide(natural.get(), digest, context);
             }
         } else if (CREATE.equals(operation)) {
-            Optional<AmendmentDocument> existing = documents.findByLifecycleChangeId(lifecycleId);
+            Optional<AmendmentDocument> existing = documents.findByTenantIdAndLifecycleChangeId(context.tenantId(), lifecycleId);
             if (existing.isPresent()) {
                 Optional<AmendmentOperationReceipt> natural = receipts.findByTenantIdAndDocumentIdAndSourceLifecycleChangeIdAndSourceRevisionAndOperation(
                         context.tenantId(), existing.get().getId(), lifecycleId, sourceRevision, operation);
@@ -768,11 +768,13 @@ class AmendmentWorkflow {
         List<RevisionView> revisionViews = revisions(document.getId()).stream()
                 .sorted(Comparator.comparingInt(AmendmentDocumentRevision::getRevisionNo))
                 .map(revision -> new RevisionView(revision.getRevisionNo(), revision.getLifecycleChangeRevision(),
-                        revision.getStatusAtClose(), revision.getContentDigest(), revision.getInputsSnapshotRef()))
+                        revision.getStatusAtClose(), revision.getContentDigest(), revision.getInputsSnapshotRef(),
+                        revision.getTargetQuoteId()))
                 .toList();
         List<LineView> lineViews = lines(document.getId(), document.getCurrentRevisionNo()).stream()
                 .map(line -> new LineView(line.getChangeLineRef(), line.getRevisionNo(), line.getProductExternalId(),
-                        line.getPricebookVersion(), line.getConfigurationHash(), line.getPolicyDecisionId(), line.getBusinessCategory()))
+                        line.getPricebookVersion(), line.getConfigurationHash(), line.getPolicyDecisionId(), line.getBusinessCategory(),
+                        line.getSourceAcceptedLineUuid()))
                 .toList();
         return new AmendmentView(document.getId(), document.getContractId(), document.getProvisionalNumber(),
                 document.getAmendmentSeq(), document.getAmendmentNumber(), document.getStatus(), version(document),
@@ -832,12 +834,13 @@ class AmendmentWorkflow {
     }
 
     private void requireTenant(AmendmentDocument document, CommandContext context) {
-        requireTenant(document.getTenantId(), context);
+        requireTenant(document.getTenantId(), "Amendment", document.getId(), context);
     }
 
-    private void requireTenant(UUID tenantId, CommandContext context) {
+    /** Another tenant's row, a row with no tenant and a missing row answer the same 404, naming only the requested id. */
+    private void requireTenant(UUID tenantId, String kind, UUID id, CommandContext context) {
         if (context.tenantId() == null || !context.tenantId().equals(tenantId)) {
-            throw new ResourceNotFoundException("Amendment", tenantId == null ? "tenant" : tenantId.toString());
+            throw new ResourceNotFoundException(kind, id.toString());
         }
     }
 

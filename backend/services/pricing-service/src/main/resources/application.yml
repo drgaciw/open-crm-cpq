@@ -21,12 +21,12 @@ spring:
     open-in-view: false
     properties:
       hibernate:
-        default_schema: pricing
-        default_batch_fetch_size: 25
-        format_sql: true
-        jdbc.batch_size: 25
-        order_inserts: true
-        order_updates: true
+        "[default_schema]": pricing
+        "[default_batch_fetch_size]": 25
+        "[format_sql]": true
+        "[jdbc.batch_size]": 25
+        "[order_inserts]": true
+        "[order_updates]": true
   flyway:
     enabled: true
     schemas: pricing
@@ -87,17 +87,17 @@ management:
   metrics:
     distribution:
       percentiles-histogram:
-        http.server.requests: true
+        "[http.server.requests]": true
       percentiles:
-        http.server.requests: 0.5, 0.90, 0.95, 0.99
+        "[http.server.requests]": 0.5, 0.90, 0.95, 0.99
       slo:
-        http.server.requests: 50ms, 100ms, 200ms, 500ms
+        "[http.server.requests]": 50ms, 100ms, 200ms, 500ms
 
 logging:
   level:
-    com.opencrm: INFO
-    org.hibernate.SQL: WARN
-    org.hibernate.type.descriptor.sql.BasicBinder: WARN
+    "[com.opencrm]": INFO
+    "[org.hibernate.SQL]": WARN
+    "[org.hibernate.type.descriptor.sql.BasicBinder]": WARN
 
 opencrm:
   rules:
@@ -130,7 +130,7 @@ spring:
 
 logging:
   level:
-    com.opencrm: DEBUG
+    "[com.opencrm]": DEBUG
 
 ---
 # Production profile
@@ -144,8 +144,8 @@ spring:
 
 logging:
   level:
-    com.opencrm: INFO
-    org.hibernate.SQL: WARN
+    "[com.opencrm]": INFO
+    "[org.hibernate.SQL]": WARN
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret

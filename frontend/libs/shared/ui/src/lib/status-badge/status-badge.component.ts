@@ -1,5 +1,4 @@
 import { Component, ChangeDetectionStrategy, input, computed } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { MatChipsModule } from '@angular/material/chips';
 import {
   LeadStatus,
@@ -7,7 +6,7 @@ import {
   QuoteStatus,
   QUOTE_STATUS_LABELS,
   CRM_STATUS_TONES,
-  CrmStatusTone,
+  CrmStatusToneName,
   STAGE_LABELS,
 } from '@frontend/shared-models';
 
@@ -20,47 +19,80 @@ export type ProductStatusBadge =
   | 'RETIRED';
 
 interface StatusConfig {
-  color: string;
-  backgroundColor: string;
+  tone: CrmStatusToneName;
   label: string;
 }
 
-function fromTone(tone: CrmStatusTone, label: string): StatusConfig {
-  return {
-    color: tone.ink,
-    backgroundColor: tone.container,
-    label,
-  };
+const pill = (tone: CrmStatusToneName, label: string): StatusConfig => ({ tone, label });
+
+/** `PENDING_APPROVAL` -> `Pending Approval`; used for statuses without a curated label. */
+export function humanizeStatus(value: string): string {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 }
 
 /**
- * Color-coded badge for lead, deal, product, and quote statuses.
- * Colors resolve through UI-CRM-SLDS `--crm-*` tokens (see CRM_STATUS_TONES).
+ * SLDS 2-style status pill for lead, deal, product, and quote statuses: fully rounded, light tone
+ * container fill, ink text (contrast-safe on every container) and a faint 1px tone border.
+ * Tones resolve through UI-CRM-SLDS `--crm-*` tokens (see CRM_STATUS_TONES).
+ *
+ * The host stays a `mat-chip`: browser UAT locates detail-page status chips by that tag.
  */
 @Component({
   selector: 'app-status-badge',
   standalone: true,
-  imports: [CommonModule, MatChipsModule],
+  imports: [MatChipsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-chip
-      [style.color]="statusConfig().color"
-      [style.background-color]="statusConfig().backgroundColor"
-      [style.border]="'1px solid ' + statusConfig().color"
-      class="status-badge"
+      class="status-badge status-badge--pill"
+      disableRipple
+      [attr.data-tone]="statusConfig().tone"
+      [style.--crm-status-badge-fill]="toneColors().container"
+      [style.--crm-status-badge-tone]="toneColors().ink"
     >
       {{ statusConfig().label }}
     </mat-chip>
   `,
   styles: [`
+    :host {
+      display: inline-flex;
+      vertical-align: middle;
+    }
+
     .status-badge {
-      font-weight: 500;
-      font-size: 12px;
-      padding: 4px 12px;
-      height: auto;
-      min-height: 24px;
-      border-radius: 12px;
-      letter-spacing: 0.5px;
+      --mat-chip-container-height: 22px;
+      --mat-chip-container-shape-radius: var(--crm-radius-badge, 15rem);
+      --mat-chip-elevated-container-color: var(--crm-status-badge-fill);
+      --mat-chip-label-text-color: var(--crm-color-ink, #181818);
+      --mat-chip-label-text-size: var(--crm-font-size-xs, 12px);
+      --mat-chip-label-text-weight: var(--crm-font-weight-semibold, 600);
+      --mat-chip-label-text-line-height: 18px;
+      --mat-chip-label-text-tracking: 0;
+      --mat-chip-outline-width: 0;
+      --mat-chip-hover-state-layer-opacity: 0;
+      --mat-chip-focus-state-layer-opacity: 0;
+      height: 22px;
+      min-height: 22px;
+      border-radius: var(--crm-radius-badge, 15rem);
+      background-color: var(--crm-status-badge-fill);
+      color: var(--crm-color-ink, #181818);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-status-badge-tone) 35%, transparent);
+      font-size: var(--crm-font-size-xs, 12px);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      letter-spacing: 0;
+      white-space: nowrap;
+      cursor: default;
+    }
+
+    :host ::ng-deep .status-badge .mat-mdc-chip-action {
+      padding-left: var(--crm-space-sm, 8px);
+      padding-right: var(--crm-space-sm, 8px);
     }
 
     :host ::ng-deep .status-badge .mat-mdc-chip-action-label {
@@ -71,6 +103,9 @@ function fromTone(tone: CrmStatusTone, label: string): StatusConfig {
 export class StatusBadgeComponent {
   status = input.required<string>();
   type = input.required<StatusType>();
+
+  /** Ink + container token references for the resolved tone. */
+  readonly toneColors = computed(() => CRM_STATUS_TONES[this.statusConfig().tone]);
 
   statusConfig = computed(() => {
     const statusValue = this.status();
@@ -90,55 +125,55 @@ export class StatusBadgeComponent {
 
   private getLeadStatusConfig(status: LeadStatus): StatusConfig {
     const configs: Record<LeadStatus, StatusConfig> = {
-      NEW: fromTone(CRM_STATUS_TONES.info, 'New'),
-      CONTACTED: fromTone(CRM_STATUS_TONES.infoStrong, 'Contacted'),
-      QUALIFIED: fromTone(CRM_STATUS_TONES.accent, 'Qualified'),
-      UNQUALIFIED: fromTone(CRM_STATUS_TONES.warning, 'Unqualified'),
-      CONVERTED: fromTone(CRM_STATUS_TONES.success, 'Converted'),
-      LOST: fromTone(CRM_STATUS_TONES.danger, 'Lost'),
+      NEW: pill('info', 'New'),
+      CONTACTED: pill('infoStrong', 'Contacted'),
+      QUALIFIED: pill('accent', 'Qualified'),
+      UNQUALIFIED: pill('warning', 'Unqualified'),
+      CONVERTED: pill('success', 'Converted'),
+      LOST: pill('danger', 'Lost'),
     };
 
-    return configs[status] || fromTone(CRM_STATUS_TONES.muted, status);
+    return configs[status] || pill('muted', humanizeStatus(status));
   }
 
   private getDealStageConfig(stage: DealStage): StatusConfig {
     const configs: Record<DealStage, StatusConfig> = {
-      PROSPECTING: fromTone(CRM_STATUS_TONES.info, STAGE_LABELS['PROSPECTING'] ?? 'Prospecting'),
-      QUALIFICATION: fromTone(CRM_STATUS_TONES.infoStrong, STAGE_LABELS['QUALIFICATION'] ?? 'Qualification'),
-      NEEDS_ANALYSIS: fromTone(CRM_STATUS_TONES.teal, STAGE_LABELS['NEEDS_ANALYSIS'] ?? 'Needs Analysis'),
-      PROPOSAL: fromTone(CRM_STATUS_TONES.warning, STAGE_LABELS['PROPOSAL'] ?? 'Proposal'),
-      NEGOTIATION: fromTone(CRM_STATUS_TONES.accent, STAGE_LABELS['NEGOTIATION'] ?? 'Negotiation'),
-      WON: fromTone(CRM_STATUS_TONES.success, STAGE_LABELS['WON'] ?? 'Won'),
-      LOST: fromTone(CRM_STATUS_TONES.danger, STAGE_LABELS['LOST'] ?? 'Lost'),
+      PROSPECTING: pill('info', STAGE_LABELS['PROSPECTING'] ?? 'Prospecting'),
+      QUALIFICATION: pill('infoStrong', STAGE_LABELS['QUALIFICATION'] ?? 'Qualification'),
+      NEEDS_ANALYSIS: pill('teal', STAGE_LABELS['NEEDS_ANALYSIS'] ?? 'Needs Analysis'),
+      PROPOSAL: pill('warning', STAGE_LABELS['PROPOSAL'] ?? 'Proposal'),
+      NEGOTIATION: pill('accent', STAGE_LABELS['NEGOTIATION'] ?? 'Negotiation'),
+      WON: pill('success', STAGE_LABELS['WON'] ?? 'Won'),
+      LOST: pill('danger', STAGE_LABELS['LOST'] ?? 'Lost'),
     };
 
-    return configs[stage] || fromTone(CRM_STATUS_TONES.muted, stage);
+    return configs[stage] || pill('muted', humanizeStatus(stage));
   }
 
   private getProductStatusConfig(status: ProductStatusBadge): StatusConfig {
     const configs: Record<ProductStatusBadge, StatusConfig> = {
-      DRAFT: fromTone(CRM_STATUS_TONES.muted, 'Draft'),
-      ACTIVE: fromTone(CRM_STATUS_TONES.success, 'Active'),
-      DEPRECATED: fromTone(CRM_STATUS_TONES.warning, 'Deprecated'),
-      RETIRED: fromTone(CRM_STATUS_TONES.danger, 'Retired'),
+      DRAFT: pill('muted', 'Draft'),
+      ACTIVE: pill('success', 'Active'),
+      DEPRECATED: pill('warning', 'Deprecated'),
+      RETIRED: pill('danger', 'Retired'),
     };
 
-    return configs[status] || fromTone(CRM_STATUS_TONES.muted, status);
+    return configs[status] || pill('muted', humanizeStatus(status));
   }
 
   private getQuoteStatusConfig(status: QuoteStatus): StatusConfig {
     const configs: Record<QuoteStatus, StatusConfig> = {
-      DRAFT: fromTone(CRM_STATUS_TONES.muted, QUOTE_STATUS_LABELS.DRAFT),
-      IN_REVIEW: fromTone(CRM_STATUS_TONES.info, QUOTE_STATUS_LABELS.IN_REVIEW),
-      PENDING_APPROVAL: fromTone(CRM_STATUS_TONES.warning, QUOTE_STATUS_LABELS.PENDING_APPROVAL),
-      APPROVED: fromTone(CRM_STATUS_TONES.success, QUOTE_STATUS_LABELS.APPROVED),
-      SENT: fromTone(CRM_STATUS_TONES.teal, QUOTE_STATUS_LABELS.SENT),
-      ACCEPTED: fromTone(CRM_STATUS_TONES.successStrong, QUOTE_STATUS_LABELS.ACCEPTED),
-      EXPIRED: fromTone(CRM_STATUS_TONES.neutral, QUOTE_STATUS_LABELS.EXPIRED),
-      CANCELLED: fromTone(CRM_STATUS_TONES.muted, QUOTE_STATUS_LABELS.CANCELLED),
-      REJECTED: fromTone(CRM_STATUS_TONES.danger, QUOTE_STATUS_LABELS.REJECTED),
+      DRAFT: pill('muted', QUOTE_STATUS_LABELS.DRAFT),
+      IN_REVIEW: pill('info', QUOTE_STATUS_LABELS.IN_REVIEW),
+      PENDING_APPROVAL: pill('warning', QUOTE_STATUS_LABELS.PENDING_APPROVAL),
+      APPROVED: pill('success', QUOTE_STATUS_LABELS.APPROVED),
+      SENT: pill('teal', QUOTE_STATUS_LABELS.SENT),
+      ACCEPTED: pill('successStrong', QUOTE_STATUS_LABELS.ACCEPTED),
+      EXPIRED: pill('neutral', QUOTE_STATUS_LABELS.EXPIRED),
+      CANCELLED: pill('muted', QUOTE_STATUS_LABELS.CANCELLED),
+      REJECTED: pill('danger', QUOTE_STATUS_LABELS.REJECTED),
     };
 
-    return configs[status] || fromTone(CRM_STATUS_TONES.muted, status);
+    return configs[status] || pill('muted', humanizeStatus(status));
   }
 }

@@ -1,5 +1,7 @@
 package com.opencrm.pricing.execution;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.opencrm.pricing.execution.trace.TraceStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -58,6 +60,36 @@ public class PricingAuditLog {
 
     @Column(name = "executed_by")
     private String executedBy;
+
+    // ---- DRG-311 calculation trace (V18). All null on rows written before it. ----
+
+    /** Configuration hash of the request, null when the request carried none. */
+    @Column(name = "config_hash", length = 64)
+    private String configHash;
+
+    @Column(name = "price_book_version")
+    private String priceBookVersion;
+
+    @Column(name = "procedure_version")
+    private String procedureVersion;
+
+    /** gzip-compressed {@code CalculationTrace} JSON; see {@code CalculationTraceCodec}. Not exposed by the audit API. */
+    @JsonIgnore
+    @Column(name = "calculation_trace")
+    private byte[] calculationTrace;
+
+    @Column(name = "trace_encoding", length = 32)
+    private String traceEncoding;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "trace_status", length = 16)
+    private TraceStatus traceStatus;
+
+    @Column(name = "trace_uncompressed_bytes")
+    private Integer traceUncompressedBytes;
+
+    @Column(name = "trace_sha256", length = 64)
+    private String traceSha256;
 
     @PrePersist
     protected void onCreate() {

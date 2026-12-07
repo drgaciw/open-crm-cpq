@@ -9,4 +9,5 @@ export * from './lib/loading.interceptor';
 export * from './lib/loading.service';
 export * from './lib/notification.service';
 export * from './lib/session.service';
+export * from './lib/decision-audit.service';
 export * from './lib/base-crud.service';

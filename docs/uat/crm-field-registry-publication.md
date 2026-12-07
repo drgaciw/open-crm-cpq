@@ -25,6 +25,10 @@ The command runs in a read-only transaction. Check the exit code and the status 
 | `CRM_V21_BLOCKED_TABLES_INCOMPLETE` | The V21 entry matches but a registry table is missing or has an unexpected relation type. Review the schema against the pinned migration. |
 | `CRM_V22_BLOCKED_INVALID_REGISTRY_DATA` | Existing definitions or values would violate V22. Use the reported counts to coordinate an owner-approved reconciliation. |
 
+CRM Flyway V23 (DRG-901) adds the `saved_view` table from ADR-031 D-06. It does not touch the registry tables, and the preflight accepts a successful `V23__saved_view.sql` history row without changing the statuses above. The `/api/v1/saved-views/**` routes sit behind the same `FIELD_REGISTRY_NOT_READY` guard. The rollback script is `backend/services/crm-service/src/main/resources/db/rollback/V23__drop_saved_view.sql`.
+
+CRM Flyway V25 (DRG-313) adds `retention_policy` and `legal_hold`. It does not touch the registry tables, and the preflight accepts a successful `V25__retention_policy_and_legal_hold.sql` history row without changing the statuses above.
+
 Stop the rollout on a nonzero exit and preserve existing objects and history for investigation. For V20 or V21 upgrades, drain CRM and other registry writers and repeat the preflight before starting migrations. V22 adds stored generated columns and validates constraints. Allow a maintenance window based on the target table sizes and the locks these operations require. After startup, confirm `CRM_V22_ALREADY_APPLIED`, full Flyway validation, CRM health, and read-back of existing CRM records. Fresh installs use the normal CRM Flyway startup path.
 
 One value references one entity row and one storage class. Foreign keys keep the value's entity and storage class aligned with its definition and bind option values to their own definition. Text storage supports the registry's full long-text limit. Its index contains a bounded prefix, so any future text filter or sort that depends on the remainder must compare the full value.

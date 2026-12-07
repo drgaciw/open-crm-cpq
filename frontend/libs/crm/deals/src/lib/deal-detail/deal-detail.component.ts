@@ -12,7 +12,7 @@ import { DealDto, DealStage } from '@frontend/shared-models';
 import { DealService } from '../deal.service';
 import { DealLoseReasonDialogComponent } from '../lose-reason-dialog/lose-reason-dialog.component';
 import { dealActionErrorMessage } from '../deal-action-error';
-import { AgentPanelComponent, StagePathComponent, StagePathItem, StagePathState } from '@frontend/shared-ui';
+import { AdvisoryChipComponent, AgentPanelComponent, PageHeaderComponent, StagePathComponent, StagePathItem, StagePathState } from '@frontend/shared-ui';
 import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealStageLabel } from '../deal-stage';
 
 @Component({
@@ -21,7 +21,7 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
   imports: [
     RouterLink, MatCardModule, MatButtonModule, MatIconModule, MatChipsModule,
     MatProgressSpinnerModule, MatDividerModule, CurrencyPipe, DatePipe,
-    AgentPanelComponent, StagePathComponent,
+    AdvisoryChipComponent, AgentPanelComponent, StagePathComponent, PageHeaderComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -37,20 +37,24 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
     @if (service.loading()) {
       <div class="loading" role="status" aria-live="polite"><mat-spinner diameter="40" aria-label="Loading opportunity"></mat-spinner></div>
     } @else if (service.selectedDeal(); as deal) {
-      <div class="detail-header">
-        <button mat-icon-button (click)="goBack()" aria-label="Go back to deals"><mat-icon>arrow_back</mat-icon></button>
-        <div class="header-info">
-          <h1>{{ deal.name }}</h1>
-          <span class="stage-badge" [style.background]="stageColor(deal.stage)">
-            {{ stageLabel(deal.stage) }}
-          </span>
-        </div>
-        <div class="header-actions">
-          <button mat-stroked-button (click)="onEdit()" [disabled]="actionLoading()">
+      <app-page-header
+        class="detail-header"
+        variant="record"
+        objectLabel="Opportunity"
+        icon="monetization_on"
+        iconTone="warning"
+        [title]="deal.name"
+      >
+        <span status class="stage-badge" [style.background]="stageColor(deal.stage)">
+          {{ stageLabel(deal.stage) }}
+        </span>
+        <div actions class="header-actions">
+          <button mat-icon-button type="button" (click)="goBack()" aria-label="Go back to deals"><mat-icon>arrow_back</mat-icon></button>
+          <button mat-stroked-button type="button" (click)="onEdit()" [disabled]="actionLoading()">
             <mat-icon>edit</mat-icon> Edit
           </button>
           @if (canAdvance(deal.stage)) {
-            <button mat-raised-button color="primary" (click)="onAdvance()" [disabled]="actionLoading()">
+            <button mat-flat-button color="primary" type="button" (click)="onAdvance()" [disabled]="actionLoading()">
               @if (actionLoading()) {
                 <mat-spinner diameter="18" class="btn-spinner" aria-label="Updating opportunity stage"></mat-spinner>
               } @else {
@@ -60,15 +64,43 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
             </button>
           }
           @if (canClose(deal.stage)) {
-            <button mat-raised-button class="win-btn" (click)="onWin()" [disabled]="actionLoading()">
+            <button mat-flat-button class="win-btn" type="button" (click)="onWin()" [disabled]="actionLoading()">
               <mat-icon>emoji_events</mat-icon> Won
             </button>
-            <button mat-stroked-button color="warn" (click)="onLose()" [disabled]="actionLoading()">
+            <button mat-stroked-button color="warn" type="button" (click)="onLose()" [disabled]="actionLoading()">
               <mat-icon>cancel</mat-icon> Lost
             </button>
           }
         </div>
-      </div>
+        <div highlights class="record-highlights">
+          <div class="highlight">
+            <span class="highlight-label">Account</span>
+            <span class="highlight-value">
+              @if (deal.organizationId) {
+                <a [routerLink]="['/organizations', deal.organizationId]">{{ deal.organizationName || ('Organization ' + deal.organizationId) }}</a>
+              } @else {
+                —
+              }
+            </span>
+          </div>
+          <div class="highlight">
+            <span class="highlight-label">Amount</span>
+            <span class="highlight-value">{{ deal.amount !== null && deal.amount !== undefined ? (deal.amount | currency:(deal.currency || 'USD'):'symbol':'1.0-0') : '—' }}</span>
+          </div>
+          <div class="highlight">
+            <span class="highlight-label">Close Date</span>
+            <span class="highlight-value">{{ deal.expectedCloseDate ? (deal.expectedCloseDate | date:'mediumDate') : '—' }}</span>
+          </div>
+          <div class="highlight">
+            <span class="highlight-label">Probability</span>
+            <span class="highlight-value">{{ deal.probability !== null && deal.probability !== undefined ? deal.probability + '%' : '—' }}</span>
+          </div>
+          <div class="highlight">
+            <span class="highlight-label">Owner</span>
+            <span class="highlight-value">{{ deal.ownerId || '—' }}</span>
+          </div>
+        </div>
+      </app-page-header>
 
       <app-stage-path
         class="deal-stage-path"
@@ -81,7 +113,6 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
       <app-agent-panel
         title="Opportunity advisory"
         state="disabled"
-        disabledMessage="Deal probability is out of scope for Jev advisory (ADR-015). This shell stays visible and labelled; runtime flags remain off."
       />
 
       <div class="detail-grid">
@@ -98,7 +129,7 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
               } @else if (deal.amount && !deal.baseCurrency) {
                 <div class="info-item" data-testid="base-amount-missing"><span class="label">Base amount</span><span class="value">Not converted: no FX rate for {{ deal.currency }}</span></div>
               }
-              <div class="info-item"><span class="label">Probability</span><span class="value">{{ deal.probability !== null && deal.probability !== undefined ? deal.probability + '%' : '—' }}</span></div>
+              <div class="info-item" data-testid="deal-probability"><span class="label">Probability</span><span class="value-row"><span class="value">{{ deal.probability !== null && deal.probability !== undefined ? deal.probability + '%' : '—' }}</span><app-advisory-chip [notActive]="true" /></span></div>
               <div class="info-item"><span class="label">Expected Close</span><span class="value">{{ deal.expectedCloseDate ? (deal.expectedCloseDate | date:'mediumDate') : '—' }}</span></div>
               <div class="info-item" data-testid="deal-term"><span class="label">Term</span><span class="value">{{ deal.termMonths ? deal.termMonths + (deal.termMonths === 1 ? ' month' : ' months') : '—' }}</span></div>
               <div class="info-item"><span class="label">Created</span><span class="value">{{ deal.createdAt | date:'mediumDate' }}</span></div>
@@ -150,37 +181,81 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
     }
   `,
   styles: `
-    .loading { display: flex; justify-content: center; padding: 48px; }
+    .loading { display: flex; justify-content: center; padding: var(--crm-space-xxl, 32px); }
     .error-banner {
       display: flex;
       align-items: center;
-      gap: 8px;
-      margin: 0 0 16px;
-      padding: 12px 16px;
-      border-radius: 8px;
-      background: #ffebee;
-      color: #c62828;
+      gap: var(--crm-space-sm, 8px);
+      margin: 0 0 var(--crm-space-lg, 16px);
+      padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
+      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-danger-container, #feded8);
+      color: var(--crm-color-danger, #ba0517);
     }
-    .detail-header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
-    .deal-stage-path { margin-bottom: var(--crm-space-md); }
-    .header-info { flex: 1; display: flex; align-items: center; gap: 12px; }
-    .header-info h1 { margin: 0; font-size: 1.5rem; }
-    .stage-badge { color: white; padding: 4px 12px; border-radius: 12px; font-size: 0.8rem; font-weight: 500; }
-    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .win-btn { background: #4caf50; color: white; }
-    .btn-spinner { display: inline-block; margin-right: 8px; }
-    .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+    .deal-stage-path { display: block; margin-bottom: var(--crm-space-lg, 16px); }
+    app-agent-panel { display: block; margin-bottom: var(--crm-space-lg, 16px); }
+    .value-row { display: inline-flex; align-items: center; gap: var(--crm-space-sm, 8px); flex-wrap: wrap; }
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      color: var(--crm-color-on-brand, #fff);
+      padding: var(--crm-space-xxs, 2px) var(--crm-space-md, 12px);
+      border-radius: 15rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+    .win-btn {
+      background: var(--crm-color-success, #2e844a);
+      color: var(--crm-color-on-brand, #fff);
+    }
+    .btn-spinner { display: inline-block; margin-right: var(--crm-space-sm, 8px); }
+    .record-highlights { display: contents; }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+      gap: var(--crm-space-lg, 16px);
+      overflow-wrap: anywhere;
+    }
+    .detail-grid mat-card {
+      background: var(--crm-color-surface, #fff);
+      border: 1px solid var(--crm-color-line, #e5e5e5);
+      border-radius: var(--crm-radius-lg, 20px);
+      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+    }
+    .detail-grid mat-card-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--crm-color-ink, #181818);
+    }
     .full-width { grid-column: 1 / -1; }
-    .info-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; padding: 16px 0; }
-    .info-item { display: flex; flex-direction: column; gap: 4px; }
-    .label { font-size: 0.75rem; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
-    .value { font-size: 0.95rem; }
-    .relationship-list { padding: 16px 0; display: flex; flex-direction: column; gap: 12px; }
-    .rel-item { display: flex; align-items: center; gap: 8px; }
-    .link { color: #1976d2; text-decoration: none; font-weight: 500; }
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--crm-space-md, 12px) var(--crm-space-xl, 24px);
+      padding: var(--crm-space-sm, 8px) 0;
+    }
+    .info-item {
+      display: flex;
+      flex-direction: column;
+      gap: var(--crm-space-xxs, 2px);
+      min-width: 0;
+      padding-bottom: var(--crm-space-xs, 4px);
+      border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+    }
+    .label { font-size: 0.75rem; line-height: 1.25; color: var(--crm-color-muted, #5c5c5c); }
+    .value { font-size: 0.875rem; color: var(--crm-color-ink, #181818); }
+    .relationship-list { padding: var(--crm-space-sm, 8px) 0; display: flex; flex-direction: column; gap: var(--crm-space-md, 12px); }
+    .rel-item { display: flex; align-items: center; gap: var(--crm-space-sm, 8px); }
+    .rel-item mat-icon { color: var(--crm-color-weak, #747474); }
+    .link { color: var(--crm-color-brand, #066afe); text-decoration: none; }
     .link:hover { text-decoration: underline; }
-    .no-relations { color: #999; font-style: italic; }
-    .lost-card { border-left: 4px solid #d32f2f; }
+    .no-relations { color: var(--crm-color-muted, #5c5c5c); font-style: italic; margin: 0; }
+    .lost-card { border-left: 4px solid var(--crm-color-danger, #ba0517); }
+    @media (max-width: 600px) {
+      .info-grid { grid-template-columns: minmax(0, 1fr); }
+    }
   `,
 })
 export class DealDetailComponent {

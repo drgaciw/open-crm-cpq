@@ -1,13 +1,13 @@
 package com.opencrm.pricing.execution.margin;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.opencrm.pricing.execution.MetricsCalculator;
 import com.opencrm.pricing.execution.PricingAuditLog;
 import com.opencrm.pricing.execution.PricingAuditLogRepository;
+import com.opencrm.pricing.execution.trace.CalculationTraceCodec;
 import com.opencrm.pricing.product.PricingProduct;
 import com.opencrm.pricing.waterfall.FinancialMetrics;
 import com.opencrm.pricing.waterfall.PricingContext;
@@ -17,6 +17,7 @@ import com.opencrm.pricing.waterfall.PricingWaterfall;
 import com.opencrm.rules.engine.RulesEngine;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,7 +67,22 @@ public final class MarginStage {
     public MarginAssessment apply(PricingContext context, PricingResult result, List<PricingLineResult> lines,
                                   Map<String, PricingProduct> products, FinancialMetrics metrics,
                                   MetricsCalculator metricsCalculator, RulesEngine rules) throws JsonProcessingException {
-        MarginAssessment assessment = evaluator.assess(context, lines, findReplay(context));
+        return apply(context, result, lines, products, metrics, metricsCalculator, rules, null);
+    }
+
+    /**
+     * As {@link #apply(PricingContext, PricingResult, List, Map, FinancialMetrics, MetricsCalculator, RulesEngine)},
+     * with the margin judged on {@code asOf} when it is not null (a DRG-311 trace replay passes its recorded pricing
+     * date); null keeps the evaluator's own clock, as a live execution does.
+     */
+    public MarginAssessment apply(PricingContext context, PricingResult result, List<PricingLineResult> lines,
+                                  Map<String, PricingProduct> products, FinancialMetrics metrics,
+                                  MetricsCalculator metricsCalculator, RulesEngine rules, LocalDate asOf)
+            throws JsonProcessingException {
+        MarginAssessment replayOf = findReplay(context);
+        MarginAssessment assessment = asOf == null
+                ? evaluator.assess(context, lines, replayOf)
+                : evaluator.assess(context, lines, replayOf, asOf);
         metricsCalculator.applyCostBasisMargin(metrics, assessment);
         Map<String, String> types = new HashMap<>();
         products.forEach((id, product) -> {
@@ -96,7 +112,7 @@ public final class MarginStage {
      * change to the input prices on the current cost basis. The evaluator still refuses the candidate unless every
      * recorded cost was present and is fresh today (M1).
      */
-    private MarginAssessment findReplay(PricingContext context) throws JsonProcessingException {
+    MarginAssessment findReplay(PricingContext context) throws JsonProcessingException {
         if (context.getQuoteExternalId() == null) {
             return null;
         }
@@ -106,9 +122,8 @@ public final class MarginStage {
         if (prior == null || prior.isEmpty()) {
             return null;
         }
-        // Exact decimals: a recorded unit cost must not pass through a double on its way back.
-        ObjectReader exact = objectMapper.readerFor(JsonNode.class)
-                .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+        // Exact decimals: a recorded unit cost must not pass through a double on its way back, nor lose its scale.
+        ObjectReader exact = CalculationTraceCodec.exactTreeReader(objectMapper);
         JsonNode input = exact.readValue(objectMapper.writeValueAsString(context));
         for (PricingAuditLog audit : prior) {
             if (audit.getWaterfallTrace() == null || audit.getInputSnapshot() == null) {

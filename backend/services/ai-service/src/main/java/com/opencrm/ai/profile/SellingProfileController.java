@@ -35,8 +35,7 @@ public class SellingProfileController {
         return tenant;
     }
     private static void admin() {
-        if(caller().getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_ADMIN")
-                || a.getAuthority().equals("ROLE_WORKSPACE_ADMIN")))
+        if(caller().getAuthorities().stream().noneMatch(a -> a.getAuthority().equals("ROLE_ADMIN")))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,"workspace admin required");
     }
     @ExceptionHandler(IllegalArgumentException.class)

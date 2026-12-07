@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -802,7 +803,7 @@ function httpErrorMessage(
 
       .section-title {
         margin: 0;
-        font-size: 1.125rem;
+        font-size: var(--crm-font-size-title, 1.125rem);
         font-weight: 600;
       }
 
@@ -1467,6 +1468,12 @@ export class CatalogDetailComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.attrsLoading.set(false);
+        if (err instanceof HttpErrorResponse && err.status === 404) {
+          // Product not visible to the caller: show no values, with no banner.
+          this.attributeValues.set([]);
+          this.attrsReadSucceeded.set(true);
+          return;
+        }
         this.attrsError.set(
           httpErrorMessage(err, 'Failed to load attribute values'),
         );

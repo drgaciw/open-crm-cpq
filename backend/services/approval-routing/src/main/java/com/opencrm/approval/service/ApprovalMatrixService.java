@@ -41,6 +41,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -61,7 +62,6 @@ public class ApprovalMatrixService {
     private static final String ADMIN = EntraRoleAuthorities.authorityFor("Admin");
 
     private static final Set<String> DEFINERS = Set.of(DEAL_DESK, SALES_VP, CFO, ADMIN);
-    private static final Set<String> SUBMITTERS = Set.of(CPQ_USER, DEAL_DESK, SALES_VP, CFO);
     private static final Set<ApprovalStatus> OPEN = EnumSet.of(ApprovalStatus.PENDING);
 
     private final ApprovalMatrixRepository approvalMatrixRepository;
@@ -120,12 +120,13 @@ public class ApprovalMatrixService {
      * including later serial steps.
      */
     public List<ApprovalRequestDto> submitForApproval(SubmitForApprovalRequest request) {
-        Caller.User user = requireUser("Submitting for approval");
-        requireRole(user, SUBMITTERS, "REQUESTER_ROLE_REQUIRED", "Submitting for approval");
+        // DRG-980: the caller is the allowlisted service (the chain checks Internal.Invoke and the client id). The
+        // requester is the person it names; a tenant that is not the token's tenant is a quote we do not have.
         String tenantId = requireTenant();
         if (!tenantId.equals(request.getQuoteTenantId().trim())) {
             throw crossTenant();
         }
+        String requesterId = requireSubmittingService(request.getActingUserId());
         String quoteId = request.getQuoteId().trim();
         String quoteVersion = request.getQuoteVersion().trim();
         ApprovalMatrix matrix = selectMatrix(tenantId, request.getMatrixId(), request.getMatrixVersion());
@@ -176,7 +177,7 @@ public class ApprovalMatrixService {
                         .stepMode(step.mode())
                         .breachTypes(breaches)
                         .approvalTier(mapped.approvalTier())
-                        .requesterId(user.actorId())
+                        .requesterId(requesterId)
                         .submittedAt(Instant.now())
                         .reason("Matrix v" + matrix.getMatrixVersion() + " step " + step.order()
                                 + " " + step.mode() + ": " + breaches)
@@ -219,9 +220,10 @@ public class ApprovalMatrixService {
     @Transactional(readOnly = true)
     public List<ApprovalRequestDto> listPendingApprovals(String tier, String requestedTenantId) {
         Caller.User user = requireUser("Listing pending approvals");
-        String tenantId = requireTenant();
+        String tenantId = requireTenantOrForbidden();
         if (requestedTenantId != null && !requestedTenantId.isBlank() && !tenantId.equals(requestedTenantId.trim())) {
-            throw crossTenant();
+            // quote-service never sends this parameter, so the 404 convention applies here (hub, 2026-12-06).
+            throw new ResourceNotFoundException("ApprovalRequest", "inbox of another tenant");
         }
         Set<String> held = exactRoles(user);
         if (tier != null && !tier.isBlank() && !held.contains(tier.trim().toUpperCase(Locale.ROOT))) {
@@ -264,6 +266,8 @@ public class ApprovalMatrixService {
             throw new ResourceNotFoundException("ApprovalMatrix", "active for tenant");
         }
         if (active.size() > 1) {
+            log.warn("MATRIX_AMBIGUOUS: tenant {} has {} active approval matrices and the submission named none",
+                    tenantId, active.size());
             throw new BusinessException("More than one active approval matrix; name the matrix to bind",
                     HttpStatus.CONFLICT, "MATRIX_AMBIGUOUS");
         }
@@ -318,7 +322,7 @@ public class ApprovalMatrixService {
     /**
      * The matrix with this id in the caller's tenant. A matrix of another tenant answers exactly like a missing id
      * (404), so a matrix id lookup is not an oracle for which ids exist in other tenants (H4 owner decision,
-     * 2026-11-24). A tenant parameter that does not match the token stays 403 {@code CROSS_TENANT}: see
+     * 2026-11-24). A submit for a quote tenant that is not the token's is 404 too (DRG-980): see
      * {@link #crossTenant()}.
      */
     private ApprovalMatrix requireTenantMatrix(Long id, String tenantId) {
@@ -351,10 +355,38 @@ public class ApprovalMatrixService {
         return tenantId;
     }
 
-    /** For a tenant request parameter that differs from the token tenant. It touches no stored row. */
-    private static BusinessException crossTenant() {
-        return new BusinessException("The quote tenant does not match the caller",
-                HttpStatus.FORBIDDEN, "CROSS_TENANT");
+    /** The inbox answers a token with no tenant as 403 {@code TENANT_REQUIRED}, like the other approval endpoints. */
+    private static String requireTenantOrForbidden() {
+        String tenantId = ApprovalTenancy.currentTenantId();
+        if (tenantId == null) {
+            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
+        }
+        return tenantId;
+    }
+
+    /**
+     * For a tenant request parameter that differs from the token tenant. It touches no stored row. Stays 403: the
+     * quote BFF client turns only 401, 403 and 409 into a refusal, so a 404 here would surface as a 502 there. The
+     * 404 convention can switch once quote-service treats 404 as a refusal (follow-up, DRG-960).
+     */
+    private static ResourceNotFoundException crossTenant() {
+        return new ResourceNotFoundException("Quote", "of another tenant");
+    }
+
+    /** DRG-980: a service submits for a named person (an {@code oid}, never a service actor). */
+    private String requireSubmittingService(String actingUserId) {
+        Optional<Caller> caller = currentActor.caller();
+        if (caller.isEmpty() && !currentActor.unverifiedCallersAllowed()) {
+            throw new BusinessException("An authenticated service is required to submit approvals",
+                    HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
+        }
+        if (caller.isPresent() && !(caller.get() instanceof Caller.Service)) {
+            throw new BusinessException("Approvals are submitted by the quote service, not directly",
+                    HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED");
+        }
+        String person = ActingUser.require(actingUserId);
+        log.info("Matrix submit by {} on behalf of {}", caller.map(c -> c.actorId()).orElse("dev"), person);
+        return person;
     }
 
     private static void validateRules(List<MatrixRuleRequest> rules) {

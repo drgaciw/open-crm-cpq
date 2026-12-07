@@ -35,11 +35,13 @@ class CrmEventSurfaceTest {
 
         assertThat(contracts).containsExactly(
                 "ACCOUNTS_MERGED_V1",
+                "CONSENT_RECORDED_V1",
                 "CONTACT_CREATED_V1",
                 "DEAL_CLOSED_V1",
                 "DEAL_CREATED_V1",
                 "DEAL_STAGE_CHANGED_V1",
                 "HIERARCHY_CHANGED_V1",
+                "LEGAL_HOLD_PLACED_V1",
                 "ORGANIZATION_CREATED_V1",
                 "SOLUTION_DERIVED_V1",
                 "TERRITORY_ASSIGNED_V1");

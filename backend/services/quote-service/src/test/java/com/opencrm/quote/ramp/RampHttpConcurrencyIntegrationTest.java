@@ -72,7 +72,9 @@ class RampHttpConcurrencyIntegrationTest {
     static final String BULK_REMOVE_TENANT = "00000000-0000-4000-8000-00000000c0de";
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
     @DynamicPropertySource static void database(DynamicPropertyRegistry props) {
-        props.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl() + "?currentSchema=quote");
+        // getJdbcUrl() already carries "?loggerLevel=OFF"; a second "?" left currentSchema unapplied (DRG-716).
+        props.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
+                + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=quote");
         props.add("spring.datasource.username", POSTGRES::getUsername);
         props.add("spring.datasource.password", POSTGRES::getPassword);
     }
@@ -88,9 +90,17 @@ class RampHttpConcurrencyIntegrationTest {
         @Bean RampScheduleGuard guard(QuoteLineItemRepository l, QuoteRampStepRepository s, RampScheduleValidator v, RampPricingProperties p) {
             return new RampScheduleGuard(l,s,v,p,mock(ApprovalRoutingClient.class),mock(OutboxEventPublisher.class));
         }
-        @Bean QuoteLineItemService lineService(QuoteLineItemRepository l, QuoteRepository q, RampScheduleAttacher a, RampScheduleGuard g) { return new QuoteLineItemService(l,q,a,g); }
+        @Bean QuoteLineItemService lineService(QuoteLineItemRepository l, QuoteRepository q, RampScheduleAttacher a, RampScheduleGuard g,
+                org.springframework.jdbc.core.JdbcTemplate jdbc) {
+            return new QuoteLineItemService(l,q,a,g,new QuoteTermExtensionAuditWriter(jdbc,
+                    new com.opencrm.security.CurrentActor("service:quote-service-it", false)), mock(OutboxEventPublisher.class));
+        }
         @Bean com.opencrm.quote.client.PricingServiceClient pricing() { return mock(com.opencrm.quote.client.PricingServiceClient.class); }
         @Bean com.opencrm.quote.quote.QuoteContinuationService continuation() { return mock(com.opencrm.quote.quote.QuoteContinuationService.class); }
+        @Bean com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation() {
+            return q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
+        }
+
         @Bean QuoteService quotesService(QuoteRepository q, QuoteLineItemRepository l, com.opencrm.quote.client.PricingServiceClient p,
                 RampScheduleGuard g, ObjectMapper mapper) {
             var qm=org.mapstruct.factory.Mappers.getMapper(QuoteMapper.class);

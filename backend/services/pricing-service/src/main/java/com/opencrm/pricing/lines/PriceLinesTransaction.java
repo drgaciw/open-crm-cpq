@@ -58,7 +58,7 @@ class PriceLinesTransaction {
         PricingResult result = pricingExecutionService.execute(context(request), PriceLinesCurrencyCheck.requiring(
                 request.currency(),
                 request.lines().stream().map(PriceLinesRequest.Line::productExternalId).toList()),
-                contractedPrices(request));
+                contractedPrices(request), request.configurationHash());
         PriceLinesResponse response = response(request, result);
 
         outboxEventPublisher.publish(AGGREGATE_TYPE, response.pricingId(), EventContractRegistry.LINES_PRICED_V1,

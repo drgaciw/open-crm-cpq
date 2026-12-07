@@ -25,6 +25,10 @@ public final class KafkaTopics {
     public static final String PRODUCT_REVISED = "cpq.product.revised";
     /** DRG-421 / BC-01-04. PublishCatalog: an immutable catalog version was published. */
     public static final String CATALOG_PUBLISHED = "cpq.catalog.published";
+    /** DRG-314 / BC-18-01. CreateModelVersion: a ModelVersion was recorded for a catalog, rule set, procedure or policy. */
+    public static final String MODEL_VERSION_CREATED = "cpq.model-version.created";
+    /** DRG-493 / BC-15-01. ClassifyProduct: a product's export classification (ECCN, HS code, origin) was set. */
+    public static final String PRODUCT_CLASSIFIED = "cpq.product.classified";
 
     // Configuration Events
     public static final String CONFIGURATION_COMMITTED = "cpq.configuration.committed";
@@ -32,6 +36,8 @@ public final class KafkaTopics {
     public static final String CONFIGURATION_SESSION_STARTED = "cpq.configuration.session.started";
     /** DRG-428 / BC-02-05. Emitted when FreezeConfiguration makes a validated configuration immutable. */
     public static final String CONFIGURATION_FROZEN = "cpq.configuration.frozen";
+    /** DRG-425 / BC-02-02. SelectOption or DeselectOption changed a session's selections (action field). */
+    public static final String CONFIGURATION_OPTION_SELECTED = "cpq.configuration.option.selected";
 
     // Pricing Events
     public static final String DISCOUNT_APPROVAL_REQUIRED = "cpq.discount.approval.required";
@@ -48,6 +54,14 @@ public final class KafkaTopics {
      * as PUBLISHED now that its wave (DRG-447) is planned.
      */
     public static final String QUOTE_CREATED = "cpq.quote.created";
+    /** DRG-451 / BC-05-05. ExpireQuote: a SENT quote moved to EXPIRED (manual or scheduled). */
+    public static final String QUOTE_EXPIRED = "cpq.quote.expired";
+    /** DRG-448 / BC-05-02. AddLine: a line was added to a quote. */
+    public static final String QUOTE_LINE_ADDED = "cpq.quote.line.added";
+    /** DRG-449 / BC-05-03. RequestPricing: a quote was priced by calculate. */
+    public static final String QUOTE_PRICED = "cpq.quote.priced";
+    /** DRG-450 / BC-05-04. ReviseQuote: a quote version was frozen and the quote reopened as the next one. */
+    public static final String QUOTE_REVISED = "cpq.quote.revised";
 
     // Approval Events
     public static final String APPROVAL_STEP_DECIDED = "cpq.approval.step.decided";
@@ -57,6 +71,8 @@ public final class KafkaTopics {
     public static final String AMENDMENT_DOCUMENT_AUDIT = "cpq.amendment.document.audit";
     public static final String SUBSCRIPTION_RAMP_APPLIED = "cpq.subscription.ramp.applied";
     public static final String SUBSCRIPTION_RENEWAL_ELIGIBLE = "cpq.subscription.renewal.eligible";
+    /** DRG-469 / BC-09-01. A subscription moved PENDING to ACTIVE (one event per actual transition). */
+    public static final String SUBSCRIPTION_ACTIVATED = "cpq.subscription.activated";
     public static final String CONTRACT_EXECUTED = "cpq.contract.executed";
 
     // CRM domain events (DRG-510). Appended so existing constants keep their order.
@@ -87,8 +103,14 @@ public final class KafkaTopics {
     /** DRG-484. One organization merged into an explicitly chosen survivor. */
     public static final String ACCOUNTS_MERGED = "cpq.crm.account.merged";
 
+    /** DRG-308 / BC-19-04. Consent for one purpose recorded on a contact, or revoked (status field). */
+    public static final String CONSENT_RECORDED = "cpq.crm.contact.consent-recorded";
+
     /** DRG-487 / BC-13-03. Advisory solution derived from a guided selling session. */
     public static final String SOLUTION_DERIVED = "cpq.crm.opportunity.solution-derived";
+
+    /** DRG-313 / BC-20-05. A legal hold was placed on a CRM record; retention purge must skip it. */
+    public static final String LEGAL_HOLD_PLACED = "cpq.crm.retention.legal-hold-placed";
 
     /** DRG-441 / BC-04-01. A commercial policy version (discount/margin/term/clause thresholds) is defined. */
     public static final String POLICY_DEFINED = "cpq.approval.policy.defined";
@@ -131,4 +153,16 @@ public final class KafkaTopics {
 
     /** DRG-436 / BC-03-06. A contracted price was recorded for a customer and product. */
     public static final String CONTRACTED_PRICE_RECORDED = "cpq.pricing.contracted-price.recorded";
+
+    /** DRG-310 / BC-20-02. RecordDecision persisted a DecisionRecord for a commercial decision. */
+    public static final String DECISION_RECORDED = "cpq.audit.decision.recorded";
+
+    /** DRG-456 / BC-06-03. RenderDocument stored an immutable PDF or DOCX rendition file. */
+    public static final String DOCUMENT_RENDERED = "cpq.document.rendered";
+
+    /** DRG-420 / BC-01-03: ComposeBundle. */
+    public static final String BUNDLE_COMPOSED = "cpq.product.bundle.composed";
+
+    /** DRG-463 / BC-07-06. A contractual obligation was fulfilled. */
+    public static final String OBLIGATION_FULFILLED = "cpq.contract.obligation.fulfilled";
 }

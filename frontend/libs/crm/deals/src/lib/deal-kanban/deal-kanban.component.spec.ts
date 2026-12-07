@@ -14,7 +14,8 @@ import { signal, computed } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { DealKanbanComponent } from './deal-kanban.component';
 import { DealService } from '../deal.service';
-import { DealDto, DealStage, PipelineSummaryDto } from '@frontend/shared-models';
+import { CRM_STATUS_TONES, DealDto, DealStage, PipelineSummaryDto } from '@frontend/shared-models';
+import { StatusBadgeComponent } from '@frontend/shared-ui';
 
 function deal(partial: Partial<DealDto> & Pick<DealDto, 'id' | 'name' | 'stage'>): DealDto {
   return {
@@ -149,6 +150,45 @@ describe('DealKanbanComponent pipeline wiring', () => {
       weighted: 60,
       unconverted: 1,
     });
+  });
+
+  it('UI-CRM-SLDS §5.3: uses the shared page header with the board title and keeps header actions', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const header = el.querySelector('app-page-header');
+    expect(header).toBeTruthy();
+    expect(header?.querySelector('h1')?.textContent?.trim()).toBe('Opportunity pipeline');
+    expect(header?.querySelector('button[aria-label="Back to deals list"]')).toBeTruthy();
+    const create = Array.from(header?.querySelectorAll('button') ?? []).find((b) => b.textContent?.includes('New opportunity'));
+    expect(create?.hasAttribute('mat-flat-button')).toBe(true);
+  });
+
+  it('UI-CRM-SLDS §4: lane accents resolve through CRM_STATUS_TONES and match the deal stage pill tone', () => {
+    const lanes = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.kanban-column'));
+    expect(lanes).toHaveLength(7);
+    for (const col of component.columns()) {
+      expect(col.color).toBe(CRM_STATUS_TONES[col.tone].ink);
+      expect(col.color).toMatch(/^var\(--crm-/);
+
+      const badge = TestBed.createComponent(StatusBadgeComponent);
+      badge.componentRef.setInput('status', col.stage);
+      badge.componentRef.setInput('type', 'deal');
+      badge.detectChanges();
+      expect(badge.componentInstance.statusConfig().tone).toBe(col.tone);
+    }
+    lanes.forEach((lane, index) => {
+      const col = component.columns()[index];
+      expect(lane.getAttribute('data-tone')).toBe(col.tone);
+      expect(lane.style.getPropertyValue('--kanban-lane-tone')).toBe(col.color);
+      // UAT selectors (frontend/e2e/uat/workflows/kanban-menus.mjs) stay on the lane.
+      expect(lane.querySelector('.column-title')?.textContent?.trim()).toBe(col.label);
+      expect(Number(lane.querySelector('.column-count')?.textContent?.trim())).toBe(col.deals.length);
+      expect(lane.querySelector(`#kanban-stage-${col.stage}`)).toBeTruthy();
+    });
+  });
+
+  it('pipeline summary chip leads with the open count (UAT reads the first .total-chip)', () => {
+    const chip = (fixture.nativeElement as HTMLElement).querySelector('[aria-label="Pipeline summary"] .total-chip');
+    expect(chip?.textContent?.trim()).toBe('4 open');
   });
 
   it('columns group deals by stage with single-pass totals', () => {

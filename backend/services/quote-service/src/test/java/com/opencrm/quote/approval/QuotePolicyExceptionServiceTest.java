@@ -58,7 +58,7 @@ class QuotePolicyExceptionServiceTest {
     @DisplayName("DealDesk relays the quote version and the quote tenant, not a body tenant")
     void relaysQuoteVersionAndStoredTenant() {
         asUser("tenant-a", "desk-oid", "ROLE_DEAL_DESK");
-        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote("tenant-a", 3L)));
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(42L, "tenant-a")).thenReturn(Optional.of(quote("tenant-a", 3L)));
         when(routing.recordPolicyException(any())).thenReturn(RoutingPolicyExceptionDto.builder()
                 .id(15L).quoteId("42").quoteVersion(3L).policyId(7L)
                 .justification("one-off").expiresAt(Instant.parse("2026-12-01T00:00:00Z"))
@@ -81,7 +81,9 @@ class QuotePolicyExceptionServiceTest {
     @DisplayName("a service, a seller, a tenant mismatch and the wrong version do not call approval-routing")
     void actorTenantAndVersionNegativesDoNotWrite() {
         Quote stored = quote("tenant-a", 3L);
-        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(stored));
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(42L, "tenant-a")).thenReturn(Optional.of(stored));
+        org.mockito.Mockito.lenient().when(quotes.findByIdAndTenantIdAndDeletedFalse(42L, "tenant-b"))
+                .thenReturn(Optional.empty());
 
         asService("quote-service");
         assertCode("ACTOR_REQUIRED", request(3L));
@@ -90,7 +92,8 @@ class QuotePolicyExceptionServiceTest {
         assertCode("EXCEPTION_ROLE_REQUIRED", request(3L));
 
         asUser("tenant-b", "desk-oid", "ROLE_DEAL_DESK");
-        assertCode("TENANT_MISMATCH", request(3L));
+        assertThatThrownBy(() -> service.record(42L, request(3L)))
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
 
         asUser("tenant-a", "desk-oid", "ROLE_DEAL_DESK");
         assertCode("QUOTE_VERSION_MISMATCH", request(2L));

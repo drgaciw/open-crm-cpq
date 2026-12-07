@@ -76,7 +76,6 @@ public class DocumentApplyOrchestrator {
     /** Absent in tests that construct the orchestrator directly. Production injects the DRG-655 mapper. */
     private AssetChangeApply assetChanges;
 
-    @Autowired
     public DocumentApplyOrchestrator(AmendmentDocumentRepository documents,
                                      AmendmentApplicationUnitRepository units,
                                      DocumentApplyLedgerRepository ledger,

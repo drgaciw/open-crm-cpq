@@ -6,6 +6,7 @@ import com.opencrm.contract.signature.acl.StubESignatureProviderAdapter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +28,7 @@ import java.util.List;
  * Re-posting the same {@code deliveryId} for the same envelope is the idempotent-redelivery case this story asks
  * for: the service, not this controller, is what makes the second call a no-op.
  */
+@Profile("dev | test")
 @RestController
 @RequestMapping("/api/v1/signature-envelopes")
 @RequiredArgsConstructor
@@ -42,7 +44,8 @@ public class SignatureEnvelopeWebhookController {
     public ResponseEntity<Void> receiveStubProviderWebhook(@PathVariable String envelopeId,
             @RequestBody StubWebhookPayload payload) {
         SignatureEnvelope envelope = envelopeRepository.findByUuid(envelopeId)
-                .orElseThrow(() -> new SignatureEnvelopeNotFoundException(envelopeId));
+                .orElseThrow(() -> new com.opencrm.common.exception.ResourceNotFoundException(
+                        "No signature envelope found for id " + envelopeId));
 
         // The stub adapter doubles as "the provider" here: a real adapter would use its own provider's
         // envelope/signer identifiers to make this same translation from webhook body to ACL snapshot.

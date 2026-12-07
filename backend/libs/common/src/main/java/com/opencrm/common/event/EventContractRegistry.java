@@ -7,36 +7,50 @@ import com.opencrm.common.event.dto.ApprovalRejected;
 import com.opencrm.common.event.dto.ApprovalRejectedEvent;
 import com.opencrm.common.event.dto.ApprovalRequestedEvent;
 import com.opencrm.common.event.dto.AmendmentAuditEvent;
+import com.opencrm.common.event.dto.BundleComposedEvent;
 import com.opencrm.common.event.dto.CatalogPublishedEvent;
 import com.opencrm.common.event.dto.ConfigurationCommittedEvent;
 import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
 import com.opencrm.common.event.dto.ConfigurationSessionStartedEvent;
+import com.opencrm.common.event.dto.ConsentRecordedEvent;
 import com.opencrm.common.event.dto.ContactCreatedEvent;
 import com.opencrm.common.event.dto.ContractExecutedEvent;
 import com.opencrm.common.event.dto.ContractedPriceRecordedEvent;
 import com.opencrm.common.event.dto.DealClosedEvent;
 import com.opencrm.common.event.dto.DealCreatedEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
+import com.opencrm.common.event.dto.DecisionRecordedEvent;
 import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
+import com.opencrm.common.event.dto.DocumentRenderedEvent;
 import com.opencrm.common.event.dto.ExceptionRecordedEvent;
 import com.opencrm.common.event.dto.PriceCalculatedEvent;
 import com.opencrm.common.event.dto.HierarchyChangedEvent;
+import com.opencrm.common.event.dto.LegalHoldPlacedEvent;
 import com.opencrm.common.event.dto.OrganizationCreatedEvent;
 import com.opencrm.common.event.dto.PolicyDefinedEvent;
 import com.opencrm.common.event.dto.LinesPricedEvent;
+import com.opencrm.common.event.dto.ModelVersionCreatedEvent;
+import com.opencrm.common.event.dto.ObligationFulfilledEvent;
+import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.event.dto.PriceBookPublishedEvent;
 import com.opencrm.common.event.dto.PricingProcedureReleasedEvent;
 import com.opencrm.common.event.dto.ProductCatalogLifecycleEvent;
+import com.opencrm.common.event.dto.ProductClassifiedEvent;
 import com.opencrm.common.event.dto.ProductDefinedEvent;
 import com.opencrm.common.event.dto.ProductRetiredEvent;
 import com.opencrm.common.event.dto.ProductRevisedEvent;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.common.event.dto.QuoteCreatedEvent;
 import com.opencrm.common.event.dto.QuoteEvaluatedEvent;
+import com.opencrm.common.event.dto.QuoteExpiredEvent;
+import com.opencrm.common.event.dto.QuoteLineAddedEvent;
+import com.opencrm.common.event.dto.QuotePricedEvent;
+import com.opencrm.common.event.dto.QuoteRevisedEvent;
 import com.opencrm.common.event.dto.RampAppliedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
 import com.opencrm.common.event.dto.SolutionDerivedEvent;
+import com.opencrm.common.event.dto.SubscriptionActivatedEvent;
 import com.opencrm.common.event.dto.SubscriptionRenewalEligibleEvent;
 import com.opencrm.common.event.dto.TerritoryAssignedEvent;
 import com.opencrm.common.event.dto.AssetAmendedEvent;
@@ -140,6 +154,18 @@ public final class EventContractRegistry {
     public static final EventContract CATALOG_PUBLISHED_V1 = published(
             "CatalogPublished", "product-service", KafkaTopics.CATALOG_PUBLISHED, CatalogPublishedEvent.class);
 
+    /**
+     * DRG-314 / BC-18-01. CreateModelVersion: a ModelVersion (tag, change set, content hash) was recorded.
+     * Owned by the interim BC-18 host, product-service (ADR-040, Proposed).
+     */
+    public static final EventContract MODEL_VERSION_CREATED_V1 = published(
+            "ModelVersionCreated", "product-service", KafkaTopics.MODEL_VERSION_CREATED,
+            ModelVersionCreatedEvent.class);
+
+    /** DRG-493 / BC-15-01. ClassifyProduct: the product's ClassificationRecord was set or replaced. */
+    public static final EventContract PRODUCT_CLASSIFIED_V1 = published(
+            "ProductClassified", "product-service", KafkaTopics.PRODUCT_CLASSIFIED, ProductClassifiedEvent.class);
+
     public static final EventContract SUBSCRIPTION_RENEWAL_ELIGIBLE_V1 = published(
             "SubscriptionRenewalEligible", "contract-asset-management", KafkaTopics.SUBSCRIPTION_RENEWAL_ELIGIBLE,
             SubscriptionRenewalEligibleEvent.class);
@@ -162,9 +188,30 @@ public final class EventContractRegistry {
             "ConfigurationFrozen", "configuration-engine", KafkaTopics.CONFIGURATION_FROZEN,
             ConfigurationFrozenEvent.class);
 
+    /**
+     * DRG-425 / BC-02-02. One event per actual selection change by SelectOption or DeselectOption ({@code action}
+     * SELECTED or DESELECTED), written in the selection's transaction by configuration-engine's single emission point.
+     * One contract for both commands is recommended, pending owner confirmation
+     * (docs/renewals-amendments/prereq/delegated-drg-425-decisions-2026-12-05.md).
+     */
+    public static final EventContract CONFIGURATION_OPTION_SELECTED_V1 = published(
+            "OptionSelected", "configuration-engine", KafkaTopics.CONFIGURATION_OPTION_SELECTED,
+            OptionSelectedEvent.class);
+
     /** Contract/asset owns the transactional rate application and its sole outbox publish site. */
     public static final EventContract RAMP_APPLIED_V1 = published(
             "RampApplied", "contract-asset-management", KafkaTopics.SUBSCRIPTION_RAMP_APPLIED, RampAppliedEvent.class);
+
+    /**
+     * DRG-469 / BC-09-01. One event per actual PENDING to ACTIVE transition, written in the activation transaction by
+     * contract-asset-management's single emission point ({@code SubscriptionActivationService}), which both the HTTP
+     * activate path and the ERP sync job use. Owner GO for exactly this contract: 2026-12-03 (Decision model, OQ1 A),
+     * registered PUBLISHED with its first producer (option C). Not the ADR-026 command reply yet: no
+     * {@code ActivateSubscription} command or {@code SubscriptionActivationRejected} exists.
+     */
+    public static final EventContract SUBSCRIPTION_ACTIVATED_V1 = published(
+            "SubscriptionActivated", "contract-asset-management", KafkaTopics.SUBSCRIPTION_ACTIVATED,
+            SubscriptionActivatedEvent.class);
 
     public static final EventContract QUOTE_APPROVAL_REJECTED_V1 = published(
             "QuoteApprovalRejected", "approval-routing", KafkaTopics.QUOTE_APPROVAL_REJECTED,
@@ -199,6 +246,13 @@ public final class EventContractRegistry {
 
     public static final EventContract CONTACT_CREATED_V1 = published(
             "ContactCreated", "crm-service", KafkaTopics.CONTACT_CREATED, ContactCreatedEvent.class);
+
+    /**
+     * DRG-308 / BC-19-04. RecordConsent and RevokeConsent both publish this contract; {@code status} says which.
+     * One contract, not a separate revoke event, pending owner confirmation.
+     */
+    public static final EventContract CONSENT_RECORDED_V1 = published(
+            "ConsentRecorded", "crm-service", KafkaTopics.CONSENT_RECORDED, ConsentRecordedEvent.class);
 
     public static final EventContract DEAL_STAGE_CHANGED_V1 = published(
             "DealStageChanged", "crm-service", KafkaTopics.DEAL_STAGE_CHANGED, DealStageChangedEvent.class);
@@ -249,6 +303,13 @@ public final class EventContractRegistry {
     public static final EventContract SOLUTION_DERIVED_V1 = published(
             "SolutionDerived", "crm-service", KafkaTopics.SOLUTION_DERIVED, SolutionDerivedEvent.class);
 
+    /**
+     * DRG-313 / BC-20-05. PlaceLegalHold: a new active hold on one CRM record. Re-placing an already active hold
+     * emits nothing. Release has no contract yet. Recommended, pending owner confirmation.
+     */
+    public static final EventContract LEGAL_HOLD_PLACED_V1 = published(
+            "LegalHoldPlaced", "crm-service", KafkaTopics.LEGAL_HOLD_PLACED, LegalHoldPlacedEvent.class);
+
     /** DRG-441 / BC-04-01. A commercial policy version (discount/margin/term/clause thresholds) is defined. */
     public static final EventContract POLICY_DEFINED_V1 = published(
             "PolicyDefined", "approval-routing", KafkaTopics.POLICY_DEFINED, PolicyDefinedEvent.class);
@@ -290,6 +351,14 @@ public final class EventContractRegistry {
     public static final EventContract QUOTE_CREATED_V1 = published(
             "QuoteCreated", "quote-service", KafkaTopics.QUOTE_CREATED, QuoteCreatedEvent.class);
 
+    /**
+     * DRG-451 / BC-05-05. ExpireQuote: a SENT quote moved to EXPIRED, manually or by the scheduled sweep, written in
+     * the same transaction by quote-service's single emission point. Registered PUBLISHED with its first producer;
+     * recommended, pending owner confirmation (docs/renewals-amendments/prereq/delegated-drg-451-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_EXPIRED_V1 = published(
+            "QuoteExpired", "quote-service", KafkaTopics.QUOTE_EXPIRED, QuoteExpiredEvent.class);
+
     /** DRG-444 / BC-04-04. Approve, with the approver's comment. */
     public static final EventContract APPROVAL_GRANTED_V1 = published(
             "ApprovalGranted", "approval-routing", KafkaTopics.APPROVAL_GRANTED, ApprovalGrantedEvent.class);
@@ -320,10 +389,60 @@ public final class EventContractRegistry {
             "ContractedPriceRecorded", "pricing-service", KafkaTopics.CONTRACTED_PRICE_RECORDED,
             ContractedPriceRecordedEvent.class);
 
+    /**
+     * DRG-310 / BC-20-02. RecordDecision: one DecisionRecord persisted per ApprovalGranted or ApprovalRejected,
+     * written in the record's transaction by the decision ledger's single emission point. approval-routing hosts the
+     * ledger until BC-20 has its own service; recommended, pending owner confirmation
+     * (docs/renewals-amendments/prereq/delegated-drg-310-decisions-2026-12-05.md).
+     */
+    public static final EventContract DECISION_RECORDED_V1 = published(
+            "DecisionRecorded", "approval-routing", KafkaTopics.DECISION_RECORDED, DecisionRecordedEvent.class);
+
+    /**
+     * DRG-448 / BC-05-02. AddLine: one event per line added, written in the add's transaction by quote-service's
+     * single emission point. Registered PUBLISHED with its first producer; recommended, pending owner confirmation
+     * (docs/renewals-amendments/prereq/delegated-drg-448-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_LINE_ADDED_V1 = published(
+            "QuoteLineAdded", "quote-service", KafkaTopics.QUOTE_LINE_ADDED, QuoteLineAddedEvent.class);
+
+    /**
+     * DRG-449 / BC-05-03. RequestPricing: one event per successful calculate, written in the calculate's transaction
+     * by quote-service's single emission point. Registered PUBLISHED with its first producer; recommended, pending
+     * owner confirmation (docs/renewals-amendments/prereq/delegated-drg-449-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_PRICED_V1 = published(
+            "QuotePriced", "quote-service", KafkaTopics.QUOTE_PRICED, QuotePricedEvent.class);
+
+    /** DRG-456 / BC-06-03. RenderDocument: one event per stored rendition file. */
+    public static final EventContract DOCUMENT_RENDERED_V1 = published(
+            "DocumentRendered", "document-generation", KafkaTopics.DOCUMENT_RENDERED, DocumentRenderedEvent.class);
+
+    /** DRG-420 / BC-01-03. ComposeBundle: a bundle's component structure was (re)defined. */
+    public static final EventContract BUNDLE_COMPOSED_V1 = published(
+            "BundleComposed", "product-service", KafkaTopics.BUNDLE_COMPOSED, BundleComposedEvent.class);
+
+    /**
+     * DRG-450 / BC-05-04. ReviseQuote: one event per revision, written in the revision's transaction by
+     * quote-service's single emission point. Registered PUBLISHED with its first producer; recommended, pending
+     * owner confirmation (docs/renewals-amendments/prereq/delegated-drg-450-decisions-2026-12-05.md).
+     */
+    public static final EventContract QUOTE_REVISED_V1 = published(
+            "QuoteRevised", "quote-service", KafkaTopics.QUOTE_REVISED, QuoteRevisedEvent.class);
+
+    /**
+     * DRG-463 / BC-07-06. FulfilObligation: written to the outbox in the transaction that moves the obligation from
+     * OPEN to FULFILLED. PUBLISHED with its single producer in contract-asset-management.
+     */
+    public static final EventContract OBLIGATION_FULFILLED_V1 = published(
+            "ObligationFulfilled", "contract-asset-management", KafkaTopics.OBLIGATION_FULFILLED,
+            ObligationFulfilledEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
             RAMP_APPLIED_V1,
+            SUBSCRIPTION_ACTIVATED_V1,
             DISCOUNT_APPROVAL_REQUIRED_V1,
             RAMP_APPROVAL_BINDING_CHANGED_V1,
             PRODUCT_RETIRED_V1,
@@ -332,6 +451,8 @@ public final class EventContractRegistry {
             PRODUCT_DEFINED_V1,
             PRODUCT_REVISED_V1,
             CATALOG_PUBLISHED_V1,
+            MODEL_VERSION_CREATED_V1,
+            PRODUCT_CLASSIFIED_V1,
             SUBSCRIPTION_RENEWAL_ELIGIBLE_V1,
             CONFIGURATION_COMMITTED_V1,
             CONFIGURATION_SESSION_STARTED_V1,
@@ -355,21 +476,32 @@ public final class EventContractRegistry {
             TERRITORY_ASSIGNED_V1,
             ACCOUNTS_MERGED_V1,
             SOLUTION_DERIVED_V1,
+            LEGAL_HOLD_PLACED_V1,
             POLICY_DEFINED_V1,
             QUOTE_EVALUATED_V1,
             APPROVAL_REQUESTED_V1,
             EXCEPTION_RECORDED_V1,
             ROLE_ASSIGNED_V1,
             CONFIGURATION_FROZEN_V1,
+            CONFIGURATION_OPTION_SELECTED_V1,
             PRICE_BOOK_PUBLISHED_V1,
             SIGNATURE_COMPLETED_V1,
             QUOTE_CREATED_V1,
+            QUOTE_EXPIRED_V1,
             APPROVAL_GRANTED_V1,
             APPROVAL_REJECTED_V1,
             APPROVAL_ESCALATED_V1,
             PRICING_PROCEDURE_RELEASED_V1,
             LINES_PRICED_V1,
-            CONTRACTED_PRICE_RECORDED_V1);
+            CONTRACTED_PRICE_RECORDED_V1,
+            DECISION_RECORDED_V1,
+            QUOTE_LINE_ADDED_V1,
+            QUOTE_PRICED_V1,
+            CONSENT_RECORDED_V1,
+            DOCUMENT_RENDERED_V1,
+            BUNDLE_COMPOSED_V1,
+            QUOTE_REVISED_V1,
+            OBLIGATION_FULFILLED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {

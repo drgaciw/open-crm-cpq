@@ -66,11 +66,10 @@ public class ProductService {
         return productMapper.toDto(saved);
     }
 
-    @Cacheable(value = "products", key = "#id")
+    @Cacheable(value = "products", key = "T(com.opencrm.product.catalog.ProductTenantResolver).currentTenantId() + ':' + #id")
     @Transactional(readOnly = true)
     public ProductDto getById(Long id) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
         return productMapper.toDto(product);
     }
 
@@ -89,8 +88,7 @@ public class ProductService {
     public ProductDto update(Long id, ProductUpdateRequest request) {
         log.debug("Updating product ID: {}", id);
 
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // DRG-418: the generic revise endpoint can still change status directly (pre-existing shape, kept for the
         // CRM product-detail form), but LifecycleState transitions must be legal even here, not only through the
@@ -134,8 +132,7 @@ public class ProductService {
     public void delete(Long id) {
         log.debug("Deleting product ID: {}", id);
 
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         product.softDelete();
         productRepository.save(product);
@@ -144,17 +141,12 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public Page<ProductDto> list(Pageable pageable, ProductType productType, ProductCategory category, ProductStatus status) {
-        Page<Product> products;
-
-        if (productType != null) {
-            products = productRepository.findByProductTypeAndDeletedFalse(productType, pageable);
-        } else if (category != null) {
-            products = productRepository.findByCategoryAndDeletedFalse(category, pageable);
-        } else if (status != null) {
-            products = productRepository.findByStatusAndDeletedFalse(status, pageable);
-        } else {
-            products = productRepository.findByDeletedFalse(pageable);
-        }
+        // The list keeps its one-filter precedence (type, then category, then status); only the tenant is new.
+        ProductType type = productType;
+        ProductCategory cat = productType == null ? category : null;
+        ProductStatus stat = productType == null && category == null ? status : null;
+        Page<Product> products = productRepository.listByTenant(
+                ProductTenantResolver.currentTenantId(), type, cat, stat, pageable);
 
         return products.map(productMapper::toDto);
     }
@@ -167,13 +159,12 @@ public class ProductService {
     /** Text search narrowed by optional category and status across the whole result set (DRG-754). */
     @Transactional(readOnly = true)
     public Page<ProductDto> search(String query, ProductCategory category, ProductStatus status, Pageable pageable) {
-        return productRepository.search(query, category, status, pageable).map(productMapper::toDto);
+        return productRepository.search(ProductTenantResolver.currentTenantId(), query, category, status, pageable).map(productMapper::toDto);
     }
 
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)
     public ProductDto activate(Long id) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // DRG-418: Draft -> Active only, enforced by the entity's state machine (Product.isLegalTransition).
         product.activate();
@@ -185,8 +176,7 @@ public class ProductService {
 
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)
     public ProductDto deprecate(Long id) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // Active -> Deprecated only, enforced by the entity's state machine (Product.isLegalTransition).
         product.deprecate();
@@ -197,8 +187,7 @@ public class ProductService {
     
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)
     public ProductDto retire(Long id, String reason) {
-        Product product = productRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", id));
+        Product product = ProductTenantResolver.requireOwned(productRepository, id, "Product");
 
         // Use state machine method
         product.retire(reason);

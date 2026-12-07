@@ -74,8 +74,31 @@ public class QuoteLineItem extends BaseEntity {
     @Builder.Default
     private int sortOrder = 0;
 
+    /**
+     * DRG-448. Stable number of the line on its quote: assigned once at AddLine (highest ever assigned plus one,
+     * removed lines included), never reused or renumbered, and copied unchanged into a revision copy. Null only for
+     * a row written by a binary that predates V1_23.
+     */
+    @Column(name = "line_number", updatable = false)
+    private Integer lineNumber;
+
+    /** DRG-448. Lowercase-hex SHA-256 of the frozen configuration this line references; null when unconfigured. */
+    @Column(name = "configuration_hash", length = 64, updatable = false)
+    private String configurationHash;
+
+    /** DRG-448. GroupLines label; null when the line is not in a group. Presentation only, never priced. */
+    @Column(name = "group_name", length = 100)
+    private String groupName;
+
     @Column(name = "pricing_explanation_code", length = 100)
     private String pricingExplanationCode;
+
+    /**
+     * DRG-449. Cost-basis margin pricing returned for this line at the last calculate, as a fraction (0.35 = 35%).
+     * Null when pricing derived none (placeholder margin source, missing cost) or the line is unpriced.
+     */
+    @Column(name = "margin_fraction", precision = 12, scale = 6)
+    private java.math.BigDecimal marginFraction;
 
     @Column(name = "pricing_waterfall_json", columnDefinition = "TEXT")
     private String pricingWaterfallJson;

@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 
@@ -32,7 +33,13 @@ public class ApprovalMatrixBff {
 
     private final QuoteRepository quoteRepository;
     private final ApprovalRoutingClient approvalRoutingClient;
+    private final QuotePolicyEvaluation policyEvaluation;
 
+    /**
+     * The verdict and breaches come from EvaluateQuote on the server (DRG-960 AC-4). The body's own verdict and
+     * breaches are not read, so a caller cannot declare a quote clean or choose the matrix band. A missing evaluator
+     * and a BLOCKED verdict both stop before approval-routing is called.
+     */
     @Transactional
     public List<RoutingApprovalDto> submitForApproval(Long quoteId, MatrixApprovalSubmitRequest request) {
         String tenantId = currentTenant();
@@ -43,21 +50,21 @@ public class ApprovalMatrixBff {
             throw new BusinessException("Quote must be in DRAFT or IN_REVIEW to submit for approval",
                     "INVALID_STATUS_TRANSITION");
         }
-        List<RoutingMatrixSubmitRequest.Breach> breaches = request.getBreaches() == null
-                ? List.of()
-                : request.getBreaches().stream()
-                .map(row -> RoutingMatrixSubmitRequest.Breach.builder()
-                        .breachType(row.getBreachType())
-                        .actual(row.getActual())
-                        .limit(row.getLimit())
-                        .amount(row.getAmount())
-                        .clauseCode(row.getClauseCode())
-                        .build())
+        QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
+        if (!verdict.configured()) {
+            throw new BusinessException("Commercial policy evaluation is not available",
+                    HttpStatus.SERVICE_UNAVAILABLE, "POLICY_EVALUATOR_UNAVAILABLE");
+        }
+        if (verdict.refusesSubmission()) {
+            throw new PolicyBlockedException(verdict.summary(), verdict.reasonCodes());
+        }
+        List<RoutingMatrixSubmitRequest.Breach> breaches = verdict.breaches().stream()
+                .map(ApprovalMatrixBff::toRoutingBreach)
                 .toList();
         List<RoutingApprovalDto> created = approvalRoutingClient.submitMatrix(RoutingMatrixSubmitRequest.builder()
                 .quoteId(String.valueOf(quoteId))
                 .quoteVersion(String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion()))
-                .verdict(request.getVerdict())
+                .verdict(verdict.verdict())
                 .quoteTenantId(quote.getTenantId())
                 .matrixId(request.getMatrixId())
                 .breaches(breaches)
@@ -75,8 +82,34 @@ public class ApprovalMatrixBff {
 
     @Transactional(readOnly = true)
     public List<RoutingApprovalDto> listPendingApprovals(String tier) {
-        currentTenant();
+        String tenantId = QuoteTenantResolver.currentTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
+        }
         return approvalRoutingClient.listInbox(tier);
+    }
+
+    /** The matrix band is chosen by the amount, which is the evaluated actual; a non-numeric actual (a clause) is zero. */
+    private static RoutingMatrixSubmitRequest.Breach toRoutingBreach(QuotePolicyVerdict.Breach breach) {
+        BigDecimal actual = decimal(breach.actual());
+        return RoutingMatrixSubmitRequest.Breach.builder()
+                .breachType(breach.thresholdType())
+                .actual(actual)
+                .limit(decimal(breach.limit()))
+                .amount(actual == null ? BigDecimal.ZERO : actual)
+                .clauseCode(actual == null ? breach.actual() : null)
+                .build();
+    }
+
+    private static BigDecimal decimal(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.trim());
+        } catch (NumberFormatException notNumeric) {
+            return null;
+        }
     }
 
     private static String currentTenant() {

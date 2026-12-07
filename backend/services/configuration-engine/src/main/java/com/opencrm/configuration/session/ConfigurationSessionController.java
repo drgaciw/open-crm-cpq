@@ -1,6 +1,7 @@
 package com.opencrm.configuration.session;
 
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.configuration.dto.ConfigurationComparisonDto;
 import com.opencrm.configuration.dto.ConfigurationSessionDto;
 import com.opencrm.security.CurrentActor;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,6 +46,33 @@ public class ConfigurationSessionController {
         return ApiResponse.success(session, "Configuration session created");
     }
 
+    /**
+     * ReconfigureFrom (DRG-429 / BC-02-06): starts a session for the authenticated caller pre-loaded from the
+     * frozen configuration identified by {@code fromHash}, validated against the current rule set; the
+     * response's {@code drift} reports what changed. The frozen configuration is left untouched and linked.
+     * {@code catalogVersion} is optional (defaults to the frozen configuration's).
+     */
+    @PostMapping("/reconfigure")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Start a configuration session from a frozen ConfigurationHash and report drift "
+            + "against the current rule set (ReconfigureFrom)")
+    public ApiResponse<ConfigurationSessionDto> reconfigureFrom(
+            @RequestParam String fromHash,
+            @RequestParam(required = false) String catalogVersion) {
+        ConfigurationSessionDto session =
+                sessionService.reconfigureFrom(fromHash, catalogVersion, currentActor.id());
+        return ApiResponse.success(session, "Configuration session reconfigured");
+    }
+
+    /** CompareConfigurations (DRG-429 / BC-02-06): the delta between two frozen configurations. */
+    @GetMapping("/compare")
+    @Operation(summary = "Compare two frozen configurations by ConfigurationHash (CompareConfigurations)")
+    public ApiResponse<ConfigurationComparisonDto> compare(
+            @RequestParam String fromHash,
+            @RequestParam String toHash) {
+        return ApiResponse.success(sessionService.compare(fromHash, toHash));
+    }
+
     /** GetSessionState (DRG-424 / BC-02-01): selections, open violations, and available options. */
     @GetMapping("/{id}")
     @Operation(summary = "Get configuration session state: selections, open violations, and available "
@@ -77,6 +105,17 @@ public class ConfigurationSessionController {
             @PathVariable String optionKey) {
         ConfigurationSessionDto session = sessionService.removeSelection(id, optionKey);
         return ApiResponse.success(session, "Selection removed");
+    }
+
+    /**
+     * ApplyDefaults (DRG-427 / BC-02-04). Role-gated in {@code ConfigurationRoleSecurityConfiguration} (filter chain, so a role-less caller is 403); the session is still
+     * tenant-scoped in the service. No account or owner claim is read (drg ruling 2026-12-06, roles only).
+     */
+    @PostMapping("/{id}/defaults")
+    @Operation(summary = "Apply default options to the configuration (ApplyDefaults)")
+    public ApiResponse<ConfigurationSessionDto> applyDefaults(@PathVariable Long id) {
+        ConfigurationSessionDto session = sessionService.applyDefaults(id);
+        return ApiResponse.success(session, "Defaults applied");
     }
 
     @PostMapping("/{id}/validate")

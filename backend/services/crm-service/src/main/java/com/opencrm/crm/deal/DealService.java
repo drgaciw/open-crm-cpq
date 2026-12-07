@@ -1,5 +1,6 @@
 package com.opencrm.crm.deal;
 
+import com.opencrm.crm.config.RecordOwner;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.crm.contact.Contact;
@@ -43,6 +44,7 @@ public class DealService {
         log.debug("Creating deal with name: {}", request.getName());
 
         Deal deal = dealMapper.toEntity(request);
+        deal.setOwnerId(RecordOwner.ownerOrCaller(deal.getOwnerId()));
 
         // Set primary contact if provided
         if (request.getPrimaryContactId() != null) {

@@ -155,6 +155,7 @@ describe('CPQ shared models', () => {
     it('isAttributeDataType guards known values and labels', () => {
       expect(isAttributeDataType('STRING')).toBe(true);
       expect(isAttributeDataType('ENUM')).toBe(true);
+      expect(isAttributeDataType('MONEY')).toBe(true);
       expect(isAttributeDataType('INTEGER')).toBe(false);
       for (const type of ATTRIBUTE_DATA_TYPES) {
         expect(ATTRIBUTE_DATA_TYPE_LABELS[type]).toBeTruthy();

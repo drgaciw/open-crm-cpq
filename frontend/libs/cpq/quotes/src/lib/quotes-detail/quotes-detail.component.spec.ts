@@ -9,7 +9,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
-import { NotificationService } from '@frontend/shared-data-access';
+import { DecisionAuditService, NotificationService } from '@frontend/shared-data-access';
 import { QuoteRejectDialogComponent } from '../quote-reject-dialog/quote-reject-dialog.component';
 import { CopyButtonComponent } from '@frontend/shared-ui';
 import { QuotesDetailComponent } from './quotes-detail.component';
@@ -281,7 +281,8 @@ describe('QuotesDetailComponent', () => {
     expect(getByIdSpy).toHaveBeenCalledWith(1);
   });
 
-  it('acknowledges the current advisory without submitting and dismisses it locally', () => {
+  it('records accept and dismiss on the tier advisory without submitting', () => {
+    localStorage.clear();
     component.tierSuggestion.set({
       status: 'READY',
       suggestion: {
@@ -296,18 +297,29 @@ describe('QuotesDetailComponent', () => {
     });
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    const panel = host.querySelector('app-agent-panel');
-    const button = (name: string) => Array.from(panel?.querySelectorAll('button') ?? [])
+    const panel = () => host.querySelector('app-agent-panel');
+    const button = (name: string) => Array.from(panel()?.querySelectorAll('button') ?? [])
       .find(item => item.textContent?.trim() === name);
     const notification = TestBed.inject(NotificationService);
-    expect(button('Acknowledge')).toBeTruthy();
-    button('Acknowledge')?.click();
-    expect.soft(notification.info).toHaveBeenCalledWith('Advisory acknowledged (not a decision)');
+    const audit = TestBed.inject(DecisionAuditService);
+    expect.soft(host.querySelector('[data-testid="advisory-chip"]')?.textContent).toContain('85%');
+
+    button('Accept')?.click();
+    fixture.detectChanges();
+    expect.soft(notification.info).toHaveBeenCalledWith('Decision recorded (nothing submitted)');
+    expect.soft(audit.entries().slice(-1)[0]).toMatchObject({ recordType: 'QUOTE', area: 'approval-tier', outcome: 'ACCEPTED' });
     expect.soft(component.tierSuggestion()?.status).toBe('READY');
     expect.soft(submitSpy).not.toHaveBeenCalled();
-    expect(button('Dismiss')).toBeTruthy();
+    expect.soft(panel()?.querySelector('[data-testid="advisory-recorded"]')?.textContent)
+      .toContain('You accepted this advisory');
+    expect.soft(host.querySelector('[data-testid="advisory-chip"]')?.textContent).toContain('Accepted');
+
+    component.tierSuggestion.set({ ...component.tierSuggestion()!, suggestion: {
+      ...component.tierSuggestion()!.suggestion!, computedAt: '2026-11-24T18:00:00Z' } });
+    fixture.detectChanges();
     button('Dismiss')?.click();
     fixture.detectChanges();
+    expect.soft(audit.entries().slice(-1)[0]?.outcome).toBe('DISMISSED');
     expect(component.tierSuggestion()).toBeNull();
     expect(host.querySelector('app-agent-panel [aria-label="Evidence"]')).toBeNull();
   });
@@ -382,6 +394,41 @@ describe('QuotesDetailComponent', () => {
     component.onSubmit();
     expect(submitSpy).toHaveBeenCalledWith(1);
     expect(selectedQuote()?.status).toBe('IN_REVIEW');
+  });
+
+  it('prompts before Submit while a confident tier advisory is undecided, and never blocks', () => {
+    localStorage.clear();
+    component.tierSuggestion.set({
+      status: 'READY',
+      suggestion: {
+        value: 'SALES_VP', confidence: 0.85, probabilities: { SALES_VP: 0.85 }, rubricVersion: 'uat',
+        model: 'Fixture', advisory: true, computedAt: '2026-12-05T18:00:00Z',
+      },
+    });
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    component.onSubmit();
+    fixture.detectChanges();
+    expect.soft(submitSpy).not.toHaveBeenCalled();
+    const prompt = host.querySelector('[data-testid="advisory-prompt"]');
+    expect.soft(prompt?.textContent).toContain('85% confidence');
+    const submitAnyway = Array.from(prompt?.querySelectorAll('button') ?? [])
+      .find((b) => b.textContent?.trim() === 'Submit anyway');
+    submitAnyway?.click();
+    fixture.detectChanges();
+    expect.soft(submitSpy).toHaveBeenCalledWith(1);
+    expect(host.querySelector('[data-testid="advisory-prompt"]')).toBeNull();
+  });
+
+  it('does not prompt before Submit for a low-confidence tier advisory', () => {
+    localStorage.clear();
+    const suggestion = {
+      value: 'SALES_VP', confidence: 0.4, probabilities: { SALES_VP: 0.4 }, rubricVersion: 'uat',
+      model: 'Fixture', advisory: true as const, computedAt: '2026-12-05T19:00:00Z',
+    };
+    component.tierSuggestion.set({ status: 'READY', suggestion });
+    component.onSubmit();
+    expect(submitSpy).toHaveBeenCalledTimes(1);
   });
 
   it('disables Calculate/Submit for non-editable status', () => {
@@ -642,7 +689,7 @@ describe('QuotesDetailComponent', () => {
     expect(acceptSpy).not.toHaveBeenCalled();
   });
 
-  it('adds a line item when editable and reloads quote', () => {
+  it('adds a line item when editable and re-prices the quote', () => {
     getByIdSpy.mockClear();
     component.lineForm.setValue({
       productExternalId: 'prod-x',
@@ -660,7 +707,7 @@ describe('QuotesDetailComponent', () => {
       quantity: 2,
       notes: 'addon',
     });
-    expect(getByIdSpy).toHaveBeenCalledWith(1);
+    expect(calculateSpy).toHaveBeenCalledWith(1);
   });
 
   it.each([
@@ -749,7 +796,7 @@ describe('QuotesDetailComponent', () => {
     });
   });
 
-  it('updates a line item via updateLineItem and reloads', () => {
+  it('updates a line item via updateLineItem and re-prices', () => {
     getByIdSpy.mockClear();
     const line = selectedQuote()!.lineItems![0];
     component.startLineEdit(line);
@@ -767,7 +814,7 @@ describe('QuotesDetailComponent', () => {
       quantity: 3,
       sortOrder: line.sortOrder,
     });
-    expect(getByIdSpy).toHaveBeenCalledWith(1);
+    expect(calculateSpy).toHaveBeenCalledWith(1);
     expect(component.editingLineId()).toBeNull();
   });
 
@@ -803,13 +850,77 @@ describe('QuotesDetailComponent', () => {
     expect(component.editForm.getRawValue()).toEqual(draft);
   });
 
-  it('removes a line item via removeLineItem and reloads', () => {
+  it('removes a line item via removeLineItem and re-prices', () => {
     getByIdSpy.mockClear();
     const line = selectedQuote()!.lineItems![0];
     component.onRemoveLineItem(line);
 
     expect(removeLineItemSpy).toHaveBeenCalledWith(1, line.id);
-    expect(getByIdSpy).toHaveBeenCalledWith(1);
+    expect(calculateSpy).toHaveBeenCalledWith(1);
+  });
+
+  describe('DRG-449 waterfall per line and automatic re-pricing', () => {
+    it('shows list, discount, net and margin for each line', () => {
+      const quote = toQuoteDto(MOCK_QUOTES[0]);
+      const [first, second] = quote.lineItems!;
+      selectedQuote.set({
+        ...quote,
+        lineItems: [
+          { ...first, listPrice: 100, discountAmount: 12.5, netPrice: 87.5, marginFraction: 0.352 },
+          { ...second, listPrice: 50, discountAmount: 0, netPrice: 50 },
+        ],
+      });
+      fixture.detectChanges();
+
+      const table = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="quote-lines-table"]')!;
+      const headers = Array.from(table.querySelectorAll('[role="columnheader"]')).map((h) => h.textContent?.trim());
+      expect(headers).toEqual(expect.arrayContaining(['List price', 'Discount', 'Net', 'Margin']));
+      const rows = Array.from(table.querySelectorAll('.line-row:not(.line-head)')) as HTMLElement[];
+      expect(rows[0].querySelector('[data-testid="line-discount"]')?.textContent).toContain('12.50');
+      expect(rows[0].querySelector('[data-testid="line-margin"]')?.textContent?.trim()).toBe('35.2%');
+      // No margin from pricing (placeholder source or missing cost) is shown as unknown, never as 0%.
+      expect(rows[1].querySelector('[data-testid="line-margin"]')?.textContent?.trim()).toBe('—');
+    });
+
+    it('re-prices automatically after a flat line change and shows the server result', () => {
+      getByIdSpy.mockClear();
+      component.lineForm.setValue({ productExternalId: 'prod-x', productName: '', listPrice: 10, quantity: 1, notes: '' });
+      component.onAddLineItem();
+
+      expect(calculateSpy).toHaveBeenCalledExactlyOnceWith(1);
+      expect(getByIdSpy).not.toHaveBeenCalled();
+      expect(component.quote()?.totalAmount).toBe(99999);
+      expect(component.actionBusy()).toBe(false);
+    });
+
+    it('does not auto-reprice a ramp quote: its schedule is checked and calculated by the seller', () => {
+      const quote = toQuoteDto(MOCK_QUOTES[0]);
+      const line = quote.lineItems![0];
+      selectedQuote.set({ ...quote, lineItems: [{ ...line, lineItemType: 'SUBSCRIPTION', billingFrequency: 'MONTHLY',
+        schedule: { steps: [{ sequence: 1, startMonth: 1, months: quote.durationInMonths, quantity: 1,
+          priceBasis: 'ABSOLUTE', unitPrice: 40 }] } }] });
+      fixture.detectChanges();
+      getByIdSpy.mockClear();
+
+      component.onRemoveLineItem(component.lineItems()[0]);
+
+      expect(calculateSpy).not.toHaveBeenCalled();
+      expect(getByIdSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('keeps the line change and explains when automatic re-pricing fails', () => {
+      calculateSpy.mockReturnValue(throwError(() => ({ error: { message: 'Pricing service unavailable' } })));
+      getByIdSpy.mockClear();
+      const line = selectedQuote()!.lineItems![0];
+
+      component.onRemoveLineItem(line);
+
+      expect(removeLineItemSpy).toHaveBeenCalledWith(1, line.id);
+      expect(getByIdSpy).toHaveBeenCalledWith(1);
+      expect(component.actionBusy()).toBe(false);
+      expect(component.actionError()).toContain('automatic re-pricing failed');
+      expect(component.actionError()).toContain('Pricing service unavailable');
+    });
   });
 
   it('does not edit or remove lines when not editable', () => {
@@ -1120,6 +1231,41 @@ describe('QuotesDetailComponent', () => {
     expect(highlights.textContent).toMatch(/\$54,321|54321/);
   });
 
+  it('renders the SLDS record highlights panel with customer, status, totals and validity', async () => {
+    selectedQuote.set({
+      ...toQuoteDto(MOCK_QUOTES[0]),
+      customerExternalId: 'cust-northwind',
+      totalAmount: 54321,
+      arr: 12345,
+      currency: 'USD',
+      validUntil: '2027-01-31',
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('app-page-header') as HTMLElement;
+    expect(header.querySelector('.page-header--record')).toBeTruthy();
+    expect(header.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Quote');
+    expect(header.querySelector('.page-header-icon mat-icon')?.textContent?.trim()).toBe('request_quote');
+    // Quotes use the info object tone everywhere (list view icon and record header, §5.4).
+    expect(header.querySelector('.page-header-icon')?.classList).toContain('page-header-icon--info');
+    const fields: Record<string, string> = {};
+    header.querySelectorAll('.quote-highlights .highlight').forEach((item) => {
+      const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
+      const value = item.querySelector('.highlight-value, app-status-badge');
+      fields[label] = (value?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    });
+    expect(Object.keys(fields)).toEqual(['Quote #', 'Customer', 'Status', 'Total', 'ARR', 'Valid Until']);
+    expect(fields['Customer']).toBe('cust-northwind');
+    expect(fields['Total']).toMatch(/\$54,321/);
+    expect(fields['Valid Until']).toBe('Jan 31, 2027');
+    // e2e hook: `.quote-highlights app-status-badge` (uat/suites/quotes.mjs)
+    expect(header.querySelector('.quote-highlights app-status-badge')).toBeTruthy();
+  });
+
   it('wraps the complete stored Description inside the read-only Pricing details card', () => {
     const stored = 'Owned reference ' + 'X'.repeat(220);
     selectedQuote.set({ ...selectedQuote()!, description: stored });
@@ -1133,6 +1279,22 @@ describe('QuotesDetailComponent', () => {
     expect(description).toBeTruthy();
     expect(description!.textContent?.trim()).toBe(stored);
     expect(getComputedStyle(description!).overflowWrap).toBe('anywhere');
+  });
+
+  it('renders the primary lifecycle actions as SLDS 2 brand buttons (§5.5)', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const actions = el.querySelector('app-page-header .header-actions') as HTMLElement;
+    const byLabel = (label: string) =>
+      Array.from(actions.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.replace(/\s+/g, ' ').trim().endsWith(label),
+      );
+    for (const label of ['Submit', 'Send', 'Accept']) {
+      const button = byLabel(label);
+      expect(button?.hasAttribute('mat-flat-button')).toBe(true);
+      expect(button?.hasAttribute('mat-raised-button')).toBe(false);
+    }
+    expect(byLabel('Calculate')?.hasAttribute('mat-stroked-button')).toBe(true);
+    expect(actions.querySelector('[data-testid="quote-more-actions"]')).toBeTruthy();
   });
 
   it('organizes the detail body into Lines / Pricing / Documents tabs', () => {
@@ -1227,7 +1389,7 @@ describe('QuotesDetailComponent', () => {
     expect(removeLineItemSpy).not.toHaveBeenCalled();
     expect(component.selectedLineIds().size).toBe(0);
     expect(component.lineSelection.isEmpty()).toBe(true);
-    expect(getByIdSpy).toHaveBeenCalledExactlyOnceWith(1);
+    expect(calculateSpy).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it('refreshes and clears the stale selection after a bulk version conflict', () => {

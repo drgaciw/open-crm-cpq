@@ -15,7 +15,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { Subject } from 'rxjs';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { debounceTime, filter, tap } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 /**
@@ -71,12 +71,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
 
     .search-icon {
-      color: #757575;
-      margin-right: 8px;
+      color: var(--crm-color-weak, #747474);
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      margin: 0 var(--crm-space-xs, 4px) 0 var(--crm-space-sm, 8px);
     }
 
     .search-input {
-      font-size: 14px;
+      font-size: var(--crm-font-size-sm, 0.8125rem);
     }
 
     .clear-button {
@@ -84,7 +87,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     }
 
     :host ::ng-deep .mat-mdc-form-field-infix {
-      min-height: 48px;
+      min-height: var(--mat-form-field-container-height, 32px);
       display: flex;
       align-items: center;
     }
@@ -106,7 +109,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 })
 export class SearchInputComponent {
   private readonly destroyRef = inject(DestroyRef);
-  private readonly searchSubject = new Subject<string>();
+  /** Typed terms; `null` (from setValue) cancels a term still waiting in the debounce. */
+  private readonly searchSubject = new Subject<string | null>();
 
   // Inputs using signal-based API
   placeholder = input<string>('Search...');
@@ -118,12 +122,16 @@ export class SearchInputComponent {
   // Internal state
   searchValue = signal<string>('');
 
+  /** The last term emitted (or set by the host), so a repeat of it is not emitted again. */
+  private lastTerm: string | undefined;
+
   constructor() {
     // Set up debounced search
     this.searchSubject
       .pipe(
         debounceTime(this.debounceMs()),
-        distinctUntilChanged(),
+        filter((searchTerm): searchTerm is string => searchTerm !== null && searchTerm !== this.lastTerm),
+        tap((searchTerm) => (this.lastTerm = searchTerm)),
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe((searchTerm) => {
@@ -134,6 +142,17 @@ export class SearchInputComponent {
   onSearchChange(value: string): void {
     this.searchValue.set(value);
     this.searchSubject.next(value);
+  }
+
+  /**
+   * Shows a term the host restored (for example from the URL) without emitting it.
+   * Typing that same term again later is then a no-op, and typing any other term emits.
+   * A typed term still waiting in the debounce is dropped, so it cannot overwrite the restore.
+   */
+  setValue(value: string): void {
+    this.searchValue.set(value);
+    this.lastTerm = value;
+    this.searchSubject.next(null);
   }
 
   clearSearch(): void {

@@ -17,9 +17,9 @@ spring:
             - name: RequestRateLimiter
               args:
                 key-resolver: "#{@clientKeyResolver}"
-                redis-rate-limiter.replenishRate: ${RATE_LIMIT_REPLENISH_RATE:50}
-                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BURST_CAPACITY:100}
-                redis-rate-limiter.requestedTokens: ${RATE_LIMIT_REQUESTED_TOKENS:1}
+                "[redis-rate-limiter.replenishRate]": ${RATE_LIMIT_REPLENISH_RATE:50}
+                "[redis-rate-limiter.burstCapacity]": ${RATE_LIMIT_BURST_CAPACITY:100}
+                "[redis-rate-limiter.requestedTokens]": ${RATE_LIMIT_REQUESTED_TOKENS:1}
           globalcors:
             corsConfigurations:
               '[/**]':
@@ -220,6 +220,16 @@ spring:
                     fallbackUri: forward:/fallback/configuration
 
             # Approval Routing routes
+            # DRG-980: approval submits are service-only (quote-service's own token). The gateway answers 404 and never
+            # proxies POST to the two submit paths; reads and decisions still go to approval-routing below.
+            - id: approval-submit-not-routed
+              uri: no://op
+              predicates:
+                - Method=POST
+                - Path=/api/v1/approvals,/api/v1/approvals/,/api/v1/approvals/matrix-submissions,/api/v1/approvals/matrix-submissions/,/api/v1/cpq/approvals,/api/v1/cpq/approvals/,/api/v1/cpq/approvals/matrix-submissions,/api/v1/cpq/approvals/matrix-submissions/
+              filters:
+                - SetStatus=404
+
             - id: approval-routing
               uri: ${APPROVAL_ROUTING_URI:http://localhost:8085}
               predicates:
@@ -444,19 +454,19 @@ management:
   metrics:
     distribution:
       percentiles-histogram:
-        http.server.requests: true
+        "[http.server.requests]": true
       percentiles:
-        http.server.requests: 0.5, 0.90, 0.95, 0.99
+        "[http.server.requests]": 0.5, 0.90, 0.95, 0.99
       slo:
-        http.server.requests: 50ms, 100ms, 200ms, 500ms
+        "[http.server.requests]": 50ms, 100ms, 200ms, 500ms
 
 # Logging
 logging:
   level:
-    org.springframework.cloud.gateway: INFO
+    "[org.springframework.cloud.gateway]": INFO
     # DEBUG would log session and token handling details (ADR-016 step 3).
-    org.springframework.security: INFO
-    com.opencrm: DEBUG
+    "[org.springframework.security]": INFO
+    "[com.opencrm]": DEBUG
 
 ---
 # Development profile
@@ -633,6 +643,16 @@ spring:
                   args:
                     name: configurationCircuitBreaker
                     fallbackUri: forward:/fallback/configuration
+
+            # DRG-980: approval submits are service-only (quote-service's own token). The gateway answers 404 and never
+            # proxies POST to the two submit paths; reads and decisions still go to approval-routing below.
+            - id: approval-submit-not-routed
+              uri: no://op
+              predicates:
+                - Method=POST
+                - Path=/api/v1/approvals,/api/v1/approvals/,/api/v1/approvals/matrix-submissions,/api/v1/approvals/matrix-submissions/,/api/v1/cpq/approvals,/api/v1/cpq/approvals/,/api/v1/cpq/approvals/matrix-submissions,/api/v1/cpq/approvals/matrix-submissions/
+              filters:
+                - SetStatus=404
 
             - id: approval-routing
               uri: http://localhost:8085

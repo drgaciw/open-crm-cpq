@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * API response DTO for configuration sessions.
@@ -37,6 +38,18 @@ public class ConfigurationSessionDto {
     private String tenantId;
     private ConfigurationStatus status;
     private Map<String, String> selections;
+    /**
+     * ApplyDefaults (DRG-427): the option keys in {@code selections} that were filled by a default rather than chosen
+     * by the seller. Empty when none.
+     */
+    private Set<String> defaultedOptionKeys;
+    /** ApplyDefaults response only (DRG-427): DEFAULT targets not applied, and why. Absent from other responses. */
+    private List<SkippedDefaultDto> skippedDefaults;
+    /**
+     * ApplyDefaults response only (DRG-427): true when the pass limit was reached while defaults were still being
+     * found, so more may remain; call again to continue. Absent from other responses.
+     */
+    private Boolean defaultsTruncated;
     private boolean valid;
     private String validationErrors;
     /**
@@ -47,15 +60,32 @@ public class ConfigurationSessionDto {
     private List<ConfigurationViolation> openViolations;
     /**
      * Candidate option (product) ids not yet selected and not excluded by current selections
-     * (GetSessionState, DRG-424). Computed live; not persisted.
+     * (GetSessionState, DRG-424; also on every SelectOption/DeselectOption response, DRG-425). Computed live;
+     * not persisted.
      */
     private List<Long> availableOptionIds;
+    /**
+     * SelectOption/DeselectOption only (DRG-425): options offered after the change that were not offered before it.
+     * Absent from other responses.
+     */
+    private List<Long> newlyAvailableOptionIds;
+    /**
+     * SelectOption/DeselectOption only (DRG-425): options offered before the change that no longer are, excluding
+     * an option that left the list only because it is now selected. Absent from other responses.
+     */
+    private List<Long> newlyUnavailableOptionIds;
     private Instant completedAt;
     private Instant expiresAt;
     /** Deterministic ConfigurationHash, set once FreezeConfiguration freezes the session (DRG-428). */
     private String configurationHash;
     /** Set once FreezeConfiguration freezes the session (DRG-428); {@code null} until then. */
     private Instant frozenAt;
+    /** ReconfigureFrom (DRG-429): ConfigurationHash of the frozen configuration this session was pre-loaded from. */
+    private String reconfiguredFromHash;
+    /** ReconfigureFrom (DRG-429): id of the frozen session this session was pre-loaded from. */
+    private Long reconfiguredFromSessionId;
+    /** ReconfigureFrom response only (DRG-429 AC1): drift against the current rule set. Not persisted. */
+    private ConfigurationDriftDto drift;
     private Instant createdAt;
     private Instant updatedAt;
     private String createdBy;

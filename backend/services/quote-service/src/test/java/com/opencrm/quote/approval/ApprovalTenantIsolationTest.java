@@ -29,8 +29,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Security H4, negative cases C16 and C17. There is no escalate write on the approval API;
- * approve and reject are the decision writes, and both are tenant-scoped.
+ * Security H4, negative cases C16 and C17. Approve and reject are the decision writes, and both are
+ * tenant-scoped. Escalate is covered over HTTP in {@code ApprovalEscalateTenantHttpTest} (DRG-986).
  */
 @ExtendWith(MockitoExtension.class)
 class ApprovalTenantIsolationTest {
@@ -208,7 +208,7 @@ class ApprovalTenantIsolationTest {
                 .name("Quote " + id)
                 .customerExternalId(accountId)
                 .tenantId(tenantId)
-                .status(QuoteStatus.DRAFT)
+                .status(QuoteStatus.DRAFT).approvalTier("DEAL_DESK")
                 .build();
         quote.setId(id);
         quote.setVersion(3L);

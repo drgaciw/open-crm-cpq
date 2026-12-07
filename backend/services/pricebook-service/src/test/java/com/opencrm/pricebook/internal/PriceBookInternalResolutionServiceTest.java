@@ -5,6 +5,8 @@ import com.opencrm.pricebook.PriceBook;
 import com.opencrm.pricebook.PriceBookEntry;
 import com.opencrm.pricebook.PriceBookEntryRepository;
 import com.opencrm.pricebook.PriceBookRepository;
+import com.opencrm.pricebook.PriceBookStatus;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -260,6 +262,64 @@ class PriceBookInternalResolutionServiceTest {
                 .build();
 
         when(priceBookRepository.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.of(expiredDefault));
+
+        assertThatThrownBy(() -> service.resolveBatch(null, List.of("SKU-1")))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("No price book found");
+    }
+
+    /*
+     * DRG-949 AC-1 / AC-2 (C03 red evidence). Live resolution should use only PUBLISHED books. These tests
+     * encode the Proposed OQ-1 semantics (not yet owner-decided): a DRAFT regional book falls through to the
+     * PUBLISHED default, as an out-of-date regional book does today; a DRAFT default book is NO_PRICE_BOOK
+     * (fail closed rather than price a live quote from an unfinished edit).
+     *
+     * Disabled because the fix is blocked on OQ-2 / G04: the V10 migration backfilled PUBLISHED only where
+     * effective_date IS NOT NULL AND effective_date <= CURRENT_DATE at migration time, so books with a NULL
+     * effective date, books future-dated at V10 time, and books created after V10 but never published are
+     * DRAFT yet resolve today. A PUBLISHED-only filter would stop pricing those. See
+     * docs/plans/drg-949-live-price-book-published-only-brief.md.
+     */
+    private static final String DRG_949_HOLD = "DRG-949: blocked on OQ-2 / G04 data step (V10 backfill was partial)";
+
+    @Test
+    @Disabled(DRG_949_HOLD)
+    void resolveBatchSkipsDraftRegionalBookAndFallsBackToPublishedDefault() {
+        PriceBook draftRegionalBook = PriceBook.builder()
+                .id(42L)
+                .region("EMEA")
+                .currency("EUR")
+                .status(PriceBookStatus.DRAFT)
+                .effectiveDate(LocalDate.now().minusDays(1))
+                .build();
+        PriceBook publishedDefault = PriceBook.builder()
+                .id(7L)
+                .currency("USD")
+                .isDefault(true)
+                .status(PriceBookStatus.PUBLISHED)
+                .effectiveDate(LocalDate.now().minusDays(1))
+                .build();
+
+        when(priceBookRepository.findByRegionAndDeletedFalse("EMEA")).thenReturn(Optional.of(draftRegionalBook));
+        when(priceBookRepository.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.of(publishedDefault));
+
+        ResolveBatchResponse response = service.resolveBatch("EMEA", List.of());
+
+        assertThat(response.getPriceBookId()).isEqualTo(7L);
+    }
+
+    @Test
+    @Disabled(DRG_949_HOLD)
+    void resolveBatchRejectsDraftDefaultBook() {
+        PriceBook draftDefault = PriceBook.builder()
+                .id(7L)
+                .currency("USD")
+                .isDefault(true)
+                .status(PriceBookStatus.DRAFT)
+                .effectiveDate(LocalDate.now().minusDays(1))
+                .build();
+
+        when(priceBookRepository.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.of(draftDefault));
 
         assertThatThrownBy(() -> service.resolveBatch(null, List.of("SKU-1")))
                 .isInstanceOf(BusinessException.class)

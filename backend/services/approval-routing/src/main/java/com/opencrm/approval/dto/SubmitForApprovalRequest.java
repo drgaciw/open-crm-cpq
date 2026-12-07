@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * {@code SubmitForApproval}. The requester is the caller. {@code quoteTenantId} is the quote row's tenant, copied by
+ * {@code SubmitForApproval}. DRG-980: the caller is an allowlisted service; the requester is {@link #actingUserId}. {@code quoteTenantId} is the quote row's tenant, copied by
  * the quote BFF from the quote, and must match the caller's {@code tid}. There is no approver tier on this body:
  * the matrix chooses the role.
  */
@@ -30,6 +30,10 @@ public class SubmitForApprovalRequest {
 
     @NotNull
     private PolicyVerdict verdict;
+
+    /** Entra object id of the person who asked, from quote-service. Never a service actor. */
+    @NotBlank
+    private String actingUserId;
 
     @NotBlank
     private String quoteTenantId;

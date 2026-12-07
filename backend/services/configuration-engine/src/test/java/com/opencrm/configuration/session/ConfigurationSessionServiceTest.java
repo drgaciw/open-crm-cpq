@@ -8,6 +8,7 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.ConfigurationCommittedEvent;
 import com.opencrm.common.event.dto.ConfigurationFrozenEvent;
 import com.opencrm.common.event.dto.ConfigurationSessionStartedEvent;
+import com.opencrm.common.event.dto.OptionSelectedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.configuration.constraint.ConstraintSolver;
@@ -17,6 +18,9 @@ import com.opencrm.configuration.mapper.ConfigurationSessionMapper;
 import com.opencrm.configuration.model.ConfigurationModel;
 import com.opencrm.configuration.model.ConfigurationModelCache;
 import com.opencrm.configuration.model.ConfigurationModelCompiler;
+import com.opencrm.security.test.TestCallers;
+import com.opencrm.security.test.TestTokens;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,16 +66,30 @@ class ConfigurationSessionServiceTest {
     @Mock
     private ConfigurationSessionMapper sessionMapper;
 
+    @Mock
+    private com.opencrm.configuration.product.ProductOwnershipClient productOwnership;
+
     @InjectMocks
     private ConfigurationSessionService sessionService;
 
     private ConfigurationSession session;
 
+    /** DRG-950: the {id} routes are tenant- and owner-scoped, so the owner signs in, in the session's tenant. */
+    private static final String TENANT = "tenant-a";
+    private static final String OWNER = TestTokens.oidOf("user-1");
+
+    @AfterEach
+    void signOut() {
+        TestCallers.clear();
+    }
+
     @BeforeEach
     void setUp() {
+        TestCallers.signInUserInTenant("user-1", TENANT, null, "CPQ.User");
         session = ConfigurationSession.builder()
                 .productId("PROD-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .valid(false)
                 .selections(new HashMap<>())
@@ -287,7 +305,8 @@ class ConfigurationSessionServiceTest {
     void rejectCompleteBundleSession() {
         ConfigurationSession bundleSession = ConfigurationSession.builder()
                 .bundleId("BUNDLE-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .selections(new HashMap<>())
                 .valid(true) // valid, so only the bundle guard can be what rejects this
@@ -341,7 +360,8 @@ class ConfigurationSessionServiceTest {
 
         ConfigurationSession secondSession = ConfigurationSession.builder()
                 .productId("PROD-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .catalogVersion("catalog-v9")
                 .ruleSetVersion("product-PROD-001-v1")
@@ -382,7 +402,8 @@ class ConfigurationSessionServiceTest {
     void rejectFreezeBundleSession() {
         ConfigurationSession bundleSession = ConfigurationSession.builder()
                 .bundleId("BUNDLE-001")
-                .userId("user-1")
+                .userId(OWNER)
+                .tenantId(TENANT)
                 .status(ConfigurationStatus.IN_PROGRESS)
                 .selections(new HashMap<>())
                 .valid(true)
@@ -444,6 +465,165 @@ class ConfigurationSessionServiceTest {
         assertFrozenImmutable(() -> sessionService.validate(1L));
         assertFrozenImmutable(() -> sessionService.complete(1L));
         verify(sessionRepository, never()).save(any());
+    }
+
+    // --- DRG-425 / BC-02-02: SelectOption / DeselectOption with real-time validation -------------------------------
+
+    @Test
+    @DisplayName("DRG-425 AC1: select returns violations, available options and the newly available/unavailable diff")
+    void selectReturnsViolationsAvailableOptionsAndDiff() {
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenReturn(session);
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.of(List.of(
+                ConfigurationViolation.builder().ruleType("REQUIRES").description("30 requires 70").build())));
+        // before the change: 30, 40, 60 are offered; after selecting 30: 60 stays, 40 is now excluded, 50 unlocked
+        when(constraintSolver.availableOptionIds(any())).thenReturn(List.of(30L, 40L, 60L), List.of(60L, 50L));
+
+        ConfigurationSessionDto result = sessionService.addSelection(1L, "addon", "30");
+
+        assertEquals(1, result.getOpenViolations().size());
+        assertEquals("30 requires 70", result.getOpenViolations().get(0).getDescription());
+        assertEquals(List.of(60L, 50L), result.getAvailableOptionIds());
+        assertEquals(List.of(50L), result.getNewlyAvailableOptionIds());
+        // 30 left the available list because it is now selected, not because it became unavailable
+        assertEquals(List.of(40L), result.getNewlyUnavailableOptionIds());
+        assertFalse(result.isValid());
+    }
+
+    @Test
+    @DisplayName("DRG-425 AC1: deselect returns violations, available options and the diff")
+    void deselectReturnsViolationsAvailableOptionsAndDiff() {
+        session.addSelection("addon", "30");
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenReturn(session);
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
+        when(constraintSolver.availableOptionIds(any())).thenReturn(List.of(60L, 50L), List.of(30L, 40L, 60L));
+
+        ConfigurationSessionDto result = sessionService.removeSelection(1L, "addon");
+
+        assertEquals(List.of(), result.getOpenViolations());
+        assertEquals(List.of(30L, 40L, 60L), result.getAvailableOptionIds());
+        assertEquals(List.of(30L, 40L), result.getNewlyAvailableOptionIds());
+        assertEquals(List.of(50L), result.getNewlyUnavailableOptionIds());
+        assertTrue(result.isValid());
+    }
+
+    @Test
+    @DisplayName("DRG-425 AC1: availability is computed before the change and after it, on the same session")
+    void availabilityIsReadBeforeAndAfterTheChange() {
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenReturn(session);
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
+        List<Map<String, String>> seen = new java.util.ArrayList<>();
+        when(constraintSolver.availableOptionIds(any())).thenAnswer(inv -> {
+            ConfigurationSession s = inv.getArgument(0);
+            seen.add(Map.copyOf(s.getSelections()));
+            return List.of();
+        });
+
+        sessionService.addSelection(1L, "addon", "30");
+
+        assertEquals(List.of(Map.of(), Map.of("addon", "30")), seen);
+    }
+
+    @Test
+    @DisplayName("DRG-425 AC3: select emits OptionSelected v1 through the outbox")
+    void selectEmitsOptionSelected() {
+        session.setCatalogVersion("catalog-v9");
+        session.setRuleSetVersion("product-PROD-001-v1");
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenReturn(session);
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
+        AtomicReference<Object> payload = new AtomicReference<>();
+        AtomicReference<String> correlationInScope = new AtomicReference<>();
+        doAnswer(invocation -> {
+            payload.set(invocation.getArgument(3));
+            correlationInScope.set(EventCorrelation.current().map(EventCorrelation.Context::correlationId).orElse(null));
+            return null;
+        }).when(outboxEventPublisher).publish(
+                eq("ConfigurationSession"), eq("1"), eq(EventContractRegistry.CONFIGURATION_OPTION_SELECTED_V1), any());
+
+        sessionService.addSelection(1L, "color", "red");
+
+        OptionSelectedEvent event = (OptionSelectedEvent) payload.get();
+        assertNotNull(event, "OptionSelected must be published once for the select");
+        assertEquals("OptionSelected", event.getEventType());
+        assertEquals(1, event.getEventVersion());
+        assertEquals(OptionSelectedEvent.ACTION_SELECTED, event.getAction());
+        assertEquals("1", event.getSessionId());
+        assertEquals("PROD-001", event.getProductId());
+        assertEquals("catalog-v9", event.getCatalogVersion());
+        assertEquals("product-PROD-001-v1", event.getRuleSetVersion());
+        assertEquals(OWNER, event.getUserId());
+        assertEquals("color", event.getOptionKey());
+        assertEquals("red", event.getOptionValue());
+        assertNull(event.getPreviousOptionValue());
+        assertTrue(event.isValid());
+        assertNotNull(event.getOccurredAt());
+        assertEquals("select-option", event.getCorrelation().getCausationId());
+        assertEquals("configuration-engine", event.getCorrelation().getSourceService());
+        assertEquals(event.getCorrelation().getCorrelationId(), correlationInScope.get(),
+                "ADR-018 D4: envelope correlation matches the payload snapshot");
+    }
+
+    @Test
+    @DisplayName("DRG-425 AC3: replacing an option's value carries the previous value")
+    void reselectCarriesPreviousValue() {
+        session.addSelection("color", "red");
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenReturn(session);
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
+        AtomicReference<Object> payload = new AtomicReference<>();
+        doAnswer(invocation -> {
+            payload.set(invocation.getArgument(3));
+            return null;
+        }).when(outboxEventPublisher).publish(any(), any(), any(), any());
+
+        sessionService.addSelection(1L, "color", "blue");
+
+        OptionSelectedEvent event = (OptionSelectedEvent) payload.get();
+        assertEquals(OptionSelectedEvent.ACTION_SELECTED, event.getAction());
+        assertEquals("blue", event.getOptionValue());
+        assertEquals("red", event.getPreviousOptionValue());
+    }
+
+    @Test
+    @DisplayName("DRG-425 AC3: deselect emits the same OptionSelected v1 contract with action DESELECTED")
+    void deselectEmitsOptionSelectedWithDeselectedAction() {
+        session.addSelection("color", "red");
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenReturn(session);
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
+        AtomicReference<Object> payload = new AtomicReference<>();
+        doAnswer(invocation -> {
+            payload.set(invocation.getArgument(3));
+            return null;
+        }).when(outboxEventPublisher).publish(
+                eq("ConfigurationSession"), eq("1"), eq(EventContractRegistry.CONFIGURATION_OPTION_SELECTED_V1), any());
+
+        sessionService.removeSelection(1L, "color");
+
+        OptionSelectedEvent event = (OptionSelectedEvent) payload.get();
+        assertNotNull(event);
+        assertEquals(OptionSelectedEvent.ACTION_DESELECTED, event.getAction());
+        assertEquals("color", event.getOptionKey());
+        assertNull(event.getOptionValue());
+        assertEquals("red", event.getPreviousOptionValue());
+        assertEquals("deselect-option", event.getCorrelation().getCausationId());
+    }
+
+    @Test
+    @DisplayName("DRG-425 AC3: no OptionSelected when the selection did not change")
+    void noEventWhenSelectionUnchanged() {
+        session.addSelection("color", "red");
+        when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any())).thenReturn(session);
+        when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
+
+        sessionService.addSelection(1L, "color", "red");   // same value again
+        sessionService.removeSelection(1L, "size");        // never selected
+
+        verify(outboxEventPublisher, never()).publish(any(), any(), any(), any());
     }
 
     private static void assertFrozenImmutable(Runnable action) {

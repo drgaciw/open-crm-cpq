@@ -90,15 +90,12 @@ public class ApprovalService {
      */
     public QuotePolicyEvaluationResponse evaluatePolicy(Long quoteId) {
         requireSeller();
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
-        String tenantId = SecurityUtils.getCurrentUser().map(UserContext::getTenantId)
-                .filter(value -> !value.isBlank()).orElseThrow(() -> new BusinessException(
+        // A user without a tenant is refused as before, whatever the principal type (DRG-962).
+        SecurityUtils.getCurrentUser().map(UserContext::getTenantId).filter(value -> !value.isBlank())
+                .orElseThrow(() -> new BusinessException(
                         "Tenant identity is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED"));
-        if (quote.getTenantId() != null && !tenantId.equals(quote.getTenantId())) {
-            throw new BusinessException(
-                    "Quote tenant does not match the caller", HttpStatus.FORBIDDEN, "TENANT_MISMATCH");
-        }
+        // 404 for a missing, another tenant's, or untenanted quote (DRG-962), as on the core quote routes.
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
         QuotePolicyVerdict verdict = quotePolicyEvaluation.evaluate(quote);
         if (!verdict.configured()) {
             throw new BusinessException(
@@ -115,6 +112,9 @@ public class ApprovalService {
         }
     }
 
+    /** Fail-closed tier when pricing sets none. CFO is the highest authority; ApprovalPolicyGateTest guards the choice. */
+    private static final ApprovalTier HIGHEST_TIER = ApprovalTier.CFO;
+
     public ApprovalRequestDto submitForApproval(Long quoteId, ApprovalSubmitRequest request) {
         log.debug("Submitting quote {} for approval at tier {} via approval-routing", quoteId, request.getTier());
 
@@ -130,10 +130,7 @@ public class ApprovalService {
                     && !request.getExpectedVersion().equals(quote.getApprovalSubmissionVersion())) {
                 throw staleSubmission();
             }
-            if (!request.getTier().name().equals(quote.getApprovalTier())) {
-                throw new BusinessException("A different approval tier is already pending",
-                        HttpStatus.CONFLICT, "APPROVAL_SUBMISSION_CONFLICT");
-            }
+            // The submitted tier is server-derived (priced tier), so the request's tier says nothing about a replay.
             // A repeated command must not regress an already committed quote projection.
             return toDtoFromRouting(approvalRoutingClient.getById(quote.getApprovalSubmissionId()));
         }
@@ -168,18 +165,29 @@ public class ApprovalService {
             throw new PolicyBlockedException(policyVerdict.summary(), policyVerdict.reasonCodes());
         }
 
+        // DRG-960 AC-4: the tier priced for this quote is the tier submitted. The quote mapper never takes
+        // approvalTier from a request body. DRG-983 AC-4: when pricing has set no tier the request does not choose
+        // one either; the submit fails closed to the highest-authority tier.
+        String tier = quote.getApprovalTier();
+        if (tier == null || tier.isBlank()) {
+            tier = HIGHEST_TIER.name();
+            log.warn("Quote {} has no priced approval tier; routing to {} (request tier {} ignored)",
+                    quoteId, tier, request.getTier());
+        }
+
         Long submissionVersion = quote.getVersion();
         RoutingApprovalDto remote = approvalRoutingClient.submit(RoutingApprovalSubmitRequest.builder()
                 .idempotencyKey("quote-submit:" + quote.getId() + ":" + quote.getUuid() + ":" + submissionVersion)
                 .quoteId(String.valueOf(quoteId))
-                .tier(request.getTier().name())
+                .actingAccountId(quote.getCustomerExternalId())
+                .tier(tier)
                 .reason("Quote approval submitted via BFF")
                 .pricingFingerprint(fingerprint)
                 .governingPeriod(fingerprint == null ? null : 1)
                 .build());
 
         if (!String.valueOf(quoteId).equals(remote.getQuoteId()) || remote.getId() == null
-                || !request.getTier().name().equals(remote.getApprovalTier()) || !"PENDING".equals(remote.getStatus())) {
+                || !tier.equals(remote.getApprovalTier()) || !"PENDING".equals(remote.getStatus())) {
             throw new BusinessException("Routing returned an incompatible submission",
                     HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_INVALID_RESPONSE");
         }
@@ -188,7 +196,7 @@ public class ApprovalService {
         RoutingApprovalDto current = approvalRoutingClient.getById(remote.getId());
         if (current == null || !remote.getId().equals(current.getId())
                 || !String.valueOf(quoteId).equals(current.getQuoteId())
-                || !request.getTier().name().equals(current.getApprovalTier())
+                || !tier.equals(current.getApprovalTier())
                 || !java.util.Set.of("PENDING", "APPROVED", "REJECTED").contains(current.getStatus())) {
             throw new BusinessException("Canonical approval changed; refresh before continuing",
                     HttpStatus.CONFLICT, "APPROVAL_SUBMISSION_STATE_CHANGED");
@@ -198,11 +206,11 @@ public class ApprovalService {
         // Single-writer: do NOT persist a local ApprovalRequest on submit.
         quote.setStatus(quoteStatusFor(current.getStatus()));
         quote.setApprovalState(ApprovalState.valueOf(current.getStatus()));
-        quote.setApprovalTier(request.getTier().name());
+        quote.setApprovalTier(tier);
         quoteRepository.save(quote);
 
         log.info("Quote {} submitted for {} approval (routing id={})",
-                quote.getQuoteNumber(), request.getTier(), remote.getId());
+                quote.getQuoteNumber(), tier, remote.getId());
         return toDtoFromRouting(current);
     }
 

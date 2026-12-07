@@ -35,7 +35,15 @@ public class QuoteLineItemDto {
     private BigDecimal extendedAmount;
     private String billingFrequency;
     private int sortOrder;
+    /** DRG-448. Stable line number on the quote. */
+    private Integer lineNumber;
+    /** DRG-448. Frozen configuration the line references, when it has one. */
+    private String configurationHash;
+    /** DRG-448. GroupLines label, when the line is grouped. */
+    private String groupName;
     private String pricingExplanationCode;
+    /** DRG-449. Cost-basis margin from the last calculate, as a fraction (0.35 = 35%); null when none. */
+    private BigDecimal marginFraction;
     private String notes;
     private RampScheduleDto schedule;
     /** Priced ramp periods from calculate. Same fields as {@link PricedPeriodView}. */

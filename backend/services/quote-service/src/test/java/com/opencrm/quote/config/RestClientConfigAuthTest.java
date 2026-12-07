@@ -64,6 +64,17 @@ class RestClientConfigAuthTest {
     }
 
     @Test
+    @DisplayName("DRG-980: approval submits get quote-service's own token even inside a user's request")
+    void approvalSubmitUsesTheServiceToken() {
+        signInAlice();
+
+        expectBearer(config.approvalRoutingSubmitRestClient("http://routing.test", outboundAuth),
+                "http://routing.test", "/api/v1/approvals", "quote-service-token");
+        expectBearer(config.approvalRoutingSubmitRestClient("http://routing.test", outboundAuth),
+                "http://routing.test", "/api/v1/approvals/matrix-submissions", "quote-service-token");
+    }
+
+    @Test
     @DisplayName("configuration-engine /internal evaluate gets quote-service's token, not the user's")
     void serviceTokenToInternal() {
         signInAlice();

@@ -69,13 +69,13 @@ function httpErrorMessage(err: unknown, fallback: string): string {
     <h2 mat-dialog-title>{{ editing ? 'Edit configuration rule' : 'New configuration rule' }}</h2>
     <mat-dialog-content>
       @if (error()) {
-        <div class="error-banner" role="alert">
+        <div class="error-banner crm-dialog-banner" role="alert">
           <mat-icon>error_outline</mat-icon>
           <span>{{ error() }}</span>
         </div>
       }
-      <form [formGroup]="form" class="create-form" (ngSubmit)="onSubmit()">
-        <mat-form-field appearance="outline" class="full-width">
+      <form [formGroup]="form" class="crm-dialog-form" (ngSubmit)="onSubmit()">
+        <mat-form-field appearance="outline">
           <mat-label>Name</mat-label>
           <input
             matInput
@@ -88,7 +88,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           }
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Rule type</mat-label>
           <mat-select formControlName="ruleType" aria-label="Rule type">
             @for (t of ruleTypes; track t) {
@@ -100,7 +100,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           }
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Target product ID (optional)</mat-label>
           <input
             matInput
@@ -110,7 +110,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           />
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Condition expression (optional)</mat-label>
           <textarea
             matInput
@@ -123,7 +123,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           <mat-hint>Stored as text; no SpEL evaluation here</mat-hint>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Description (optional)</mat-label>
           <textarea
             matInput
@@ -134,12 +134,12 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           ></textarea>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Error message (optional)</mat-label>
           <textarea matInput formControlName="errorMessage" rows="2" maxlength="500"></textarea>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Status</mat-label>
           <mat-select formControlName="status">
             @for (status of statuses; track status) {
@@ -148,19 +148,18 @@ function httpErrorMessage(err: unknown, fallback: string): string {
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="full-width">
+        <mat-form-field appearance="outline">
           <mat-label>Priority</mat-label>
           <input matInput type="number" formControlName="priority" />
         </mat-form-field>
       </form>
     </mat-dialog-content>
-    <mat-dialog-actions align="end">
+    <mat-dialog-actions align="end" class="crm-dialog-actions">
       <button mat-button type="button" [disabled]="saving()" (click)="onCancel()">
         Cancel
       </button>
       <button
-        mat-raised-button
-        color="primary"
+        mat-flat-button
         type="button"
         [disabled]="form.invalid || saving()"
         [attr.aria-label]="saving() ? (editing ? 'Save' : 'Create') : null"
@@ -174,31 +173,6 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       </button>
     </mat-dialog-actions>
   `,
-  styles: [
-    `
-      .create-form {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        min-width: min(440px, 90vw);
-        padding-top: 8px;
-      }
-      .full-width {
-        width: 100%;
-      }
-      .error-banner {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 12px;
-        padding: 8px 10px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
-        font-size: 0.875rem;
-      }
-    `,
-  ],
 })
 export class ConfigRuleCreateDialogComponent {
   private readonly dialogRef = inject(

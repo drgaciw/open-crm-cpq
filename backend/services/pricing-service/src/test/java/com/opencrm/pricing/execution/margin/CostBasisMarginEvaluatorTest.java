@@ -293,6 +293,32 @@ class CostBasisMarginEvaluatorTest {
     }
 
     @Test
+    @DisplayName("DRG-311 replay: judged on the recorded pricing date, an October pricing replayed in April stays pinned")
+    void replayOnRecordedDateIgnoresTodaysClock() {
+        UnitCost v1 = cost("PROD-SEAT", "10.48", "USD", LocalDate.of(2026, 10, 1), 1);
+        List<LocalDate> pricedOnSeen = new ArrayList<>();
+        CostBasisLookup lookup = (product, effectiveOn, pricedOn) -> {
+            pricedOnSeen.add(pricedOn);
+            return CostBasisStaleness.isStale(v1.effectiveFrom(), pricedOn) ? Optional.empty() : Optional.of(v1);
+        };
+        PricingLineResult line = ramp("PROD-SEAT", period(1, 1, 50, "40.00"), period(2, 13, 100, "37.20"));
+        MarginAssessment october = new CostBasisMarginEvaluator(lookup, CLOCK)
+                .assess(context("USD", "PROD-SEAT"), List.of(line), null);
+        pricedOnSeen.clear();
+
+        // The evaluator's own clock says 2027-04-01, past the six-month freshness of the October cost.
+        Clock aprilClock = Clock.fixed(LocalDate.of(2027, 4, 1).atStartOfDay().toInstant(ZoneOffset.UTC),
+                ZoneOffset.UTC);
+        MarginAssessment replayed = new CostBasisMarginEvaluator(lookup, aprilClock)
+                .assess(context("USD", "PROD-SEAT"), List.of(line), october.withReplayedFrom("audit-1"), PRICED_ON);
+
+        assertThat(replayed.getReplayedFromAuditId()).isEqualTo("audit-1");
+        assertThat(replayed.getCostBasisAsOf()).isEqualTo(october.getCostBasisAsOf());
+        assertThat(replayed.getQuoteMarginFraction()).isEqualByComparingTo(october.getQuoteMarginFraction());
+        assertThat(pricedOnSeen).isEmpty();
+    }
+
+    @Test
     @DisplayName("M1: an October 2026 pricing re-executed on 2027-04-01 is not pinned: its cost is stale, so it fails closed")
     void staleRecordedCostFailsClosedOnReexecute() {
         // Honours the port: no cost once the newest row is stale on the pricing date.

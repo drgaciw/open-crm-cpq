@@ -99,7 +99,7 @@ describe('RuleDialogComponent', () => {
       component.onSubmit();
 
       const submit = fixture.debugElement.query(
-        By.css('button[mat-raised-button]'),
+        By.css('button[mat-flat-button]'),
       ).nativeElement as HTMLButtonElement;
       expect(submit.disabled).toBe(true);
       expect(createSpy).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe('RuleDialogComponent', () => {
       component.onSubmit();
 
       const submit = fixture.debugElement.query(
-        By.css('button[mat-raised-button]'),
+        By.css('button[mat-flat-button]'),
       ).nativeElement as HTMLButtonElement;
       expect(submit.disabled).toBe(true);
       expect(updateSpy).not.toHaveBeenCalled();
@@ -154,7 +154,7 @@ describe('RuleDialogComponent', () => {
           'mat-dialog-actions',
         );
         const submit = actions?.querySelector<HTMLButtonElement>(
-          'button[mat-raised-button]',
+          'button[mat-flat-button]',
         );
         const cancel = actions?.querySelector<HTMLButtonElement>(
           'button[mat-dialog-close]',

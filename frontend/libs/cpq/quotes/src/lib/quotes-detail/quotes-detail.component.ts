@@ -12,9 +12,11 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { DatePipe, PercentPipe } from '@angular/common';
 import {
   type AbstractControl,
   FormBuilder,
@@ -32,6 +34,10 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTabsModule } from '@angular/material/tabs';
 import {
+  ADVISORY_CONFIDENCE_THRESHOLDS,
+  AdvisoryActionsComponent,
+  AdvisoryChipComponent,
+  AdvisoryPromptComponent,
   AdvisorySuggestionComponent,
   AgentPanelComponent,
   AgentPanelState,
@@ -41,11 +47,14 @@ import {
   EmptyStateComponent,
   PageHeaderComponent,
   StatusBadgeComponent,
+  advisoryNeedsPrompt,
+  resolveAdvisoryThreshold,
 } from '@frontend/shared-ui';
-import { NotificationService } from '@frontend/shared-data-access';
+import { DecisionAuditService, NotificationService } from '@frontend/shared-data-access';
 import { FormValidators } from '@frontend/shared-utils';
 import {
   APPROVAL_TIER_LABELS,
+  AdvisoryDecision,
   JevSuggestionEnvelope,
   LineItemCreateRequest,
   QuoteLineItemDto,
@@ -85,6 +94,9 @@ function httpErrorMessage(err: unknown): string {
   standalone: true,
   imports: [
     ReactiveFormsModule,
+    AdvisoryActionsComponent,
+    AdvisoryChipComponent,
+    AdvisoryPromptComponent,
     AdvisorySuggestionComponent,
     AgentPanelComponent,
     MatButtonModule,
@@ -101,6 +113,8 @@ function httpErrorMessage(err: unknown): string {
     CopyButtonComponent,
     EmptyStateComponent,
     CurrencyFormatPipe,
+    DatePipe,
+    PercentPipe,
     QuoteDocumentsPanelComponent,
     QuoteComparisonComponent,
     QuoteHeaderEditComponent,
@@ -121,8 +135,11 @@ function httpErrorMessage(err: unknown): string {
       </div>
     } @else if (quote(); as quote) {
       <app-page-header
+        variant="record"
+        objectLabel="Quote"
+        icon="request_quote"
+        iconTone="info"
         [title]="quote.name"
-        [subtitle]="quote.quoteNumber ?? 'Quote ' + quote.id"
       >
         <div actions class="header-actions">
           <button mat-stroked-button type="button" (click)="goBack()">
@@ -144,8 +161,7 @@ function httpErrorMessage(err: unknown): string {
             Calculate
           </button>
           <button
-            mat-raised-button
-            color="primary"
+            mat-flat-button
             type="button"
             (click)="onSubmit()"
             [disabled]="!canSubmit() || actionBusy()"
@@ -158,9 +174,16 @@ function httpErrorMessage(err: unknown): string {
             <mat-icon>send</mat-icon>
             Submit
           </button>
+          @if (canSubmit() && tierSuggestion()?.status === 'READY') {
+            <app-advisory-chip
+              [suggestion]="tierSuggestion()?.suggestion"
+              [labels]="tierLabels"
+              area="approval-tier"
+              [decision]="tierDecision()?.outcome"
+              (open)="agentPanel()?.reveal()" />
+          }
           <button
-            mat-raised-button
-            color="primary"
+            mat-flat-button
             type="button"
             (click)="onSend()"
             [disabled]="!canSend() || actionBusy()"
@@ -174,8 +197,7 @@ function httpErrorMessage(err: unknown): string {
             Send
           </button>
           <button
-            mat-raised-button
-            color="accent"
+            mat-flat-button
             type="button"
             (click)="onAccept()"
             [disabled]="!canAccept() || actionBusy()"
@@ -302,6 +324,10 @@ function httpErrorMessage(err: unknown): string {
             </span>
           </div>
           <div class="highlight">
+            <span class="highlight-label">Customer</span>
+            <span class="highlight-value">{{ quote.customerExternalId || '—' }}</span>
+          </div>
+          <div class="highlight">
             <span class="highlight-label">Status</span>
             <app-status-badge [status]="quote.status" type="quote" />
           </div>
@@ -321,8 +347,23 @@ function httpErrorMessage(err: unknown): string {
                 : '—'
             }}</span>
           </div>
+          <div class="highlight">
+            <span class="highlight-label">Valid Until</span>
+            <span class="highlight-value">{{ quote.validUntil ? (quote.validUntil | date: 'mediumDate') : '—' }}</span>
+          </div>
         </div>
       </app-page-header>
+
+      @if (submitPromptOpen()) {
+        <app-advisory-prompt
+          [suggestion]="tierSuggestion()?.suggestion"
+          [labels]="tierLabels"
+          heading="Review the approval tier advisory before you submit"
+          message="You have not accepted, dismissed or overridden the approval tier advisory."
+          proceedLabel="Submit anyway"
+          (proceed)="onSubmitPromptProceed()"
+          (revise)="onSubmitPromptRevise()" />
+      }
 
       @if (canSubmit()) {
         <app-agent-panel
@@ -332,9 +373,6 @@ function httpErrorMessage(err: unknown): string {
           loadingMessage="Evaluating advisory tier…"
           errorMessage="No suggestion available from the advisory service."
           [evidence]="tierEvidence()"
-          [showActions]="tierAgentPanelState() === 'ready'"
-          (dismiss)="tierSuggestion.set(null)"
-          (acknowledge)="acknowledgeTierAdvisory()"
         >
           <div tools>
             <button
@@ -354,6 +392,11 @@ function httpErrorMessage(err: unknown): string {
                 [suggestion]="envelope.suggestion"
                 heading="Suggested approval tier"
                 [labels]="tierLabels" />
+              <app-advisory-actions
+                subject="the approval tier advisory"
+                [recorded]="tierDecision()?.outcome"
+                [recordedReason]="tierDecision()?.reason"
+                (decided)="onTierAdvisoryDecided($event)" />
             }
           }
         </app-agent-panel>
@@ -427,7 +470,9 @@ function httpErrorMessage(err: unknown): string {
                         <span role="columnheader">Name</span>
                         <span role="columnheader">Qty</span>
                         <span role="columnheader">List price</span>
+                        <span role="columnheader">Discount</span>
                         <span role="columnheader">Net</span>
+                        <span role="columnheader">Margin</span>
                         <span role="columnheader">Actions</span>
                       </div>
                       @for (line of lineItems(); track line.id) {
@@ -474,9 +519,19 @@ function httpErrorMessage(err: unknown): string {
                                 />
                               </mat-form-field>
                             </span>
+                            <span role="cell" data-testid="line-discount">{{
+                              line.discountAmount !== null && line.discountAmount !== undefined
+                                ? (line.discountAmount | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
                             <span role="cell">{{
                               line.netPrice !== null && line.netPrice !== undefined
                                 ? (line.netPrice | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
+                            <span role="cell" data-testid="line-margin">{{
+                              line.marginFraction !== null && line.marginFraction !== undefined
+                                ? (line.marginFraction | percent: '1.1-1')
                                 : '—'
                             }}</span>
                             <span role="cell" class="line-actions">
@@ -507,9 +562,19 @@ function httpErrorMessage(err: unknown): string {
                                 ? (line.listPrice | currencyFormat: quote.currency || 'USD')
                                 : '—'
                             }}</span>
+                            <span role="cell" data-testid="line-discount">{{
+                              line.discountAmount !== null && line.discountAmount !== undefined
+                                ? (line.discountAmount | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
                             <span role="cell">{{
                               line.netPrice !== null && line.netPrice !== undefined
                                 ? (line.netPrice | currencyFormat: quote.currency || 'USD')
+                                : '—'
+                            }}</span>
+                            <span role="cell" data-testid="line-margin">{{
+                              line.marginFraction !== null && line.marginFraction !== undefined
+                                ? (line.marginFraction | percent: '1.1-1')
                                 : '—'
                             }}</span>
                             <span role="cell" class="line-actions">
@@ -717,90 +782,90 @@ function httpErrorMessage(err: unknown): string {
       .loading {
         display: flex;
         justify-content: center;
-        padding: 48px;
+        padding: var(--crm-space-xxl, 32px);
       }
 
       .header-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
       }
 
       app-agent-panel {
         display: block;
-        margin-bottom: 16px;
+        margin-bottom: var(--crm-space-lg, 16px);
       }
 
       .quote-highlights {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--crm-space-md, 16px) 32px;
-      }
-
-      .quote-highlights .highlight {
-        display: flex;
-        flex-direction: column;
-        gap: var(--crm-space-xs, 4px);
-        min-width: 120px;
-      }
-
-      .highlight-label {
-        font-size: 0.7rem;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: var(--crm-color-muted, #757575);
-      }
-
-      .highlight-value {
-        font-size: 15px;
-        color: var(--crm-color-ink, #212121);
+        display: contents;
       }
 
       .highlight-copy-value {
         display: inline-flex;
         align-items: center;
-        gap: var(--crm-space-xs);
+        gap: var(--crm-space-xs, 4px);
       }
+
       .error-banner {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 8px;
-        margin: 24px 32px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        gap: var(--crm-space-sm, 8px);
+        margin: 0 0 var(--crm-space-lg, 16px);
+        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
       .detail-body {
-        padding: 0 32px 32px;
+        padding: 0 0 var(--crm-space-xxl, 32px);
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--crm-space-lg, 16px);
+      }
+
+      /* Card per §5.7: radius lg(20), surface, 1px line, shadow-card; title 16px / 700. */
+      .detail-body mat-card {
+        background: var(--crm-color-surface, #fff);
+        border: 1px solid var(--crm-color-line, #e5e5e5);
+        border-radius: var(--crm-radius-lg, 20px);
+        box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+      }
+
+      .detail-body mat-card-title {
+        font-size: var(--crm-font-size-xl, 1rem);
+        font-weight: var(--crm-font-weight-bold, 700);
+        line-height: 1.25;
+        color: var(--crm-color-ink, #181818);
       }
 
       .ramp-feedback {
-        padding: 16px;
-        border-radius: 8px;
-        background: #fff8e1;
-        color: #5d4037;
+        padding: var(--crm-space-lg, 16px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-warning-container, #fef1cd);
+        color: var(--crm-color-warning-ink, #8c4b02);
       }
-      .ramp-feedback p { margin: 8px 0 0; }
+
+      .ramp-feedback p {
+        margin: var(--crm-space-sm, 8px) 0 0;
+      }
 
       .info-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 20px;
-        margin-top: 16px;
+        gap: var(--crm-space-md, 12px) var(--crm-space-xxl, 32px);
+        margin-top: var(--crm-space-lg, 16px);
       }
 
       .info-item {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: var(--crm-space-xxs, 2px);
+        min-width: 0;
+        padding-bottom: var(--crm-space-xs, 4px);
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
 
       .info-item.full-width {
@@ -808,16 +873,14 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .label {
-        font-size: 12px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        color: #757575;
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        line-height: 1.25;
+        color: var(--crm-color-muted, #5c5c5c);
       }
 
       .value {
-        font-size: 15px;
-        color: #212121;
+        font-size: var(--crm-font-size-md, 0.875rem);
+        color: var(--crm-color-ink, #181818);
       }
 
       .quote-description {
@@ -825,28 +888,31 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .empty-lines {
-        margin: 16px 0 0;
-        color: #757575;
+        margin: var(--crm-space-lg, 16px) 0 0;
+        color: var(--crm-color-muted, #5c5c5c);
       }
 
       .line-table {
-        margin-top: 12px;
+        margin-top: var(--crm-space-md, 12px);
         display: flex;
         flex-direction: column;
-        gap: 4px;
       }
 
+      /* Rows follow the data-table spec (§5.4): 36px rows, 13px ink, 1px line separators. */
       .line-row {
         display: grid;
-        grid-template-columns: 1.2fr 1.2fr 0.6fr 1fr 1fr 1.2fr;
-        gap: 8px;
+        grid-template-columns: 1.2fr 1.2fr 0.6fr 1fr 1fr 1fr 0.8fr 1.2fr;
+        gap: var(--crm-space-sm, 8px);
         align-items: center;
-        padding: 8px 4px;
-        border-bottom: 1px solid #eeeeee;
+        min-height: 36px;
+        padding: var(--crm-space-xs, 4px) var(--crm-space-sm, 8px);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-ink, #181818);
+        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
       }
 
       .line-row.with-select {
-        grid-template-columns: 40px 1.2fr 1.2fr 0.6fr 1fr 1fr 1.2fr;
+        grid-template-columns: 40px 1.2fr 1.2fr 0.6fr 1fr 1fr 1fr 0.8fr 1.2fr;
       }
 
       .select-col {
@@ -858,43 +924,44 @@ function httpErrorMessage(err: unknown): string {
       .bulk-actions {
         display: flex;
         align-items: center;
-        gap: 12px;
-        margin-top: 12px;
-        padding: 8px 4px;
-        color: var(--crm-color-muted, #757575);
-        font-size: 13px;
+        gap: var(--crm-space-md, 12px);
+        margin-top: var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px);
+        color: var(--crm-color-muted, #5c5c5c);
+        font-size: var(--crm-font-size-sm, 0.8125rem);
       }
 
       .quote-tabs {
-        background: var(--crm-color-surface, #fff);
-        border-radius: var(--crm-radius-sm, 8px);
+        background: transparent;
       }
 
       .tab-panel {
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        padding: 16px 0;
+        gap: var(--crm-space-lg, 16px);
+        padding: var(--crm-space-lg, 16px) 0;
       }
 
+      /* Header band (§5.4): 32px, neutral-container fill, 12px / 600 muted. */
       .line-head {
-        font-size: 12px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        color: #757575;
-        border-bottom: 1px solid #e0e0e0;
+        min-height: 32px;
+        padding-top: 0;
+        padding-bottom: 0;
+        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-weight: var(--crm-font-weight-semibold, 600);
+        color: var(--crm-color-muted, #5c5c5c);
+        background: var(--crm-color-neutral-container, #f3f3f3);
       }
 
       .line-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--crm-space-xs, 4px);
         align-items: center;
       }
 
       .muted {
-        color: #9e9e9e;
+        color: var(--crm-color-muted, #5c5c5c);
       }
 
       .edit-field {
@@ -908,9 +975,9 @@ function httpErrorMessage(err: unknown): string {
       .line-form {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: var(--crm-space-md, 12px);
         align-items: flex-start;
-        margin-top: 8px;
+        margin-top: var(--crm-space-sm, 8px);
       }
 
       .line-form mat-form-field {
@@ -928,22 +995,18 @@ function httpErrorMessage(err: unknown): string {
 
       .clone-note {
         margin: 0;
-        font-size: 13px;
-        color: #757575;
+        font-size: var(--crm-font-size-sm, 0.8125rem);
+        color: var(--crm-color-muted, #5c5c5c);
         line-height: 1.5;
       }
 
-      @media (max-width: 768px) {
+      @media (max-width: 767.98px) {
         .line-table {
           overflow-x: auto;
         }
 
-        .error-banner {
-          margin: 16px;
-        }
-
         .detail-body {
-          padding: 0 16px 24px;
+          padding: 0 0 var(--crm-space-xl, 24px);
         }
 
         .info-grid {
@@ -963,6 +1026,8 @@ export class QuotesDetailComponent {
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
+  private readonly decisionAudit = inject(DecisionAuditService);
+  protected readonly agentPanel = viewChild(AgentPanelComponent);
 
   /** Route param `:id` (string from Angular router). */
   readonly id = input.required<string>();
@@ -1037,6 +1102,7 @@ export class QuotesDetailComponent {
     const _id = this.id();
     untracked(() => {
       this.tierSuggestion.set(null);
+      this.submitPromptOpen.set(false);
       this.load();
     });
   });
@@ -1192,11 +1258,65 @@ export class QuotesDetailComponent {
     });
   }
 
-  protected acknowledgeTierAdvisory(): void {
-    this.notifications.info('Advisory acknowledged (not a decision)');
+  protected onSubmitPromptProceed(): void {
+    this.submitPromptOpen.set(false);
+    this.onSubmit(true);
   }
 
-  onSubmit(): void {
+  protected onSubmitPromptRevise(): void {
+    this.submitPromptOpen.set(false);
+    this.agentPanel()?.reveal();
+  }
+
+  /** The person's latest decision on the current tier advisory (client telemetry). */
+  readonly tierDecision = computed(() => {
+    const id = this.quote()?.id;
+    const suggestion = this.tierSuggestion()?.suggestion;
+    return id == null ? null : this.decisionAudit.latestFor('QUOTE', id, suggestion);
+  });
+
+  /**
+   * Records the person's decision in client telemetry only. Nothing is selected or submitted; a dismissed advisory is
+   * also cleared from the panel.
+   */
+  protected onTierAdvisoryDecided(decision: AdvisoryDecision): void {
+    const id = this.quote()?.id;
+    const suggestion = this.tierSuggestion()?.suggestion;
+    if (id == null || !suggestion) {
+      return;
+    }
+    this.decisionAudit.record({ recordType: 'QUOTE', recordId: id, area: 'approval-tier', suggestion, decision });
+    if (decision.outcome === 'DISMISSED') {
+      this.tierSuggestion.set(null);
+    }
+    this.notifications.info('Decision recorded (nothing submitted)');
+  }
+
+  private readonly tierThreshold = resolveAdvisoryThreshold(inject(ADVISORY_CONFIDENCE_THRESHOLDS), 'approval-tier');
+  /** Whether the decision prompt is showing in front of Submit. */
+  protected readonly submitPromptOpen = signal(false);
+
+  /**
+   * Submit first shows the decision prompt when a confident tier advisory is ready and the person has not decided on
+   * it. The prompt never blocks: "Submit anyway" submits as asked.
+   */
+  onSubmit(skipPrompt = false): void {
+    const envelope = this.tierSuggestion();
+    if (
+      !skipPrompt &&
+      this.canSubmit() &&
+      envelope?.status === 'READY' &&
+      advisoryNeedsPrompt({
+        suggestion: envelope.suggestion,
+        decision: this.tierDecision()?.outcome,
+        threshold: this.tierThreshold,
+        disagrees: true,
+      })
+    ) {
+      this.submitPromptOpen.set(true);
+      return;
+    }
+    this.submitPromptOpen.set(false);
     this.runQuoteAction(
       () => this.canSubmit(),
       (id) => this.quoteService.submit(id),
@@ -1423,6 +1543,7 @@ export class QuotesDetailComponent {
     if (notes) {
       request.notes = notes;
     }
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.addLineItem(numericId, request).subscribe({
@@ -1435,7 +1556,7 @@ export class QuotesDetailComponent {
           notes: '',
         });
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err) => {
         this.actionBusy.set(false);
@@ -1492,13 +1613,14 @@ export class QuotesDetailComponent {
     if (line.unitOfMeasure != null) { request.unitOfMeasure = line.unitOfMeasure; }
     if (line.notes != null) { request.notes = line.notes; }
     request.sortOrder = line.sortOrder;
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.updateLineItem(numericId, line.id, request).subscribe({
       next: () => {
         this.editingLineId.set(null);
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err) => {
         this.actionBusy.set(false);
@@ -1515,6 +1637,7 @@ export class QuotesDetailComponent {
     if (numericId == null) {
       return;
     }
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.removeLineItem(numericId, line.id).subscribe({
@@ -1524,11 +1647,51 @@ export class QuotesDetailComponent {
         }
         this.lineSelection.deselect(line.id);
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err) => {
         this.actionBusy.set(false);
         this.actionError.set(httpErrorMessage(err));
+      },
+    });
+  }
+
+  /**
+   * DRG-449 / BC-05-03. A line change on a flat DRAFT or REJECTED quote re-prices it on the server (calculate), so
+   * the lines and totals shown are always pricing-service's. A ramp or continuation quote is left to the seller, who
+   * checks its schedule against the term and runs Calculate; there the stale banner already blocks Submit.
+   */
+  private canAutoReprice(): boolean {
+    const quote = this.quote();
+    if (!quote || !this.canCalculate()) {
+      return false;
+    }
+    const rampOrContinuation =
+      quote.rampScheduleStale === true ||
+      quote.rampGovernance != null ||
+      !!quote.targetSubscriptionNumber ||
+      this.lineItems().some((line) => (line.schedule?.steps.length ?? 0) > 0);
+    return !rampOrContinuation;
+  }
+
+  /** Reload after a line change, re-pricing first when {@link canAutoReprice} held before the change. */
+  private refreshAfterLineChange(numericId: number, reprice: boolean): void {
+    if (!reprice) {
+      this.quoteService.getById(numericId);
+      return;
+    }
+    this.actionBusy.set(true);
+    this.quoteService.calculate(numericId).subscribe({
+      next: (priced) => {
+        this.quoteService.selectedQuote.set(priced);
+        this.actionBusy.set(false);
+      },
+      error: (err) => {
+        this.actionBusy.set(false);
+        this.actionError.set(
+          `The line change was saved, but automatic re-pricing failed: ${httpErrorMessage(err)} Use Calculate to retry.`,
+        );
+        this.quoteService.getById(numericId);
       },
     });
   }
@@ -1593,6 +1756,7 @@ export class QuotesDetailComponent {
     }
 
     const lineItemIds = [...this.lineSelection.selected];
+    const reprice = this.canAutoReprice();
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.bulkRemoveLineItems(numericId, { lineItemIds, expectedQuoteVersion }).subscribe({
@@ -1600,7 +1764,7 @@ export class QuotesDetailComponent {
         this.lineSelection.clear();
         this.editingLineId.set(null);
         this.actionBusy.set(false);
-        this.quoteService.getById(numericId);
+        this.refreshAfterLineChange(numericId, reprice);
       },
       error: (err: unknown) => {
         this.actionBusy.set(false);

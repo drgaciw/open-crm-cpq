@@ -11,4 +11,4 @@ spring:
 
 logging:
   level:
-    com.opencrm: DEBUG
+    "[com.opencrm]": DEBUG

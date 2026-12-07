@@ -1,0 +1,2 @@
+# Per-run artefacts of the visual gate (actual + diff PNGs, report.json)
+out/

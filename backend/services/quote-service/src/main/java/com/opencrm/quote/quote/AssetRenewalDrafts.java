@@ -72,11 +72,11 @@ final class AssetRenewalDrafts {
     }
 
     QuoteContinuationPolicy.Plan preview(QuoteContinuationRequest request) {
-        return price(request).plan();
+        return price(request, true).plan();
     }
 
     QuoteDto author(QuoteContinuationRequest request) {
-        Priced priced = price(request);
+        Priced priced = price(request, true);
         SubscriptionScheduleView schedule = priced.schedule();
         QuoteContinuationPolicy.Plan plan = priced.plan();
         QuoteContinuationRequest stored = storedRequest(request, schedule, priced);
@@ -90,6 +90,8 @@ final class AssetRenewalDrafts {
                 .dealType(DealType.RENEWAL)
                 .continuationOperation(QuoteContinuationRequest.Operation.RENEWAL)
                 .targetSubscriptionNumber(schedule.getSubscriptionNumber())
+                .tenantId(QuoteContinuationService.draftTenant(lines, schedule.getCustomerId(),
+                        priced.lines().stream().map(PricedLine::source).toList()))
                 .observedRevision(schedule.getCommercialRevision())
                 .subscriptionEffectiveDate(plan.startDate())
                 .durationInMonths(plan.termMonths())
@@ -116,7 +118,7 @@ final class AssetRenewalDrafts {
         if (stored.getRenewalSourceMode() != QuoteContinuationRequest.RenewalSourceMode.FROM_ACTIVE_ASSETS) {
             throw invalid("Continuation source mode has changed; author a fresh continuation");
         }
-        Priced priced = price(stored);
+        Priced priced = price(stored, false);
         QuoteContinuationPolicy.Plan plan = priced.plan();
         if (!Objects.equals(quote.getTargetSubscriptionNumber(), priced.schedule().getSubscriptionNumber())
                 || !Objects.equals(quote.getCustomerExternalId(), priced.schedule().getCustomerId())
@@ -148,7 +150,8 @@ final class AssetRenewalDrafts {
         return plan;
     }
 
-    private Priced price(QuoteContinuationRequest request) {
+    /** {@code callerSupplied}: a person gave the subscription number on this call, so the tenant guard applies; a stored quote's was checked when it was authored. */
+    private Priced price(QuoteContinuationRequest request, boolean callerSupplied) {
         if (request == null || request.getOperation() != QuoteContinuationRequest.Operation.RENEWAL
                 || request.getRenewalSourceMode() != QuoteContinuationRequest.RenewalSourceMode.FROM_ACTIVE_ASSETS) {
             throw invalid("From active assets is a renewal source mode");
@@ -159,6 +162,7 @@ final class AssetRenewalDrafts {
         if (request.getTargetSubscriptionNumber() == null || request.getTargetSubscriptionNumber().isBlank()) {
             throw invalid("A target subscription is required");
         }
+        if (callerSupplied) schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         SubscriptionScheduleView schedule = schedules.byNumber(request.getTargetSubscriptionNumber());
         if (schedule == null || schedule.getEndDate() == null || schedule.getCustomerId() == null
                 || schedule.getCustomerId().isBlank()) {
@@ -416,6 +420,8 @@ final class AssetRenewalDrafts {
                 .netPrice(unit)
                 .extendedAmount(unit.multiply(BigDecimal.valueOf(pricedLine.quantity())))
                 .sortOrder(sort)
+                // DRG-448: a new renewal draft numbers its lines 1..n in their displayed order.
+                .lineNumber(sort + 1)
                 .metadata(write(Map.of("assetId", pricedLine.asset().assetId(), "renewalSourceMode", SOURCE_MODE)))
                 .build();
         var prepared = attacher.prepare(quote, LineItemCreateRequest.builder()

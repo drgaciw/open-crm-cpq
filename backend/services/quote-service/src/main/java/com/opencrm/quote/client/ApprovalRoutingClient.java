@@ -5,6 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.quote.QuoteTenantResolver;
+import com.opencrm.security.Caller;
+import com.opencrm.security.CurrentActor;
+import com.opencrm.security.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
@@ -22,9 +26,10 @@ import java.util.List;
 /**
  * HTTP client for approval-routing (canonical approval writer for S2C-12).
  * <p>
- * It sends no identity: approval-routing records the caller of the relayed user token as requester or approver, and
- * decides whether their role may decide the tier (ADR-016 decisions 6 and 7). Its refusals (401, 403, 409) reach the
- * caller with approval-routing's status, code and message instead of turning into a 502.
+ * Reads and decisions relay the user's token: approval-routing records the caller as approver and decides whether their
+ * role may decide the tier (ADR-016 decisions 6 and 7). Submits (DRG-980) do not: they go with quote-service's own
+ * client-credentials token and name the signed-in person as {@code actingUserId}. Its refusals (401, 403, 404, 409)
+ * reach the caller with approval-routing's status, code and message instead of turning into a 502.
  */
 @Slf4j
 @Component
@@ -45,16 +50,41 @@ public class ApprovalRoutingClient {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final RestClient approvalRoutingRestClient;
+    private final RestClient approvalRoutingSubmitRestClient;
+    private final CurrentActor currentActor;
 
     public ApprovalRoutingClient(
-            @Qualifier("approvalRoutingRestClient") RestClient approvalRoutingRestClient) {
+            @Qualifier("approvalRoutingRestClient") RestClient approvalRoutingRestClient,
+            @Qualifier("approvalRoutingSubmitRestClient") RestClient approvalRoutingSubmitRestClient,
+            CurrentActor currentActor) {
         this.approvalRoutingRestClient = approvalRoutingRestClient;
+        this.approvalRoutingSubmitRestClient = approvalRoutingSubmitRestClient;
+        this.currentActor = currentActor;
+    }
+
+    /**
+     * The person who asked, as approval-routing records the requester: their Entra object id. A submit made without a
+     * signed-in person is refused here. In {@code dev} mode (no verified caller anywhere) the field stays empty and
+     * approval-routing records itself.
+     */
+    private String actingUserId() {
+        Caller caller = SecurityUtils.getCurrentCaller().orElse(null);
+        if (caller instanceof Caller.User user) {
+            return user.actorId();
+        }
+        if (caller == null && currentActor.unverifiedCallersAllowed()) {
+            return null;
+        }
+        throw new BusinessException("Submitting for approval needs a signed-in person",
+                HttpStatus.FORBIDDEN, "ACTOR_REQUIRED");
     }
 
     public RoutingApprovalDto submit(RoutingApprovalSubmitRequest request) {
         log.debug("Submitting approval to routing for quoteId={} tier={}", request.getQuoteId(), request.getTier());
+        request.setActingUserId(actingUserId());
+        request.setQuoteTenantId(QuoteTenantResolver.currentTenantId());
         try {
-            ApiResponse<RoutingApprovalDto> response = approvalRoutingRestClient.post()
+            ApiResponse<RoutingApprovalDto> response = approvalRoutingSubmitRestClient.post()
                     .uri("/api/v1/approvals")
                     .headers(headers -> {
                         if (request.getIdempotencyKey() != null) {
@@ -255,8 +285,9 @@ public class ApprovalRoutingClient {
 
     public List<RoutingApprovalDto> submitMatrix(RoutingMatrixSubmitRequest request) {
         log.debug("Submitting matrix approval for quoteId={}", request.getQuoteId());
+        request.setActingUserId(actingUserId());
         try {
-            ApiResponse<List<RoutingApprovalDto>> response = approvalRoutingRestClient.post()
+            ApiResponse<List<RoutingApprovalDto>> response = approvalRoutingSubmitRestClient.post()
                     .uri("/api/v1/approvals/matrix-submissions")
                     .body(request)
                     .retrieve()
@@ -543,10 +574,14 @@ public class ApprovalRoutingClient {
         return response.getData();
     }
 
-    /** 401, 403 and 409 are approval-routing's decisions about the caller or the request, not a gateway failure. */
+    /**
+     * 401, 403, 404 and 409 are approval-routing's decisions about the caller or the request, not a gateway failure.
+     * A 404 is how approval-routing hides a quote or case in another tenant, so it must stay a 404 here (DRG-960).
+     * Routes that map a 404 to {@link ResourceNotFoundException} register that handler first and are unchanged.
+     */
     private static boolean isRefusal(HttpStatusCode status) {
         int code = status.value();
-        return code == 401 || code == 403 || code == 409;
+        return code == 401 || code == 403 || code == 404 || code == 409;
     }
 
     /** approval-routing's refusal with its status, error code and message, e.g. 403 {@code APPROVER_ROLE_REQUIRED}. */

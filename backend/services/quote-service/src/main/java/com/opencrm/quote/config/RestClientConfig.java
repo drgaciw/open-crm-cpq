@@ -28,6 +28,17 @@ public class RestClientConfig {
                 .requestInterceptor(outboundAuth.serviceToken()).build();
     }
 
+    /**
+     * CAM {@code /api/v1/subscriptions/by-number/**}: CAM scopes this read to the tenant on the relayed token, so a
+     * person's call can only see its own tenant's subscriptions (DRG-989).
+     */
+    @Bean("subscriptionOwnershipRestClient")
+    public RestClient subscriptionOwnershipRestClient(
+            @Value("${services.contract-asset-management.url:http://localhost:8087}") String baseUrl, OutboundAuth outboundAuth) {
+        return RestClient.builder().baseUrl(baseUrl).requestFactory(createRequestFactory())
+                .requestInterceptor(outboundAuth.relayUserToken()).build();
+    }
+
     /** CAM {@code /api/v1/assets}: a rep's renewal, so the caller's token is relayed. */
     @Bean("assetReadRestClient")
     public RestClient assetReadRestClient(
@@ -80,6 +91,20 @@ public class RestClientConfig {
                 .baseUrl(approvalRoutingServiceUrl)
                 .requestFactory(createRequestFactory())
                 .requestInterceptor(outboundAuth.relayUserToken())
+                .build();
+    }
+
+    /**
+     * approval-routing approval submits (DRG-980): always quote-service's own token, never the user's. The signed-in
+     * person travels as {@code actingUserId} in the body. The routes accept only an allowlisted service identity.
+     */
+    @Bean("approvalRoutingSubmitRestClient")
+    public RestClient approvalRoutingSubmitRestClient(
+            @Value("${services.approval-routing.url}") String approvalRoutingServiceUrl, OutboundAuth outboundAuth) {
+        return RestClient.builder()
+                .baseUrl(approvalRoutingServiceUrl)
+                .requestFactory(createRequestFactory())
+                .requestInterceptor(outboundAuth.serviceToken())
                 .build();
     }
 

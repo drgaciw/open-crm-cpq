@@ -8,7 +8,17 @@ import { MatDialog } from '@angular/material/dialog';
 import { of, Subject } from 'rxjs';
 import { LeadDetailComponent } from './lead-detail.component';
 import { LeadService } from '../lead.service';
-import { LeadDto } from '@frontend/shared-models';
+import { JevSuggestion, LeadDto } from '@frontend/shared-models';
+import { DecisionAuditService } from '@frontend/shared-data-access';
+
+function highlightFields(el: HTMLElement): Record<string, string> {
+  const fields: Record<string, string> = {};
+  el.querySelectorAll('app-page-header .page-header-highlights .highlight').forEach((item) => {
+    const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
+    fields[label] = (item.querySelector('.highlight-value')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  });
+  return fields;
+}
 
 /** H-CRM-020: the list badge says "New" but the detail chip printed the raw enum "NEW". */
 describe('LeadDetailComponent status', () => {
@@ -85,6 +95,107 @@ describe('LeadDetailComponent status', () => {
     expect(button(action).disabled).toBe(false);
     expect(button(otherAction).disabled).toBe(false);
     expect(el.querySelector('.action-bar [role="progressbar"]')).toBeNull();
+  });
+
+  it('renders the SLDS record highlights panel with key lead fields', async () => {
+    const fixture = await render('QUALIFIED');
+    selectedLead.set({
+      id: 7, title: 'Fresh lead', status: 'QUALIFIED', priority: 'HIGH', estimatedValue: 1500,
+      contactId: 3, contactName: 'Ada Lovelace', organizationId: 9, organizationName: 'Northwind', source: 'Webinar',
+    } as LeadDto);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const header = el.querySelector('app-page-header') as HTMLElement;
+    // e2e hooks: `.detail-header app-status-badge` / `.detail-header mat-chip`
+    expect(header.classList).toContain('detail-header');
+    expect(header.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Lead');
+    expect(header.querySelector('h1.page-header-title')?.textContent?.trim()).toBe('Fresh lead');
+    expect(header.querySelector('.page-header-status app-status-badge')?.textContent?.trim()).toBe('Qualified');
+    const fields = highlightFields(el);
+    expect(Object.keys(fields)).toEqual(['Score', 'Priority', 'Estimated Value', 'Contact', 'Account', 'Source']);
+    expect(fields['Score']).toBe('—');
+    expect(fields['Priority']).toBe('High');
+    expect(fields['Estimated Value']).toBe('$1,500.00');
+    expect(fields['Contact']).toBe('Ada Lovelace');
+    expect(fields['Account']).toBe('Northwind');
+    expect(fields['Source']).toBe('Webinar');
+    // lifecycle and record actions live in the header actions
+    const actions = Array.from(header.querySelectorAll('.page-header-actions button')).map((b) => b.textContent?.trim() ?? '');
+    expect(actions.some((t) => t.endsWith('Convert to Deal'))).toBe(true);
+    expect(actions.some((t) => t.endsWith('Mark Lost'))).toBe(true);
+    expect(actions.some((t) => t.endsWith('Edit'))).toBe(true);
+    expect(el.querySelector('app-agent-panel')).toBeTruthy();
+  });
+
+  it('shows the score advisory chip and records an override with its reason, without changing the lead', async () => {
+    localStorage.clear();
+    const fixture = await render('CONTACTED');
+    const scoreSuggestion: JevSuggestion = {
+      value: '3', confidence: 0.82, probabilities: { '2': 0.18, '3': 0.82 }, rubricVersion: 'lead-score-v1',
+      model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T10:00:00Z',
+    };
+    selectedLead.set({ id: 7, title: 'Fresh lead', status: 'CONTACTED', score: 55, scoreSuggestion } as LeadDto);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const chip = el.querySelector('[data-testid="lead-score"] [data-testid="advisory-chip"]');
+    expect.soft(chip?.textContent).toContain('Suggests: Likely');
+
+    const panelButton = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('app-agent-panel button'))
+      .find((b) => b.textContent?.trim() === name);
+    panelButton('Override')?.click();
+    fixture.detectChanges();
+    const reason = el.querySelector<HTMLInputElement>('[data-testid="advisory-override-reason"]')!;
+    reason.value = 'Champion left the account';
+    reason.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    panelButton('Record override')?.click();
+    fixture.detectChanges();
+
+    const audit = TestBed.inject(DecisionAuditService);
+    expect.soft(audit.entries().slice(-1)[0]).toMatchObject({
+      recordType: 'LEAD', recordId: '7', area: 'lead-score', outcome: 'OVERRIDDEN', reason: 'Champion left the account',
+    });
+    expect.soft(el.querySelector('[data-testid="advisory-recorded"]')?.textContent).toContain('You overrode this advisory');
+    expect(selectedLead()?.score).toBe(55);
+  });
+
+  it('prompts before qualifying a lead the score advisory rates unlikely, and Qualify anyway proceeds', async () => {
+    localStorage.clear();
+    const qualify = vi.fn(() => of({ id: 7, title: 'Fresh lead', status: 'QUALIFIED' } as LeadDto));
+    const fixture = await render('CONTACTED', { qualify });
+    const scoreSuggestion: JevSuggestion = {
+      value: '1', confidence: 0.8, probabilities: { '1': 0.8, '3': 0.2 }, rubricVersion: 'lead-score-v1',
+      model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T11:00:00Z',
+    };
+    selectedLead.set({ id: 7, title: 'Fresh lead', status: 'CONTACTED', scoreSuggestion } as LeadDto);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const actionButton = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent?.trim().endsWith(name));
+
+    actionButton('Qualify')?.click();
+    fixture.detectChanges();
+    expect.soft(qualify).not.toHaveBeenCalled();
+    expect.soft(el.querySelector('[data-testid="advisory-prompt"]')?.textContent).toContain('Jev suggests Unlikely');
+
+    actionButton('Qualify anyway')?.click();
+    fixture.detectChanges();
+    expect.soft(qualify).toHaveBeenCalledWith(7);
+    expect(el.querySelector('[data-testid="advisory-prompt"]')).toBeNull();
+  });
+
+  it('does not prompt when the score advisory agrees with qualifying', async () => {
+    localStorage.clear();
+    const qualify = vi.fn(() => of({ id: 7, title: 'Fresh lead', status: 'QUALIFIED' } as LeadDto));
+    const fixture = await render('CONTACTED', { qualify });
+    const scoreSuggestion: JevSuggestion = {
+      value: '4', confidence: 0.9, probabilities: { '4': 0.9 }, rubricVersion: 'lead-score-v1',
+      model: 'typesafe/jev-1.13', advisory: true, computedAt: '2026-12-05T12:00:00Z',
+    };
+    selectedLead.set({ id: 7, title: 'Fresh lead', status: 'CONTACTED', scoreSuggestion } as LeadDto);
+    fixture.detectChanges();
+    fixture.componentInstance.onQualify();
+    expect(qualify).toHaveBeenCalledWith(7);
   });
 
   it('shows the status in words, like the list badge', async () => {

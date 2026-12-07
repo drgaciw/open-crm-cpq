@@ -52,6 +52,8 @@ class ServiceSchemaIsolationIntegrationTest {
             "asset_lifecycle_changes",
             "assets",
             "contract_lines",
+            // V1_26 contract obligations (DRG-463).
+            "contract_obligations",
             "contracts",
             "document_apply_ledger",
             "flyway_schema_history",

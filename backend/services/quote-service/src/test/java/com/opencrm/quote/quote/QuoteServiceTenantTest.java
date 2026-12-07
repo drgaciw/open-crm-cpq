@@ -43,6 +43,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -97,6 +98,7 @@ class QuoteServiceTenantTest {
                 outboxEventPublisher,
                 new CurrentActor("service:quote-service", false),
                 RampScheduleTestSupport.guard(quoteLineItemRepository, outboxEventPublisher));
+        quoteService.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
     }
 
     @AfterEach
@@ -136,16 +138,18 @@ class QuoteServiceTenantTest {
     }
 
     @Test
-    @DisplayName("AC-T3: clone stores the caller tid, not the source quote tenant")
-    void cloneStoresCallerTidNotSourceTenant() throws Exception {
+    @DisplayName("AC-T3: clone stores the caller tid on the copy")
+    void cloneStoresCallerTid() throws Exception {
         Quote source = sourceQuote(STORED);
-        signInUser("seller-2", CALLER);
+        signInUser("seller-2", STORED);
         stubClone(source);
+        when(quoteRepository.findByIdAndTenantIdAndDeletedFalse(source.getId(), STORED))
+                .thenReturn(Optional.of(source));
 
         quoteService.clone(source.getId());
 
         assertThat(savedQuote().getId()).isNotEqualTo(source.getId());
-        assertThat(tenantOf(savedQuote())).isEqualTo(CALLER);
+        assertThat(tenantOf(savedQuote())).isEqualTo(STORED);
         assertThat(tenantOf(source)).isEqualTo(STORED);
     }
 
@@ -179,7 +183,7 @@ class QuoteServiceTenantTest {
     @Test
     @DisplayName("AC-T4: a tenantId in the update body is ignored")
     void updateIgnoresTenantIdInTheBody() throws Exception {
-        signInUser("seller-1", "other-tid");
+        signInUser("seller-1", STORED);
         Quote quote = storedQuote(QuoteStatus.DRAFT);
         when(quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(quote.getId()))
                 .thenReturn(List.of());
@@ -195,7 +199,7 @@ class QuoteServiceTenantTest {
     @Test
     @DisplayName("AC-T5: update and lifecycle transitions leave the stored tenant unchanged")
     void lifecycleWritesLeaveTenantUnchanged() throws Exception {
-        signInUser("reviewer-oid", "other-tid", "ROLE_DEAL_DESK");
+        signInUser("reviewer-oid", STORED, "ROLE_DEAL_DESK");
 
         Quote updated = storedQuote(QuoteStatus.DRAFT);
         when(quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(updated.getId()))
@@ -366,7 +370,7 @@ class QuoteServiceTenantTest {
     }
 
     private void stubClone(Quote source) {
-        when(quoteRepository.findByIdAndDeletedFalse(source.getId())).thenReturn(Optional.of(source));
+        lenient().when(quoteRepository.findByIdAndDeletedFalse(source.getId())).thenReturn(Optional.of(source));
         when(quoteNumberGenerator.generate()).thenReturn("Q-COPY");
         AtomicLong ids = new AtomicLong(100);
         when(quoteRepository.save(any(Quote.class))).thenAnswer(invocation -> {
@@ -402,7 +406,7 @@ class QuoteServiceTenantTest {
             quote.setLineItems(new java.util.ArrayList<>());
         }
         setTenant(quote, STORED);
-        when(quoteRepository.findByIdAndDeletedFalse(id)).thenReturn(Optional.of(quote));
+        when(quoteRepository.findByIdAndTenantIdAndDeletedFalse(id, STORED)).thenReturn(Optional.of(quote));
         when(quoteRepository.save(any(Quote.class))).thenAnswer(invocation -> invocation.getArgument(0));
         return quote;
     }

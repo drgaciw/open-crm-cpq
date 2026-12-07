@@ -10,6 +10,7 @@ import com.opencrm.jev.shadow.JevDecisionLogStore;
 import com.opencrm.jev.shadow.JevDecisionLogStore.StoredDecision;
 import com.opencrm.jev.shadow.JevDecisionRecord;
 import com.opencrm.jev.state.JevState;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -71,8 +72,11 @@ public class ApprovalTierSuggestionService {
             if (!enabled || !jevClient.active(JevProperties.QUOTE_TIER_SUGGESTION)) {
                 return ApprovalTierSuggestionDto.unavailable();
             }
-            Optional<Quote> quote = quoteRepository.findByIdAndDeletedFalse(quoteId);
-            if (quote.isEmpty()) {
+            Optional<Quote> quote;
+            try {
+                quote = Optional.of(QuoteVisibility.requireVisible(quoteRepository, quoteId));
+            } catch (RuntimeException notVisible) {
+                // DRG-962: missing, another tenant's, and untenanted quotes read the same.
                 return ApprovalTierSuggestionDto.unavailable();
             }
             JevState state = QuoteTierFeatures.state(quote.get());

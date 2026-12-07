@@ -48,12 +48,12 @@ Configuration **rule CRUD** is owned by **product-service** (`ConfigurationRuleC
 
 | Method | Path | Owning service | Stability | Consumer agents | Notes |
 |--------|------|----------------|-----------|-----------------|-------|
-| POST | `/api/v1/configuration/rules` | product-service (8083) | stable | cpq-agent-015 | `ConfigurationRuleController.create`; semi-autonomous rule creation after human approval. FE catalog nested create (Wave P3 `@frontend/cpq-catalog`). |
-| GET | `/api/v1/configuration/rules` | product-service (8083) | stable | cpq-agent-015 | Paginated list; constraint graph / coverage analysis. |
-| GET | `/api/v1/configuration/rules/{id}` | product-service (8083) | stable | cpq-agent-015 | Single rule fetch (implied by create/verify flow; not in PRD text but required for admin UI). |
-| GET | `/api/v1/configuration/rules/product/{productId}` | product-service (8083) | stable | cpq-agent-015, cpq-agent-016 | Product-scoped rule set for validation and status checks. FE catalog-detail nest (Wave P3). |
-| DELETE | `/api/v1/configuration/rules/{id}` | product-service (8083) | stable | cpq-agent-015 | Rule retirement; requires impact assessment per agent PRD. FE ConfirmDialog delete (Wave P3). |
-| POST | `/api/v1/configuration/validate` | **gateway** → configuration-engine (8088) evaluate; product-service (8083) path **retained** | **agent-contract** | cpq-agent-015, cpq-agent-016 | **Canonical agent path.** Body `List<Long>` product IDs; gateway response `ApiResponse<ConfigurationValidationResult>`. Internal: `POST /internal/v1/configurations/evaluate`. Wave G/H: shared `ProductRuleEvaluationCore` — hard REQUIRES/EXCLUDES/VALIDATES (`attr:key=value` when attrs present); soft RECOMMENDS; DEFAULT expands selection. Thin TTL cache on rule fetch (S2B-9). Session `ConstraintSolver` uses same core. AI tools parse `valid`+`violations`. |
+| POST | `/api/v1/configuration/rules` | product-service (8083) | stable | cpq-agent-015 | `ConfigurationRuleController.create`; semi-autonomous rule creation after human approval. FE catalog nested create (Wave P3 `@frontend/cpq-catalog`). DRG-970: 404 when the source or target product is not in the caller's tenant. |
+| GET | `/api/v1/configuration/rules` | product-service (8083) | stable | cpq-agent-015 | Paginated list; constraint graph / coverage analysis. DRG-970: lists only rules whose source product is in the caller's tenant. |
+| GET | `/api/v1/configuration/rules/{id}` | product-service (8083) | stable | cpq-agent-015 | Single rule fetch (implied by create/verify flow; not in PRD text but required for admin UI). DRG-970: 404 when the rule's source product is not in the caller's tenant. |
+| GET | `/api/v1/configuration/rules/product/{productId}` | product-service (8083) | stable | cpq-agent-015, cpq-agent-016 | Product-scoped rule set for validation and status checks. FE catalog-detail nest (Wave P3). DRG-970: 404 when the product is not in the caller's tenant. |
+| DELETE | `/api/v1/configuration/rules/{id}` | product-service (8083) | stable | cpq-agent-015 | Rule retirement; requires impact assessment per agent PRD. FE ConfirmDialog delete (Wave P3). DRG-970: 404 when the rule's source product is not in the caller's tenant. |
+| POST | `/api/v1/configuration/validate` | **gateway** → configuration-engine (8088) evaluate; product-service (8083) path **retained** | **agent-contract** | cpq-agent-015, cpq-agent-016 | **Canonical agent path.** Body `List<Long>` product IDs; gateway response `ApiResponse<ConfigurationValidationResult>`. Internal: `POST /internal/v1/configurations/evaluate`. Wave G/H: shared `ProductRuleEvaluationCore` — hard REQUIRES/EXCLUDES/VALIDATES (`attr:key=value` when attrs present); soft RECOMMENDS; DEFAULT expands selection. Thin TTL cache on rule fetch (S2B-9). Session `ConstraintSolver` uses same core. AI tools parse `valid`+`violations`. DRG-970: the product-service path returns 404 when any selected product is unknown or not in the caller's tenant. |
 | POST | `/api/v1/configurations` | configuration-engine (8088) | beta | — | StartSession (DRG-424): `productId` **or** `bundleId` (exactly one), optional `catalogVersion`; `userId` query param ignored (ADR-016). Records catalog version, compiled rule-set version, and caller tenant; emits `SessionStarted`. Not in three agent PRDs; related to S2B-7. |
 | GET | `/api/v1/configurations/{id}` | configuration-engine (8088) | beta | — | GetSessionState (DRG-424): selections, open violations (`openViolations`), and available options (`availableOptionIds`), computed live. |
 | GET | `/api/v1/configurations` | configuration-engine (8088) | beta | — | List by `userId` + `status`. |
@@ -86,8 +86,8 @@ Deterministic pricing execution and customer context for margin and validation a
 | POST | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}/release` | pricing-service (8082) | beta | — | Releases a draft; emits `PricingProcedureReleased`. `/execute` does not run procedures yet. |
 | GET | `/api/v1/pricing/procedures/{procedureKey}/versions/{versionNumber}` | pricing-service (8082) | beta | — | One version. |
 | GET | `/api/v1/pricing/procedures/{procedureKey}/released` | pricing-service (8082) | beta | — | Highest released version. |
-| POST | `/api/v1/pricing/price-lines` | pricing-service (8082) | beta | — | DRG-433 PriceLines: runs execute, returns waterfall steps and final Money per line; emits `LinesPriced`; appends a BC-20 audit entry. `configurationHash` is recorded, not verified. |
-| POST | `/api/v1/pricing/contracted-prices` | pricing-service (8082) | beta | — | DRG-436 RecordContractedPrice: negotiated unit price per account, SKU and currency over an inclusive window; `Admin` role only (`jwt` mode); emits `ContractedPriceRecorded`; 409 `CONTRACTED_PRICE_OVERLAP` (or `CONTRACTED_PRICE_CONFLICT` on a concurrent write), 422 field validation, 400 `INVALID_CONTRACTED_PRICE` or `MALFORMED_REQUEST` (unknown field or impossible date), 404 unknown customer. A recorded price cannot yet be ended or corrected, and the SKU is not checked. `/price-lines` applies them to flat lines; `/execute`, `/simulate` and ramp lines do not. |
+| POST | `/api/v1/pricing/price-lines` | pricing-service (8082) | beta | — | DRG-433 PriceLines: runs execute, returns waterfall steps and final Money per line; emits `LinesPriced`; appends a BC-20 audit entry. `configurationHash` is recorded, not verified. 400 `MALFORMED_REQUEST` for an unreadable body, a date that is not a real `yyyy-MM-dd` string, or a decimal count. |
+| POST | `/api/v1/pricing/contracted-prices` | pricing-service (8082) | beta | — | DRG-436 RecordContractedPrice: negotiated unit price per account, SKU and currency over an inclusive window; `Admin` role only (`jwt` mode); emits `ContractedPriceRecorded`; 409 `CONTRACTED_PRICE_OVERLAP` (or `CONTRACTED_PRICE_CONFLICT` on a concurrent write), 422 field validation, 400 `INVALID_CONTRACTED_PRICE` or `MALFORMED_REQUEST` (unknown or duplicate field, or a date that is not a real `yyyy-MM-dd` string; omit `validTo` or send null for an open window), 404 unknown customer. A recorded price cannot yet be ended or corrected, and the SKU is not checked. `/price-lines` applies them to flat lines; `/execute`, `/simulate` and ramp lines do not. |
 | GET | `/api/v1/pricing/contracted-prices/resolve` | pricing-service (8082) | beta | — | DRG-436 GetContractedPrice by `customerExternalId`, `productExternalId`, `currency` and optional `asOf` (ISO date, default today); any authenticated caller (the `Admin` restriction is on the POST only); 404 when none, 400 `CONTRACTED_PRICE_QUERY_INVALID` for a missing or malformed parameter (an empty `asOf` means today). |
 | POST | `/api/v1/pricing/optimize` | pricing-service (8082) | beta | — | DRG-440 advisory price recommendation per flat line: the target-margin unit price inside the DRG-438 guidance band, with a heuristic confidence and model version; deterministic rule, no AI model. `Admin` role only (`jwt` mode), because the prices derive from Finance cost. Applies nothing and emits no event; the current price and approval outcome are those of `/simulate`; appends a BC-20 audit entry. A line without a band or usable cost, or with a contracted price, returns a reason instead. 400 `MALFORMED_REQUEST` (unknown field such as `schedule`, or bad date), 422 field validation or `PRICE_OPTIMIZATION_CURRENCY_MISMATCH`, 404 unknown customer, 409 `PRICE_OPTIMIZATION_CONFLICT`. |
 
@@ -182,28 +182,34 @@ Routes used by cpq-agent-016 (and related catalog checks) outside configuration/
 
 | Method | Path | Owning service | Stability | Consumer agents | Notes |
 |--------|------|----------------|-----------|-----------------|-------|
-| GET | `/api/v1/products/{id}` | product-service (8083) | **agent-contract** | cpq-agent-015, cpq-agent-016 | Lifecycle status (ACTIVE, DRAFT, DEPRECATED, END_OF_LIFE). |
+| GET | `/api/v1/products/{id}` | product-service (8083) | **agent-contract** | cpq-agent-015, cpq-agent-016 | Lifecycle status (ACTIVE, DRAFT, DEPRECATED, END_OF_LIFE). DRG-970: 404 when the product is not in the caller's tenant; DELETE and the activate, deprecate and retire routes follow the same rule. |
 | GET | `/api/v1/products` | product-service (8083) | stable | — | List/filter catalog. |
 | GET | `/api/v1/product-bundles` | product-service (8083) | stable | — | Paginated list. FE portal list (Wave P1 `@frontend/cpq-product-bundles`). |
-| GET | `/api/v1/product-bundles/product/{productId}` | product-service (8083) | **agent-contract** | cpq-agent-016 | Bundle component status checks. FE optional productId filter (Wave P1). |
+| GET | `/api/v1/product-bundles/product/{productId}` | product-service (8083) | **agent-contract** | cpq-agent-016 | Bundle component status checks. FE optional productId filter (Wave P1). DRG-954: 404 when the product is not found in the caller's tenant, including an unknown id (previously an empty list); the UI shows this as no bundles. |
 | GET | `/api/v1/product-bundles/{id}` | product-service (8083) | stable | — | Single bundle fetch. FE detail + items (Wave P1). |
 | POST | `/api/v1/product-bundles` | product-service (8083) | stable | — | Create bundle. FE create dialog (Wave P1). |
 | POST | `/api/v1/product-bundles/{id}/items` | product-service (8083) | stable | — | Add bundle item. FE add-item dialog (Wave P1). |
 | DELETE | `/api/v1/product-bundles/{bundleId}/items/{itemId}` | product-service (8083) | stable | — | Remove bundle item. FE (Wave P1). |
 | DELETE | `/api/v1/product-bundles/{id}` | product-service (8083) | stable | — | Soft delete bundle. FE ConfirmDialog (Wave P1). |
-| GET | `/api/v1/product-options/groups/product/{productId}` | product-service (8083) | stable | — | Option groups for a product. FE catalog-detail (Wave O2). |
-| POST | `/api/v1/product-options/groups` | product-service (8083) | stable | — | Create option group. FE catalog-detail (Wave O2). |
-| POST | `/api/v1/product-options/groups/{groupId}/options` | product-service (8083) | stable | — | Add option to group. FE catalog-detail (Wave O2). |
-| DELETE | `/api/v1/product-options/groups/{id}` | product-service (8083) | stable | — | Delete option group. FE ConfirmDialog (Wave O2). |
+| GET | `/api/v1/product-options/groups/product/{productId}` | product-service (8083) | stable | — | Option groups for a product. FE catalog-detail (Wave O2). DRG-970: 404 when the product is not in the caller's tenant. |
+| POST | `/api/v1/product-options/groups` | product-service (8083) | stable | — | Create option group. FE catalog-detail (Wave O2). DRG-970: 404 when the product is not in the caller's tenant. |
+| POST | `/api/v1/product-options/groups/{groupId}/options` | product-service (8083) | stable | — | Add option to group. FE catalog-detail (Wave O2). DRG-970: 404 when the group or the referenced product is not in the caller's tenant. |
+| DELETE | `/api/v1/product-options/groups/{id}` | product-service (8083) | stable | — | Delete option group. FE ConfirmDialog (Wave O2). DRG-970: 404 when the group's product is not in the caller's tenant. |
 | GET | `/api/v1/product-attributes` | product-service (8083) | **agent-contract** | cpq-agent-016 | Attribute definitions for data-quality validation. FE catalog-detail picker (Wave O2). |
-| GET | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | **agent-contract** | cpq-agent-016 | Required/type/range validation. FE nested on catalog-detail (Wave O2). |
-| POST | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | stable | — | Set attribute values (configuration workflow). FE catalog-detail (Wave O2). |
+| GET | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | **agent-contract** | cpq-agent-016 | Required/type/range validation. FE nested on catalog-detail (Wave O2). 404 for a product outside the caller's tenant, including an unknown id (DRG-969); FE shows no values. |
+| POST | `/api/v1/product-attributes/products/{productId}/values` | product-service (8083) | stable | — | Set attribute values (configuration workflow). FE catalog-detail (Wave O2). 404 for a product outside the caller's tenant (DRG-969). |
 | POST | `/api/v1/products` | product-service (8083) | stable | — | Create product (FE catalog create — Wave J4). |
-| PUT | `/api/v1/products/{id}` | product-service (8083) | stable | — | Update product (FE catalog-detail Edit/Save — Wave K3). |
+| PUT | `/api/v1/products/{id}` | product-service (8083) | stable | — | Update product (FE catalog-detail Edit/Save — Wave K3). DRG-970: 404 when the product is not in the caller's tenant (nothing written). |
 | GET | `/api/v1/products/search` | product-service (8083) | stable | — | Search by name/SKU. |
 | GET | `/api/v1/subscriptions` | contract-asset-management | stable | — | Paginated `SubscriptionDto` list (Wave O3). **No FE.** |
+| POST | `/api/v1/catalog/category-tree` | product-service (8083) | stable | — | Add a CategoryTree node, root or child, max 10 levels (DRG-419). Admin; caller tenant. |
+| GET | `/api/v1/catalog/category-tree` | product-service (8083) | stable | — | Caller tenant's nested CategoryTree (DRG-419). |
+| PUT | `/api/v1/catalog/category-tree/{nodeId}/attributes/{attributeId}` | product-service (8083) | stable | — | AssignAttribute to a node and its subtree; idempotent (DRG-419). Admin. |
+| GET | `/api/v1/catalog/category-tree/{nodeId}/attribute-schema` | product-service (8083) | stable | — | GetAttributeSchema for a node, including ancestors' attributes (DRG-419). |
+| PUT | `/api/v1/products/{id}/category-node` | product-service (8083) | stable | — | Place a product in one CategoryTree node (DRG-419). Admin. |
+| GET | `/api/v1/products/{id}/attribute-schema` | product-service (8083) | stable | — | GetAttributeSchema for a product: node schema plus attributes it holds values for. Types: STRING (text), NUMBER, ENUM, BOOLEAN, DATE, MONEY (`19.99 USD`) (DRG-419). |
 
-**Subsection row count:** 20
+**Subsection row count:** 26
 
 ### 7b. CRM (crm-service)
 
@@ -302,7 +308,7 @@ External clients and agents should call **only through the gateway** (default po
 | §4b Price book APIs | 11 |
 | §5 Rules / DRL APIs | 14 |
 | §6 Quote & approval APIs | 21 |
-| §7 Cross-service integrity | 27 |
-| **Total matrix rows** | **104** |
+| §7 Cross-service integrity | 33 |
+| **Total matrix rows** | **110** |
 
 **Routes not assignable to an implemented backend service:** 0 (§7c ERP rows route through gateway stub; erp-adapter-service is future work).

@@ -7,8 +7,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Payload for approval-routing {@code POST /api/v1/approvals} (G3). It names no requester: approval-routing records the
- * caller of the relayed token (ADR-016 decision 6).
+ * Payload for approval-routing {@code POST /api/v1/approvals} (G3). DRG-980: it is sent with quote-service's own token, and
+ * names the person who asked ({@code actingUserId}), the quote's tenant and their account, all set by the client.
  */
 @Data
 @Builder
@@ -20,6 +20,13 @@ public class RoutingApprovalSubmitRequest {
     private String idempotencyKey;
 
     private String quoteId;
+    /** DRG-980: set by {@code ApprovalRoutingClient} from the signed-in person, never by a caller of the BFF. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String actingUserId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String quoteTenantId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String actingAccountId;
     /** Quote BFF tier name: DEAL_DESK, SALES_VP, CFO. */
     private String tier;
     private String reason;

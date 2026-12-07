@@ -11,6 +11,15 @@ import { ContactDto } from '@frontend/shared-models';
 import { ContactDetailComponent } from './contact-detail.component';
 import { ContactService } from '../contact.service';
 
+function highlightFields(el: HTMLElement): Record<string, string> {
+  const fields: Record<string, string> = {};
+  el.querySelectorAll('app-page-header .page-header-highlights .highlight').forEach((item) => {
+    const label = item.querySelector('.highlight-label')?.textContent?.trim() ?? '';
+    fields[label] = (item.querySelector('.highlight-value')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  });
+  return fields;
+}
+
 describe('ContactDetailComponent', () => {
   let fixture: ComponentFixture<ContactDetailComponent>;
   const loading = signal(false);
@@ -60,6 +69,33 @@ describe('ContactDetailComponent', () => {
     expect(status?.getAttribute('aria-live')).toBe('polite');
     expect(status?.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Loading contact');
     expect(host.querySelector('h1')).toBeNull();
+  });
+
+  it('renders the SLDS record highlights panel with key contact fields', () => {
+    const base = selectedContact() as ContactDto;
+    selectedContact.set({
+      ...base,
+      jobTitle: 'Analyst',
+      organizationId: 9,
+      organizationName: 'Northwind',
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.detail-header')).toBeNull();
+    const header = el.querySelector('app-page-header') as HTMLElement;
+    expect(header.querySelector('.page-header-object-label')?.textContent?.trim()).toBe('Contact');
+    expect(header.querySelector('h1.page-header-title')?.textContent?.trim()).toBe('Ada Lovelace');
+    const fields = highlightFields(el);
+    expect(Object.keys(fields)).toEqual(['Title', 'Account', 'Email', 'Phone']);
+    expect(fields['Title']).toBe('Analyst');
+    expect(fields['Account']).toBe('Northwind');
+    expect(fields['Email']).toBe('ada@example.com');
+    expect(fields['Phone']).toBe('+1-555-0100');
+    const buttons = Array.from(header.querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
+    expect(buttons.some((t) => t.endsWith('Edit'))).toBe(true);
+    expect(buttons.some((t) => t.endsWith('Delete'))).toBe(true);
+    expect(header.querySelector('button[aria-label="Go back to contacts"]')).toBeTruthy();
+    selectedContact.set(base);
   });
 
   it('wires CopyButtonComponent for email and phone (DoD P1.2)', () => {

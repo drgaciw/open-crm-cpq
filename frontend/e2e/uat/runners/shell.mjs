@@ -42,8 +42,15 @@ export async function runShell(ctx, spec, { path = spec.path, heading = spec.hea
   if (spec.sidebar) {
     await runCheck(ctx, `${id}.sidebar`, async () => {
       await goto(page, '/dashboard');
-      await page.getByRole('navigation', { name: 'Main navigation' })
-        .getByRole('link', { name: spec.sidebar, exact: true }).click();
+      // Primary destinations are tabs; the rest sit in the "More" menu (an overlay outside the nav).
+      const tab = page.getByRole('navigation', { name: 'Main navigation' })
+        .getByRole('link', { name: spec.sidebar, exact: true });
+      if (await tab.count()) {
+        await tab.click();
+      } else {
+        await page.getByTestId('nav-more-trigger').click();
+        await page.getByRole('menuitem', { name: spec.sidebar, exact: true }).click();
+      }
       await page.waitForURL((url) => url.pathname === spec.path);
       return `sidebar "${spec.sidebar}" -> ${spec.path}`;
     }, opts);

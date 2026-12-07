@@ -24,8 +24,8 @@ spring:
     show-sql: false
     properties:
       hibernate:
-        default_schema: ${DB_SCHEMA:authorization}
-        auto_quote_keyword: true
+        "[default_schema]": ${DB_SCHEMA:authorization}
+        "[auto_quote_keyword]": true
   flyway:
     enabled: true
     # Existing standalone deployments must retain DB_NAME and set DB_SCHEMA=public.
@@ -61,6 +61,11 @@ opencrm:
   # (which invalidates the whole cache, cheaply, because grants are rare); AssignRole/revoke evict just that
   # principal's entry. max-size bounds memory for a tenant with many distinct principals.
   authorization:
+    # DRG-965: client ids (azp) allowed to assign/revoke roles and grant permissions, on top of Internal.Invoke.
+    # Deliberately unset: empty means nobody, so the write routes answer 403 until an owner names an administrator.
+    # Set with OPENCRM_AUTHORIZATION_ADMINISTRATORS_CLIENT_IDS=<client-id>[,<client-id>].
+    # administrators:
+    #   client-ids: []
     cache:
       expire-after-write: PT5M
       maximum-size: 50000

@@ -28,8 +28,8 @@ spring:
     show-sql: false
     properties:
       hibernate:
-        default_schema: ${DB_SCHEMA:configuration}
-        format_sql: true
+        "[default_schema]": ${DB_SCHEMA:configuration}
+        "[format_sql]": true
   flyway:
     enabled: true
     # Existing standalone deployments must retain DB_NAME and set DB_SCHEMA=public.

@@ -11,8 +11,11 @@ import com.opencrm.common.event.EventCorrelation;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.common.event.dto.QuoteCreatedEvent;
+import com.opencrm.common.event.dto.QuoteExpiredEvent;
+import com.opencrm.common.event.dto.QuotePricedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.client.PricedPeriodView;
 import com.opencrm.quote.client.PricingExecuteView;
 import com.opencrm.quote.client.PricingFinancialMetricsView;
@@ -42,6 +45,8 @@ import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayDeque;
@@ -53,6 +58,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -73,10 +79,25 @@ public class QuoteService {
     private final CurrentActor currentActor;
     private final RampScheduleGuard rampScheduleGuard;
     private QuoteContinuationService continuationService;
+    /** DRG-451. Validity is judged on the UTC date; tests pin it with a fixed clock. */
+    private Clock clock = Clock.systemUTC();
+
+    private com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation;
+
+    /** DRG-962. Required in the application context; tests that construct the service directly must set it. */
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setPolicyEvaluation(com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation) {
+        this.policyEvaluation = policyEvaluation;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setContinuationService(QuoteContinuationService continuationService) {
         this.continuationService = continuationService;
+    }
+
+    /** Test seam (DRG-451). Not autowired: production always uses the UTC system clock. */
+    void setClock(Clock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     private static final Set<QuoteStatus> EDITABLE_STATUSES = Set.of(QuoteStatus.DRAFT, QuoteStatus.REJECTED);
@@ -156,21 +177,18 @@ public class QuoteService {
 
     @Transactional(readOnly = true)
     public QuoteDto getById(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
         return quoteMapper.toDto(quote);
     }
 
     @Transactional(readOnly = true)
     public QuoteDto getByQuoteNumber(String quoteNumber) {
-        Quote quote = quoteRepository.findByQuoteNumberAndDeletedFalse(quoteNumber)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote with number: " + quoteNumber));
+        Quote quote = QuoteVisibility.requireVisibleByNumber(quoteRepository, quoteNumber);
         return quoteMapper.toDto(quote);
     }
 
     public QuoteDto update(Long id, QuoteUpdateRequest request) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         boolean clearStartDate = Boolean.TRUE.equals(request.getClearStartDate());
         boolean clearEndDate = Boolean.TRUE.equals(request.getClearEndDate());
@@ -221,8 +239,7 @@ public class QuoteService {
     }
 
     public void delete(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() == QuoteStatus.ACCEPTED) {
             throw new BusinessException("Cannot delete an accepted quote", "QUOTE_ACCEPTED_NO_DELETE");
@@ -240,7 +257,7 @@ public class QuoteService {
 
     @Transactional(readOnly = true)
     public Page<QuoteDto> list(Pageable pageable, QuoteStatus status, DealType dealType, String customerExternalId) {
-        Specification<Quote> spec = QuoteSpecifications.notDeleted();
+        Specification<Quote> spec = QuoteSpecifications.notDeleted().and(QuoteVisibility.visibleToCaller());
 
         if (status != null) {
             spec = spec.and(QuoteSpecifications.hasStatus(status));
@@ -257,8 +274,7 @@ public class QuoteService {
     }
 
     public QuoteDto submitForReview(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.DRAFT) {
             throw new BusinessException("Only draft quotes can be submitted for review", "INVALID_STATUS_TRANSITION");
@@ -337,14 +353,14 @@ public class QuoteService {
      * may do it, and the quote's creator may not pass their own quote (ADR-016, owner decision 1).
      */
     public QuoteDto approve(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         authorizeReview(quote, true);
         refuseWhileRouted(quote);
         if (quote.getStatus() != QuoteStatus.IN_REVIEW) {
             throw new BusinessException("Quote must be in review to approve", "INVALID_STATUS_TRANSITION");
         }
+        refuseWhenPolicyNeedsApproval(quote);
 
         quote.setStatus(QuoteStatus.APPROVED);
         quote.setApprovalState(ApprovalState.APPROVED);
@@ -354,12 +370,31 @@ public class QuoteService {
     }
 
     /**
+     * DRG-962. Passing a review here must not skip the tiered approval commercial policy asks for. Anything but a
+     * configured PASS verdict is refused: a missing or unconfigured evaluator and evaluator errors fail closed.
+     */
+    private void refuseWhenPolicyNeedsApproval(Quote quote) {
+        com.opencrm.quote.approval.QuotePolicyVerdict verdict = policyEvaluation == null
+                ? com.opencrm.quote.approval.QuotePolicyVerdict.notConfigured()
+                : policyEvaluation.evaluate(quote);
+        if (!verdict.configured()) {
+            throw new BusinessException("Commercial policy evaluation is not available",
+                    HttpStatus.SERVICE_UNAVAILABLE, "POLICY_EVALUATOR_UNAVAILABLE");
+        }
+        if (!"PASS".equals(verdict.verdict())) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber() + " needs a tiered approval; submit it for approval instead",
+                    HttpStatus.CONFLICT,
+                    "APPROVAL_REQUIRED");
+        }
+    }
+
+    /**
      * Fail a quote's review. Like {@link #approve}, it needs a reviewer role and a quote waiting on a tiered approval is
      * decided there. Failing your own quote is allowed: it only holds the quote back.
      */
     public QuoteDto reject(Long id, String reason) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         authorizeReview(quote, false);
         refuseWhileRouted(quote);
@@ -426,8 +461,7 @@ public class QuoteService {
     }
 
     public QuoteDto send(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.APPROVED) {
             throw new BusinessException("Only approved quotes can be sent", "INVALID_STATUS_TRANSITION");
@@ -441,12 +475,12 @@ public class QuoteService {
     }
 
     public QuoteDto accept(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.SENT) {
             throw new BusinessException("Only sent quotes can be accepted", "INVALID_STATUS_TRANSITION");
         }
+        refuseIfPastValidity(quote);
 
         rampScheduleGuard.requireApproved(quote);
         List<QuoteLineItem> lineItems = quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id);
@@ -481,22 +515,94 @@ public class QuoteService {
     }
 
     public QuoteDto expire(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() != QuoteStatus.SENT) {
             throw new BusinessException("Only sent quotes can expire", "INVALID_STATUS_TRANSITION");
         }
 
+        return quoteMapper.toDto(markExpired(quote, QuoteExpiredEvent.TRIGGER_MANUAL));
+    }
+
+    /**
+     * DRG-451 / BC-05-05. The scheduled sweep's per-quote step, in its own transaction. The candidate is re-read and
+     * re-checked here, so a quote that was accepted, expired or changed since the sweep's query is left alone; a
+     * concurrent writer loses on the quote's optimistic version and the whole step, outbox row included, rolls back.
+     *
+     * @return true only when this call moved the quote to EXPIRED
+     */
+    public boolean expireDue(Long id, LocalDate today) {
+        Optional<Quote> found = quoteRepository.findByIdAndDeletedFalse(id);
+        if (found.isEmpty()) {
+            return false;
+        }
+        Quote quote = found.get();
+        if (quote.getStatus() != QuoteStatus.SENT || !isPastValidity(quote, today)) {
+            return false;
+        }
+        markExpired(quote, QuoteExpiredEvent.TRIGGER_SCHEDULED);
+        return true;
+    }
+
+    /**
+     * DRG-451. The single emission point of {@code QuoteExpired} (ADR-018 D9): SENT to EXPIRED and its outbox row, in
+     * the caller's transaction, for both the manual endpoint and the scheduled sweep. The tenant on the event is the
+     * quote's stored one, never the caller's, so a system sweep cannot mislabel it.
+     */
+    private Quote markExpired(Quote quote, String trigger) {
+        QuoteStatus previous = quote.getStatus();
         quote.setStatus(QuoteStatus.EXPIRED);
         Quote saved = quoteRepository.save(quote);
-        log.info("Quote {} expired", saved.getQuoteNumber());
-        return quoteMapper.toDto(saved);
+        log.info("Quote {} expired ({})", saved.getQuoteNumber(), trigger);
+
+        UUID eventId = expiredEventIdFor(saved.getUuid() != null ? saved.getUuid() : String.valueOf(saved.getId()));
+        QuoteExpiredEvent event = QuoteExpiredEvent.builder()
+                .eventId(eventId.toString())
+                .eventType(QuoteExpiredEvent.EVENT_TYPE)
+                .eventVersion(QuoteExpiredEvent.EVENT_VERSION)
+                .occurredAt(clock.instant())
+                .quoteId(saved.getId() != null ? saved.getId().toString() : null)
+                .quoteUuid(saved.getUuid())
+                .quoteNumber(saved.getQuoteNumber())
+                .tenantId(saved.getTenantId())
+                .accountId(saved.getCustomerExternalId())
+                .dealExternalId(saved.getDealExternalId())
+                .previousStatus(previous.name())
+                .validUntil(saved.getValidUntil())
+                .trigger(trigger)
+                .build();
+        outboxEventPublisher.publish("Quote", saved.getQuoteNumber(), EventContractRegistry.QUOTE_EXPIRED_V1, event,
+                eventId);
+        return saved;
+    }
+
+    /**
+     * DRG-451 / BC-05-05 SetValidity. {@code validUntil} is the last day the quote can be accepted (inclusive), judged
+     * on the UTC date. A quote without one (rows from before DRG-447) has no expiry. The quote is not moved to EXPIRED
+     * here, since the refusal rolls the transaction back; the scheduled sweep does that.
+     */
+    private void refuseIfPastValidity(Quote quote) {
+        if (isPastValidity(quote, LocalDate.now(clock))) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber() + " was valid until " + quote.getValidUntil()
+                            + " and can no longer be accepted",
+                    HttpStatus.CONFLICT,
+                    "QUOTE_VALIDITY_EXPIRED"
+            );
+        }
+    }
+
+    private static boolean isPastValidity(Quote quote, LocalDate today) {
+        return quote.getValidUntil() != null && quote.getValidUntil().isBefore(today);
+    }
+
+    /** DRG-451. Stable QuoteExpired event id for a quote: EXPIRED is terminal, so one event per quote. */
+    public static UUID expiredEventIdFor(String quoteUuid) {
+        return UUID.nameUUIDFromBytes(("QuoteExpired:" + quoteUuid).getBytes(StandardCharsets.UTF_8));
     }
 
     public QuoteDto cancel(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() == QuoteStatus.ACCEPTED) {
             throw new BusinessException("Cannot cancel an accepted quote", "CANNOT_CANCEL_ACCEPTED");
@@ -509,8 +615,7 @@ public class QuoteService {
     }
 
     public QuoteDto clone(Long id) {
-        Quote original = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote original = QuoteVisibility.requireVisible(quoteRepository, id);
 
         Quote cloned = Quote.builder()
                 .quoteNumber(quoteNumberGenerator.generate())
@@ -557,8 +662,13 @@ public class QuoteService {
                     .discountAmount(source.getDiscountAmount())
                     .netPrice(source.getNetPrice())
                     .extendedAmount(source.getExtendedAmount())
+                    .marginFraction(source.getMarginFraction())
                     .billingFrequency(source.getBillingFrequency())
                     .sortOrder(source.getSortOrder())
+                    // DRG-448: a revision copy keeps each line's number, configuration and group unchanged.
+                    .lineNumber(source.getLineNumber())
+                    .configurationHash(source.getConfigurationHash())
+                    .groupName(source.getGroupName())
                     .notes(source.getNotes())
                     .metadata(source.getMetadata())
                     .sourceSubscriptionLineUuid(source.getSourceSubscriptionLineUuid())
@@ -602,8 +712,7 @@ public class QuoteService {
      * Calculate quote pricing by invoking pricing-service and persisting results.
      */
     public QuoteDto calculate(Long id) {
-        Quote quote = quoteRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Quote", id));
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
 
         if (quote.getStatus() == QuoteStatus.ACCEPTED) {
             throw new BusinessException("Accepted quote pricing is immutable; create a new version",
@@ -628,6 +737,7 @@ public class QuoteService {
             // Flush the calculated root before mapping so the returned optimistic version is current.
             Quote saved = quoteRepository.save(quote);
             quoteRepository.flush();
+            publishPriced(saved, lineItems);
             return quoteMapper.toDto(saved);
         }
 
@@ -655,9 +765,72 @@ public class QuoteService {
         Quote saved = quoteRepository.save(quote);
         quoteRepository.flush();
         log.info("Calculated pricing for quote {}", saved.getQuoteNumber());
+        publishPriced(saved, lineItems);
         QuoteDto dto = quoteMapper.toDto(saved);
         stampRampView(dto, saved, pricedByLineId);
         return dto;
+    }
+
+    /**
+     * DRG-449 / BC-05-03. The single emission point of {@code QuotePriced} (ADR-018 D9), in calculate's transaction
+     * after the priced lines and totals are flushed. Every successful calculate is a new pricing, so each gets its own
+     * event id; a calculate that fails earlier rolls back and writes nothing. The tenant is the quote's stored one.
+     */
+    private void publishPriced(Quote saved, List<QuoteLineItem> lineItems) {
+        UUID eventId = UUID.randomUUID();
+        String quoteId = saved.getId() != null ? saved.getId().toString() : saved.getUuid();
+        QuotePricedEvent event = QuotePricedEvent.builder()
+                .eventId(eventId.toString())
+                .eventType(QuotePricedEvent.EVENT_TYPE)
+                .eventVersion(QuotePricedEvent.EVENT_VERSION)
+                .occurredAt(clock.instant())
+                .quoteId(quoteId)
+                .quoteUuid(saved.getUuid())
+                .quoteNumber(saved.getQuoteNumber())
+                .tenantId(saved.getTenantId())
+                .quoteVersion(saved.getVersion())
+                .currency(saved.getCurrency())
+                .subtotal(saved.getSubtotal())
+                .totalDiscount(saved.getTotalDiscount())
+                .totalAmount(saved.getTotalAmount())
+                .approvalState(saved.getApprovalState() != null ? saved.getApprovalState().name() : null)
+                .approvalTier(saved.getApprovalTier())
+                .lines(lineItems.stream().map(line -> QuotePricedEvent.PricedLine.builder()
+                        .lineItemId(line.getId() != null ? line.getId().toString() : null)
+                        .lineItemUuid(line.getUuid())
+                        .lineNumber(line.getLineNumber())
+                        .productExternalId(line.getProductExternalId())
+                        .quantity(line.getQuantity())
+                        .listPrice(line.getListPrice())
+                        .discountAmount(line.getDiscountAmount())
+                        .netPrice(line.getNetPrice())
+                        .extendedAmount(line.getExtendedAmount())
+                        .marginFraction(line.getMarginFraction())
+                        .build()).toList())
+                .build();
+        outboxEventPublisher.publish("Quote", quoteId, EventContractRegistry.QUOTE_PRICED_V1, event, eventId);
+    }
+
+    /**
+     * DRG-449. The cost-basis margin pricing-service returned for a line, as a fraction: its line metadata carries the
+     * line's margin under {@code margin} (DRG-438). Null when pricing derived none: the placeholder margin source
+     * sends no {@code margin}, and a missing cost or zero net sends one without {@code marginFraction}.
+     */
+    static BigDecimal lineMarginFraction(PricingLineResultView lineResult) {
+        Map<String, Object> metadata = lineResult.getMetadata();
+        if (metadata == null || !(metadata.get("margin") instanceof Map<?, ?> margin)) {
+            return null;
+        }
+        Object fraction = margin.get("marginFraction");
+        if (fraction == null) {
+            return null;
+        }
+        try {
+            return fraction instanceof BigDecimal decimal ? decimal : new BigDecimal(fraction.toString());
+        } catch (NumberFormatException ex) {
+            log.warn("Ignoring unreadable line margin from pricing: {}", fraction);
+            return null;
+        }
     }
 
     private void updateQuoteFromPricingData(Quote quote, PricingExecuteView pricingData) {
@@ -730,6 +903,7 @@ public class QuoteService {
             lineItem.setDiscountAmount(lineDiscount);
             lineItem.setNetPrice(netUnit);
             lineItem.setExtendedAmount(lineFinal);
+            lineItem.setMarginFraction(lineMarginFraction(lineResult));
             List<PricedPeriodView> periods = lineResult.getPricedPeriods();
             Object authoritativeType = lineResult.getMetadata() == null ? null : lineResult.getMetadata().get("authoritativeProductType");
             if (periods != null && !periods.isEmpty() && !AcceptedRampSnapshots.matchesAuthority(lineItem,authoritativeType))

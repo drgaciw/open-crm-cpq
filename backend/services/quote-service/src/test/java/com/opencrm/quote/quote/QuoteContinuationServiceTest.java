@@ -128,7 +128,7 @@ class QuoteContinuationServiceTest {
     @Test void targetRevisionIsReloadedAtCalculateAndAtAccept() {
         continuations.author(request(LocalDate.of(2028,7,1)));target.setCommercialRevision(8L);
         assertThatThrownBy(() -> lifecycle.calculate(1L)).isInstanceOf(BusinessException.class);verifyNoInteractions(pricing);
-        target.setCommercialRevision(7L);lifecycle.calculate(1L);target.setCommercialRevision(8L);saved.setStatus(QuoteStatus.SENT);
+        target.setCommercialRevision(7L);lifecycle.calculate(1L);org.mockito.Mockito.clearInvocations(outbox);target.setCommercialRevision(8L);saved.setStatus(QuoteStatus.SENT);
         assertThatThrownBy(() -> lifecycle.accept(1L)).isInstanceOf(BusinessException.class);
         assertThat(saved.getStatus()).isEqualTo(QuoteStatus.SENT);verifyNoInteractions(outbox);
     }
@@ -283,6 +283,39 @@ class QuoteContinuationServiceTest {
         assertThat(continuations.draftRenewal(renewalEvent(), null, "event-1", null).getContinuationOperation())
                 .isEqualTo(QuoteContinuationRequest.Operation.RENEWAL);
         verify(repository).save(any(Quote.class));
+    }
+
+    @Test void userAuthoredContinuationStoresTheCallerTid() {
+        TestCallers.user("caller-tid");
+        soldBy("synthetic-customer","origin-tid");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isEqualTo("caller-tid");
+    }
+    @Test void eventRenewalDraftStoresTheTenantOfTheQuoteThatSoldTheSourceLine() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        soldBy("synthetic-customer","origin-tid");
+        continuations.draftRenewal(renewalEvent(), null, "event-1", null);
+        assertThat(saved.getTenantId()).isEqualTo("origin-tid");
+    }
+    @Test void serviceTokenTidIsNotStampedWhenNoSourceQuoteIsKnown() {
+        TestCallers.service("service-tid");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+    }
+    @Test void sourceQuoteOfAnotherCustomerOrWithoutTenantLeavesTheTenantNull() {
+        soldBy("another-customer","origin-tid");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+        soldBy("synthetic-customer",null);
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+        soldBy("synthetic-customer","  ");
+        continuations.author(request(LocalDate.of(2028,7,1)));
+        assertThat(saved.getTenantId()).isNull();
+    }
+    @AfterEach void clearCaller() { TestCallers.clear(); }
+    private void soldBy(String customer,String tenant) {
+        when(lines.findByUuid("source-line")).thenReturn(Optional.of(TestCallers.soldLine(customer,tenant)));
     }
 
     private SubscriptionRenewalEligibleEvent renewalEvent() {

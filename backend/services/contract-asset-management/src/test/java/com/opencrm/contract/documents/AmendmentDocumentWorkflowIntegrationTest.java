@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -103,6 +104,11 @@ class AmendmentDocumentWorkflowIntegrationTest {
         mvc = MockMvcBuilders.webAppContextSetup(web).build();
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void clearToken() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
     @Test
     void acS3_1_sameLifecycleChangeCreatesOneDocumentAndReplays() throws Exception {
         Fixture fixture = fixture(SignaturePolicy.NOT_REQUIRED);
@@ -120,7 +126,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Idempotent-Replayed", "true"))
                 .andExpect(jsonPath("$.data.id").exists());
-        assertThat(documentRows.findByLifecycleChangeId(fixture.lifecycleChangeId)).isPresent();
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(fixture.tenant, fixture.lifecycleChangeId)).isPresent();
         assertThat(documentRows.findAll().stream()
                 .filter(row -> fixture.lifecycleChangeId.equals(row.getLifecycleChangeId()))
                 .count()).isEqualTo(1);
@@ -255,7 +261,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 documents.create(fixture.contract.getId(), backdated, context(fixture, "s8-create")));
         assertThat(onCreate.getStatus().value()).isEqualTo(422);
         assertThat(onCreate.getRuleId()).isEqualTo("V6");
-        assertThat(documentRows.findByLifecycleChangeId(fixture.lifecycleChangeId)).isEmpty();
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(fixture.tenant, fixture.lifecycleChangeId)).isEmpty();
 
         AmendmentView draft = documents.create(fixture.contract.getId(), create(fixture), context(fixture, "s8-ok"));
         AmendmentCommandException onRevise = catchCommand(() -> revisions.open(
@@ -362,6 +368,56 @@ class AmendmentDocumentWorkflowIntegrationTest {
     }
 
     @Test
+    void drg978_sameLifecycleChangeInTwoTenantsGivesTwoIndependentAmendments() throws Exception {
+        Fixture one = fixture(SignaturePolicy.NOT_REQUIRED);
+        Fixture other = fixture(SignaturePolicy.NOT_REQUIRED);
+        Fixture two = new Fixture(other.contract, other.tenant, one.lifecycleChangeId, other.targetQuoteId,
+                other.subscriptionId, SignaturePolicy.NOT_REQUIRED, other.changeLineRef);
+
+        AmendmentView first = documents.create(one.contract.getId(), create(one), context(one, "x-key"));
+        AmendmentView second = documents.create(two.contract.getId(), create(two), context(two, "x-key"));
+        assertThat(second.id()).isNotEqualTo(first.id());
+
+        // Each tenant replays its own document and never sees the other's.
+        AmendmentView replayOne = documents.create(one.contract.getId(), create(one), context(one, "x-key-2"));
+        AmendmentView replayTwo = documents.create(two.contract.getId(), create(two), context(two, "x-key-2"));
+        assertThat(replayOne.id()).isEqualTo(first.id());
+        assertThat(replayTwo.id()).isEqualTo(second.id());
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(one.tenant, one.lifecycleChangeId)
+                .orElseThrow().getId()).isEqualTo(first.id());
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(two.tenant, one.lifecycleChangeId)
+                .orElseThrow().getId()).isEqualTo(second.id());
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM (SELECT tenant_id, lifecycle_change_id FROM amendment_documents
+                GROUP BY tenant_id, lifecycle_change_id HAVING count(*) > 1) duplicates
+                """, Long.class)).isZero();
+    }
+
+    @Test
+    void drg978_crossTenantCreateOnAnotherTenantsContractIsNotFoundAndDoesNotNameTheOtherDocument() {
+        Fixture one = fixture(SignaturePolicy.NOT_REQUIRED);
+        Fixture other = fixture(SignaturePolicy.NOT_REQUIRED);
+        AmendmentView first = documents.create(one.contract.getId(), create(one), context(one, "y-key"));
+        Fixture colliding = new Fixture(one.contract, other.tenant, one.lifecycleChangeId, one.targetQuoteId,
+                one.subscriptionId, SignaturePolicy.NOT_REQUIRED, one.changeLineRef);
+        assertThatThrownBy(() -> documents.create(one.contract.getId(), create(colliding), context(colliding, "y-key")))
+                .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class)
+                .satisfies(failure -> assertThat(String.valueOf(failure.getMessage()))
+                        .doesNotContain(first.id().toString()));
+        assertThat(documentRows.findByTenantIdAndLifecycleChangeId(one.tenant, one.lifecycleChangeId)
+                .orElseThrow().getId()).isEqualTo(first.id());
+    }
+
+    @Test
+    void drg978_sameLifecycleChangeInOneTenantStillOnlyHasOneDocument() {
+        Fixture one = fixture(SignaturePolicy.NOT_REQUIRED);
+        AmendmentView first = documents.create(one.contract.getId(), create(one), context(one, "z-key"));
+        assertThat(documents.create(one.contract.getId(), create(one), context(one, "z-key-2")).id()).isEqualTo(first.id());
+        assertThatThrownBy(() -> documents.create(one.contract.getId(), create(one).withCurrency("EUR"), context(one, "z-key-3")))
+                .isInstanceOf(AmendmentCommandException.class);
+    }
+
+    @Test
     void crossTenantReadIsNotFound() {
         Fixture fixture = fixture(SignaturePolicy.NOT_REQUIRED);
         AmendmentView draft = documents.create(fixture.contract.getId(), create(fixture), context(fixture, "tenant-create"));
@@ -424,6 +480,26 @@ class AmendmentDocumentWorkflowIntegrationTest {
         seedQuoteLine(fixture, seedSaasProduct("drg942-quoted"));
         String newProductId = seedSaasProduct("drg942-new");
         assertLegalReviewRequired(fixture, pricedAdd(fixture, newProductId, "drg942-new"), "drg942-new");
+    }
+
+    @Test
+    void drg461_viewLinksEachRevisionToItsQuoteVersionAndEachLineToTheAcceptedLineItChanges() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        String source = seedSourcePeriod(fixture.subscriptionId, "sku-1");
+        AmendmentView priced = pricedUpdate(fixture, source, "sku-1", "drg461-link");
+        assertThat(priced.revisions()).singleElement()
+                .satisfies(revision -> assertThat(revision.targetQuoteId()).isEqualTo(fixture.targetQuoteId));
+        assertThat(priced.lines()).singleElement()
+                .satisfies(line -> assertThat(line.sourceAcceptedLineUuid()).isEqualTo(source));
+
+        UUID newQuoteVersion = UUID.randomUUID();
+        AmendmentView opened = revisions.open(priced.id(), new OpenRevision(priced.version(), fixture.lifecycleChangeId, 2,
+                newQuoteVersion, "caller-snap-2", LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-01"), null,
+                List.of(line(fixture))), context(fixture, "drg461-open"));
+        assertThat(opened.revisions()).extracting(RevisionView::revisionNo, RevisionView::targetQuoteId)
+                .containsExactly(tuple(1, fixture.targetQuoteId), tuple(2, newQuoteVersion));
+        assertThat(documents.get(opened.id()).revisions()).extracting(RevisionView::targetQuoteId)
+                .containsExactly(fixture.targetQuoteId, newQuoteVersion);
     }
 
     private void assertLegalReviewRequired(Fixture fixture, AmendmentView priced, String seed) {
@@ -686,11 +762,8 @@ class AmendmentDocumentWorkflowIntegrationTest {
     private org.springframework.http.HttpHeaders headers(Fixture fixture, String key) {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("Idempotency-Key", key);
-        headers.add("X-Tenant-Id", fixture.tenant.toString());
-        headers.add("X-Caller-Id", "s5-caller");
-        headers.add("X-Actor-Id", "seller-1");
-        headers.add("X-Actor-Type", "USER");
-        headers.add("X-Actor-Role", "seller");
+        // DRG-958: identity is the verified token's; the tenant comes from tid, never from a header.
+        AmendmentControllerIdentityTest.signIn(fixture.tenant.toString(), "seller-1", false, "ROLE_CPQ_USER");
         headers.add("X-Correlation-Id", "corr-" + key);
         return headers;
     }

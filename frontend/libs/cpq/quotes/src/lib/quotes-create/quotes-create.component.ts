@@ -19,6 +19,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { QuoteCreateRequest } from '@frontend/shared-models';
+import { PageHeaderComponent } from '@frontend/shared-ui';
 import { QuoteService } from '../quote.service';
 
 function httpErrorMessage(err: unknown): string {
@@ -35,6 +36,11 @@ function httpErrorMessage(err: unknown): string {
   return message;
 }
 
+/**
+ * New quote form (UI-CRM-SLDS §5.3 / §5.6): page-variant `PageHeaderComponent` with a breadcrumb
+ * back to Quotes, and the shared `.crm-form-shell` card (section titles, form rows, sticky
+ * actions bar) used by the CRM create / edit forms.
+ */
 @Component({
   selector: 'cpq-quotes-create',
   standalone: true,
@@ -46,15 +52,19 @@ function httpErrorMessage(err: unknown): string {
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
+    PageHeaderComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="form-header">
-      <button mat-icon-button type="button" (click)="goBack()" aria-label="Go back">
-        <mat-icon>arrow_back</mat-icon>
-      </button>
-      <h1>New Quote</h1>
-    </div>
+    <app-page-header variant="page" title="New Quote">
+      <nav breadcrumb aria-label="Breadcrumb">
+        <!-- Accessible name stays "Go back": browser UAT (quotes.create.go-back) clicks it by that name. -->
+        <button mat-button type="button" (click)="goBack()" aria-label="Go back">
+          <mat-icon>arrow_back</mat-icon>
+          Quotes
+        </button>
+      </nav>
+    </app-page-header>
 
     @if (error(); as err) {
       <div class="error-banner" role="alert">
@@ -64,9 +74,10 @@ function httpErrorMessage(err: unknown): string {
       </div>
     }
 
-    <mat-card class="form-card">
+    <mat-card class="crm-form-shell">
       <mat-card-content>
         <form [formGroup]="form" (ngSubmit)="onSubmit()">
+          <h3 class="section-title">Quote Information</h3>
           <div class="form-row">
             <mat-form-field appearance="outline" class="full-width">
               <mat-label>Name</mat-label>
@@ -92,6 +103,7 @@ function httpErrorMessage(err: unknown): string {
             </mat-form-field>
           </div>
 
+          <h3 class="section-title">Commercial Terms</h3>
           <div class="form-row two-col">
             <mat-form-field appearance="outline">
               <mat-label>Currency</mat-label>
@@ -116,6 +128,7 @@ function httpErrorMessage(err: unknown): string {
             </mat-form-field>
           </div>
 
+          <h3 class="section-title">Opportunity</h3>
           <div class="form-row two-col">
             <mat-form-field appearance="outline">
               <mat-label>Deal external ID</mat-label>
@@ -138,13 +151,13 @@ function httpErrorMessage(err: unknown): string {
               Cancel
             </button>
             <button
-              mat-raised-button
-              color="primary"
+              mat-flat-button
               type="submit"
               [disabled]="form.invalid || saving()"
+              [attr.aria-label]="saving() ? 'Create quote' : null"
             >
               @if (saving()) {
-                <mat-spinner diameter="20" />
+                <mat-spinner diameter="20" aria-label="Creating quote" />
               } @else {
                 Create quote
               }
@@ -156,67 +169,27 @@ function httpErrorMessage(err: unknown): string {
   `,
   styles: [
     `
-      .form-header {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin: 0 32px 24px;
-      }
-
-      .form-header h1 {
-        margin: 0;
-        font-size: 1.5rem;
-      }
-
-      .form-card {
-        max-width: 720px;
-        margin: 0 32px 32px;
-      }
-
-      .form-row {
-        display: flex;
-        gap: 16px;
-        margin-bottom: 8px;
-      }
-
-      .two-col > * {
-        flex: 1;
-      }
-
-      .full-width {
-        width: 100%;
-      }
-
-      .form-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 12px;
-        margin-top: 24px;
-        padding-top: 16px;
-        border-top: 1px solid #eee;
+      :host {
+        display: block;
       }
 
       .error-banner {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 0 32px 16px;
-        padding: 12px 16px;
-        border-radius: 8px;
-        background: #ffebee;
-        color: #c62828;
+        flex-wrap: wrap;
+        gap: var(--crm-space-sm, 8px);
+        max-width: 800px;
+        margin: 0 0 var(--crm-space-lg, 16px);
+        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
+        border-radius: var(--crm-radius-md, 8px);
+        background: var(--crm-color-danger-container, #feded8);
+        color: var(--crm-color-danger, #ba0517);
       }
 
-      @media (max-width: 768px) {
-        .form-header,
-        .form-card,
-        .error-banner {
-          margin-left: 16px;
-          margin-right: 16px;
-        }
-
+      @media (max-width: 767.98px) {
         .form-row.two-col {
           flex-direction: column;
+          gap: 0;
         }
       }
     `,

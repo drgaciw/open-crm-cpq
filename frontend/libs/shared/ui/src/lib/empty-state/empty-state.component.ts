@@ -37,7 +37,7 @@ import { MatButtonModule } from '@angular/material/button';
       @if (actionLabel()) {
         <button
           type="button"
-          mat-raised-button
+          mat-flat-button
           color="primary"
           (click)="onAction()"
           class="empty-state-action"
@@ -48,64 +48,60 @@ import { MatButtonModule } from '@angular/material/button';
     </div>
   `,
   styles: [`
+    /* SLDS 2-style, illustration-free empty state: muted glyph, ink title, muted body, centered. */
     .empty-state {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 64px 24px;
+      gap: var(--crm-space-sm, 8px);
+      padding: var(--crm-space-xxl, 32px) var(--crm-space-xl, 24px);
       text-align: center;
-      min-height: 400px;
+      min-height: 240px;
+      font-family: var(--crm-font-family, inherit);
     }
 
     .empty-state-icon {
-      width: 80px;
-      height: 80px;
-      font-size: 80px;
-      color: #bdbdbd;
-      margin-bottom: 24px;
+      width: 48px;
+      height: 48px;
+      font-size: 48px;
+      line-height: 48px;
+      color: var(--crm-color-weak, #747474);
+      margin-bottom: var(--crm-space-xs, 4px);
     }
 
     .empty-state-title {
-      margin: 0 0 12px;
-      font-size: 24px;
-      font-weight: 500;
-      color: #424242;
+      margin: 0;
+      font-size: var(--crm-font-size-md, 14px);
+      font-weight: var(--crm-font-weight-semibold, 600);
+      line-height: 1.4;
+      color: var(--crm-color-ink, #181818);
     }
 
     .empty-state-message {
-      margin: 0 0 32px;
-      font-size: 14px;
-      color: #757575;
+      margin: 0;
+      font-size: var(--crm-font-size-sm, 13px);
+      color: var(--crm-color-muted, #5c5c5c);
       max-width: 400px;
-      line-height: 1.6;
+      line-height: 1.5;
     }
 
     .empty-state-action {
-      min-width: 140px;
+      margin-top: var(--crm-space-md, 12px);
+      min-width: 120px;
     }
 
     @media (max-width: 600px) {
       .empty-state {
-        padding: 48px 16px;
-        min-height: 300px;
+        padding: var(--crm-space-xl, 24px) var(--crm-space-lg, 16px);
+        min-height: 200px;
       }
 
       .empty-state-icon {
-        width: 64px;
-        height: 64px;
-        font-size: 64px;
-        margin-bottom: 16px;
-      }
-
-      .empty-state-title {
-        font-size: 20px;
-        margin-bottom: 8px;
-      }
-
-      .empty-state-message {
-        font-size: 13px;
-        margin-bottom: 24px;
+        width: 40px;
+        height: 40px;
+        font-size: 40px;
+        line-height: 40px;
       }
     }
   `],

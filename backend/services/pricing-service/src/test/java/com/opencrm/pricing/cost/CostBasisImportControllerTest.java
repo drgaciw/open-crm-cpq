@@ -117,7 +117,7 @@ class CostBasisImportControllerTest {
         mvc.perform(post("/api/v1/cost-basis/imports").contentType("text/csv").content("csv"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.billingUnitCheck").value(org.hamcrest.Matchers.containsString(
-                        "only where the catalog metadata carries billingUnit")));
+                        "wherever pricing's catalog replica holds the product's unit of measure")));
     }
 
     @Test

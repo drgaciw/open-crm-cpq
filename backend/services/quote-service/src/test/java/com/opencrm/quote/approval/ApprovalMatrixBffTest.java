@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,6 +38,8 @@ class ApprovalMatrixBffTest {
     private QuoteRepository quotes;
     @Mock
     private ApprovalRoutingClient routing;
+    @Mock
+    private QuotePolicyEvaluation policyEvaluation;
     @InjectMocks
     private ApprovalMatrixBff bff;
 
@@ -48,6 +51,7 @@ class ApprovalMatrixBffTest {
         quote.setVersion(4L);
         quote.setTenantId("tenant-a");
         when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(policyEvaluation.evaluate(quote)).thenReturn(requiresApproval());
         when(routing.submitMatrix(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
                 RoutingApprovalDto.builder().id(5L).quoteId("7").status("PENDING").approvalTier("DEAL_DESK").build()));
 
@@ -72,6 +76,100 @@ class ApprovalMatrixBffTest {
     }
 
     @Test
+    @DisplayName("DRG-960 AC-4: the verdict and breaches sent to routing come from the server evaluation, not the body")
+    void serverVerdictReplacesTheClientVerdict() {
+        Quote quote = new Quote();
+        quote.setStatus(QuoteStatus.DRAFT);
+        quote.setVersion(4L);
+        quote.setTenantId("tenant-a");
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(policyEvaluation.evaluate(quote)).thenReturn(requiresApproval());
+        when(routing.submitMatrix(any())).thenReturn(List.of(
+                RoutingApprovalDto.builder().id(5L).quoteId("7").status("PENDING").approvalTier("SALES_VP").build()));
+
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder()
+                    .verdict("PASS")
+                    .breaches(List.of(MatrixApprovalSubmitRequest.Breach.builder()
+                            .breachType("DISCOUNT_PERCENT").amount(new BigDecimal("1")).build()))
+                    .build());
+        }
+
+        ArgumentCaptor<RoutingMatrixSubmitRequest> sent = ArgumentCaptor.forClass(RoutingMatrixSubmitRequest.class);
+        verify(routing).submitMatrix(sent.capture());
+        assertThat(sent.getValue().getVerdict()).isEqualTo("REQUIRES_APPROVAL");
+        assertThat(sent.getValue().getBreaches()).singleElement().satisfies(b -> {
+            assertThat(b.getBreachType()).isEqualTo("DISCOUNT_PERCENT");
+            assertThat(b.getAmount()).isEqualByComparingTo("32");
+            assertThat(b.getLimit()).isEqualByComparingTo("25");
+        });
+    }
+
+    @Test
+    @DisplayName("DRG-983 (unchanged): a non-numeric clause actual is sent with amount 0 so it lands in the lowest band")
+    void clauseActualUsesAmountZero() {
+        Quote quote = new Quote();
+        quote.setStatus(QuoteStatus.DRAFT);
+        quote.setTenantId("tenant-a");
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(policyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 4L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "CLAUSE", "NON_STANDARD_PAYMENT_TERMS", null, null))));
+        when(routing.submitMatrix(any())).thenReturn(List.of());
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder().build());
+        }
+        ArgumentCaptor<RoutingMatrixSubmitRequest> sent = ArgumentCaptor.forClass(RoutingMatrixSubmitRequest.class);
+        verify(routing).submitMatrix(sent.capture());
+        assertThat(sent.getValue().getBreaches()).singleElement().satisfies(b -> {
+            assertThat(b.getAmount()).isEqualByComparingTo("0");
+            assertThat(b.getClauseCode()).isEqualTo("NON_STANDARD_PAYMENT_TERMS");
+        });
+    }
+
+    @Test
+    @DisplayName("DRG-960 AC-4: a server BLOCKED verdict is refused before routing, whatever the body says")
+    void blockedVerdictIsNotRouted() {
+        Quote quote = new Quote();
+        quote.setStatus(QuoteStatus.DRAFT);
+        quote.setTenantId("tenant-a");
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(policyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "BLOCKED", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "MARGIN_FLOOR", "15", "20", "MARGIN_BELOW_FLOOR"))));
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            assertThatThrownBy(() -> bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder()
+                    .verdict("REQUIRES_APPROVAL").build()))
+                    .isInstanceOf(PolicyBlockedException.class);
+        }
+        verify(routing, never()).submitMatrix(any());
+    }
+
+    @Test
+    @DisplayName("DRG-960 AC-4: no evaluator means no submission (fail closed)")
+    void unconfiguredEvaluatorFailsClosed() {
+        Quote quote = new Quote();
+        quote.setStatus(QuoteStatus.DRAFT);
+        quote.setTenantId("tenant-a");
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(policyEvaluation.evaluate(quote)).thenReturn(QuotePolicyVerdict.notConfigured());
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            assertThatThrownBy(() -> bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder().build()))
+                    .isInstanceOf(com.opencrm.common.exception.BusinessException.class)
+                    .extracting(ex -> ((com.opencrm.common.exception.BusinessException) ex).getErrorCode())
+                    .isEqualTo("POLICY_EVALUATOR_UNAVAILABLE");
+        }
+        verify(routing, never()).submitMatrix(any());
+    }
+
+    private static QuotePolicyVerdict requiresApproval() {
+        return new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 4L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null)));
+    }
+
+    @Test
     @DisplayName("a quote in another tenant is not submitted")
     void otherTenantIsNotSubmitted() {
         when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-b")).thenReturn(Optional.empty());
@@ -82,7 +180,22 @@ class ApprovalMatrixBffTest {
                     .build()))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
+        verify(policyEvaluation, never()).evaluate(any());
         verify(routing, never()).submitMatrix(org.mockito.ArgumentMatchers.any());
         verify(quotes, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("the inbox without a tenant claim is 403 TENANT_REQUIRED and routing is not called")
+    void inboxWithoutTenantIsForbidden() {
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn(null);
+            assertThatThrownBy(() -> bff.listPendingApprovals("CFO"))
+                    .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo("TENANT_REQUIRED");
+                        assertThat(ex.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+                    });
+        }
+        verify(routing, never()).listInbox(any());
     }
 }

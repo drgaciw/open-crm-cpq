@@ -77,6 +77,7 @@ public class QuoteContinuationService {
     public QuoteContinuationPolicy.Plan preview(QuoteContinuationRequest request) {
         requireEnabled();
         if (fromActiveAssets(request)) return assetRenewals().preview(request);
+        schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         return QuoteContinuationPolicy.plan(request,schedules.byNumber(request.getTargetSubscriptionNumber()));
     }
 
@@ -84,6 +85,7 @@ public class QuoteContinuationService {
     public QuoteDto author(QuoteContinuationRequest request) {
         requireEnabled();
         if (fromActiveAssets(request)) return assetRenewals().author(request);
+        schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         var target=schedules.byNumber(request.getTargetSubscriptionNumber());
         var plan=QuoteContinuationPolicy.plan(request,target);
         var source=QuoteContinuationPolicy.source(request,target);
@@ -91,13 +93,15 @@ public class QuoteContinuationService {
         Quote quote=Quote.builder().name(request.getName() == null ? request.getOperation()+" "+target.getSubscriptionNumber() : request.getName())
                 .quoteNumber(numbers.generate()).customerExternalId(target.getCustomerId()).currency(target.getCurrencyCode())
                 .dealType(dealType(request.getOperation())).continuationOperation(request.getOperation())
+                .tenantId(draftTenant(lines,target.getCustomerId(),List.of(source)))
                 .targetSubscriptionNumber(target.getSubscriptionNumber())
                 .observedRevision(target.getCommercialRevision()).subscriptionEffectiveDate(effective)
                 .durationInMonths(plan.termMonths()).startDate(plan.startDate()).endDate(plan.endDate())
                 .continuationRequestJson(write(request)).rampScheduleStale(true).build();
         quote=quotes.save(quote);
         BigDecimal initial=plan.initialProration() == null ? plan.periods().getFirst().unitPrice() : plan.initialProration().getNetUnitPrice();
-        QuoteLineItem line=QuoteLineItem.builder().quote(quote).sourceSubscriptionLineUuid(source.getAcceptedLineUuid())
+        // DRG-448: the continuation quote is new and has exactly this one line, so it is line 1.
+        QuoteLineItem line=QuoteLineItem.builder().quote(quote).lineNumber(1).sourceSubscriptionLineUuid(source.getAcceptedLineUuid())
                 .productExternalId(source.getProductExternalId()).productName(source.getProductName()).lineItemType(source.getLineItemType()).productType(source.getProductType())
                 .billingFrequency(source.getBillingFrequency()).quantity(request.getQuantity()).listPrice(initial).unitPrice(initial).netPrice(initial)
                 .extendedAmount(initial.multiply(BigDecimal.valueOf(request.getQuantity())))
@@ -112,6 +116,28 @@ public class QuoteContinuationService {
         }
         line=lines.save(line);quote.getLineItems().add(line);
         return mapper.toDto(quote);
+    }
+
+    /**
+     * DRG-956. Tenant for a new continuation draft: the verified user's {@code tid}, as on create and clone. Without
+     * one (the renewal eligibility consumer, service tokens, dev mode), the tenant stored on the quote that sold the
+     * source lines, when that quote has the subscription's customer and every source line gives the same value.
+     * Otherwise null. Never read from the request or the event.
+     */
+    static String draftTenant(QuoteLineItemRepository lines, String customerId,
+                              List<SubscriptionScheduleView.Line> sources) {
+        String caller = QuoteTenantResolver.currentTenantId();
+        if (caller != null) return caller;
+        Set<String> sold = new HashSet<>();
+        for (SubscriptionScheduleView.Line source : sources) {
+            sold.add(lines.findByUuid(source.getAcceptedLineUuid())
+                    .map(QuoteLineItem::getQuote)
+                    .filter(quote -> Objects.equals(customerId, quote.getCustomerExternalId()))
+                    .map(Quote::getTenantId)
+                    .filter(tenant -> !tenant.isBlank())
+                    .orElse(null));
+        }
+        return sold.size() == 1 ? sold.iterator().next() : null;
     }
 
     /**

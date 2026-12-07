@@ -12,10 +12,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 /**
- * HTTP client for pricing-service execute/simulate.
+ * HTTP client for pricing-service execute/simulate, continuation evaluation and the audit trail read.
  *
  * <p>Body is read as {@code String} then parsed with Jackson 2 {@link ObjectMapper}.
  * Spring RestClient Jackson 3 converters cannot bind {@code com.fasterxml.jackson.databind.JsonNode}
@@ -28,6 +29,8 @@ public class PricingServiceClient {
     private static final TypeReference<ApiResponse<PricingExecuteView>> RESPONSE_TYPE =
             new TypeReference<>() {};
     private static final TypeReference<ApiResponse<ContinuationEvaluationView>> CONTINUATION_TYPE =
+            new TypeReference<>() {};
+    private static final TypeReference<ApiResponse<List<PricingAuditView>>> AUDIT_TRAIL_TYPE =
             new TypeReference<>() {};
 
     private final RestClient restClient;
@@ -60,6 +63,26 @@ public class PricingServiceClient {
     public ApiResponse<ContinuationEvaluationView> evaluateContinuation(Map<String, Object> request) {
         log.debug("Calling pricing service to evaluate a continuation");
         return parse(postForBody("/api/v1/pricing/continuation/evaluate", request), CONTINUATION_TYPE);
+    }
+
+    /**
+     * The recorded pricing audits of a quote (DRG-312 evidence chain). Any non-2xx or unsuccessful response throws
+     * {@link RestClientException}, so a caller can tell "pricing unreachable" from "no audits recorded".
+     */
+    public List<PricingAuditView> getAuditTrail(String quoteExternalId) {
+        String raw = restClient.get()
+                .uri("/api/v1/pricing/audit/{quoteExternalId}", quoteExternalId)
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (request, response) -> {
+                    throw new RestClientException(
+                            "Pricing audit trail status " + response.getStatusCode().value());
+                })
+                .body(String.class);
+        ApiResponse<List<PricingAuditView>> response = parse(raw, AUDIT_TRAIL_TYPE);
+        if (!response.isSuccess()) {
+            throw new RestClientException("Pricing audit trail unsuccessful: " + response.getMessage());
+        }
+        return response.getData() == null ? List.of() : response.getData();
     }
 
     /**
