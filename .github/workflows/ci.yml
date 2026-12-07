@@ -289,8 +289,11 @@ jobs:
       TESTCONTAINERS_RYUK_DISABLED: 'false'
       # Defined once and used by both the retry and the NVD save guard. This is the
       # union of the retry match and the #1210 refusal (NvdApiException, UpdateException,
-      # NoDataException), so the guard cannot miss a line the retry treated as an NVD failure.
-      NVD_DB_ERROR_RE: 'NVD Returned Status Code: (429|50[234])|Error updating the NVD Data|connectionPool" is null|NvdApiException|UpdateException|NoDataException'
+      # NoDataException). 12.2.2 can throw the CVSS failure before it logs the collected
+      # update exceptions, so the guard also matches MVStoreException and the
+      # "using local data instead" warning. Status codes stay on the NVD sentence, so a
+      # Maven Central "status code: 429" does not match.
+      NVD_DB_ERROR_RE: 'NVD Returned Status Code: (429|50[0234])|Error updating the NVD Data|connectionPool" is null|NvdApiException|UpdateException|NoDataException|MVStoreException|Unable to update 1 or more Cached Web DataSource, using local data instead'
       # dependency-check 12.2.2 MojoFailureException when failBuildOnCVSS trips
       # (showSummary defaults to true). Not the generic "vulnerabilities" sentence.
       CVSS_FAIL_MARKER: 'CVSS score greater than or equal to'
