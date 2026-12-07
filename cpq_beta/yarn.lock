@@ -2163,9 +2163,9 @@
   integrity sha512-9TvniWpzU0iy6SYFAcDP+HG+/mNz2yAHSs7+m0DZk86lE+LoTB6J/ZONTPuxXrXWi4tso/DulSHuA0w7nIQtGg==
 
 "@twilio/voice-sdk@^2.10.2":
-  version "2.19.0"
-  resolved "https://registry.yarnpkg.com/@twilio/voice-sdk/-/voice-sdk-2.19.0.tgz#dbce404b5652bcf326b7ff58edb86c7c7a8c6c9f"
-  integrity sha512-gXMCMtvu3Yn+MHYyrtLnqsoM82h74uFd1qfBU6AsWoW+fDEqQCI3mp4t2cHU5ORYbW0T0J3r3KIMyP4ecp1WXw==
+  version "2.19.1"
+  resolved "https://registry.yarnpkg.com/@twilio/voice-sdk/-/voice-sdk-2.19.1.tgz#d47fa5e2ffe67518c25e52d7050ed19ee5fd47e9"
+  integrity sha512-iMk+1krBUBGX4ACH6+KwOaWuci34VyhiQ5jk3Iluon/9QwSjzTb+bd5PPMKVtr5ouNMLwvY+fGutxtBXLqbPyg==
   dependencies:
     "@twilio/voice-errors" "1.7.0"
     "@types/events" "3.0.3"
