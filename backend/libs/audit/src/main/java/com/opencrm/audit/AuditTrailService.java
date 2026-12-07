@@ -47,7 +47,7 @@ public class AuditTrailService {
         Objects.requireNonNull(command, "command is required");
         Instant occurredAt = command.occurredAt() != null ? command.occurredAt() : Instant.now();
         String previousHash = repository.findTopByOrderByIdDesc()
-                .map(AuditEntry::getEntryHash)
+                .map(head -> head.getEntryHash())
                 .orElse(AuditHashing.GENESIS_HASH);
         String entryHash = AuditHashing.hash(previousHash, command.tenantId(), command.aggregateType(),
                 command.aggregateId(), command.principal(), command.action(), command.details(), occurredAt);
