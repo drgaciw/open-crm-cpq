@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -223,6 +225,60 @@ class ModelVersionServiceTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
         verify(tags, never()).save(any());
+    }
+
+    // ---- DRG-314 review finding (b3): the system tag pattern ^v\d+$ is reserved for the recorder ----------------
+
+    @ParameterizedTest(name = "manual tag {0} is reserved (400 RESERVED_TAG)")
+    @ValueSource(strings = {"v7", "v07", "v0", "v123456"})
+    @DisplayName("b3: a manual tag matching ^v\\d+$ is refused with 400 RESERVED_TAG and nothing is written")
+    void reservedSystemTagIsRefused(String tag) {
+        when(versions.findOwned("mv-1", null)).thenReturn(Optional.of(existingVersion()));
+
+        assertThatThrownBy(() -> service.tag("mv-1", tag))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getErrorCode()).isEqualTo("RESERVED_TAG");
+                });
+        verify(tags, never()).save(any());
+    }
+
+    @ParameterizedTest(name = "manual tag {0} is not reserved")
+    @ValueSource(strings = {"v7a", "V7", "v", "v7.1", "v_7", "x7", "release-v7", "v-7", "7"})
+    @DisplayName("b3: the reserved boundary is exactly ^v\\d+$; close variants stay usable")
+    void nearMissesOfTheSystemPatternAreAllowed(String tag) {
+        when(versions.findOwned("mv-1", null)).thenReturn(Optional.of(existingVersion()));
+        when(tags.exists(isNull(), eq(ArtefactType.CATALOG), eq("catalog"), eq(tag))).thenReturn(false);
+        when(tags.save(any(ModelVersionTag.class))).thenAnswer(call -> call.getArgument(0));
+        when(tags.findTagsOf(1L)).thenReturn(List.of("v1", tag));
+
+        assertThat(service.tag("mv-1", tag).tags()).contains(tag);
+        verify(tags).save(any(ModelVersionTag.class));
+    }
+
+    @Test
+    @DisplayName("b3: a reserved tag on a foreign or unknown version is still the 404, not a 400")
+    void reservedTagOnForeignVersionIs404() {
+        when(versions.findOwned("mv-x", null)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.tag("mv-x", "v7")).isInstanceOf(ResourceNotFoundException.class);
+        verify(tags, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("b3: the recorder may still write a system tag vN; an unrelated manual tag does not block it")
+    void recorderWritesSystemTagDespiteUnrelatedManualTags() {
+        stubSaves();
+        when(versions.findByContent(isNull(), eq(ArtefactType.CATALOG), eq("catalog"), eq(HASH_B)))
+                .thenReturn(Optional.empty());
+        // an admin already added "stable" / "v7a" to an earlier version; only the exact tag v7 is looked up
+        when(tags.exists(isNull(), eq(ArtefactType.CATALOG), eq("catalog"), eq("v7"))).thenReturn(false);
+        when(versions.existsForArtefact(isNull(), eq(ArtefactType.CATALOG), eq("catalog"))).thenReturn(true);
+
+        ModelVersionDto dto = service.record(null, command(HASH_B, "v7",
+                List.of(new ChangeItem("SKU-1", ChangeKind.CHANGED))));
+
+        assertThat(dto.tags()).containsExactly("v7");
     }
 
     @Test

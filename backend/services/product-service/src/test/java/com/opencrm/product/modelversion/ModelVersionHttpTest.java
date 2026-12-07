@@ -276,6 +276,36 @@ class ModelVersionHttpTest {
                 .andExpect(jsonPath("$.data.tags[0]").value("v1"));
     }
 
+    // ---- DRG-314 review finding (b3): reserved system tag pattern ------------------------------------------
+
+    @ParameterizedTest(name = "admin tagging {0} is 400 RESERVED_TAG")
+    @ValueSource(strings = {"v7", "v07", "v0"})
+    void reservedSystemTagIs400(String tag) throws Exception {
+        asCaller(TAGS, admin(TENANT_A), "{\"tag\":\"" + tag + "\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("RESERVED_TAG"));
+        verify(TAG_ROWS, never()).save(any());
+    }
+
+    @ParameterizedTest(name = "admin tagging {0} is allowed")
+    @ValueSource(strings = {"v7a", "V7", "v"})
+    void nearMissesOfTheReservedPatternAreCreated(String tag) throws Exception {
+        asCaller(TAGS, admin(TENANT_A), "{\"tag\":\"" + tag + "\"}").andExpect(status().isCreated());
+        verify(TAG_ROWS).save(any(ModelVersionTag.class));
+    }
+
+    @Test
+    void reservedTagDoesNotWeakenTheRoleAndTenantPaths() throws Exception {
+        String body = "{\"tag\":\"v7\"}";
+        // role first: a non-Admin never reaches the tag check or any lookup
+        asCaller(TAGS, user(TENANT_A, "CPQ.User"), body).andExpect(status().isForbidden());
+        asCaller(TAGS, user(TENANT_B, "CPQ.User"), body).andExpect(status().isForbidden());
+        verifyNoInteractions(VERSIONS, TAG_ROWS, OUTBOX);
+        // tenant second: an Admin of another tenant gets the 404 for the foreign id, never a 400
+        asCaller(TAGS, admin(TENANT_B), body).andExpect(status().isNotFound());
+        verify(TAG_ROWS, never()).save(any());
+    }
+
     // ---- validation -------------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "invalid tag body {0} is 422")

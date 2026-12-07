@@ -105,6 +105,19 @@ class CatalogModelVersionRecorderTest {
     }
 
     @Test
+    @DisplayName("b3: a ModelVersion recording failure propagates out of the listener (so the publish rolls back)")
+    void recordingFailureIsNotSwallowed() {
+        when(catalogVersions.findByTenantAndNumber("tenant-a", 0)).thenReturn(Optional.empty());
+        org.mockito.Mockito.doThrow(new com.opencrm.common.exception.BusinessException("tag in use",
+                org.springframework.http.HttpStatus.CONFLICT, "VERSION_TAG_IN_USE"))
+                .when(modelVersions).record(eq("tenant-a"), any(RecordModelVersionCommand.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> recorder.onCatalogVersionFrozen(
+                new CatalogVersionFrozen(version(1L, 1, "tenant-a"), List.of(entry(10, "SKU-1", "42.00")))))
+                .isInstanceOf(com.opencrm.common.exception.BusinessException.class);
+    }
+
+    @Test
     @DisplayName("the content hash covers content only: same products give the same hash, whatever the ids or order")
     void hashIsContentOnlyAndOrderIndependent() {
         when(catalogVersions.findByTenantAndNumber(any(), any(Integer.class))).thenReturn(Optional.empty());

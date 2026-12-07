@@ -46,6 +46,11 @@ public class ModelVersionService {
 
     private static final Pattern CONTENT_HASH = Pattern.compile("^sha256:[0-9a-f]{64}$");
     private static final Pattern TAG = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
+    /**
+     * The tag the recorder writes for an owner version (catalog "v7"). Reserved: a manual TagVersion may not claim
+     * it, otherwise the owner's next publish would collide on the unique tag and roll back (DRG-314 review, b3).
+     */
+    static final Pattern SYSTEM_TAG = Pattern.compile("^v\\d+$");
     private static final Pattern ARTEFACT_KEY = Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
     private static final int MAX_ITEM_ID = 128;
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -131,10 +136,19 @@ public class ModelVersionService {
         return toDto(saved, List.of(command.versionTag()));
     }
 
-    /** TagVersion: add one more label to an existing version. Labels are never moved or removed. */
+    /**
+     * TagVersion: add one more label to an existing version. Labels are never moved or removed. Tags matching
+     * {@code ^v\d+$} are reserved for the recorder and refused with 400 RESERVED_TAG.
+     */
     public ModelVersionDto tag(String versionId, String tag) {
         requireTag(tag);
         ModelVersion version = requireOwned(versionId);
+        // After the ownership lookup on purpose: a foreign or unknown id stays the 404 whatever the tag is.
+        if (SYSTEM_TAG.matcher(tag).matches()) {
+            throw new BusinessException("Tag '" + tag + "' matches the reserved system pattern v<number>; "
+                    + "system tags are written only when an owner publishes a version",
+                    HttpStatus.BAD_REQUEST, "RESERVED_TAG");
+        }
         if (tags.exists(version.getTenantId(), version.getArtefactType(), version.getArtefactKey(), tag)) {
             throw conflict("Version tag '" + tag + "' is already used for this artefact");
         }
