@@ -1,5 +1,10 @@
 import type { QuoteDto, QuoteLineItemDto } from '@frontend/shared-models';
-import { deriveWizardState, refusalForConflict } from './wizard-state';
+import {
+  REFUSAL_PRECEDENCE,
+  deriveWizardState,
+  pickRefusal,
+  refusalForConflict,
+} from './wizard-state';
 
 function line(id: number): QuoteLineItemDto {
   return {
@@ -215,6 +220,27 @@ describe('deriveWizardState', () => {
       const s = deriveWizardState({ ...quote(priced), ...patch } as unknown as QuoteDto);
       expect(s).toEqual(fallback);
     });
+  });
+});
+
+describe('refusal precedence (AC2)', () => {
+  it('is defined in one fail-closed order', () => {
+    expect(REFUSAL_PRECEDENCE).toEqual([
+      'INVALID_CONTEXT',
+      'QUOTE_CLOSED',
+      'APPROVAL_REJECTED',
+      'VERSION_CHANGED',
+      'APPROVAL_PENDING',
+      'STALE_PRICE',
+    ]);
+  });
+
+  it('pickRefusal returns the highest-ranked candidate and ignores nulls', () => {
+    expect(pickRefusal('VERSION_CHANGED', 'QUOTE_CLOSED')).toBe('QUOTE_CLOSED');
+    expect(pickRefusal('STALE_PRICE', null, 'APPROVAL_PENDING')).toBe('APPROVAL_PENDING');
+    expect(pickRefusal('STALE_PRICE', 'VERSION_CHANGED')).toBe('VERSION_CHANGED');
+    expect(pickRefusal(null, null)).toBeNull();
+    expect(pickRefusal()).toBeNull();
   });
 });
 

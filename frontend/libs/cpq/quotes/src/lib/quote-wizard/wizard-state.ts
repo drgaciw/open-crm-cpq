@@ -168,16 +168,32 @@ export function deriveWizardState(quote: QuoteDto | null): WizardState {
     stage = 'S4';
   }
 
-  if (approvalState === 'REJECTED') {
-    return at(stage, 'APPROVAL_REJECTED');
-  }
-  if (stage === 'S5' || approvalState === 'PENDING') {
-    return at(stage, 'APPROVAL_PENDING');
-  }
-  if (stage !== 'S2' && stale) {
-    return at(stage, 'STALE_PRICE');
-  }
-  return at(stage, null);
+  return at(
+    stage,
+    pickRefusal(
+      approvalState === 'REJECTED' ? 'APPROVAL_REJECTED' : null,
+      stage === 'S5' || approvalState === 'PENDING' ? 'APPROVAL_PENDING' : null,
+      stage !== 'S2' && stale ? 'STALE_PRICE' : null,
+    ),
+  );
+}
+
+/**
+ * The single refusal order, highest first. When several refusals apply, the wizard shows the
+ * first one in this list. Terminal refusals rank above VERSION_CHANGED and 409 conflicts (fail closed).
+ */
+export const REFUSAL_PRECEDENCE: readonly WizardRefusal[] = Object.freeze([
+  'INVALID_CONTEXT',
+  'QUOTE_CLOSED',
+  'APPROVAL_REJECTED',
+  'VERSION_CHANGED',
+  'APPROVAL_PENDING',
+  'STALE_PRICE',
+]);
+
+/** Returns the highest-ranked refusal among the candidates, or null when none applies. */
+export function pickRefusal(...candidates: (WizardRefusal | null)[]): WizardRefusal | null {
+  return REFUSAL_PRECEDENCE.find((refusal) => candidates.includes(refusal)) ?? null;
 }
 
 /** Maps a 409 from a wizard action to the refusal the wizard shows while it re-derives the stage. */

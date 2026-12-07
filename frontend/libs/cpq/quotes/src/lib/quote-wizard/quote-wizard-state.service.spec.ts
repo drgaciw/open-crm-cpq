@@ -89,6 +89,105 @@ describe('QuoteWizardStateService', () => {
     expect(service.stage()).toBe('S1');
     expect(service.refusal()).toBe('INVALID_CONTEXT');
     expect(service.quote()).toBeNull();
+    expect(service.readFailed()).toBe(true);
+  });
+
+  describe('failed re-reads keep the last-good quote (AC4)', () => {
+    function fail(id = 42): void {
+      http
+        .expectOne(`/api/v1/quotes/${id}`)
+        .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    }
+
+    beforeEach(() => {
+      service.resume(42);
+      serve(quote());
+      expect(service.readFailed()).toBe(false);
+    });
+
+    it('refresh failure keeps quote and line ids, flags the error and refuses advance', () => {
+      service.refresh();
+      fail();
+
+      expect(service.quote()?.id).toBe(42);
+      expect(service.stage()).toBe('S4');
+      expect(service.state().quoteUuid).toBe('quote-uuid-42');
+      expect(service.state().lines).toEqual([
+        { id: 1, uuid: 'line-uuid-1' },
+        { id: 2, uuid: 'line-uuid-2' },
+      ]);
+      expect(service.readFailed()).toBe(true);
+      expect(service.canAdvance()).toBe(false);
+    });
+
+    it('handleConflict read failure keeps the quote and the conflict refusal', () => {
+      service.handleConflict({ status: 409, error: { errorCode: 'QUOTE_VERSION_CONFLICT' } });
+      fail();
+
+      expect(service.quote()?.id).toBe(42);
+      expect(service.state().quoteId).toBe(42);
+      expect(service.stage()).toBe('S4');
+      expect(service.refusal()).toBe('VERSION_CHANGED');
+      expect(service.readFailed()).toBe(true);
+      expect(service.canAdvance()).toBe(false);
+    });
+
+    it('resume of the same quote failing keeps the last-good quote', () => {
+      service.resume(42);
+      fail();
+
+      expect(service.quote()?.id).toBe(42);
+      expect(service.stage()).toBe('S4');
+      expect(service.readFailed()).toBe(true);
+    });
+
+    it('a later successful read clears the error', () => {
+      service.refresh();
+      fail();
+      service.refresh();
+      serve(quote());
+
+      expect(service.readFailed()).toBe(false);
+      expect(service.canAdvance()).toBe(true);
+    });
+  });
+
+  describe('terminal refusals win over version and conflict refusals (AC2)', () => {
+    beforeEach(() => {
+      service.resume(42);
+      serve(quote());
+    });
+
+    it('a closed quote with a changed version gives QUOTE_CLOSED', () => {
+      service.refresh();
+      serve(quote({ version: 4, status: 'EXPIRED' }));
+
+      expect(service.stage()).toBe('TERMINAL');
+      expect(service.refusal()).toBe('QUOTE_CLOSED');
+      expect(service.canAdvance()).toBe(false);
+    });
+
+    it('a closed quote after a 409 conflict gives QUOTE_CLOSED', () => {
+      service.handleConflict({ status: 409, error: { errorCode: 'QUOTE_VERSION_CONFLICT' } });
+      serve(quote({ status: 'CANCELLED' }));
+
+      expect(service.refusal()).toBe('QUOTE_CLOSED');
+      expect(service.canAdvance()).toBe(false);
+    });
+
+    it('a rejected quote with a changed version gives APPROVAL_REJECTED', () => {
+      service.refresh();
+      serve(quote({ version: 4, status: 'REJECTED', approvalState: 'REJECTED' }));
+
+      expect(service.refusal()).toBe('APPROVAL_REJECTED');
+    });
+
+    it('a stale-price 409 does not hide a pending approval', () => {
+      service.handleConflict({ status: 409, error: { errorCode: 'RAMP_SCHEDULE_STALE' } });
+      serve(quote({ status: 'PENDING_APPROVAL', approvalState: 'PENDING' }));
+
+      expect(service.refusal()).toBe('APPROVAL_PENDING');
+    });
   });
 
   it('resume falls back to S1 with INVALID_CONTEXT on a malformed payload (AC4)', () => {

@@ -7,6 +7,7 @@ import {
   WizardStage,
   WizardState,
   deriveWizardState,
+  pickRefusal,
   refusalForConflict,
 } from './wizard-state';
 
@@ -27,16 +28,23 @@ export class QuoteWizardStateService {
   /** Refusal from a 409, held until acknowledged or replaced by the wizard's own action result. */
   private readonly conflict = signal<WizardRefusal | null>(null);
 
+  /** True after the last server read failed; the last-good quote is kept but advance is refused. */
+  private readonly lastReadFailed = signal(false);
+
   readonly quote = this.current.asReadonly();
+  readonly readFailed = this.lastReadFailed.asReadonly();
 
   readonly state = computed<WizardState>(() => {
     const derived = deriveWizardState(this.current());
-    if (derived.refusal === 'INVALID_CONTEXT') {
-      return derived;
-    }
-    const refusal: WizardRefusal | null =
-      derived.version !== this.baselineVersion() ? 'VERSION_CHANGED' : this.conflict();
-    return refusal ? { ...derived, refusal, canAdvance: false } : derived;
+    const refusal = pickRefusal(
+      derived.refusal,
+      derived.refusal !== 'INVALID_CONTEXT' && derived.version !== this.baselineVersion()
+        ? 'VERSION_CHANGED'
+        : null,
+      this.conflict(),
+    );
+    const canAdvance = derived.canAdvance && refusal === null && !this.lastReadFailed();
+    return { ...derived, refusal, canAdvance };
   });
 
   readonly stage = computed<WizardStage>(() => this.state().stage);
@@ -84,14 +92,22 @@ export class QuoteWizardStateService {
         if (asBaseline) {
           this.setBaseline(quote);
         } else {
+          this.lastReadFailed.set(false);
           this.current.set(quote);
         }
       },
-      error: () => this.setBaseline(null),
+      error: () => {
+        // Keep the last-good quote for this id; a failed first read has none and falls back to S1.
+        if (this.state().quoteId !== id) {
+          this.setBaseline(null);
+        }
+        this.lastReadFailed.set(true);
+      },
     });
   }
 
   private setBaseline(quote: QuoteDto | null): void {
+    this.lastReadFailed.set(false);
     this.current.set(quote);
     this.baselineVersion.set(deriveWizardState(quote).version);
     this.conflict.set(null);
