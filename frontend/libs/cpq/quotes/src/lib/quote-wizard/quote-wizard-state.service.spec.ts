@@ -80,7 +80,7 @@ describe('QuoteWizardStateService', () => {
     expect(service.quote()?.id).toBe(42);
   });
 
-  it('resume falls back to S1 with INVALID_CONTEXT when the read fails (AC3)', () => {
+  it('resume falls back to S1 with INVALID_CONTEXT when the read fails (AC4)', () => {
     service.resume(42);
     http
       .expectOne('/api/v1/quotes/42')
@@ -91,7 +91,7 @@ describe('QuoteWizardStateService', () => {
     expect(service.quote()).toBeNull();
   });
 
-  it('resume falls back to S1 with INVALID_CONTEXT on a malformed payload (AC3)', () => {
+  it('resume falls back to S1 with INVALID_CONTEXT on a malformed payload (AC4)', () => {
     service.resume(42);
     serve({ ...quote(), status: 'ARCHIVED' } as unknown as QuoteDto);
 
@@ -202,7 +202,7 @@ describe('QuoteWizardStateService', () => {
     expect(service.stage()).toBe('S1');
   });
 
-  describe('resume after reload (AC5)', () => {
+  describe('resume after reload (AC3)', () => {
     it('a fresh service resumes from the server ids and keeps quote and line identities', () => {
       const server = quote({
         version: 6,

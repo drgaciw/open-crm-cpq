@@ -179,7 +179,7 @@ describe('deriveWizardState', () => {
     });
   });
 
-  describe('malformed or missing context falls back to S1 (AC3)', () => {
+  describe('malformed or missing context falls back to S1 (AC4)', () => {
     const fallback = {
       stage: 'S1',
       canAdvance: false,
