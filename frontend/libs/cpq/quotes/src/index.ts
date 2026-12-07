@@ -4,6 +4,14 @@ export { QUOTES_ROUTES } from './lib/quotes.routes';
 export { QuotesListComponent } from './lib/quotes-list/quotes-list.component';
 export { QuotesCreateComponent } from './lib/quotes-create/quotes-create.component';
 export { QuotesDetailComponent } from './lib/quotes-detail/quotes-detail.component';
+export { QuoteWizardStateService } from './lib/quote-wizard/quote-wizard-state.service';
+export { deriveWizardState, refusalForConflict } from './lib/quote-wizard/wizard-state';
+export type {
+  WizardLineRef,
+  WizardRefusal,
+  WizardStage,
+  WizardState,
+} from './lib/quote-wizard/wizard-state';
 export type {
   QuoteListItem,
   QuoteListStatus,
