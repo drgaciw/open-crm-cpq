@@ -1,13 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import type { QuoteDto, QuoteLineItemDto } from '@frontend/shared-models';
 import { QuoteWizardShellComponent } from './quote-wizard-shell.component';
 import { QUOTES_ROUTES } from '../quotes.routes';
 import { parseEntryContext, parseQuoteIdParam } from './wizard-entry-context';
+import { WizardConfigureStageComponent } from './stages/configure/wizard-configure-stage.component';
+import { WizardPricingStageComponent } from './stages/pricing/wizard-pricing-stage.component';
+import { WizardApprovalStageComponent } from './stages/approval/wizard-approval-stage.component';
+import { WizardHandoffStageComponent } from './stages/handoff/wizard-handoff-stage.component';
 
 function line(id: number): QuoteLineItemDto {
   return {
@@ -38,6 +43,22 @@ function makeQuote(partial: Partial<QuoteDto> = {}): QuoteDto {
     currency: 'USD',
     ...partial,
   };
+}
+
+/** Flushes background read requests triggered by mounted child stage components (catalog, bundles, price books, documents). */
+function flushStageBackgroundReads(http: HttpTestingController): void {
+  for (const req of http.match((r) => r.method === 'GET' && r.url.startsWith('/api/v1/products'))) {
+    req.flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 });
+  }
+  for (const req of http.match((r) => r.method === 'GET' && r.url.startsWith('/api/v1/product-bundles'))) {
+    req.flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 20 });
+  }
+  for (const req of http.match((r) => r.method === 'GET' && r.url.startsWith('/api/v1/price-books'))) {
+    req.flush({ content: [], totalElements: 0, totalPages: 0, number: 0, size: 10 });
+  }
+  for (const req of http.match((r) => r.method === 'GET' && /\/api\/v1\/quotes\/\d+\/documents$/.test(r.url))) {
+    req.flush([]);
+  }
 }
 
 function setupShell(
@@ -72,7 +93,7 @@ function setupShell(
   return { fixture, component: fixture.componentInstance, http, router, paramMap$, queryParamMap$ };
 }
 
-describe('QuoteWizardShellComponent (DRG-706)', () => {
+describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
@@ -122,6 +143,7 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       expect(req.request.method).toBe('GET');
       req.flush(makeQuote());
       fixture.detectChanges();
+      flushStageBackgroundReads(http);
 
       expect(el.querySelector('[data-testid="wizard-loading"]')).toBeNull();
       expect(component.wizard.stage()).toBe('S4');
@@ -144,6 +166,7 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
         makeQuote({ status: 'APPROVED', approvalState: 'APPROVED', version: 7 }),
       );
       fixture.detectChanges();
+      flushStageBackgroundReads(http);
 
       expect(component.wizard.stage()).toBe('S6');
       expect(component.canAdvance()).toBe(true);
@@ -152,9 +175,11 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       http.verify();
     });
 
-    it('renders terminal banner for closed quotes with canAdvance=false and recovery links', () => {
+    it('renders terminal banner and mounts handoff stage for closed quotes with canAdvance=false', () => {
       const { fixture, component, http } = setupShell({ id: '42' });
       http.expectOne('/api/v1/quotes/42').flush(makeQuote({ status: 'ACCEPTED', version: 8 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
 
@@ -162,6 +187,7 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       expect(component.canAdvance()).toBe(false);
       expect(el.querySelector('[data-testid="wizard-terminal-banner"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-terminal-banner"]')?.textContent).toContain('Opportunities');
+      expect(el.querySelector('[data-testid="wizard-handoff-stage"]')).toBeTruthy();
 
       http.verify();
     });
@@ -179,7 +205,6 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       expect(el.querySelector('[data-testid="wizard-error"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-step-S2"]')?.getAttribute('aria-disabled')).toBe('true');
 
-      // Clicking a forward step or calling onAdvance must NOT silently advance
       (el.querySelector('[data-testid="wizard-step-S2"]') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(component.wizard.stage()).toBe('S1');
@@ -208,6 +233,7 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       expect(component.wizard.stage()).toBe('S1');
       expect(component.canAdvance()).toBe(false);
       expect(el.querySelector('[data-testid="wizard-empty-context"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="wizard-s1-create-form"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-link-opportunities"]')?.textContent?.trim()).toBe('Browse Opportunities');
       const advanceBtn = el.querySelector<HTMLButtonElement>('[data-testid="wizard-advance-btn"]');
       expect(advanceBtn?.disabled).toBe(true);
@@ -244,6 +270,7 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       fixture.detectChanges();
       http.expectOne('/api/v1/quotes/42').flush(makeQuote());
       fixture.detectChanges();
+      flushStageBackgroundReads(http);
 
       expect(el.querySelector('[data-testid="wizard-unavailable"]')).toBeNull();
       expect(component.wizard.stage()).toBe('S4');
@@ -267,12 +294,14 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       const { fixture, component, http } = setupShell({ id: '42' });
       http.expectOne('/api/v1/quotes/42').flush(makeQuote({ version: 3 }));
       fixture.detectChanges();
+      flushStageBackgroundReads(http);
 
       const el = fixture.nativeElement as HTMLElement;
       (el.querySelector('[data-testid="wizard-refresh"]') as HTMLButtonElement).click();
       fixture.detectChanges();
       http.expectOne('/api/v1/quotes/42').flush(makeQuote({ version: 4 }));
       fixture.detectChanges();
+      flushStageBackgroundReads(http);
 
       expect(component.effectiveRefusal()).toBe('VERSION_CHANGED');
       expect(component.canAdvance()).toBe(false);
@@ -290,6 +319,7 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       const { fixture, component, http } = setupShell({ id: '42' });
       http.expectOne('/api/v1/quotes/42').flush(makeQuote({ rampScheduleStale: true }));
       fixture.detectChanges();
+      flushStageBackgroundReads(http);
       const el = fixture.nativeElement as HTMLElement;
 
       expect(component.wizard.stage()).toBe('S3');
@@ -299,6 +329,7 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
 
       component.wizard.apply(makeQuote({ status: 'PENDING_APPROVAL', approvalState: 'PENDING', rampScheduleStale: false }));
       fixture.detectChanges();
+      flushStageBackgroundReads(http);
       expect(component.wizard.stage()).toBe('S5');
       expect(component.effectiveRefusal()).toBe('APPROVAL_PENDING');
       expect(component.canAdvance()).toBe(false);
@@ -337,9 +368,238 @@ describe('QuoteWizardShellComponent (DRG-706)', () => {
       stepBtn('S1').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
       fixture.detectChanges();
       expect(component.focusedStepIndex()).toBe(5);
-      // Stage never moved forward despite keyboard focus moving across steps
       expect(component.wizard.stage()).toBe('S1');
       expect(component.canAdvance()).toBe(false);
+
+      http.verify();
+    });
+  });
+
+  describe('Wave 07 stage wiring, S1 inline draft creation, and signal/event routing (DRG-685)', () => {
+    it('creates a draft quote inline from S1 pre-filled context and navigates to /quotes/:id/wizard', () => {
+      const { fixture, component, http, router } = setupShell(
+        {},
+        { source: 'opportunity', dealId: '101', dealUuid: 'deal-uuid-101', organizationId: '55', customerName: 'Acme Corp' },
+      );
+      const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect((el.querySelector('[data-testid="wizard-s1-name-input"]') as HTMLInputElement).value).toBe(
+        'Quote — Acme Corp',
+      );
+      expect((el.querySelector('[data-testid="wizard-s1-customer-input"]') as HTMLInputElement).value).toBe('55');
+
+      const form = el.querySelector('[data-testid="wizard-s1-create-form"]') as HTMLFormElement;
+      form.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+
+      const createReq = http.expectOne('/api/v1/quotes');
+      expect(createReq.request.method).toBe('POST');
+      expect(createReq.request.body).toMatchObject({
+        name: 'Quote — Acme Corp',
+        customerExternalId: '55',
+        currency: 'USD',
+        durationInMonths: 12,
+        dealExternalId: 'deal-uuid-101',
+      });
+      createReq.flush(makeQuote({ id: 77, lineItems: [], totalAmount: undefined, version: 1 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+
+      expect(navSpy).toHaveBeenCalledWith(['/quotes', 77, 'wizard']);
+      expect(component.wizard.stage()).toBe('S2');
+      expect(el.querySelector('[data-testid="wizard-configure-stage"]')).toBeTruthy();
+      expect(localStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(0);
+      http.verify();
+    });
+
+    it('mounts configure (S2), pricing (S3 & S4 DRAFT), approval (S4 IN_REVIEW, S5, S6), and handoff (TERMINAL) per routing matrix', () => {
+      const { fixture, component, http } = setupShell({ id: '42' });
+      const el = fixture.nativeElement as HTMLElement;
+
+      // S2 (empty lines -> Configure)
+      http.expectOne('/api/v1/quotes/42').flush(makeQuote({ lineItems: [], totalAmount: undefined }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(el.querySelector('[data-testid="wizard-configure-stage"]')).toBeTruthy();
+
+      // S3 (stale/unpriced -> Pricing)
+      component.wizard.apply(makeQuote({ lineItems: [line(1)], totalAmount: undefined }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(el.querySelector('[data-testid="wizard-pricing-stage"]')).toBeTruthy();
+
+      // S4 DRAFT (priced -> Pricing)
+      component.wizard.apply(makeQuote({ status: 'DRAFT', totalAmount: 12000 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(el.querySelector('[data-testid="wizard-pricing-stage"]')).toBeTruthy();
+
+      // S4 IN_REVIEW -> Approval stage (Approve/Reject actionable)
+      component.wizard.apply(makeQuote({ status: 'IN_REVIEW', approvalState: 'NONE', totalAmount: 12000 }));
+      fixture.detectChanges();
+      expect(component.wizard.stage()).toBe('S4');
+      expect(el.querySelector('[data-testid="wizard-approval-stage"]')).toBeTruthy();
+
+      // S5 PENDING_APPROVAL -> Approval stage
+      component.wizard.apply(makeQuote({ status: 'PENDING_APPROVAL', approvalState: 'PENDING', totalAmount: 12000 }));
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="wizard-approval-stage"]')).toBeTruthy();
+
+      // S6 APPROVED / SENT -> Approval stage
+      component.wizard.apply(makeQuote({ status: 'APPROVED', approvalState: 'APPROVED', totalAmount: 12000 }));
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="wizard-approval-stage"]')).toBeTruthy();
+
+      // TERMINAL ACCEPTED -> Terminal banner + Handoff stage
+      component.wizard.apply(makeQuote({ status: 'ACCEPTED', approvalState: 'APPROVED', totalAmount: 12000 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(el.querySelector('[data-testid="wizard-terminal-banner"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="wizard-handoff-stage"]')).toBeTruthy();
+
+      http.verify();
+    });
+
+    it('allows viewing a prior reached stage (S2 from S4) without mutating server state or unlocking blocked forward steps', () => {
+      const { fixture, component, http } = setupShell({ id: '42' });
+      http.expectOne('/api/v1/quotes/42').flush(makeQuote({ status: 'DRAFT', totalAmount: 12000 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(el.querySelector('[data-testid="wizard-pricing-stage"]')).toBeTruthy();
+
+      // Click prior step S2 -> mounts Configure stage while server stage remains S4
+      (el.querySelector('[data-testid="wizard-step-S2"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+
+      expect(component.wizard.stage()).toBe('S4');
+      expect(component.activeViewStage()).toBe('S2');
+      expect(el.querySelector('[data-testid="wizard-configure-stage"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="wizard-step-S6"]')?.getAttribute('aria-disabled')).toBe('true');
+
+      // Return to current stage
+      (el.querySelector('[data-testid="wizard-return-current-stage"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(component.activeViewStage()).toBe('S4');
+      expect(el.querySelector('[data-testid="wizard-pricing-stage"]')).toBeTruthy();
+
+      http.verify();
+    });
+
+    it('wires quoteUpdated -> apply, reloadRequested -> resume (no false VERSION_CHANGED), conflictDetected -> handleConflict, and stageError -> dismissible banner', () => {
+      const { fixture, component, http } = setupShell({ id: '42' });
+      http.expectOne('/api/v1/quotes/42').flush(makeQuote({ lineItems: [], totalAmount: undefined, version: 1 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      const el = fixture.nativeElement as HTMLElement;
+
+      const configureDebug = fixture.debugElement.query(By.directive(WizardConfigureStageComponent));
+      const configureCmp = configureDebug.componentInstance as WizardConfigureStageComponent;
+
+      // 1. stageError -> wizard-stage-error-banner + dismiss
+      configureCmp.stageError.emit('Line rule failed [CONFIG_RULE]');
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="wizard-stage-error-banner"]')?.textContent).toContain('[CONFIG_RULE]');
+      (el.querySelector('[data-testid="wizard-stage-error-dismiss"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="wizard-stage-error-banner"]')).toBeNull();
+
+      // 2. reloadRequested -> calls wizard.resume(42), updating baselineVersion so bumped version does NOT falsely trigger VERSION_CHANGED
+      configureCmp.reloadRequested.emit();
+      fixture.detectChanges();
+      http.expectOne('/api/v1/quotes/42').flush(makeQuote({ version: 2, lineItems: [line(1)], totalAmount: undefined }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(component.wizard.stage()).toBe('S3');
+      expect(component.effectiveRefusal()).toBe('STALE_PRICE'); // NOT VERSION_CHANGED!
+
+      // 3. quoteUpdated -> wizard.apply() moves baseline cleanly to S4
+      const pricingCmp = fixture.debugElement.query(By.directive(WizardPricingStageComponent))
+        .componentInstance as WizardPricingStageComponent;
+      pricingCmp.quoteUpdated.emit(makeQuote({ version: 3, lineItems: [line(1)], totalAmount: 15000 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(component.wizard.stage()).toBe('S4');
+      expect(component.effectiveRefusal()).toBeNull();
+
+      // 4. conflictDetected -> wizard.handleConflict() triggers refresh and sets VERSION_CHANGED
+      pricingCmp.conflictDetected.emit(
+        new HttpErrorResponse({ status: 409, error: { errorCode: 'QUOTE_VERSION_CONFLICT' } }),
+      );
+      fixture.detectChanges();
+      http.expectOne('/api/v1/quotes/42').flush(makeQuote({ version: 4, lineItems: [line(1)], totalAmount: 15000 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      expect(component.effectiveRefusal()).toBe('VERSION_CHANGED');
+
+      // Also verify approval & handoff child components bind outputs cleanly
+      component.wizard.apply(makeQuote({ status: 'IN_REVIEW', version: 5 }));
+      fixture.detectChanges();
+      const approvalCmp = fixture.debugElement.query(By.directive(WizardApprovalStageComponent))
+        .componentInstance as WizardApprovalStageComponent;
+      approvalCmp.quoteUpdated.emit(makeQuote({ status: 'ACCEPTED', version: 6 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      const handoffCmp = fixture.debugElement.query(By.directive(WizardHandoffStageComponent))
+        .componentInstance as WizardHandoffStageComponent;
+      handoffCmp.stageError.emit('Documents unavailable [503]');
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="wizard-stage-error-banner"]')?.textContent).toContain('[503]');
+
+      http.verify();
+    });
+
+    it('keeps pricing stage mounted across 409 conflict refresh so pricing-conflict-banner and reload recovery work (J5)', () => {
+      const { fixture, http } = setupShell({ id: '42' });
+      const el = fixture.nativeElement as HTMLElement;
+      http
+        .expectOne('/api/v1/quotes/42')
+        .flush(makeQuote({ status: 'DRAFT', version: 2, lineItems: [line(1)], totalAmount: 15000 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+
+      const submitBtn = el.querySelector('[data-testid="pricing-submit-btn"]') as HTMLButtonElement;
+      expect(submitBtn.disabled).toBe(false);
+      submitBtn.click();
+
+      const submitReq = http.expectOne('/api/v1/quotes/42/submit');
+      expect(submitReq.request.method).toBe('POST');
+      submitReq.flush(
+        { errorCode: 'QUOTE_VERSION_CONFLICT', message: 'Quote modified concurrently' },
+        { status: 409, statusText: 'Conflict' },
+      );
+      fixture.detectChanges();
+
+      // Shell's handleConflict() triggers GET /api/v1/quotes/42 while keeping pricing stage mounted
+      http
+        .expectOne('/api/v1/quotes/42')
+        .flush(makeQuote({ status: 'DRAFT', version: 4, lineItems: [line(1)], totalAmount: 15000 }));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="wizard-refusal-code"]')?.textContent?.trim()).toBe('VERSION_CHANGED');
+      expect(el.querySelector('[data-testid="pricing-conflict-banner"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="pricing-conflict-refusal"]')?.textContent?.trim()).toBe('VERSION_CHANGED');
+
+      const reloadBtn = el.querySelector('[data-testid="pricing-reload-quote-btn"]') as HTMLButtonElement;
+      expect(reloadBtn).toBeTruthy();
+      expect(reloadBtn.disabled).toBe(false);
+      reloadBtn.click();
+      fixture.detectChanges();
+
+      // reloadRequested -> wizard.resume(42) clears both stage conflict banner and shell refusal banner
+      http
+        .expectOne('/api/v1/quotes/42')
+        .flush(makeQuote({ status: 'DRAFT', version: 4, lineItems: [line(1)], totalAmount: 15000 }));
+      fixture.detectChanges();
+
+      expect(el.querySelector('[data-testid="pricing-conflict-banner"]')).toBeNull();
+      expect(el.querySelector('[data-testid="wizard-refusal-banner"]')).toBeNull();
+      expect(el.querySelector('[data-testid="wizard-quote-version"]')?.textContent?.trim()).toBe('4');
 
       http.verify();
     });
