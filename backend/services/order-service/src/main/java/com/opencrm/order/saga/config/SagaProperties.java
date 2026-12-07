@@ -8,6 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.DoubleSupplier;
 
 /**
  * Externalized configuration for Quote-to-Revenue saga orchestration ({@code opencrm.saga.*}, ADR-027 D-03, G03).
@@ -40,6 +42,12 @@ public class SagaProperties {
     /** Maximum backoff cap. */
     private Duration maxBackoff = Duration.ofMinutes(5);
 
+    /**
+     * Optional bounded symmetric jitter fraction in {@code [0.0, 1.0]} applied to exponential backoff (ADR-027 D-03).
+     * Defaults to {@code 0.0} so unit/CI runs stay deterministic while deployments may enable jitter.
+     */
+    private double backoffJitterFactor = 0.0;
+
     /** Fallback deadline if a step has no explicit entry in {@link #stepDeadlines}. */
     private Duration defaultStepDeadline = Duration.ofMinutes(30);
 
@@ -60,16 +68,50 @@ public class SagaProperties {
         return configured != null ? configured : defaultStepDeadline;
     }
 
+    public void setBackoffJitterFactor(double backoffJitterFactor) {
+        this.backoffJitterFactor = clampJitterFactor(backoffJitterFactor);
+    }
+
     /**
      * Computes bounded exponential backoff for a retry attempt (attempt 2 -> initialBackoff, attempt 3 -> initial * multiplier, ...).
+     * Returns exact deterministic backoff when {@link #backoffJitterFactor} is {@code 0.0}, or applies symmetric bounded
+     * jitter via {@link ThreadLocalRandom} when {@code > 0.0} (ADR-027 D-03).
      */
     public Duration backoffForAttempt(int attempt) {
-        if (attempt <= 1 || initialBackoff.isZero() || initialBackoff.isNegative()) {
+        double jitter = clampJitterFactor(backoffJitterFactor);
+        if (jitter <= 0.0) {
+            return backoffForAttempt(attempt, () -> 0.5);
+        }
+        return backoffForAttempt(attempt, ThreadLocalRandom.current()::nextDouble);
+    }
+
+    /**
+     * Computes bounded exponential backoff with symmetric jitter using a caller-supplied unit random draw in
+     * {@code [0.0, 1.0]}: {@code baseMs * (1.0 + jitter * (2.0 * u - 1.0))}, clamped strictly to {@code [0, maxBackoff]}.
+     */
+    public Duration backoffForAttempt(int attempt, DoubleSupplier randomUnit) {
+        if (attempt <= 1 || initialBackoff == null || initialBackoff.isZero() || initialBackoff.isNegative()) {
             return Duration.ZERO;
         }
         double factor = Math.pow(Math.max(1.0, backoffMultiplier), attempt - 2);
-        long computedMs = Math.round(initialBackoff.toMillis() * factor);
-        long maxMs = Math.max(0L, maxBackoff.toMillis());
-        return Duration.ofMillis(Math.min(computedMs, maxMs));
+        long maxMs = maxBackoff == null ? Long.MAX_VALUE : Math.max(0L, maxBackoff.toMillis());
+        long baseMs = Math.min(Math.round(initialBackoff.toMillis() * factor), maxMs);
+        double jitter = clampJitterFactor(backoffJitterFactor);
+        if (jitter <= 0.0 || randomUnit == null) {
+            return Duration.ofMillis(baseMs);
+        }
+        double rawU = randomUnit.getAsDouble();
+        double u = Double.isNaN(rawU) ? 0.5 : Math.max(0.0, Math.min(1.0, rawU));
+        double multiplier = 1.0 + jitter * (2.0 * u - 1.0);
+        long jitteredMs = Math.round(baseMs * multiplier);
+        long boundedMs = Math.max(0L, Math.min(jitteredMs, maxMs));
+        return Duration.ofMillis(boundedMs);
+    }
+
+    private static double clampJitterFactor(double value) {
+        if (Double.isNaN(value) || value <= 0.0) {
+            return 0.0;
+        }
+        return Math.min(1.0, value);
     }
 }

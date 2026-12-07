@@ -93,15 +93,18 @@ public class QuoteToRevenueSagaEngine {
             boolean claimed = inboxClaimer.claimKey(properties.getConsumerGroup(), inboxEventId);
             if (!claimed) {
                 log.info("Skipping duplicate QuoteAccepted inbox eventId={} quoteId={}", inboxEventId, quoteId);
-                return repository.findByTypeAndCorrelationId(Q2rSagaDefinition.SAGA_TYPE, quoteId)
+                SagaInstance existing = repository.findByTypeAndCorrelationId(Q2rSagaDefinition.SAGA_TYPE, quoteId)
                         .orElseThrow(() -> new IllegalStateException(
                                 "Inbox event " + inboxEventId + " was already claimed but no saga exists for quoteId=" + quoteId));
+                enforceTenantMatch(existing, tenantId);
+                return existing;
             }
         }
 
         Optional<SagaInstance> existingOpt = repository.findByTypeAndCorrelationId(Q2rSagaDefinition.SAGA_TYPE, quoteId);
         if (existingOpt.isPresent()) {
             SagaInstance existing = existingOpt.get();
+            enforceTenantMatch(existing, tenantId);
             // ADR-024 D-04 repair: re-emitted QuoteAccepted carrying lineItems releases MISSING_SOURCE_DATA hold.
             if (existing.state() == SagaState.ON_HOLD
                     && existing.holdReason() == SagaHoldReason.MISSING_SOURCE_DATA
@@ -147,7 +150,7 @@ public class QuoteToRevenueSagaEngine {
                     null
             );
             if (!repository.insertIfAbsent(held)) {
-                return reloadExistingOrFail(quoteId);
+                return reloadExistingOrFail(quoteId, tenantId);
             }
             repository.appendStepLog(lifecycleLog(
                     held, firstStep, SagaStepOutcome.HELD, effectiveCausation,
@@ -182,7 +185,7 @@ public class QuoteToRevenueSagaEngine {
                 null
         );
         if (!repository.insertIfAbsent(created)) {
-            return reloadExistingOrFail(quoteId);
+            return reloadExistingOrFail(quoteId, tenantId);
         }
 
         try (EventCorrelation.Scope ignored = EventCorrelation.begin(quoteId, effectiveCausation)) {
@@ -960,10 +963,12 @@ public class QuoteToRevenueSagaEngine {
         commandPort.dispatch(command);
     }
 
-    private SagaInstance reloadExistingOrFail(String quoteId) {
-        return repository.findByTypeAndCorrelationId(Q2rSagaDefinition.SAGA_TYPE, quoteId)
+    private SagaInstance reloadExistingOrFail(String quoteId, String tenantId) {
+        SagaInstance existing = repository.findByTypeAndCorrelationId(Q2rSagaDefinition.SAGA_TYPE, quoteId)
                 .orElseThrow(() -> new IllegalStateException(
                         "Concurrent insert conflicted for quoteId=" + quoteId + " but no existing row was found"));
+        enforceTenantMatch(existing, tenantId);
+        return existing;
     }
 
     private String serializeEvent(QuoteAcceptedEvent event) {
