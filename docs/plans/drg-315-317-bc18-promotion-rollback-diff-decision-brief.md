@@ -37,7 +37,7 @@ All checked on `35352cdd` by text search of `backend/`. The GitNexus index is st
 | 315 | Consumers reload the active version on `ReleasePromoted` | Not met. Nothing consumes a version-activation event. Closest: `RuleSetPublished` is only **reserved** with no payload class (`EventContractRegistry.java:231-232`, topic `KafkaTopics.java:43`). | same |
 | 316 | Rollback restores prior active version, no data migration | Not met. No active-version pointer to roll back. | no `RollbackRelease` |
 | 316 | `ReleaseRolledBack` emitted | Not met. | zero hits for `ReleaseRolledBack` |
-| 316 | In-flight quotes keep the version they were priced with | Not met as a BC-18 guarantee. Pricing traces record a version stand-in but a published procedure/price-book version does not exist yet: `TraceVersions.java:18` "BC-18 is not landed". A catalog version id exists as a pin value (`CatalogVersion.java:17-18`, DRG-421) but this search found no BC-18 pin on quotes. | see P-F below |
+| 316 | In-flight quotes keep the version they were priced with | Not met as a BC-18 guarantee. Pricing traces record a version stand-in but a published procedure/price-book version does not exist yet: `TraceVersions.java:18` "BC-18 is not landed". A catalog version id exists as a pin value (`CatalogVersion.java:17-18`, DRG-421) but this search found no BC-18 pin on quotes. Quote-service has only a local `pricebook_version` text column on change lines (`V1_14__lifecycle_changes.sql:80`, `ChangeLine.java:109-110`), not a BC-18 version id. | see F6 below |
 | 317 | Diff shows added, removed and changed rules/prices | Not met. `QuoteVersionDiffer.java:17` is the **unrelated** quote-snapshot diff (quote lines), not a model-version diff. | `QuoteVersionDiffer.java:17,74` |
 | 317 | History lists who promoted what and when | Not met. No promotion-history table. | no table or endpoint |
 
@@ -56,7 +56,7 @@ starts its own stack off `main` or is serialized.
 | 316 | no new table if rollback appends a promotion-history row (recommended); else one column | `ReleaseRolledBack` v1 (same three files) |
 | 317 | none if history is a read of the 315 table; read endpoints only | none |
 
-- **Order is fixed: DRG-314, then 315, then 316, then 317.** Each is a separate serialized PR off `main`, never
+- **Proposed order, for drg to confirm: DRG-314, then 315, then 316, then 317.** Each would be a separate serialized PR off `main`, never
   stacked, because 315 and 316 both edit the registry and the migration sequence.
 - 315, 316 and 317 share **one** promotion-history table (insert-only: version, environment, from/to, actor,
   timestamp, kind PROMOTE or ROLLBACK). Define it once in 315 so 316 and 317 add no schema.
@@ -78,12 +78,12 @@ starts its own stack off `main` or is serialized.
 
 | Fork | Options | Recommended | Why |
 | --- | --- | --- | --- |
-| F1 "Authorized role" for PromotionVerdict | (a) `Admin` only; (b) the approval roles `DealDesk`, `SalesVP`, `CFO`; (c) a new role, for example `ModelPromoter`; (d) Admin proposes, DealDesk/SalesVP/CFO give the verdict | **(d)**: promoting is an Admin action, the verdict is an approval-role decision, and the proposer cannot give the verdict for their own promotion. | ADR-016 role set is `CPQ.User`, `DealDesk`, `SalesVP`, `CFO`, `Admin` (`ADR-016:70`). It says Admin "decides nothing" in approvals (`ADR-016:392`) and mirrors that separation for quote review (`ADR-016:481-482`, `ReviewAuthority.java`). Roles-only access model applies (no per-account scoping). A new role needs an Entra app-role change, which is drg's call. |
+| F1 "Authorized role" for PromotionVerdict | (a) `Admin` only; (b) the approval roles `DealDesk`, `SalesVP`, `CFO`; (c) a new role, for example `ModelPromoter`; (d) Admin proposes, DealDesk/SalesVP/CFO give the verdict | Recommend **(d)**, which drg decides: promoting would be an Admin action, the verdict an approval-role decision, and the proposer would not give the verdict for their own promotion. | ADR-016 role set is `CPQ.User`, `DealDesk`, `SalesVP`, `CFO`, `Admin` (`ADR-016:70`). ADR-016 says Admin "decides nothing" in approvals (`ADR-016:392`), and quote review excludes Admin and the creator (`ADR-016:481-482`, `ReviewAuthority.java`); (d) follows that precedent by analogy. Roles-only access model applies (no per-account scoping). A new role needs an Entra app-role change, which is drg's call. |
 | F2 Reuse approval-routing for the verdict | (a) reuse its approval flow; (b) a verdict call on the aggregate itself | **(b)** | (a) adds a pricing/model to approval-routing edge, an ADR-017 D-01 amendment, and approval-routing today models discount tiers, not releases. Revisit if release approvals need multi-step chains. |
 | F3 Environment | open key; fixed enum | **Open key**, seeded with `production`; `sandbox` is created by CreateSandbox. Same column as DRG-314 P6, so no change when 315 lands. Names `[a-z0-9-]{1,32}`. | Keeps DRG-314 P6 compatible. A fixed enum needs a migration per new environment. |
 | F4 `ReleasePromoted` v1 payload | minimal; full | `versionId`, `artefactType`, `artefactKey`, `contentHash`, `fromEnvironment`, `toEnvironment`, `promotedBy`, `promotedAt`, `verdictBy`. Topic `cpq.model-version.promoted`, PUBLISHED, outbox (ADR-018). | Meets "from/to environment and version" (315 AC2). Consumers reload by id. Follows DRG-314 P7 naming. |
 | F5 `ReleaseRolledBack` v1 payload | same as F4; add reason | Same fields plus `rolledBackVersionId`, `restoredVersionId`, `reason`. Topic `cpq.model-version.rolled-back`. | Consumers use the same reload path. |
-| F6 In-flight quotes | pin by version id at pricing time; re-price on rollback | **Pin**: the pricing trace and quote record the version id captured when priced; a promotion or rollback never rewrites it. | 316 AC3. Needs a version id source, so it depends on DRG-314 P9 (wiring owners). `TraceVersions` is the natural home in pricing-service. |
+| F6 In-flight quotes | pin by version id at pricing time; re-price on rollback | **Pin**: the pricing trace and quote record the version id captured when priced; a promotion or rollback never rewrites it. | 316 AC3. Needs a version id source, so it depends on DRG-314 P9 (wiring owners). `TraceVersions` is the natural home in pricing-service. Quote-service today has only the local `pricebook_version` column on change lines (`V1_14__lifecycle_changes.sql:80`, `ChangeLine.java:109-110`), also `policy_version` and `pricing_trace_id` (`V1_14:77,79`); it has no BC-18 version id, so F6 would add one or reuse the trace id. |
 | F7 Diff output | free text; structured | **Structured ADDED/CHANGED/REMOVED per `itemId`**, computed from the two versions' DRG-314 P5 ChangeSet lists (no content access needed). | Matches 317 AC1. Do not reuse `QuoteVersionDiffer`: different domain. A diff of price values (not just ids) needs the owners' content, so it would use their read APIs and a D-01 edge; defer. |
 | F8 History fields | minimal; full | `versionId`, `artefactType`, `artefactKey`, `fromEnvironment`, `toEnvironment`, `kind`, `actor`, `verdictBy`, `occurredAt`, `reason`. Admin read only, paged. | Meets "who promoted what and when" (317 AC2). |
 
@@ -91,9 +91,13 @@ starts its own stack off `main` or is serialized.
 
 1. Accept DRG-314 P1 to P9 (or amend), as an ADR (G07). Nothing below can start before that.
 2. F1: the authorized-role rule for PromotionVerdict (recommended: Admin proposes, DealDesk/SalesVP/CFO decide, never the same actor).
-3. F6: confirm in-flight quotes pin by version id at pricing time.
-4. F4/F5: topic names and payloads.
-5. Confirm serialized order 315, 316, 317 with one shared promotion-history table.
+3. F2: verdict on the aggregate itself (recommended) or through approval-routing.
+4. F3: open environment key seeded with `production` (recommended) or a fixed enum.
+5. F4/F5: topic names and payloads.
+6. F6: confirm in-flight quotes pin by version id at pricing time.
+7. F7: structured ADDED/CHANGED/REMOVED diff per `itemId` from the ChangeSet (recommended); defer price-value diffs.
+8. F8: promotion-history fields and Admin-only read.
+9. Confirm the proposed order 315, 316, 317 with one shared promotion-history table.
 
 ## 7. Not verified
 
