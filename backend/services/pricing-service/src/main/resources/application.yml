@@ -108,6 +108,10 @@ opencrm:
     metrics:
       # ADR-023 D-03. Default stays today's ACV formula.
       acv-version: legacy
+    line-rules:
+      # Evaluates QuoteLineItemFact rules (e.g. named-seat volume discount) that execute otherwise never matches.
+      # Changes quoted prices; stays off in committed config until the owner approves.
+      enabled: false
     ramp:
       # ADR-023 D-06. Stays off in committed config.
       enabled: false

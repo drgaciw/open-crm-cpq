@@ -36,6 +36,7 @@ import com.opencrm.pricing.waterfall.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -129,6 +130,14 @@ public class PricingExecutionService {
 
     public void setRampEnabled(boolean rampEnabled) {
         this.rampEnabled = rampEnabled;
+    }
+
+    /** Null while {@code opencrm.pricing.line-rules.enabled} is false: turning it on changes quoted prices. */
+    private LineFactRuleStage lineFactRuleStage;
+
+    @Autowired
+    public void setLineRulesEnabled(@Value("${opencrm.pricing.line-rules.enabled:false}") boolean enabled) {
+        this.lineFactRuleStage = enabled ? new LineFactRuleStage() : null;
     }
 
     /**
@@ -368,6 +377,10 @@ public class PricingExecutionService {
                 }
             } else {
                 log.info("No active rules to execute for customer {}", customer.getExternalId());
+            }
+
+            if (lineFactRuleStage != null) {
+                lineFactRuleStage.apply(context, lineResults, activeRules, droolsRulesEngine);
             }
 // 11. Calculate FinancialMetrics
             PricingResult result = PricingResult.builder()
