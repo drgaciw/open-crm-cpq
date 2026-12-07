@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -49,6 +50,9 @@ class CatalogPublishServiceTest {
 
     @Mock
     private CatalogPublishLock catalogPublishLock;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private CatalogPublishService catalogPublishService;
@@ -124,6 +128,51 @@ class CatalogPublishServiceTest {
         assertThat(event.getVersionNumber()).isEqualTo(1);
         assertThat(event.getProductCount()).isEqualTo(1);
         assertThat(event.getPublishedAt()).isNotNull();
+
+        // DRG-314: the frozen version is announced in process; the ModelVersion listener records it in this transaction.
+        ArgumentCaptor<CatalogVersionFrozen> frozen = ArgumentCaptor.forClass(CatalogVersionFrozen.class);
+        verify(eventPublisher).publishEvent(frozen.capture());
+        assertThat(frozen.getValue().version().getUuid()).isEqualTo("catalog-version-uuid-1");
+        assertThat(frozen.getValue().entries()).isEqualTo(entries.getValue());
+    }
+
+    @Test
+    @DisplayName("DRG-314 b3: a ModelVersion recording failure aborts publish() (rolls back); no CatalogPublished is emitted")
+    void recorderFailureAbortsPublish() {
+        when(catalogVersionRepository.findMaxVersionNumberByTenantId(isNull())).thenReturn(0);
+        when(productRepository.findPublishableByTenantIdAndStatusIn(
+                isNull(), eq(CatalogPublishService.PUBLISHABLE_STATUSES)))
+                .thenReturn(List.of(activeProduct));
+        when(catalogVersionRepository.saveAndFlush(any(CatalogVersion.class))).thenAnswer(invocation -> {
+            CatalogVersion toSave = invocation.getArgument(0);
+            toSave.setId(100L);
+            toSave.setUuid("catalog-version-uuid-1");
+            return toSave;
+        });
+        when(catalogVersionProductRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.doThrow(new com.opencrm.common.exception.BusinessException(
+                "Version tag 'v1' is already used for this artefact", org.springframework.http.HttpStatus.CONFLICT,
+                "VERSION_TAG_IN_USE")).when(eventPublisher).publishEvent(any(CatalogVersionFrozen.class));
+
+        assertThatThrownBy(() -> catalogPublishService.publish())
+                .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo("VERSION_TAG_IN_USE"));
+
+        verify(outboxEventPublisher, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("DRG-314 b3: publish() runs in a read-write transaction that rolls back on a runtime failure")
+    void publishIsTransactionalAndRollsBackOnRuntimeFailure() throws NoSuchMethodException {
+        var onMethod = CatalogPublishService.class.getMethod("publish")
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        var onClass = CatalogPublishService.class
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        var effective = onMethod != null ? onMethod : onClass;
+        assertThat(effective).as("publish() must be transactional").isNotNull();
+        assertThat(effective.readOnly()).isFalse();
+        assertThat(effective.noRollbackFor()).isEmpty();
+        assertThat(effective.noRollbackForClassName()).isEmpty();
     }
 
     @Test

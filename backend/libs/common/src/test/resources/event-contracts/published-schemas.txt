@@ -278,6 +278,16 @@ LinesPriced@v1 LinesPricedEvent.pricingDate: java.time.LocalDate
 LinesPriced@v1 LinesPricedEvent.pricingId: java.lang.String
 LinesPriced@v1 LinesPricedEvent.quoteExternalId: java.lang.String
 LinesPriced@v1 LinesPricedEvent.totalAmount: java.math.BigDecimal
+ModelVersionCreated@v1 ModelVersionCreatedEvent.artefactKey: java.lang.String
+ModelVersionCreated@v1 ModelVersionCreatedEvent.artefactType: java.lang.String
+ModelVersionCreated@v1 ModelVersionCreatedEvent.changeCount: int
+ModelVersionCreated@v1 ModelVersionCreatedEvent.contentHash: java.lang.String
+ModelVersionCreated@v1 ModelVersionCreatedEvent.createdAt: java.time.Instant
+ModelVersionCreated@v1 ModelVersionCreatedEvent.createdBy: java.lang.String
+ModelVersionCreated@v1 ModelVersionCreatedEvent.ownerVersionRef: java.lang.String
+ModelVersionCreated@v1 ModelVersionCreatedEvent.tenantId: java.lang.String
+ModelVersionCreated@v1 ModelVersionCreatedEvent.versionId: java.lang.String
+ModelVersionCreated@v1 ModelVersionCreatedEvent.versionTag: java.lang.String
 ObligationFulfilled@v1 ObligationFulfilledEvent.contractId: java.lang.String
 ObligationFulfilled@v1 ObligationFulfilledEvent.dueDate: java.time.LocalDate
 ObligationFulfilled@v1 ObligationFulfilledEvent.fulfilledAt: java.time.Instant

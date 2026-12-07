@@ -87,6 +87,8 @@ class EventContractRegistryTest {
         expected.put("cpq.product.defined", "ProductDefined v1, product-service, PUBLISHED");
         expected.put("cpq.product.revised", "ProductRevised v1, product-service, PUBLISHED");
         expected.put("cpq.catalog.published", "CatalogPublished v1, product-service, PUBLISHED");
+        // DRG-314 / BC-18-01: ModelVersionCreated, the single producer in the interim product-service host.
+        expected.put("cpq.model-version.created", "ModelVersionCreated v1, product-service, PUBLISHED");
         // DRG-493 / BC-15-01: ClassifyProduct's single producer; recommended, pending owner confirmation.
         expected.put("cpq.product.classified", "ProductClassified v1, product-service, PUBLISHED");
         expected.put("cpq.subscription.renewal.eligible",
