@@ -74,6 +74,8 @@ public final class KafkaTopics {
     /** DRG-469 / BC-09-01. A subscription moved PENDING to ACTIVE (one event per actual transition). */
     public static final String SUBSCRIPTION_ACTIVATED = "cpq.subscription.activated";
     public static final String CONTRACT_EXECUTED = "cpq.contract.executed";
+    /** DRG-462 / BC-07-05. CreateRenewalOpportunity: a renewal opportunity was created for an expiring contract. */
+    public static final String RENEWAL_OPPORTUNITY_CREATED = "cpq.contract.renewal-opportunity.created";
 
     // CRM domain events (DRG-510). Appended so existing constants keep their order.
     public static final String ORGANIZATION_CREATED = "cpq.crm.organization.created";
