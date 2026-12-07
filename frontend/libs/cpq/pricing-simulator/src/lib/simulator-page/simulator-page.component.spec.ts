@@ -52,7 +52,10 @@ describe('SimulatorPageComponent', () => {
   it('shows the Single and Bulk modes and opens Single by default', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     const tabs = Array.from(compiled.querySelectorAll('[role="tab"]'));
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['Single', 'Bulk']);
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
+      'Single',
+      'Bulk',
+    ]);
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
     expect(tabs[1]?.getAttribute('aria-selected')).toBe('false');
     expect(compiled.textContent).toContain('No simulation yet');
@@ -142,32 +145,43 @@ describe('SimulatorPageComponent', () => {
   it.each([
     ['quantity', 2.5, 3, 'Enter a whole quantity.'],
     ['durationInMonths', 7.5, 7, 'Enter a whole number of months.'],
-  ] as const)('blocks fractional %s before execution', (field, invalid, valid, message) => {
-    executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
-    const control = component.form.controls[field];
-    const host = fixture.nativeElement as HTMLElement;
-    const simulate = host.querySelector<HTMLButtonElement>('app-page-header button')!;
+  ] as const)(
+    'blocks fractional %s before execution',
+    (field, invalid, valid, message) => {
+      executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+      const control = component.form.controls[field];
+      const host = fixture.nativeElement as HTMLElement;
+      const simulate = host.querySelector<HTMLButtonElement>(
+        'app-page-header button',
+      )!;
 
-    control.setValue(invalid);
-    control.markAsTouched();
-    fixture.detectChanges();
-    expect.soft(simulate.disabled).toBe(true);
-    expect.soft(host.querySelector('mat-error')?.textContent ?? '').toContain(message);
-    component.onSimulate();
-    expect.soft(executeMock).not.toHaveBeenCalled();
+      control.setValue(invalid);
+      control.markAsTouched();
+      fixture.detectChanges();
+      expect.soft(simulate.disabled).toBe(true);
+      expect
+        .soft(host.querySelector('mat-error')?.textContent ?? '')
+        .toContain(message);
+      component.onSimulate();
+      expect.soft(executeMock).not.toHaveBeenCalled();
 
-    control.setValue(valid);
-    fixture.detectChanges();
-    expect(simulate.disabled).toBe(false);
-  });
+      control.setValue(valid);
+      fixture.detectChanges();
+      expect(simulate.disabled).toBe(false);
+    },
+  );
 
   it('formats each result in its submitted currency while draft currency changes', () => {
     const eur = new Subject<PricingResult>();
-    executeMock.mockReturnValueOnce(eur).mockReturnValueOnce(of(MOCK_PRICING_EXECUTE_OK));
+    executeMock
+      .mockReturnValueOnce(eur)
+      .mockReturnValueOnce(of(MOCK_PRICING_EXECUTE_OK));
     const host = fixture.nativeElement as HTMLElement;
     const net = () => host.querySelector('.metric-value')?.textContent?.trim();
-    const arr = () => host.querySelectorAll('.metric-value')[1]?.textContent?.trim();
-    const linePrices = () => [...host.querySelectorAll('tbody tr:first-child td')].slice(2);
+    const arr = () =>
+      host.querySelectorAll('.metric-value')[1]?.textContent?.trim();
+    const linePrices = () =>
+      [...host.querySelectorAll('tbody tr:first-child td')].slice(2);
 
     component.form.controls.currency.setValue('EUR');
     component.onSimulate();
@@ -178,7 +192,9 @@ describe('SimulatorPageComponent', () => {
     expect.soft(net()).toContain('€');
     expect.soft(arr()).toContain('€');
     expect.soft(linePrices()).toHaveLength(3);
-    expect.soft(linePrices().every(cell => cell.textContent?.includes('€'))).toBe(true);
+    expect
+      .soft(linePrices().every((cell) => cell.textContent?.includes('€')))
+      .toBe(true);
 
     component.form.controls.currency.setValue('USD');
     fixture.detectChanges();
@@ -192,6 +208,43 @@ describe('SimulatorPageComponent', () => {
     expect(net()).toContain('£');
     expect(executeMock.mock.calls[1][0].currency).toBe('GBP');
   });
+
+  it.each(['success', 'transport failure'] as const)(
+    'executes once on an immediate double-click and allows another run after %s',
+    (outcome) => {
+      const pending = new Subject<PricingResult>();
+      executeMock.mockReturnValue(pending);
+      const host = fixture.nativeElement as HTMLElement;
+      const simulate = host.querySelector<HTMLButtonElement>(
+        'app-page-header button',
+      )!;
+
+      simulate.click();
+      simulate.click();
+      expect(executeMock).toHaveBeenCalledTimes(1);
+
+      fixture.detectChanges();
+      expect(simulate.disabled).toBe(true);
+      if (outcome === 'success') {
+        pending.next(MOCK_PRICING_EXECUTE_OK);
+        pending.complete();
+      } else {
+        pending.error(new Error('Gateway unreachable'));
+      }
+      fixture.detectChanges();
+      expect(simulate.disabled).toBe(false);
+      expect(component.error()).toBe(
+        outcome === 'success' ? null : 'Gateway unreachable',
+      );
+
+      executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+      simulate.click();
+      fixture.detectChanges();
+      expect(executeMock).toHaveBeenCalledTimes(2);
+      expect(component.result()).toBe(MOCK_PRICING_EXECUTE_OK);
+      expect(component.error()).toBeNull();
+    },
+  );
 
   it('shows error empty-state when execute HTTP fails', () => {
     executeMock.mockReturnValue(
@@ -283,7 +336,9 @@ describe('SimulatorPageComponent', () => {
       component.form.controls[field].setValue(' \t ');
       fixture.detectChanges();
 
-      const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('app-page-header button');
+      const submit = (
+        fixture.nativeElement as HTMLElement
+      ).querySelector<HTMLButtonElement>('app-page-header button');
       expect(submit?.disabled).toBe(true);
       component.onSimulate();
       expect(executeMock).not.toHaveBeenCalled();
@@ -306,8 +361,13 @@ describe('SimulatorPageComponent', () => {
       currency: 'USD',
       durationInMonths: 12,
       subscriptionType: 'NEW',
-      lineItems: [{ productExternalId: 'PROD-001', lineItemType: 'SUBSCRIPTION', quantity: 5 }],
+      lineItems: [
+        {
+          productExternalId: 'PROD-001',
+          lineItemType: 'SUBSCRIPTION',
+          quantity: 5,
+        },
+      ],
     } satisfies PricingContext);
   });
-
 });

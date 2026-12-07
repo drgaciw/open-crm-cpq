@@ -1,8 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
-import { PricingContext } from '@frontend/shared-models';
+import {
+  BulkPricingSimulationResponse,
+  PricingContext,
+} from '@frontend/shared-models';
 import { BulkSimulatorComponent } from './bulk-simulator.component';
 import {
   MOCK_BULK_CONTEXTS,
@@ -60,9 +63,7 @@ describe('BulkSimulatorComponent', () => {
   }
 
   function jsonInput(): HTMLTextAreaElement {
-    const textarea = host().querySelector(
-      '[data-testid="bulk-json-input"]',
-    );
+    const textarea = host().querySelector('[data-testid="bulk-json-input"]');
     expect(textarea).toBeInstanceOf(HTMLTextAreaElement);
     return textarea as HTMLTextAreaElement;
   }
@@ -240,24 +241,27 @@ describe('BulkSimulatorComponent', () => {
       label: 'Q-SIM-002',
       product: 'PROD-002',
     },
-  ])('keeps the failed row visible for $label with malformed input', ({ input, label, product }) => {
-    const contexts = [MOCK_PRICING_CONTEXT, input];
-    setJson(JSON.stringify(contexts));
+  ])(
+    'keeps the failed row visible for $label with malformed input',
+    ({ input, label, product }) => {
+      const contexts = [MOCK_PRICING_CONTEXT, input];
+      setJson(JSON.stringify(contexts));
 
-    clickControl('bulk-simulate');
+      clickControl('bulk-simulate');
 
-    expect(simulateBulkMock).toHaveBeenCalledExactlyOnceWith({ contexts });
-    const rows = component().rows();
-    expect(rows).toHaveLength(2);
-    expect(rows[0].quoteExternalId).toBe('Q-SIM-001');
-    expect(rows[0].status).toBe('Success');
-    expect(rows[1].quoteExternalId).toContain(label);
-    expect(rows[1].status).toBe('Failed');
-    expect(rows[1].errorMessage).toBe('No matching price book');
-    if (product) {
-      expect(rows[1].productExternalId).toContain(product);
-    }
-  });
+      expect(simulateBulkMock).toHaveBeenCalledExactlyOnceWith({ contexts });
+      const rows = component().rows();
+      expect(rows).toHaveLength(2);
+      expect(rows[0].quoteExternalId).toBe('Q-SIM-001');
+      expect(rows[0].status).toBe('Success');
+      expect(rows[1].quoteExternalId).toContain(label);
+      expect(rows[1].status).toBe('Failed');
+      expect(rows[1].errorMessage).toBe('No matching price book');
+      if (product) {
+        expect(rows[1].productExternalId).toContain(product);
+      }
+    },
+  );
 
   it('loads a sample of at least two contexts into the JSON input (BC-03-10A)', () => {
     // Arrange
@@ -277,10 +281,14 @@ describe('BulkSimulatorComponent', () => {
   it('runs a wrapped JSON file and downloads the exact partial response', async () => {
     const response = mockBulkPartialResponse();
     simulateBulkMock.mockReturnValue(of(response));
-    const upload = host().querySelector('[data-testid="bulk-file-input"]') as HTMLInputElement;
+    const upload = host().querySelector(
+      '[data-testid="bulk-file-input"]',
+    ) as HTMLInputElement;
     const content = JSON.stringify({ contexts: MOCK_BULK_CONTEXTS });
     Object.defineProperty(upload, 'files', {
-      value: [new File([content], 'contexts.json', { type: 'application/json' })],
+      value: [
+        new File([content], 'contexts.json', { type: 'application/json' }),
+      ],
     });
     upload.dispatchEvent(new Event('change'));
 
@@ -290,15 +298,22 @@ describe('BulkSimulatorComponent', () => {
     });
 
     clickControl('bulk-simulate');
-    expect(simulateBulkMock).toHaveBeenCalledExactlyOnceWith({ contexts: MOCK_BULK_CONTEXTS });
+    expect(simulateBulkMock).toHaveBeenCalledExactlyOnceWith({
+      contexts: MOCK_BULK_CONTEXTS,
+    });
 
     const createUrl = vi.fn().mockReturnValue('blob:bulk-result');
     const revokeUrl = vi.fn();
     let downloadedName = '';
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
       downloadedName = this.download;
     });
-    vi.stubGlobal('URL', { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+    vi.stubGlobal('URL', {
+      createObjectURL: createUrl,
+      revokeObjectURL: revokeUrl,
+    });
     try {
       clickControl('bulk-download-results');
       expect(downloadedName).toBe('bulk-pricing-simulation-results.json');
@@ -314,6 +329,82 @@ describe('BulkSimulatorComponent', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it.each([
+    ['fails at the API', 'Bulk simulation failed.'],
+    ['contains invalid JSON', 'Invalid JSON'],
+  ] as const)(
+    'does not restore stale results or export when the latest submission %s',
+    (outcome, message) => {
+      const older = new Subject<BulkPricingSimulationResponse>();
+      const newer = new Subject<BulkPricingSimulationResponse>();
+      simulateBulkMock.mockReturnValueOnce(older).mockReturnValueOnce(newer);
+
+      setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+      clickControl('bulk-simulate');
+
+      if (outcome === 'fails at the API') {
+        const latestContexts = MOCK_BULK_CONTEXTS.map((context) => ({
+          ...context,
+          quoteExternalId: `${context.quoteExternalId}-latest`,
+        }));
+        setJson(JSON.stringify(latestContexts));
+        clickControl('bulk-simulate');
+        expect(simulateBulkMock).toHaveBeenNthCalledWith(2, {
+          contexts: latestContexts,
+        });
+        newer.error(new Error('Service unavailable'));
+      } else {
+        setJson('{bad');
+        clickControl('bulk-simulate');
+        expect(simulateBulkMock).toHaveBeenCalledTimes(1);
+      }
+
+      older.next(mockBulkPartialResponse());
+      older.complete();
+      fixture.detectChanges();
+
+      expect(alertText()).toContain(message);
+      expect
+        .soft(host().querySelector('[data-testid="bulk-summary"]'))
+        .toBeNull();
+      expect
+        .soft(host().querySelector('[data-testid="data-table"]'))
+        .toBeNull();
+      expect
+        .soft(host().querySelector('[data-testid="bulk-download-results"]'))
+        .toBeNull();
+      expect
+        .soft(host().querySelector('[data-testid="bulk-copy-results"]'))
+        .toBeNull();
+      expect(component().resultsJson()).toBe('');
+    },
+  );
+
+  it('keeps the latest Bulk results and export when an older request fails', () => {
+    const older = new Subject<BulkPricingSimulationResponse>();
+    const response = mockBulkPartialResponse();
+    simulateBulkMock
+      .mockReturnValueOnce(older)
+      .mockReturnValueOnce(of(response));
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+    clickControl('bulk-simulate');
+    const latestContexts = [...MOCK_BULK_CONTEXTS].reverse();
+    setJson(JSON.stringify(latestContexts));
+    clickControl('bulk-simulate');
+    expect(simulateBulkMock).toHaveBeenNthCalledWith(2, {
+      contexts: latestContexts,
+    });
+
+    older.error(new Error('Service unavailable'));
+    fixture.detectChanges();
+
+    expect.soft(alertText()).toBe('');
+    expect
+      .soft(host().querySelector('[data-testid="bulk-download-results"]'))
+      .not.toBeNull();
+    expect(component().resultsJson()).toBe(JSON.stringify(response, null, 2));
   });
 
   describe('CDK enhancements', () => {
@@ -332,7 +423,9 @@ describe('BulkSimulatorComponent', () => {
       const copyBtn = host().querySelector('[data-testid="bulk-copy-results"]');
       expect(copyBtn).toBeTruthy();
       expect(component().resultsJson()).toBeTruthy();
-      expect(JSON.parse(component().resultsJson())).toEqual(mockBulkPartialResponse());
+      expect(JSON.parse(component().resultsJson())).toEqual(
+        mockBulkPartialResponse(),
+      );
     });
 
     it('renders results inside a CdkVirtualScrollViewport', () => {
@@ -340,11 +433,17 @@ describe('BulkSimulatorComponent', () => {
       setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
       clickControl('bulk-simulate');
 
-      const viewport = host().querySelector('[data-testid="bulk-virtual-viewport"]');
+      const viewport = host().querySelector(
+        '[data-testid="bulk-virtual-viewport"]',
+      );
       expect(viewport).toBeTruthy();
-      expect(viewport?.tagName.toLowerCase()).toBe('cdk-virtual-scroll-viewport');
+      expect(viewport?.tagName.toLowerCase()).toBe(
+        'cdk-virtual-scroll-viewport',
+      );
 
-      const header = host().querySelector('[data-testid="data-table"] .virtual-header');
+      const header = host().querySelector(
+        '[data-testid="data-table"] .virtual-header',
+      );
       expect(header).toBeTruthy();
       const headerText = header?.textContent ?? '';
       expect(headerText).toContain('Quote');

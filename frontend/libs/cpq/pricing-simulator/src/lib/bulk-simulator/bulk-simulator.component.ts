@@ -13,7 +13,11 @@ import {
   PricingContext,
   PricingResult,
 } from '@frontend/shared-models';
-import { CopyButtonComponent, DataTableComponent, TableColumn } from '@frontend/shared-ui';
+import {
+  CopyButtonComponent,
+  DataTableComponent,
+  TableColumn,
+} from '@frontend/shared-ui';
 import { MOCK_BULK_CONTEXTS } from '../pricing-simulator.mock';
 
 const BULK_SOFT_CAP = 50;
@@ -80,10 +84,12 @@ function toRow(
   index: number,
 ): BulkResultRow {
   const success = result?.success === true;
-  const fromResult = result?.lineResults?.find((line) => line?.productExternalId)
-    ?.productExternalId;
-  const fromContext = context?.lineItems?.find((line) => line?.productExternalId)
-    ?.productExternalId;
+  const fromResult = result?.lineResults?.find(
+    (line) => line?.productExternalId,
+  )?.productExternalId;
+  const fromContext = context?.lineItems?.find(
+    (line) => line?.productExternalId,
+  )?.productExternalId;
 
   return {
     quoteExternalId: context?.quoteExternalId ?? `Context ${index + 1}`,
@@ -102,11 +108,19 @@ function toRow(
 @Component({
   selector: 'cpq-bulk-simulator',
   standalone: true,
-  imports: [MatButtonModule, DataTableComponent, CopyButtonComponent, ScrollingModule, TextFieldModule],
+  imports: [
+    MatButtonModule,
+    DataTableComponent,
+    CopyButtonComponent,
+    ScrollingModule,
+    TextFieldModule,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section data-testid="bulk-simulator" class="bulk-simulator">
-      <label class="json-label" for="bulk-json-input">Pricing contexts (JSON)</label>
+      <label class="json-label" for="bulk-json-input"
+        >Pricing contexts (JSON)</label
+      >
       <textarea
         id="bulk-json-input"
         data-testid="bulk-json-input"
@@ -116,7 +130,7 @@ function toRow(
         cdkAutosizeMaxRows="20"
         [value]="jsonText()"
         (input)="onJsonInput($event)"
-        placeholder="Paste a JSON array of pricing contexts, or { &quot;contexts&quot;: [...] }"
+        placeholder='Paste a JSON array of pricing contexts, or { "contexts": [...] }'
       ></textarea>
 
       <div class="actions">
@@ -154,7 +168,8 @@ function toRow(
 
       @if (overCap()) {
         <p role="status" class="cap-warning">
-          More than {{ softCap }} pricing contexts. Bulk simulate still runs; large batches may be slow.
+          More than {{ softCap }} pricing contexts. Bulk simulate still runs;
+          large batches may be slow.
         </p>
       }
 
@@ -184,7 +199,9 @@ function toRow(
         <div data-testid="data-table" class="virtual-table">
           <div class="virtual-header" role="row">
             @for (col of columns; track col.key) {
-              <span class="virtual-th" role="columnheader">{{ col.header }}</span>
+              <span class="virtual-th" role="columnheader">{{
+                col.header
+              }}</span>
             }
           </div>
           <cdk-virtual-scroll-viewport
@@ -195,7 +212,10 @@ function toRow(
           >
             <table class="virtual-body">
               <tbody>
-                <tr *cdkVirtualFor="let row of rows(); trackBy: trackByQuote" class="virtual-row">
+                <tr
+                  *cdkVirtualFor="let row of rows(); trackBy: trackByQuote"
+                  class="virtual-row"
+                >
                   @for (col of columns; track col.key) {
                     <td class="virtual-td">{{ $any(row)[col.key] }}</td>
                   }
@@ -318,6 +338,7 @@ function toRow(
 })
 export class BulkSimulatorComponent {
   private readonly pricingExecution = inject(PricingExecutionService);
+  private latestSubmissionId = 0;
 
   readonly softCap = BULK_SOFT_CAP;
   readonly rowHeight = RESULT_ROW_HEIGHT;
@@ -342,7 +363,10 @@ export class BulkSimulatorComponent {
   readonly resultsJson = signal('');
 
   viewportHeight(): number {
-    return Math.min(this.rows().length * RESULT_ROW_HEIGHT, RESULT_VIEWPORT_MAX);
+    return Math.min(
+      this.rows().length * RESULT_ROW_HEIGHT,
+      RESULT_VIEWPORT_MAX,
+    );
   }
 
   trackByQuote = (_: number, row: BulkResultRow) => row.quoteExternalId;
@@ -378,6 +402,8 @@ export class BulkSimulatorComponent {
   }
 
   simulate(): void {
+    // Invalid submissions also supersede earlier runs because they clear the displayed results.
+    const submissionId = ++this.latestSubmissionId;
     const parsed = parseContexts(this.jsonText());
     if (!parsed.ok) {
       this.validationError.set(
@@ -394,21 +420,31 @@ export class BulkSimulatorComponent {
 
     this.validationError.set(null);
     this.overCap.set(parsed.contexts.length > BULK_SOFT_CAP);
-    this.pricingExecution.simulateBulk({ contexts: parsed.contexts }).subscribe({
-      next: (response) => {
-        this.response.set(response);
-        this.rows.set(
-          parsed.contexts.map((context, index) => toRow(context, response.results[index], index)),
-        );
-        this.resultsJson.set(JSON.stringify(response, null, 2));
-      },
-      error: () => {
-        this.response.set(null);
-        this.rows.set([]);
-        this.resultsJson.set('');
-        this.validationError.set('Bulk simulation failed.');
-      },
-    });
+    this.pricingExecution
+      .simulateBulk({ contexts: parsed.contexts })
+      .subscribe({
+        next: (response) => {
+          if (submissionId !== this.latestSubmissionId) {
+            return;
+          }
+          this.response.set(response);
+          this.rows.set(
+            parsed.contexts.map((context, index) =>
+              toRow(context, response.results[index], index),
+            ),
+          );
+          this.resultsJson.set(JSON.stringify(response, null, 2));
+        },
+        error: () => {
+          if (submissionId !== this.latestSubmissionId) {
+            return;
+          }
+          this.response.set(null);
+          this.rows.set([]);
+          this.resultsJson.set('');
+          this.validationError.set('Bulk simulation failed.');
+        },
+      });
   }
 
   downloadResults(): void {
