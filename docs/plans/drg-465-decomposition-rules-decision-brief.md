@@ -1,7 +1,7 @@
 # DRG-465 [BC-08-02] Product decomposition rules: decision brief
 
 **Status:** Proposed
-**Story:** DRG-465 ([BC-08-02] "Product decomposition rules"). **Parent:** DRG-290 (EPIC BC-08). **Related:** DRG-464 (BC-08-01 brief, PR #1235), DRG-505 (SAGA-01 brief, PR #1225), PR #1311 (SAGA-01a proposal), DRG-314 (BC-18 model version brief, PR #1226).
+**Story:** DRG-465 ([BC-08-02] "Product decomposition rules"). **Parent:** DRG-290 (EPIC BC-08). **Related:** DRG-464 (BC-08-01 brief, PR #1235), DRG-505 (SAGA-01 brief, PR #1225), DRG-994 (order-service scaffold), DRG-314 (BC-18 model version brief, PR #1226).
 **Owner decision:** ____ (words) at ____ (time)
 **Base:** `main` at `35352cdd`. No code changes in this brief.
 
@@ -15,7 +15,7 @@ Not on `main` (`35352cdd`):
 - no `DecompositionRule` or decomposition code anywhere under `backend/` or `frontend/` (the only hits are ADR text and a Javadoc mention in `QuoteAcceptedEvent.java:27`);
 - no BC-18 release or version code. DRG-314 is a decision brief only (`docs/plans/drg-314-model-version-aggregate-decision-brief.md`).
 
-ADR-024 fixes the shape (`order-service`, schema `orders`, `DecompositionRule` owned by that service) but says it "Does not authorize: any code, schema, service, topic or gateway route. Each needs its own PR" (`docs/adr/ADR-024-order-orchestration-context.md:8`). Whether and by which story the service is created is already an open question in the DRG-505 and DRG-464 briefs (DRG-505 is brief-only; PR #1311 proposes an unfiled SAGA-01a engine story). This story is last in that chain, so building it now would either create the service without authorization or build rules with no home.
+ADR-024 fixes the shape (`order-service`, schema `orders`, `DecompositionRule` owned by that service) but says it "Does not authorize: any code, schema, service, topic or gateway route. Each needs its own PR" (`docs/adr/ADR-024-order-orchestration-context.md:8`). The service is tracked by DRG-994 (scaffold), followed by DRG-505 (reopened as the build story); the DRG-505 and DRG-464 briefs cover the open points. This story is last in that chain, so building it now would either create the service without authorization or build rules with no home.
 
 ## 2. AC status against `main`
 
@@ -37,7 +37,7 @@ ADR-024 fixes the shape (`order-service`, schema `orders`, `DecompositionRule` o
 
 ## 4. Dependency chain
 
-DRG-505 (brief-only, no code) → order-service scaffold (new story, unfiled; needs G02) → SAGA-01a (proposed in PR #1311, unfiled) → DRG-464 (submit, holds) → **DRG-465 (this story)**. BC-18 (DRG-314 and its successors) is a second prerequisite for the versioning AC only.
+DRG-994 (order-service scaffold; needs G02) → DRG-505 (reopened as the build story) → DRG-464 (submit, holds) → **DRG-465 (this story)**. BC-18 (DRG-314 and its successors) is a separate prerequisite for the versioning AC only.
 
 drg sets the Linear "blocked by" relations; this lane did not change status or relations.
 
@@ -55,4 +55,4 @@ drg sets the Linear "blocked by" relations; this lane did not change status or r
 
 1. Do you accept the reworded ACs (hold with reason instead of error; section 3.2)?
 2. Wait for BC-18, or accept an interim local rule version in `orders`?
-3. Confirm this stays blocked until the scaffold, SAGA-01a and DRG-464 land.
+3. Confirm this stays blocked until DRG-994, DRG-505 and DRG-464 land.
