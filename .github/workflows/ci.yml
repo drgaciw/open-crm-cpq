@@ -287,6 +287,13 @@ jobs:
       contents: read
     env:
       TESTCONTAINERS_RYUK_DISABLED: 'false'
+      # Defined once and used by both the retry and the NVD save guard. This is the
+      # union of the retry match and the #1210 refusal (NvdApiException, UpdateException,
+      # NoDataException), so the guard cannot miss a line the retry treated as an NVD failure.
+      NVD_DB_ERROR_RE: 'NVD Returned Status Code: (429|50[234])|Error updating the NVD Data|connectionPool" is null|NvdApiException|UpdateException|NoDataException'
+      # dependency-check 12.2.2 MojoFailureException when failBuildOnCVSS trips
+      # (showSummary defaults to true). Not the generic "vulnerabilities" sentence.
+      CVSS_FAIL_MARKER: 'CVSS score greater than or equal to'
     steps:
       - name: Scope Maven and npm caches to this job
         run: |
@@ -370,20 +377,29 @@ jobs:
           dir='${{ steps.dc-data.outputs.dir }}'
           max_attempts=2
           pause_sec=900
+          : > "$log"
           # NVD answered 429/503 and dependency-check 12.2.2 then closed its H2 database
           # while worker threads were still writing: the "connectionPool is null" NullPointer
           # and MVStoreException floods are that shutdown race, not a second failure
           # (dependency-check/DependencyCheck#8622; fix merged to main in #8819, in no release).
-          nvd_transient='NVD Returned Status Code: (429|50[234])|Error updating the NVD Data|connectionPool" is null'
+          # tee -a keeps every attempt. The save step reads this same file, so a later
+          # attempt cannot hide an earlier NVD or H2 error.
           attempt=1
           while true; do
             rc=0
-            bash scripts/ci/run-core.sh security-audit 2>&1 | tee "$log" || rc=$?
-            [ "$rc" -eq 0 ] && exit 0
-            # One bounded retry, only for an NVD infrastructure error, and only while the
-            # 90-minute job budget can still hold a second fill. A real CVSS >= 7 finding or
-            # any other failure falls straight through and fails the job.
-            if [ "$attempt" -lt "$max_attempts" ] && [ "$SECONDS" -lt 1800 ] && grep -qE "$nvd_transient" "$log"; then
+            bash scripts/ci/run-core.sh security-audit 2>&1 | tee -a "$log" || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              exit 0
+            fi
+            # A CVSS >= 7 finding is the gate. Do not retry and do not wipe the data
+            # directory, even when the same log also contains an NVD error string.
+            if grep -qF "$CVSS_FAIL_MARKER" "$log"; then
+              exit "$rc"
+            fi
+            # One bounded retry, only for an NVD or H2 infrastructure error, and only
+            # while the 90-minute job budget can still hold a second fill. Any other
+            # failure falls straight through and fails the job.
+            if [ "$attempt" -lt "$max_attempts" ] && [ "$SECONDS" -lt 1800 ] && grep -qE "$NVD_DB_ERROR_RE" "$log"; then
               echo "::warning title=NVD update failed::attempt ${attempt}/${max_attempts}; wiping the possibly torn H2 database and retrying in ${pause_sec}s"
               rm -rf "${dir:?}"/* backend/target/dependency-check-report.*
               sleep "$pause_sec"
@@ -393,18 +409,20 @@ jobs:
             break
           done
           # Fail closed with a plain message. Nothing here changes the exit code.
-          if grep -qE "$nvd_transient" "$log"; then
+          if grep -qE "$NVD_DB_ERROR_RE" "$log"; then
             msg="NVD update failed (HTTP 429/5xx from services.nvd.nist.gov). No vulnerability data was loaded and no report was produced, so NOTHING WAS AUDITED. The gate failed closed. The H2 and NullPointer stack traces above are a side effect of that failure. An NVD_API_KEY secret is the durable fix (owner decision, DRG-945 AC-1)."
             echo "::error title=Dependency Security Audit: NOT AUDITED::${msg}"
             echo "### Dependency Security Audit: NOT AUDITED" >> "$GITHUB_STEP_SUMMARY"
             echo "${msg}" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
-      # Save only a complete database. Skip the save when:
+      # Save only a complete database. The audit log holds every attempt. Skip the save when:
       #  - the job was cancelled (the 90-minute timeout can stop a fill halfway through);
       #  - this week's entry already exists (cache keys cannot be overwritten);
-      #  - the NVD update logged an error;
+      #  - any attempt logged an NVD or H2 error (NVD_DB_ERROR_RE), even if a later attempt exited 0;
       #  - no HTML report was written (the scan never reached analysis).
+      # A CVSS >= 7 failure still saves when the report exists and no attempt saw an NVD or H2 error:
+      # the scan finished, and the non-zero exit is the gate.
       - name: Decide whether to save NVD data
         id: dc-save
         if: ${{ !cancelled() && steps.dc-cache.outputs.cache-hit != 'true' }}
@@ -416,7 +434,7 @@ jobs:
             echo "::warning::No dependency-check database in ${dir}; NVD cache not saved."
           elif [ ! -f backend/target/dependency-check-report.html ]; then
             echo "dependency-check did not write a report; NVD cache not saved."
-          elif [ ! -f "$log" ] || grep -qE 'Error updating the NVD Data|NvdApiException|UpdateException|NoDataException' "$log"; then
+          elif [ ! -f "$log" ] || grep -qE "$NVD_DB_ERROR_RE" "$log"; then
             echo "::warning::NVD update did not complete; NVD cache not saved."
           else
             save=true
