@@ -180,7 +180,7 @@ class QuoteApprovalIsolationTest {
     @Test
     @DisplayName("approve: the same tenant and account decides the approval")
     void approveSucceedsForTheCaller() {
-        quote(42L, TENANT_A, ACCOUNT_1);
+        quote(42L, TENANT_A, ACCOUNT_1).setStatus(QuoteStatus.PENDING_APPROVAL);
         stubDecision(9L, 42L, "APPROVED");
         ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
 

@@ -20,12 +20,20 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,6 +67,10 @@ class ApprovalMatrixSubmissionIntegrationTest {
     private ApprovalMatrixService matrices;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private ApprovalService approvals;
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @AfterEach
     void signOut() {
@@ -88,6 +100,12 @@ class ApprovalMatrixSubmissionIntegrationTest {
         MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
         assertThat(inboxForQuote("42")).extracting(ApprovalRequestDto::getApprovalTier)
                 .containsExactly("DEAL_DESK");
+
+        MatrixSessions.user("vp", MatrixSessions.TENANT_A, "SalesVP");
+        assertThat(inboxForQuote("42")).isEmpty();
+
+        MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
+        approvals.approve(created.get(0).getId());
 
         MatrixSessions.user("vp", MatrixSessions.TENANT_A, "SalesVP");
         assertThat(inboxForQuote("42")).extracting(ApprovalRequestDto::getApprovalTier)
@@ -141,6 +159,95 @@ class ApprovalMatrixSubmissionIntegrationTest {
         MatrixSessions.user("cfo", MatrixSessions.TENANT_A, "CFO");
         assertThat(matrices.listPendingApprovals("CFO", null)).extracting(ApprovalRequestDto::getApprovalTier)
                 .containsExactly("CFO");
+    }
+
+    @Test
+    void sweepEscalatesAMatrixRequestAfterItsSlaWindow() {
+        List<ApprovalRequestDto> created = route("301", MatrixStepMode.SERIAL,
+                QuoteApprovalTier.DEAL_DESK, QuoteApprovalTier.SALES_VP);
+        Long first = created.get(0).getId();
+        jdbc.update("UPDATE approval_requests SET sla_deadline = sla_deadline - INTERVAL '25 hours' WHERE id = ?",
+                first);
+
+        approvals.escalateDue();
+
+        assertThat(jdbc.queryForObject("SELECT approval_tier FROM approval_requests WHERE id = ?",
+                String.class, first)).isEqualTo("SALES_VP");
+    }
+
+    /**
+     * Two approvers of one parallel step decide in overlapping transactions. Without a lock on the route each sees
+     * the other as still pending and nobody starts the next step's SLA clock.
+     */
+    @Test
+    void overlappingParallelApprovalsStartTheNextStepClock() throws Exception {
+        List<ApprovalRequestDto> created = route("302", MatrixStepMode.PARALLEL,
+                QuoteApprovalTier.DEAL_DESK, QuoteApprovalTier.SALES_VP, QuoteApprovalTier.SALES_VP);
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        CountDownLatch firstDecided = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<?> first = pool.submit(() -> {
+                MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
+                tx.executeWithoutResult(status -> {
+                    approvals.approve(created.get(0).getId());
+                    firstDecided.countDown();
+                    await(release);
+                });
+            });
+            assertThat(firstDecided.await(30, TimeUnit.SECONDS)).isTrue();
+            Future<?> second = pool.submit(() -> {
+                MatrixSessions.user("vp", MatrixSessions.TENANT_A, "SalesVP");
+                approvals.approve(created.get(1).getId());
+            });
+            assertThatThrownBy(() -> second.get(2, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            release.countDown();
+            first.get(30, TimeUnit.SECONDS);
+            second.get(30, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+        }
+
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM approval_requests WHERE id = ? AND sla_deadline IS NOT NULL",
+                Integer.class, created.get(2).getId())).isEqualTo(1);
+    }
+
+    /** Roles before the last share step 1 in the given mode; the last role is a serial step 2. */
+    private List<ApprovalRequestDto> route(String quoteId, MatrixStepMode mode, QuoteApprovalTier... roles) {
+        MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
+        List<MatrixRuleRequest> rules = new java.util.ArrayList<>();
+        for (int i = 0; i < roles.length; i++) {
+            boolean last = i == roles.length - 1;
+            rules.add(rule(last ? 2 : 1, last ? MatrixStepMode.SERIAL : mode, roles[i]));
+        }
+        ApprovalMatrixDto defined = matrices.define(DefineApprovalMatrixRequest.builder()
+                .name("Route " + quoteId)
+                .rules(rules)
+                .build());
+        MatrixSessions.user("seller", MatrixSessions.TENANT_A, "CPQ.User");
+        return matrices.submitForApproval(SubmitForApprovalRequest.builder()
+                .quoteId(quoteId)
+                .quoteVersion("1")
+                .verdict(PolicyVerdict.REQUIRES_APPROVAL)
+                .quoteTenantId(MatrixSessions.TENANT_A)
+                .matrixId(defined.getId())
+                .breaches(List.of(PolicyBreachRequest.builder()
+                        .breachType("DISCOUNT_PERCENT")
+                        .amount(new BigDecimal("25000"))
+                        .build()))
+                .build());
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(60, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("latch timed out");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
     }
 
     private List<ApprovalRequestDto> inboxForQuote(String quoteId) {

@@ -72,6 +72,28 @@ class ApprovalMatrixBffTest {
     }
 
     @Test
+    @DisplayName("a matrix route replaces an earlier single submission, so its recovery cannot approve the quote")
+    void matrixSubmitDetachesTheEarlierSingleSubmission() {
+        Quote quote = new Quote();
+        quote.setStatus(QuoteStatus.PENDING_APPROVAL);
+        quote.setVersion(5L);
+        quote.setTenantId("tenant-a");
+        quote.setApprovalSubmissionId(3L);
+        quote.setApprovalSubmissionVersion(4L);
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(routing.submitMatrix(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                RoutingApprovalDto.builder().id(5L).quoteId("7").status("PENDING").approvalTier("DEAL_DESK").build()));
+
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder().verdict("REQUIRES_APPROVAL").build());
+        }
+
+        assertThat(quote.getApprovalSubmissionId()).isNull();
+        assertThat(quote.getApprovalSubmissionVersion()).isNull();
+    }
+
+    @Test
     @DisplayName("a quote in another tenant is not submitted")
     void otherTenantIsNotSubmitted() {
         when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-b")).thenReturn(Optional.empty());
