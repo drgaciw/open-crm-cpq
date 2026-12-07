@@ -5,6 +5,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSelect } from '@angular/material/select';
 import { signal } from '@angular/core';
 import { type Observable, of, Subject, throwError } from 'rxjs';
 import { CatalogDetailComponent } from './catalog-detail.component';
@@ -331,6 +332,23 @@ describe('CatalogDetailComponent', () => {
     expect(shown('Product type')).toBe(CATALOG_PRODUCT_TYPE_LABELS.SAAS_SEAT_NAMED);
     expect(shown('Category')).toBe(PRODUCT_CATEGORY_LABELS.SUBSCRIPTION);
     expect(shown('Status')).toBe(PRODUCT_STATUS_LABELS.ACTIVE);
+  });
+
+  // DRG-418: the API refuses status=RETIRED through update, so the form must not offer it.
+  it.each([
+    ['DRAFT', ['DRAFT', 'ACTIVE', 'DEPRECATED']],
+    ['ACTIVE', ['DRAFT', 'ACTIVE', 'DEPRECATED']],
+    ['DEPRECATED', ['DRAFT', 'ACTIVE', 'DEPRECATED']],
+    ['RETIRED', ['RETIRED']],
+  ] as const)('edit form status options for a %s product are %j', async (status, expected) => {
+    selectedProduct.set({ ...(selectedProduct() as ProductDto), status });
+    component.startEdit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const select = fixture.debugElement.query(By.css('mat-select[aria-label="Status"]'))
+      .componentInstance as MatSelect;
+    expect(select.options.map((o) => o.value)).toEqual(expected);
+    expect(component.form.controls.status.value).toBe(status);
   });
 
   it('saves via ProductService.update, stays on detail, and exits edit mode', () => {

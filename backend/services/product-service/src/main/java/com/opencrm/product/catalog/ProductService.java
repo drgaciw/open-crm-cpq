@@ -96,8 +96,15 @@ public class ProductService {
         // CRM product-detail form), but LifecycleState transitions must be legal even here, not only through the
         // dedicated activate/deprecate/retire endpoints.
         ProductStatus currentStatus = product.getStatus();
-        productMapper.updateEntity(request, product);
         ProductStatus requestedStatus = request.getStatus();
+        // Retiring needs a reason and publishes ProductRetired, which this request cannot carry: only retire() does it.
+        if (requestedStatus == ProductStatus.RETIRED && currentStatus != ProductStatus.RETIRED) {
+            throw new BusinessException(
+                    "Cannot retire a product through update; use POST /api/v1/products/" + id + "/retire with a reason",
+                    "INVALID_STATUS_TRANSITION"
+            );
+        }
+        productMapper.updateEntity(request, product);
         if (requestedStatus != null && requestedStatus != currentStatus
                 && !Product.isLegalTransition(currentStatus, requestedStatus)) {
             throw new BusinessException(
