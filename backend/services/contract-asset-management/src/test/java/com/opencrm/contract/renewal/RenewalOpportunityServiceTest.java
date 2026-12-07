@@ -1,0 +1,351 @@
+package com.opencrm.contract.renewal;
+
+import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.contract.domain.Subscription;
+import com.opencrm.contract.domain.SubscriptionRatePeriod;
+import com.opencrm.contract.domain.SubscriptionStatus;
+import com.opencrm.contract.domain.documents.ContractHeader;
+import com.opencrm.contract.domain.documents.ContractLine;
+import com.opencrm.contract.domain.documents.ContractLineStatus;
+import com.opencrm.contract.domain.documents.ContractStatus;
+import com.opencrm.contract.domain.documents.DocumentKind;
+import com.opencrm.contract.domain.documents.RenewalPolicyRecord;
+import com.opencrm.contract.domain.documents.RenewalPolicyScopeKind;
+import com.opencrm.contract.domain.documents.TermModel;
+import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
+import com.opencrm.contract.repository.SubscriptionRepository;
+import com.opencrm.contract.repository.documents.AmendmentDocumentRepository;
+import com.opencrm.contract.repository.documents.ContractHeaderRepository;
+import com.opencrm.contract.repository.documents.ContractLineRepository;
+import com.opencrm.contract.repository.documents.RenewalPolicyRecordRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
+
+import java.lang.reflect.Field;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Unit tests for {@link RenewalOpportunityService} (DRG-462 / BC-07-05). */
+@Tag("unit")
+class RenewalOpportunityServiceTest {
+
+    private static final UUID TENANT_A = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    private static final UUID ACCOUNT_1 = UUID.fromString("11111111-1111-4111-8111-111111111111");
+    private static final Instant NOW = Instant.parse("2026-11-01T12:00:00Z");
+
+    private ContractHeaderRepository contractHeaderRepository;
+    private ContractLineRepository contractLineRepository;
+    private AmendmentDocumentRepository amendmentDocumentRepository;
+    private SubscriptionRepository subscriptionRepository;
+    private SubscriptionRatePeriodRepository ratePeriodRepository;
+    private RenewalPolicyRecordRepository renewalPolicyRecordRepository;
+    private RenewalOpportunityRepository renewalOpportunityRepository;
+    private RenewalOpportunityEventPort eventPort;
+    private RenewalOpportunityService service;
+
+    @BeforeEach
+    void setUp() {
+        contractHeaderRepository = mock(ContractHeaderRepository.class);
+        contractLineRepository = mock(ContractLineRepository.class);
+        amendmentDocumentRepository = mock(AmendmentDocumentRepository.class);
+        subscriptionRepository = mock(SubscriptionRepository.class);
+        ratePeriodRepository = mock(SubscriptionRatePeriodRepository.class);
+        renewalPolicyRecordRepository = mock(RenewalPolicyRecordRepository.class);
+        renewalOpportunityRepository = mock(RenewalOpportunityRepository.class);
+        eventPort = mock(RenewalOpportunityEventPort.class);
+
+        service = new RenewalOpportunityService(
+                contractHeaderRepository,
+                contractLineRepository,
+                amendmentDocumentRepository,
+                subscriptionRepository,
+                ratePeriodRepository,
+                renewalPolicyRecordRepository,
+                renewalOpportunityRepository,
+                new RenewalUpliftCalculator(),
+                eventPort,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void rejectsInvalidCandidateWindows() {
+        LocalDate start = LocalDate.of(2026, 12, 1);
+        LocalDate beforeStart = LocalDate.of(2026, 11, 30);
+
+        for (LocalDate[] pair : new LocalDate[][] {{null, start}, {start, null}, {start, beforeStart}}) {
+            assertThatThrownBy(() -> service.getRenewalCandidates(TENANT_A, pair[0], pair[1]))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        BusinessException be = (BusinessException) ex;
+                        assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(be.getErrorCode()).isEqualTo("INVALID_RENEWAL_WINDOW");
+                    });
+        }
+    }
+
+    @Test
+    void filtersOutContractsWithOpenRenewalOpportunityOrOpenRenewalAmendmentAndUsesExitPeriodArr() throws Exception {
+        UUID eligibleId = UUID.randomUUID();
+        UUID hasOpenOppId = UUID.randomUUID();
+        UUID hasOpenDocId = UUID.randomUUID();
+
+        ContractHeader eligible = contract(eligibleId, "C-ELIG", LocalDate.of(2024, 1, 1), LocalDate.of(2026, 12, 31));
+        ContractHeader withOpenOpp = contract(hasOpenOppId, "C-OPP", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        ContractHeader withOpenDoc = contract(hasOpenDocId, "C-DOC", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+
+        LocalDate windowStart = LocalDate.of(2026, 12, 1);
+        LocalDate windowEnd = LocalDate.of(2026, 12, 31);
+        when(contractHeaderRepository.findRenewalCandidatesInWindow(
+                TENANT_A, ContractStatus.ACTIVE, TermModel.EVERGREEN, windowStart, windowEnd))
+                .thenReturn(List.of(eligible, withOpenOpp, withOpenDoc));
+
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdInAndStatus(
+                TENANT_A, List.of(eligibleId, hasOpenOppId, hasOpenDocId), RenewalOpportunityStatus.OPEN))
+                .thenReturn(List.of(RenewalOpportunity.builder()
+                        .id(UUID.randomUUID())
+                        .contractId(hasOpenOppId)
+                        .currentEndDate(LocalDate.of(2026, 12, 31))
+                        .status(RenewalOpportunityStatus.OPEN)
+                        .build()));
+
+        when(amendmentDocumentRepository.findContractIdsWithOpenDocuments(
+                TENANT_A, List.of(eligibleId, hasOpenOppId, hasOpenDocId), DocumentKind.RENEWAL,
+                RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES, NOW))
+                .thenReturn(Set.of(hasOpenDocId));
+
+        Subscription sub = subscription(10L, eligibleId, "CUST-EXT-1", "USD", new BigDecimal("24000.00"));
+        when(subscriptionRepository.findByTenantIdAndContractIdInAndStatusAndDeletedFalse(
+                TENANT_A, List.of(eligibleId), SubscriptionStatus.ACTIVE))
+                .thenReturn(List.of(sub));
+
+        // 3-year ramp: Year 1 ARR 24,000, Exit Year 3 ARR 30,000 -> ADR-023 D-05 uses exit period 30,000!
+        SubscriptionRatePeriod yr1 = SubscriptionRatePeriod.builder()
+                .subscriptionId(10L).acceptedLineUuid("line-1").sequence(1)
+                .startDate(LocalDate.of(2024, 1, 1)).endDate(LocalDate.of(2024, 12, 31))
+                .annualRunRate(new BigDecimal("24000.00")).retired(false).build();
+        SubscriptionRatePeriod yr3 = SubscriptionRatePeriod.builder()
+                .subscriptionId(10L).acceptedLineUuid("line-1").sequence(3)
+                .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
+                .annualRunRate(new BigDecimal("30000.00")).retired(false).build();
+        when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(10L))
+                .thenReturn(List.of(yr1, yr3));
+
+        when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, eligibleId)).thenReturn(List.of());
+        UUID policyId = UUID.randomUUID();
+        RenewalPolicyRecord agreementPolicy = RenewalPolicyRecord.builder()
+                .id(policyId).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.AGREEMENT)
+                .scopeRef(eligibleId).policyVersion(2).mode("UPLIFT_PCT")
+                .upliftPercentPoints(new BigDecimal("8.0000"))
+                .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.AGREEMENT, eligibleId))
+                .thenReturn(List.of(agreementPolicy));
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.ACCOUNT, ACCOUNT_1))
+                .thenReturn(List.of());
+
+        List<RenewalCandidateDto> candidates = service.getRenewalCandidates(TENANT_A, windowStart, windowEnd);
+
+        assertThat(candidates).hasSize(1);
+        RenewalCandidateDto dto = candidates.getFirst();
+        assertThat(dto.contractId()).isEqualTo(eligibleId);
+        assertThat(dto.customerExternalId()).isEqualTo("CUST-EXT-1");
+        assertThat(dto.proposedRenewalStartDate()).isEqualTo(LocalDate.of(2027, 1, 1));
+        assertThat(dto.proposedRenewalEndDate()).isEqualTo(LocalDate.of(2029, 12, 31));
+        assertThat(dto.proposedRenewalTermMonths()).isEqualTo(36);
+        assertThat(dto.priorArr()).isEqualByComparingTo("30000.00");
+        assertThat(dto.upliftedArr()).isEqualByComparingTo("32400.00");
+        assertThat(dto.upliftMode()).isEqualTo("UPLIFT_PCT");
+        assertThat(dto.upliftPercentPoints()).isEqualByComparingTo("8.0000");
+        assertThat(dto.upliftPrecedenceLevel()).isEqualTo("AGREEMENT");
+        assertThat(dto.renewalPolicyId()).isEqualTo(policyId);
+        assertThat(dto.renewalPolicyVersion()).isEqualTo(2);
+    }
+
+    @Test
+    void createsRenewalOpportunityAndEmitsCanonicalEventOnceThenReturnsIdempotentOnRepeat() throws Exception {
+        UUID contractId = UUID.randomUUID();
+        UUID lineId = UUID.randomUUID();
+        ContractHeader contract = contract(contractId, "C-462-1", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A))
+                .thenReturn(Optional.of(contract));
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdAndCurrentEndDateAndStatus(
+                TENANT_A, contractId, LocalDate.of(2026, 12, 31), RenewalOpportunityStatus.OPEN))
+                .thenReturn(Optional.empty());
+        when(amendmentDocumentRepository.existsOpenDocument(
+                TENANT_A, contractId, DocumentKind.RENEWAL, RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES, NOW))
+                .thenReturn(false);
+
+        Subscription sub = subscription(20L, contractId, "CUST-462", "EUR", new BigDecimal("50000.00"));
+        when(subscriptionRepository.findByTenantIdAndContractIdAndStatusAndDeletedFalse(
+                TENANT_A, contractId, SubscriptionStatus.ACTIVE))
+                .thenReturn(List.of(sub));
+        when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(20L))
+                .thenReturn(List.of());
+
+        ContractLine line = ContractLine.builder()
+                .id(lineId).tenantId(TENANT_A).contractId(contractId).lineNo(1)
+                .status(ContractLineStatus.ACTIVE).build();
+        when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, contractId)).thenReturn(List.of(line));
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                eq(TENANT_A), any(), any())).thenReturn(List.of());
+        when(renewalOpportunityRepository.saveAndFlush(any(RenewalOpportunity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        RenewalOpportunityDto created = service.createRenewalOpportunity(
+                TENANT_A, "actor-1", contractId, new CreateRenewalOpportunityRequest(24));
+
+        assertThat(created.created()).isTrue();
+        assertThat(created.status()).isEqualTo(RenewalOpportunityStatus.OPEN);
+        assertThat(created.currentEndDate()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(created.renewalStartDate()).isEqualTo(LocalDate.of(2027, 1, 1));
+        assertThat(created.renewalEndDate()).isEqualTo(LocalDate.of(2028, 12, 31));
+        assertThat(created.renewalTermMonths()).isEqualTo(24);
+        assertThat(created.currencyCode()).isEqualTo("EUR");
+        assertThat(created.priorArr()).isEqualByComparingTo("50000.00");
+        assertThat(created.upliftedArr()).isEqualByComparingTo("50000.00");
+        assertThat(created.upliftMode()).isEqualTo("SAME");
+        assertThat(created.upliftPercentPoints()).isEqualByComparingTo("0.0000");
+        assertThat(created.upliftBasis()).isEqualTo("CONTRACTED_NET");
+        assertThat(created.upliftPrecedenceLevel()).isEqualTo("DEFAULT");
+
+        ArgumentCaptor<RenewalOpportunityCreatedPayload> payloadCaptor =
+                ArgumentCaptor.forClass(RenewalOpportunityCreatedPayload.class);
+        verify(eventPort, times(1)).publishCreated(payloadCaptor.capture());
+        RenewalOpportunityCreatedPayload payload = payloadCaptor.getValue();
+        assertThat(payload.renewalOpportunityId()).isEqualTo(created.id().toString());
+        assertThat(payload.contractId()).isEqualTo(contractId.toString());
+        assertThat(payload.tenantId()).isEqualTo(TENANT_A.toString());
+        assertThat(payload.customerAccountId()).isEqualTo(ACCOUNT_1.toString());
+        assertThat(payload.customerExternalId()).isEqualTo("CUST-462");
+        assertThat(payload.upliftedArr()).isEqualByComparingTo("50000.00");
+        assertThat(payload.createdBy()).isEqualTo("actor-1");
+
+        // Repeat call returns existing with created = false and zero duplicate event emission
+        RenewalOpportunity persisted = RenewalOpportunity.builder()
+                .id(created.id()).tenantId(TENANT_A).contractId(contractId).contractNumber("C-462-1")
+                .customerAccountId(ACCOUNT_1).customerExternalId("CUST-462")
+                .currentEndDate(LocalDate.of(2026, 12, 31))
+                .renewalStartDate(LocalDate.of(2027, 1, 1)).renewalEndDate(LocalDate.of(2028, 12, 31))
+                .renewalTermMonths(24).currencyCode("EUR")
+                .priorArr(new BigDecimal("50000.00")).upliftedArr(new BigDecimal("50000.00"))
+                .upliftMode("SAME").upliftPercentPoints(new BigDecimal("0.0000"))
+                .upliftBasis("CONTRACTED_NET").upliftPrecedenceLevel("DEFAULT")
+                .status(RenewalOpportunityStatus.OPEN).createdAt(NOW).createdBy("actor-1").build();
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdAndCurrentEndDateAndStatus(
+                TENANT_A, contractId, LocalDate.of(2026, 12, 31), RenewalOpportunityStatus.OPEN))
+                .thenReturn(Optional.of(persisted));
+
+        RenewalOpportunityDto repeat = service.createRenewalOpportunity(TENANT_A, "actor-2", contractId, null);
+        assertThat(repeat.created()).isFalse();
+        assertThat(repeat.id()).isEqualTo(created.id());
+        verify(eventPort, times(1)).publishCreated(any());
+    }
+
+    @Test
+    void rejectsUnknownNonActiveEvergreenOpenDocAndInvalidTerm() {
+        UUID contractId = UUID.randomUUID();
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.createRenewalOpportunity(TENANT_A, "actor", contractId, null))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        ContractHeader expired = contract(contractId, "C-EXP", LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31));
+        expired.setStatus(ContractStatus.EXPIRED);
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A)).thenReturn(Optional.of(expired));
+        assertThatThrownBy(() -> service.createRenewalOpportunity(TENANT_A, "actor", contractId, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo("CONTRACT_NOT_ACTIVE");
+
+        ContractHeader evergreen = ContractHeader.builder()
+                .id(contractId).tenantId(TENANT_A).contractNumber("C-EVG").customerAccountId(ACCOUNT_1)
+                .termModel(TermModel.EVERGREEN).startDate(LocalDate.of(2025, 1, 1)).endDate(null)
+                .status(ContractStatus.ACTIVE).createdBy("test").build();
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A)).thenReturn(Optional.of(evergreen));
+        assertThatThrownBy(() -> service.createRenewalOpportunity(TENANT_A, "actor", contractId, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo("EVERGREEN_CONTRACT_NOT_RENEWABLE");
+
+        ContractHeader active = contract(contractId, "C-ACT", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A)).thenReturn(Optional.of(active));
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdAndCurrentEndDateAndStatus(
+                TENANT_A, contractId, LocalDate.of(2026, 12, 31), RenewalOpportunityStatus.OPEN))
+                .thenReturn(Optional.empty());
+        when(amendmentDocumentRepository.existsOpenDocument(
+                TENANT_A, contractId, DocumentKind.RENEWAL, RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES, NOW))
+                .thenReturn(true);
+        assertThatThrownBy(() -> service.createRenewalOpportunity(TENANT_A, "actor", contractId, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo("RENEWAL_ALREADY_OPEN");
+
+        when(amendmentDocumentRepository.existsOpenDocument(
+                TENANT_A, contractId, DocumentKind.RENEWAL, RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES, NOW))
+                .thenReturn(false);
+        assertThatThrownBy(() -> service.createRenewalOpportunity(
+                TENANT_A, "actor", contractId, new CreateRenewalOpportunityRequest(0)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo("INVALID_RENEWAL_TERM");
+
+        verify(eventPort, never()).publishCreated(any());
+    }
+
+    private static ContractHeader contract(UUID id, String number, LocalDate start, LocalDate end) {
+        return ContractHeader.builder()
+                .id(id)
+                .tenantId(TENANT_A)
+                .contractNumber(number)
+                .customerAccountId(ACCOUNT_1)
+                .termModel(TermModel.TERMED)
+                .startDate(start)
+                .endDate(end)
+                .status(ContractStatus.ACTIVE)
+                .createdBy("test")
+                .build();
+    }
+
+    private static Subscription subscription(Long id, UUID contractId, String customerId, String currency, BigDecimal arr)
+            throws Exception {
+        Subscription sub = Subscription.builder()
+                .subscriptionNumber("SUB-" + id)
+                .tenantId(TENANT_A)
+                .customerId(customerId)
+                .customerAccountId(ACCOUNT_1)
+                .quoteId("Q-" + id)
+                .status(SubscriptionStatus.ACTIVE)
+                .planName("Enterprise")
+                .startDate(LocalDate.of(2026, 1, 1))
+                .endDate(LocalDate.of(2026, 12, 31))
+                .arr(arr)
+                .currencyCode(currency)
+                .build();
+        sub.setId(id);
+        Field contractIdField = Subscription.class.getDeclaredField("contractId");
+        contractIdField.setAccessible(true);
+        contractIdField.set(sub, contractId);
+        return sub;
+    }
+}
