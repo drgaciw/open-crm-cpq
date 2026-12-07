@@ -449,6 +449,15 @@ jobs:
             fi
             attempt_log="${RUNNER_TEMP}/security-audit-attempt-${attempt}.log"
             : > "$attempt_log"
+            # dependency-check 12.2.2 writes the HTML/XML report before failOnError
+            # throws the collected update exceptions. Remove any report from an
+            # earlier attempt so a file present at save time was written by this
+            # attempt. Do not also require rc == 0: a CVSS >= 7 failure still
+            # writes that report and is meant to save. The uploaded artifact
+            # therefore holds only the final attempt's report.
+            if [ -d backend/target ]; then
+              find backend/target -maxdepth 1 -name 'dependency-check-report.*' -delete
+            fi
             rc=0
             bash scripts/ci/run-core.sh security-audit 2>&1 | tee -a "$attempt_log" | tee -a "$log" || rc=$?
             if [ "$rc" -eq 0 ]; then
@@ -645,8 +654,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: dependency-check-report
-          # Includes dependency-check-report.html/xml and
-          # dependency-check-report.summary.txt (NOT AUDITED lines).
+          # Only the final attempt's report remains. Each attempt deletes
+          # dependency-check-report.* before it runs. Includes the html/xml
+          # report and dependency-check-report.summary.txt (NOT AUDITED lines).
           path: backend/target/dependency-check-report.*
           if-no-files-found: ignore
           retention-days: 14
