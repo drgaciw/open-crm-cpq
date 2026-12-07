@@ -185,6 +185,44 @@ class ApprovalSubmitServiceOnlyTest {
     }
 
     @Test
+    @DisplayName("trailing-slash forms of the submit paths are 403 for every caller, including the allowlisted service")
+    void trailingSlashSubmitPathsAreRefused() throws Exception {
+        String[] bearers = {TestTokens.user("seller", "CPQ.User").bearer(), TestTokens.user("seller", "CFO").bearer(),
+                TestTokens.service("quote-service", "Internal.Invoke").bearer()};
+        for (String path : new String[]{"/api/v1/approvals/", "/api/v1/approvals/matrix-submissions/",
+                "/api/v1/approvals//", "/api/v1/approvals/matrix-submissions//"}) {
+            for (String bearer : bearers) {
+                mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, bearer)
+                                .contentType(MediaType.APPLICATION_JSON).content(legacyBody(TestTokens.TENANT)))
+                        .andExpect(status().isForbidden());
+            }
+        }
+        verify(requests, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("double-slash forms inside the path get the same decision as the plain path: a person is 403, "
+            + "and nothing is written")
+    void doubleSlashSubmitPathsAreRefusedForPeople() throws Exception {
+        for (String path : new String[]{"/api/v1//approvals", "/api/v1/approvals//matrix-submissions",
+                "/api/v1//approvals/matrix-submissions"}) {
+            for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin"}) {
+                int status;
+                try {
+                    status = mvc.perform(post(path)
+                                    .header(HttpHeaders.AUTHORIZATION, TestTokens.user("seller", role).bearer())
+                                    .contentType(MediaType.APPLICATION_JSON).content(legacyBody(TestTokens.TENANT)))
+                            .andReturn().getResponse().getStatus();
+                } catch (org.springframework.security.web.firewall.RequestRejectedException rejected) {
+                    status = 403; // refused by the servlet firewall before any rule: equally a refusal
+                }
+                assertEquals(403, status, role + " on " + path);
+            }
+        }
+        verify(requests, never()).save(any());
+    }
+
+    @Test
     @DisplayName("an acting user that is a service actor is refused")
     void serviceActingUserIsRefused() throws Exception {
         mvc.perform(post("/api/v1/approvals")

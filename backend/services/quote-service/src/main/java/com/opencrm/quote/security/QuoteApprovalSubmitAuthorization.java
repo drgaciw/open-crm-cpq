@@ -20,6 +20,12 @@ public class QuoteApprovalSubmitAuthorization {
     OpenCrmSecurityCustomizer quoteApprovalSubmitters() {
         return rules -> rules
                 .requestMatchers(HttpMethod.POST, "/api/v1/quotes/*/approvals", "/api/v1/quotes/*/approvals/matrix")
-                .hasAnyAuthority(LifecycleAuthority.ALLOWED.toArray(String[]::new));
+                .hasAnyAuthority(LifecycleAuthority.ALLOWED.toArray(String[]::new))
+                // the case comment keeps its previous access; approval-routing enforces the tier role
+                .requestMatchers(HttpMethod.POST, "/api/v1/quotes/*/approvals/*/comments")
+                .authenticated()
+                // any other POST under a quote's approvals (slashed forms of the submit paths included) has no rule
+                .requestMatchers(HttpMethod.POST, "/api/v1/quotes/*/approvals/**")
+                .denyAll();
     }
 }
