@@ -529,7 +529,9 @@ const CASES = [
           .and(sim.page.locator(':enabled:not([aria-disabled="true"])'))
           .waitFor({ state: 'visible' })
           .catch((cause) => {
-            throw new Error(`Fixing ${field.label} should enable Simulate`, { cause });
+            throw new Error(`Fixing ${field.label} should enable Simulate`, {
+              cause,
+            });
           });
       }
       await sim.success(body);

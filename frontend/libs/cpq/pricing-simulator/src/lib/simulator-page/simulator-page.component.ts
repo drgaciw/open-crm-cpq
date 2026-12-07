@@ -94,157 +94,211 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       (selectedIndexChange)="selectedMode.set($event)"
     >
       <mat-tab label="Single">
-    <div class="simulator-layout">
-      <mat-card class="panel form-panel" appearance="outlined">
-        <mat-card-header>
-          <mat-card-title>Pricing context</mat-card-title>
-          <mat-card-subtitle>Build a PricingContext and run pricing execute</mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content>
-          <form class="form-grid" [formGroup]="form" (ngSubmit)="onSimulate()">
-            <mat-form-field appearance="outline">
-              <mat-label>Customer external ID</mat-label>
-              <input matInput formControlName="customerExternalId" autocomplete="off" />
-            </mat-form-field>
+        <div class="simulator-layout">
+          <mat-card class="panel form-panel" appearance="outlined">
+            <mat-card-header>
+              <mat-card-title>Pricing context</mat-card-title>
+              <mat-card-subtitle
+                >Build a PricingContext and run pricing
+                execute</mat-card-subtitle
+              >
+            </mat-card-header>
+            <mat-card-content>
+              <form
+                class="form-grid"
+                [formGroup]="form"
+                (ngSubmit)="onSimulate()"
+              >
+                <mat-form-field appearance="outline">
+                  <mat-label>Customer external ID</mat-label>
+                  <input
+                    matInput
+                    formControlName="customerExternalId"
+                    autocomplete="off"
+                  />
+                </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Product external ID</mat-label>
-              <input matInput formControlName="productExternalId" autocomplete="off" />
-            </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Product external ID</mat-label>
+                  <input
+                    matInput
+                    formControlName="productExternalId"
+                    autocomplete="off"
+                  />
+                </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Quantity</mat-label>
-              <input matInput type="number" formControlName="quantity" min="1" />
-              @if (form.controls.quantity.hasError('wholeNumber')) {
-                <mat-error>Enter a whole quantity.</mat-error>
-              }
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>List price override</mat-label>
-              <input matInput type="number" formControlName="listPriceOverride" min="0" step="0.01" />
-              <mat-hint>Optional; default list is server-side</mat-hint>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Region</mat-label>
-              <mat-select formControlName="region">
-                @for (r of regions; track r) {
-                  <mat-option [value]="r">{{ r }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Currency</mat-label>
-              <mat-select formControlName="currency">
-                @for (c of currencies; track c) {
-                  <mat-option [value]="c">{{ c }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Duration (months)</mat-label>
-              <input matInput type="number" formControlName="durationInMonths" min="1" />
-              @if (form.controls.durationInMonths.hasError('wholeNumber')) {
-                <mat-error>Enter a whole number of months.</mat-error>
-              }
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Subscription type</mat-label>
-              <mat-select formControlName="subscriptionType">
-                @for (t of subscriptionTypes; track t) {
-                  <mat-option [value]="t">{{ t }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </form>
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card class="panel result-panel" appearance="outlined">
-        <mat-card-header>
-          <mat-card-title>Result</mat-card-title>
-          <mat-card-subtitle>PricingResult from execute</mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content>
-          @if (error()) {
-            <app-empty-state
-              icon="error_outline"
-              title="Simulation failed"
-              [message]="error()!"
-              actionLabel="Dismiss"
-              (action)="clearError()"
-            />
-          } @else if (!result()) {
-            <app-empty-state
-              icon="science"
-              title="No simulation yet"
-              message="Fill the form and click Simulate to run pricing execute."
-            />
-          } @else {
-            <div class="success-banner" role="status">
-              <mat-icon>check_circle</mat-icon>
-              <span>
-                Execute OK — approval {{ result()!.approvalState ?? 'APPROVED' }}
-                @if (result()!.executionTimeMs !== null && result()!.executionTimeMs !== undefined) {
-                  · {{ result()!.executionTimeMs }} ms
-                }
-              </span>
-            </div>
-
-            <div class="metrics-row">
-              <div class="metric">
-                <span class="metric-label">Net</span>
-                <span class="metric-value">{{
-                  $safeNavigationMigration(result()!.waterfall?.netPrice) | currencyFormat: currencyCode()
-                }}</span>
-              </div>
-              <div class="metric">
-                <span class="metric-label">ARR</span>
-                <span class="metric-value">{{
-                  $safeNavigationMigration(result()!.financialMetrics?.arr) | currencyFormat: currencyCode()
-                }}</span>
-              </div>
-              <div class="metric">
-                <span class="metric-label">Margin</span>
-                <span class="metric-value"
-                  >{{ result()!.financialMetrics?.estimatedMarginPct ?? '-' }}%</span
-                >
-              </div>
-            </div>
-
-            <h3 class="section-title">Line results</h3>
-            <div class="table-wrap">
-              <table class="line-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>Qty</th>
-                    <th>List</th>
-                    <th>Unit</th>
-                    <th>Final</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (line of result()!.lineResults ?? []; track line.productExternalId) {
-                    <tr>
-                      <td>{{ line.productExternalId }}</td>
-                      <td>{{ line.quantity }}</td>
-                      <td>{{ line.listPrice | currencyFormat: currencyCode() }}</td>
-                      <td>{{ line.unitPrice | currencyFormat: currencyCode() }}</td>
-                      <td>{{ line.finalPrice | currencyFormat: currencyCode() }}</td>
-                    </tr>
+                <mat-form-field appearance="outline">
+                  <mat-label>Quantity</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    formControlName="quantity"
+                    min="1"
+                  />
+                  @if (form.controls.quantity.hasError('wholeNumber')) {
+                    <mat-error>Enter a whole quantity.</mat-error>
                   }
-                </tbody>
-              </table>
-            </div>
-          }
-        </mat-card-content>
-      </mat-card>
-    </div>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                  <mat-label>List price override</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    formControlName="listPriceOverride"
+                    min="0"
+                    step="0.01"
+                  />
+                  <mat-hint>Optional; default list is server-side</mat-hint>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                  <mat-label>Region</mat-label>
+                  <mat-select formControlName="region">
+                    @for (r of regions; track r) {
+                      <mat-option [value]="r">{{ r }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                  <mat-label>Currency</mat-label>
+                  <mat-select formControlName="currency">
+                    @for (c of currencies; track c) {
+                      <mat-option [value]="c">{{ c }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                  <mat-label>Duration (months)</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    formControlName="durationInMonths"
+                    min="1"
+                  />
+                  @if (form.controls.durationInMonths.hasError('wholeNumber')) {
+                    <mat-error>Enter a whole number of months.</mat-error>
+                  }
+                </mat-form-field>
+
+                <mat-form-field appearance="outline">
+                  <mat-label>Subscription type</mat-label>
+                  <mat-select formControlName="subscriptionType">
+                    @for (t of subscriptionTypes; track t) {
+                      <mat-option [value]="t">{{ t }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </form>
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card class="panel result-panel" appearance="outlined">
+            <mat-card-header>
+              <mat-card-title>Result</mat-card-title>
+              <mat-card-subtitle>PricingResult from execute</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content>
+              @if (error()) {
+                <app-empty-state
+                  icon="error_outline"
+                  title="Simulation failed"
+                  [message]="error()!"
+                  actionLabel="Dismiss"
+                  (action)="clearError()"
+                />
+              } @else if (!result()) {
+                <app-empty-state
+                  icon="science"
+                  title="No simulation yet"
+                  message="Fill the form and click Simulate to run pricing execute."
+                />
+              } @else {
+                <div class="success-banner" role="status">
+                  <mat-icon>check_circle</mat-icon>
+                  <span>
+                    Execute OK — approval
+                    {{ result()!.approvalState ?? 'APPROVED' }}
+                    @if (
+                      result()!.executionTimeMs !== null &&
+                      result()!.executionTimeMs !== undefined
+                    ) {
+                      · {{ result()!.executionTimeMs }} ms
+                    }
+                  </span>
+                </div>
+
+                <div class="metrics-row">
+                  <div class="metric">
+                    <span class="metric-label">Net</span>
+                    <span class="metric-value">{{
+                      $safeNavigationMigration(result()!.waterfall?.netPrice)
+                        | currencyFormat: currencyCode()
+                    }}</span>
+                  </div>
+                  <div class="metric">
+                    <span class="metric-label">ARR</span>
+                    <span class="metric-value">{{
+                      $safeNavigationMigration(result()!.financialMetrics?.arr)
+                        | currencyFormat: currencyCode()
+                    }}</span>
+                  </div>
+                  <div class="metric">
+                    <span class="metric-label">Margin</span>
+                    <span class="metric-value"
+                      >{{
+                        result()!.financialMetrics?.estimatedMarginPct ?? '-'
+                      }}%</span
+                    >
+                  </div>
+                </div>
+
+                <h3 class="section-title">Line results</h3>
+                <div class="table-wrap">
+                  <table class="line-table">
+                    <thead>
+                      <tr>
+                        <th>Product</th>
+                        <th>Qty</th>
+                        <th>List</th>
+                        <th>Unit</th>
+                        <th>Final</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (
+                        line of result()!.lineResults ?? [];
+                        track line.productExternalId
+                      ) {
+                        <tr>
+                          <td>{{ line.productExternalId }}</td>
+                          <td>{{ line.quantity }}</td>
+                          <td>
+                            {{
+                              line.listPrice | currencyFormat: currencyCode()
+                            }}
+                          </td>
+                          <td>
+                            {{
+                              line.unitPrice | currencyFormat: currencyCode()
+                            }}
+                          </td>
+                          <td>
+                            {{
+                              line.finalPrice | currencyFormat: currencyCode()
+                            }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </mat-card-content>
+          </mat-card>
+        </div>
       </mat-tab>
       <mat-tab label="Bulk">
         <cpq-bulk-simulator />
@@ -366,7 +420,11 @@ export class SimulatorPageComponent {
 
   readonly regions = ['NA', 'EMEA', 'APAC', 'LATAM'] as const;
   readonly currencies = ['USD', 'EUR', 'GBP'] as const;
-  readonly subscriptionTypes: SubscriptionType[] = ['NEW', 'AMENDMENT', 'RENEWAL'];
+  readonly subscriptionTypes: SubscriptionType[] = [
+    'NEW',
+    'AMENDMENT',
+    'RENEWAL',
+  ];
 
   readonly selectedMode = signal(0);
   readonly loading = signal(false);
@@ -420,7 +478,8 @@ export class SimulatorPageComponent {
         } else {
           this.result.set(null);
           this.error.set(
-            pricingResult.errorMessage ?? 'Pricing execute returned success=false',
+            pricingResult.errorMessage ??
+              'Pricing execute returned success=false',
           );
         }
         this.loading.set(false);
