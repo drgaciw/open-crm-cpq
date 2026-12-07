@@ -64,8 +64,6 @@
         "@tiptap/pm": "3.30.5",
         "@tiptap/starter-kit": "3.30.5",
         "@tiptap/suggestion": "3.30.5",
-        "@tiptap/vue-3": "3.30.5",
-        "**/jake/brace-expansion": "1.1.20",
-        "**/filelist/brace-expansion": "2.1.7"
+        "@tiptap/vue-3": "3.30.5"
     }
 }
