@@ -36,10 +36,10 @@ public final class SelectionEngine {
                     item.verdict().confidence(), item.benchmarkVersion()));
             expiresAt = earlier(expiresAt, item.evaluatedAt().plus(profile.evidenceTtl()));
         }
-        routes.sort(Comparator.comparing(QualifiedCandidate::expectedCostPerSuccess)
-                .thenComparing(QualifiedCandidate::quality, Comparator.reverseOrder())
-                .thenComparingLong(QualifiedCandidate::p95LatencyMillis)
-                .thenComparing(route -> route.endpoint().key()));
+        routes.sort(Comparator.comparing((QualifiedCandidate route) -> route.expectedCostPerSuccess())
+                .thenComparing(route -> route.quality(), Comparator.reverseOrder())
+                .thenComparingLong(route -> route.p95LatencyMillis())
+                .<String>thenComparing(route -> route.endpoint().key()));
         SelectionPolicy policy = routes.isEmpty() ? null : new SelectionPolicy(policyVersion, profile.id(),
                 profile.version(), catalog.version(), routes, now, expiresAt, rollbackVersion);
         return new SelectionReport(policy, rejected, evidence.size(), catalog.endpoints().size(), true,
