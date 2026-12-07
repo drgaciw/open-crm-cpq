@@ -25,7 +25,7 @@ spring:
     show-sql: false
     properties:
       hibernate:
-        default_schema: ${DB_SCHEMA:approval}
+        "[default_schema]": ${DB_SCHEMA:approval}
   flyway:
     enabled: true
     # Existing standalone deployments must retain DB_NAME and set DB_SCHEMA=public.

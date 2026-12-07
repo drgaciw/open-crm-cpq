@@ -17,7 +17,7 @@ spring:
     open-in-view: false
     properties:
       hibernate:
-        default_schema: pricing
+        "[default_schema]": pricing
   # pricing-service exclusively owns pricing schema migrations, including price-book tables.
   # Start pricing-service migrations before this service validates its entities.
   flyway:
@@ -56,7 +56,7 @@ management:
 
 logging:
   level:
-    com.opencrm: INFO
+    "[com.opencrm]": INFO
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret

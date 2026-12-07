@@ -24,8 +24,8 @@ spring:
     show-sql: false
     properties:
       hibernate:
-        default_schema: ${DB_SCHEMA:authorization}
-        auto_quote_keyword: true
+        "[default_schema]": ${DB_SCHEMA:authorization}
+        "[auto_quote_keyword]": true
   flyway:
     enabled: true
     # Existing standalone deployments must retain DB_NAME and set DB_SCHEMA=public.

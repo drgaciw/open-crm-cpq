@@ -2,7 +2,6 @@ package com.opencrm.contract.documents.apply;
 
 import com.opencrm.common.commercial.CommercialDigest;
 import com.opencrm.contract.domain.documents.ActionCode;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,7 +20,6 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
 
     private final JdbcTemplate jdbc;
 
-    @Autowired
     public JdbcDocumentApplyGateway(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }

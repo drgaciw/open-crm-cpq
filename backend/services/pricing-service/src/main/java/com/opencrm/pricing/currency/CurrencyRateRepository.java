@@ -6,9 +6,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
-@Repository
 public interface CurrencyRateRepository extends JpaRepository<CurrencyRate, Long> {
 
     /** Non-deleted rows for the pair whose inclusive window intersects [start, end]. */

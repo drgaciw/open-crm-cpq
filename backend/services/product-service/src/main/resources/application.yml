@@ -21,10 +21,10 @@ spring:
     show-sql: false
     properties:
       hibernate:
-        format_sql: true
-        default_schema: product
+        "[format_sql]": true
+        "[default_schema]": product
         jdbc:
-          time_zone: UTC
+          "[time_zone]": UTC
   flyway:
     enabled: true
     schemas: product
@@ -71,7 +71,7 @@ management:
 
 logging:
   level:
-    com.opencrm: DEBUG
+    "[com.opencrm]": DEBUG
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret

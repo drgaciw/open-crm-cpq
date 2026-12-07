@@ -4,7 +4,6 @@ import com.opencrm.ai.agent.AgentRequest;
 import com.opencrm.ai.agent.AgentResponse;
 import com.opencrm.ai.agent.CpqAgent;
 import com.opencrm.ai.llm.LegacyTextClient;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -17,7 +16,6 @@ public class ContractLifecycleManagementAgent implements CpqAgent {
 
     private final LegacyTextClient textClient;
 
-    @Autowired
     public ContractLifecycleManagementAgent(LegacyTextClient textClient) {
         this.textClient = textClient;
     }

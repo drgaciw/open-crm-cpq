@@ -21,10 +21,10 @@ spring:
     show-sql: false
     properties:
       hibernate:
-        format_sql: true
-        default_schema: quote
+        "[format_sql]": true
+        "[default_schema]": quote
         jdbc:
-          time_zone: UTC
+          "[time_zone]": UTC
   flyway:
     enabled: true
     schemas: quote
@@ -76,7 +76,7 @@ management:
 
 logging:
   level:
-    com.opencrm: DEBUG
+    "[com.opencrm]": DEBUG
 
 # Inter-service communication
 services:

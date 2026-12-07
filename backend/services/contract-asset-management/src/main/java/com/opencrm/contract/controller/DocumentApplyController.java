@@ -7,7 +7,6 @@ import com.opencrm.contract.documents.apply.ApplyCommand;
 import com.opencrm.contract.documents.apply.ApplyResult;
 import com.opencrm.contract.documents.apply.DocumentApplyOrchestrator;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -37,7 +36,6 @@ public class DocumentApplyController {
 
     private final DocumentApplyOrchestrator orchestrator;
 
-    @Autowired
     public DocumentApplyController(DocumentApplyOrchestrator orchestrator) {
         this.orchestrator = orchestrator;
     }
