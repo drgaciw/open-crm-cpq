@@ -1,7 +1,11 @@
 package com.opencrm.order;
 
+import com.opencrm.order.event.OrderCommandKafkaListener;
+import com.opencrm.order.saga.engine.OrderReplySagaListener;
 import com.opencrm.order.saga.engine.QuoteAcceptedSagaListener;
 import com.opencrm.order.saga.engine.ScheduledSagaDeadlineSweeper;
+import com.opencrm.order.saga.port.OutboxSagaCommandPort;
+import com.opencrm.order.saga.port.SagaCommandPort;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
 import org.junit.jupiter.api.Tag;
@@ -88,6 +92,8 @@ class OrderServiceScaffoldIntegrationTest {
         assertThat(schemas).isEqualTo(1);
         assertThat(tables).containsExactly(
                 "flyway_schema_history",
+                "order_lines",
+                "orders",
                 "outbox_events",
                 "processed_events",
                 "saga_instance",
@@ -105,6 +111,9 @@ class OrderServiceScaffoldIntegrationTest {
     @Test
     void sagaListenerAndScheduledSweeperAreDisabledByDefault() {
         assertThat(context.getBeansOfType(QuoteAcceptedSagaListener.class)).isEmpty();
+        assertThat(context.getBeansOfType(OrderCommandKafkaListener.class)).isEmpty();
+        assertThat(context.getBeansOfType(OrderReplySagaListener.class)).isEmpty();
         assertThat(context.getBeansOfType(ScheduledSagaDeadlineSweeper.class)).isEmpty();
+        assertThat(context.getBean(SagaCommandPort.class)).isInstanceOf(OutboxSagaCommandPort.class);
     }
 }

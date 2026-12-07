@@ -48,6 +48,12 @@ class EventContractFitnessTest {
     private static final Pattern CONTRACT_REF = Pattern.compile("EventContractRegistry\\s*\\.\\s*([A-Z][A-Z0-9_]*)");
     private static final Pattern STATIC_REGISTRY_IMPORT =
             Pattern.compile("import\\s+static\\s+com\\.opencrm\\.common\\.event\\.EventContractRegistry\\b");
+    private static final Pattern KAFKA_LISTENER_ANNOTATION = Pattern.compile("@KafkaListener\\s*\\(");
+    private static final Pattern TOPICS_ATTR = Pattern.compile("topics\\s*=\\s*(\\{[^}]*\\}|[^,)]+)");
+    private static final Pattern KAFKA_TOPICS_CONST = Pattern.compile("KafkaTopics\\s*\\.\\s*([A-Z][A-Z0-9_]*)");
+    private static final Pattern STRING_LITERAL = Pattern.compile("\"([^\"]+)\"");
+    private static final Pattern BLOCK_COMMENT = Pattern.compile("/\\*.*?\\*/", Pattern.DOTALL);
+    private static final Pattern LINE_COMMENT = Pattern.compile("//[^\\n]*");
 
     /**
      * Redis publishes allowed during a migration, with the reason. Remove an entry when its file goes: the test fails
@@ -61,6 +67,7 @@ class EventContractFitnessTest {
     private static List<SourceFile> sources;
     private static List<CallSite> callSites;
     private static List<String> malformedCalls;
+    private static List<ListenerSite> listenerSites;
 
     @BeforeAll
     static void scanServices() {
@@ -68,9 +75,14 @@ class EventContractFitnessTest {
         sources = readProductionSources(servicesDir);
         callSites = new ArrayList<>();
         malformedCalls = new ArrayList<>();
+        listenerSites = new ArrayList<>();
+        Map<String, String> topicConstants = kafkaTopicConstants();
         for (SourceFile source : sources) {
             if (source.text().contains("OutboxEventPublisher")) {
                 collectPublishCalls(source);
+            }
+            if (source.text().contains("@KafkaListener")) {
+                collectKafkaListeners(source, topicConstants);
             }
         }
     }
@@ -99,7 +111,7 @@ class EventContractFitnessTest {
     }
 
     @Test
-    @DisplayName("every PUBLISHED contract has exactly one publish call site, in its owning service (D5, D9)")
+    @DisplayName("every PUBLISHED contract has exactly one publish call site, in its expected producer service (D5, D9, ADR-026)")
     void everyPublishedContractHasOneEmitterInItsOwner() {
         Map<String, List<CallSite>> sitesByContract = callSites.stream()
                 .collect(Collectors.groupingBy(CallSite::contractName, TreeMap::new, Collectors.toList()));
@@ -116,8 +128,36 @@ class EventContractFitnessTest {
                         + " publish call sites, expected exactly 1: " + sites);
             }
             for (CallSite site : sites) {
+                if (!site.service().equals(contract.expectedProducer())) {
+                    violations.add(entry.getKey() + " expects producer " + contract.expectedProducer()
+                            + " but published at " + site);
+                }
+            }
+        }
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
+    @DisplayName("ADR-026: every PUBLISHED COMMAND contract has exactly one @KafkaListener handler, in its owning service")
+    void everyPublishedCommandHasOneHandlerInItsOwner() {
+        Map<String, List<ListenerSite>> listenersByTopic = listenerSites.stream()
+                .collect(Collectors.groupingBy(ListenerSite::topic, TreeMap::new, Collectors.toList()));
+
+        List<String> violations = new ArrayList<>();
+        for (Map.Entry<String, EventContract> entry : registeredContracts().entrySet()) {
+            EventContract contract = entry.getValue();
+            if (!contract.isPublished() || !contract.isCommand()) {
+                continue;
+            }
+            List<ListenerSite> sites = listenersByTopic.getOrDefault(contract.topic(), List.of());
+            if (sites.size() != 1) {
+                violations.add(entry.getKey() + " (" + contract.topic() + ") has " + sites.size()
+                        + " @KafkaListener sites, expected exactly 1: " + sites);
+            }
+            for (ListenerSite site : sites) {
                 if (!site.service().equals(contract.owner())) {
-                    violations.add(entry.getKey() + " is owned by " + contract.owner() + " but published at " + site);
+                    violations.add(entry.getKey() + " (" + contract.topic() + ") is owned by "
+                            + contract.owner() + " but handled at " + site);
                 }
             }
         }
@@ -214,6 +254,47 @@ class EventContractFitnessTest {
         throw new IllegalStateException("Unbalanced parentheses after offset " + open);
     }
 
+    private static void collectKafkaListeners(SourceFile source, Map<String, String> topicConstants) {
+        String text = LINE_COMMENT.matcher(BLOCK_COMMENT.matcher(source.text()).replaceAll(" ")).replaceAll("");
+        Matcher annotation = KAFKA_LISTENER_ANNOTATION.matcher(text);
+        while (annotation.find()) {
+            int open = annotation.end() - 1;
+            String arguments = argumentsOf(text, open);
+            int line = lineOf(text, annotation.start());
+            String location = source.relativePath() + ":" + line;
+            Matcher topics = TOPICS_ATTR.matcher(arguments);
+            if (!topics.find()) {
+                continue;
+            }
+            String expr = topics.group(1);
+            Matcher constRef = KAFKA_TOPICS_CONST.matcher(expr);
+            while (constRef.find()) {
+                String resolved = topicConstants.get(constRef.group(1));
+                if (resolved != null) {
+                    listenerSites.add(new ListenerSite(resolved, source.service(), location));
+                }
+            }
+            Matcher literal = STRING_LITERAL.matcher(expr);
+            while (literal.find()) {
+                listenerSites.add(new ListenerSite(literal.group(1), source.service(), location));
+            }
+        }
+    }
+
+    private static Map<String, String> kafkaTopicConstants() {
+        Map<String, String> constants = new TreeMap<>();
+        for (Field field : KafkaTopics.class.getFields()) {
+            if (Modifier.isStatic(field.getModifiers()) && field.getType() == String.class) {
+                try {
+                    constants.put(field.getName(), (String) field.get(null));
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+        return constants;
+    }
+
     private static int lineOf(String text, int offset) {
         int line = 1;
         for (int i = 0; i < offset; i++) {
@@ -276,6 +357,13 @@ class EventContractFitnessTest {
     }
 
     private record CallSite(String contractName, String service, String location) {
+        @Override
+        public String toString() {
+            return location;
+        }
+    }
+
+    private record ListenerSite(String topic, String service, String location) {
         @Override
         public String toString() {
             return location;
