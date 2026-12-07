@@ -164,6 +164,32 @@ class ProductTenantScopeIntegrationTest {
     }
 
     @Test
+    void aUserWithoutATenantIsRefusedOnProductAndRuleReads() throws Exception {
+        Product untenanted = product(null, "U-" + UUID.randomUUID(), ProductStatus.DRAFT);
+
+        for (String tid : new String[]{" ", ""}) {
+            sendAsUserWithTid(tid, get(PRODUCTS + "/" + untenanted.getId())).andExpect(status().isForbidden());
+            sendAsUserWithTid(tid, get(PRODUCTS + "/" + productA.getId())).andExpect(status().isForbidden());
+            sendAsUserWithTid(tid, get(RULES + "/rules/product/" + untenanted.getId()))
+                    .andExpect(status().isForbidden());
+            sendAsUserWithTid(tid, get(RULES + "/rules?size=10")).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void aTenantedUserStillGetsNotFoundForAForeignProduct() throws Exception {
+        send(tenantB, get(PRODUCTS + "/" + productA.getId())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aServiceTokenStillReadsTheRulesOfAProductWithoutATenant() throws Exception {
+        Product untenanted = product(null, "U-" + UUID.randomUUID(), ProductStatus.DRAFT);
+
+        send(null, get(RULES + "/rules/product/" + untenanted.getId())).andExpect(status().isOk());
+        send(null, get(RULES + "/rules/product/" + productA.getId())).andExpect(status().isNotFound());
+    }
+
+    @Test
     void aCallerWithoutATenantSeesOnlyProductsWithoutATenant() throws Exception {
         Product untenanted = product(null, "U-" + UUID.randomUUID(), ProductStatus.DRAFT);
 
@@ -363,10 +389,17 @@ class ProductTenantScopeIntegrationTest {
         return send(tenantId, request, "");
     }
 
-    /** A null tenant is sent as a blank {@code tid}, which ProductTenantResolver reads as no tenant. */
+    /** A null tenant is an app-only service token, the only caller that has no tenant (DRG-995). */
     private ResultActions send(String tenantId, MockHttpServletRequestBuilder request, String body) throws Exception {
-        String tid = tenantId == null ? " " : tenantId;
+        String bearer = tenantId == null
+                ? TestTokens.service("catalog").bearer()
+                : TestTokens.user("alice", "Admin").tenantId(tenantId).bearer();
         return mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body)
-                .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "Admin").tenantId(tid).bearer()));
+                .header(HttpHeaders.AUTHORIZATION, bearer));
+    }
+
+    private ResultActions sendAsUserWithTid(String tid, MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION,
+                TestTokens.user("alice", "Admin").tenantId(tid).bearer()));
     }
 }

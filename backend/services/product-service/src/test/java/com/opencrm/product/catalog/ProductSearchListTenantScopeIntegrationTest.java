@@ -150,6 +150,19 @@ class ProductSearchListTenantScopeIntegrationTest {
         assertThat(skus(tenantA, PRODUCTS + "/search?q=" + marker)).containsExactly(marker + "-A");
     }
 
+    @Test
+    void aUserWithoutATenantIsRefusedOnSearchAndList() throws Exception {
+        product(null, marker + "-U", ProductType.CUSTOM, ProductCategory.SUBSCRIPTION, ProductStatus.ACTIVE);
+
+        for (String tid : new String[]{" ", ""}) {
+            for (String path : new String[]{PRODUCTS + "/search?q=" + marker, PRODUCTS + "?size=200"}) {
+                mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION,
+                                TestTokens.user("reader", "CPQ.User").tenantId(tid).bearer()))
+                        .andExpect(status().isForbidden());
+            }
+        }
+    }
+
     // ----- GET /api/v1/products -----
 
     @Test
@@ -219,11 +232,12 @@ class ProductSearchListTenantScopeIntegrationTest {
         return JsonPath.read(read(tenantId, path), "$.data.totalElements");
     }
 
-    /** A null tenant is sent as a blank {@code tid}, which ProductTenantResolver reads as no tenant. */
+    /** A null tenant is an app-only service token, the only caller that has no tenant (DRG-995). */
     private String read(String tenantId, String path) throws Exception {
-        String tid = tenantId == null ? " " : tenantId;
-        return mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION,
-                        TestTokens.user("reader", "CPQ.User").tenantId(tid).bearer()))
+        String bearer = tenantId == null
+                ? TestTokens.service("catalog").bearer()
+                : TestTokens.user("reader", "CPQ.User").tenantId(tenantId).bearer();
+        return mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
     }
