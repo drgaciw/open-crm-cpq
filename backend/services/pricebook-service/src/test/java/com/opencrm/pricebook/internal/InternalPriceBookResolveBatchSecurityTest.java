@@ -46,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Route-level proof for {@code POST /internal/v1/price-books/resolve-batch} through the real security chain
  * and signed test tokens. The route needs the {@code Internal.Invoke} service role; anonymous callers get 401,
- * user callers 403 whatever their roles. Today the route derives no tenant: its result does not depend on any
+ * user tokens with CPQ.User, DealDesk, SalesVP, CFO, Admin or an unknown role (or no roles) are 403. Today the route derives no tenant: its result does not depend on any
  * tenant claim, and the controller hands only the region and product ids to the resolution service. This test
  * pins that current behaviour.
  */
