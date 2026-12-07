@@ -41,6 +41,7 @@ opencrm:
     initial-backoff: PT10S
     backoff-multiplier: 2.0
     max-backoff: PT5M
+    backoff-jitter-factor: ${OPENCRM_SAGA_BACKOFF_JITTER_FACTOR:0.0}
     default-step-deadline: PT30M
     sweeper-interval: PT15S
     sweeper-batch-size: 25
