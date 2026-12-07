@@ -326,6 +326,23 @@ jobs:
           # ISO week: one cache entry per week. Later nights restore it and only fetch
           # the NVD changes since the last update.
           echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      # DRG-514 / #716 infra: Maven Central answered HTTP 429 to every attempt on a cold
+      # runner (run 47570259562). Two changes, audit job only:
+      #  - resolver retry: Maven Resolver (1.9.16+ and 2.x) retries 429/502/503/504 itself,
+      #    obeys Retry-After, and grows the delay up to intervalMax. Defaults are count=3,
+      #    interval=5s. Raise them so one rate-limited minute does not fail the gate.
+      #  - m2 cache keyed on the pom hash, so a warm run does not touch Central at all.
+      - name: Harden Maven Central access for the audit
+        run: |
+          echo "MAVEN_OPTS=${MAVEN_OPTS:-} -Daether.transport.http.retryHandler.count=5 -Daether.transport.http.retryHandler.interval=10000 -Daether.transport.http.retryHandler.intervalMax=120000" >> "$GITHUB_ENV"
+      - name: Restore Maven repository cache
+        id: m2-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/m2
+          key: owasp-audit-m2-${{ runner.os }}-${{ hashFiles('backend/**/pom.xml') }}
+          restore-keys: |
+            owasp-audit-m2-${{ runner.os }}-
       - name: Restore OWASP dependency-check NVD data
         id: dc-cache
         uses: actions/cache/restore@v6
@@ -349,7 +366,40 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           set -o pipefail
-          bash scripts/ci/run-core.sh security-audit 2>&1 | tee "${RUNNER_TEMP}/security-audit.log"
+          log="${RUNNER_TEMP}/security-audit.log"
+          dir='${{ steps.dc-data.outputs.dir }}'
+          max_attempts=2
+          pause_sec=900
+          # NVD answered 429/503 and dependency-check 12.2.2 then closed its H2 database
+          # while worker threads were still writing: the "connectionPool is null" NullPointer
+          # and MVStoreException floods are that shutdown race, not a second failure
+          # (dependency-check/DependencyCheck#8622; fix merged to main in #8819, in no release).
+          nvd_transient='NVD Returned Status Code: (429|50[234])|Error updating the NVD Data|connectionPool" is null'
+          attempt=1
+          while true; do
+            rc=0
+            bash scripts/ci/run-core.sh security-audit 2>&1 | tee "$log" || rc=$?
+            [ "$rc" -eq 0 ] && exit 0
+            # One bounded retry, only for an NVD infrastructure error, and only while the
+            # 90-minute job budget can still hold a second fill. A real CVSS >= 7 finding or
+            # any other failure falls straight through and fails the job.
+            if [ "$attempt" -lt "$max_attempts" ] && [ "$SECONDS" -lt 1800 ] && grep -qE "$nvd_transient" "$log"; then
+              echo "::warning title=NVD update failed::attempt ${attempt}/${max_attempts}; wiping the possibly torn H2 database and retrying in ${pause_sec}s"
+              rm -rf "${dir:?}"/* backend/target/dependency-check-report.*
+              sleep "$pause_sec"
+              attempt=$((attempt + 1))
+              continue
+            fi
+            break
+          done
+          # Fail closed with a plain message. Nothing here changes the exit code.
+          if grep -qE "$nvd_transient" "$log"; then
+            msg="NVD update failed (HTTP 429/5xx from services.nvd.nist.gov). No vulnerability data was loaded and no report was produced, so NOTHING WAS AUDITED. The gate failed closed. The H2 and NullPointer stack traces above are a side effect of that failure. An NVD_API_KEY secret is the durable fix (owner decision, DRG-945 AC-1)."
+            echo "::error title=Dependency Security Audit: NOT AUDITED::${msg}"
+            echo "### Dependency Security Audit: NOT AUDITED" >> "$GITHUB_STEP_SUMMARY"
+            echo "${msg}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
       # Save only a complete database. Skip the save when:
       #  - the job was cancelled (the 90-minute timeout can stop a fill halfway through);
       #  - this week's entry already exists (cache keys cannot be overwritten);
@@ -378,6 +428,25 @@ jobs:
         with:
           path: ${{ steps.dc-data.outputs.dir }}
           key: ${{ steps.dc-cache.outputs.cache-primary-key }}
+      # Save the Maven repository once the plugin jar resolved, even when the audit itself
+      # failed (NVD, CVSS). A job that died on Central 429 before the plugin resolved saves
+      # nothing. (hashFiles() cannot see $RUNNER_TEMP, so the test is a plain shell test.)
+      - name: Decide whether to save the Maven repository
+        id: m2-save
+        if: ${{ !cancelled() && steps.m2-cache.outputs.cache-hit != 'true' }}
+        run: |
+          if [ -f "${RUNNER_TEMP}/m2/org/owasp/dependency-check-maven/12.2.2/dependency-check-maven-12.2.2.jar" ]; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::dependency-check plugin not in ${RUNNER_TEMP}/m2; Maven cache not saved."
+            echo "save=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save Maven repository cache
+        if: ${{ !cancelled() && steps.m2-save.outputs.save == 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/m2
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
       - name: Upload dependency-check report
         if: always()
         uses: actions/upload-artifact@v7
