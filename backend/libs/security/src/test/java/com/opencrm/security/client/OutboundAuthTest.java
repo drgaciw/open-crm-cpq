@@ -1,5 +1,6 @@
 package com.opencrm.security.client;
 
+import com.opencrm.security.web.LocalDevelopmentAuthentication;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -92,6 +93,15 @@ class OutboundAuthTest {
         SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken("k", "anonymousUser",
                 AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
         expectAuthorization(new OutboundAuth(SERVICE_TOKEN, false).relayUserToken(), "Bearer service-token");
+    }
+
+    @Test
+    void localIdentityIsNeverRelayed() {
+        Jwt jwt = Jwt.withTokenValue("local-development-only").header("alg", "none").subject("local").build();
+        SecurityContextHolder.getContext().setAuthentication(new LocalDevelopmentAuthentication(jwt, List.of()));
+
+        expectAuthorization(new OutboundAuth(SERVICE_TOKEN, false).relayUserToken(), "Bearer service-token");
+        expectAuthorization(OutboundAuth.withoutServiceIdentity().relayUserToken(), null);
     }
 
     @Test

@@ -83,6 +83,7 @@ public class OpenCrmSecurityAutoConfiguration {
             throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+        ServletLocalIdentityConfiguration.configure(http, properties, environment);
         if (mode(properties, environment) == SecurityMode.DEV) {
             log.warn("opencrm.security.mode=dev: every request is permitted without authentication. "
                     + "Local development only (ADR-016).");
@@ -108,6 +109,18 @@ public class OpenCrmSecurityAutoConfiguration {
                         .decoder(jwtDecoder)
                         .jwtAuthenticationConverter(authentication)))
                 .build();
+    }
+
+    static final class ServletLocalIdentityConfiguration {
+        private ServletLocalIdentityConfiguration() {
+        }
+
+        static void configure(HttpSecurity http, OpenCrmSecurityProperties properties, Environment environment) {
+            LocalDevelopmentIdentity.create(properties, environment).ifPresent(identity -> {
+                log.warn("Local development identity is enabled. Use only an isolated loopback-bound stack.");
+                http.addFilterBefore(identity, org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class);
+            });
+        }
     }
 
     /**

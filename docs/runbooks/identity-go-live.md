@@ -97,7 +97,7 @@ The services check that a caller is authenticated, not that it holds `CPQ.User`.
 | `DB_PASSWORD` (`DB_PASS` in ai-service) | every service with a database | from the secret store, for example Key Vault through the CSI driver. The committed configuration has no default outside the `dev` and `test` profiles, so a missing value stops the service at startup |
 | `REDIS_HOST`, `REDIS_PORT` | gateway-service | the session store |
 
-Never set `OPENCRM_SECURITY_CLIENT_CLIENTSECRET`, `OPENCRM_GATEWAY_LOGIN_CLIENTSECRET` or `opencrm.security.mode`. Under `OPENCRM_ENV=prod` the first two stop the service, and `mode=dev` is refused.
+Never set `OPENCRM_SECURITY_CLIENT_CLIENTSECRET`, `OPENCRM_GATEWAY_LOGIN_CLIENTSECRET`, `opencrm.security.mode` or the local-development identity option in production. Under `OPENCRM_ENV=prod` client secrets and `mode=dev` are refused. The local identity is solely for an isolated loopback stack; see [installed-base read access](asset-read-access.md#isolated-local-development-identity).
 
 ## 5. Ingress, sessions and metrics
 

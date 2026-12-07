@@ -1,6 +1,7 @@
 package com.opencrm.security.client;
 
 import com.opencrm.common.web.CorrelationIdPropagation;
+import com.opencrm.security.web.LocalDevelopmentAuthentication;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
@@ -105,7 +106,9 @@ public final class OutboundAuth {
     /** The bearer token of the current request's authenticated caller, if there is one. */
     static Optional<String> currentUserToken() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof AbstractOAuth2TokenAuthenticationToken<?> bearer && bearer.isAuthenticated()) {
+        if (!(authentication instanceof LocalDevelopmentAuthentication)
+                && authentication instanceof AbstractOAuth2TokenAuthenticationToken<?> bearer
+                && bearer.isAuthenticated()) {
             return Optional.of(bearer.getToken().getTokenValue());
         }
         return Optional.empty();

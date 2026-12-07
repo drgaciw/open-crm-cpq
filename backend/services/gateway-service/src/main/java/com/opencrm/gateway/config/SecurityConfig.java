@@ -5,6 +5,7 @@ import com.opencrm.gateway.security.GatewayBffProperties;
 import com.opencrm.gateway.security.GatewayLogin;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import com.opencrm.security.web.ManagementEndpoints;
+import com.opencrm.security.web.LocalDevelopmentSettings;
 import com.opencrm.security.web.OpenCrmSecurityAutoConfiguration;
 import com.opencrm.security.web.OpenCrmSecurityProperties;
 import com.opencrm.security.web.OpenCrmSecurityProperties.SecurityMode;
@@ -90,6 +91,7 @@ public class SecurityConfig {
     public SecurityWebFilterChain gatewaySecurityFilterChain(ServerHttpSecurity http, OpenCrmSecurityProperties security,
                                                              Environment environment, ReactiveJwtDecoder jwtDecoder,
                                                              ObjectProvider<GatewayLogin> loginProvider) {
+        LocalDevelopmentSettings.tenantId(security, environment);
         http.csrf(csrf -> csrf
                 .csrfTokenRepository(CookieServerCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(new ServerCsrfTokenRequestAttributeHandler())

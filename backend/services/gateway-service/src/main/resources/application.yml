@@ -481,7 +481,7 @@ spring:
         webflux:
           routes:
             - id: crm-service
-              uri: http://localhost:8081
+              uri: ${CRM_SERVICE_URI:http://localhost:8081}
               predicates:
                 - Path=/api/v1/leads/**,/api/v1/deals/**,/api/v1/contacts/**,/api/v1/organizations/**,/api/v1/playbooks/**,/api/v1/guided-sessions/**,/api/v1/activities/**,/api/v1/audit-entries/**
               filters:
@@ -491,7 +491,7 @@ spring:
                     fallbackUri: forward:/fallback/crm
 
             - id: pricing-service
-              uri: http://localhost:8082
+              uri: ${PRICING_SERVICE_URI:http://localhost:8082}
               predicates:
                 - Path=/api/v1/pricing/**,/api/v1/pricing-customers/**,/api/v1/rule-sets/**,/api/v1/rules/**
               filters:
@@ -501,7 +501,7 @@ spring:
                     fallbackUri: forward:/fallback/pricing
 
             - id: cpq-pricing-service
-              uri: http://localhost:8082
+              uri: ${PRICING_SERVICE_URI:http://localhost:8082}
               predicates:
                 - Path=/api/v1/cpq/pricing/**,/api/v1/cpq/pricing-customers/**,/api/v1/cpq/rule-sets/**,/api/v1/cpq/rules/**
               filters:
@@ -512,7 +512,7 @@ spring:
                     fallbackUri: forward:/fallback/pricing
 
             - id: pricebook-service
-              uri: http://localhost:8089
+              uri: ${PRICEBOOK_SERVICE_URI:http://localhost:8089}
               predicates:
                 - Path=/api/v1/price-books/**
               filters:
@@ -522,7 +522,7 @@ spring:
                     fallbackUri: forward:/fallback/pricebook
 
             - id: cpq-pricebook-service
-              uri: http://localhost:8089
+              uri: ${PRICEBOOK_SERVICE_URI:http://localhost:8089}
               predicates:
                 - Path=/api/v1/cpq/price-books/**
               filters:
@@ -534,7 +534,7 @@ spring:
 
             # DRG-431: cost books live in pricebook-service alongside price books; same backend, same breaker.
             - id: costbook-service
-              uri: http://localhost:8089
+              uri: ${PRICEBOOK_SERVICE_URI:http://localhost:8089}
               predicates:
                 - Path=/api/v1/cost-books/**
               filters:
@@ -545,7 +545,7 @@ spring:
 
             # CPQ gateway alias delegates cost book commands to the price book aggregate owner.
             - id: cpq-costbook-service
-              uri: http://localhost:8089
+              uri: ${PRICEBOOK_SERVICE_URI:http://localhost:8089}
               predicates:
                 - Path=/api/v1/cpq/cost-books/**
               filters:
@@ -558,7 +558,7 @@ spring:
             # S2B-11: validate before configuration/** (must match default profile order)
             # Rewrites to CE's public evaluate; CE's internal path refuses user tokens (ADR-016 step 2).
             - id: configuration-validate
-              uri: http://localhost:8088
+              uri: ${CONFIGURATION_ENGINE_URI:http://localhost:8088}
               predicates:
                 - Method=POST
                 - Path=/api/v1/configuration/validate
@@ -570,7 +570,7 @@ spring:
                     fallbackUri: forward:/fallback/configuration
 
             - id: cpq-configuration-validate
-              uri: http://localhost:8088
+              uri: ${CONFIGURATION_ENGINE_URI:http://localhost:8088}
               predicates:
                 - Method=POST
                 - Path=/api/v1/cpq/configuration/validate
@@ -582,7 +582,7 @@ spring:
                     fallbackUri: forward:/fallback/configuration
 
             - id: product-service
-              uri: http://localhost:8083
+              uri: ${PRODUCT_SERVICE_URI:http://localhost:8083}
               predicates:
                 - Path=/api/v1/products/**,/api/v1/product-bundles/**,/api/v1/product-options/**,/api/v1/product-attributes/**,/api/v1/configuration/**,/api/v1/catalog/**
               filters:
@@ -592,7 +592,7 @@ spring:
                     fallbackUri: forward:/fallback/product
 
             - id: cpq-product-service
-              uri: http://localhost:8083
+              uri: ${PRODUCT_SERVICE_URI:http://localhost:8083}
               predicates:
                 - Path=/api/v1/cpq/products/**,/api/v1/cpq/product-bundles/**,/api/v1/cpq/product-options/**,/api/v1/cpq/product-attributes/**,/api/v1/cpq/configuration/**,/api/v1/cpq/catalog/**
               filters:
@@ -603,7 +603,7 @@ spring:
                     fallbackUri: forward:/fallback/product
 
             - id: quote-service
-              uri: http://localhost:8084
+              uri: ${QUOTE_SERVICE_URI:http://localhost:8084}
               predicates:
                 - Path=/api/v1/quotes/**
               filters:
@@ -613,7 +613,7 @@ spring:
                     fallbackUri: forward:/fallback/quote
 
             - id: cpq-quote-service
-              uri: http://localhost:8084
+              uri: ${QUOTE_SERVICE_URI:http://localhost:8084}
               predicates:
                 - Path=/api/v1/cpq/quotes/**
               filters:
@@ -624,7 +624,7 @@ spring:
                     fallbackUri: forward:/fallback/quote
 
             - id: configuration-engine
-              uri: http://localhost:8088
+              uri: ${CONFIGURATION_ENGINE_URI:http://localhost:8088}
               predicates:
                 - Path=/api/v1/configurations/**
               filters:
@@ -634,7 +634,7 @@ spring:
                     fallbackUri: forward:/fallback/configuration
 
             - id: cpq-configuration-engine
-              uri: http://localhost:8088
+              uri: ${CONFIGURATION_ENGINE_URI:http://localhost:8088}
               predicates:
                 - Path=/api/v1/cpq/configurations/**
               filters:
@@ -655,7 +655,7 @@ spring:
                 - SetStatus=404
 
             - id: approval-routing
-              uri: http://localhost:8085
+              uri: ${APPROVAL_ROUTING_URI:http://localhost:8085}
               predicates:
                 - Path=/api/v1/approvals/**
               filters:
@@ -665,7 +665,7 @@ spring:
                     fallbackUri: forward:/fallback/approval
 
             - id: cpq-approval-routing
-              uri: http://localhost:8085
+              uri: ${APPROVAL_ROUTING_URI:http://localhost:8085}
               predicates:
                 - Path=/api/v1/cpq/approvals/**
               filters:
@@ -676,7 +676,7 @@ spring:
                     fallbackUri: forward:/fallback/approval
 
             - id: document-generation
-              uri: http://localhost:8086
+              uri: ${DOCUMENT_GENERATION_URI:http://localhost:8086}
               predicates:
                 - Path=/api/v1/documents/**
               filters:
@@ -686,7 +686,7 @@ spring:
                     fallbackUri: forward:/fallback/document
 
             - id: cpq-document-generation
-              uri: http://localhost:8086
+              uri: ${DOCUMENT_GENERATION_URI:http://localhost:8086}
               predicates:
                 - Path=/api/v1/cpq/documents/**
               filters:
@@ -697,7 +697,7 @@ spring:
                     fallbackUri: forward:/fallback/document
 
             - id: contract-asset-management
-              uri: http://localhost:8087
+              uri: ${CONTRACT_ASSET_MANAGEMENT_URI:http://localhost:8087}
               predicates:
                 - Path=/api/v1/subscriptions/**,/api/v1/assets/**,/api/v1/signature-envelopes/**
               filters:
@@ -707,7 +707,7 @@ spring:
                     fallbackUri: forward:/fallback/contract
 
             - id: cpq-contract-asset-management
-              uri: http://localhost:8087
+              uri: ${CONTRACT_ASSET_MANAGEMENT_URI:http://localhost:8087}
               predicates:
                 - Path=/api/v1/cpq/subscriptions/**
               filters:

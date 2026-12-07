@@ -56,6 +56,19 @@ class GatewayApplicationStartupTest {
                 });
     }
 
+    @Test
+    void localIdentityRequiresLoopbackGateway() {
+        var local = gateway("dev").withPropertyValues(
+                "opencrm.env=local",
+                "opencrm.security.local-development.enabled=true",
+                "opencrm.security.local-development.tenant-id=11111111-1111-4111-8111-111111111111");
+        local.withPropertyValues("server.address=0.0.0.0")
+                .run(context -> assertThat(context).hasFailed().getFailure().rootCause()
+                        .hasMessageContaining("loopback server.address"));
+        local.withPropertyValues("server.address=127.0.0.1")
+                .run(context -> assertThat(context).hasNotFailed());
+    }
+
     /** ADR-016 step 3: with a login configured, the packaged gateway is a BFF with Redis-backed sessions. */
     @Test
     void bffLoginBootstrapsWithRedisSessions() {

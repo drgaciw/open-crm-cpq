@@ -41,6 +41,31 @@ class AiGatewayRouteConfigurationTest {
                 route(routes(dev, Map.of("AI_SERVICE_URI", "http://ai-service:8090")), "ai-service").getUri());
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void serviceDestinationsCanBeIsolatedInEitherProfile(boolean dev) throws Exception {
+        var configured = routes(dev, Map.of(
+                "CRM_SERVICE_URI", "http://127.0.0.1:18081",
+                "PRICING_SERVICE_URI", "http://127.0.0.1:18082",
+                "PRODUCT_SERVICE_URI", "http://127.0.0.1:18083",
+                "QUOTE_SERVICE_URI", "http://127.0.0.1:18084",
+                "APPROVAL_ROUTING_URI", "http://127.0.0.1:18085",
+                "CONTRACT_ASSET_MANAGEMENT_URI", "http://127.0.0.1:18087",
+                "DOCUMENT_GENERATION_URI", "http://127.0.0.1:18086",
+                "CONFIGURATION_ENGINE_URI", "http://127.0.0.1:18088",
+                "PRICEBOOK_SERVICE_URI", "http://127.0.0.1:18089"));
+        assertEquals(URI.create("http://127.0.0.1:18081"), route(configured, "crm-service").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18082"), route(configured, "pricing-service").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18083"), route(configured, "product-service").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18084"), route(configured, "quote-service").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18085"), route(configured, "approval-routing").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18087"), route(configured, "contract-asset-management").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18087"), route(configured, "cpq-contract-asset-management").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18086"), route(configured, "document-generation").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18088"), route(configured, "configuration-engine").getUri());
+        assertEquals(URI.create("http://127.0.0.1:18089"), route(configured, "pricebook-service").getUri());
+    }
+
     private List<RouteDefinition> routes(boolean dev, Map<String, Object> overrides) throws Exception {
         var sources = new YamlPropertySourceLoader().load("gateway",
                 new FileSystemResource("src/main/resources/application.yml"));

@@ -13,7 +13,27 @@ Fail closed:
 
 A missing role stays 403. Cross-tenant reads return 404 or an empty result and do not reveal whether the row exists. Hops on a supersede chain that leave the caller's tenant are omitted.
 
-In dev mode the web filter permits anonymous requests and does not authenticate bearer tokens; anonymous asset reads still fail closed with 403. To exercise asset reads from a local browser, use JWT mode with a test `tid` that matches `subscriptions.tenant_id` on the seeded rows. Anonymous dev reads stay 403. Non-dev profiles are not weakened. Test-only injected authenticated user contexts with the role remain supported, and they still need a GUID `tid` or the read is empty.
+In ordinary dev mode the web filter permits anonymous requests and does not authenticate bearer tokens; anonymous asset reads still fail closed with 403. Use JWT mode with a test `tid` and role, or explicitly enable the isolated local identity below. Non-dev profiles are not weakened.
+
+## Isolated local development identity
+
+The optional local identity grants the current user roles for development without an Entra assignment. It is an **unverified, shared development user**, not a real signed-in person. Never use it with shared, production, or customer data. It grants the currently known user roles, including commercial approval and administrative roles; it does not grant `Internal.Invoke`, bypass lifecycle holds, or replace separation-of-duties checks. Requests with an `Authorization` header and `/internal/**` do not receive this identity. The synthetic token is never forwarded to other services.
+
+Run a **separate stack** with every browser-facing proxy, gateway, and service bound to loopback, on ports not used by another stack. Do not expose it through another gateway, dev server, tunnel, or reverse proxy. Loopback on a service alone cannot prevent an exposed local proxy from forwarding remote requests. Use a disposable local database and configure all service-to-service URLs to point to this stack, never to the shared stack.
+
+On each servlet service and the isolated gateway, use the same test tenant UUID and these options:
+
+```text
+--spring.profiles.active=dev
+--opencrm.env=local
+--server.address=127.0.0.1
+--opencrm.security.local-development.enabled=true
+--opencrm.security.local-development.tenant-id=<test-tenant-uuid>
+```
+
+The option is off by default. Startup refuses it outside dev security mode, without the `dev` profile, without the explicit `local` marker, without a loopback service address, or without a canonical tenant UUID. Select unique `--server.port` values for each process. The gateway's dev routes support the same `*_URI` overrides as its default routes: set `CRM_SERVICE_URI`, `PRICING_SERVICE_URI`, `PRODUCT_SERVICE_URI`, `QUOTE_SERVICE_URI`, `APPROVAL_ROUTING_URI`, `DOCUMENT_GENERATION_URI`, `CONTRACT_ASSET_MANAGEMENT_URI`, `CONFIGURATION_ENGINE_URI`, `PRICEBOOK_SERVICE_URI`, and `AI_SERVICE_URI` to the isolated endpoints, including unused routes. Configure each service's downstream URLs as well.
+
+For a browser, provide a separate, local-only Angular proxy configuration pointing `/api` to the isolated gateway; leave the committed `frontend/proxy.conf.json` unchanged. Bind the Angular dev server to `127.0.0.1` on its own port and set the gateway's `FRONTEND_URL` to that browser origin for CSRF. Do not use the already-running shared gateway or frontend. The configured tenant must match the seeded subscriptions' `tenant_id`: null-tenant rows and other tenants remain invisible, and no data is backfilled. If contract-asset-management is down, a gateway error or empty fallback does not verify asset access.
 
 Rate limiting for `/api/v1/assets/**` is the gateway default `RequestRateLimiter` (Redis) on every route. Calls that reach contract-asset-management directly, skipping the gateway, are not limited. That residual is for Security to accept or reject.
 

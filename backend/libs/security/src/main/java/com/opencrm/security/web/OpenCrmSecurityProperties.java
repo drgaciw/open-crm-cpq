@@ -22,6 +22,9 @@ public class OpenCrmSecurityProperties {
      */
     private SecurityMode mode;
 
+    /** Opt-in identity for an isolated, loopback-only development stack. */
+    private final LocalDevelopment localDevelopment = new LocalDevelopment();
+
     /** Token validation for {@code jwt} mode. */
     private final Jwt jwt = new Jwt();
 
@@ -40,6 +43,13 @@ public class OpenCrmSecurityProperties {
         DEV,
         /** OAuth 2.0 resource server: bearer JWT from the configured tenant, for the configured audience. */
         JWT
+    }
+
+    @Getter
+    @Setter
+    public static class LocalDevelopment {
+        private boolean enabled;
+        private String tenantId;
     }
 
     @Getter
