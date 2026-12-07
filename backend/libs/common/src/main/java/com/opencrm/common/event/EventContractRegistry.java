@@ -441,10 +441,10 @@ public final class EventContractRegistry {
 
     /**
      * DRG-462 / BC-07-05. CreateRenewalOpportunity: a renewal opportunity was created for an expiring contract with
-     * BC-09 uplift rules applied. Registered RESERVED in Wave 03 (DEC-006 OD-W03-3); promoted to PUBLISHED in Wave 04
-     * alongside contract-asset-management's single outbox publish site.
+     * BC-09 uplift rules applied. Promoted to PUBLISHED in Wave 04 alongside contract-asset-management's single
+     * outbox publish site ({@code OutboxRenewalOpportunityEventPublisher}, DEC-006 OD-W03-3).
      */
-    public static final EventContract RENEWAL_OPPORTUNITY_CREATED_V1 = reserved(
+    public static final EventContract RENEWAL_OPPORTUNITY_CREATED_V1 = published(
             "RenewalOpportunityCreated", "contract-asset-management", KafkaTopics.RENEWAL_OPPORTUNITY_CREATED,
             RenewalOpportunityCreatedEvent.class);
 

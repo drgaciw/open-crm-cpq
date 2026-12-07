@@ -136,6 +136,22 @@ public class Deal extends BaseEntity {
     @Column(name = "fx_source", length = 30)
     private String fxSource;
 
+    /** DRG-462: CAM contract UUID that originated this renewal opportunity (null for non-renewal deals). */
+    @Column(name = "source_contract_id", length = 36)
+    private String sourceContractId;
+
+    /** DRG-462: expiring term end date of the source contract. */
+    @Column(name = "source_term_end")
+    private LocalDate sourceTermEnd;
+
+    /** DRG-462: CAM {@code renewal_opportunities.id} UUID that originated this CRM renewal deal. */
+    @Column(name = "renewal_opportunity_id", length = 36)
+    private String renewalOpportunityId;
+
+    /** DRG-462: unique idempotency key guarding at-most-one active renewal deal per renewal opportunity. */
+    @Column(name = "renewal_dedupe_key", length = 200)
+    private String renewalDedupeKey;
+
     @PrePersist
     @PreUpdate
     protected void calculateWeightedAmount() {

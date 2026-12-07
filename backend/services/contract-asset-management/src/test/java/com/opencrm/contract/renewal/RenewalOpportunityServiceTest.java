@@ -5,6 +5,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionRatePeriod;
 import com.opencrm.contract.domain.SubscriptionStatus;
+import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import com.opencrm.contract.domain.documents.ContractHeader;
 import com.opencrm.contract.domain.documents.ContractLine;
 import com.opencrm.contract.domain.documents.ContractLineStatus;
@@ -311,6 +312,66 @@ class RenewalOpportunityServiceTest {
                 .isEqualTo("INVALID_RENEWAL_TERM");
 
         verify(eventPort, never()).publishCreated(any());
+    }
+
+    @Test
+    void appliedPriorTermRenewalAmendmentDocumentIsTerminalAndDoesNotBlockCandidatesOrCreate() throws Exception {
+        assertThat(RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES)
+                .contains(
+                        AmendmentDocumentStatus.WITHDRAWN,
+                        AmendmentDocumentStatus.VOID,
+                        AmendmentDocumentStatus.REJECTED,
+                        AmendmentDocumentStatus.APPLIED);
+
+        UUID contractId = UUID.randomUUID();
+        ContractHeader contract = contract(contractId, "C-PRIOR-APPLIED", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        LocalDate windowStart = LocalDate.of(2026, 12, 1);
+        LocalDate windowEnd = LocalDate.of(2026, 12, 31);
+
+        when(contractHeaderRepository.findRenewalCandidatesInWindow(
+                TENANT_A, ContractStatus.ACTIVE, TermModel.EVERGREEN, windowStart, windowEnd))
+                .thenReturn(List.of(contract));
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdInAndStatus(
+                TENANT_A, List.of(contractId), RenewalOpportunityStatus.OPEN))
+                .thenReturn(List.of());
+        when(amendmentDocumentRepository.findContractIdsWithOpenDocuments(
+                eq(TENANT_A), eq(List.of(contractId)), eq(DocumentKind.RENEWAL),
+                eq(RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES), eq(NOW)))
+                .thenReturn(Set.of());
+
+        Subscription sub = subscription(30L, contractId, "CUST-APP", "USD", new BigDecimal("60000.00"));
+        when(subscriptionRepository.findByTenantIdAndContractIdInAndStatusAndDeletedFalse(
+                TENANT_A, List.of(contractId), SubscriptionStatus.ACTIVE))
+                .thenReturn(List.of(sub));
+        when(subscriptionRepository.findByTenantIdAndContractIdAndStatusAndDeletedFalse(
+                TENANT_A, contractId, SubscriptionStatus.ACTIVE))
+                .thenReturn(List.of(sub));
+        when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(30L))
+                .thenReturn(List.of());
+        when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, contractId)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                eq(TENANT_A), any(), any())).thenReturn(List.of());
+
+        List<RenewalCandidateDto> candidates = service.getRenewalCandidates(TENANT_A, windowStart, windowEnd);
+        assertThat(candidates).hasSize(1);
+        assertThat(candidates.getFirst().contractId()).isEqualTo(contractId);
+
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A))
+                .thenReturn(Optional.of(contract));
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdAndCurrentEndDateAndStatus(
+                TENANT_A, contractId, LocalDate.of(2026, 12, 31), RenewalOpportunityStatus.OPEN))
+                .thenReturn(Optional.empty());
+        when(amendmentDocumentRepository.existsOpenDocument(
+                eq(TENANT_A), eq(contractId), eq(DocumentKind.RENEWAL),
+                eq(RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES), eq(NOW)))
+                .thenReturn(false);
+        when(renewalOpportunityRepository.saveAndFlush(any(RenewalOpportunity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        RenewalOpportunityDto created = service.createRenewalOpportunity(TENANT_A, "actor-applied", contractId, null);
+        assertThat(created.created()).isTrue();
+        assertThat(created.contractId()).isEqualTo(contractId);
+        verify(eventPort, times(1)).publishCreated(any());
     }
 
     private static ContractHeader contract(UUID id, String number, LocalDate start, LocalDate end) {
