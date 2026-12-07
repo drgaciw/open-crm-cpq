@@ -27,6 +27,8 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -34,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Refactoring inside crm-service must not change transaction or authorization annotations on existing classes, or the
- * bytes of an existing migration. Both baselines are from {@code dfbe3c24} and are edited by hand, never regenerated.
+ * content of an existing migration. Both baselines are from {@code dfbe3c24} and are edited by hand, never regenerated.
  *
  * <p>Discovery: every compiled class under {@code com.opencrm.crm} is loaded without initialization, and each class and
  * declared method is searched for direct annotations and the annotations those are composed of. Only attributes that
@@ -43,6 +45,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Every class at the baseline is listed, so one that gains an annotation fails. A class not listed is new: its
  * annotations are printed for review. New migrations pass; {@code scripts/ci/check-flyway-order.sh} checks their order.
+ * A new class may not start or suspend a transaction of its own: only REQUIRED, MANDATORY and SUPPORTS are allowed.
+ *
+ * <p>Migrations are hashed with CRLF read as LF, so a checkout that converts line endings passes. Any other byte change
+ * fails, including a lone CR.
  *
  * <p>crm-service authorizes in code, with no authorization annotations, so this does not prove authorization behavior.
  */
@@ -50,6 +56,10 @@ class CrmCompatibilityGuardTest {
 
     private static final String BASELINE = "/architecture/compatibility/";
     private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
+    private static final List<String> JOINING = List.of("REQUIRED", "MANDATORY", "SUPPORTS");
+    private static final Pattern PROPAGATION = Pattern.compile(
+            "@(?:org\\.springframework\\.transaction\\.annotation\\.Transactional\\(.*?\\bpropagation"
+                    + "|jakarta\\.transaction\\.Transactional\\(.*?\\bvalue)=(\\w+)");
     private static final List<String> GUARDED_PREFIXES = List.of(
             "org.springframework.transaction.annotation.Transactional",
             "jakarta.transaction.Transactional",
@@ -86,7 +96,12 @@ class CrmCompatibilityGuardTest {
         });
         actual.forEach((type, entries) -> {
             if (!expected.containsKey(type)) {
-                entries.forEach(entry -> System.out.println("New class, review: " + type + " | " + entry));
+                entries.forEach(entry -> {
+                    System.out.println("New class, review: " + type + " | " + entry);
+                    if (!joinsTheCallersTransaction(entry)) {
+                        problems.add(type + " may not start or suspend a transaction: " + entry);
+                    }
+                });
             }
         });
         assertThat(expected).as("baseline").isNotEmpty();
@@ -94,7 +109,7 @@ class CrmCompatibilityGuardTest {
     }
 
     @Test
-    void existingMigrationsAreByteForByteUnchanged() throws Exception {
+    void existingMigrationsAreUnchangedExceptForCrlf() throws Exception {
         SortedMap<String, String> expected = new TreeMap<>();
         for (String line : lines("migrations.sha256")) {
             String[] parts = line.split("  ", 2);
@@ -103,12 +118,24 @@ class CrmCompatibilityGuardTest {
         SortedMap<String, String> actual = new TreeMap<>();
         try (Stream<Path> files = Files.list(MIGRATIONS)) {
             for (Path file : files.toList()) {
-                byte[] digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file));
+                byte[] digest = MessageDigest.getInstance("SHA-256").digest(crlfToLf(Files.readAllBytes(file)));
                 actual.put(file.getFileName().toString(), HexFormat.of().formatHex(digest));
             }
         }
         assertThat(expected).as("baseline").isNotEmpty();
         assertThat(actual).containsAllEntriesOf(expected);
+    }
+
+    /** Spring names the attribute propagation, Jakarta value; both default to REQUIRED, which is not recorded. */
+    private static boolean joinsTheCallersTransaction(String entry) {
+        Matcher declared = PROPAGATION.matcher(entry);
+        return !declared.find() || JOINING.contains(declared.group(1));
+    }
+
+    private static byte[] crlfToLf(byte[] bytes) {
+        // ISO-8859-1 maps every byte to one character and back, so nothing else changes.
+        return new String(bytes, StandardCharsets.ISO_8859_1).replace("\r\n", "\n")
+                .getBytes(StandardCharsets.ISO_8859_1);
     }
 
     private static SortedMap<String, SortedSet<String>> scan() throws Exception {
