@@ -86,10 +86,8 @@ public class LifecycleChangeService {
                         HttpStatus.CONFLICT, "IDEMPOTENCY_CONFLICT");
             }
         }
-        if (!"AMEND".equals(request.getIntent())) {
-            throw rejected("Only intent AMEND is accepted in this slice", "INTENT_NOT_SUPPORTED_IN_SLICE");
-        }
-        List<ChangeLine> lines = prepareLines(user.getTenantId(), request.getLines());
+        String canonicalIntent = requireSupportedIntent(request.getIntent());
+        List<ChangeLine> lines = prepareLines(user.getTenantId(), canonicalIntent, request.getLines());
         for (ChangeLine line : lines) {
             if (line.getTargetSubscriptionId() != null) {
                 assertCurrentTarget(user, null, line, request);
@@ -98,7 +96,7 @@ public class LifecycleChangeService {
         LifecycleChange change = new LifecycleChange();
         change.setId(UUID.randomUUID());
         change.setTid(user.getTenantId());
-        change.setIntent("AMEND");
+        change.setIntent(canonicalIntent);
         change.setInitiationTrigger(request.getInitiationTrigger());
         change.setRequestIdentifier(request.getRequestIdentifier());
         change.setIdempotencyKey(key);
@@ -190,6 +188,7 @@ public class LifecycleChangeService {
             return LifecycleChangeResult.replay(toResponse(change));
         }
         requireVersion(change, command.getVersion());
+        requireSupportedIntent(change.getIntent());
         ChangeLine unsupported = change.getLines().stream()
                 .filter(line -> UNSUPPORTED_AT_SUBMIT.contains(line.getActionCode()))
                 .findFirst()
@@ -270,7 +269,19 @@ public class LifecycleChangeService {
         throw rejected("V2: target subscription is not ACTIVE", "VALIDATION_REJECTED");
     }
 
-    private List<ChangeLine> prepareLines(String tid, List<ChangeLineWrite> requested) {
+    private static String requireSupportedIntent(String rawIntent) {
+        String canonical = LifecycleIntentMapper.normalizeCanonical(rawIntent);
+        if (!LifecycleIntentMapper.isSupportedInSlice(canonical)) {
+            throw rejected("Intent " + canonical + " is not supported in this slice; only AMEND and RENEW are accepted",
+                    "INTENT_NOT_SUPPORTED_IN_SLICE");
+        }
+        return canonical;
+    }
+
+    private List<ChangeLine> prepareLines(String tid, String canonicalIntent, List<ChangeLineWrite> requested) {
+        String defaultPolicySlot = LifecycleIntentMapper.defaultPolicySlot(canonicalIntent)
+                .orElseThrow(() -> rejected("No policy slot mapped for intent " + canonicalIntent,
+                        "INTENT_NOT_SUPPORTED_IN_SLICE"));
         List<ChangeLine> lines = new ArrayList<>();
         int lineNo = 1;
         for (ChangeLineWrite write : requested) {
@@ -317,7 +328,7 @@ public class LifecycleChangeService {
             line.setEffectiveTo(write.getEffectiveTo());
             line.setChargeType("RECURRING");
             line.setPriceAsOf("EFFECTIVE_DATE");
-            line.setPolicySlot("AMENDMENT");
+            line.setPolicySlot(defaultPolicySlot);
             line.setProductExternalId(write.getProductExternalId());
             lines.add(line);
         }

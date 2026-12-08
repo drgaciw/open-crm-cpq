@@ -1,0 +1,136 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Observable, of, throwError } from 'rxjs';
+import { AmendmentListComponent } from './amendment-list.component';
+import { LifecycleAmendmentService } from '../lifecycle-amendment.service';
+import { AmendmentListPage } from '../lifecycle-amendment.models';
+
+const CONTRACT_ID = '22222222-2222-4222-8222-222222222222';
+
+const SAMPLE_PAGE: AmendmentListPage = {
+  content: [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      contractId: CONTRACT_ID,
+      provisionalNumber: 'P-2026-001',
+      amendmentNumber: null,
+      documentKind: 'AMENDMENT',
+      status: 'DRAFT',
+      signaturePolicy: 'CLICK_THROUGH',
+      actionDate: '2026-12-08',
+      contractEffectiveDate: '2026-12-15',
+    },
+    {
+      id: '33333333-3333-4333-8333-333333333333',
+      contractId: CONTRACT_ID,
+      provisionalNumber: 'P-2026-000',
+      amendmentNumber: 'C-A001',
+      documentKind: 'AMENDMENT',
+      status: 'EXECUTED',
+      signaturePolicy: 'NOT_REQUIRED',
+      actionDate: '2026-11-01',
+      contractEffectiveDate: '2026-11-01',
+    },
+  ],
+  page: 0,
+  size: 20,
+  totalElements: 2,
+  totalPages: 1,
+};
+
+describe('AmendmentListComponent', () => {
+  let fixture: ComponentFixture<AmendmentListComponent>;
+  let listByContract: ReturnType<typeof vi.fn>;
+
+  async function render(response: Observable<AmendmentListPage> = of(SAMPLE_PAGE)) {
+    listByContract = vi.fn().mockReturnValue(response);
+    await TestBed.configureTestingModule({
+      imports: [AmendmentListComponent],
+      providers: [
+        provideRouter([]),
+        provideNoopAnimations(),
+        { provide: LifecycleAmendmentService, useValue: { listByContract } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: CONTRACT_ID }) } },
+        },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(AmendmentListComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const el = () => fixture.nativeElement as HTMLElement;
+
+  it('renders loaded amendment rows inside shared DataTableComponent with dash for unexecuted amendmentNumber', async () => {
+    await render();
+    expect(listByContract).toHaveBeenCalledWith(CONTRACT_ID, 0, 20);
+    const table = el().querySelector('[data-testid="data-table"]');
+    expect(table).toBeTruthy();
+    expect(table?.textContent).toContain('P-2026-001');
+    expect(table?.textContent).toContain('C-A001');
+    expect(table?.textContent).toContain('Click-through');
+    expect(table?.textContent).toContain('—');
+  });
+
+  it('navigates to amendment detail on row click and to start amendment on Start amendment click', async () => {
+    await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    const startBtn = el().querySelector('[data-testid="start-amendment-btn"]') as HTMLButtonElement;
+    startBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments', 'new']);
+
+    fixture.componentInstance.openAmendment({
+      id: '11111111-1111-4111-8111-111111111111',
+      provisionalNumber: 'P-2026-001',
+      amendmentNumber: '—',
+      documentKind: 'AMENDMENT',
+      status: 'DRAFT',
+      signaturePolicy: 'Click-through',
+      actionDate: '2026-12-08',
+      contractEffectiveDate: '2026-12-15',
+    });
+    expect(navigate).toHaveBeenCalledWith([
+      '/contracts',
+      CONTRACT_ID,
+      'amendments',
+      '11111111-1111-4111-8111-111111111111',
+    ]);
+  });
+
+  it('shows honest empty state when the contract has no amendments', async () => {
+    await render(of({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }));
+    expect(el().textContent).toContain('No amendment documents');
+    expect(el().textContent).toContain(
+      'This contract has no original and no amendments in the document list.',
+    );
+    expect(el().querySelector('[data-testid="data-table"]')).toBeNull();
+  });
+
+  it('shows fail-closed role=alert banner on 404 or 503 without inventing rows', async () => {
+    await render(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const alert = el().querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('unavailable');
+    expect(el().querySelector('[data-testid="data-table"]')).toBeNull();
+  });
+
+  it('shows fail-closed role=alert banner on 404', async () => {
+    await render(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 404,
+            error: { errorCode: 'NOT_FOUND', message: 'Contract not found' },
+          }),
+      ),
+    );
+    const alert = el().querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('NOT_FOUND');
+    expect(alert?.textContent).toContain('Contract not found');
+  });
+});

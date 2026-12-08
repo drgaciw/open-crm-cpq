@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -82,5 +84,88 @@ class PersistedQuoteCatalogEvidence implements LegalReviewEvidence {
             return null;
         }
         return products.get(0).toString().trim();
+    }
+
+    @Override
+    public Set<String> headerEdits(UUID documentId, UUID contractId, UUID quoteId) {
+        if (documentId == null || contractId == null) {
+            return Set.of("evidence_unavailable");
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> currentRows = entityManager.createNativeQuery("""
+                        select currency_code, signature_policy, document_kind, evidence_class
+                        from amendment_documents
+                        where id = :documentId and is_deleted = false
+                        """)
+                .setParameter("documentId", documentId)
+                .getResultList();
+        if (currentRows.size() != 1) {
+            return Set.of("evidence_unavailable");
+        }
+        Object[] current = currentRows.get(0);
+        String docCurrency = normalizeUpper(current[0]);
+        String docSignaturePolicy = normalizeUpper(current[1]);
+        String docKind = normalizeUpper(current[2]);
+        String docEvidenceClass = normalizeUpper(current[3]);
+
+        Set<String> edits = new LinkedHashSet<>();
+
+        List<?> subCurrencies = entityManager.createNativeQuery("""
+                        select distinct currency_code
+                        from subscriptions
+                        where contract_id = :contractId
+                          and is_deleted = false
+                          and status <> 'CANCELLED'
+                          and currency_code is not null
+                        """)
+                .setParameter("contractId", contractId)
+                .getResultList();
+        for (Object rawCurrency : subCurrencies) {
+            String subCurrency = normalizeUpper(rawCurrency);
+            if (subCurrency != null && !subCurrency.equals(docCurrency)) {
+                edits.add("currency");
+                break;
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> priorRows = entityManager.createNativeQuery("""
+                        select currency_code, signature_policy, document_kind, evidence_class
+                        from amendment_documents
+                        where contract_id = :contractId
+                          and id <> :documentId
+                          and is_deleted = false
+                          and status in ('EXECUTED', 'APPLIED', 'PARTIALLY_APPLIED', 'APPLY_BLOCKED')
+                        order by amendment_seq desc nulls last, executed_at desc nulls last
+                        limit 1
+                        """)
+                .setParameter("contractId", contractId)
+                .setParameter("documentId", documentId)
+                .getResultList();
+        if (!priorRows.isEmpty()) {
+            Object[] prior = priorRows.get(0);
+            if (!Objects.equals(docCurrency, normalizeUpper(prior[0]))) {
+                edits.add("currency");
+            }
+            if (!Objects.equals(docSignaturePolicy, normalizeUpper(prior[1]))) {
+                edits.add("signature_policy");
+            }
+            if (!Objects.equals(docKind, normalizeUpper(prior[2]))) {
+                edits.add("document_kind");
+            }
+            if (!Objects.equals(docEvidenceClass, normalizeUpper(prior[3]))) {
+                edits.add("evidence_class");
+            }
+        }
+
+        return Set.copyOf(edits);
+    }
+
+    private static String normalizeUpper(Object value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.toString().trim();
+        return trimmed.isEmpty() ? null : trimmed.toUpperCase(Locale.ROOT);
     }
 }

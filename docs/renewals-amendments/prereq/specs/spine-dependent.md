@@ -180,13 +180,13 @@ AC-592-1 and AC-592-2 expect `error_code` null.
 ### Inputs
 
 - Document state, the line list (`action_code`, source SKU, target SKU, quantity), and the set of edited header fields.
-- Actor id, used only when a later owner decision names an override role. These three fixtures send no override.
+- Actor id, used only when a later owner decision names an override role. These nine fixtures send no override.
 
 ### Outputs
 
 - `legal_review_required` for the whole document.
 - The document state after the `DRAFT` to `IN_REVIEW` attempt.
-- `approval_row_written` and `approval_type_written`. Under the proposed default 594-F6 option A, both stay empty on every fixture in this section.
+- `approval_row_written` and `approval_type_written`. Under the proposed default 594-F6 option A, `AC-594-1`–`AC-594-5` assert `approval_row_written: false` and `approval_type_written: null`, `AC-594-6`–`AC-594-7` assert `approval_row_written: false` (omitting `approval_type_written`), and `AC-594-8`–`AC-594-9` omit both fields (no approval row written).
 
 ### State and storage fields
 
@@ -204,7 +204,7 @@ AC-592-1 and AC-592-2 expect `error_code` null.
 |---|---|---|---|
 | `LEGAL_REVIEW_REQUIRED` | 409 | The guard refuses `DRAFT` to `IN_REVIEW` because the document is outside the free set, or because quote or catalog classification is missing or unknown (fail closed) | AC-594-2, AC-594-3, AC-594-6, AC-594-7, AC-594-8, AC-594-9 |
 
-AC-594-1 expects `error_code` null.
+AC-594-1, AC-594-4, and AC-594-5 expect `error_code` null.
 
 ### As-is on main `bf41c230`: `CONTRACT_MODIFICATION` has no writer
 
@@ -1010,6 +1010,6 @@ The parent as-is record still holds: product-service migrations have no `product
 - It does not change code, configuration, or a migration.
 - It does not start S3, call `contract_header_backfill_apply`, or enable a flag.
 - It does not tick DRG-607 and it does not post the Hygiene reply.
-- It does not mark a choice adopted. Every default above is **Status: Proposed** with **Owner decision: ___ (drg, time)** left blank.
+- It does not mark a choice adopted. Every default above except **594-F1** (recorded at option B / `594-F1-B` per [DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933)) is **Status: Proposed** with **Owner decision: ___ (drg, time)** left blank.
 - It does not design the `CONTRACT_MODIFICATION` writer. That writer is option B of 594-F6.
 - It does not replace DRG-649. Dispute SLA, notifications, and the dispute UI stay in that follow-up.

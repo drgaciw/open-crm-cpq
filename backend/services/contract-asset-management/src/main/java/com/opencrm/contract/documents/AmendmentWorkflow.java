@@ -41,8 +41,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -143,10 +145,12 @@ class AmendmentWorkflow {
     }
 
     private AmendmentOutcome createTx(UUID contractId, CreateAmendment command, CommandContext context) {
+        AmendmentIntent intent = AmendmentIntentPolicy.parseCanonical(command.intent());
+        String intentToken = intent == AmendmentIntent.AMEND ? "" : intent.name();
         String digest = digest("create", command.lifecycleChangeId(), command.lifecycleChangeRevision(),
                 command.targetQuoteId(), command.inputsSnapshotRef(), command.signaturePolicy().name(),
                 command.actionDate(), command.contractEffectiveDate(), command.backdatingReasonCode(),
-                command.currency(), command.lines());
+                command.currency(), intentToken, command.lines());
         AmendmentOutcome replay = replay(context, CREATE, digest, null, command.lifecycleChangeId(), command.lifecycleChangeRevision());
         if (replay != null) {
             return replay;
@@ -167,7 +171,7 @@ class AmendmentWorkflow {
                 .contractId(contract.getId())
                 .lifecycleChangeId(command.lifecycleChangeId())
                 .lifecycleChangeRevision(command.lifecycleChangeRevision())
-                .intent(AmendmentIntent.AMEND)
+                .intent(intent)
                 .initiationTrigger(InitiationTrigger.API)
                 .provisionalNumber(contract.getContractNumber() + "-P" + command.lifecycleChangeId().toString().substring(0, 8))
                 .documentKind(DocumentKind.AMENDMENT)
@@ -198,7 +202,7 @@ class AmendmentWorkflow {
         String digest = digest("open", command.lifecycleChangeId(), command.lifecycleChangeRevision(),
                 command.targetQuoteId(), command.inputsSnapshotRef(), "",
                 command.actionDate(), command.contractEffectiveDate(), command.backdatingReasonCode(),
-                "", command.lines());
+                "", "", command.lines());
         AmendmentDocument document = refreshLocked(id);
         requireTenant(document, context);
         AmendmentOutcome replay = replay(context, OPEN, digest, document.getId(), command.lifecycleChangeId(), command.lifecycleChangeRevision());
@@ -329,6 +333,8 @@ class AmendmentWorkflow {
             throw AmendmentCommandException.rule(document.getId(), failure.ruleId(), failure.message(), context);
         }
         AmendmentDocumentRevision revision = revision(document.getId(), document.getCurrentRevisionNo());
+        ContractHeader contract = entityManager.find(ContractHeader.class, document.getContractId());
+        Set<String> headerEdits = detectHeaderEdits(document, contract, revision, legalReviewEvidence);
         LegalReviewClassifier.Decision legalReview = LegalReviewClassifier.classify(
                 legalReviewEvidence,
                 revision.getTargetQuoteId(),
@@ -336,7 +342,7 @@ class AmendmentWorkflow {
                         .map(line -> new LegalReviewClassifier.Line(line.getActionCode(), line.getProductExternalId(),
                                 line.getTargetSubscriptionId(), line.getSourceAcceptedLineUuid()))
                         .toList(),
-                Set.of());
+                headerEdits);
         if (legalReview.legalReviewRequired()) {
             throw AmendmentCommandException.conflict(document.getId(), LegalReviewClassifier.LEGAL_REVIEW_REQUIRED,
                     "legal review is required", context);
@@ -897,12 +903,67 @@ class AmendmentWorkflow {
         return value == null || value.isBlank() ? null : value;
     }
 
+    static Set<String> detectHeaderEdits(
+            AmendmentDocument document,
+            ContractHeader contract,
+            AmendmentDocumentRevision revision,
+            LegalReviewEvidence evidence) {
+        Set<String> edits = new LinkedHashSet<>();
+        if (evidence == null) {
+            edits.add("evidence_unavailable");
+            return Set.copyOf(edits);
+        }
+        try {
+            Set<String> persistedEdits = evidence.headerEdits(
+                    document.getId(),
+                    document.getContractId(),
+                    revision == null ? null : revision.getTargetQuoteId());
+            if (persistedEdits == null) {
+                edits.add("evidence_unavailable");
+            } else {
+                edits.addAll(persistedEdits);
+            }
+        } catch (RuntimeException ex) {
+            edits.add("evidence_unavailable");
+        }
+        if (document.getBackdatingReasonCode() != null && !document.getBackdatingReasonCode().isBlank()) {
+            edits.add("backdating_reason");
+        }
+        if (document.getDocumentKind() != null && document.getDocumentKind() != DocumentKind.AMENDMENT) {
+            edits.add("document_kind");
+        }
+        if (document.getEvidenceClass() != null && document.getEvidenceClass() != EvidenceClass.STANDARD) {
+            edits.add("evidence_class");
+        }
+        if (document.getTemplateId() != null && !document.getTemplateId().isBlank()) {
+            edits.add("template");
+        }
+        if (document.isLegalHold()) {
+            edits.add("legal_hold");
+        }
+        if (document.getIntent() != null
+                && document.getIntent() != AmendmentIntent.AMEND
+                && document.getIntent() != AmendmentIntent.RENEW) {
+            edits.add("intent");
+        }
+        if (document.getCoTermDate() != null) {
+            LocalDate contractEndDate = contract == null ? null : contract.getEndDate();
+            if (contractEndDate == null || !document.getCoTermDate().equals(contractEndDate)) {
+                edits.add("co_term_date");
+            }
+        }
+        return Set.copyOf(edits);
+    }
+
     private static String digest(String operation, UUID lifecycleId, int revision, UUID quote, String ref, String policy,
-                                 java.time.LocalDate action, java.time.LocalDate effective, String reason, String currency,
-                                 List<LineCommand> lines) {
+                                 LocalDate action, LocalDate effective, String reason, String currency,
+                                 String intentToken, List<LineCommand> lines) {
         StringBuilder raw = new StringBuilder(operation).append('|').append(lifecycleId).append('|').append(revision)
                 .append('|').append(quote).append('|').append(ref).append('|').append(policy).append('|')
                 .append(action).append('|').append(effective).append('|').append(reason).append('|').append(currency);
+        if (intentToken != null && !intentToken.isEmpty()) {
+            raw.append("|intent:").append(intentToken);
+        }
         List<LineCommand> sorted = new ArrayList<>(lines);
         sorted.sort(Comparator.comparing(line -> line.changeLineRef().toString()));
         for (LineCommand line : sorted) {

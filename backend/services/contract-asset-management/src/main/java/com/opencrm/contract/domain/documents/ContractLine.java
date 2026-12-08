@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -73,6 +74,18 @@ public class ContractLine extends DocumentAuditedEntity {
     @Column(name = "charge_type", nullable = false, length = 40)
     private ChargeType chargeType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "license_model", nullable = false, length = 32)
+    @Builder.Default
+    private LicenseModel licenseModel = LicenseModel.SUBSCRIPTION;
+
+    @Column(name = "is_permanent", nullable = false)
+    @Builder.Default
+    private boolean permanent = false;
+
+    @Column(name = "related_perpetual_line_id")
+    private UUID relatedPerpetualLineId;
+
     @PrePersist
     void assignDefaults() {
         if (id == null) {
@@ -83,6 +96,9 @@ public class ContractLine extends DocumentAuditedEntity {
         }
         if (quantity == null) {
             quantity = BigDecimal.ZERO;
+        }
+        if (licenseModel == null) {
+            licenseModel = LicenseModel.SUBSCRIPTION;
         }
     }
 }

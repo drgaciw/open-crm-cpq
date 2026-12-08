@@ -78,7 +78,18 @@ public class QuoteContinuationService {
         requireEnabled();
         if (fromActiveAssets(request)) return assetRenewals().preview(request);
         schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
-        return QuoteContinuationPolicy.plan(request,schedules.byNumber(request.getTargetSubscriptionNumber()));
+        SubscriptionScheduleView target = schedules.byNumber(request.getTargetSubscriptionNumber());
+        if (request.isMultiLine()) {
+            return QuoteContinuationPolicy.planMultiLine(request, target).toSummaryPlan();
+        }
+        return QuoteContinuationPolicy.plan(request, target);
+    }
+
+    @Transactional(readOnly = true)
+    public QuoteContinuationPolicy.MultiLinePlan previewMultiLine(QuoteContinuationRequest request) {
+        requireEnabled();
+        schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
+        return QuoteContinuationPolicy.planMultiLine(request, schedules.byNumber(request.getTargetSubscriptionNumber()));
     }
 
     @Transactional
@@ -87,6 +98,9 @@ public class QuoteContinuationService {
         if (fromActiveAssets(request)) return assetRenewals().author(request);
         schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         var target=schedules.byNumber(request.getTargetSubscriptionNumber());
+        if (request.isMultiLine()) {
+            return authorMultiLine(request, target);
+        }
         var plan=QuoteContinuationPolicy.plan(request,target);
         var source=QuoteContinuationPolicy.source(request,target);
         var effective=request.getEffectiveDate() == null ? plan.startDate() : request.getEffectiveDate();
@@ -115,6 +129,85 @@ public class QuoteContinuationService {
             attacher.attach(line,prepared);
         }
         line=lines.save(line);quote.getLineItems().add(line);
+        return mapper.toDto(quote);
+    }
+
+    private QuoteDto authorMultiLine(QuoteContinuationRequest request, SubscriptionScheduleView target) {
+        QuoteContinuationPolicy.MultiLinePlan multiPlan = QuoteContinuationPolicy.planMultiLine(request, target);
+        List<SubscriptionScheduleView.Line> tenantSources = multiPlan.lines().stream()
+                .map(QuoteContinuationPolicy.PlannedLine::sourceSubscriptionLineUuid)
+                .filter(Objects::nonNull)
+                .map(uuid -> QuoteContinuationPolicy.sourceByUuid(uuid, target))
+                .toList();
+        if (tenantSources.isEmpty() && target.getLines() != null) {
+            tenantSources = target.getLines().stream().filter(Objects::nonNull).toList();
+        }
+        LocalDate effective = request.getEffectiveDate() == null ? multiPlan.startDate() : request.getEffectiveDate();
+        Quote quote = Quote.builder()
+                .name(request.getName() == null ? request.getOperation() + " " + target.getSubscriptionNumber() : request.getName())
+                .quoteNumber(numbers.generate())
+                .customerExternalId(target.getCustomerId())
+                .currency(target.getCurrencyCode())
+                .dealType(dealType(request.getOperation()))
+                .continuationOperation(request.getOperation())
+                .tenantId(draftTenant(lines, target.getCustomerId(), tenantSources))
+                .targetSubscriptionNumber(target.getSubscriptionNumber())
+                .observedRevision(target.getCommercialRevision())
+                .subscriptionEffectiveDate(effective)
+                .durationInMonths(multiPlan.termMonths())
+                .startDate(multiPlan.startDate())
+                .endDate(multiPlan.endDate())
+                .continuationRequestJson(write(request))
+                .rampScheduleStale(true)
+                .build();
+        quote = quotes.save(quote);
+        for (QuoteContinuationPolicy.PlannedLine planned : multiPlan.lines()) {
+            boolean remove = planned.action() == ContinuationLineItemRequest.Action.REMOVE;
+            BigDecimal pricedUnit = remove ? BigDecimal.ZERO.setScale(2) : planned.initialUnitPrice();
+            BigDecimal extended = remove ? BigDecimal.ZERO.setScale(2)
+                    : planned.initialUnitPrice().multiply(BigDecimal.valueOf(planned.quantity()));
+            QuoteLineItem line = QuoteLineItem.builder()
+                    .quote(quote)
+                    .lineNumber(planned.lineNumber())
+                    .sortOrder(planned.lineNumber() - 1)
+                    .sourceSubscriptionLineUuid(planned.sourceSubscriptionLineUuid())
+                    .productExternalId(planned.productExternalId())
+                    .productName(planned.productName())
+                    .lineItemType(planned.lineItemType())
+                    .productType(planned.productType())
+                    .billingFrequency(planned.billingFrequency())
+                    .quantity(planned.quantity())
+                    .listPrice(planned.initialUnitPrice())
+                    .unitPrice(pricedUnit)
+                    .netPrice(pricedUnit)
+                    .extendedAmount(extended)
+                    .initialProrationJson(planned.plan().initialProration() == null
+                            ? null : write(planned.plan().initialProration()))
+                    .build();
+            if (!planned.plan().periods().isEmpty()) {
+                var steps = planned.plan().periods().stream()
+                        .map(p -> RampStepDto.builder()
+                                .sequence(p.sequence())
+                                .startMonth(p.startMonth())
+                                .months(p.months())
+                                .quantity(p.quantity())
+                                .priceBasis(RampPriceBasis.ABSOLUTE)
+                                .unitPrice(p.unitPrice())
+                                .build())
+                        .toList();
+                var prepared = attacher.prepare(quote, LineItemCreateRequest.builder()
+                        .productExternalId(planned.productExternalId())
+                        .lineItemType(planned.lineItemType())
+                        .billingFrequency(planned.billingFrequency())
+                        .quantity(planned.quantity())
+                        .listPrice(planned.initialUnitPrice())
+                        .schedule(RampScheduleDto.builder().steps(steps).build())
+                        .build());
+                attacher.attach(line, prepared);
+            }
+            line = lines.save(line);
+            quote.getLineItems().add(line);
+        }
         return mapper.toDto(quote);
     }
 
@@ -314,6 +407,9 @@ public class QuoteContinuationService {
                 || (quote.getContinuationOperation() != null && quote.getContinuationOperation() != request.getOperation()))
             throw invalid("Continuation commercial identities have changed; author a fresh continuation");
         var target=schedules.byNumber(request.getTargetSubscriptionNumber());
+        if (request.isMultiLine()) {
+            return validateMultiLine(quote, items, request, target);
+        }
         var plan=QuoteContinuationPolicy.plan(request,target);
         var source=QuoteContinuationPolicy.source(request,target);
         var effective=request.getEffectiveDate() == null ? plan.startDate() : request.getEffectiveDate();
@@ -355,6 +451,89 @@ public class QuoteContinuationService {
         // Repair only after every identity, revision, date and price check has passed.
         if (quote.getContinuationOperation() == null) quote.setContinuationOperation(request.getOperation());
         return plan;
+    }
+
+    private QuoteContinuationPolicy.Plan validateMultiLine(Quote quote, List<QuoteLineItem> items,
+                                                           QuoteContinuationRequest request,
+                                                           SubscriptionScheduleView target) {
+        QuoteContinuationPolicy.MultiLinePlan multiPlan = QuoteContinuationPolicy.planMultiLine(request, target);
+        LocalDate effective = request.getEffectiveDate() == null ? multiPlan.startDate() : request.getEffectiveDate();
+        if (!Objects.equals(quote.getSubscriptionEffectiveDate(), effective)
+                || !Objects.equals(quote.getStartDate(), multiPlan.startDate())
+                || !Objects.equals(quote.getEndDate(), multiPlan.endDate())
+                || quote.getDurationInMonths() != multiPlan.termMonths()) {
+            throw invalid("Continuation dates or term have changed; author a fresh continuation");
+        }
+        List<QuoteLineItem> live = items == null ? List.of() : items.stream()
+                .filter(l -> !l.isDeleted())
+                .sorted(Comparator.comparing((QuoteLineItem l) -> l.getLineNumber() == null ? Integer.MAX_VALUE : l.getLineNumber())
+                        .thenComparingInt(QuoteLineItem::getSortOrder))
+                .toList();
+        List<QuoteLineItem> recurring = live.stream().filter(AcceptedRampSnapshots::recurring).toList();
+        if (live.size() != multiPlan.lines().size() || recurring.size() != multiPlan.lines().size()) {
+            throw invalid("This multi-line continuation must retain exactly its validated recurring lines");
+        }
+        Set<String> seenSources = new HashSet<>();
+        for (int i = 0; i < multiPlan.lines().size(); i++) {
+            QuoteLineItem line = live.get(i);
+            QuoteContinuationPolicy.PlannedLine expected = multiPlan.lines().get(i);
+            if (line.getSourceSubscriptionLineUuid() != null && !seenSources.add(line.getSourceSubscriptionLineUuid())) {
+                throw invalid("Duplicate sourceSubscriptionLineUuid detected on continuation quote lines");
+            }
+            if (!Objects.equals(line.getSourceSubscriptionLineUuid(), expected.sourceSubscriptionLineUuid())
+                    || !Objects.equals(line.getProductExternalId(), expected.productExternalId())
+                    || line.getQuantity() != expected.quantity()
+                    || !Objects.equals(expected.billingFrequency(), line.getBillingFrequency())
+                    || !Objects.equals(expected.lineItemType(), line.getLineItemType())
+                    || !Objects.equals(expected.productType(), line.getProductType())
+                    || line.getHybridMigrationJson() != null) {
+                throw invalid("Continuation source, quantity or product has changed; author a fresh continuation");
+            }
+            var authored = RampScheduleViews.activeSteps(line);
+            if (authored.size() != expected.plan().periods().size()) {
+                throw invalid("Continuation schedule has changed; author a fresh continuation");
+            }
+            for (int p = 0; p < authored.size(); p++) {
+                var actual = authored.get(p);
+                var expectedPeriod = expected.plan().periods().get(p);
+                if (actual.getSequence() != expectedPeriod.sequence()
+                        || actual.getStartMonth() != expectedPeriod.startMonth()
+                        || actual.getMonths() != expectedPeriod.months()
+                        || actual.getQuantity() != expectedPeriod.quantity()
+                        || !"ABSOLUTE".equals(actual.getPriceBasis())
+                        || actual.getUnitPrice() == null
+                        || actual.getUnitPrice().compareTo(expectedPeriod.unitPrice()) != 0) {
+                    throw invalid("Continuation rates must match the current accepted source schedule");
+                }
+            }
+            if ((expected.plan().initialProration() == null) != (line.getInitialProrationJson() == null)) {
+                throw invalid("Continuation initial interval has changed; author a fresh continuation");
+            }
+            if (expected.plan().initialProration() != null) {
+                com.opencrm.common.event.dto.QuoteAcceptedEvent.ProrationSnapshot actual;
+                try {
+                    actual = json.readValue(line.getInitialProrationJson(),
+                            com.opencrm.common.event.dto.QuoteAcceptedEvent.ProrationSnapshot.class);
+                } catch (Exception ex) {
+                    throw invalid("Unreadable continuation initial interval");
+                }
+                var expProration = expected.plan().initialProration();
+                if (!Objects.equals(actual.getStartDate(), expProration.getStartDate())
+                        || !Objects.equals(actual.getEndDate(), expProration.getEndDate())
+                        || !Objects.equals(actual.getBillingPeriodStart(), expProration.getBillingPeriodStart())
+                        || !Objects.equals(actual.getBillingPeriodEnd(), expProration.getBillingPeriodEnd())
+                        || !Objects.equals(actual.getQuantity(), expProration.getQuantity())
+                        || !sameAmount(actual.getNetUnitPrice(), expProration.getNetUnitPrice())
+                        || !sameAmount(actual.getNetMonthly(), expProration.getNetMonthly())
+                        || !sameAmount(actual.getPeriodAmount(), expProration.getPeriodAmount())) {
+                    throw invalid("Continuation initial interval differs from the validated target rates");
+                }
+            }
+        }
+        if (quote.getContinuationOperation() == null) {
+            quote.setContinuationOperation(request.getOperation());
+        }
+        return multiPlan.toSummaryPlan();
     }
     private boolean fromActiveAssets(QuoteContinuationRequest request) {
         return request != null && request.getRenewalSourceMode() == QuoteContinuationRequest.RenewalSourceMode.FROM_ACTIVE_ASSETS;

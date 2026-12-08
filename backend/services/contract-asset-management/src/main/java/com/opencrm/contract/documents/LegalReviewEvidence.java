@@ -1,5 +1,6 @@
 package com.opencrm.contract.documents;
 
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -17,5 +18,13 @@ public interface LegalReviewEvidence {
      */
     default String sourceProduct(UUID subscriptionId, String acceptedLineUuid) {
         return null;
+    }
+
+    /**
+     * Server-side header edits detected on persisted CAM records for this amendment document.
+     * Any returned header outside {@code {"price", "term"}} requires legal review.
+     */
+    default Set<String> headerEdits(UUID documentId, UUID contractId, UUID quoteId) {
+        return Set.of();
     }
 }

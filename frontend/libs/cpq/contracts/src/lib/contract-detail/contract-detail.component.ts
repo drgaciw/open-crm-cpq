@@ -29,6 +29,16 @@ const ERP_SYNC_LABELS: Record<string, string> = {
     @if (contract(); as c) {
       <app-page-header [title]="c.subscriptionNumber ?? 'Contract ' + c.id" subtitle="Contract">
         <div actions>
+          <button
+            mat-flat-button
+            color="primary"
+            type="button"
+            data-testid="open-contract-amendments"
+            (click)="openAmendments()"
+          >
+            <mat-icon aria-hidden="true">description</mat-icon>
+            Amendments
+          </button>
           <button mat-stroked-button type="button" (click)="back()">
             <mat-icon aria-hidden="true">arrow_back</mat-icon>
             Back to contracts
@@ -207,6 +217,13 @@ export class ContractDetailComponent implements OnInit {
 
   assetStatus(a: AssetDto): string {
     return ASSET_STATUS_LABELS[a.status] ?? a.status;
+  }
+
+  openAmendments(): void {
+    const id = this.route.snapshot.paramMap.get('id') ?? String(this.contract()?.id ?? '');
+    if (id) {
+      void this.router.navigate(['/contracts', id, 'amendments']);
+    }
   }
 
   back(): void {

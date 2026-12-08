@@ -105,6 +105,17 @@ describe('ContractDetailComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/contracts']);
   });
 
+  it('navigates to the contract amendments list when clicking Amendments', async () => {
+    await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const amendmentsBtn = el().querySelector(
+      '[data-testid="open-contract-amendments"]',
+    ) as HTMLButtonElement;
+    expect(amendmentsBtn).toBeTruthy();
+    amendmentsBtn.click();
+    expect(navigate).toHaveBeenCalledWith(['/contracts', '7', 'amendments']);
+  });
+
   it('is read-only: it offers no lifecycle action', async () => {
     await render();
     const buttons = Array.from(el().querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
