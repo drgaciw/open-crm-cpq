@@ -13,6 +13,7 @@ public record AmendmentQuoteFacts(
         boolean overrideTriggered,
         boolean backdatingTriggered,
         BigDecimal arrDelta,
+        boolean arrDeltaUnknown,
         BigDecimal financeThresholdAmount
 ) {
 }

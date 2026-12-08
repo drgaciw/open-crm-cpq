@@ -158,7 +158,7 @@ class AmendmentApprovalIntegrationTest {
 
         void put(String quoteId, boolean override, boolean backdating) {
             rows.put(quoteId, new AmendmentQuoteFacts(
-                    TENANT_A, "USD", "1", override, backdating, null, null));
+                    TENANT_A, "USD", "1", override, backdating, null, false, null));
         }
 
         @Override

@@ -87,6 +87,8 @@ opencrm:
 services:
   quote:
     url: ${QUOTE_SERVICE_URL:http://localhost:8084}
+  contract-asset-management:
+    url: ${CONTRACT_ASSET_MANAGEMENT_URL:http://localhost:8087}
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret

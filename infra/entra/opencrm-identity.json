@@ -116,7 +116,7 @@
       "service": "approval-routing",
       "serviceAccount": "approval-routing",
       "appRoles": [],
-      "calls": "quote-service /api/v1/quotes (relayed token) to recompute amendment OQ17 triggers from the persisted quote"
+      "calls": "quote-service GET /api/v1/quotes and contract-asset-management GET /api/v1/subscriptions/by-number/{number}/ramp-schedule (relayed token) to recompute amendment OQ17 triggers"
     }
   ],
   "everyService": {

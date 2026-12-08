@@ -8,10 +8,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Turns a persisted quote into the two date/price OQ17 flags.
- *
- * <p>The quote stores absolute {@code arr}, not an amendment delta, so this class does not
- * invent one. A delta is taken only when the quote payload itself carries {@code arrDelta}.</p>
+ * OQ17 flags from a persisted quote. The ARR delta is the quote's {@code arr} minus the
+ * subscription's {@code activeArr} at the quote's {@code observedRevision}.
  */
 final class Oq17Derivation {
 
@@ -28,15 +26,56 @@ final class Oq17Derivation {
             String tenantId,
             String currency,
             Long version,
+            String dealType,
+            String targetSubscriptionNumber,
+            Long observedRevision,
+            BigDecimal quoteArr,
             LocalDate startDate,
             LocalDate subscriptionEffectiveDate,
             Instant createdAt,
-            BigDecimal arrDelta,
             List<Line> lines
     ) {
     }
 
+    /** Baseline from the existing subscription ramp-schedule read. {@code unreadable} is a transport failure. */
+    record Baseline(BigDecimal activeArr, Long commercialRevision, boolean missing, boolean unreadable) {
+        static Baseline notApplicable() {
+            return new Baseline(null, null, false, false);
+        }
+
+        static Baseline unknown() {
+            return new Baseline(null, null, true, false);
+        }
+    }
+
+    record ArrResult(BigDecimal delta, boolean unknown) {
+    }
+
     private Oq17Derivation() {
+    }
+
+    static boolean amendment(Snapshot quote) {
+        if (quote == null) {
+            return false;
+        }
+        if (quote.dealType() != null && "AMENDMENT".equalsIgnoreCase(quote.dealType().trim())) {
+            return true;
+        }
+        if (quote.targetSubscriptionNumber() != null && !quote.targetSubscriptionNumber().isBlank()) {
+            return true;
+        }
+        return quote.observedRevision() != null;
+    }
+
+    static boolean linesPresent(Snapshot quote) {
+        return quote != null && quote.lines() != null && !quote.lines().isEmpty();
+    }
+
+    static boolean datesPresent(Snapshot quote) {
+        if (quote == null || quote.createdAt() == null) {
+            return false;
+        }
+        return quote.subscriptionEffectiveDate() != null || quote.startDate() != null;
     }
 
     static boolean overrideTriggered(Snapshot quote) {
@@ -63,11 +102,30 @@ final class Oq17Derivation {
                 && effective.isBefore(quote.createdAt().atZone(ZoneOffset.UTC).toLocalDate());
     }
 
+    /**
+     * Quote ARR minus the baseline ARR when the schedule revision is the quote's observed revision.
+     * An amendment whose delta cannot be formed is {@code unknown}, never a silent skip.
+     */
+    static ArrResult arrDelta(Snapshot quote, Baseline baseline) {
+        if (!amendment(quote)) {
+            return new ArrResult(null, false);
+        }
+        if (baseline != null && baseline.unreadable()) {
+            return new ArrResult(null, true);
+        }
+        if (quote.quoteArr() == null || quote.observedRevision() == null
+                || baseline == null || baseline.missing() || baseline.activeArr() == null
+                || baseline.commercialRevision() == null
+                || !quote.observedRevision().equals(baseline.commercialRevision())) {
+            return new ArrResult(null, true);
+        }
+        return new ArrResult(quote.quoteArr().subtract(baseline.activeArr()), false);
+    }
+
     private static boolean explanationOverride(String code) {
         return code != null && code.toUpperCase(Locale.ROOT).contains("OVERRIDE");
     }
 
-    /** A unit price that is not the list price and is not explained by a discount. */
     private static boolean manualPrice(Line line) {
         if (line.unitPrice() == null || line.listPrice() == null) {
             return false;

@@ -63,9 +63,10 @@ public class AmendmentApprovalController {
     public ApiResponse<AmendmentApprovalView> approve(
             @PathVariable Long id,
             @RequestParam(required = false) String comment,
+            @RequestParam(required = false) String actingUserId,
             @RequestBody(required = false) DecisionRequest body) {
         String effectiveComment = comment != null ? comment : (body == null ? null : body.comment());
-        return ApiResponse.success(service.approve(id, effectiveComment), "Amendment approval granted");
+        return ApiResponse.success(service.approve(id, effectiveComment, actingUserId), "Amendment approval granted");
     }
 
     @PostMapping("/{id}/reject")
@@ -74,9 +75,12 @@ public class AmendmentApprovalController {
             @PathVariable Long id,
             @RequestParam(required = false) String reason,
             @RequestParam(required = false) String comment,
+            @RequestParam(required = false) String actingUserId,
             @RequestBody(required = false) DecisionRequest body) {
         String effectiveReason = reason != null ? reason : (body == null ? null : body.reason());
         String effectiveComment = comment != null ? comment : (body == null ? null : body.comment());
-        return ApiResponse.success(service.reject(id, effectiveReason, effectiveComment), "Amendment approval rejected");
+        return ApiResponse.success(
+                service.reject(id, effectiveReason, effectiveComment, actingUserId),
+                "Amendment approval rejected");
     }
 }

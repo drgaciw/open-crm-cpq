@@ -57,6 +57,8 @@ public class AmendmentApprovalService {
     public static final String BREACH_OVERRIDE = "OVERRIDE";
     public static final String BREACH_BACKDATING = "BACKDATING";
     public static final String BREACH_ARR_DELTA = "ARR_DELTA_ABOVE_THRESHOLD";
+    public static final String BREACH_ARR_UNKNOWN = "ARR_DELTA_UNKNOWN";
+    public static final String AMENDMENT_FACTS_INCOMPLETE = "AMENDMENT_FACTS_INCOMPLETE";
 
     public static final String TIER_DEAL_DESK = "DEAL_DESK";
     public static final String TIER_SALES_VP = "SALES_VP";
@@ -201,8 +203,12 @@ public class AmendmentApprovalService {
     }
 
     public AmendmentApprovalView approve(Long id, String comment) {
+        return approve(id, comment, null);
+    }
+
+    public AmendmentApprovalView approve(Long id, String comment, String actingUserId) {
         ApprovalRequest entity = loadScopedAmendmentApproval(id);
-        String deciderId = authorizeDecision(entity);
+        String deciderId = authorizeDecision(entity, actingUserId);
         if (entity.getStatus() != ApprovalStatus.PENDING) {
             throw new IllegalStateException("Can only approve PENDING amendment approval requests");
         }
@@ -213,12 +219,16 @@ public class AmendmentApprovalService {
     }
 
     public AmendmentApprovalView reject(Long id, String rejectionReason, String comment) {
+        return reject(id, rejectionReason, comment, null);
+    }
+
+    public AmendmentApprovalView reject(Long id, String rejectionReason, String comment, String actingUserId) {
         if (isBlank(rejectionReason)) {
             throw new BusinessException("rejectionReason is required",
                     HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
         }
         ApprovalRequest entity = loadScopedAmendmentApproval(id);
-        String deciderId = authorizeDecision(entity);
+        String deciderId = authorizeDecision(entity, actingUserId);
         if (entity.getStatus() != ApprovalStatus.PENDING) {
             throw new IllegalStateException("Can only reject PENDING amendment approval requests");
         }
@@ -262,7 +272,9 @@ public class AmendmentApprovalService {
         if (facts.backdatingTriggered()) {
             breaches.add(BREACH_BACKDATING);
         }
-        if (facts.arrDelta() != null) {
+        if (facts.arrDeltaUnknown()) {
+            breaches.add(BREACH_ARR_UNKNOWN);
+        } else if (facts.arrDelta() != null) {
             BigDecimal threshold = facts.financeThresholdAmount();
             if (threshold == null || threshold.signum() < 0) {
                 throw new BusinessException(
@@ -290,8 +302,13 @@ public class AmendmentApprovalService {
         return entity;
     }
 
-    private String authorizeDecision(ApprovalRequest entity) {
+    private String authorizeDecision(ApprovalRequest entity, String actingUserId) {
         Caller caller = currentActor.caller().orElse(null);
+        if (caller instanceof Caller.Service) {
+            String deciderId = ActingUser.require(actingUserId);
+            forbidSelfDecision(entity, deciderId);
+            return deciderId;
+        }
         if (caller != null) {
             if (!(caller instanceof Caller.User user)) {
                 throw new BusinessException("Only a verified human approver may decide an amendment approval",

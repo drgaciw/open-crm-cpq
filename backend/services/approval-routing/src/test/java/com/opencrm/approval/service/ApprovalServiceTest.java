@@ -140,6 +140,29 @@ class ApprovalServiceTest {
     }
 
     @Test
+    @DisplayName("F-1 the SLA sweep and the pending list leave out CONTRACT_MODIFICATION")
+    void sweepAndPendingListSkipAmendments() {
+        signIn("manager-1", "DealDesk");
+        ApprovalRequest amendment = pending("DEAL_DESK", TestTokens.oidOf("rep-1"));
+        amendment.setApprovalType(ApprovalType.CONTRACT_MODIFICATION);
+        amendment.setSlaDeadline(Instant.now().minusSeconds(60));
+        ApprovalRequest quote = pending("DEAL_DESK", TestTokens.oidOf("rep-2"));
+        quote.setId(2L);
+        quote.setApprovalType(ApprovalType.QUOTE);
+        when(approvalRequestRepository.findByStatusAndDeletedFalseAndSlaDeadlineLessThanEqual(
+                eq(ApprovalStatus.PENDING), any())).thenReturn(List.of(amendment));
+        when(approvalRequestRepository.findScopedByStatus(ApprovalStatus.PENDING, TENANT, null))
+                .thenReturn(List.of(amendment, quote));
+
+        assertEquals(0, approvalService.escalateDue());
+        List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
+
+        assertEquals(1, pending.size());
+        assertEquals(ApprovalType.QUOTE, pending.get(0).getApprovalType());
+        verify(approvalRequestRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("should approve a PENDING request, recording the authenticated approver's oid")
     void approvePendingRequest() {
         String manager = signIn("manager-1", "DealDesk");

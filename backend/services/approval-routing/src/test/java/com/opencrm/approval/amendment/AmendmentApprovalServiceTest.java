@@ -12,6 +12,7 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
+import com.opencrm.security.test.TestCallers;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -81,6 +84,7 @@ class AmendmentApprovalServiceTest {
     @AfterEach
     void clearSecurity() {
         SecurityContextHolder.clearContext();
+        TestCallers.clear();
     }
 
     @Test
@@ -293,7 +297,7 @@ class AmendmentApprovalServiceTest {
         verify(repository, never()).saveAndFlush(any());
 
         when(quoteFacts.find("Q-other")).thenReturn(Optional.of(new AmendmentQuoteFacts(
-                OTHER_TENANT, "USD", "1", true, true, new BigDecimal("999"), new BigDecimal("1"))));
+                OTHER_TENANT, "USD", "1", true, true, new BigDecimal("999"), false, new BigDecimal("1"))));
         EvaluateAndSubmitRequest cross = new EvaluateAndSubmitRequest(
                 "Q-other", TENANT, SELLER_OID, "1", "USD",
                 true, true, new BigDecimal("999"), new BigDecimal("1"), true, null);
@@ -303,8 +307,60 @@ class AmendmentApprovalServiceTest {
         verify(repository, never()).saveAndFlush(any());
     }
 
+    @Test
+    @DisplayName("F-3 an amendment whose ARR delta cannot be computed requires DEAL_DESK")
+    void unknownArrDeltaRequiresDealDesk() {
+        when(quoteFacts.find("Q-unknown")).thenReturn(Optional.of(new AmendmentQuoteFacts(
+                TENANT, "USD", "1", false, false, null, true, null)));
+        EvaluateAndSubmitRequest request = new EvaluateAndSubmitRequest(
+                "Q-unknown", TENANT, SELLER_OID, "1", "USD",
+                false, false, BigDecimal.ZERO, new BigDecimal("999999"), false, null);
+
+        EvaluateAndSubmitResponse response = service.evaluateAndSubmit(request);
+
+        assertThat(response.approvalRequired()).isTrue();
+        assertThat(response.approvalTier()).isEqualTo(AmendmentApprovalService.TIER_DEAL_DESK);
+        assertThat(response.breachTypes()).containsExactly(AmendmentApprovalService.BREACH_ARR_UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("F-3 approve and reject return the same 404 for missing, cross-tenant, and cross-account ids")
+    void decisionNotFoundIsIdentical() {
+        String dealDesk = EntraRoleAuthorities.authorityFor("DealDesk");
+        when(currentActor.caller()).thenReturn(Optional.of(new Caller.User(VP_OID, Set.of(dealDesk))));
+        when(currentActor.unverifiedCallersAllowed()).thenReturn(false);
+
+        TestCallers.signInUserInTenant("vp", TENANT, null, "DealDesk");
+        when(repository.findScopedById(eq(404L), eq(TENANT), isNull()))
+                .thenReturn(Optional.empty());
+        assertNotFound(() -> service.approve(404L, "ok"));
+        assertNotFound(() -> service.reject(404L, "no", null));
+
+        TestCallers.signInUserInTenant("other-tenant", OTHER_TENANT, null, "DealDesk");
+        when(repository.findScopedById(eq(55L), eq(OTHER_TENANT), isNull()))
+                .thenReturn(Optional.empty());
+        assertNotFound(() -> service.approve(55L, "ok"));
+        assertNotFound(() -> service.reject(55L, "no", null));
+
+        TestCallers.signInUserInTenant("other-account", TENANT, "acct-b", "DealDesk");
+        when(repository.findScopedById(55L, TENANT, "acct-b")).thenReturn(Optional.empty());
+        assertNotFound(() -> service.approve(55L, "ok"));
+        assertNotFound(() -> service.reject(55L, "no", null));
+        verify(repository, never()).save(any());
+    }
+
+    private static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(ResourceNotFoundException.class)
+                .satisfies(ex -> {
+                    ResourceNotFoundException notFound = (ResourceNotFoundException) ex;
+                    assertThat(notFound.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(notFound.getErrorCode()).isEqualTo("RESOURCE_NOT_FOUND");
+                });
+    }
+
     private static AmendmentQuoteFacts facts(
             String quoteId, boolean override, boolean backdating, BigDecimal arrDelta, BigDecimal threshold) {
-        return new AmendmentQuoteFacts(TENANT, "USD", "1", override, backdating, arrDelta, threshold);
+        return new AmendmentQuoteFacts(TENANT, "USD", "1", override, backdating, arrDelta, false, threshold);
     }
 }
