@@ -39,4 +39,9 @@ public interface ContractHeaderRepository extends JpaRepository<ContractHeader, 
             @Param("excludedTermModel") TermModel excludedTermModel,
             @Param("windowStart") LocalDate windowStart,
             @Param("windowEnd") LocalDate windowEnd);
+
+    List<ContractHeader> findByTenantIdAndPriorContractId(UUID tenantId, UUID priorContractId);
+
+    List<ContractHeader> findByTenantIdAndCustomerAccountIdAndPrecedenceFlagTrue(
+            UUID tenantId, UUID customerAccountId);
 }

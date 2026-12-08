@@ -30,7 +30,12 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -45,6 +50,7 @@ class QuoteMultiLineContinuationTest {
     private SubscriptionScheduleClient schedules;
     private QuoteRepository quotes;
     private QuoteLineItemRepository lines;
+    private JdbcTemplate jdbc;
     private QuoteContinuationService service;
     private SubscriptionScheduleView target;
     private Quote savedQuote;
@@ -55,6 +61,9 @@ class QuoteMultiLineContinuationTest {
         schedules = mock(SubscriptionScheduleClient.class);
         quotes = mock(QuoteRepository.class);
         lines = mock(QuoteLineItemRepository.class);
+        jdbc = mock(JdbcTemplate.class);
+        when(jdbc.update(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
         var numbers = mock(QuoteNumberGenerator.class);
         when(numbers.generate()).thenReturn("Q-MULTI-1");
         var properties = new RampPricingProperties();
@@ -63,7 +72,7 @@ class QuoteMultiLineContinuationTest {
         service = new QuoteContinuationService(
                 schedules, quotes, lines, numbers, mapper, properties,
                 new RampScheduleAttacher(properties, new RampScheduleValidator(), new RampEscalatorExpander()),
-                json, mock(JdbcTemplate.class), new CurrentActor("service:quote-service", false), mock(RestClient.class));
+                json, jdbc, new CurrentActor("service:quote-service", false), mock(RestClient.class));
 
         target = twoSourceSchedule();
         when(schedules.byNumber("SUB-MULTI")).thenReturn(target);
@@ -141,6 +150,11 @@ class QuoteMultiLineContinuationTest {
                 .containsExactly("source-line-1", null, null);
         assertThat(savedQuote.getLineItems()).extracting(QuoteLineItem::getProductExternalId)
                 .containsExactly("product-core", "addon-sku", "addon-sku");
+        verify(jdbc).update(eq(QuoteContinuationService.AUDIT_INSERT), eq(1L), eq("Q-MULTI-1"),
+                eq(QuoteContinuationService.MULTI_LINE_CONTINUATION_DRAFT), eq("service:quote-service"),
+                eq(QuoteContinuationService.POLICY_ID), eq("AMENDMENT"),
+                eq(QuoteContinuationService.MULTI_LINE_CONTINUATION), eq("SUB-MULTI"), isNull(),
+                contains("\"productExternalId\":\"addon-sku\""), contains("\"lineCount\":3"));
 
         QuoteContinuationPolicy.Plan validated = service.validate(savedQuote, savedQuote.getLineItems());
         assertThat(validated.tcv()).isEqualByComparingTo("67650.00");

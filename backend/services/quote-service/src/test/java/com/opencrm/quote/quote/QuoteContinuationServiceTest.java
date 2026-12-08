@@ -74,6 +74,11 @@ class QuoteContinuationServiceTest {
         assertThat(draft.getContinuationOperation()).isEqualTo(QuoteContinuationRequest.Operation.EXPANSION);
         assertThat(saved.getContinuationOperation()).isEqualTo(QuoteContinuationRequest.Operation.EXPANSION);
         assertThat(draft.getLineItems().getFirst().getLineItemType()).isEqualTo("SAAS_SEAT_NAMED");
+        verify(jdbc).update(eq(QuoteContinuationService.AUDIT_INSERT), eq(1L), eq("Q-NEXT"),
+                eq(QuoteContinuationService.CONTINUATION_DRAFT), eq("service:quote-service"),
+                eq(QuoteContinuationService.POLICY_ID), eq("EXPANSION"),
+                eq(QuoteContinuationService.SINGLE_LINE_CONTINUATION), eq("SUB-R3"), isNull(),
+                contains("\"sourceSubscriptionLineUuid\":\"source-line\""), contains("\"tcv\":"));
         var priced=lifecycle.calculate(1L);assertThat(priced.getTcv()).isEqualByComparingTo("17400");
         assertThat(priced.getLineItems().getFirst().getSourceSubscriptionLineUuid()).isEqualTo("source-line");
         assertThat(((Map<?,?>)((List<?>)requests.getFirst().get("lineItems")).getFirst()).get("lineItemType")).isEqualTo("SAAS_SEAT_NAMED");

@@ -64,6 +64,13 @@ class CatalogRoleRulesFitnessTest {
     /** Read-only POSTs that must stay open to any authenticated caller. */
     private static final java.util.Set<String> READ_ONLY_POSTS = java.util.Set.of("/api/v1/configuration/validate");
 
+    /**
+     * DRG-599: commercial dispute-open POSTs permitted for commercial roles (CPQ.User/DealDesk/SalesVP/CFO/Admin)
+     * and refused (403) for roleless and Internal.Invoke tokens. All other writes (including /resolve) stay Admin-only.
+     */
+    private static final java.util.Set<String> COMMERCIAL_WRITE_POSTS =
+            java.util.Set.of("/api/v1/product-relationships/1/disputes");
+
     record Route(HttpMethod method, String path) {
         @Override
         public String toString() {
@@ -97,7 +104,8 @@ class CatalogRoleRulesFitnessTest {
                         String path = (prefix + sub).replaceAll("\\{[^}]+}", "1");
                         for (var rmMethod : rm.method()) {
                             HttpMethod method = HttpMethod.valueOf(rmMethod.name());
-                            boolean write = method != HttpMethod.GET && !READ_ONLY_POSTS.contains(path);
+                            boolean commercialPost = method == HttpMethod.POST && COMMERCIAL_WRITE_POSTS.contains(path);
+                            boolean write = method != HttpMethod.GET && !READ_ONLY_POSTS.contains(path) && !commercialPost;
                             boolean guarded = method == HttpMethod.GET && guardedRead(path);
                             boolean open = method == HttpMethod.GET && !guardedRead(path)
                                     || READ_ONLY_POSTS.contains(path);
@@ -193,6 +201,15 @@ class CatalogRoleRulesFitnessTest {
     @Test
     void discoversOpenReads() throws Exception {
         assertThat(openRoutes()).isNotEmpty();
+    }
+
+    @Test
+    void commercialDisputeOpenAllowsCommercialRolesAndRefusesRolelessAndInternal() throws Exception {
+        Route disputeOpen = new Route(HttpMethod.POST, "/api/v1/product-relationships/1/disputes");
+        assertThat(call(disputeOpen, TestTokens.user("alice", "CPQ.User").bearer())).isEqualTo(404);
+        assertThat(call(disputeOpen, TestTokens.user("ada", "Admin").bearer())).isEqualTo(404);
+        assertThat(call(disputeOpen, TestTokens.user("alice").bearer())).isEqualTo(403);
+        assertThat(call(disputeOpen, TestTokens.service("configuration", "Internal.Invoke").bearer())).isEqualTo(403);
     }
 
 }

@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -66,6 +67,11 @@ public class AmendmentDocument extends DocumentAuditedEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "document_kind", nullable = false, length = 40)
     private DocumentKind documentKind;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "amendment_mode", nullable = false, length = 32)
+    @Builder.Default
+    private AmendmentMode amendmentMode = AmendmentMode.AMEND_IN_PLACE;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 40)
@@ -170,6 +176,9 @@ public class AmendmentDocument extends DocumentAuditedEntity {
     void assignId() {
         if (id == null) {
             id = UUID.randomUUID();
+        }
+        if (amendmentMode == null) {
+            amendmentMode = AmendmentMode.AMEND_IN_PLACE;
         }
     }
 }

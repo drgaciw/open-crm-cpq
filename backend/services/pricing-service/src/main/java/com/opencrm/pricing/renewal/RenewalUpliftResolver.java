@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Prices one flat renewal period for {@link RenewalUpliftBasis#CONTRACTED_NET} and
@@ -30,6 +31,10 @@ public final class RenewalUpliftResolver {
             RenewalUpliftRungKind.RULES);
 
     public RenewalUpliftResult resolve(RenewalUpliftRequest request) {
+        return resolve(request, null);
+    }
+
+    public RenewalUpliftResult resolve(RenewalUpliftRequest request, PriceBookAsOfClient priceBookAsOfClient) {
         if (request == null) {
             throw new IllegalArgumentException("Renewal uplift request is required");
         }
@@ -93,6 +98,9 @@ public final class RenewalUpliftResolver {
         if (percent.value().signum() < 0 || percent.value().compareTo(BigDecimal.valueOf(100)) > 0) {
             throw new IllegalArgumentException("Renewal uplift percent points must be between 0 and 100");
         }
+        if (merged.basis().value() == RenewalUpliftBasis.CURRENT_LIST) {
+            return resolveCurrentList(merged, pin, percent, maxIncrease, minIncrease, minUnit, priceBookAsOfClient);
+        }
         if (merged.basis().value() != RenewalUpliftBasis.CONTRACTED_NET
                 || request.exitNet() == null
                 || request.exitNet().signum() < 0) {
@@ -126,6 +134,80 @@ public final class RenewalUpliftResolver {
             throw new IllegalArgumentException("Renewal unit price cannot be negative");
         }
         return finish(merged, pin, RenewalUpliftResolution.PRICED, bound(cap), bound(floor), capApplied, floorApplied, unit);
+    }
+
+    private static RenewalUpliftResult resolveCurrentList(
+            Merged merged,
+            Pin pin,
+            FieldSource<BigDecimal> percent,
+            FieldSource<BigDecimal> maxIncrease,
+            FieldSource<BigDecimal> minIncrease,
+            FieldSource<BigDecimal> minUnit,
+            PriceBookAsOfClient priceBookAsOfClient) {
+        RenewalUpliftRequest request = merged.request();
+        if (pin.date() == null || priceBookAsOfClient == null) {
+            return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+        }
+        Pin effectivePin;
+        String sku = blankToNull(request.productExternalId());
+        if (sku != null) {
+            Optional<PriceBookAsOfClient.ResolvedAsOfPrice> resolved;
+            try {
+                resolved = priceBookAsOfClient.resolveAsOf(new PriceBookAsOfClient.PriceBookAsOfQuery(
+                        pin.date(),
+                        sku,
+                        request.currency(),
+                        blankToNull(request.region()),
+                        blankToNull(request.unitOfMeasure()),
+                        request.priceBookId()));
+            } catch (RuntimeException ex) {
+                resolved = Optional.empty();
+            }
+            if (resolved == null || resolved.isEmpty()) {
+                return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+            }
+            PriceBookAsOfClient.ResolvedAsOfPrice asOf = resolved.get();
+            String versionId = blankToNull(asOf.versionId());
+            if (asOf.listUnit() == null || asOf.listUnit().signum() < 0 || versionId == null) {
+                return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+            }
+            effectivePin = new Pin(
+                    asOf.effectiveDate() != null ? asOf.effectiveDate() : pin.date(),
+                    versionId,
+                    asOf.listUnit());
+        } else {
+            if (pin.versionId() == null || pin.listUnit() == null || pin.listUnit().signum() < 0) {
+                return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+            }
+            effectivePin = pin;
+        }
+
+        BigDecimal baseAmount = effectivePin.listUnit();
+        boolean listRequired = Boolean.TRUE.equals(merged.notAboveList().value());
+        Side cap = cap(baseAmount, maxIncrease, listRequired ? effectivePin.listUnit() : null);
+        Side floor = floorWithExplicitExitNet(
+                baseAmount, request.exitNet(), merged.notBelowExitNet().value(), minIncrease, minUnit);
+        if (cap != null && floor != null && floor.normalized().compareTo(cap.normalized()) > 0) {
+            return finish(merged, effectivePin, RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT,
+                    bound(cap), bound(floor), null, null, null, baseAmount);
+        }
+
+        BigDecimal unit = increase(baseAmount, percent.value()).setScale(UNIT_SCALE, RoundingMode.HALF_UP);
+        MonetaryBound capApplied = null;
+        MonetaryBound floorApplied = null;
+        if (cap != null && unit.compareTo(cap.normalized()) > 0) {
+            unit = cap.normalized();
+            capApplied = bound(cap);
+        }
+        if (floor != null && unit.compareTo(floor.normalized()) < 0) {
+            unit = floor.normalized();
+            floorApplied = bound(floor);
+        }
+        if (unit.signum() < 0) {
+            throw new IllegalArgumentException("Renewal unit price cannot be negative");
+        }
+        return finish(merged, effectivePin, RenewalUpliftResolution.PRICED,
+                bound(cap), bound(floor), capApplied, floorApplied, unit, baseAmount);
     }
 
     /**
@@ -171,18 +253,32 @@ public final class RenewalUpliftResolver {
             MonetaryBound floorApplied,
             BigDecimal unitPrice) {
         RenewalUpliftRequest request = merged.request();
-        boolean same = merged.mode() != null && merged.mode().value() == RenewalUpliftMode.SAME;
-        boolean rulesSupplied = !same
-                && merged.percentPoints() != null
-                && merged.percentPoints().rung() == RenewalUpliftRungKind.RULES
-                && resolution != RenewalUpliftResolution.UNRESOLVED_RENEWAL_MODE
-                && resolution != RenewalUpliftResolution.UNRESOLVED_UPLIFT;
         BigDecimal basisAmount = null;
         if (merged.basis().value() == RenewalUpliftBasis.CONTRACTED_NET
                 && request.exitNet() != null
                 && request.exitNet().signum() >= 0) {
             basisAmount = request.exitNet();
         }
+        return finish(merged, pin, resolution, capBound, floorBound, capApplied, floorApplied, unitPrice, basisAmount);
+    }
+
+    private static RenewalUpliftResult finish(
+            Merged merged,
+            Pin pin,
+            RenewalUpliftResolution resolution,
+            MonetaryBound capBound,
+            MonetaryBound floorBound,
+            MonetaryBound capApplied,
+            MonetaryBound floorApplied,
+            BigDecimal unitPrice,
+            BigDecimal basisAmount) {
+        RenewalUpliftRequest request = merged.request();
+        boolean same = merged.mode() != null && merged.mode().value() == RenewalUpliftMode.SAME;
+        boolean rulesSupplied = !same
+                && merged.percentPoints() != null
+                && merged.percentPoints().rung() == RenewalUpliftRungKind.RULES
+                && resolution != RenewalUpliftResolution.UNRESOLVED_RENEWAL_MODE
+                && resolution != RenewalUpliftResolution.UNRESOLVED_UPLIFT;
         BigDecimal extended = null;
         Integer periods = null;
         if (unitPrice != null) {
@@ -248,12 +344,21 @@ public final class RenewalUpliftResolver {
 
     private static Side floor(BigDecimal exitNet, boolean notBelowExitNet, FieldSource<BigDecimal> minIncrease,
                               FieldSource<BigDecimal> minUnit) {
+        return floorWithExplicitExitNet(exitNet, exitNet, notBelowExitNet, minIncrease, minUnit);
+    }
+
+    private static Side floorWithExplicitExitNet(
+            BigDecimal basisAmount,
+            BigDecimal exitNet,
+            boolean notBelowExitNet,
+            FieldSource<BigDecimal> minIncrease,
+            FieldSource<BigDecimal> minUnit) {
         Side winner = null;
-        if (notBelowExitNet) {
+        if (notBelowExitNet && exitNet != null && exitNet.signum() >= 0) {
             winner = higher(winner, side(exitNet, RoundingMode.CEILING));
         }
         if (minIncrease != null) {
-            winner = higher(winner, side(increase(exitNet, minIncrease.value()), RoundingMode.CEILING));
+            winner = higher(winner, side(increase(basisAmount, minIncrease.value()), RoundingMode.CEILING));
         }
         if (minUnit != null) {
             winner = higher(winner, side(minUnit.value(), RoundingMode.CEILING));
