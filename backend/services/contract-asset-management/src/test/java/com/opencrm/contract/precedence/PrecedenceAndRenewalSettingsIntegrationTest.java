@@ -306,6 +306,7 @@ class PrecedenceAndRenewalSettingsIntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.34")
                 .load()
                 .migrate();
 
@@ -341,6 +342,7 @@ class PrecedenceAndRenewalSettingsIntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.34")
                 .load()
                 .migrate();
         assertThat(remigrated.migrationsExecuted).isEqualTo(1);

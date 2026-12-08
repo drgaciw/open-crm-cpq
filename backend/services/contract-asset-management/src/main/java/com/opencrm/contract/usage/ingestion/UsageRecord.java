@@ -1,8 +1,13 @@
 package com.opencrm.contract.usage.ingestion;
 
+import com.opencrm.contract.usage.provenance.MeterReadingStatus;
+import com.opencrm.contract.usage.provenance.MeterSourceKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
@@ -79,7 +84,54 @@ public class UsageRecord {
     @Column(name = "created_by", nullable = false, updatable = false, length = 255)
     private String createdBy;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reading_status", nullable = false, length = 24)
+    @Builder.Default
+    private MeterReadingStatus readingStatus = MeterReadingStatus.PROVISIONAL;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source_kind", nullable = false, length = 32, updatable = false)
+    @Builder.Default
+    private MeterSourceKind sourceKind = MeterSourceKind.INTERNAL_TELEMETRY;
+
+    @Column(name = "attested_by", length = 255)
+    private String attestedBy;
+
+    @Column(name = "attested_at")
+    private Instant attestedAt;
+
+    @Column(name = "attestation_method", length = 64)
+    private String attestationMethod;
+
+    @Column(name = "supersedes_record_id", updatable = false)
+    private UUID supersedesRecordId;
+
     @Version
     @Column(name = "version", nullable = false)
     private int version;
+
+    @PrePersist
+    void ensureProvenanceDefaults() {
+        if (this.readingStatus == null) {
+            this.readingStatus = MeterReadingStatus.PROVISIONAL;
+        }
+        if (this.sourceKind == null) {
+            this.sourceKind = MeterSourceKind.INTERNAL_TELEMETRY;
+        }
+    }
+
+    public void markAttested(String actorId, Instant attestedTimestamp, String method) {
+        this.readingStatus = MeterReadingStatus.ATTESTED;
+        this.attestedBy = actorId;
+        this.attestedAt = attestedTimestamp;
+        this.attestationMethod = method;
+    }
+
+    public void markDisputed() {
+        this.readingStatus = MeterReadingStatus.DISPUTED;
+    }
+
+    public void markCorrected() {
+        this.readingStatus = MeterReadingStatus.CORRECTED;
+    }
 }

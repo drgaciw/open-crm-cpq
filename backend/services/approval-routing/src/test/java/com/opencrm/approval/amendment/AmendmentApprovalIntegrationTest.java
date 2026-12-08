@@ -1,0 +1,143 @@
+package com.opencrm.approval.amendment;
+
+import com.opencrm.approval.ApprovalRoutingApplication;
+import com.opencrm.approval.amendment.AmendmentApprovalDtos.AmendmentApprovalView;
+import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitRequest;
+import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitResponse;
+import com.opencrm.approval.amendment.AmendmentApprovalDtos.SupersedePendingResponse;
+import com.opencrm.approval.domain.ApprovalStatus;
+import com.opencrm.approval.domain.ApprovalType;
+import com.opencrm.approval.repository.ApprovalRequestRepository;
+import com.opencrm.security.test.TestTokens;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * DRG-560 PostgreSQL 16 integration test proving {@link ApprovalType#CONTRACT_MODIFICATION} persistence
+ * with {@code line_id = null} in the existing {@code approval_requests} table (zero Flyway migrations)
+ * and {@code PENDING -> SUPERSEDED} revision invalidation leaving {@code APPROVED} rows untouched.
+ */
+@Tag("integration")
+@Testcontainers
+@SpringBootTest(classes = ApprovalRoutingApplication.class, properties = {
+        "spring.profiles.active=test",
+        "spring.kafka.listener.auto-startup=false",
+        "opencrm.security.mode=dev",
+        "opencrm.outbox.relay.enabled=false",
+        "opencrm.jev.enabled=false",
+        "opencrm.jev.discount-tier-shadow.enabled=false"
+})
+@DisplayName("DRG-560 AmendmentApproval PostgreSQL 16 integration tests")
+class AmendmentApprovalIntegrationTest {
+
+    private static final String TENANT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
+                + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=approval");
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "4");
+    }
+
+    @Autowired
+    private AmendmentApprovalService service;
+
+    @Autowired
+    private ApprovalRequestRepository repository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @AfterEach
+    void clearSecurity() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("persists CONTRACT_MODIFICATION with line_id=null, leaves no-trigger empty, and supersedes PENDING without mutating APPROVED")
+    void persistsContractModificationAndSupersedesPendingOnly() {
+        String sellerOid = TestTokens.oidOf("seller-1");
+
+        // 1. No OQ17 trigger -> 0 rows persisted
+        EvaluateAndSubmitResponse noTrigger = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-NO-TRIGGER", TENANT_A, sellerOid, "1", "USD",
+                false, false, new BigDecimal("1000"), new BigDecimal("50000"), true, null));
+        assertThat(noTrigger.approvalRequired()).isFalse();
+        assertThat(noTrigger.approvalRef()).isNull();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM approval_requests WHERE quote_id = ?",
+                Integer.class, "Q-AMEND-NO-TRIGGER")).isZero();
+
+        // 2. Submit OVERRIDE -> SALES_VP row with approval_type=CONTRACT_MODIFICATION and line_id IS NULL
+        EvaluateAndSubmitResponse first = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-REV", TENANT_A, sellerOid, "1", "USD",
+                true, false, null, null, false, "Override revision 1"));
+        assertThat(first.approvalRequired()).isTrue();
+        assertThat(first.approvalTier()).isEqualTo("SALES_VP");
+        assertThat(first.status()).isEqualTo(ApprovalStatus.PENDING);
+
+        Map<String, Object> dbRow = jdbc.queryForMap(
+                "SELECT approval_type, line_id, approval_tier, status, breach_types FROM approval_requests WHERE id = ?",
+                first.approvalId());
+        assertThat(dbRow.get("approval_type")).isEqualTo("CONTRACT_MODIFICATION");
+        assertThat(dbRow.get("line_id")).isNull();
+        assertThat(dbRow.get("approval_tier")).isEqualTo("SALES_VP");
+        assertThat(dbRow.get("status")).isEqualTo("PENDING");
+        assertThat(dbRow.get("breach_types")).isEqualTo("OVERRIDE");
+
+        // 3. Approve revision 1 (in dev mode, CurrentActor.id() is the distinct service actor)
+        AmendmentApprovalView approved = service.approve(first.approvalId(), "Approved rev 1");
+        assertThat(approved.status()).isEqualTo(ApprovalStatus.APPROVED);
+        assertThat(approved.approvalType()).isEqualTo(ApprovalType.CONTRACT_MODIFICATION);
+        assertThat(approved.lineId()).isNull();
+
+        // 4. Submit BACKDATING for revision 2 -> PENDING DEAL_DESK row
+        EvaluateAndSubmitResponse second = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-REV", TENANT_A, sellerOid, "2", "USD",
+                false, true, null, null, false, "Backdating revision 2"));
+        assertThat(second.approvalRequired()).isTrue();
+        assertThat(second.approvalTier()).isEqualTo("DEAL_DESK");
+        assertThat(second.status()).isEqualTo(ApprovalStatus.PENDING);
+
+        // 5. Revision 3 invalidates open PENDING rows -> revision 2 becomes SUPERSEDED, revision 1 stays APPROVED!
+        SupersedePendingResponse superseded = service.supersedePendingOnRevision(TENANT_A, "Q-AMEND-REV", "rev-3");
+        assertThat(superseded.supersededCount()).isEqualTo(1);
+        assertThat(superseded.supersededIds()).containsExactly(second.approvalId());
+
+        String rev1Status = jdbc.queryForObject(
+                "SELECT status FROM approval_requests WHERE id = ?", String.class, first.approvalId());
+        String rev2Status = jdbc.queryForObject(
+                "SELECT status FROM approval_requests WHERE id = ?", String.class, second.approvalId());
+        Long rev2SupersededBy = jdbc.queryForObject(
+                "SELECT superseded_by FROM approval_requests WHERE id = ?", Long.class, second.approvalId());
+        assertThat(rev1Status).isEqualTo("APPROVED");
+        assertThat(rev2Status).isEqualTo("SUPERSEDED");
+        assertThat(rev2SupersededBy).isNotNull();
+
+        List<AmendmentApprovalView> listed = service.listByQuoteId("Q-AMEND-REV");
+        assertThat(listed).hasSize(2);
+        assertThat(listed).allMatch(v -> v.approvalType() == ApprovalType.CONTRACT_MODIFICATION && v.lineId() == null);
+    }
+}

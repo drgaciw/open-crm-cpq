@@ -19,6 +19,7 @@ import com.opencrm.contract.domain.documents.AmendmentDocumentLine;
 import com.opencrm.contract.domain.documents.AmendmentDocumentRevision;
 import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import com.opencrm.contract.domain.documents.AmendmentIntent;
+import com.opencrm.contract.domain.documents.ApplyTargetType;
 import com.opencrm.contract.domain.documents.ApplicationUnitStatus;
 import com.opencrm.contract.domain.documents.ContractHeader;
 import com.opencrm.contract.domain.documents.DocumentKind;
@@ -46,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -550,7 +552,9 @@ class AmendmentWorkflow {
     }
 
     private SubmitFacts facts(AmendmentDocument document) {
-        AmendmentDocumentLine line = lines(document.getId(), document.getCurrentRevisionNo()).get(0);
+        List<AmendmentDocumentLine> docLines = lines(document.getId(), document.getCurrentRevisionNo());
+        List<AmendmentApplicationUnit> docUnits = units(document.getId());
+        AmendmentDocumentLine line = docLines.get(0);
         ContractHeader contract = entityManager.find(ContractHeader.class, document.getContractId());
         SubscriptionFact subscription = subscription(line.getTargetSubscriptionId());
         SubmitFacts facts = SubmitFacts.passing();
@@ -580,15 +584,25 @@ class AmendmentWorkflow {
                 && document.getOneTimeTotal() != null && document.getCreditTotal() != null;
         facts.overrideRequested = line.getOverrideValue() != null || line.getOverrideActor() != null || line.getOverrideReasonCode() != null;
         facts.overrideComplete = line.getOverrideValue() != null && line.getOverrideActor() != null && line.getOverrideReasonCode() != null;
-        facts.hasRemove = line.getActionCode() == ActionCode.REMOVE;
-        facts.removeAfterAdd = true;
-        facts.unitKeysUnique = true;
+        facts.hasRemove = docLines.stream().anyMatch(l ->
+                l.getActionCode() == ActionCode.REMOVE || l.getActionCode() == ActionCode.TERMINATE);
+        facts.removeAfterAdd = ApplicationUnitDependencyOrderer.isRemoveAfterAdd(docLines, docUnits);
+        facts.unitKeysUnique = ApplicationUnitDependencyOrderer.areUnitKeysUnique(docUnits);
         return facts;
     }
 
     private void persistStructure(AmendmentDocument document, int revisionNo, List<LineCommand> lines, CommandContext context) {
+        Map<Integer, Integer> dependencyOrder;
+        try {
+            dependencyOrder = ApplicationUnitDependencyOrderer.dependencyOrderFor(lines);
+        } catch (ApplicationUnitDependencyOrderer.UnsafeUnitOrderException ex) {
+            throw AmendmentCommandException.rule(document.getId(), ex.ruleId(), ex.getMessage(), context);
+        }
         int lineNo = 1;
         for (LineCommand line : lines) {
+            if (line.targetType() == ApplyTargetType.NONE) {
+                continue;
+            }
             AmendmentApplicationUnit unit = entityManager.find(AmendmentApplicationUnit.class,
                     new com.opencrm.contract.domain.documents.AmendmentApplicationUnitKey(document.getId(), line.applicationUnitNo()));
             if (unit == null) {
@@ -596,7 +610,7 @@ class AmendmentWorkflow {
                         .documentId(document.getId())
                         .unitNo(line.applicationUnitNo())
                         .tenantId(document.getTenantId())
-                        .dependencyOrder(line.applicationUnitNo())
+                        .dependencyOrder(dependencyOrder.get(line.applicationUnitNo()))
                         .targetType(line.targetType())
                         .targetRef(line.targetSubscriptionId() == null ? "none" : line.targetSubscriptionId().toString())
                         .observedCommercialRevision(line.observedCommercialRevision())

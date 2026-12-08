@@ -1,0 +1,370 @@
+package com.opencrm.pricing.amendment;
+
+import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.AmendmentPriceMode;
+import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.AmendmentPricePolicyRequest;
+import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.AmendmentPricePolicyResponse;
+import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.ChargeType;
+import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.CreditPolicy;
+import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.OverrideEvidence;
+import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.TerminationFeePolicy;
+import com.opencrm.pricing.renewal.PriceBookAsOfClient;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * DRG-550 deterministic amendment price policy evaluator.
+ *
+ * <p>Implements the closed 3-mode policy ({@code RETAIN_CONTRACTED} default, {@code LIST} via
+ * {@link PriceBookAsOfClient} fail-closed with {@code UNRESOLVED_BASIS}, {@code OVERRIDE} fail-closed
+ * on legal override permission and V14 fields), enforces {@code NO_CREDIT} &amp; {@code NO_FEE}
+ * defaults, refuses negative {@code ONE_TIME} charges ({@code NEGATIVE_ONE_TIME_FORBIDDEN}), wraps
+ * accepted day-stub proration inputs, and emits a canonical SHA-256 {@code traceDigest}.</p>
+ */
+@Service
+public class AmendmentPricePolicyService {
+
+    public static final String CONTRACTED_RATE_REQUIRED = "CONTRACTED_RATE_REQUIRED";
+    public static final String UNRESOLVED_BASIS = "UNRESOLVED_BASIS";
+    public static final String OVERRIDE_LEGAL_PERMISSION_REQUIRED = "OVERRIDE_LEGAL_PERMISSION_REQUIRED";
+    public static final String OVERRIDE_V14_FIELDS_REQUIRED = "OVERRIDE_V14_FIELDS_REQUIRED";
+    public static final String NEGATIVE_ONE_TIME_FORBIDDEN = "NEGATIVE_ONE_TIME_FORBIDDEN";
+    public static final String INVALID_AMENDMENT_PRICE_INPUT = "INVALID_AMENDMENT_PRICE_INPUT";
+
+    private static final BigDecimal ZERO_MONEY = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    private static final BigDecimal FULL_PRORATION = BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP);
+
+    private final ObjectProvider<PriceBookAsOfClient> priceBookAsOfClient;
+
+    public AmendmentPricePolicyService(ObjectProvider<PriceBookAsOfClient> priceBookAsOfClient) {
+        this.priceBookAsOfClient = priceBookAsOfClient;
+    }
+
+    static AmendmentPricePolicyService withoutPriceBookClient() {
+        return withPriceBookAsOfClient(null);
+    }
+
+    static AmendmentPricePolicyService withPriceBookAsOfClient(PriceBookAsOfClient client) {
+        return new AmendmentPricePolicyService(new SingleClientProvider(client));
+    }
+
+    public AmendmentPricePolicyResponse evaluate(AmendmentPricePolicyRequest request) {
+        if (request == null) {
+            throw unprocessable("Amendment price policy request is required", INVALID_AMENDMENT_PRICE_INPUT);
+        }
+        String currencyCode = validateCurrency(request.currencyCode());
+        AmendmentPriceMode mode = request.priceMode() == null
+                ? AmendmentPriceMode.RETAIN_CONTRACTED
+                : request.priceMode();
+        ChargeType chargeType = request.chargeType() == null ? ChargeType.RECURRING : request.chargeType();
+        CreditPolicy creditPolicy = request.creditPolicy() == null ? CreditPolicy.NO_CREDIT : request.creditPolicy();
+        TerminationFeePolicy terminationFeePolicy = request.terminationFeePolicy() == null
+                ? TerminationFeePolicy.NO_FEE
+                : request.terminationFeePolicy();
+
+        BigDecimal quantity = request.quantity();
+        if (quantity == null) {
+            throw unprocessable("quantity is required", INVALID_AMENDMENT_PRICE_INPUT);
+        }
+        if (chargeType == ChargeType.ONE_TIME && quantity.signum() < 0) {
+            throw unprocessable("Negative ONE_TIME charge quantity is forbidden (OQ-550-12)",
+                    NEGATIVE_ONE_TIME_FORBIDDEN);
+        }
+
+        // Resolve unit price strictly per closed 3-mode policy
+        BigDecimal effectiveUnitPrice;
+        String resolvedPriceBookVersionId = null;
+        BigDecimal resolvedListUnitPrice = null;
+        OverrideEvidence overrideEvidence = null;
+
+        switch (mode) {
+            case RETAIN_CONTRACTED -> {
+                if (request.contractedUnitPrice() == null || request.contractedUnitPrice().signum() < 0) {
+                    throw unprocessable("contractedUnitPrice (>= 0) is required for RETAIN_CONTRACTED mode",
+                            CONTRACTED_RATE_REQUIRED);
+                }
+                effectiveUnitPrice = unitScale(request.contractedUnitPrice());
+            }
+            case LIST -> {
+                PriceBookAsOfClient client = priceBookAsOfClient == null ? null : priceBookAsOfClient.getIfAvailable();
+                if (client == null
+                        || request.effectiveDate() == null
+                        || isBlank(request.productExternalId())) {
+                    throw unprocessable(
+                            "LIST mode requires PriceBookAsOfClient, effectiveDate, and productExternalId; no fallback to contracted price",
+                            UNRESOLVED_BASIS);
+                }
+                Optional<PriceBookAsOfClient.ResolvedAsOfPrice> resolved;
+                try {
+                    resolved = client.resolveAsOf(new PriceBookAsOfClient.PriceBookAsOfQuery(
+                            request.effectiveDate(),
+                            request.productExternalId().trim(),
+                            currencyCode,
+                            blankToNull(request.region()),
+                            blankToNull(request.unitOfMeasure()),
+                            request.priceBookId()));
+                } catch (RuntimeException ex) {
+                    resolved = Optional.empty();
+                }
+                if (resolved == null || resolved.isEmpty()) {
+                    throw unprocessable(
+                            "As-of list price lookup returned no unique match; failing closed with no fallback to contracted price",
+                            UNRESOLVED_BASIS);
+                }
+                PriceBookAsOfClient.ResolvedAsOfPrice asOf = resolved.get();
+                if (asOf.listUnit() == null || asOf.listUnit().signum() < 0 || isBlank(asOf.versionId())) {
+                    throw unprocessable("As-of list price response is incomplete", UNRESOLVED_BASIS);
+                }
+                effectiveUnitPrice = unitScale(asOf.listUnit());
+                resolvedListUnitPrice = effectiveUnitPrice;
+                resolvedPriceBookVersionId = asOf.versionId().trim();
+            }
+            case OVERRIDE -> {
+                if (!Boolean.TRUE.equals(request.legalOverridePermitted())) {
+                    throw unprocessable(
+                            "OVERRIDE mode requires legalOverridePermitted=true (A9 / OQ-550-6)",
+                            OVERRIDE_LEGAL_PERMISSION_REQUIRED);
+                }
+                if (isBlank(request.overrideActor())
+                        || isBlank(request.overrideReasonCode())
+                        || isBlank(request.approvalRef())
+                        || request.overrideValue() == null) {
+                    throw unprocessable(
+                            "OVERRIDE mode requires all V14 fields: overrideActor, overrideReasonCode, overrideValue, and approvalRef",
+                            OVERRIDE_V14_FIELDS_REQUIRED);
+                }
+                if (request.overrideValue().signum() < 0) {
+                    if (chargeType == ChargeType.ONE_TIME) {
+                        throw unprocessable("Negative ONE_TIME overrideValue is forbidden (OQ-550-12)",
+                                NEGATIVE_ONE_TIME_FORBIDDEN);
+                    }
+                    throw unprocessable("overrideValue must be >= 0", OVERRIDE_V14_FIELDS_REQUIRED);
+                }
+                effectiveUnitPrice = unitScale(request.overrideValue());
+                overrideEvidence = new OverrideEvidence(
+                        request.overrideActor().trim(),
+                        request.overrideReasonCode().trim(),
+                        effectiveUnitPrice,
+                        request.approvalRef().trim());
+            }
+            default -> throw unprocessable("Unsupported price mode", INVALID_AMENDMENT_PRICE_INPUT);
+        }
+
+        // Accepted day-stub proration inputs (never reviving rule-007)
+        Integer remainingDays = request.remainingDays();
+        Integer billingPeriodDays = request.billingPeriodDays();
+        BigDecimal prorationFactor = computeProrationFactor(remainingDays, billingPeriodDays);
+
+        BigDecimal rawExtended = money(effectiveUnitPrice
+                .multiply(quantity, MathContext.DECIMAL128)
+                .multiply(prorationFactor, MathContext.DECIMAL128));
+
+        if (chargeType == ChargeType.ONE_TIME && rawExtended.signum() < 0) {
+            throw unprocessable("Negative ONE_TIME charge amount is forbidden (OQ-550-12)",
+                    NEGATIVE_ONE_TIME_FORBIDDEN);
+        }
+
+        BigDecimal terminationFeeAmount = resolveTerminationFee(terminationFeePolicy, request.explicitTerminationFee());
+
+        BigDecimal grossAmount;
+        BigDecimal creditAmount;
+        BigDecimal netAmount;
+        if (rawExtended.signum() < 0) {
+            grossAmount = ZERO_MONEY;
+            if (creditPolicy == CreditPolicy.NO_CREDIT) {
+                creditAmount = ZERO_MONEY;
+                netAmount = money(terminationFeeAmount);
+            } else {
+                creditAmount = rawExtended.abs();
+                netAmount = money(rawExtended.add(terminationFeeAmount));
+            }
+        } else {
+            grossAmount = rawExtended;
+            creditAmount = ZERO_MONEY;
+            netAmount = money(grossAmount.add(terminationFeeAmount));
+        }
+
+        String traceDigest = computeDigest(
+                currencyCode, mode, chargeType, creditPolicy, terminationFeePolicy,
+                quantity, effectiveUnitPrice, resolvedPriceBookVersionId, resolvedListUnitPrice,
+                remainingDays, billingPeriodDays, prorationFactor,
+                grossAmount, creditAmount, terminationFeeAmount, netAmount, overrideEvidence);
+
+        return new AmendmentPricePolicyResponse(
+                currencyCode,
+                mode,
+                chargeType,
+                creditPolicy,
+                terminationFeePolicy,
+                quantity,
+                effectiveUnitPrice,
+                resolvedPriceBookVersionId,
+                resolvedListUnitPrice,
+                remainingDays,
+                billingPeriodDays,
+                prorationFactor,
+                grossAmount,
+                creditAmount,
+                terminationFeeAmount,
+                netAmount,
+                overrideEvidence,
+                traceDigest
+        );
+    }
+
+    private static BigDecimal computeProrationFactor(Integer remainingDays, Integer billingPeriodDays) {
+        if (remainingDays == null && billingPeriodDays == null) {
+            return FULL_PRORATION;
+        }
+        if (remainingDays == null || billingPeriodDays == null) {
+            throw unprocessable("remainingDays and billingPeriodDays must both be supplied together",
+                    INVALID_AMENDMENT_PRICE_INPUT);
+        }
+        if (billingPeriodDays <= 0 || remainingDays < 0 || remainingDays > billingPeriodDays) {
+            throw unprocessable("Invalid day-stub proration bounds (0 <= remainingDays <= billingPeriodDays, period > 0)",
+                    INVALID_AMENDMENT_PRICE_INPUT);
+        }
+        return BigDecimal.valueOf(remainingDays)
+                .divide(BigDecimal.valueOf(billingPeriodDays), 6, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal resolveTerminationFee(TerminationFeePolicy policy, BigDecimal explicitFee) {
+        if (policy == TerminationFeePolicy.NO_FEE) {
+            return ZERO_MONEY;
+        }
+        if (explicitFee == null || explicitFee.signum() < 0) {
+            throw unprocessable("EXPLICIT_FEE policy requires explicitTerminationFee >= 0",
+                    INVALID_AMENDMENT_PRICE_INPUT);
+        }
+        return money(explicitFee);
+    }
+
+    private static String validateCurrency(String currencyCode) {
+        if (currencyCode == null || !currencyCode.trim().matches("^[A-Z]{3}$")) {
+            throw unprocessable("currencyCode must be three upper-case letters", INVALID_AMENDMENT_PRICE_INPUT);
+        }
+        return currencyCode.trim();
+    }
+
+    private static BigDecimal unitScale(BigDecimal value) {
+        return value.setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal money(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String blankToNull(String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    private static String fmt(BigDecimal value) {
+        return value == null ? "null" : value.stripTrailingZeros().toPlainString();
+    }
+
+    private static BusinessException unprocessable(String message, String errorCode) {
+        return new BusinessException(message, HttpStatus.UNPROCESSABLE_CONTENT, errorCode);
+    }
+
+    private static String computeDigest(
+            String currencyCode,
+            AmendmentPriceMode mode,
+            ChargeType chargeType,
+            CreditPolicy creditPolicy,
+            TerminationFeePolicy terminationFeePolicy,
+            BigDecimal quantity,
+            BigDecimal effectiveUnitPrice,
+            String resolvedPriceBookVersionId,
+            BigDecimal resolvedListUnitPrice,
+            Integer remainingDays,
+            Integer billingPeriodDays,
+            BigDecimal prorationFactor,
+            BigDecimal grossAmount,
+            BigDecimal creditAmount,
+            BigDecimal terminationFeeAmount,
+            BigDecimal netAmount,
+            OverrideEvidence overrideEvidence) {
+        StringBuilder sb = new StringBuilder(384);
+        sb.append("v1|amendment-price")
+                .append("|ccy=").append(currencyCode)
+                .append("|mode=").append(mode.name())
+                .append("|charge=").append(chargeType.name())
+                .append("|creditPolicy=").append(creditPolicy.name())
+                .append("|termFeePolicy=").append(terminationFeePolicy.name())
+                .append("|qty=").append(fmt(quantity))
+                .append("|unit=").append(effectiveUnitPrice.toPlainString())
+                .append("|pbVer=").append(resolvedPriceBookVersionId == null ? "null" : resolvedPriceBookVersionId)
+                .append("|listUnit=").append(resolvedListUnitPrice == null ? "null" : resolvedListUnitPrice.toPlainString())
+                .append("|remDays=").append(remainingDays)
+                .append("|periodDays=").append(billingPeriodDays)
+                .append("|proration=").append(prorationFactor.toPlainString())
+                .append("|gross=").append(grossAmount.toPlainString())
+                .append("|credit=").append(creditAmount.toPlainString())
+                .append("|termFee=").append(terminationFeeAmount.toPlainString())
+                .append("|net=").append(netAmount.toPlainString());
+        if (overrideEvidence != null) {
+            sb.append("|override=")
+                    .append(overrideEvidence.overrideActor()).append(':')
+                    .append(overrideEvidence.overrideReasonCode()).append(':')
+                    .append(overrideEvidence.overrideValue().toPlainString()).append(':')
+                    .append(overrideEvidence.approvalRef());
+        } else {
+            sb.append("|override=null");
+        }
+        return sha256(sb.toString());
+    }
+
+    private static String sha256(String canonical) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(StandardCharsets.UTF_8));
+            return "sha256:" + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is required by every JVM", e);
+        }
+    }
+
+    private record SingleClientProvider(PriceBookAsOfClient client) implements ObjectProvider<PriceBookAsOfClient> {
+        @Override
+        public PriceBookAsOfClient getObject(Object... args) throws BeansException {
+            return client;
+        }
+
+        @Override
+        public PriceBookAsOfClient getIfAvailable() throws BeansException {
+            return client;
+        }
+
+        @Override
+        public PriceBookAsOfClient getIfUnique() throws BeansException {
+            return client;
+        }
+
+        @Override
+        public PriceBookAsOfClient getObject() throws BeansException {
+            return client;
+        }
+
+        @Override
+        public Iterator<PriceBookAsOfClient> iterator() {
+            return client == null ? List.<PriceBookAsOfClient>of().iterator() : List.of(client).iterator();
+        }
+    }
+}
