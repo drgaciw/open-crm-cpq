@@ -1,6 +1,7 @@
 package com.opencrm.quote.quote;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.*;
 import java.math.BigDecimal;
@@ -50,10 +51,19 @@ public class QuoteContinuationRequest {
     /** Server-recorded asset ids. Callers do not choose the lines by sending this. */
     private List<String> renewalAssetIds;
 
+    /** Optional DRG-536 multi-line continuation items; when absent/empty, legacy single-line fields apply. */
+    @Valid
+    private List<ContinuationLineItemRequest> lines;
+
+    @JsonIgnore
+    public boolean isMultiLine() {
+        return lines != null && !lines.isEmpty();
+    }
+
     @JsonIgnore
     @AssertTrue(message = "A continuation needs a source line and a positive quantity")
     public boolean continuationIdentitiesPresent() {
-        if (renewalSourceMode == RenewalSourceMode.FROM_ACTIVE_ASSETS) {
+        if (renewalSourceMode == RenewalSourceMode.FROM_ACTIVE_ASSETS || isMultiLine()) {
             return true;
         }
         return sourceSubscriptionLineUuid != null && !sourceSubscriptionLineUuid.isBlank()

@@ -1,10 +1,21 @@
 # DRG-536 — Multi-line amendment support: residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 15:59 UTC` (`10:59 EST`) per `DEC-018`.
+**Owner decision:** Accepted (recommended `OQ-536-*` defaults adopted per `DEC-018`; backward-compatible multi-line continuation authorized in `quote-service` with all runtime flags default-off) — `drg` at `2026-12-08 15:59 UTC` (`10:59 EST`).
+
+> **Owner Sign-Off (`2026-12-08 15:59 UTC` / `10:59 EST`, Project Owner `drg`, `DEC-018`):**
+>
+> > Project owner `drg` replied `"i confirm"` authorizing Loop 1 (Waves 13–15, Issues 1–12 of 53) and signing off as owner on the 6 Proposed-brief items (`DRG-339`, `DRG-341`, `DRG-536`, `DRG-537`, `DRG-548`, `DRG-556`) while keeping all runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-536-*` Defaults (`DEC-018`, Wave 13):** Recommended `OQ-536-*` defaults are adopted for Wave 13 `quote-service` implementation: backward-compatible optional `List<ContinuationLineItemRequest>` on `QuoteContinuationRequest` alongside single-line fields, per-line source mapping in `QuoteContinuationPolicy` / `QuoteContinuationService`, unique non-null `sourceSubscriptionLineUuid` (`409 SUBSCRIPTION_CONTINUATION_INVALID` on duplicate per `OQ-536-4`), multiple `ADD` lines sharing the same `productExternalId` allowed, same target subscription/contract, plus unit and PostgreSQL 16 integration tests.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-536](https://linear.app/drgamtd-workspace/issue/DRG-536/no-multi-line-amendment-support) (RA-02).
 
-**Status:** Proposed residual Decision brief. This file **cites** the merged multi-line design note ([#664](https://github.com/drgaciw/open-crm-cpq/pull/664) → [story-drg-536-multi-line-amendment-design-note.md](story-drg-536-multi-line-amendment-design-note.md)), **restates Adopted constraints from other records without reopening them**, and renumbers the design note's still-open forks as **Proposed OQ-536-\***. **It authorizes no production code path, no schema change, no Flyway migration (including CAM slots V1_16–V1_21 reserved by #805–#812), no edit of `QuoteContinuationRequest` / `QuoteContinuationService` / `QuoteContinuationPolicy`, no feature flag, no Kafka consumer registration, no S3–S8 enablement, no S7 backfill run, no asset-write path, no dual-read / Jev / ramp flip, and no deploy.** Product / schema / flag work that lands multi-line authoring or apply is **NO-GO** until the owner closes the residual OQ-536-\* forks below (or explicitly defers a named fork with words and a time).
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* Proposed residual Decision brief. This file **cites** the merged multi-line design note ([#664](https://github.com/drgaciw/open-crm-cpq/pull/664) → [story-drg-536-multi-line-amendment-design-note.md](story-drg-536-multi-line-amendment-design-note.md)), **restates Adopted constraints from other records without reopening them**, and renumbers the design note's still-open forks as **Proposed OQ-536-\***. **It authorizes no production code path, no schema change, no Flyway migration (including CAM slots V1_16–V1_21 reserved by #805–#812), no edit of `QuoteContinuationRequest` / `QuoteContinuationService` / `QuoteContinuationPolicy`, no feature flag, no Kafka consumer registration, no S3–S8 enablement, no S7 backfill run, no asset-write path, no dual-read / Jev / ramp flip, and no deploy.** Product / schema / flag work that lands multi-line authoring or apply is **NO-GO** until the owner closes the residual OQ-536-\* forks below (or explicitly defers a named fork with words and a time).
 
 **Base:** `main` at `0a3f0f8e7552aaf5b9fc1321c357e2fe4e32b225`.
 

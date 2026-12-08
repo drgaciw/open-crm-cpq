@@ -14,6 +14,7 @@ import {
 } from './asset.model';
 import {
   QUOTE_CONTINUATION_OPERATIONS,
+  type ContinuationLineItemRequest,
   type QuoteContinuationRequest,
   type QuoteDto,
 } from './quote.model';
@@ -257,7 +258,25 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'renewalPolicyAccountId',
         'renewalPolicyAgreementId',
         'renewalAssetIds',
+        'lines',
       ] satisfies (keyof QuoteContinuationRequest)[],
+    );
+    expectFeCoversBackend(
+      'ContinuationLineItemRequest',
+      javaFields(
+        'backend/services/quote-service/src/main/java/com/opencrm/quote/quote/ContinuationLineItemRequest.java',
+      ),
+      [
+        'sourceSubscriptionLineUuid',
+        'action',
+        'productExternalId',
+        'productName',
+        'lineItemType',
+        'productType',
+        'billingFrequency',
+        'quantity',
+        'unitPrice',
+      ] satisfies (keyof ContinuationLineItemRequest)[],
     );
     expect(QUOTE_CONTINUATION_OPERATIONS).toContain('RENEWAL');
     expect(QUOTE_CONTINUATION_OPERATIONS).toContain('EXTENSION');
@@ -429,6 +448,7 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'backdatingReasonCode',
         'currency',
         'lines',
+        'intent',
       ] satisfies (keyof CreateAmendment)[],
     );
   });

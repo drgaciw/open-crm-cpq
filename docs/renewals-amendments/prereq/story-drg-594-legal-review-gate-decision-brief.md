@@ -82,7 +82,7 @@ Do **not** rewrite [#666](https://github.com/drgaciw/open-crm-cpq/pull/666) or C
 
 ### #666 governance routing — G1..G9 (cite only)
 
-`verified by reading docs`. Joint frame with [DRG-560](https://linear.app/drgamtd-workspace/issue/DRG-560). Defaults there keep legal as the `DRAFT`→`IN_REVIEW` guard (**G4**), commercial `CONTRACT_MODIFICATION` as a separate `IN_REVIEW`→`APPROVED` row when OQ17 fires (**G1/G2**), and leave the classification event type **OPEN** (**G9**). Those rows stay Proposed in that frame; this residual brief does not close them and does not implement them.
+`verified by reading docs`. Joint frame with [DRG-560](https://linear.app/drgamtd-workspace/issue/DRG-560). Defaults there keep legal as the `DRAFT`→`IN_REVIEW` guard (**G4**), commercial `CONTRACT_MODIFICATION` as a separate `IN_REVIEW`→`APPROVED` row when OQ17 fires (**G1/G2**), and leave the classification event type **OPEN** (**G9**). Those rows stay Proposed in that frame — **except G1 / OQ-560-1**, which is now recorded as **Decided, option A** per [DRG-934](https://linear.app/drgamtd-workspace/issue/DRG-934) (`dca851a0`); this residual brief does not close or implement the remaining rows.
 
 ### Spine-dependent Proposed ACs (cite only)
 
@@ -100,7 +100,7 @@ Do **not** rewrite [#666](https://github.com/drgaciw/open-crm-cpq/pull/666) or C
 
 ## Remaining owner forks (OQx)
 
-Every row below is **Proposed, unaccepted, owner decision required**. Alternatives sit beside the recommendation. Picking a row authorizes **no** code, migration, flag, state-machine change, or deploy. Product code for the legal-review gate stays **NO-GO** until they are closed (or explicitly deferred).
+Every row below except **OQ-594-1** (recorded at option B / `594-F1-B` per [DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933)) is **Proposed, unaccepted, owner decision required**. Alternatives sit beside the recommendation. Picking a row authorizes **no** code, migration, flag, state-machine change, or deploy. Product code for the legal-review gate stays **NO-GO** until they are closed (or explicitly deferred).
 
 | ID | Question | Recommendation (Proposed) | Alternatives | Depends on / blocked by |
 |---|---|---|---|---|

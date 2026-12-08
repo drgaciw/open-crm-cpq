@@ -1,6 +1,17 @@
 # DRG-596 — Renewal automation settings: Decision brief (Wave-2 residual)
 
-**Status:** Proposal only. Wave-2 residual Decision brief for CPQ Decision scoring. This file does **not** accept [`renewal-policy-spec.md`](renewal-policy-spec.md), amend the [delegated decision record](delegated-renewals-amendments-decisions-2026-10-17.md), authorize an implementation brief, authorize product code, flip a flag, register a consumer, enable the renewal outbox relay, enable ramp, bypass any asset-write hold, or deploy. Every residual fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 16:57 UTC` (`11:57 EST`) per `DEC-020`.
+**Owner decision:** Accepted (recommended `OQ-596-*` defaults adopted per `DEC-020`; Loop 2 **Wave 17 `w01`** delivery in CAM `V1_34` paired with `DRG-592`, with `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, zero background auto-draft cron/consumer enabled, and all runtime flags default-off) — `drg` at `2026-12-08 16:57 UTC` (`11:57 EST`).
+
+> **Owner Sign-Off (`2026-12-08 16:57 UTC` / `11:57 EST`, Project Owner `drg`, `DEC-020`):**
+>
+> > Project owner `drg` approved Loop 2 (Waves 16–18, Issues 13–24 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 2 decision briefs while keeping all runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-596-*` Defaults (`DEC-020`, Wave 17 `w01`):** Recommended `OQ-596-*` defaults are adopted for Wave 17 CAM delivery (`V1_34__add_amendment_modes_and_renewal_settings.sql` + manual non-`CASCADE` rollback): sibling `contract_renewal_settings` (`auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `auto_kickoff_lead_days=90`, nullable `notice_period_days` override) + append-only `contract_renewal_settings_audit`, fail-closed `RenewalAutomationSettingsService` + DTO API, and pure `evaluateKickoffEligibility` matrix (`OPT_IN_DISABLED` / `OUTSIDE_LEAD_WINDOW` / `DUPLICATE_OPEN_RENEWAL_NOOP` / `ELIGIBLE_FOR_DRAFT`); zero background auto-draft cron or Kafka consumer enabled.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* Proposal only. Wave-2 residual Decision brief for CPQ Decision scoring. This file does **not** accept [`renewal-policy-spec.md`](renewal-policy-spec.md), amend the [delegated decision record](delegated-renewals-amendments-decisions-2026-10-17.md), authorize an implementation brief, authorize product code, flip a flag, register a consumer, enable the renewal outbox relay, enable ramp, bypass any asset-write hold, or deploy. Every residual fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
 
 **Date:** 2026-11-06. **Project:** OPEN-CRM-CPQ. **Team:** DRG. **Cluster:** `renewal-automation`. **Story:** [DRG-596](https://linear.app/drgamtd-workspace/issue/DRG-596/renewal-automation-settings-auto-renew-opt-in-default-off-notice) (RA-62). Linear read this pass: **In Review**. Notion mirror: [DRG-596 backlog row](https://app.notion.com/p/3fbf7cb4e4df814a81e3e243c111b80f) (Linear is source of status).
 

@@ -14,5 +14,19 @@ public record RenewalUpliftRequest(
         BigDecimal quantity,
         Integer termMonths,
         RenewalPriceAsOfPins pins,
-        List<RenewalUpliftRung> rungs) {
+        List<RenewalUpliftRung> rungs,
+        String productExternalId,
+        String region,
+        Long priceBookId,
+        String unitOfMeasure) {
+
+    public RenewalUpliftRequest(
+            String currency,
+            BigDecimal exitNet,
+            BigDecimal quantity,
+            Integer termMonths,
+            RenewalPriceAsOfPins pins,
+            List<RenewalUpliftRung> rungs) {
+        this(currency, exitNet, quantity, termMonths, pins, rungs, null, null, null, null);
+    }
 }

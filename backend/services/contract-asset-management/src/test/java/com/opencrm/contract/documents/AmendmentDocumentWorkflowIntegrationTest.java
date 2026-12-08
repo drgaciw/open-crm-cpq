@@ -5,6 +5,7 @@ import com.opencrm.contract.domain.documents.ActionCode;
 import com.opencrm.contract.domain.documents.ActorType;
 import com.opencrm.contract.domain.documents.AmendmentDocumentEvent;
 import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
+import com.opencrm.contract.domain.documents.AmendmentIntent;
 import com.opencrm.contract.domain.documents.ApplyTargetType;
 import com.opencrm.contract.domain.documents.BusinessCategory;
 import com.opencrm.contract.domain.documents.ChargeType;
@@ -483,6 +484,102 @@ class AmendmentDocumentWorkflowIntegrationTest {
     }
 
     @Test
+    void drg942_backdatedAmendmentRequiresLegalReviewEvenWithSameProductUpdate() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        String source = seedSourcePeriod(fixture.subscriptionId, "sku-1");
+        seedQuoteLine(fixture, "sku-1");
+        LineCommand update = new LineCommand(fixture.changeLineRef, ActionCode.UPDATE, BusinessCategory.UPSELL,
+                ApplyTargetType.SUBSCRIPTION, fixture.subscriptionId, source, QuantitySemantics.DELTA,
+                BigDecimal.ONE, BigDecimal.ONE, new BigDecimal("2"),
+                LocalDate.parse("2026-06-01"), LocalDate.parse("2026-12-31"),
+                ChargeType.RECURRING, PriceAsOf.EFFECTIVE_DATE, PolicySlot.AMENDMENT, 1, 0L);
+        CreateAmendment backdated = new CreateAmendment(
+                fixture.lifecycleChangeId, 1, fixture.targetQuoteId, "caller-snap", fixture.policy,
+                LocalDate.parse("2026-06-05"), LocalDate.parse("2026-06-01"), "COMMERCIAL_EXCEPTION", "USD", List.of(update));
+        AmendmentView draft = documents.create(fixture.contract.getId(), backdated, context(fixture, "drg942-bd-create"));
+        AmendmentView priced = revisions.installPricing(draft.id(), 1, pricing(fixture, draft, "sku-1"),
+                context(fixture, "drg942-bd-price"));
+        assertLegalReviewRequired(fixture, priced, "drg942-bd");
+    }
+
+    @Test
+    void drg942_currencyMismatchAgainstSubscriptionRequiresLegalReview() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        seedExistingSaasSeat(fixture);
+        CreateAmendment eurCreate = create(fixture).withCurrency("EUR");
+        AmendmentView draft = documents.create(fixture.contract.getId(), eurCreate, context(fixture, "drg942-eur-create"));
+        InstallPricing eurPricing = new InstallPricing(draft.version(), fixture.lifecycleChangeId, 1, fixture.targetQuoteId,
+                "caller-snap", HASH, "policy", "v1", "decision-1", "trace-1", "EUR",
+                new BigDecimal("10.0000"), new BigDecimal("10.0000"), BigDecimal.ZERO, BigDecimal.ZERO,
+                List.of(new PricedLine(fixture.changeLineRef, "sku-1", "pb-1", HASH,
+                        "policy", "v1", "decision-1", "trace-1",
+                        new BigDecimal("10.0000"), new BigDecimal("10.0000"))));
+        AmendmentView priced = revisions.installPricing(draft.id(), 1, eurPricing, context(fixture, "drg942-eur-price"));
+        assertLegalReviewRequired(fixture, priced, "drg942-eur");
+    }
+
+    @Test
+    void drg942_templateAndEvidenceClassHeaderEditsRequireLegalReview() {
+        Fixture templated = fixture(SignaturePolicy.CLICK_THROUGH);
+        seedExistingSaasSeat(templated);
+        AmendmentView templatedPriced = pricedAdd(templated, "sku-1", "drg942-tpl");
+        jdbc.update("UPDATE amendment_documents SET template_id = 'custom-msa-v2' WHERE id = ?", templatedPriced.id());
+        assertLegalReviewRequired(templated, templatedPriced, "drg942-tpl");
+
+        Fixture nonStandard = fixture(SignaturePolicy.CLICK_THROUGH);
+        seedExistingSaasSeat(nonStandard);
+        AmendmentView nonStandardPriced = pricedAdd(nonStandard, "sku-1", "drg942-ev");
+        jdbc.update("UPDATE amendment_documents SET evidence_class = 'LEGACY' WHERE id = ?", nonStandardPriced.id());
+        assertLegalReviewRequired(nonStandard, nonStandardPriced, "drg942-ev");
+    }
+
+    @Test
+    void drg942_signaturePolicyChangeVsPriorExecutedAmendmentRequiresLegalReview() {
+        Fixture first = fixture(SignaturePolicy.CLICK_THROUGH);
+        executeClickThrough(first, "drg942-prior");
+
+        Fixture second = new Fixture(first.contract, first.tenant, UUID.randomUUID(), UUID.randomUUID(),
+                first.subscriptionId, SignaturePolicy.NOT_REQUIRED);
+        seedExistingSaasSeat(second);
+        AmendmentView priced = pricedAdd(second, "sku-1", "drg942-sig");
+        assertLegalReviewRequired(second, priced, "drg942-sig");
+    }
+
+    @Test
+    void drg548_copyOnCreateStoresCanonicalRenewIntentAndRejectsNonCanonicalTokens() throws Exception {
+        Fixture fixture = fixture(SignaturePolicy.NOT_REQUIRED);
+        String renewJson = createJson(fixture, fixture.lifecycleChangeId, "RENEW");
+        mvc.perform(post("/api/v1/contracts/{id}/amendments", fixture.contract.getId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .headers(headers(fixture, "drg548-renew"))
+                        .content(renewJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("DRAFT"));
+
+        var stored = documentRows.findByTenantIdAndLifecycleChangeId(fixture.tenant, fixture.lifecycleChangeId)
+                .orElseThrow();
+        assertThat(stored.getIntent()).isEqualTo(AmendmentIntent.RENEW);
+
+        // Same lifecycleChangeId with different intent triggers IDEMPOTENCY_CONFLICT
+        assertThatThrownBy(() -> documents.create(
+                fixture.contract.getId(), create(fixture).withIntent("AMEND"), context(fixture, "drg548-conflict")))
+                .isInstanceOf(AmendmentCommandException.class)
+                .extracting(ex -> ((AmendmentCommandException) ex).getErrorCode())
+                .isEqualTo("IDEMPOTENCY_CONFLICT");
+
+        for (String invalid : List.of("EXTEND", "EXPAND", "EXTENSION", "EXPANSION", "UNKNOWN")) {
+            UUID badLifecycleId = UUID.randomUUID();
+            mvc.perform(post("/api/v1/contracts/{id}/amendments", fixture.contract.getId())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .headers(headers(fixture, "drg548-bad-" + invalid))
+                            .content(createJson(fixture, badLifecycleId, invalid)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value(AmendmentIntentPolicy.INVALID_AMENDMENT_INTENT));
+            assertThat(documentRows.findByTenantIdAndLifecycleChangeId(fixture.tenant, badLifecycleId)).isEmpty();
+        }
+    }
+
+    @Test
     void drg461_viewLinksEachRevisionToItsQuoteVersionAndEachLineToTheAcceptedLineItChanges() {
         Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
         String source = seedSourcePeriod(fixture.subscriptionId, "sku-1");
@@ -769,16 +866,21 @@ class AmendmentDocumentWorkflowIntegrationTest {
     }
 
     private String createJson(Fixture fixture, UUID lifecycleChangeId) {
+        return createJson(fixture, lifecycleChangeId, null);
+    }
+
+    private String createJson(Fixture fixture, UUID lifecycleChangeId, String intent) {
+        String intentField = intent == null ? "" : "\"intent\":\"%s\",".formatted(intent);
         return """
                 {"lifecycleChangeId":"%s","lifecycleChangeRevision":1,"targetQuoteId":"%s",
                 "inputsSnapshotRef":"caller-snap","signaturePolicy":"%s","actionDate":"2026-06-01",
-                "contractEffectiveDate":"2026-06-01","backdatingReasonCode":null,"currency":"USD",
+                "contractEffectiveDate":"2026-06-01","backdatingReasonCode":null,"currency":"USD",%s
                 "lines":[{"changeLineRef":"%s","action":"ADD","category":"UPSELL","targetType":"SUBSCRIPTION",
                 "targetSubscriptionId":"%s","sourceAcceptedLineUuid":null,"semantics":"DELTA",
                 "startQty":1,"deltaQty":1,"endQty":2,"effectiveFrom":"2026-06-01","effectiveTo":"2026-12-31",
                 "chargeType":"RECURRING","priceAsOf":"EFFECTIVE_DATE","policySlot":"AMENDMENT",
                 "applicationUnitNo":1,"observedCommercialRevision":0}]}
-                """.formatted(lifecycleChangeId, fixture.targetQuoteId, fixture.policy,
+                """.formatted(lifecycleChangeId, fixture.targetQuoteId, fixture.policy, intentField,
                 fixture.changeLineRef, fixture.subscriptionId);
     }
 

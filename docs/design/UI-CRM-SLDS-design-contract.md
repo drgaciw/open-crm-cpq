@@ -505,8 +505,9 @@ Found while reviewing this contract against `main` on 2026-12-05. **Status:** D1
 - [x] Quote detail DRAFT tier suggestion uses the agent panel + tools slot (on demand; never auto-submits)
 - [x] No `opencrm.jev.*.enabled` flips in this change
 - [x] Playwright smoke: agent panel open / close and labelled disabled state
-  - Evidence: DRG-751 run (same as above): `PASS lead detail agent panel present + collapsible`, `PASS deal detail agent panel disabled + labelled`.
-  - Gaps: Quote DRAFT panel was `SKIP` (quote-service HTTP 503); the log has no separate check for an **absent** state.
+  - Evidence (live CRM): DRG-751 run (same as above): `PASS lead detail agent panel present + collapsible`, `PASS deal detail agent panel disabled + labelled`.
+  - Evidence (`MOCKED_TRANSPORT_PROOF`, real Chromium `159.0.8154.6`, SHA `82800db8`, 2026-12-08, `frontend/e2e/uat-drg-752-phase4-jev.mjs --mode=mock --port=4217`): `PASS P3-1` — Quote `DRAFT` (`/quotes/103`) panel expand/collapse + tools slot + advisory `Accept` (0 auto-submit calls), Lead detail (`/leads/201`) present + collapsible, Opportunity/Deal detail (`/deals/301`) labelled disabled (`"AI advice is not turned on for this area."`) + `"AI advice off"` chip, and explicit **absent** state (`0` panels) verified on Contact detail (`/contacts/401`) and non-`DRAFT` (`SENT`) Quote detail (`/quotes/102`). See [`docs/plans/drg-752-jev-advisory-uat-verification.md`](../plans/drg-752-jev-advisory-uat-verification.md).
+  - Remaining live-stack gap: `LIVE_SERVICE_PROOF` (`--mode=live`) failed closed (HTTP `502` on `/api/v1/quotes`, `/api/v1/products`, `/api/v1/leads`) because live gateway + CPQ backend services are not booted on this host (`127.0.0.1:8081` left untouched per `AGENTS.md`). Quote `DRAFT` live-stack UAT remains pending a booted gateway + `quote-service`.
 
 ### Phase 4: CPQ sales workspace (Quote detail) ⚠️ code done, browser UAT open
 
@@ -521,7 +522,8 @@ Found while reviewing this contract against `main` on 2026-12-05. **Status:** D1
 - [x] Quote-service-down stays labelled via the error banner / Retry (no silent empty)
 - [x] Vitest for quotes-detail Phase 4 green (`cpq-quotes` 167/167, 2026-11-12)
 - [ ] Browser UAT of Quote detail tabs + bulk-select + toasts
-  - Open: quote-service was not exercised live; covered only by Vitest. Excluded from goal Done by `quote_service_full_cpq`. The DRG-751 log has no Quote detail tabs, bulk-select or toast check (`/quotes shell` loading is not that evidence).
+  - `MOCKED_TRANSPORT_PROOF` PASS (real Chromium `159.0.8154.6`, SHA `82800db8`, 2026-12-08, `frontend/e2e/uat-drg-752-phase4-jev.mjs --mode=mock --port=4217`, 6/6 journeys, 0 `pageerror`/console errors): `P4-1` (`PageHeader` highlights Status/Total/ARR + `Lines`/`Pricing`/`Documents` tabs), `P4-2` (`quote-lines-table` per-row + select-all + `"Remove selected"` + invalid inline line edit disables `Submit`, save re-enables `Submit`), `P4-3` (Calculate / Submit / Send toasts + HTTP `503` `.error-banner[role="alert"]` + Retry recovery), `JEV-1` (Catalog `"New Product"` create + reload `/catalog` search persistence), `COPY-1` (`"Opportunities"` copy). See [`docs/plans/drg-752-jev-advisory-uat-verification.md`](../plans/drg-752-jev-advisory-uat-verification.md).
+  - **Open (`LIVE_SERVICE_PROOF` pending):** Checkbox stays unchecked until live gateway + `quote-service` + `product-service` are booted and exercised without mocks (`--mode=live` honestly failed closed with HTTP `502` on `82800db8`; `127.0.0.1:8081` untouched per `AGENTS.md`). Excluded from goal Done by `quote_service_full_cpq`. The DRG-751 log has no Quote detail tabs, bulk-select or toast check (`/quotes shell` loading is not that evidence).
 
 **Follow-up (non-blocking; Jev `yes_with_followup`, conf 0.36):** add custom cell templates to `DataTableComponent`, then migrate quote lines off `quote-lines-table`.
 
@@ -551,14 +553,14 @@ Evaluated 2026-11-13 via `frontend/e2e/lib/decide.mjs` → OpenRouter `typesafe/
 | --- | --- | --- | --- | --- |
 | `jev_flags_off` | hard (1.00) | hold / safety | No `opencrm.jev.*.enabled` flips; agent panel stays advisory-only | Phase 3, 4 |
 | `design_contract_checkboxes` | hard (1.00) | blocks release | Phase 2–4 hard-gate boxes `[x]` only after evidence | This doc |
-| `p4_quote_down_labelled` | hard (1.00) | blocks release | Quote-service-down stays labelled | Phase 4 |
-| `uat_jev_local_green` | hard (1.00) | blocks release | `frontend/e2e/uat-jev-local.mjs` green without backend Jev flags | Needs fresh log |
-| `p3_panel_playwright` | hard (0.97) | blocks release | Agent panel open / close + labelled empty / disabled / absent | Partial: absent state not checked |
-| `p4_pageheader_highlights` | hard (0.97) | blocks release | Quote header highlights for status + key totals | Phase 4 |
+| `p4_quote_down_labelled` | hard (1.00) | blocks release | Quote-service-down stays labelled | Phase 4 + `MOCKED_TRANSPORT_PROOF` (`P4-3` 503 banner + Retry) |
+| `uat_jev_local_green` | hard (1.00) | blocks release | `frontend/e2e/uat-jev-local.mjs` green without backend Jev flags | `MOCKED_TRANSPORT_PROOF` (`JEV-1` PASS); live `uat-jev-local.mjs` (`LIVE_SERVICE_PROOF`) pending booted gateway + CPQ stack |
+| `p3_panel_playwright` | hard (0.97) | blocks release | Agent panel open / close + labelled empty / disabled / absent | Live CRM (DRG-751) + `MOCKED_TRANSPORT_PROOF` (`P3-1` incl. Quote `DRAFT` & absent states); live Quote `DRAFT` pending booted `quote-service` |
+| `p4_pageheader_highlights` | hard (0.97) | blocks release | Quote header highlights for status + key totals | Phase 4 + `MOCKED_TRANSPORT_PROOF` (`P4-1`) |
 | `no_lwc_slds_vendor` | hard (0.97) | blocks release | No LWC / SLDS CSS / `--slds-c-*` | Phase 0, retheme |
 | `p2_list_browser_uat` | hard (0.96) | blocks release | Browser UAT of four DataTable lists | DRG-751 |
-| `p4_dirty_gate` | hard (0.96) | blocks release | Dirty / line-error gates Submit; toast on Calculate / Submit / Send | Phase 4 (Vitest) |
-| `p4_tabs` | hard (0.93) | blocks release | Quote tabs: lines / pricing-or-ramp / documents-or-approvals | Phase 4 (Vitest) |
+| `p4_dirty_gate` | hard (0.96) | blocks release | Dirty / line-error gates Submit; toast on Calculate / Submit / Send | Phase 4 (Vitest + `MOCKED_TRANSPORT_PROOF` `P4-2`/`P4-3`; live `quote-service` pending) |
+| `p4_tabs` | hard (0.93) | blocks release | Quote tabs: lines / pricing-or-ramp / documents-or-approvals | Phase 4 (Vitest + `MOCKED_TRANSPORT_PROOF` `P4-1`; live `quote-service` pending) |
 | `uat_crm_smoke_green` | hard (0.83) | blocks release | `frontend/e2e/uat-crm-smoke.mjs` green on live `:4200` | DRG-751 |
 | `tdd_fix_loop` | hard (0.76) | blocks release | UAT / product failures fixed red→green or explicitly waived | Attest via `DOD_TDD_ATTESTED` |
 | `p4_lines_datatable` | hard → satisfied via follow-up | blocks release¹ | `quote-lines-table` + bulk-select accepted; cell-template migration is a follow-up | Phase 4 |
@@ -603,3 +605,4 @@ Exit `0` with `complete: true` is required. `UpdateGoal(complete)` is forbidden 
 | 2026-12-05 | Decisioning UX slice 1: inline advisory chip, Accept / Dismiss / Override with reason, client-side decision audit trail; "Advisory, not a decision" label |
 | 2026-12-05 | Restructured: agent rules (§2), exact token values (§3), status tone contrast (§4), component specs (§5), contrast matrix (§6), drift findings (§8), DoD evidence column (§10), HTML token companion |
 | 2026-12-05 | §5.12 Dialog form: shared `.crm-dialog-form` / `.crm-dialog-banner` / `.crm-dialog-actions` classes; all 15 CPQ create / edit / reject dialogs migrated, per-dialog CSS and raw hex removed, primary actions `mat-flat-button` |
+| 2026-12-08 | DRG-752: recorded real Chromium `MOCKED_TRANSPORT_PROOF` evidence (`frontend/e2e/uat-drg-752-phase4-jev.mjs`, 6/6 PASS on isolated port `4217`) under Phases 3–4 and §10 while keeping `LIVE_SERVICE_PROOF` / Phase 4 live checkbox honestly pending booted gateway + CPQ stack |

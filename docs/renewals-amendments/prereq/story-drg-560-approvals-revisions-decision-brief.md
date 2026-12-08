@@ -65,7 +65,7 @@ Do **not** rewrite [#666](https://github.com/drgaciw/open-crm-cpq/pull/666) or [
 
 ### #833 DRG-594 residual (cite only — do not adopt open OQs)
 
-`verified by reading docs` / GitHub [#833](https://github.com/drgaciw/open-crm-cpq/pull/833). Legal classification, gate locus, override role, Add/Remove-as-seats, and legal audit naming stay **OQ-594-***. This file must not contradict those open forks and must not close them. Boundary default here (**OQ-560-4**) matches #666 G4-A / #833 OQ-594-4 recommendation without adopting the rest of OQ-594-*.
+`verified by reading docs` / GitHub [#833](https://github.com/drgaciw/open-crm-cpq/pull/833). Legal classification, gate locus, override role, and legal audit naming stay open under **OQ-594-\*** (**exception ([DRG-933](https://linear.app/drgamtd-workspace/issue/DRG-933)):** Add/Remove-as-seats **OQ-594-1** is now recorded at option B / `594-F1-B`). This file must not contradict those forks and must not close the remaining open rows. Boundary default here (**OQ-560-4**) matches #666 G4-A / #833 OQ-594-4 recommendation without adopting the rest of OQ-594-*.
 
 ## What the tree does today
 

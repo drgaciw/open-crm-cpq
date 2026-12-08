@@ -1,6 +1,17 @@
 # DRG-537 — No UI for renewals and amendments: Decision brief (owner forks)
 
-**Status:** Proposal only. Decision brief for CPQ Decision scoring. This file does **not** reopen the build gate or screen inventory in [`story-drg-537-ui-spec.md`](story-drg-537-ui-spec.md), accept [`DRAFT-openapi-amendments.yaml`](DRAFT-openapi-amendments.yaml), authorize an implementation brief, authorize product code (Angular or Java), open a Flyway migration, flip a feature flag, register a gateway route, enable a continuation facade, or deploy. Every open fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 15:59 UTC` (`10:59 EST`) per `DEC-018`.
+**Owner decision:** Accepted (recommended `OQ-537-*` defaults adopted per `DEC-018`; amend-first Angular Material + Signals UI slice in `frontend/libs/cpq/contracts` authorized with zero NgRx and all runtime flags default-off) — `drg` at `2026-12-08 15:59 UTC` (`10:59 EST`).
+
+> **Owner Sign-Off (`2026-12-08 15:59 UTC` / `10:59 EST`, Project Owner `drg`, `DEC-018`):**
+>
+> > Project owner `drg` replied `"i confirm"` authorizing Loop 1 (Waves 13–15, Issues 1–12 of 53) and signing off as owner on the 6 Proposed-brief items (`DRG-339`, `DRG-341`, `DRG-536`, `DRG-537`, `DRG-548`, `DRG-556`) while keeping all runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-537-*` Defaults (`DEC-018`, Waves 14–15):** Recommended `OQ-537-*` defaults are adopted for Wave 14–15 frontend delivery inside `frontend/libs/cpq/contracts`: amend-first Angular Material + Signals UI using a dedicated `LifecycleAmendmentService` (not overloading `QuoteService`), `StartAmendmentComponent` (`CLICK_THROUGH` default), `AmendmentDetailComponent`, `/contracts/:id/amendments` routes, shared `PageHeaderComponent` / `DataTableComponent` / `StatusBadgeComponent`, `"Opportunities"` user-facing copy, Vitest (`TestBed` + `vi.fn()`, zero Jasmine spies), mocked-vs-live Playwright browser verification, zero NgRx, and zero `frontend/proxy.conf.json` / `package.json` / lockfile edits.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* Proposal only. Decision brief for CPQ Decision scoring. This file does **not** reopen the build gate or screen inventory in [`story-drg-537-ui-spec.md`](story-drg-537-ui-spec.md), accept [`DRAFT-openapi-amendments.yaml`](DRAFT-openapi-amendments.yaml), authorize an implementation brief, authorize product code (Angular or Java), open a Flyway migration, flip a feature flag, register a gateway route, enable a continuation facade, or deploy. Every open fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
 
 **Date:** 2026-11-06. **Project:** OPEN-CRM-CPQ. **Team:** DRG. **Cluster:** `renewals-amendments` / UI (Cluster G adjacent). **Story:** [DRG-537](https://linear.app/drgamtd-workspace/issue/DRG-537/no-ui-for-renewals-and-amendments). Linear read this pass: **In Review**. Notion: [backlog row](https://app.notion.com/p/3fbf7cb4e4df8134a981f1820a544255) (Linear is source of status).
 

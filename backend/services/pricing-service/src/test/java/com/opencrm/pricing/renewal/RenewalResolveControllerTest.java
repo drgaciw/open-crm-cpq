@@ -39,7 +39,7 @@ class RenewalResolveControllerTest {
 
     @BeforeEach
     void setUp() {
-        RenewalResolveService service = new RenewalResolveService();
+        RenewalResolveService service = RenewalResolveService.withoutPriceBookClient();
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mvc = MockMvcBuilders.standaloneSetup(new RenewalResolveController(service))
