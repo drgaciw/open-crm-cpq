@@ -1,9 +1,9 @@
 # ADR-041: Standalone opportunity-service, extract vs keep Opportunity (Deal) in crm-service
 
-**Status:** Proposed
+**Status:** Accepted on 2026-12-07 23:00 UTC (18:00 EST) by drg. Proposed on 2026-12-07.
 **Date:** 2026-12-07
-**Deciders:** Project owner (drg, pending)
-**Owner decision:** ___ (drg, time)
+**Deciders:** Project owner (drg), accepted 2026-12-07 23:00 UTC.
+**Owner decision:** Accepted (Option (a) across Q-01–Q-07 — keep Opportunity/Deal in crm-service, keep /api/v1/deals, preserve all 6 FKs and crm schema, mirror ADR-038) — drg at 2026-12-07 23:00 UTC
 **Backlog:** [DRG-687](https://linear.app/drgamtd-workspace/issue/DRG-687) / BC-13-08, **scope item 1 (ADR) only** (per DEC-006). Parallel pattern to [ADR-038](ADR-038-account-service-extraction.md) (DRG-692 / BC-12-19).
 **Base SHA:** `f1ab983a91f31b4a1696b567cbe99879e5d34fda`
 **Relates to:**
@@ -22,7 +22,15 @@
 - [ADR-038](ADR-038-account-service-extraction.md) (Accepted 2026-11-23; option (a) keeps Account in `crm-service` with no extraction)
 - DRG-485 (BC-13-01 opportunity lifecycle & won guard), DRG-486 (BC-13-02 playbooks), DRG-487 (BC-13-03 guided selling), DRG-488 (advisory product recommendations), DRG-509 (BC-13-05 multi-currency), DRG-518 (BC-13-06 buying roles), DRG-520 (BC-12-06 activities), DRG-636 (deal term months), DRG-462 (BC-07-05 renewal opportunities), DRG-692 (BC-12-19 account-service ADR)
 
-**NO-AUTHORIZATION STATEMENT.** While `Status` is `Proposed`, this ADR is documentation only and **authorizes zero code, Maven module, PostgreSQL schema, Flyway migration, gateway route, Kafka topic, `EventContractRegistry` entry, feature flag change, or deployment**. It explicitly honors the Linear DRG-687 ADR-first hold: *"do not start extract until ADR is decided."* No extraction or API-aliasing work may begin until the project owner records decisions on `Q-01` through `Q-07` and accepts this ADR.
+> **Owner Sign-Off (`2026-12-07 23:00 UTC` / `18:00 EST`, Project Owner `drg`):**
+>
+> > "i am the owner, i sign off on:
+> > • DRG-337 / DRG-470 / DRG-471 / DRG-557 / DRG-569 (usage ingestion/rating/true-up — Proposed briefs awaiting owner words)
+> > • DRG-687 (ADR-041 opportunity-service extraction — Proposed ADR awaiting acceptance)
+> > • DRG-582 / DRG-625 (S4 rollout & DEF-582-1 — held behind OQ-582-* and AssetLifecycleReadiness)
+> > proceed with the parallel implementation of these"
+
+**No extraction change under Option (a) (mirrors [ADR-038](ADR-038-account-service-extraction.md)).** Accepted Option `(a)` across `Q-01` through `Q-07` (per `DEC-013`) keeps Opportunity (`Deal`) inside `crm-service` under `/api/v1/deals` and schema `crm`, preserving all six same-schema FKs and the `V11` merge trigger. Consequently, this Accepted ADR authorizes **zero** extraction Maven module, PostgreSQL schema, Flyway migration, Kafka topic, `EventContractRegistry` entry, or gateway route/alias changes. All unsigned-off standing holds remain strictly untouched: `approvals.legacy-local-read-enabled=true` (`ADR-005`), all `opencrm.jev.*.enabled=false` (`ADR-014`/`ADR-015`), `opencrm.pricing.ramp.enabled=false` & `opencrm.pricing.metrics.acv-version=legacy` (`ADR-023` D-03/D-06/D-09), `opencrm.saga.enabled=false` (G03), `opencrm.outbox.relay.enabled=false` (`ADR-025` D-07), `opencrm.crm.*.kafka.enabled=false`, `frontend/proxy.conf.json` (`:8080`), and zero NgRx.
 
 ---
 
@@ -57,7 +65,7 @@ What exists on the repository at `f1ab983a91f31b4a1696b567cbe99879e5d34fda`:
 
 ## Questions to decide (DRG-687 scope item 1)
 
-Each question below presents the viable options, concrete trade-offs grounded in the repository inventory above, a recommended option marked **Proposed**, and a blank owner decision slot.
+Each question below presents the viable options, concrete trade-offs grounded in the repository inventory above, the recommended Option `(a)`, and the recorded owner decision (`drg`, `2026-12-07 23:00 UTC`, per `DEC-013`).
 
 ### Q-01: Extract standalone `opportunity-service` vs keep `Deal`/Opportunity in `crm-service`
 
@@ -66,7 +74,7 @@ Each question below presents the viable options, concrete trade-offs grounded in
 - **(b) Extract to standalone `opportunity-service`.** Gives BC-13 an independent deployable unit, Maven module, port (`8091+`), PostgreSQL schema (`opportunity`, amending ADR-008 as ADR-024 did for `orders`), and gateway route.
   - *Trade-off:* Breaks six same-schema FK relationships (`deals.organization_id`, `deals.primary_contact_id`, `leads.converted_deal_id`, `deal_buying_roles.deal_id`, `activities.deal_id`, `field_value.deal_id`) plus the `V11` merge trigger; forces cross-service coordination or local projections for Lead conversion, Account merge, `DealDto` org/contact name hydration, buying roles, activities, custom fields, and recommendations; adds runtime operational overhead despite zero external backend consumers of `Deal*` events today.
 
-**Owner decision:** ___ (drg, time)
+**Owner decision:** Accepted Option (a) — keep Opportunity (`Deal`) in `crm-service` (mirrors ADR-038; zero extraction module/schema/route) — drg at 2026-12-07 23:00 UTC.
 
 ### Q-02: Public API shape (`/api/v1/deals` compatibility vs `/api/v1/opportunities` alias, DTO-only ADR-006)
 
@@ -76,7 +84,7 @@ Each question below presents the viable options, concrete trade-offs grounded in
   - *Trade-off:* Duplicates routes, OpenAPI surface, CORS/rate-limit rules, and authorization test matrices for no functional gain — the exact alias overhead withdrawn in `ADR-038` Q-02.
 - **(c) Expose `/api/v1/opportunities/**` as the canonical path on `opportunity-service`, keeping `/api/v1/deals/**` as a deprecated gateway rewrite alias during cutover *(applies only if Q-01(b) is chosen)*.** Requires a dated deprecation window, ADR-009 rewrite filter, strict ADR-006 DTO-only contracts, dual-path RBAC verification, and frontend migration off `deal.service.ts:18`.
 
-**Owner decision:** ___ (drg, time)
+**Owner decision:** Accepted Option (a) — keep `/api/v1/deals` as the sole public path; settle "Opportunity" in UI copy and docs only (mirrors ADR-038 Q-02) — drg at 2026-12-07 23:00 UTC.
 
 ### Q-03: Co-located sub-resources (`DealBuyingRole`, guided selling, playbooks, activities, quotes & won guard)
 
@@ -87,7 +95,7 @@ Each question below presents the viable options, concrete trade-offs grounded in
   - *Stays in `crm-service` (BC-12 / cross-cutting):* `activities` (ADR-030; must drop `activities.deal_id` FK in `V18:15` and decouple `ActivityService.requireActiveParents()`, `:180-182`), `field_value` (must drop `fk_field_value_deal` in `V21:79` or replicate the ADR-031 registry in `opportunity-service`), `saved_view` (`V23`), and `retention_policy`/`legal_hold` (`V25`).
   - *Stays in `quote-service` (BC-05):* Quotes and `CrmQuoteDealTypeMapping` (`Quote.java:50-51`, `CrmQuoteDealTypeMapping.java:39-61`).
 
-**Owner decision:** ___ (drg, time)
+**Owner decision:** Accepted Option (a) — keep all opportunity sub-resources co-located in `crm-service` alongside `Deal` — drg at 2026-12-07 23:00 UTC.
 
 ### Q-04: Data ownership, PostgreSQL schema split (ADR-008), FK decoupling, migration, dual-read & cutover
 
@@ -101,7 +109,7 @@ Each question below presents the viable options, concrete trade-offs grounded in
   5. Replicating or externalizing `fx_rates` (`V6:17-28`) for ADR-032 base-currency conversion.
   6. A written cutover runbook naming **one single writer at every step** (expand → backfill → verify → traffic flip → retire old tables): no silent dual-write and no long-lived dual-read without an explicit plan and sunset date (consistent with `ADR-005` and `ADR-038` Q-04).
 
-**Owner decision:** ___ (drg, time)
+**Owner decision:** Accepted Option (a) — single writer in `crm-service`, `crm` schema unchanged, all 6 FKs and `V11` trigger preserved, no ADR-008 amendment — drg at 2026-12-07 23:00 UTC.
 
 ### Q-05: Events (`Deal*`, `QuoteAccepted`, DRG-462 `RenewalOpportunityCreated`, `SolutionDerived`, `LegalHoldPlaced`, ADR-018)
 
@@ -112,7 +120,7 @@ Each question below presents the viable options, concrete trade-offs grounded in
   - *Trade-off:* Event names retain `Deal*` (`cpq.crm.deal.*`) while `SolutionDerived` uses `cpq.crm.opportunity.solution-derived` (`KafkaTopics.java:112`).
 - **(b) Transfer `DEAL_*` and `SOLUTION_DERIVED_V1` ownership to `opportunity-service` and move consumers *(applies only if Q-01(b) is chosen)*.** Requires updating `EventContractRegistry` owner fields (keeping D9 single emitter), migrating `processed_events` inbox dedupe keys for `QuoteAccepted` before consumer-group cutover so accepted quotes are never re-applied, retiring Redis `quote:accepted` before cutover, adding `KafkaInbox` consumers in `opportunity-service` for `RENEWAL_OPPORTUNITY_CREATED_V1`, `ACCOUNTS_MERGED_V1` (to repoint deals), and `LEGAL_HOLD_PLACED_V1` (to guard future deal retention purges). Any `Opportunity*` event contract requires a new ADR-018 entry with a dated dual-emit sunset.
 
-**Owner decision:** ___ (drg, time)
+**Owner decision:** Accepted Option (a) — keep current `crm-service` event contracts and consumer ownership unchanged; wire DRG-462 consumer into `crm-service` inbox when promoted — drg at 2026-12-07 23:00 UTC.
 
 ### Q-06: Relation to `ADR-036` (tenant model) and `ADR-038` (account-service extraction sequencing)
 
@@ -120,7 +128,7 @@ Each question below presents the viable options, concrete trade-offs grounded in
   - *Trade-off:* Future extraction of Opportunity remains coupled to revisiting CRM's overall decomposition alongside `ADR-038` option (b) and `ADR-036`.
 - **(b) Extract `opportunity-service` independently while Account stays in `crm-service` *(applies only if Q-01(b) is chosen)*.** Introduces an asymmetric split where `crm-service` owns Account/Contact/Lead/Activity/Tenant-link and `opportunity-service` owns Deal. `opportunity-service` must then be added as a downstream consumer of `ADR-036` (D-04 local projection or revision-bound lookup, matching `quote-service`), requiring an `ADR-036` amendment before either ADR is accepted and requiring a deal tenant-provenance strategy before tenant-scoped operations are enabled.
 
-**Owner decision:** ___ (drg, time)
+**Owner decision:** Accepted Option (a) — follow ADR-038 precedent (keep Opportunity alongside Account in `crm-service`) and leave ADR-036 unchanged — drg at 2026-12-07 23:00 UTC.
 
 ### Q-07: Security (`ADR-004` gateway CSRF, `ADR-016` JWT `tid` & RBAC)
 
@@ -128,7 +136,7 @@ Each question below presents the viable options, concrete trade-offs grounded in
   - *Trade-off:* Opportunity authorization continues to evolve inside `CrmSecurityConfiguration`.
 - **(b) Provision full `ADR-004` and `ADR-016` security on `opportunity-service` *(applies only if Q-01(b) is chosen)*.** `opportunity-service` must inherit `OpenCrmSecurityAutoConfiguration` (`STATELESS`, `csrf.disable()` behind gateway CSRF), reproduce the exact commercial and `Admin` RBAC rules from `CrmSecurityConfiguration` in both `dev` and JWT modes with authorization parity tests, preserve `SecurityUtils` `tid` handling, and issue/verify ADR-016 D5 `/internal` service tokens for any synchronous CRM↔Opportunity calls (each also requiring an ADR-017 D-01 allow-list amendment).
 
-**Owner decision:** ___ (drg, time)
+**Owner decision:** Accepted Option (a) — keep existing `crm-service` security chain and gateway CSRF boundary unchanged — drg at 2026-12-07 23:00 UTC.
 
 ---
 
@@ -161,13 +169,13 @@ Each question below presents the viable options, concrete trade-offs grounded in
 
 ---
 
-## Acceptance criteria (for when/if adopted)
+## Acceptance criteria (adopted 2026-12-07 23:00 UTC)
 
-This ADR remains `Proposed` and authorizes no code until all of the following are satisfied:
+Adopted by project owner `drg` on `2026-12-07 23:00 UTC` under **Option (a)**:
 
-1. The project owner (`drg`) fills in `Owner decision:` on `Q-01` through `Q-07` and updates the header `Status` and `Owner decision`.
-2. **If Option (a) is accepted:** the DRG-687 extraction hold is resolved with no extraction code, module, schema, migration, gateway alias, or event rename (mirroring [ADR-038](ADR-038-account-service-extraction.md)); any remaining DRG-687 follow-up is limited to documentation/product-copy alignment.
-3. **If Option (b) is accepted:** no extraction PR may open until the required amendments (ADR-008, ADR-017 if applicable, ADR-036), port allocation in `docs/ARCHITECTURE.md`, and single-writer cutover runbook are accepted.
+1. **Satisfied:** The project owner (`drg`) signed off on ADR-041, adopting Option `(a)` across `Q-01` through `Q-07` and updating the header `Status` and `Owner decision` (`2026-12-07 23:00 UTC`).
+2. **Active (Option (a) accepted):** The DRG-687 extraction hold is resolved with **zero** extraction code, Maven module, PostgreSQL schema, Flyway migration, Kafka topic, `EventContractRegistry` entry, gateway alias, or event rename (mirroring [ADR-038](ADR-038-account-service-extraction.md)); any remaining DRG-687 follow-up is limited to documentation/product-copy alignment.
+3. **Not applicable (Option (b) not selected):** Should a future ADR revisit extraction, no extraction PR may open until the required amendments (ADR-008, ADR-017 if applicable, ADR-036), port allocation in `docs/ARCHITECTURE.md`, and single-writer cutover runbook are accepted.
 
 ---
 

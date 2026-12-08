@@ -1,6 +1,21 @@
 # DRG-569 — Capacity true-up policy: Decision brief (owner forks)
 
-**Status:** Proposal only. Decision brief for CPQ Decision scoring. This file does **not** accept [`specs/capacity-meters.md`](specs/capacity-meters.md), amend [cluster-c-trueup-and-meters-decision-frame.md](cluster-c-trueup-and-meters-decision-frame.md), rewrite [delegated-renewals-amendments-decisions-2026-10-17.md](delegated-renewals-amendments-decisions-2026-10-17.md), authorize an implementation brief, authorize product code, flip a flag, or deploy. Every recommendation below is `Status: Proposed`. No row is Adopted. Adoption requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`) per `DEC-013`.
+**Owner decision:** Accepted (recommended `OQ1..OQ11` prior-frame baseline defaults adopted per `DEC-013`) — `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`).
+
+> **Owner Sign-Off (`2026-12-07 23:00 UTC` / `18:00 EST`, Project Owner `drg`):**
+>
+> > "i am the owner, i sign off on:
+> > • DRG-337 / DRG-470 / DRG-471 / DRG-557 / DRG-569 (usage ingestion/rating/true-up — Proposed briefs awaiting owner words)
+> > • DRG-687 (ADR-041 opportunity-service extraction — Proposed ADR awaiting acceptance)
+> > • DRG-582 / DRG-625 (S4 rollout & DEF-582-1 — held behind OQ-582-* and AssetLifecycleReadiness)
+> > proceed with the parallel implementation of these"
+>
+> **Adopted `OQ1..OQ11` Defaults (`DEC-013`, Waves 08–10):** Recommended prior-frame baseline defaults for `OQ1..OQ11` are adopted for Waves 09–10 parallel implementation: `PEAK` default aggregation (`OQ1`, with pure deterministic calculator support for `PEAK`/`AVG`/`SUM` & clause overrides), 9-month measurement window ending prior to `contractEffective` (`OQ2`), `tolerancePct = 0` exceedance gate (`OQ3`), ceiling `packSize` rounding when configured / no pack default (`OQ4`), contracted overage rate (`OQ5`), no backdating/arrears default (`OQ6`), `trueDown = NEVER` (`OQ7`), whole-unit & scale-2 `HALF_UP` rounding (`OQ8`), dry-run + frozen snapshot guard required (`OQ9`), clause → line → agreement → account → defaults rung order (`OQ10`), and resolved policy pinned without amending `ADR-035` D-05 (`OQ11`), with Accepted day-stub proration unchanged. Implementation runs in Wave 09 (pure deterministic true-up calculator) and Wave 10 (CAM `V1_31__create_rated_usage_and_trueup_tables.sql` + BC-20 `AuditTrailService` trace + fail-closed `EvaluateTrueUp` REST API).
+>
+> **Unsigned-off standing holds remain untouched:** `approvals.legacy-local-read-enabled=true` (`ADR-005`), all `opencrm.jev.*.enabled=false` (`ADR-014`/`ADR-015`), `opencrm.pricing.ramp.enabled=false` & `opencrm.pricing.metrics.acv-version=legacy` (`ADR-023` D-03/D-06/D-09), `opencrm.saga.enabled=false` (G03), `opencrm.outbox.relay.enabled=false` (`ADR-025` D-07), `opencrm.crm.*.kafka.enabled=false`, `frontend/proxy.conf.json` (`:8080`), and zero NgRx.
+
+*Historical Proposal header (preserved verbatim for provenance):* Proposal only. Decision brief for CPQ Decision scoring. This file does **not** accept [`specs/capacity-meters.md`](specs/capacity-meters.md), amend [cluster-c-trueup-and-meters-decision-frame.md](cluster-c-trueup-and-meters-decision-frame.md), rewrite [delegated-renewals-amendments-decisions-2026-10-17.md](delegated-renewals-amendments-decisions-2026-10-17.md), authorize an implementation brief, authorize product code, flip a flag, or deploy. Every recommendation below is `Status: Proposed`. No row is Adopted. Adoption requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
 
 **Date:** 2026-11-06. **Project:** OPEN-CRM-CPQ. **Team:** DRG. **Cluster:** `capacity-meters`. **Story:** [DRG-569](https://linear.app/drgamtd-workspace/issue/DRG-569/capacity-true-up-policy-measurement-tolerance-pack-rounding-overage) (RA-35). Linear read this pass: **In Review**. Notion: [RA-35 backlog](https://app.notion.com/p/3fbf7cb4e4df8145b792c117361bb794). Sanity-check write-up: [Pricing policy sanity check](https://app.notion.com/p/3fbf7cb4e4df816bba1fe1de4b180a60).
 

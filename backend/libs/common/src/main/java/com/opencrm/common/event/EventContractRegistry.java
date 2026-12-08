@@ -60,6 +60,8 @@ import com.opencrm.common.event.dto.SubscriptionActivatedEvent;
 import com.opencrm.common.event.dto.SubscriptionRenewalEligibleEvent;
 import com.opencrm.common.event.dto.SubmitOrderCommand;
 import com.opencrm.common.event.dto.TerritoryAssignedEvent;
+import com.opencrm.common.event.dto.UsageIngestedEvent;
+import com.opencrm.common.event.dto.UsageRatedEvent;
 import com.opencrm.common.event.dto.AssetAmendedEvent;
 import com.opencrm.common.event.dto.AssetAuditEvent;
 import com.opencrm.common.event.dto.AssetCreatedEvent;
@@ -549,6 +551,24 @@ public final class EventContractRegistry {
             "CancelOrder", "order-service", "order-service", KafkaTopics.ORDER_COMMAND_CANCEL,
             CancelOrderCommand.class, KafkaTopics.ORDER_CANCELLED, KafkaTopics.ORDER_CANCELLATION_REJECTED);
 
+    // --- Usage Metering & Rating (DRG-470 / DRG-471 / BC-09-02 / BC-09-03; RESERVED until Wave 10) -----------------
+
+    /**
+     * DRG-470 / BC-09-02. An idempotent usage meter reading was ingested for a subscription commitment. Promoted to
+     * PUBLISHED in Wave 10 atomically with contract-asset-management's single outbox emitter
+     * ({@code OutboxUsageIngestionEventPublisher}).
+     */
+    public static final EventContract USAGE_INGESTED_V1 = published(
+            "UsageIngested", "contract-asset-management", KafkaTopics.USAGE_INGESTED, UsageIngestedEvent.class);
+
+    /**
+     * DRG-471 / BC-09-03. Period usage was deterministically rated against a pinned RateTier schedule. Promoted to
+     * PUBLISHED in Wave 10 atomically with contract-asset-management's single outbox emitter
+     * ({@code OutboxUsageRatedEventPublisher}).
+     */
+    public static final EventContract USAGE_RATED_V1 = published(
+            "UsageRated", "contract-asset-management", KafkaTopics.USAGE_RATED, UsageRatedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -619,7 +639,9 @@ public final class EventContractRegistry {
             ORDER_CANCELLED_V1,
             ORDER_CANCELLATION_REJECTED_V1,
             SUBMIT_ORDER_V1,
-            CANCEL_ORDER_V1);
+            CANCEL_ORDER_V1,
+            USAGE_INGESTED_V1,
+            USAGE_RATED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {

@@ -181,4 +181,10 @@ public final class KafkaTopics {
     public static final String ORDER_COMMAND_SUBMIT = "cpq.order.command.submit";
     /** DRG-464 / BC-08-01 / ADR-026. Q2R saga compensation command to cancel an order. */
     public static final String ORDER_COMMAND_CANCEL = "cpq.order.command.cancel";
+
+    // Usage Metering & Rating Events (DRG-470 / DRG-471 / BC-09-02 / BC-09-03; RESERVED in Wave 08)
+    /** DRG-470 / BC-09-02. An idempotent usage meter reading was ingested for a subscription commitment. */
+    public static final String USAGE_INGESTED = "cpq.contract.usage.ingested";
+    /** DRG-471 / BC-09-03. Period usage was deterministically rated against a pinned RateTier schedule. */
+    public static final String USAGE_RATED = "cpq.contract.usage.rated";
 }

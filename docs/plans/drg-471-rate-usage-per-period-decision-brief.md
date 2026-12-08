@@ -1,11 +1,23 @@
 # DRG-471 — [BC-09-03] Rate usage per period — Decision brief
 
-**Status:** Proposed  
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`) per `DEC-013`.  
 **Story:** DRG-471 (`[BC-09-03]` Rate usage per period — `RateUsage` · `RatedUsage` · `UsageRated` · `GetUsageSummary`; Backlog, High, 8 pts, Phase 3 Revenue Tail). Related: DRG-557, DRG-337, DRG-470, DRG-569, DRG-570, DRG-435, DRG-584 (S6), DRG-667.  
-**Owner decision:** ____ (words) at ____ (time)  
+**Owner decision:** Accepted (recommended `OQ-471-1..7` defaults adopted per `DEC-013`) — `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`).  
 **Base:** `factory/20261207-123040/w02` at `f1ab983a91f31b4a1696b567cbe99879e5d34fda`.
 
-> **NO-AUTHORIZATION NOTICE (`DEC-007`):** This document is a docs-only **Proposed** Decision Brief authored at owner-delegated request. It is **not** an owner decision, REQ acceptance, or implementation approval. It authorizes **zero** Java or TypeScript code, **zero** SQL/Flyway migrations, **zero** `EventContractRegistry` or `KafkaTopics` entries, **zero** gateway routes, **zero** feature flags or hold lifts, **zero** deploys, and **zero** Linear status changes. Every fork below (`OQ-471-1`..`OQ-471-7`) stays **Proposed** until owner `drg` explicitly accepts, replaces, or defers it with words and a timestamp.
+> **Owner Sign-Off (`2026-12-07 23:00 UTC` / `18:00 EST`, Project Owner `drg`):**
+>
+> > "i am the owner, i sign off on:
+> > • DRG-337 / DRG-470 / DRG-471 / DRG-557 / DRG-569 (usage ingestion/rating/true-up — Proposed briefs awaiting owner words)
+> > • DRG-687 (ADR-041 opportunity-service extraction — Proposed ADR awaiting acceptance)
+> > • DRG-582 / DRG-625 (S4 rollout & DEF-582-1 — held behind OQ-582-* and AssetLifecycleReadiness)
+> > proceed with the parallel implementation of these"
+>
+> **Adopted `OQ-471-*` Defaults (`DEC-013`, Waves 08–10):** Recommended `OQ-471-1..7` defaults are adopted for Waves 08–10 parallel implementation: `USAGE_RATED_V1` (`cpq.contract.usage.rated`) staged `RESERVED` in `backend/libs/common` in Wave 08 (promoted `PUBLISHED` atomically with CAM's single outbox emitter in Wave 10, strictly separate from S6 / `DRG-584`, `OQ-471-6`); pure deterministic per-period rating calculator in Wave 09 consuming pinned `(rateScheduleUuid, rateScheduleVersion)` `DRG-337` snapshots without cross-service DB reads (`OQ-471-3`); Wave 10 CAM strictly additive `V1_31__create_rated_usage_and_trueup_tables.sql` (+ manual rollback, `OQ-471-2`), immutable frozen-period ratings with superseding/delta adjustment runs for late arrivals (`OQ-471-4`), atomic BC-20 `AuditTrailService` (`com.opencrm:audit`) + SHA-256 trace (`OQ-471-5`), and fail-closed DTO-only `RateUsage` / `GetUsageSummary` REST API scoped strictly by verified JWT `tid` (`ADR-006`/`ADR-016`, `OQ-471-7`).
+>
+> **Unsigned-off standing holds remain untouched:** `approvals.legacy-local-read-enabled=true` (`ADR-005`), all `opencrm.jev.*.enabled=false` (`ADR-014`/`ADR-015`), `opencrm.pricing.ramp.enabled=false` & `opencrm.pricing.metrics.acv-version=legacy` (`ADR-023` D-03/D-06/D-09), `opencrm.saga.enabled=false` (G03), `opencrm.outbox.relay.enabled=false` (`ADR-025` D-07), `opencrm.crm.*.kafka.enabled=false`, `frontend/proxy.conf.json` (`:8080`), and zero NgRx.
+
+> *Historical pre-sign-off notice (`DEC-007`, preserved for provenance):* This document was originally authored as a docs-only **Proposed** Decision Brief prior to the `2026-12-07 23:00 UTC` owner sign-off recorded above.
 
 ---
 

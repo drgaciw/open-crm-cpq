@@ -169,7 +169,8 @@ public class DocumentApplyOrchestrator {
                     throw ex;
                 }
                 // Nothing has committed yet: keep the pre-loop refusal (409, no outcome change).
-                if (!changed && !anyApplied(document)) {
+                if (!changed && !Boolean.TRUE.equals(unitTransaction.execute(
+                        status -> hasPriorUnitProgressUnderLock(applyDocument.getId())))) {
                     audit(document, command, "DIGEST_CONFLICT", "apply key digest does not match the ledger");
                     throw ex;
                 }
@@ -294,7 +295,7 @@ public class DocumentApplyOrchestrator {
             return new Preflight(PreflightKind.ALL_LEDGER_CONFLICT, current, ordered, lines, null, null, null);
         }
         Transition permission = documentService.applyTransition(current.getStatus(), AmendmentDocumentStatus.APPLIED);
-        if (permission.allowed() && !assetLifecycleReadiness.isReady() && hasPendingAssetWork(ordered, lines)) {
+        if (permission.allowed() && !isReadinessSatisfied(current.getTenantId()) && hasPendingAssetWork(ordered, lines)) {
             return new Preflight(PreflightKind.ASSET_LIFECYCLE_HOLD, current, ordered, lines, null, permission, null);
         }
         return new Preflight(permission.allowed() ? PreflightKind.PROCEED : PreflightKind.NOT_EXECUTED,
@@ -381,7 +382,7 @@ public class DocumentApplyOrchestrator {
         }
         document = fresh;
         List<ApplyLine> lines = gateway.lines(document.getId(), document.getCurrentRevisionNo());
-        if (!assetLifecycleReadiness.isReady() && hasPendingAssetWork(orderedUnits(document), lines)) {
+        if (!isReadinessSatisfied(document.getTenantId()) && hasPendingAssetWork(orderedUnits(document), lines)) {
             throw new AssetLifecycleHold();
         }
         AmendmentApplicationUnit unit = orderedUnits(document).stream()
@@ -423,8 +424,23 @@ public class DocumentApplyOrchestrator {
         return true;
     }
 
-    private boolean anyApplied(AmendmentDocument document) {
-        return orderedUnits(document).stream().anyMatch(unit -> unit.getStatus() == ApplicationUnitStatus.APPLIED);
+    /**
+     * DEF-582-1 (Part 1 locked refresh + Part 2 OI-rule5-zero / OQ-565-14 crash-resume parity):
+     * acquires the document lock and clears the persistence context before checking whether any unit
+     * already committed as APPLIED or BLOCKED.
+     */
+    private boolean hasPriorUnitProgressUnderLock(UUID documentId) {
+        lockAndRefresh(documentId);
+        AmendmentDocument fresh = documents.findById(documentId).orElseThrow();
+        return orderedUnits(fresh).stream()
+                .anyMatch(unit -> unit.getStatus() == ApplicationUnitStatus.APPLIED
+                        || unit.getStatus() == ApplicationUnitStatus.BLOCKED);
+    }
+
+    private boolean isReadinessSatisfied(UUID tenantId) {
+        return assetLifecycleReadiness.isReady()
+                && (!assetLifecycleReadiness.isTenantScoped()
+                    || assetLifecycleReadiness.isReadyForTenant(tenantId));
     }
 
     private boolean pendingMatchesLedger(AmendmentDocument document, AmendmentApplicationUnit unit, List<ApplyLine> lines) {
@@ -449,7 +465,7 @@ public class DocumentApplyOrchestrator {
             throw new DocumentApplyException("apply revision changed", HttpStatus.CONFLICT, "DIGEST_CONFLICT");
         }
         document = fresh;
-        if (!assetLifecycleReadiness.isReady() && hasPendingAssetWork(orderedUnits(document),
+        if (!isReadinessSatisfied(document.getTenantId()) && hasPendingAssetWork(orderedUnits(document),
                 gateway.lines(document.getId(), document.getCurrentRevisionNo()))) {
             throw new AssetLifecycleHold();
         }

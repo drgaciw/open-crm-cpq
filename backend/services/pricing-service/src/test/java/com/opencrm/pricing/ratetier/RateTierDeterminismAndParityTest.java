@@ -1,0 +1,219 @@
+package com.opencrm.pricing.ratetier;
+
+import com.opencrm.common.exception.BusinessException;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * DRG-337 / DRG-471 parity & deterministic replay regression suite verifying exact
+ * {@code [0, U_1]} / {@code (L_k, U_k]} bracket semantics, {@code REQ-usage-tier-rating.md}
+ * worked examples, BigDecimal HALF_UP scale 4/2 rounding, and order-independent SHA-256
+ * {@code traceDigest} determinism.
+ */
+@Tag("unit")
+class RateTierDeterminismAndParityTest {
+
+    private static final LocalDate AS_OF = LocalDate.of(2026, 6, 15);
+    private static final LocalDate VALID_FROM = LocalDate.of(2026, 1, 1);
+
+    @Test
+    void graduatedBoundaryAndWorkedExampleParity() {
+        var snapshot = standardThreeTierSnapshot(RateTierModel.GRADUATED);
+
+        // Q = 0 -> $0.00, effectiveUnitRate = 0.0000
+        var r0 = RateTierEvaluator.evaluate(snapshot, BigDecimal.ZERO, AS_OF);
+        assertThat(r0.totalAmount()).isEqualByComparingTo("0.00");
+        assertThat(r0.effectiveUnitRate()).isEqualByComparingTo("0.0000");
+        assertThat(r0.tierBreakdowns()).isEmpty();
+
+        // Q = 100 -> [0, 100] Tier 1 only: 100 * 1.0000 = $100.00
+        var r100 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("100"), AS_OF);
+        assertThat(r100.totalAmount()).isEqualByComparingTo("100.00");
+        assertThat(r100.tierBreakdowns()).hasSize(1);
+        assertThat(r100.tierBreakdowns().getFirst().tierOrder()).isEqualTo(1);
+
+        // Q = 100.0001 -> enters Tier 2 (100, 500]: 100.00 + round2(0.0001 * 0.75 + 10.00) = 110.00
+        var r100Plus = RateTierEvaluator.evaluate(snapshot, new BigDecimal("100.0001"), AS_OF);
+        assertThat(r100Plus.tierBreakdowns()).hasSize(2);
+        assertThat(r100Plus.tierBreakdowns().get(1).tierOrder()).isEqualTo(2);
+        assertThat(r100Plus.totalAmount()).isEqualByComparingTo("110.00");
+
+        // Q = 500 -> Tier 1 + Tier 2 only: 100.00 + (400 * 0.75 + 10.00) = 410.00
+        var r500 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("500"), AS_OF);
+        assertThat(r500.tierBreakdowns()).hasSize(2);
+        assertThat(r500.totalAmount()).isEqualByComparingTo("410.00");
+
+        // Q = 500.0001 -> enters Tier 3 (500, INF)
+        var r500Plus = RateTierEvaluator.evaluate(snapshot, new BigDecimal("500.0001"), AS_OF);
+        assertThat(r500Plus.tierBreakdowns()).hasSize(3);
+        assertThat(r500Plus.tierBreakdowns().get(2).tierOrder()).isEqualTo(3);
+
+        // REQ worked example: Q = 600 -> 100.00 + 310.00 + 50.00 = $460.00
+        var r600 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("600"), AS_OF);
+        assertThat(r600.totalAmount()).isEqualByComparingTo("460.00");
+        assertThat(r600.effectiveUnitRate()).isEqualByComparingTo("0.7667");
+        assertThat(r600.tierBreakdowns()).hasSize(3);
+        assertThat(r600.tierBreakdowns().get(0).tierAmount()).isEqualByComparingTo("100.00");
+        assertThat(r600.tierBreakdowns().get(1).tierAmount()).isEqualByComparingTo("310.00");
+        assertThat(r600.tierBreakdowns().get(2).tierAmount()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void volumeBoundaryAndWorkedExampleParity() {
+        var snapshot = standardThreeTierSnapshot(RateTierModel.VOLUME);
+
+        // Q = 0 -> Tier 1 [0, 100] = $0.00
+        var r0 = RateTierEvaluator.evaluate(snapshot, BigDecimal.ZERO, AS_OF);
+        assertThat(r0.tierBreakdowns().getFirst().tierOrder()).isEqualTo(1);
+        assertThat(r0.totalAmount()).isEqualByComparingTo("0.00");
+
+        // Q = 100 -> Tier 1 [0, 100]: 100 * 1.0000 = $100.00
+        var r100 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("100"), AS_OF);
+        assertThat(r100.tierBreakdowns().getFirst().tierOrder()).isEqualTo(1);
+        assertThat(r100.totalAmount()).isEqualByComparingTo("100.00");
+
+        // Q = 100.0001 -> Tier 2 (100, 500]: 100.0001 * 0.75 + 10.00 = 85.000075 -> $85.00
+        var r100Plus = RateTierEvaluator.evaluate(snapshot, new BigDecimal("100.0001"), AS_OF);
+        assertThat(r100Plus.tierBreakdowns().getFirst().tierOrder()).isEqualTo(2);
+        assertThat(r100Plus.totalAmount()).isEqualByComparingTo("85.00");
+
+        // REQ worked example: Q = 250 -> Tier 2 (100, 500]: 250 * 0.75 + 10.00 = $197.50
+        var r250 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("250"), AS_OF);
+        assertThat(r250.tierBreakdowns().getFirst().tierOrder()).isEqualTo(2);
+        assertThat(r250.totalAmount()).isEqualByComparingTo("197.50");
+
+        // Q = 500 -> stays in Tier 2 (100, 500]: 500 * 0.75 + 10.00 = $385.00
+        var r500 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("500"), AS_OF);
+        assertThat(r500.tierBreakdowns().getFirst().tierOrder()).isEqualTo(2);
+        assertThat(r500.totalAmount()).isEqualByComparingTo("385.00");
+
+        // Q = 500.0001 -> moves to Tier 3 (500, INF): 500.0001 * 0.50 = 250.00005 -> $250.00
+        var r500Plus = RateTierEvaluator.evaluate(snapshot, new BigDecimal("500.0001"), AS_OF);
+        assertThat(r500Plus.tierBreakdowns().getFirst().tierOrder()).isEqualTo(3);
+        assertThat(r500Plus.totalAmount()).isEqualByComparingTo("250.00");
+
+        // REQ worked example: Q = 600 -> Tier 3 (500, INF): 600 * 0.50 = $300.00
+        var r600 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("600"), AS_OF);
+        assertThat(r600.tierBreakdowns().getFirst().tierOrder()).isEqualTo(3);
+        assertThat(r600.totalAmount()).isEqualByComparingTo("300.00");
+        assertThat(r600.effectiveUnitRate()).isEqualByComparingTo("0.5000");
+    }
+
+    @Test
+    void stairstepBoundaryAndWorkedExampleParity() {
+        var snapshot = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-stair-1", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.STAIRSTEP, "CALL", VALID_FROM, null,
+                List.of(
+                        new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, new BigDecimal("100"), BigDecimal.ZERO, new BigDecimal("50.00")),
+                        new RateTierEvaluator.TierSpec(2, new BigDecimal("100"), new BigDecimal("500"), BigDecimal.ZERO, new BigDecimal("200.00")),
+                        new RateTierEvaluator.TierSpec(3, new BigDecimal("500"), null, BigDecimal.ZERO, new BigDecimal("450.00"))
+                ));
+
+        // REQ worked example: Q = 0 -> Tier 1 [0, 100] = $50.00
+        var r0 = RateTierEvaluator.evaluate(snapshot, BigDecimal.ZERO, AS_OF);
+        assertThat(r0.tierBreakdowns().getFirst().tierOrder()).isEqualTo(1);
+        assertThat(r0.totalAmount()).isEqualByComparingTo("50.00");
+        assertThat(r0.effectiveUnitRate()).isEqualByComparingTo("0.0000");
+
+        // Q = 100 -> Tier 1 [0, 100] = $50.00
+        var r100 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("100"), AS_OF);
+        assertThat(r100.tierBreakdowns().getFirst().tierOrder()).isEqualTo(1);
+        assertThat(r100.totalAmount()).isEqualByComparingTo("50.00");
+
+        // Q = 100.0001 -> Tier 2 (100, 500] = $200.00
+        var r100Plus = RateTierEvaluator.evaluate(snapshot, new BigDecimal("100.0001"), AS_OF);
+        assertThat(r100Plus.tierBreakdowns().getFirst().tierOrder()).isEqualTo(2);
+        assertThat(r100Plus.totalAmount()).isEqualByComparingTo("200.00");
+
+        // REQ worked example: Q = 250 -> Tier 2 (100, 500] = $200.00
+        var r250 = RateTierEvaluator.evaluate(snapshot, new BigDecimal("250"), AS_OF);
+        assertThat(r250.tierBreakdowns().getFirst().tierOrder()).isEqualTo(2);
+        assertThat(r250.totalAmount()).isEqualByComparingTo("200.00");
+
+        // Q = 500 -> Tier 2 (100, 500] = $200.00; Q = 500.0001 -> Tier 3 (500, INF) = $450.00
+        assertThat(RateTierEvaluator.evaluate(snapshot, new BigDecimal("500"), AS_OF).totalAmount())
+                .isEqualByComparingTo("200.00");
+        assertThat(RateTierEvaluator.evaluate(snapshot, new BigDecimal("500.0001"), AS_OF).totalAmount())
+                .isEqualByComparingTo("450.00");
+    }
+
+    @Test
+    void boundedTopTierAcceptsExactUpperBoundAndRejectsExcessWith400InvalidUsageQuantity() {
+        var bounded = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-bounded", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.VOLUME, "CALL", VALID_FROM, null,
+                List.of(
+                        new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, new BigDecimal("100"), new BigDecimal("1.0000"), BigDecimal.ZERO),
+                        new RateTierEvaluator.TierSpec(2, new BigDecimal("100"), new BigDecimal("500"), new BigDecimal("0.8000"), BigDecimal.ZERO)
+                ));
+
+        // Q == U_n (500) is accepted inside Tier 2 (100, 500]
+        var atCap = RateTierEvaluator.evaluate(bounded, new BigDecimal("500"), AS_OF);
+        assertThat(atCap.tierBreakdowns().getFirst().tierOrder()).isEqualTo(2);
+        assertThat(atCap.totalAmount()).isEqualByComparingTo("400.00");
+
+        // Q > U_n (500.0001) fails closed with HTTP 400 INVALID_USAGE_QUANTITY
+        assertThatThrownBy(() -> RateTierEvaluator.evaluate(bounded, new BigDecimal("500.0001"), AS_OF))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getErrorCode()).isEqualTo(RateTierEvaluator.INVALID_QUANTITY_CODE);
+                });
+    }
+
+    @Test
+    void enforcesHalfUpScale4AndScale2RoundingAndDeterministicReplayAcrossTierOrderings() {
+        // Half-up tie check: 1 * 0.0050 = 0.005 -> rounds HALF_UP to 0.01; effectiveUnitRate = 0.01 / 1 = 0.0100
+        var tieSnapshot = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-round", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.VOLUME, "CALL", VALID_FROM, null,
+                List.of(new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, null, new BigDecimal("0.0050"), BigDecimal.ZERO)));
+        var tieResult = RateTierEvaluator.evaluate(tieSnapshot, BigDecimal.ONE, AS_OF);
+        assertThat(tieResult.totalAmount()).isEqualTo(new BigDecimal("0.01"));
+        assertThat(tieResult.totalAmount().scale()).isEqualTo(2);
+        assertThat(tieResult.effectiveUnitRate()).isEqualTo(new BigDecimal("0.0100"));
+        assertThat(tieResult.effectiveUnitRate().scale()).isEqualTo(4);
+
+        // Reordered input tier lists produce byte-identical totals, breakdowns, and 64-hex SHA-256 traceDigest
+        var ordered = standardThreeTierSnapshot(RateTierModel.GRADUATED);
+        var shuffledTiers = List.of(ordered.tiers().get(2), ordered.tiers().get(0), ordered.tiers().get(1));
+        var reordered = new RateTierEvaluator.ScheduleSnapshot(
+                ordered.scheduleUuid(), ordered.scheduleVersion(), ordered.tenantId(),
+                ordered.productExternalId(), ordered.metricCode(), ordered.currencyCode(),
+                ordered.tierModel(), ordered.unitOfMeasure(), ordered.validFrom(), ordered.validTo(),
+                shuffledTiers);
+
+        var run1 = RateTierEvaluator.evaluate(ordered, new BigDecimal("600"), AS_OF);
+        var run2 = RateTierEvaluator.evaluate(ordered, new BigDecimal("600"), AS_OF);
+        var runReordered = RateTierEvaluator.evaluate(reordered, new BigDecimal("600"), AS_OF);
+
+        assertThat(run1.traceDigest()).matches("[0-9a-f]{64}");
+        assertThat(run2.traceDigest()).isEqualTo(run1.traceDigest());
+        assertThat(runReordered.traceDigest()).isEqualTo(run1.traceDigest());
+        assertThat(runReordered.totalAmount()).isEqualTo(run1.totalAmount());
+        assertThat(runReordered.tierBreakdowns()).isEqualTo(run1.tierBreakdowns());
+
+        // Different quantity produces a distinct digest
+        var differentQty = RateTierEvaluator.evaluate(ordered, new BigDecimal("601"), AS_OF);
+        assertThat(differentQty.traceDigest()).isNotEqualTo(run1.traceDigest());
+    }
+
+    private static RateTierEvaluator.ScheduleSnapshot standardThreeTierSnapshot(RateTierModel model) {
+        return new RateTierEvaluator.ScheduleSnapshot(
+                "sched-parity-1", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                model, "CALL", VALID_FROM, null,
+                List.of(
+                        new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, new BigDecimal("100"), new BigDecimal("1.0000"), new BigDecimal("0.00")),
+                        new RateTierEvaluator.TierSpec(2, new BigDecimal("100"), new BigDecimal("500"), new BigDecimal("0.7500"), new BigDecimal("10.00")),
+                        new RateTierEvaluator.TierSpec(3, new BigDecimal("500"), null, new BigDecimal("0.5000"), new BigDecimal("0.00"))
+                ));
+    }
+}
