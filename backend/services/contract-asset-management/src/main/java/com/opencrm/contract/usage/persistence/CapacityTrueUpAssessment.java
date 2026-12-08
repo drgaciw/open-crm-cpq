@@ -2,6 +2,7 @@ package com.opencrm.contract.usage.persistence;
 
 import com.opencrm.contract.usage.rating.BackdatingRule;
 import com.opencrm.contract.usage.rating.MeasurementAggregation;
+import com.opencrm.contract.usage.rating.OverageRateMode;
 import com.opencrm.contract.usage.rating.TrueDownRule;
 import com.opencrm.contract.usage.rating.TrueUpOutcome;
 import com.opencrm.contract.usage.rating.TrueUpPolicyScope;
@@ -93,6 +94,30 @@ public class CapacityTrueUpAssessment {
 
     @Column(name = "overage_unit_rate", nullable = false, updatable = false, precision = 19, scale = 4)
     private BigDecimal overageUnitRate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "overage_rate_mode", nullable = false, updatable = false, length = 16)
+    @Builder.Default
+    private OverageRateMode overageRateMode = OverageRateMode.CONTRACTED;
+
+    @Column(name = "overage_multiplier", updatable = false, precision = 19, scale = 4)
+    private BigDecimal overageMultiplier;
+
+    @Column(name = "licence_amount", nullable = false, updatable = false, precision = 19, scale = 2)
+    @Builder.Default
+    private BigDecimal licenceAmount = BigDecimal.ZERO.setScale(2);
+
+    @Column(name = "excess_core_months", nullable = false, updatable = false, precision = 19, scale = 4)
+    @Builder.Default
+    private BigDecimal excessCoreMonths = BigDecimal.ZERO.setScale(4);
+
+    @Column(name = "backdating_amount", nullable = false, updatable = false, precision = 19, scale = 2)
+    @Builder.Default
+    private BigDecimal backdatingAmount = BigDecimal.ZERO.setScale(2);
+
+    @Column(name = "carry_forward_shortfall", nullable = false, updatable = false, precision = 19, scale = 4)
+    @Builder.Default
+    private BigDecimal carryForwardShortfall = BigDecimal.ZERO.setScale(4);
 
     @Column(name = "true_up_amount", nullable = false, updatable = false, precision = 19, scale = 2)
     private BigDecimal trueUpAmount;

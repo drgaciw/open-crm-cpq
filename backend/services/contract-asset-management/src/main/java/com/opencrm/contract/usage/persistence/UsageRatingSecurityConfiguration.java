@@ -11,8 +11,8 @@ import java.util.stream.Stream;
 /**
  * DRG-471 / DRG-569 RBAC gate for {@code /api/v1/contracts/usage-rating/**} (ADR-016):
  * <ul>
- *   <li>Reads ({@code GET /summary}, {@code GET /rated/**}): commercial roles
- *       ({@code CPQ.User}, {@code DealDesk}, {@code SalesVP}, {@code CFO}, {@code Admin}).</li>
+ *   <li>Reads &amp; dry-run previews ({@code GET /summary}, {@code GET /rated/**}, {@code POST /true-up/preview}):
+ *       commercial roles ({@code CPQ.User}, {@code DealDesk}, {@code SalesVP}, {@code CFO}, {@code Admin}).</li>
  *   <li>Writes ({@code POST /rate}, {@code POST /true-up}) and catch-all methods: {@code Admin} only.</li>
  * </ul>
  */
@@ -33,6 +33,9 @@ class UsageRatingSecurityConfiguration {
                 .requestMatchers(HttpMethod.GET,
                         UsageRatingController.BASE_PATH + "/summary",
                         UsageRatingController.BASE_PATH + "/rated/**")
+                .hasAnyAuthority(commercial)
+                .requestMatchers(HttpMethod.POST,
+                        UsageRatingController.BASE_PATH + "/true-up/preview")
                 .hasAnyAuthority(commercial)
                 .requestMatchers(
                         UsageRatingController.BASE_PATH,

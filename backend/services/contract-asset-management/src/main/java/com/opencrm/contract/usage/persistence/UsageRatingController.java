@@ -32,9 +32,10 @@ import java.util.stream.Collectors;
  * DRG-471 / DRG-569 fail-closed DTO-only REST API for period usage rating, capacity true-up assessment,
  * and usage summary queries.
  *
- * <p>Writes ({@code POST /rate}, {@code POST /true-up}) require {@code Admin}; reads ({@code GET /summary},
- * {@code GET /rated/{id}}) allow commercial roles ({@code CPQ.User}, {@code DealDesk}, {@code SalesVP},
- * {@code CFO}, {@code Admin}). Verified JWT UUID {@code tid} is mandatory ({@code 403 TENANT_REQUIRED}).</p>
+ * <p>Writes ({@code POST /rate}, {@code POST /true-up}) require {@code Admin}; reads and dry-run previews
+ * ({@code GET /summary}, {@code GET /rated/{id}}, {@code POST /true-up/preview}) allow commercial roles
+ * ({@code CPQ.User}, {@code DealDesk}, {@code SalesVP}, {@code CFO}, {@code Admin}). Verified JWT UUID
+ * {@code tid} is mandatory ({@code 403 TENANT_REQUIRED}).</p>
  */
 @RestController
 @RequestMapping(UsageRatingController.BASE_PATH)
@@ -64,6 +65,15 @@ public class UsageRatingController {
         CallerContext caller = requireCaller();
         return ApiResponse.success(service.evaluateTrueUp(caller.tenantId(), caller.actor(), request),
                 "Capacity true-up evaluated successfully");
+    }
+
+    @PostMapping("/true-up/preview")
+    @Operation(summary = "PreviewTrueUp",
+            description = "Commercial roles + Admin. Read-only DRG-569 OQ9 dry-run capacity true-up preview; persists zero assessments and zero audit entries.")
+    public ApiResponse<CapacityTrueUpPreviewDto> previewTrueUp(@Valid @RequestBody EvaluateTrueUpRequest request) {
+        CallerContext caller = requireCaller();
+        return ApiResponse.success(service.previewTrueUp(caller.tenantId(), request),
+                "Capacity true-up preview computed successfully");
     }
 
     @GetMapping("/summary")

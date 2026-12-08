@@ -316,6 +316,7 @@ class UsageRatingIntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.31")
                 .load()
                 .migrate();
 
@@ -347,6 +348,7 @@ class UsageRatingIntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.31")
                 .load()
                 .migrate();
         assertThat(remigrated.migrationsExecuted).isEqualTo(1);

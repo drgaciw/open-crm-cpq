@@ -13,12 +13,23 @@ public record ApplyCommand(
         String callerId,
         String authorities,
         String correlationId,
-        Map<Integer, String> observedPricebookByUnit) {
+        Map<Integer, String> observedPricebookByUnit,
+        boolean enforceCreatorSeparation) {
 
     public ApplyCommand {
         observedPricebookByUnit = observedPricebookByUnit == null ? Map.of() : Map.copyOf(observedPricebookByUnit);
         callerId = callerId == null || callerId.isBlank() ? "unknown" : callerId;
         authorities = authorities == null ? "" : authorities;
         correlationId = correlationId == null || correlationId.isBlank() ? UUID.randomUUID().toString() : correlationId;
+    }
+
+    public ApplyCommand(
+            UUID amendmentId,
+            UUID tenantId,
+            String callerId,
+            String authorities,
+            String correlationId,
+            Map<Integer, String> observedPricebookByUnit) {
+        this(amendmentId, tenantId, callerId, authorities, correlationId, observedPricebookByUnit, false);
     }
 }

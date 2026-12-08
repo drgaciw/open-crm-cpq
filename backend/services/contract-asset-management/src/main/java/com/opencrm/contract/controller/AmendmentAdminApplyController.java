@@ -1,5 +1,7 @@
 package com.opencrm.contract.controller;
 
+import com.opencrm.audit.AuditTrailService;
+import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.web.CorrelationIdFilter;
@@ -7,6 +9,8 @@ import com.opencrm.contract.documents.apply.ApplyCommand;
 import com.opencrm.contract.documents.apply.ApplyResult;
 import com.opencrm.contract.documents.apply.DocumentApplyOrchestrator;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -17,6 +21,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,9 +43,18 @@ public class AmendmentAdminApplyController {
     public static final String PATH = "/api/v1/contracts/amendments/{amendmentId}:apply";
 
     private final DocumentApplyOrchestrator orchestrator;
+    private final ObjectProvider<AuditTrailService> auditTrailService;
+
+    @Autowired
+    public AmendmentAdminApplyController(
+            DocumentApplyOrchestrator orchestrator,
+            ObjectProvider<AuditTrailService> auditTrailService) {
+        this.orchestrator = orchestrator;
+        this.auditTrailService = auditTrailService;
+    }
 
     public AmendmentAdminApplyController(DocumentApplyOrchestrator orchestrator) {
-        this.orchestrator = orchestrator;
+        this(orchestrator, null);
     }
 
     @PostMapping(PATH)
@@ -48,15 +63,18 @@ public class AmendmentAdminApplyController {
             @RequestBody(required = false) DocumentApplyController.ApplyPins body,
             HttpServletRequest request) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        UUID tenantId = requireTenant(authentication);
         String correlationId = CorrelationIdFilter.resolvedId(request);
+        String caller = caller(authentication);
+        String authorities = authorities(authentication);
+        UUID tenantId = requireTenant(authentication, amendmentId, caller, authorities, correlationId);
         ApplyResult result = orchestrator.apply(new ApplyCommand(
                 amendmentId,
                 tenantId,
-                caller(authentication),
-                authorities(authentication),
+                caller,
+                authorities,
                 correlationId,
-                pins(body)));
+                pins(body),
+                true));
         return ApiResponse.success(new DocumentApplyController.ApplyView(
                 amendmentId,
                 result.status().name(),
@@ -75,7 +93,12 @@ public class AmendmentAdminApplyController {
                 .toList();
     }
 
-    private static UUID requireTenant(Authentication authentication) {
+    private UUID requireTenant(
+            Authentication authentication,
+            UUID amendmentId,
+            String caller,
+            String authorities,
+            String correlationId) {
         if (authentication instanceof JwtAuthenticationToken jwt) {
             String tid = jwt.getToken().getClaimAsString("tid");
             if (tid != null && !tid.isBlank()) {
@@ -85,6 +108,21 @@ public class AmendmentAdminApplyController {
                     // falls through to TENANT_REQUIRED
                 }
             }
+        }
+        if (auditTrailService != null) {
+            String authSummary = authorities.isBlank() ? "NONE" : authorities;
+            String principal = caller.length() <= 255 ? caller : caller.substring(0, 255);
+            String details = "reason=TENANT_REQUIRED;authorities=" + authSummary
+                    + ";correlationId=" + correlationId
+                    + ";detail=Tenant is not on the verified token";
+            auditTrailService.ifAvailable(audit -> audit.append(new AppendAuditEntryCommand(
+                    null,
+                    "AmendmentDocument",
+                    amendmentId.toString(),
+                    principal,
+                    DocumentApplyOrchestrator.EVENT_REFUSED,
+                    details,
+                    Instant.now().truncatedTo(ChronoUnit.MICROS))));
         }
         throw new BusinessException(
                 "Tenant is not on the verified token", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");

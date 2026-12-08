@@ -1,5 +1,7 @@
 package com.opencrm.contract.documents.apply;
 
+import com.opencrm.audit.AuditTrailService;
+import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.common.web.CorrelationIdFilter;
 import com.opencrm.contract.config.GlobalExceptionHandler;
@@ -12,11 +14,13 @@ import com.opencrm.security.test.TestTokens;
 import com.opencrm.security.web.OpenCrmSecurityAutoConfiguration;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -27,6 +31,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.web.WebAppConfiguration;
@@ -162,7 +167,8 @@ class AmendmentAdminApplyAuthorizationTest {
                         && cmd.tenantId().equals(UUID.fromString(TestTokens.TENANT))
                         && cmd.authorities().contains("ROLE_ADMIN")
                         && "corr-admin-1".equals(cmd.correlationId())
-                        && "pb-1".equals(cmd.observedPricebookByUnit().get(1))));
+                        && "pb-1".equals(cmd.observedPricebookByUnit().get(1))
+                        && cmd.enforceCreatorSeparation()));
     }
 
     @Test
@@ -200,5 +206,112 @@ class AmendmentAdminApplyAuthorizationTest {
                         .header(HttpHeaders.AUTHORIZATION,
                                 TestTokens.service("quote-service", "Internal.Invoke").bearer()))
                 .andExpect(status().isOk());
+        verify(orchestrator).apply(argThat(cmd ->
+                cmd.amendmentId().equals(amendmentId)
+                        && !cmd.enforceCreatorSeparation()));
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
+    @Import({
+            TestJwtDecoderConfiguration.class,
+            AmendmentAdminApplyController.class,
+            DocumentApplyController.class,
+            DocumentApplyAdminSecurityConfiguration.class,
+            GlobalExceptionHandler.class
+    })
+    static class AuditEnabledApp {
+        @Bean
+        DocumentApplyOrchestrator documentApplyOrchestrator() {
+            return Mockito.mock(DocumentApplyOrchestrator.class);
+        }
+
+        @Bean
+        AuditTrailService auditTrailService() {
+            return Mockito.mock(AuditTrailService.class);
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @ExtendWith(SpringExtension.class)
+    @WebAppConfiguration
+    @ContextConfiguration(classes = AuditEnabledApp.class)
+    @TestPropertySource(properties = "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER)
+    class WithAuditTrail {
+
+        @Autowired
+        private WebApplicationContext auditContext;
+
+        @Autowired
+        private DocumentApplyOrchestrator auditOrchestrator;
+
+        @Autowired
+        private AuditTrailService auditTrailService;
+
+        private MockMvc auditMvc;
+
+        @BeforeEach
+        void setUpAuditMvc() {
+            Mockito.reset(auditOrchestrator, auditTrailService);
+            auditMvc = MockMvcBuilders.webAppContextSetup(auditContext)
+                    .addFilters(new CorrelationIdFilter(), auditContext.getBean("springSecurityFilterChain", Filter.class))
+                    .build();
+        }
+
+        @Test
+        void tenantRequiredAppendsOneBc20AuditEntryWhenAuditTrailServicePresent() throws Exception {
+            UUID amendmentId = UUID.randomUUID();
+            auditMvc.perform(post(AmendmentAdminApplyController.PATH, amendmentId)
+                            .header(HttpHeaders.AUTHORIZATION,
+                                    TestTokens.user("ops-admin", "Admin").tenant("not-a-uuid").bearer())
+                            .header(CorrelationIdFilter.HEADER, "corr-missing-tid"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"));
+
+            verifyNoInteractions(auditOrchestrator);
+            ArgumentCaptor<AppendAuditEntryCommand> captor = ArgumentCaptor.forClass(AppendAuditEntryCommand.class);
+            verify(auditTrailService).append(captor.capture());
+            AppendAuditEntryCommand entry = captor.getValue();
+            assertThat(entry.tenantId()).isNull();
+            assertThat(entry.aggregateType()).isEqualTo("AmendmentDocument");
+            assertThat(entry.aggregateId()).isEqualTo(amendmentId.toString());
+            assertThat(entry.principal()).isEqualTo("ops-admin");
+            assertThat(entry.action()).isEqualTo(DocumentApplyOrchestrator.EVENT_REFUSED);
+            assertThat(entry.details())
+                    .contains("reason=TENANT_REQUIRED")
+                    .contains("authorities=")
+                    .contains("ROLE_ADMIN")
+                    .contains("correlationId=corr-missing-tid");
+            assertThat(entry.occurredAt()).isNotNull();
+            assertThat(entry.occurredAt().getNano() % 1_000).isZero();
+        }
+
+        @Test
+        void jwtWithoutTidClaimAppendsOneBc20AuditEntry() throws Exception {
+            UUID amendmentId = UUID.randomUUID();
+            MockMvc withContext = MockMvcBuilders.webAppContextSetup(auditContext)
+                    .addFilters(new CorrelationIdFilter())
+                    .apply(springSecurity())
+                    .build();
+            withContext.perform(post(AmendmentAdminApplyController.PATH, amendmentId)
+                            .header(CorrelationIdFilter.HEADER, "corr-no-tid-claim")
+                            .with(jwt().jwt(token -> token.subject("ops-admin"))
+                                    .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"));
+
+            verifyNoInteractions(auditOrchestrator);
+            ArgumentCaptor<AppendAuditEntryCommand> captor = ArgumentCaptor.forClass(AppendAuditEntryCommand.class);
+            verify(auditTrailService).append(captor.capture());
+            AppendAuditEntryCommand entry = captor.getValue();
+            assertThat(entry.tenantId()).isNull();
+            assertThat(entry.aggregateId()).isEqualTo(amendmentId.toString());
+            assertThat(entry.action()).isEqualTo(DocumentApplyOrchestrator.EVENT_REFUSED);
+            assertThat(entry.details())
+                    .contains("reason=TENANT_REQUIRED")
+                    .contains("correlationId=corr-no-tid-claim");
+        }
     }
 }

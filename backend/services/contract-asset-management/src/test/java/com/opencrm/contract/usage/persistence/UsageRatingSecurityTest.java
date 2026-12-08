@@ -39,7 +39,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -185,12 +188,19 @@ class UsageRatingSecurityTest {
     @Autowired
     private WebApplicationContext context;
 
+    @Autowired
+    private CapacityTrueUpAssessmentRepository trueUpRepo;
+
+    @Autowired
+    private AuditTrailService auditTrailService;
+
     private MockMvc mvc;
     private UUID seededRatedId;
 
     @BeforeEach
     void setUp() {
         App.RATED.clear();
+        clearInvocations(trueUpRepo, auditTrailService);
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
@@ -211,6 +221,8 @@ class UsageRatingSecurityTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(post(BASE + "/true-up").contentType(MediaType.APPLICATION_JSON).content(TRUEUP_BODY))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(post(BASE + "/true-up/preview").contentType(MediaType.APPLICATION_JSON).content(TRUEUP_BODY))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get(BASE + "/summary?subscriptionId=SUB-SEC-1"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get(BASE + "/rated/" + seededRatedId))
@@ -228,6 +240,10 @@ class UsageRatingSecurityTest {
             mvc.perform(post(BASE + "/true-up").header(HttpHeaders.AUTHORIZATION, bearer)
                             .contentType(MediaType.APPLICATION_JSON).content(TRUEUP_BODY))
                     .andExpect(status().isForbidden());
+            mvc.perform(post(BASE + "/true-up/preview").header(HttpHeaders.AUTHORIZATION, bearer)
+                            .contentType(MediaType.APPLICATION_JSON).content(TRUEUP_BODY))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.tenantId").value(TENANT_A));
             mvc.perform(get(BASE + "/summary?subscriptionId=SUB-SEC-1").header(HttpHeaders.AUTHORIZATION, bearer))
                     .andExpect(status().isOk());
             mvc.perform(get(BASE + "/rated/" + seededRatedId).header(HttpHeaders.AUTHORIZATION, bearer))
@@ -235,19 +251,33 @@ class UsageRatingSecurityTest {
                     .andExpect(jsonPath("$.data.tenantId").value(TENANT_A));
         }
 
-        // Roleless & Internal.Invoke -> 403 on reads & writes
+        verify(trueUpRepo, never()).saveAndFlush(any());
+        verify(auditTrailService, never()).append(any());
+
+        // Roleless & Internal.Invoke -> 403 on reads, preview & writes
         for (String bearer : new String[]{
                 TestTokens.user("norole").tenant(TENANT_A).bearer(),
                 TestTokens.service("svc", "Internal.Invoke").tenant(TENANT_A).bearer()}) {
             mvc.perform(get(BASE + "/summary?subscriptionId=SUB-SEC-1").header(HttpHeaders.AUTHORIZATION, bearer))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(BASE + "/true-up/preview").header(HttpHeaders.AUTHORIZATION, bearer)
+                            .contentType(MediaType.APPLICATION_JSON).content(TRUEUP_BODY))
                     .andExpect(status().isForbidden());
             mvc.perform(post(BASE + "/rate").header(HttpHeaders.AUTHORIZATION, bearer)
                             .contentType(MediaType.APPLICATION_JSON).content(RATE_BODY))
                     .andExpect(status().isForbidden());
         }
 
-        // Admin writes -> 201 pinned to JWT tid (ignoring body tenantId)
+        // Admin preview -> 200 pinned to JWT tid (still zero writes before Admin POST /rate or /true-up)
         String adminA = TestTokens.user("alice", "Admin").tenant(TENANT_A).bearer();
+        mvc.perform(post(BASE + "/true-up/preview").header(HttpHeaders.AUTHORIZATION, adminA)
+                        .contentType(MediaType.APPLICATION_JSON).content(TRUEUP_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.tenantId").value(TENANT_A));
+        verify(trueUpRepo, never()).saveAndFlush(any());
+        verify(auditTrailService, never()).append(any());
+
+        // Admin writes -> 201 pinned to JWT tid (ignoring body tenantId)
         mvc.perform(post(BASE + "/rate").header(HttpHeaders.AUTHORIZATION, adminA)
                         .contentType(MediaType.APPLICATION_JSON).content(RATE_BODY))
                 .andExpect(status().isCreated())
@@ -268,6 +298,11 @@ class UsageRatingSecurityTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"));
             mvc.perform(get(BASE + "/rated/" + seededRatedId).header(HttpHeaders.AUTHORIZATION, adminBad))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"));
+            String repBad = TestTokens.user("rep", "CPQ.User").tenant(badTid).bearer();
+            mvc.perform(post(BASE + "/true-up/preview").header(HttpHeaders.AUTHORIZATION, repBad)
+                            .contentType(MediaType.APPLICATION_JSON).content(TRUEUP_BODY))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"));
         }

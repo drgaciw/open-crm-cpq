@@ -255,6 +255,10 @@ public class UsageRatingPersistenceService {
                 + ";outcome=" + result.outcome()
                 + ";scope=" + result.winningScope()
                 + ";measured=" + result.measuredUsage().toPlainString()
+                + ";rateMode=" + result.overageRateMode()
+                + ";licenceAmount=" + result.licenceAmount().toPlainString()
+                + ";backdatingAmount=" + result.backdatingAmount().toPlainString()
+                + ";carryForwardShortfall=" + result.carryForwardShortfall().toPlainString()
                 + ";trueUpAmount=" + result.trueUpAmount().toPlainString()
                 + ";currency=" + result.currencyCode()
                 + ";traceDigest=" + result.traceDigest();
@@ -288,6 +292,12 @@ public class UsageRatingPersistenceService {
                 .roundedOverageUnits(result.roundedOverageUnits())
                 .packSize(result.packSize())
                 .overageUnitRate(result.overageUnitRate())
+                .overageRateMode(result.overageRateMode())
+                .overageMultiplier(result.overageMultiplier())
+                .licenceAmount(result.licenceAmount())
+                .excessCoreMonths(result.excessCoreMonths())
+                .backdatingAmount(result.backdatingAmount())
+                .carryForwardShortfall(result.carryForwardShortfall())
                 .trueUpAmount(result.trueUpAmount())
                 .backdatingRule(result.backdatingRule())
                 .trueDownRule(result.trueDownRule())
@@ -303,6 +313,73 @@ public class UsageRatingPersistenceService {
                 saved.getId(), verifiedTenant, subscriptionId, metricCode,
                 saved.getOutcome(), saved.getTrueUpAmount(), saved.getCurrencyCode(), saved.getAuditEntryHash());
         return toTrueUpDto(saved);
+    }
+
+    /**
+     * Read-only DRG-569 OQ9 dry-run preview of a capacity true-up assessment. Loads tenant-scoped
+     * observations and evaluates policy deterministically with zero assessment writes and zero audit writes.
+     */
+    @Transactional(readOnly = true)
+    public CapacityTrueUpPreviewDto previewTrueUp(UUID tenantId, EvaluateTrueUpRequest request) {
+        UUID verifiedTenant = requireTenant(tenantId);
+        if (request == null) {
+            throw UsageRatingException.invalidInput("true-up request is required");
+        }
+        String subscriptionId = requireText(request.subscriptionId(), "subscriptionId");
+        String metricCode = requireText(request.metricCode(), "metricCode");
+        String currencyCode = requireText(request.currencyCode(), "currencyCode");
+        String contractId = trimToNull(request.contractId());
+
+        List<UsageObservation> observations = usageRecordRepository
+                .findByTenantIdAndSubscriptionIdAndMetricCodeOrderByWindowStartAscIdAsc(
+                        verifiedTenant, subscriptionId, metricCode)
+                .stream()
+                .map(UsageRatingPersistenceService::toObservation)
+                .toList();
+
+        boolean snapshotFrozen = Boolean.TRUE.equals(request.snapshotFrozen());
+        CapacityTrueUpResult result = CapacityTrueUpPolicyCalculator.evaluate(new CapacityTrueUpInput(
+                verifiedTenant,
+                subscriptionId,
+                contractId,
+                metricCode,
+                currencyCode,
+                request.contractedEntitlement(),
+                request.assessmentDate(),
+                observations,
+                request.candidatePolicies() == null ? List.of() : request.candidatePolicies(),
+                snapshotFrozen));
+
+        return new CapacityTrueUpPreviewDto(
+                verifiedTenant,
+                subscriptionId,
+                contractId,
+                metricCode,
+                result.currencyCode(),
+                request.assessmentDate(),
+                result.outcome(),
+                result.winningScope(),
+                result.winningPolicyId(),
+                result.winningPolicyVersion(),
+                result.aggregation(),
+                result.measuredUsage(),
+                result.contractedEntitlement(),
+                result.toleranceThreshold(),
+                result.rawExceedance(),
+                result.roundedOverageUnits(),
+                result.packSize(),
+                result.overageRateMode(),
+                result.overageUnitRate(),
+                result.overageMultiplier(),
+                result.licenceAmount(),
+                result.backdatingRule(),
+                result.excessCoreMonths(),
+                result.backdatingAmount(),
+                result.trueDownRule(),
+                result.carryForwardShortfall(),
+                result.trueUpAmount(),
+                snapshotFrozen,
+                result.traceDigest());
     }
 
     /** Returns one rated usage period strictly within the caller's tenant (cross-tenant returns 404). */
@@ -423,7 +500,13 @@ public class UsageRatingPersistenceService {
                 entity.getTraceDigest(),
                 entity.getAuditEntryHash(),
                 entity.getAssessedAt(),
-                entity.getAssessedBy());
+                entity.getAssessedBy(),
+                entity.getOverageRateMode(),
+                entity.getOverageMultiplier(),
+                entity.getLicenceAmount(),
+                entity.getExcessCoreMonths(),
+                entity.getBackdatingAmount(),
+                entity.getCarryForwardShortfall());
     }
 
     private static UUID requireTenant(UUID tenantId) {

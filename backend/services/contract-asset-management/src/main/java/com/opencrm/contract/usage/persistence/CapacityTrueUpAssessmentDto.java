@@ -2,6 +2,7 @@ package com.opencrm.contract.usage.persistence;
 
 import com.opencrm.contract.usage.rating.BackdatingRule;
 import com.opencrm.contract.usage.rating.MeasurementAggregation;
+import com.opencrm.contract.usage.rating.OverageRateMode;
 import com.opencrm.contract.usage.rating.TrueDownRule;
 import com.opencrm.contract.usage.rating.TrueUpOutcome;
 import com.opencrm.contract.usage.rating.TrueUpPolicyScope;
@@ -41,5 +42,11 @@ public record CapacityTrueUpAssessmentDto(
         String traceDigest,
         String auditEntryHash,
         Instant assessedAt,
-        String assessedBy) {
+        String assessedBy,
+        OverageRateMode overageRateMode,
+        BigDecimal overageMultiplier,
+        BigDecimal licenceAmount,
+        BigDecimal excessCoreMonths,
+        BigDecimal backdatingAmount,
+        BigDecimal carryForwardShortfall) {
 }

@@ -34,6 +34,11 @@ class CapacityTrueUpPolicyCalculatorTest {
         assertThat(defaults.overageUnitRate()).isEqualByComparingTo("15.5000");
         assertThat(defaults.backdatingRule()).isEqualTo(BackdatingRule.NONE);
         assertThat(defaults.trueDownRule()).isEqualTo(TrueDownRule.NEVER);
+        assertThat(defaults.overageRateMode()).isEqualTo(OverageRateMode.CONTRACTED);
+        assertThat(defaults.overageMultiplier()).isNull();
+        assertThat(defaults.listUnitRate()).isNull();
+        assertThat(defaults.annualMaintenanceRate()).isNull();
+        assertThat(defaults.wholeUnitRounding()).isTrue();
     }
 
     @Test
@@ -192,6 +197,48 @@ class CapacityTrueUpPolicyCalculatorTest {
                     assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(ex.getErrorCode()).isEqualTo(UsageRatingException.INVALID_QUANTITY);
                 });
+
+        TrueUpPolicyRule negativeMaintenance = new TrueUpPolicyRule(
+                UUID.randomUUID(), 1, TrueUpPolicyScope.CLAUSE, MeasurementAggregation.PEAK, 9,
+                BigDecimal.ZERO, BigDecimal.ONE, new BigDecimal("2500"),
+                BackdatingRule.FROM_FIRST_EXCEEDANCE, TrueDownRule.NEVER,
+                OverageRateMode.CONTRACTED, null, null, new BigDecimal("-10"), Boolean.TRUE);
+        assertThatThrownBy(() -> CapacityTrueUpPolicyCalculator.evaluate(new CapacityTrueUpInput(
+                TENANT, "SUB-1", "CTR-1", "CORE", "USD", new BigDecimal("64"), ASSESSMENT_DATE,
+                List.of(), List.of(negativeMaintenance), false)))
+                .isInstanceOfSatisfying(UsageRatingException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getErrorCode()).isEqualTo(UsageRatingException.INVALID_POLICY);
+                });
+    }
+
+    @Test
+    void backwardCompatible17ArgResultConstructorDefaultsWave11Fields() {
+        CapacityTrueUpResult legacy = new CapacityTrueUpResult(
+                TrueUpOutcome.TRUE_UP_REQUIRED,
+                TrueUpPolicyScope.DEFAULT,
+                null,
+                1,
+                MeasurementAggregation.PEAK,
+                new BigDecimal("80.0000"),
+                new BigDecimal("64.0000"),
+                new BigDecimal("64.0000"),
+                new BigDecimal("16.0000"),
+                new BigDecimal("16.0000"),
+                new BigDecimal("1.0000"),
+                new BigDecimal("2500.0000"),
+                new BigDecimal("40000.00"),
+                "USD",
+                BackdatingRule.NONE,
+                TrueDownRule.NEVER,
+                "0".repeat(64));
+
+        assertThat(legacy.overageRateMode()).isEqualTo(OverageRateMode.CONTRACTED);
+        assertThat(legacy.overageMultiplier()).isNull();
+        assertThat(legacy.licenceAmount()).isEqualByComparingTo("40000.00");
+        assertThat(legacy.excessCoreMonths()).isEqualByComparingTo("0.0000");
+        assertThat(legacy.backdatingAmount()).isEqualByComparingTo("0.00");
+        assertThat(legacy.carryForwardShortfall()).isEqualByComparingTo("0.0000");
     }
 
     private static TrueUpPolicyRule rule(

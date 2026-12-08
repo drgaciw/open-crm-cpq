@@ -211,3 +211,11 @@ DoD v0.4 item 16 (C16) applies here as a frame only. The tables and the numbered
 DoD v0.4 item 23 (C15) applies as this record: three options, the proposed default, and the blank owner slot.
 
 DoD v0.4 item 6 (C14) applies as the ADR citation: ADR-016 is already Accepted; this file accepts no further ADR. The human gate for accepting a decision (G07) stays with drg.
+
+## Status Note — Landed Dual Surface (DRG-628 / DRG-582)
+
+*Additive implementation status note (does not modify the Proposed options or blank owner decision slot above):*
+
+- **Landed internal surface (`POST /internal/v1/amendments/{amendmentId}:apply`):** Remains gated strictly on `Internal.Invoke` (`ROLE_INTERNAL_INVOKE`) via the shared `OpenCrmSecurityAutoConfiguration` chain; service-to-service callers remain exempt from creator-cannot-apply separation of duties. Option A item 10 (documenting that the HTTP matcher checks `ROLE_INTERNAL_INVOKE` while Entra `allowedMemberTypes: ["Application"]` enforces service-principal assignment) is covered in `DocumentApplyAuthorizationTest`.
+- **Landed Admin/Ops surface (`POST /api/v1/contracts/amendments/{amendmentId}:apply`):** Gated fail-closed on `Admin` (`ROLE_ADMIN`) via `DocumentApplyAdminSecurityConfiguration` with verified JWT UUID `tid` enforcement (`403 TENANT_REQUIRED`), `AC-S4-10` creator-cannot-apply separation of duties (`403 CREATOR_CANNOT_APPLY`), and BC-20 `audit_entries` `403` refusal auditing (`DocumentApplyAdminRefusalAuditListener` for chain-level authenticated non-Admin denials, ignoring anonymous `401` requests, plus in-CAM refusal auditing).
+- **Still Proposed / NOT adopted:** **Option B** commercial person roles (`CPQ.User`, `DealDesk`, `SalesVP`, `CFO`) and **Option C** amount thresholds remain **`Status: Proposed` / NOT adopted**; the owner decision slot above stays open for `drg`.
