@@ -23,7 +23,7 @@ import java.util.Locale;
  * <ul>
  *   <li>the issuer is tenant-specific: {@code common}, {@code organizations} and {@code consumers} are refused;</li>
  *   <li>the audience is validated: a token must name one of {@code opencrm.security.jwt.audiences};</li>
- *   <li>{@code exp} and {@code nbf} are checked with {@code clock-skew}.</li>
+ *   <li>{@code exp} is required; it and {@code nbf} are checked with {@code clock-skew}.</li>
  * </ul>
  * The decoder is lazy: the identity provider is contacted on the first token, not at startup.
  *
@@ -66,10 +66,13 @@ public final class OpenCrmJwtDecoders {
         });
     }
 
-    /** Timestamp (with clock skew), issuer when configured, and audience. Public so tests use the same rules. */
+    /** Required expiry and timestamps (with clock skew), issuer when configured, and audience. Public for tests. */
     public static OAuth2TokenValidator<Jwt> validator(OpenCrmSecurityProperties.Jwt properties) {
         List<OAuth2TokenValidator<Jwt>> validators = new ArrayList<>();
-        validators.add(new JwtTimestampValidator(properties.getClockSkew()));
+        JwtTimestampValidator timestamps = new JwtTimestampValidator(properties.getClockSkew());
+        // Spring accepts a token without exp by default; such a token would never expire.
+        timestamps.setAllowEmptyExpiryClaim(false);
+        validators.add(timestamps);
         String issuer = blankToNull(properties.getIssuerUri());
         if (issuer != null) {
             validators.add(new JwtIssuerValidator(issuer));
