@@ -1,5 +1,16 @@
 # DRG-593 — Renewal quote creation modes (Decision brief)
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`) per `DEC-024`.
+**Owner decision:** Accepted (recommended `OQ-593-*` defaults adopted per `DEC-024`; Loop 4 **Wave 22 `w02`** delivery in `quote-service/quote/**` with zero Flyway migrations, `SubscriptionRenewalEligibleEventConsumer` untouched/gated off, and all runtime holds default-off) — `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`).
+
+> **Owner Sign-Off (`2026-12-08 20:05 UTC` / `15:05 EST`, Project Owner `drg`, `DEC-024`):**
+>
+> > Project owner `drg` approved Loop 4 (Waves 22–24, Issues 37–48 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 4 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-593-*` Defaults (`DEC-024`, Wave 22 `w02`):** Additive `RenewalCreationMode` (`AUTO_GENERATE` default copying applied term only and staying flat while `opencrm.pricing.ramp.enabled=false`; `START_FROM_SCRATCH` rep-only producing an empty `RENEWAL` quote draft with zero copied lines and refusing system/kickoff paths `422 START_FROM_SCRATCH_REP_ONLY`) + optional `PriorTermUsageContext` (`optIn=false` default, informational only unless `declaredInPricingPolicy=true`), keeping `SubscriptionRenewalEligibleEventConsumer` gated off (`QM-D`).
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.crm.*.kafka.enabled=false`, `opencrm.crm.amendment-reforecast.enabled=false`, `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-593](https://linear.app/drgamtd-workspace/issue/DRG-593/renewal-quote-creation-modes-auto-generate-from-terms-or-start-from) (RA-59). Call decisions 2026-10-16 (#5, #9).
