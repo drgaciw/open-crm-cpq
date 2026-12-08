@@ -2,7 +2,9 @@ package com.opencrm.approval.repository;
 
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -75,6 +77,18 @@ public interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest
     List<ApprovalRequest> findByQuoteIdAndQuoteVersionAndDeletedFalse(String quoteId, String quoteVersion);
 
     List<ApprovalRequest> findByQuoteIdAndDeletedFalseAndStatusIn(String quoteId, Collection<ApprovalStatus> statuses);
+
+    /**
+     * Row locks on one matrix route, taken in id order, so overlapping decisions on sibling rows run one after the
+     * other and each sees what the previous one decided.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a FROM ApprovalRequest a
+            WHERE a.deleted = false AND a.quoteId = :quoteId AND a.quoteVersion = :quoteVersion
+            ORDER BY a.id
+            """)
+    List<ApprovalRequest> lockRoute(@Param("quoteId") String quoteId, @Param("quoteVersion") String quoteVersion);
 
     /**
      * Pending rows this tenant may see: legacy rows with no tenant, plus rows stamped with this tenant.

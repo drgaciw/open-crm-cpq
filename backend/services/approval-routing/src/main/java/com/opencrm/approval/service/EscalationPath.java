@@ -8,9 +8,9 @@ import java.util.Optional;
 /**
  * Next approver tier after an SLA breach (DRG-444).
  *
- * <p>DRG-443's approval matrix is the source of a configured path: {@code SubmitForApproval} copies that
- * path onto the request ({@code escalationPath}, comma-separated tiers). When the request has no path yet,
- * the default chain above the current tier is used so a decision can still escalate.
+ * <p>A request carries its path in {@code escalationPath} (comma-separated tiers). The approval matrix has no
+ * configurable path, so {@code SubmitForApproval} records the default chain above each row's role. A request
+ * with no path uses that same default so a decision can still escalate.
  */
 public final class EscalationPath {
 
@@ -30,6 +30,11 @@ public final class EscalationPath {
             return Optional.empty();
         }
         return Optional.of(steps.get(index + 1));
+    }
+
+    /** The default chain starting at {@code tier}, in the stored comma-separated form. */
+    static String defaultPath(String tier) {
+        return String.join(",", defaultSteps(normalize(tier)));
     }
 
     private static List<String> defaultSteps(String current) {

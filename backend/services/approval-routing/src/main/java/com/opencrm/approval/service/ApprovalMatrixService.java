@@ -29,11 +29,13 @@ import com.opencrm.security.CurrentActor;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -69,6 +71,10 @@ public class ApprovalMatrixService {
     private final ApprovalRequestMapper approvalRequestMapper;
     private final OutboxEventPublisher outboxEventPublisher;
     private final CurrentActor currentActor;
+
+    /** Same setting as {@link ApprovalService}. */
+    @Value("${opencrm.approvals.sla-window:PT24H}")
+    private String slaWindowText = "PT24H";
 
     public ApprovalMatrixDto define(DefineApprovalMatrixRequest request) {
         Caller.User user = requireUser("Defining an approval matrix");
@@ -117,7 +123,8 @@ public class ApprovalMatrixService {
     /**
      * {@code SubmitForApproval}. The matrix chooses every approver role. Pass creates nothing and emits nothing.
      * Blocked is refused. RequiresApproval creates one {@link ApprovalStatus#PENDING} request per resolved role,
-     * including later serial steps.
+     * including later steps, which stay unlisted and undecidable until the earlier ones are approved
+     * ({@link MatrixRoute}). Only the first step's SLA window opens here.
      */
     public List<ApprovalRequestDto> submitForApproval(SubmitForApprovalRequest request) {
         // DRG-980: the caller is the allowlisted service (the chain checks Internal.Invoke and the client id). The
@@ -144,6 +151,7 @@ public class ApprovalMatrixService {
         List<ApprovalRequest> open = approvalRequestRepository
                 .findByQuoteIdAndDeletedFalseAndStatusIn(quoteId, OPEN).stream()
                 .filter(row -> tenantId.equals(row.getTenantId()))
+                .filter(row -> !cancelIfRouteRejected(row))
                 .toList();
         if (!open.isEmpty()) {
             boolean sameVersion = open.stream().allMatch(row -> quoteVersion.equals(row.getQuoteVersion()));
@@ -161,6 +169,9 @@ public class ApprovalMatrixService {
                 toBreaches(request.getBreaches()));
 
         List<ApprovalRequest> created = new ArrayList<>();
+        Instant submittedAt = Instant.now();
+        int firstStep = route.steps().get(0).order();
+        Instant firstDeadline = submittedAt.plus(Duration.parse(slaWindowText.trim()));
         for (ApprovalMatrixResolver.ResolvedStep step : route.steps()) {
             String breaches = String.join(",", step.breachTypes());
             for (QuoteApprovalTier role : step.roles()) {
@@ -178,7 +189,9 @@ public class ApprovalMatrixService {
                         .breachTypes(breaches)
                         .approvalTier(mapped.approvalTier())
                         .requesterId(requesterId)
-                        .submittedAt(Instant.now())
+                        .submittedAt(submittedAt)
+                        .slaDeadline(step.order() == firstStep ? firstDeadline : null)
+                        .escalationPath(EscalationPath.defaultPath(mapped.approvalTier()))
                         .reason("Matrix v" + matrix.getMatrixVersion() + " step " + step.order()
                                 + " " + step.mode() + ": " + breaches)
                         .build();
@@ -210,7 +223,7 @@ public class ApprovalMatrixService {
                 .filter(row -> tenantId == null || tenantId.equals(row.getTenantId()))
                 .sorted(Comparator.comparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
-        return approvalRequestMapper.toDtoList(mine);
+        return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, mine));
     }
 
     /**
@@ -239,7 +252,17 @@ public class ApprovalMatrixService {
                 .sorted(Comparator.comparing(ApprovalRequest::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
-        return approvalRequestMapper.toDtoList(mine);
+        return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, mine));
+    }
+
+    /** A pending row left behind by a rejected route does not hold the quote open: it is cancelled here. */
+    private boolean cancelIfRouteRejected(ApprovalRequest row) {
+        if (!MatrixRoute.routed(row) || !MatrixRoute.rejected(row, MatrixRoute.rows(approvalRequestRepository, row))) {
+            return false;
+        }
+        row.cancel();
+        approvalRequestRepository.save(row);
+        return true;
     }
 
     private ApprovalMatrix selectMatrix(String tenantId, Long matrixId, Integer matrixVersion) {
