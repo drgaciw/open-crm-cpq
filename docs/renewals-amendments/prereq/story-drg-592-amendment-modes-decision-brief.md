@@ -1,10 +1,21 @@
 # DRG-592 — Amendment modes: new-contract (preferred) and amend-in-place (Decision brief)
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 16:57 UTC` (`11:57 EST`) per `DEC-020`.
+**Owner decision:** Accepted (recommended `OQ-592-*` defaults adopted per `DEC-020`; Loop 2 **Wave 17 `w01`** delivery in CAM `V1_34` paired with `DRG-596`, with zero new Kafka topics and all runtime flags default-off) — `drg` at `2026-12-08 16:57 UTC` (`11:57 EST`).
+
+> **Owner Sign-Off (`2026-12-08 16:57 UTC` / `11:57 EST`, Project Owner `drg`, `DEC-020`):**
+>
+> > Project owner `drg` approved Loop 2 (Waves 16–18, Issues 13–24 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 2 decision briefs while keeping all runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-592-*` Defaults (`DEC-020`, Wave 17 `w01`):** Recommended `OQ-592-*` defaults are adopted for Wave 17 CAM delivery (`V1_34__add_amendment_modes_and_renewal_settings.sql` + manual non-`CASCADE` rollback): `amendment_mode` (`AMEND_IN_PLACE` default, `NEW_CONTRACT`) on `amendment_documents`, `precedence_flag` (default `false`) + partial index `WHERE precedence_flag = true` on `contracts`, `ContractPrecedenceService` creating successor `ContractHeader` (`prior_contract_id = original.id`, `precedence_flag = true`) strictly on `EXECUTED` documents while keeping original `ACTIVE` open as reference (never `EXPIRED`), retargeting affected subscriptions, and appending BC-20 `PRECEDENCE_ESTABLISHED`/`PRECEDENCE_TRANSFERRED` audit entries (zero new Kafka topic).
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-592](https://linear.app/drgamtd-workspace/issue/DRG-592/amendment-modes-new-contract-preferred-and-amend-in-place-stored) (RA-58). Call decisions 2026-10-16 (#1, #2, #3).
 
-**Status:** Proposed Decision brief. This file records what the 2026-10-16 call and the 2026-10-17 delegated record already adopted for amendment modes, maps the landed schema on `main`, and surfaces **remaining owner forks as OQx**. **It authorizes no production code path, no schema change, no Flyway migration, no `precedence_flag` column, no `amendment_mode` column, no flag flip, no route, no Kafka consumer registration, and no deploy.** Apply stays after `EXECUTED` (OQ2). S1–S8 stay amend-in-place only. S3 / DRG-581 stays unstarted. Dual-read, Jev, and ramp holds are untouched. Product code / schema / flag / apply for new-contract mode is **NO-GO** until the owner closes the residual OQx below (or explicitly defers a named fork with words and a time).
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* Proposed Decision brief. This file records what the 2026-10-16 call and the 2026-10-17 delegated record already adopted for amendment modes, maps the landed schema on `main`, and surfaces **remaining owner forks as OQx**. **It authorizes no production code path, no schema change, no Flyway migration, no `precedence_flag` column, no `amendment_mode` column, no flag flip, no route, no Kafka consumer registration, and no deploy.** Apply stays after `EXECUTED` (OQ2). S1–S8 stay amend-in-place only. S3 / DRG-581 stays unstarted. Dual-read, Jev, and ramp holds are untouched. Product code / schema / flag / apply for new-contract mode is **NO-GO** until the owner closes the residual OQx below (or explicitly defers a named fork with words and a time).
 
 **Base:** `main` at `0a3f0f8e7552aaf5b9fc1321c357e2fe4e32b225`.
 

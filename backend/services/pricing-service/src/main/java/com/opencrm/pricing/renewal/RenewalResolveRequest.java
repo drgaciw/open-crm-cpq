@@ -24,12 +24,28 @@ public record RenewalResolveRequest(
         @NotNull @DecimalMin("0") @Digits(integer = 18, fraction = 6) BigDecimal quantity,
         @NotNull @Min(1) @Max(RenewalResolveLimits.MAX_TERM_MONTHS) Integer termMonths,
         @NotNull @Valid RenewalPriceAsOfPins pins,
-        @NotNull @Size(max = RenewalResolveLimits.MAX_RUNGS) List<@Valid RenewalResolveRung> rungs) {
+        @NotNull @Size(max = RenewalResolveLimits.MAX_RUNGS) List<@Valid RenewalResolveRung> rungs,
+        String productExternalId,
+        String region,
+        Long priceBookId,
+        String unitOfMeasure) {
+
+    public RenewalResolveRequest(
+            String currency,
+            BigDecimal exitNet,
+            BigDecimal quantity,
+            Integer termMonths,
+            RenewalPriceAsOfPins pins,
+            List<RenewalResolveRung> rungs) {
+        this(currency, exitNet, quantity, termMonths, pins, rungs, null, null, null, null);
+    }
 
     public RenewalUpliftRequest toUpliftRequest() {
         List<RenewalUpliftRung> mapped = rungs == null
                 ? List.of()
                 : rungs.stream().map(RenewalResolveRung::toRung).toList();
-        return new RenewalUpliftRequest(currency, exitNet, quantity, termMonths, pins, mapped);
+        return new RenewalUpliftRequest(
+                currency, exitNet, quantity, termMonths, pins, mapped,
+                productExternalId, region, priceBookId, unitOfMeasure);
     }
 }

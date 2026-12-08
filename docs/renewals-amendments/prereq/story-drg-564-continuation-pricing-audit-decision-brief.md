@@ -1,6 +1,17 @@
 # DRG-564 — Continuation pricing audit / policy trail: Decision brief (owner forks)
 
-**Status:** Proposal only. Decision brief for CPQ Decision scoring. This file does **not** accept [`story-drg-564-policy-decision-audit-trail.md`](story-drg-564-policy-decision-audit-trail.md), does **not** reopen or supersede the [delegated decision record](delegated-renewals-amendments-decisions-2026-10-17.md) § Pricing and ARR commercial-decision snapshot sentence, authorize an implementation brief, authorize product code, open a Flyway migration, flip a flag, register a route, or deploy. Every open fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 16:57 UTC` (`11:57 EST`) per `DEC-020`.
+**Owner decision:** Accepted (recommended `OQ-564-*` defaults adopted per `DEC-020`; Loop 2 **Wave 16 Verify-Only + Wave 17 `w03` multi-line continuation audit gap-fill** in `quote-service` with zero Flyway migrations and all runtime flags default-off) — `drg` at `2026-12-08 16:57 UTC` (`11:57 EST`).
+
+> **Owner Sign-Off (`2026-12-08 16:57 UTC` / `11:57 EST`, Project Owner `drg`, `DEC-020`):**
+>
+> > Project owner `drg` approved Loop 2 (Waves 16–18, Issues 13–24 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 2 decision briefs while keeping all runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-564-*` Defaults (`DEC-020`, Wave 16 Verify + Wave 17 `w03` Gap-Fill):** Recommended `OQ-564-*` defaults are adopted. Core `quote-service` `V1_22` `commercial_decision_audit` + `LifecycleChangeAuditWriter` and `pricing-service` `V18` `CalculationTrace` are verified on `86fcc86f` in [`docs/plans/loop-02-landed-prereqs-verification.md`](../../plans/loop-02-landed-prereqs-verification.md); targeted multi-line continuation audit gap-fill & regression ITs land in Wave 17 `w03` (`quote-service`, zero Flyway migrations).
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* Proposal only. Decision brief for CPQ Decision scoring. This file does **not** accept [`story-drg-564-policy-decision-audit-trail.md`](story-drg-564-policy-decision-audit-trail.md), does **not** reopen or supersede the [delegated decision record](delegated-renewals-amendments-decisions-2026-10-17.md) § Pricing and ARR commercial-decision snapshot sentence, authorize an implementation brief, authorize product code, open a Flyway migration, flip a flag, register a route, or deploy. Every open fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
 
 **Date:** 2026-11-06. **Project:** OPEN-CRM-CPQ. **Team:** DRG. **Cluster:** `renewals-amendments` / pricing audit. **Story:** [DRG-564](https://linear.app/drgamtd-workspace/issue/DRG-564/continuation-pricing-decisions-are-not-audited-no-policy-trail-or) (RA-30). Linear read this pass: **In Review**. Notion: [RA-30](https://app.notion.com/p/3fbf7cb4e4df8160afadfa10cb5f8d18) (Linear is source of status).
 

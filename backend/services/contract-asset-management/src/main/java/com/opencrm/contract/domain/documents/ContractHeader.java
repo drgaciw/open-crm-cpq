@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -58,6 +59,10 @@ public class ContractHeader extends DocumentAuditedEntity {
 
     @Column(name = "prior_contract_id")
     private UUID priorContractId;
+
+    @Column(name = "precedence_flag", nullable = false)
+    @Builder.Default
+    private boolean precedenceFlag = false;
 
     @PrePersist
     void assignId() {

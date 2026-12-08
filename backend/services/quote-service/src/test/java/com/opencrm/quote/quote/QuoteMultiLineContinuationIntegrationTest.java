@@ -1,5 +1,6 @@
 package com.opencrm.quote.quote;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.quote.client.SubscriptionScheduleClient;
@@ -37,6 +38,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,7 +78,8 @@ class QuoteMultiLineContinuationIntegrationTest {
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
+                + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=quote");
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
@@ -94,7 +97,12 @@ class QuoteMultiLineContinuationIntegrationTest {
     private SubscriptionScheduleClient schedules;
 
     @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
     private TransactionTemplate transactions;
+
+    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
     @BeforeEach
     void setUp() {
@@ -161,6 +169,41 @@ class QuoteMultiLineContinuationIntegrationTest {
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", "SUBSCRIPTION_CONTINUATION_INVALID");
         });
+
+        Map<String, Object> audit = jdbc.queryForMap("""
+                SELECT quote_id, quote_number, decision_kind, decided_by, policy_id, operation, mode,
+                       subscription_id, event_id, inputs_json, outputs_json
+                FROM quote.commercial_decision_audit
+                WHERE quote_id = ?
+                """, authored.getId());
+        assertThat(audit.get("decision_kind")).isEqualTo(QuoteContinuationService.MULTI_LINE_CONTINUATION_DRAFT);
+        assertThat(audit.get("decided_by")).isEqualTo("service:quote-service");
+        assertThat(audit.get("policy_id")).isEqualTo(QuoteContinuationService.POLICY_ID);
+        assertThat(audit.get("operation")).isEqualTo("AMENDMENT");
+        assertThat(audit.get("mode")).isEqualTo(QuoteContinuationService.MULTI_LINE_CONTINUATION);
+        assertThat(audit.get("subscription_id")).isEqualTo("SUB-PG-MULTI");
+        assertThat(audit.get("event_id")).isNull();
+
+        try {
+            JsonNode inputs = json.readTree(audit.get("inputs_json").toString());
+            assertThat(inputs.get("targetSubscriptionNumber").asText()).isEqualTo("SUB-PG-MULTI");
+            assertThat(inputs.get("observedRevision").asLong()).isEqualTo(7L);
+            assertThat(inputs.get("operation").asText()).isEqualTo("AMENDMENT");
+            assertThat(inputs.get("lines")).hasSize(3);
+            assertThat(inputs.get("lines").get(0).get("action").asText()).isEqualTo("UPDATE");
+            assertThat(inputs.get("lines").get(1).get("productExternalId").asText()).isEqualTo("addon-pg-sku");
+
+            JsonNode outputs = json.readTree(audit.get("outputs_json").toString());
+            assertThat(outputs.get("quoteId").asLong()).isEqualTo(authored.getId());
+            assertThat(outputs.get("lineCount").asInt()).isEqualTo(3);
+            assertThat(new BigDecimal(outputs.get("tcv").asText())).isEqualByComparingTo("67650.00");
+            assertThat(outputs.get("lines")).hasSize(3);
+            assertThat(outputs.get("lines").get(0).get("lineNumber").asInt()).isEqualTo(1);
+            assertThat(outputs.get("lines").get(1).get("action").asText()).isEqualTo("ADD");
+            assertThat(outputs.get("lines").get(2).get("quantity").asInt()).isEqualTo(5);
+        } catch (Exception ex) {
+            throw new AssertionError("Failed to parse multi-line commercial_decision_audit JSON", ex);
+        }
     }
 
     @Test
@@ -193,6 +236,28 @@ class QuoteMultiLineContinuationIntegrationTest {
             assertThat(continuations.validate(reloaded, persistedLines).tcv()).isEqualByComparingTo("34800.00");
         });
 
+        Map<String, Object> removeAudit = jdbc.queryForMap("""
+                SELECT decision_kind, policy_id, operation, mode, subscription_id, inputs_json, outputs_json
+                FROM quote.commercial_decision_audit
+                WHERE quote_id = ?
+                """, authored.getId());
+        assertThat(removeAudit.get("decision_kind")).isEqualTo(QuoteContinuationService.MULTI_LINE_CONTINUATION_DRAFT);
+        assertThat(removeAudit.get("policy_id")).isEqualTo(QuoteContinuationService.POLICY_ID);
+        assertThat(removeAudit.get("operation")).isEqualTo("AMENDMENT");
+        assertThat(removeAudit.get("subscription_id")).isEqualTo("SUB-PG-MULTI");
+        try {
+            JsonNode inputs = json.readTree(removeAudit.get("inputs_json").toString());
+            assertThat(inputs.get("lines")).hasSize(2);
+            assertThat(inputs.get("lines").get(1).get("action").asText()).isEqualTo("REMOVE");
+            assertThat(inputs.get("lines").get(1).get("sourceSubscriptionLineUuid").asText()).isEqualTo("pg-source-2");
+            JsonNode outputs = json.readTree(removeAudit.get("outputs_json").toString());
+            assertThat(outputs.get("lineCount").asInt()).isEqualTo(2);
+            assertThat(new BigDecimal(outputs.get("tcv").asText())).isEqualByComparingTo("34800.00");
+            assertThat(outputs.get("lines").get(1).get("action").asText()).isEqualTo("REMOVE");
+        } catch (Exception ex) {
+            throw new AssertionError("Failed to parse REMOVE commercial_decision_audit JSON", ex);
+        }
+
         QuoteContinuationRequest duplicate = QuoteContinuationRequest.builder()
                 .operation(QuoteContinuationRequest.Operation.AMENDMENT)
                 .targetSubscriptionNumber("SUB-PG-MULTI")
@@ -215,6 +280,55 @@ class QuoteMultiLineContinuationIntegrationTest {
         assertThatThrownBy(() -> continuations.author(duplicate))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "SUBSCRIPTION_CONTINUATION_INVALID");
+    }
+
+    @Test
+    void persistsCommercialDecisionAuditForSingleLineContinuationOnPostgres() throws Exception {
+        QuoteContinuationRequest single = QuoteContinuationRequest.builder()
+                .operation(QuoteContinuationRequest.Operation.EXPANSION)
+                .targetSubscriptionNumber("SUB-PG-MULTI")
+                .sourceSubscriptionLineUuid("pg-source-1")
+                .observedRevision(7L)
+                .customerExternalId("cust-pg")
+                .currency("USD")
+                .effectiveDate(LocalDate.of(2028, 7, 15))
+                .quantity(25)
+                .build();
+
+        QuoteDto authored = continuations.author(single);
+        assertThat(authored.getId()).isNotNull();
+
+        Map<String, Object> audit = jdbc.queryForMap("""
+                SELECT quote_id, quote_number, decision_kind, decided_by, policy_id, operation, mode,
+                       subscription_id, event_id, inputs_json, outputs_json
+                FROM quote.commercial_decision_audit
+                WHERE quote_id = ?
+                """, authored.getId());
+        assertThat(audit.get("quote_number")).isEqualTo(authored.getQuoteNumber());
+        assertThat(audit.get("decision_kind")).isEqualTo(QuoteContinuationService.CONTINUATION_DRAFT);
+        assertThat(audit.get("decided_by")).isEqualTo("service:quote-service");
+        assertThat(audit.get("policy_id")).isEqualTo(QuoteContinuationService.POLICY_ID);
+        assertThat(audit.get("operation")).isEqualTo("EXPANSION");
+        assertThat(audit.get("mode")).isEqualTo(QuoteContinuationService.SINGLE_LINE_CONTINUATION);
+        assertThat(audit.get("subscription_id")).isEqualTo("SUB-PG-MULTI");
+        assertThat(audit.get("event_id")).isNull();
+
+        JsonNode inputs = json.readTree(audit.get("inputs_json").toString());
+        assertThat(inputs.get("targetSubscriptionNumber").asText()).isEqualTo("SUB-PG-MULTI");
+        assertThat(inputs.get("sourceSubscriptionLineUuid").asText()).isEqualTo("pg-source-1");
+        assertThat(inputs.get("quantity").asInt()).isEqualTo(25);
+        assertThat(inputs.get("effectiveDate").asText()).isEqualTo("2028-07-15");
+
+        JsonNode outputs = json.readTree(audit.get("outputs_json").toString());
+        assertThat(outputs.get("quoteId").asLong()).isEqualTo(authored.getId());
+        assertThat(outputs.get("dealType").asText()).isEqualTo("EXPANSION");
+        assertThat(outputs.get("status").asText()).isEqualTo("DRAFT");
+        assertThat(outputs.get("startDate").asText()).isEqualTo("2028-08-01");
+        assertThat(outputs.get("endDate").asText()).isEqualTo("2029-12-31");
+        assertThat(outputs.get("termMonths").asInt()).isEqualTo(17);
+        assertThat(outputs.get("initialProration").isObject()).isTrue();
+        assertThat(outputs.get("periods").isArray()).isTrue();
+        assertThat(outputs.get("periods")).hasSize(2);
     }
 
     private static SubscriptionScheduleView twoSourceSchedule() {
