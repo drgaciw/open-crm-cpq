@@ -260,6 +260,7 @@ class RateTierIntegrationTest {
                 .schemas("pricing")
                 .defaultSchema("pricing")
                 .locations("classpath:db/migration")
+                .target("20")
                 .load();
         flyway.migrate();
 
@@ -288,6 +289,7 @@ class RateTierIntegrationTest {
                 .schemas("pricing")
                 .defaultSchema("pricing")
                 .locations("classpath:db/migration")
+                .target("20")
                 .load()
                 .migrate();
         assertThat(remigrateResult.migrationsExecuted).isEqualTo(1);
