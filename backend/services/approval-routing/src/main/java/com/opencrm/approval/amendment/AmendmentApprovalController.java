@@ -62,25 +62,20 @@ public class AmendmentApprovalController {
     @Operation(summary = "Approve a PENDING CONTRACT_MODIFICATION amendment approval")
     public ApiResponse<AmendmentApprovalView> approve(
             @PathVariable Long id,
-            @RequestParam(required = false) String comment,
             @RequestParam(required = false) String actingUserId,
             @RequestBody(required = false) DecisionRequest body) {
-        String effectiveComment = comment != null ? comment : (body == null ? null : body.comment());
-        return ApiResponse.success(service.approve(id, effectiveComment, actingUserId), "Amendment approval granted");
+        String comment = body == null ? null : body.comment();
+        return ApiResponse.success(service.approve(id, comment, actingUserId), "Amendment approval granted");
     }
 
     @PostMapping("/{id}/reject")
     @Operation(summary = "Reject a PENDING CONTRACT_MODIFICATION amendment approval")
     public ApiResponse<AmendmentApprovalView> reject(
             @PathVariable Long id,
-            @RequestParam(required = false) String reason,
-            @RequestParam(required = false) String comment,
             @RequestParam(required = false) String actingUserId,
             @RequestBody(required = false) DecisionRequest body) {
-        String effectiveReason = reason != null ? reason : (body == null ? null : body.reason());
-        String effectiveComment = comment != null ? comment : (body == null ? null : body.comment());
-        return ApiResponse.success(
-                service.reject(id, effectiveReason, effectiveComment, actingUserId),
-                "Amendment approval rejected");
+        String reason = body == null ? null : body.reason();
+        String comment = body == null ? null : body.comment();
+        return ApiResponse.success(service.reject(id, reason, comment, actingUserId), "Amendment approval rejected");
     }
 }

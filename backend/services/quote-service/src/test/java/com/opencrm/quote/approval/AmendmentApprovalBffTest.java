@@ -94,6 +94,27 @@ class AmendmentApprovalBffTest {
     }
 
     @Test
+    @DisplayName("a DealDesk user on a SALES_VP row is refused, and the decision is not sent")
+    void dealDeskCannotDecideSalesVp() {
+        TestCallers.signInUserInTenant("desk", TENANT, ACCOUNT, "DealDesk");
+        visibleQuote();
+        when(routing.listAmendmentApprovals("7")).thenReturn(List.of(row(TestTokens.oidOf("seller"))));
+
+        assertThatThrownBy(() -> bff.approve(7L, 9L, "ok"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException denied = (BusinessException) ex;
+                    assertThat(denied.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(denied.getErrorCode()).isEqualTo("INSUFFICIENT_APPROVAL_TIER");
+                });
+        verify(routing, never()).approveAmendment(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(routing, never()).rejectAmendment(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("self-approve and self-reject stay forbidden")
     void selfDecisionForbidden() {
         visibleQuote();

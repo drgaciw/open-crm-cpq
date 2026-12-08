@@ -324,6 +324,39 @@ class AmendmentApprovalServiceTest {
     }
 
     @Test
+    @DisplayName("a service caller must name a different GUID approver")
+    void serviceCallerApproverIsChecked() {
+        when(currentActor.caller()).thenReturn(Optional.of(new Caller.Service("quote-service", Set.of())));
+        when(currentActor.unverifiedCallersAllowed()).thenReturn(false);
+        ApprovalRequest pending = ApprovalRequest.builder()
+                .quoteId("Q-200")
+                .tenantId(TENANT)
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier(AmendmentApprovalService.TIER_DEAL_DESK)
+                .requesterId(SELLER_OID)
+                .build();
+        pending.setId(55L);
+        when(repository.findById(55L)).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> service.approve(55L, "ok", "not-a-guid"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("INVALID_ACTING_USER"));
+        assertThatThrownBy(() -> service.approve(55L, "ok", null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode()).isEqualTo("INVALID_ACTING_USER"));
+        assertThatThrownBy(() -> service.approve(55L, "ok", SELLER_OID))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(AmendmentApprovalService.SELF_APPROVAL_FORBIDDEN));
+        assertThatThrownBy(() -> service.reject(55L, "no", null, SELLER_OID))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(AmendmentApprovalService.SELF_APPROVAL_FORBIDDEN));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("F-3 approve and reject return the same 404 for missing, cross-tenant, and cross-account ids")
     void decisionNotFoundIsIdentical() {
         String dealDesk = EntraRoleAuthorities.authorityFor("DealDesk");

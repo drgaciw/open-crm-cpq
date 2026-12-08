@@ -240,7 +240,12 @@ public class AmendmentApprovalService {
 
     private AmendmentQuoteFacts quoteInTenant(String quoteId, String tenantId) {
         AmendmentQuoteFacts facts = quoteFacts.find(quoteId).orElse(null);
-        if (facts == null || isBlank(facts.tenantId()) || !tenantId.equals(facts.tenantId().trim())) {
+        if (facts == null) {
+            throw new ResourceNotFoundException("Quote", quoteId);
+        }
+        // The quote GET is tenant-scoped by the relayed token, so a cross-tenant quote is already a 404
+        // and never arrives here. When the payload does name a tenant, it must be this token's tenant.
+        if (!isBlank(facts.tenantId()) && !tenantId.equals(facts.tenantId().trim())) {
             throw new ResourceNotFoundException("Quote", quoteId);
         }
         return facts;

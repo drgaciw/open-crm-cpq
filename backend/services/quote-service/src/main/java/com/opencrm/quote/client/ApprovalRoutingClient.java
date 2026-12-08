@@ -610,17 +610,12 @@ public class ApprovalRoutingClient {
             ApiResponse<AmendmentRoutingView> response = approvalRoutingSubmitRestClient.post()
                     .uri(uriBuilder -> {
                         var builder = uriBuilder.path("/api/v1/amendment-approvals/{id}/" + action);
-                        if (comment != null && !comment.isBlank()) {
-                            builder.queryParam("comment", comment);
-                        }
-                        if (reason != null && !reason.isBlank()) {
-                            builder.queryParam("reason", reason);
-                        }
                         if (actingUserId != null && !actingUserId.isBlank()) {
                             builder.queryParam("actingUserId", actingUserId);
                         }
                         return builder.build(approvalId);
                     })
+                    .body(new AmendmentDecisionBody(comment, reason))
                     .retrieve()
                     .onStatus(status -> passThrough(status), (req, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_AMENDMENT_FAILED");
@@ -643,6 +638,10 @@ public class ApprovalRoutingClient {
             throw new BusinessException("Failed to call approval-routing amendment decision",
                     HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_UNAVAILABLE");
         }
+    }
+
+    /** Comment and reason stay out of the request URL. */
+    private record AmendmentDecisionBody(String comment, String reason) {
     }
 
     private static boolean passThrough(HttpStatusCode status) {

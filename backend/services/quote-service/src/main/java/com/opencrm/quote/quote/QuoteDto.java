@@ -25,11 +25,6 @@ public class QuoteDto {
     private String name;
     private String description;
     private String customerExternalId;
-    /**
-     * The quote's stored tenant ({@code tid}). Present so a reader can tell a missing quote from one in
-     * another tenant with the same 404. Callers who cannot see the quote never receive this body.
-     */
-    private String tenantId;
     private String dealExternalId;
     private boolean primary;
     private QuoteStatus status;
