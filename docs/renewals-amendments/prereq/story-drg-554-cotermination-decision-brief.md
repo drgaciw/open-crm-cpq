@@ -1,5 +1,16 @@
 # DRG-554 — Co-termination policy and agreement merge: residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`) per `DEC-022`.
+**Owner decision:** Accepted (recommended `OQ-554-*` defaults adopted per `DEC-022`; Loop 3 **Wave 20 `w01`** delivery in CAM `V1_36` + `coterm/**` with agreement merge NOT selected and all runtime holds default-off) — `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`).
+
+> **Owner Sign-Off (`2026-12-08 18:32 UTC` / `13:32 EST`, Project Owner `drg`, `DEC-022`):**
+>
+> > Project owner `drg` approved Loop 3 (Waves 19–21, Issues 25–36 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 3 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-554-*` Defaults (`DEC-022`, Wave 20 `w01`):** Additive CAM `V1_36` co-term snapshot columns + non-`CASCADE` rollback and `com.opencrm.contract.coterm.*` supporting 5 modes (`LATEST_END`, `EARLIEST_END`, `NONE`, `ALIGN_TO_AGREEMENT`, `ALIGN_TO_DATE`), `RATES_CARRY_FORWARD` default (`BLENDED` alternate), `CO_TERM_MODE_REQUIRED` on multi-agreement without policy, `CO_TERM_EXCEEDS_GOVERNING_END`, and `CO_TERM_INVALID_PERIOD_END`; agreement merge / regrouping strictly NOT selected (`A6`/`OQ-554-6`: zero `mergedFromIds` schema, zero `subscriptions.contract_id` retarget).
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-554](https://linear.app/drgamtd-workspace/issue/DRG-554/co-termination-policy-and-agreement-merge) (RA-20).

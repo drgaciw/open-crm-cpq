@@ -72,6 +72,15 @@ public class LifecycleChange implements Persistable<UUID> {
     @Column(name = "contract_effective_date", nullable = false)
     private LocalDate contractEffectiveDate;
 
+    @Column(name = "service_activation_date")
+    private LocalDate serviceActivationDate;
+
+    @Column(name = "customer_acceptance_date")
+    private LocalDate customerAcceptanceDate;
+
+    @Column(name = "backdating_reason_code", length = 100)
+    private String backdatingReasonCode;
+
     @Column(name = "contract_id", nullable = false)
     private UUID contractId;
 

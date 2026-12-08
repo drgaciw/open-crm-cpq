@@ -1,6 +1,17 @@
 # DRG-542 — Amendment proration vs continuation formula: Decision brief (Wave-2 residual)
 
-**Status:** Proposal only. Decision brief for CPQ Decision scoring. This file does **not** invent a second proration formula, reopen or supersede the [Accepted amendment proration ADR](adr-amendment-proration-formula.md), reverse merged [#638](https://github.com/drgaciw/open-crm-cpq/pull/638), accept [#822](https://github.com/drgaciw/open-crm-cpq/pull/822) / DRG-564 audit forks, adopt open Cluster A / DRG-550 residual OQs, authorize product code, open a Flyway migration (pricing or CAM), flip a flag, register a route, or deploy. Every open fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`) per `DEC-022`.
+**Owner decision:** Accepted (recommended `OQ-542-1..10` & `OQ-542-DONE` defaults adopted per `DEC-022`; Loop 3 **Wave 19 `w03`** verify-only — ZERO second proration calculator, ZERO revival of `rule-007`, ZERO edits to `pricing-service` or `V9`) — `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`).
+
+> **Owner Sign-Off (`2026-12-08 18:32 UTC` / `13:32 EST`, Project Owner `drg`, `DEC-022`):**
+>
+> > Project owner `drg` approved Loop 3 (Waves 19–21, Issues 25–36 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 3 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-542-*` Defaults (`DEC-022`, Wave 19 `w03` Verify-Only):** Preserves the Accepted amendment proration ADR (`adr-amendment-proration-formula.md` D-01/D-02) with `QuoteContinuationPolicy.plan` as the sole day-stub proration implementation, classpath `amendment-proration.drl` removed, and `pricing-service` `V9__disable_unedited_system_amendment_proration.sql` immutable; `OQ-542-10` forbids introducing a second calculator or reviving `rule-007`.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* **Status:** Proposal only. Decision brief for CPQ Decision scoring. This file does **not** invent a second proration formula, reopen or supersede the [Accepted amendment proration ADR](adr-amendment-proration-formula.md), reverse merged [#638](https://github.com/drgaciw/open-crm-cpq/pull/638), accept [#822](https://github.com/drgaciw/open-crm-cpq/pull/822) / DRG-564 audit forks, adopt open Cluster A / DRG-550 residual OQs, authorize product code, open a Flyway migration (pricing or CAM), flip a flag, register a route, or deploy. Every open fork below is `Status: Proposed`. No new Adopted cells. Adoption of an open fork requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
 
 **Date:** 2026-11-06. **Project:** OPEN-CRM-CPQ. **Team:** DRG. **Cluster:** `renewals-amendments` / proration. **Story:** [DRG-542](https://linear.app/drgamtd-workspace/issue/DRG-542/amendment-proration-rule-conflicts-with-continuation-formula) (RA-08). Linear read this pass: **In Review**. Notion: [RA-08](https://app.notion.com/p/3fbf7cb4e4df815693e7ecb6890334c3) (Linear is source of status).
 

@@ -1,5 +1,16 @@
 # DRG-565 — Partial application rules for mixed-line amendment documents: residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`) per `DEC-022`.
+**Owner decision:** Accepted (recommended `OQ-565-*` defaults adopted per `DEC-022`, preserving Adopted `OQ5 Option A`; Loop 3 **Wave 19 `w01`** delivery in CAM `documents/` with zero Flyway migrations and all runtime holds default-off) — `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`).
+
+> **Owner Sign-Off (`2026-12-08 18:32 UTC` / `13:32 EST`, Project Owner `drg`, `DEC-022`):**
+>
+> > Project owner `drg` approved Loop 3 (Waves 19–21, Issues 25–36 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 3 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-565-*` Defaults (`DEC-022`, Wave 19 `w01`):** Preserves Adopted `OQ5 Option A` (`APPLIED` / `PARTIALLY_APPLIED` / `APPLY_BLOCKED`, zero automatic rollback, correcting amendment remedy, zero S4 flag enablement, zero new Kafka topic); replaces hard-coded `facts.removeAfterAdd = true` and blind `dependencyOrder` in `AmendmentWorkflow` with deterministic `ApplicationUnitDependencyOrderer` enforcing create-before-terminate (`ADD` < `UPDATE` < `REMOVE`/`TERMINATE`), refusing cycles/unsafe order, and omitting `ApplyTargetType.NONE` units (`OQ-565-12`).
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-565](https://linear.app/drgamtd-workspace/issue/DRG-565/partial-application-rules-for-mixed-line-amendment-documents) (RA-31).

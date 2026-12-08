@@ -23,6 +23,11 @@ public class LifecycleChangeResponse {
     private Long version;
     private LocalDate actionDate;
     private LocalDate contractEffectiveDate;
+    private LocalDate serviceActivationDate;
+    private LocalDate customerAcceptanceDate;
+    /** Derived read-only entitlement effective clock ({@code serviceActivationDate ?? contractEffectiveDate}). */
+    private LocalDate entitlementEffectiveDate;
+    private String backdatingReasonCode;
     private UUID contractId;
     private String currencyCode;
     private String outputMode;
