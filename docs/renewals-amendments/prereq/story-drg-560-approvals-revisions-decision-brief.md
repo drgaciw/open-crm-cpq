@@ -1,5 +1,16 @@
 # DRG-560 — Approvals and revisions for lifecycle changes: residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`) per `DEC-022`.
+**Owner decision:** Accepted (recommended `OQ-560-*` defaults adopted per `DEC-022`, preserving Decided `OQ-560-1` Option A via `DRG-934`; Loop 3 **Wave 19 `w02`** delivery in `approval-routing/amendment/**` on `/api/v1/amendment-approvals/**` with zero Flyway migrations, zero touch to `approvals.legacy-local-read-enabled`, and all runtime holds default-off) — `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`).
+
+> **Owner Sign-Off (`2026-12-08 18:32 UTC` / `13:32 EST`, Project Owner `drg`, `DEC-022`):**
+>
+> > Project owner `drg` approved Loop 3 (Waves 19–21, Issues 25–36 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 3 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-560-*` Defaults (`DEC-022`, Wave 19 `w02`):** Reuses existing `approval_requests` table with `ApprovalType.CONTRACT_MODIFICATION` (`OQ-560-1` Option A) and `line_id = null` (`OQ-560-5`), mounted on `/api/v1/amendment-approvals/**`; fires ONLY on `OQ17` triggers (`OVERRIDE` -> `SALES_VP`, `BACKDATING` / `ARR_DELTA_ABOVE_THRESHOLD` -> `DEAL_DESK` with fail-closed `FINANCE_THRESHOLD_REQUIRED`, zero rows & `approvalRef=null` when no trigger fires), refuses self-approval, implements `supersedePendingOnRevision` (`PENDING` -> `SUPERSEDED` leaving `APPROVED` untouched), keeps uplift off-route (`OQ-560-8`), legal review separate (`DRG-594`), `DRG-591`/`DRG-601` parked, and `approvals.legacy-local-read-enabled=true` untouched.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-560](https://linear.app/drgamtd-workspace/issue/DRG-560/approvals-and-revisions-for-lifecycle-changes) (RA-26).

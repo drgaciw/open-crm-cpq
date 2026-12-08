@@ -320,16 +320,29 @@ class LifecycleChangeServiceTest {
     }
 
     @Test
-    @DisplayName("DoD 4: Absolute stores end quantity without requiring start + delta = end")
-    void absoluteDoesNotApplyTheDeltaEquation() {
+    @DisplayName("DRG-552 OQ2/A3: Absolute enforces start + delta = end and rejects mismatched quantities")
+    void absoluteEnforcesStartPlusDeltaEqualsEnd() {
         LifecycleCallers.signIn("seller", TENANT, "SalesVP");
-        CreateLifecycleChangeRequest request = twoLines();
-        ChangeLineWrite add = request.getLines().get(1);
-        add.setStartQty("10.0000");
-        add.setDeltaQty("1.0000");
-        add.setEndQty("3.0000");
+        CreateLifecycleChangeRequest mismatched = twoLines();
+        ChangeLineWrite badAdd = mismatched.getLines().get(1);
+        badAdd.setStartQty("10.0000");
+        badAdd.setDeltaQty("1.0000");
+        badAdd.setEndQty("3.0000");
 
-        ChangeLineResponse storedLine = service().create(request, null).body().getLines().get(1);
+        assertThatThrownBy(() -> service().create(mismatched, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(error -> ((BusinessException) error).getErrorCode())
+                .isEqualTo("VALIDATION_REJECTED");
+        assertThat(stored).isEmpty();
+        verify(audit, never()).record(any());
+
+        CreateLifecycleChangeRequest valid = twoLines();
+        ChangeLineWrite goodAdd = valid.getLines().get(1);
+        goodAdd.setStartQty("1.0000");
+        goodAdd.setDeltaQty("2.0000");
+        goodAdd.setEndQty("3.0000");
+
+        ChangeLineResponse storedLine = service().create(valid, null).body().getLines().get(1);
 
         assertThat(storedLine.getQuantitySemantics()).isEqualTo("ABSOLUTE");
         assertThat(storedLine.getEndQty()).isEqualTo("3.0000");

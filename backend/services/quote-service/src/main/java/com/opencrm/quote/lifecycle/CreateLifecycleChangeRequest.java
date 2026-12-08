@@ -40,6 +40,13 @@ public class CreateLifecycleChangeRequest {
     @NotNull
     private LocalDate contractEffectiveDate;
 
+    private LocalDate serviceActivationDate;
+
+    private LocalDate customerAcceptanceDate;
+
+    @Size(max = 100)
+    private String backdatingReasonCode;
+
     @NotNull
     private UUID contractId;
 

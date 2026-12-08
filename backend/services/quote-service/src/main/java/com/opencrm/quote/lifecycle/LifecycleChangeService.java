@@ -87,6 +87,13 @@ public class LifecycleChangeService {
             }
         }
         String canonicalIntent = requireSupportedIntent(request.getIntent());
+        if (request.getContractEffectiveDate() != null
+                && request.getActionDate() != null
+                && request.getContractEffectiveDate().isBefore(request.getActionDate())
+                && blank(request.getBackdatingReasonCode())) {
+            throw rejected("Backdated contractEffectiveDate before actionDate requires backdatingReasonCode",
+                    "BACKDATING_REASON_REQUIRED");
+        }
         List<ChangeLine> lines = prepareLines(user.getTenantId(), canonicalIntent, request.getLines());
         for (ChangeLine line : lines) {
             if (line.getTargetSubscriptionId() != null) {
@@ -106,6 +113,10 @@ public class LifecycleChangeService {
         change.setVersion(0L);
         change.setActionDate(request.getActionDate());
         change.setContractEffectiveDate(request.getContractEffectiveDate());
+        change.setServiceActivationDate(request.getServiceActivationDate());
+        change.setCustomerAcceptanceDate(request.getCustomerAcceptanceDate());
+        change.setBackdatingReasonCode(blank(request.getBackdatingReasonCode())
+                ? null : request.getBackdatingReasonCode().trim());
         change.setContractId(request.getContractId());
         change.setCurrencyCode(request.getCurrencyCode());
         change.setOutputMode(request.getOutputMode() == null || request.getOutputMode().isBlank()
@@ -297,8 +308,9 @@ public class LifecycleChangeService {
             if (end.signum() < 0) {
                 throw rejected("end quantity must be zero or positive", "VALIDATION_REJECTED");
             }
-            if ("DELTA".equals(write.getQuantitySemantics()) && start.add(delta).compareTo(end) != 0) {
-                throw rejected("Delta quantity must satisfy start + delta = end", "VALIDATION_REJECTED");
+            if (start.add(delta).compareTo(end) != 0) {
+                throw rejected("Quantity must satisfy start + delta = end for DELTA and ABSOLUTE semantics",
+                        "VALIDATION_REJECTED");
             }
             if (write.getEffectiveTo() != null && write.getEffectiveTo().isBefore(write.getEffectiveFrom())) {
                 throw rejected("effectiveTo is before effectiveFrom", "VALIDATION_REJECTED");
@@ -339,8 +351,13 @@ public class LifecycleChangeService {
         if ("REMOVE".equals(write.getActionCode())) {
             return "CANCELLATION";
         }
-        if ("UPDATE".equals(write.getActionCode()) && delta.signum() < 0) {
-            return "DOWNSELL";
+        if ("UPDATE".equals(write.getActionCode())) {
+            if (delta.signum() < 0) {
+                return "DOWNSELL";
+            }
+            if (delta.signum() == 0) {
+                return "TERMS_AND_CONDITIONS";
+            }
         }
         return "UPSELL";
     }
@@ -559,6 +576,12 @@ public class LifecycleChangeService {
                 .version(change.getVersion())
                 .actionDate(change.getActionDate())
                 .contractEffectiveDate(change.getContractEffectiveDate())
+                .serviceActivationDate(change.getServiceActivationDate())
+                .customerAcceptanceDate(change.getCustomerAcceptanceDate())
+                .entitlementEffectiveDate(change.getServiceActivationDate() != null
+                        ? change.getServiceActivationDate()
+                        : change.getContractEffectiveDate())
+                .backdatingReasonCode(change.getBackdatingReasonCode())
                 .contractId(change.getContractId())
                 .currencyCode(change.getCurrencyCode())
                 .outputMode(change.getOutputMode())
@@ -599,6 +622,15 @@ public class LifecycleChangeService {
         body.put("requestIdentifier", request.getRequestIdentifier());
         body.put("actionDate", request.getActionDate());
         body.put("contractEffectiveDate", request.getContractEffectiveDate());
+        if (request.getServiceActivationDate() != null) {
+            body.put("serviceActivationDate", request.getServiceActivationDate());
+        }
+        if (request.getCustomerAcceptanceDate() != null) {
+            body.put("customerAcceptanceDate", request.getCustomerAcceptanceDate());
+        }
+        if (!blank(request.getBackdatingReasonCode())) {
+            body.put("backdatingReasonCode", request.getBackdatingReasonCode().trim());
+        }
         body.put("contractId", request.getContractId());
         body.put("currencyCode", request.getCurrencyCode());
         body.put("outputMode", request.getOutputMode());

@@ -1,5 +1,16 @@
 # DRG-566 — Backfill amendment history for existing subscriptions: residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`) per `DEC-022`.
+**Owner decision:** Accepted (recommended `OQ-566-*` defaults adopted per `DEC-022`, preserving Adopted `OQ7` and `V1_8` separation; Loop 3 **Wave 20 `w03`** delivery in CAM `V1_37` + `backfill/**` with ZERO unapproved production backfill execution and all runtime holds default-off) — `drg` at `2026-12-08 18:32 UTC` (`13:32 EST`).
+
+> **Owner Sign-Off (`2026-12-08 18:32 UTC` / `13:32 EST`, Project Owner `drg`, `DEC-022`):**
+>
+> > Project owner `drg` approved Loop 3 (Waves 19–21, Issues 25–36 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 3 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-566-*` Defaults (`DEC-022`, Wave 20 `w03`):** Additive CAM `V1_37` + non-`CASCADE` rollback relaxing nullable legacy fields ONLY for `evidence_class = 'LEGACY' AND document_kind IN ('ORIGINAL', 'BACKFILLED')` (keeping `STANDARD` `NOT NULL` invariants intact, zero synthetic money totals or `lifecycle_change_id`, `OQ-566-6`) + marker-scoped SQL functions (`created_by = 'V1_37_HISTORY_BACKFILL'`, `REVOKE ALL FROM PUBLIC`) + pure-JDBC `AmendmentHistoryBackfillService` strictly separate from `V1_8` `ContractHeaderBackfill` (dry-run first, `ORIGINAL` seq 0, `BACKFILLED` without advancing `last_executed_seq`, zero retroactive events/outbox, zero `LEGACY_AGGREGATE` line inserts, zero unapproved production execution).
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, `opencrm.crm.*.kafka.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-566](https://linear.app/drgamtd-workspace/issue/DRG-566/backfill-amendment-history-for-existing-subscriptions) (RA-32).
