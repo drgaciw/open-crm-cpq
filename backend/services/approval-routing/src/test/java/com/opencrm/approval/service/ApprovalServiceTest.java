@@ -125,6 +125,21 @@ class ApprovalServiceTest {
     }
 
     @Test
+    @DisplayName("F-1 legacy approve, reject and escalate refuse a CONTRACT_MODIFICATION row")
+    void amendmentRowIsNotDecidedOnTheLegacyPath() {
+        signIn("manager-1", "DealDesk");
+        ApprovalRequest amendment = pending("DEAL_DESK", TestTokens.oidOf("rep-1"));
+        amendment.setApprovalType(ApprovalType.CONTRACT_MODIFICATION);
+        stubFind(amendment);
+
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.approve(1L));
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.reject(1L, "no"));
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.escalate(1L));
+        verify(approvalRequestRepository, never()).save(any());
+        verify(outboxEventPublisher, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("should approve a PENDING request, recording the authenticated approver's oid")
     void approvePendingRequest() {
         String manager = signIn("manager-1", "DealDesk");

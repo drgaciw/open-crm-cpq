@@ -86,7 +86,9 @@ public class ApprovalMatrixBff {
         if (tenantId == null || tenantId.isBlank()) {
             throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
         }
-        return approvalRoutingClient.listInbox(tier);
+        return approvalRoutingClient.listInbox(tier).stream()
+                .filter(row -> row == null || !"CONTRACT_MODIFICATION".equals(row.getApprovalType()))
+                .toList();
     }
 
     /** The matrix band is chosen by the amount, which is the evaluated actual; a non-numeric actual (a clause) is zero. */

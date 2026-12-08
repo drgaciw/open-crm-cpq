@@ -9,6 +9,7 @@ import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
 import com.opencrm.security.web.EntraRoleAuthorities;
@@ -44,11 +45,13 @@ import static org.mockito.Mockito.when;
 class AmendmentApprovalServiceTest {
 
     private static final String TENANT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-    private static final String SELLER_OID = "oid-seller-1";
-    private static final String VP_OID = "oid-vp-2";
+    private static final String OTHER_TENANT = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    private static final String SELLER_OID = "11111111-1111-4111-8111-111111111111";
+    private static final String VP_OID = "22222222-2222-4222-8222-222222222222";
 
     private ApprovalRequestRepository repository;
     private CurrentActor currentActor;
+    private AmendmentQuoteFactsSource quoteFacts;
     private AmendmentApprovalService service;
     private AtomicLong idSeq;
 
@@ -56,9 +59,13 @@ class AmendmentApprovalServiceTest {
     void setUp() {
         repository = mock(ApprovalRequestRepository.class);
         currentActor = mock(CurrentActor.class);
+        quoteFacts = mock(AmendmentQuoteFactsSource.class);
         idSeq = new AtomicLong(100L);
-        service = new AmendmentApprovalService(repository, currentActor);
+        service = new AmendmentApprovalService(repository, currentActor, quoteFacts);
         service.setClock(Clock.fixed(Instant.parse("2026-10-01T12:00:00Z"), ZoneOffset.UTC));
+        when(currentActor.caller()).thenReturn(Optional.empty());
+        when(currentActor.unverifiedCallersAllowed()).thenReturn(true);
+        when(quoteFacts.find(any())).thenAnswer(inv -> Optional.of(facts(inv.getArgument(0), false, false, null, null)));
 
         when(repository.saveAndFlush(any(ApprovalRequest.class))).thenAnswer(inv -> {
             ApprovalRequest req = inv.getArgument(0);
@@ -77,11 +84,11 @@ class AmendmentApprovalServiceTest {
     }
 
     @Test
-    @DisplayName("creates ZERO rows and returns approvalRef=null when no OQ17 trigger fires")
+    @DisplayName("creates ZERO rows when the persisted quote has no OQ17 trigger, even if the body says otherwise")
     void noTriggerWritesZeroRows() {
         EvaluateAndSubmitRequest req = new EvaluateAndSubmitRequest(
                 "Q-100", TENANT, SELLER_OID, "1", "USD",
-                false, false, new BigDecimal("5000"), new BigDecimal("10000"), false, null);
+                true, true, BigDecimal.ZERO, new BigDecimal("999999"), true, null);
 
         EvaluateAndSubmitResponse resp = service.evaluateAndSubmit(req);
         assertThat(resp.approvalRequired()).isFalse();
@@ -93,12 +100,14 @@ class AmendmentApprovalServiceTest {
     }
 
     @Test
-    @DisplayName("routes OVERRIDE -> SALES_VP, BACKDATING/ARR_DELTA -> DEAL_DESK, and fails closed 422 FINANCE_THRESHOLD_REQUIRED")
+    @DisplayName("routes server OVERRIDE -> SALES_VP, BACKDATING/ARR_DELTA -> DEAL_DESK, and fails closed 422 FINANCE_THRESHOLD_REQUIRED")
     void oq17TriggerMatrixAndFinanceThresholdRequired() {
-        // Missing financeThresholdAmount when arrDelta supplied -> 422 FINANCE_THRESHOLD_REQUIRED
+        when(quoteFacts.find("Q-101")).thenReturn(Optional.of(
+                facts("Q-101", false, false, new BigDecimal("25000"), null)));
+        // Persisted ARR delta with no policy threshold -> 422. The body's threshold is not used.
         EvaluateAndSubmitRequest missingThreshold = new EvaluateAndSubmitRequest(
                 "Q-101", TENANT, SELLER_OID, "1", "USD",
-                false, false, new BigDecimal("25000"), null, true, null);
+                false, false, BigDecimal.ZERO, new BigDecimal("999999"), false, null);
         assertThatThrownBy(() -> service.evaluateAndSubmit(missingThreshold))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> {
@@ -107,20 +116,23 @@ class AmendmentApprovalServiceTest {
                     assertThat(be.getErrorCode()).isEqualTo(AmendmentApprovalService.FINANCE_THRESHOLD_REQUIRED);
                 });
 
-        // BACKDATING + ARR_DELTA_ABOVE_THRESHOLD -> DEAL_DESK
+        when(quoteFacts.find("Q-102")).thenReturn(Optional.of(
+                facts("Q-102", false, true, new BigDecimal("-30000"), new BigDecimal("25000"))));
+        // Body says no backdating, a zero delta and a huge threshold. The server facts govern.
         EvaluateAndSubmitRequest dealDeskReq = new EvaluateAndSubmitRequest(
                 "Q-102", TENANT, SELLER_OID, "2", "USD",
-                false, true, new BigDecimal("-30000"), new BigDecimal("25000"), true, "Backdated change");
+                false, false, BigDecimal.ZERO, new BigDecimal("999999"), false, "Backdated change");
         EvaluateAndSubmitResponse dealDeskResp = service.evaluateAndSubmit(dealDeskReq);
         assertThat(dealDeskResp.approvalRequired()).isTrue();
         assertThat(dealDeskResp.approvalTier()).isEqualTo(AmendmentApprovalService.TIER_DEAL_DESK);
         assertThat(dealDeskResp.approvalRef()).isEqualTo("APR-101");
         assertThat(dealDeskResp.breachTypes()).containsExactly("BACKDATING", "ARR_DELTA_ABOVE_THRESHOLD");
 
-        // OVERRIDE + BACKDATING -> highest tier SALES_VP governs
+        when(quoteFacts.find("Q-103")).thenReturn(Optional.of(
+                facts("Q-103", true, true, null, null)));
         EvaluateAndSubmitRequest overrideReq = new EvaluateAndSubmitRequest(
                 "Q-103", TENANT, SELLER_OID, "3", "USD",
-                true, true, null, null, false, "Override + backdating");
+                false, false, null, null, false, "Override + backdating");
         EvaluateAndSubmitResponse overrideResp = service.evaluateAndSubmit(overrideReq);
         assertThat(overrideResp.approvalRequired()).isTrue();
         assertThat(overrideResp.approvalTier()).isEqualTo(AmendmentApprovalService.TIER_SALES_VP);
@@ -202,5 +214,97 @@ class AmendmentApprovalServiceTest {
         assertThat(pending.getSupersededAt()).isNotNull();
         assertThat(approved.getStatus()).isEqualTo(ApprovalStatus.APPROVED);
         assertThat(approved.getSupersededBy()).isNull();
+    }
+
+    @Test
+    @DisplayName("F-2 rejects a non-GUID actingUserId and a user token")
+    void nonGuidRequesterAndUserTokenRefused() {
+        EvaluateAndSubmitRequest badId = new EvaluateAndSubmitRequest(
+                "Q-100", TENANT, "seller@example.com", "1", "USD",
+                true, true, new BigDecimal("1"), new BigDecimal("1"), true, null);
+        assertThatThrownBy(() -> service.evaluateAndSubmit(badId))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo("INVALID_ACTING_USER");
+                });
+        verify(quoteFacts, never()).find(any());
+
+        when(currentActor.caller()).thenReturn(Optional.of(new Caller.User(SELLER_OID, Set.of())));
+        when(currentActor.unverifiedCallersAllowed()).thenReturn(false);
+        EvaluateAndSubmitRequest asUser = new EvaluateAndSubmitRequest(
+                "Q-100", TENANT, SELLER_OID, "1", "USD",
+                false, false, null, null, false, null);
+        assertThatThrownBy(() -> service.evaluateAndSubmit(asUser))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo("SERVICE_CALLER_REQUIRED");
+                });
+    }
+
+    @Test
+    @DisplayName("F-2 forbids the requester from rejecting their own amendment")
+    void selfRejectForbidden() {
+        ApprovalRequest pending = ApprovalRequest.builder()
+                .quoteId("Q-200")
+                .tenantId(TENANT)
+                .lineId(null)
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier(AmendmentApprovalService.TIER_DEAL_DESK)
+                .requesterId(SELLER_OID)
+                .build();
+        pending.setId(56L);
+        when(repository.findById(56L)).thenReturn(Optional.of(pending));
+
+        Set<String> dealDesk = Set.of(EntraRoleAuthorities.authorityFor("DealDesk"));
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(
+                SELLER_OID, null, List.of(new SimpleGrantedAuthority(EntraRoleAuthorities.authorityFor("DealDesk")))));
+        when(currentActor.caller()).thenReturn(Optional.of(new Caller.User(SELLER_OID, dealDesk)));
+
+        assertThatThrownBy(() -> service.reject(56L, "no", null))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo(AmendmentApprovalService.SELF_APPROVAL_FORBIDDEN);
+                });
+        assertThat(pending.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+
+        when(currentActor.caller()).thenReturn(Optional.of(new Caller.User(VP_OID, dealDesk)));
+        AmendmentApprovalView rejected = service.reject(56L, "no", "desk");
+        assertThat(rejected.status()).isEqualTo(ApprovalStatus.REJECTED);
+        assertThat(rejected.approverId()).isEqualTo(VP_OID);
+    }
+
+    @Test
+    @DisplayName("F-3 returns the same 404 for a missing quote and a quote in another tenant")
+    void missingAndCrossTenantQuoteAreNotFound() {
+        when(quoteFacts.find("Q-missing")).thenReturn(Optional.empty());
+        EvaluateAndSubmitRequest missing = new EvaluateAndSubmitRequest(
+                "Q-missing", TENANT, SELLER_OID, "1", "USD",
+                true, false, null, null, false, null);
+        assertThatThrownBy(() -> service.evaluateAndSubmit(missing))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .satisfies(ex -> assertThat(((ResourceNotFoundException) ex).getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(repository, never()).saveAndFlush(any());
+
+        when(quoteFacts.find("Q-other")).thenReturn(Optional.of(new AmendmentQuoteFacts(
+                OTHER_TENANT, "USD", "1", true, true, new BigDecimal("999"), new BigDecimal("1"))));
+        EvaluateAndSubmitRequest cross = new EvaluateAndSubmitRequest(
+                "Q-other", TENANT, SELLER_OID, "1", "USD",
+                true, true, new BigDecimal("999"), new BigDecimal("1"), true, null);
+        assertThatThrownBy(() -> service.evaluateAndSubmit(cross))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .satisfies(ex -> assertThat(((ResourceNotFoundException) ex).getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    private static AmendmentQuoteFacts facts(
+            String quoteId, boolean override, boolean backdating, BigDecimal arrDelta, BigDecimal threshold) {
+        return new AmendmentQuoteFacts(TENANT, "USD", "1", override, backdating, arrDelta, threshold);
     }
 }

@@ -111,6 +111,12 @@
       "serviceAccount": "crm-service",
       "appRoles": [],
       "calls": "configuration-engine /api/v1/configurations (user token, else service token) for guided selling"
+    },
+    {
+      "service": "approval-routing",
+      "serviceAccount": "approval-routing",
+      "appRoles": [],
+      "calls": "quote-service /api/v1/quotes (relayed token) to recompute amendment OQ17 triggers from the persisted quote"
     }
   ],
   "everyService": {
