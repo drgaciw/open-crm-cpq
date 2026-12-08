@@ -1,5 +1,7 @@
 package com.opencrm.contract.domain.documents;
 
+import com.opencrm.contract.coterm.CoTermMode;
+import com.opencrm.contract.coterm.CoTermRatePolicy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -110,6 +112,23 @@ public class AmendmentDocument extends DocumentAuditedEntity {
 
     @Column(name = "co_term_date")
     private LocalDate coTermDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "co_term_mode", length = 32)
+    private CoTermMode coTermMode;
+
+    @Column(name = "co_term_anchor_date")
+    private LocalDate coTermAnchorDate;
+
+    @Column(name = "co_term_anchor_agreement_id")
+    private UUID coTermAnchorAgreementId;
+
+    @Column(name = "co_term_policy_version", length = 64)
+    private String coTermPolicyVersion;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "co_term_rate_policy", length = 32)
+    private CoTermRatePolicy coTermRatePolicy;
 
     @Column(name = "currency_code", nullable = false, length = 3)
     private String currencyCode;

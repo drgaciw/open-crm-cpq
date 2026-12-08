@@ -88,6 +88,12 @@ public class AmendmentDocumentLine extends DocumentAuditedEntity {
     @Column(name = "effective_to")
     private LocalDate effectiveTo;
 
+    @Column(name = "service_period_start")
+    private LocalDate servicePeriodStart;
+
+    @Column(name = "service_period_end")
+    private LocalDate servicePeriodEnd;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "charge_type", nullable = false, length = 40)
     private ChargeType chargeType;

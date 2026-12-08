@@ -1,0 +1,205 @@
+package com.opencrm.approval.amendment;
+
+import com.opencrm.approval.amendment.AmendmentApprovalDtos.AmendmentApprovalView;
+import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitResponse;
+import com.opencrm.approval.amendment.AmendmentApprovalDtos.SupersedePendingResponse;
+import com.opencrm.approval.config.GlobalExceptionHandler;
+import com.opencrm.approval.domain.ApprovalStatus;
+import com.opencrm.approval.domain.ApprovalType;
+import com.opencrm.security.test.TestJwtDecoderConfiguration;
+import com.opencrm.security.test.TestTokens;
+import com.opencrm.security.web.OpenCrmSecurityAutoConfiguration;
+import jakarta.servlet.Filter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * DRG-560 RS256 MockMvc RBAC tests for {@code /api/v1/amendment-approvals/**} with {@code ApprovalSubmitters}.
+ */
+@Tag("unit")
+@ExtendWith(SpringExtension.class)
+@WebAppConfiguration
+@ContextConfiguration(classes = AmendmentApprovalSecurityTest.App.class,
+        initializers = ConfigDataApplicationContextInitializer.class)
+@TestPropertySource(properties = {
+        "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
+        "opencrm.approvals.submitters.client-ids=quote-service"
+})
+@DisplayName("DRG-560 /api/v1/amendment-approvals RS256 RBAC & ApprovalSubmitters tests")
+class AmendmentApprovalSecurityTest {
+
+    private static final String BASE = AmendmentApprovalController.PATH;
+    private static final String EVALUATE_BODY = """
+            {
+              "quoteId": "Q-500",
+              "quoteTenantId": "00000000-0000-4000-8000-00000000c0de",
+              "actingUserId": "oid-seller",
+              "overrideTriggered": true
+            }
+            """;
+    private static final String SUPERSEDE_BODY = """
+            {
+              "quoteId": "Q-500",
+              "quoteTenantId": "00000000-0000-4000-8000-00000000c0de",
+              "newRevisionRef": "rev-2"
+            }
+            """;
+
+    private static final AmendmentApprovalService SERVICE = mock(AmendmentApprovalService.class);
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
+    @Import({TestJwtDecoderConfiguration.class, GlobalExceptionHandler.class, AmendmentApprovalController.class})
+    @ComponentScan(basePackages = "com.opencrm.approval", useDefaultFilters = false,
+            includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*SecurityConfiguration"))
+    static class App {
+        @Bean
+        AmendmentApprovalService amendmentApprovalService() {
+            return SERVICE;
+        }
+    }
+
+    @Autowired
+    private WebApplicationContext context;
+
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
+                .build();
+        reset(SERVICE);
+        when(SERVICE.evaluateAndSubmit(any())).thenReturn(new EvaluateAndSubmitResponse(
+                true, "APR-10", 10L, "SALES_VP", ApprovalStatus.PENDING, List.of("OVERRIDE"), 0));
+        when(SERVICE.supersedePendingOnRevision(any(AmendmentApprovalDtos.SupersedePendingRequest.class)))
+                .thenReturn(new SupersedePendingResponse("Q-500", "rev-2", 1, List.of(10L)));
+        when(SERVICE.listByQuoteId(any())).thenReturn(List.of());
+        when(SERVICE.approve(any(), any())).thenReturn(new AmendmentApprovalView(
+                10L, "APR-10", "Q-500", TestTokens.TENANT, null, ApprovalType.CONTRACT_MODIFICATION,
+                ApprovalStatus.APPROVED, "SALES_VP", "OVERRIDE", "1", "USD",
+                "oid-seller", "oid-vp", "Override", "OK", null, null,
+                Instant.now(), Instant.now(), null, null));
+        when(SERVICE.reject(any(), any(), any())).thenReturn(new AmendmentApprovalView(
+                10L, "APR-10", "Q-500", TestTokens.TENANT, null, ApprovalType.CONTRACT_MODIFICATION,
+                ApprovalStatus.REJECTED, "SALES_VP", "OVERRIDE", "1", "USD",
+                "oid-seller", "oid-vp", "Override", "No", "No", null,
+                Instant.now(), null, Instant.now(), null));
+    }
+
+    @Test
+    @DisplayName("anonymous receives 401 and roleless receives 403 across all amendment-approval routes")
+    void anonymous401AndRoleless403() throws Exception {
+        mvc.perform(post(BASE + "/evaluate-and-submit").contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(BASE + "/quote/Q-500")).andExpect(status().isUnauthorized());
+
+        String noRole = TestTokens.user("bob").bearer();
+        mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, noRole)
+                        .contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/supersede-pending").header(HttpHeaders.AUTHORIZATION, noRole)
+                        .contentType(MediaType.APPLICATION_JSON).content(SUPERSEDE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, noRole))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, noRole))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("evaluate-and-submit and supersede-pending admit ONLY allowlisted Internal.Invoke submitter")
+    void submitAndSupersedeAreAllowlistedServiceOnly() throws Exception {
+        String allowlisted = TestTokens.service("quote-service", "Internal.Invoke").bearer();
+        String unallowlisted = TestTokens.service("pricing-service", "Internal.Invoke").bearer();
+        String user = TestTokens.user("alice", "DealDesk").bearer();
+
+        mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, allowlisted)
+                        .contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.approvalRef").value("APR-10"));
+        mvc.perform(post(BASE + "/supersede-pending").header(HttpHeaders.AUTHORIZATION, allowlisted)
+                        .contentType(MediaType.APPLICATION_JSON).content(SUPERSEDE_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.supersededCount").value(1));
+
+        mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, unallowlisted)
+                        .contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, user)
+                        .contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/supersede-pending").header(HttpHeaders.AUTHORIZATION, user)
+                        .contentType(MediaType.APPLICATION_JSON).content(SUPERSEDE_BODY))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("approve/reject admit DealDesk/SalesVP/CFO only; GET quote admits commercial + Internal.Invoke; unmapped methods denyAll")
+    void decisionsReadsAndCatchAllDenyAll() throws Exception {
+        for (String tier : new String[]{"DealDesk", "SalesVP", "CFO"}) {
+            String bearer = TestTokens.user("decider-" + tier, tier).bearer();
+            mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, bearer))
+                    .andExpect(status().isOk());
+            mvc.perform(post(BASE + "/10/reject?reason=bad").header(HttpHeaders.AUTHORIZATION, bearer))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, TestTokens.user("s", "CPQ.User").bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, TestTokens.user("a", "Admin").bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/10/approve")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer()))
+                .andExpect(status().isForbidden());
+
+        // Reads: CPQ.User, tiers, and Internal.Invoke pass; Admin refused
+        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, TestTokens.user("s", "CPQ.User").bearer()))
+                .andExpect(status().isOk());
+        mvc.perform(get(BASE + "/quote/Q-500")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer()))
+                .andExpect(status().isOk());
+        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, TestTokens.user("a", "Admin").bearer()))
+                .andExpect(status().isForbidden());
+
+        // Catch-all denyAll refuses DELETE even for CFO and Admin
+        mvc.perform(delete(BASE + "/10").header(HttpHeaders.AUTHORIZATION, TestTokens.user("c", "CFO").bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(BASE).header(HttpHeaders.AUTHORIZATION, TestTokens.user("a", "Admin").bearer()))
+                .andExpect(status().isForbidden());
+    }
+}
