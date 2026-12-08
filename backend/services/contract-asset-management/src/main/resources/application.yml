@@ -82,6 +82,12 @@ opencrm:
   contract:
     cancellation:
       notice-days: 0
+  # DRG-625: S4 asset-lifecycle apply rollout gate. Defaults remain strictly OFF and empty.
+  amendment:
+    s4:
+      enabled: ${OPENCRM_AMENDMENT_S4_ENABLED:false}
+    routing:
+      document-path-tenants: ${OPENCRM_AMENDMENT_DOCUMENT_PATH_TENANTS:}
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret

@@ -1,5 +1,6 @@
 package com.opencrm.contract.documents;
 
+import com.opencrm.audit.AuditAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -23,7 +24,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
         properties = {"opencrm.kafka.inbox.enabled=false", "opencrm.outbox.relay.enabled=false", "opencrm.security.mode=dev"})
 class AmendmentPricingHttpHoldTest {
     @SpringBootConfiguration
-    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, SecurityAutoConfiguration.class})
+    @EnableAutoConfiguration(exclude = {
+            DataSourceAutoConfiguration.class,
+            SecurityAutoConfiguration.class,
+            AuditAutoConfiguration.class
+    })
     @Import(AmendmentController.class)
     static class App { }
 

@@ -161,6 +161,22 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
     }
 
     @Override
+    public Optional<LocalDate> contractEndDate(UUID contractId) {
+        if (contractId == null) {
+            return Optional.empty();
+        }
+        List<LocalDate> rows = jdbc.query("""
+                select end_date
+                from contracts
+                where id = ?
+                """, (rs, row) -> rs.getObject("end_date", LocalDate.class), contractId);
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(rows.getFirst());
+    }
+
+    @Override
     public void bindAmendmentLine(long periodId, UUID lineId, int revisionNo) {
         jdbc.update("""
                 update subscription_rate_periods

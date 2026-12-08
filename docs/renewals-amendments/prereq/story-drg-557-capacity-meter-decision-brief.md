@@ -4,7 +4,22 @@
 
 **Story:** [DRG-557](https://linear.app/drgamtd-workspace/issue/DRG-557/capacity-and-meter-readings-with-true-up-intent) (RA-23). Cluster C / capacity-meters.
 
-**Status:** Proposed residual Decision brief. This file restates what Cluster C already **Adopted** versus what remains **Proposed** for the meter / true-up-intent product path, **cites** the merged Cluster C frame without rewriting or reopening those Adopted forks, and surfaces **remaining owner forks as Proposed OQ-557-***. **It authorizes no production code path, no schema change, no Flyway migration, no meter table as landed schema, no `TRUE_UP` addition to `QuoteContinuationRequest.Operation`, no threshold job, no feature flag, no dual-read flip, no Jev enablement, no ramp flag, no asset-write hold bypass, no Kafka topic, no gateway route, and no deploy.** Product / schema / flag work for capacity meters and true-up intent is **NO-GO** until the owner closes the residual OQ-557-* forks below (or explicitly defers a named fork with words and a time).
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`) per `DEC-013`.
+**Owner decision:** Accepted (recommended `OQ-557-1..6` and `OQ-557-IMPL` defaults adopted per `DEC-013`) — `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`).
+
+> **Owner Sign-Off (`2026-12-07 23:00 UTC` / `18:00 EST`, Project Owner `drg`):**
+>
+> > "i am the owner, i sign off on:
+> > • DRG-337 / DRG-470 / DRG-471 / DRG-557 / DRG-569 (usage ingestion/rating/true-up — Proposed briefs awaiting owner words)
+> > • DRG-687 (ADR-041 opportunity-service extraction — Proposed ADR awaiting acceptance)
+> > • DRG-582 / DRG-625 (S4 rollout & DEF-582-1 — held behind OQ-582-* and AssetLifecycleReadiness)
+> > proceed with the parallel implementation of these"
+>
+> **Adopted `OQ-557-*` Defaults (`DEC-013`, Waves 08–10):** Recommended `OQ-557-1..6` and `OQ-557-IMPL` defaults are adopted alongside Cluster C `A-H1..A-H5` for Waves 08–10 parallel implementation: commitment-line metric pin (`{Core, Pvu, Tb, Session, Other(+code)}`), dedicated `TrueUp` intent, warn-only threshold semantics (never block / never auto-bill), and strict boundaries with `DRG-569` (policy) and `DRG-570` (provenance/freeze). Paired with `DRG-470`, this authorizes Wave 08 `libs/common` `RESERVED` `USAGE_INGESTED_V1` (`cpq.contract.usage.ingested`) and Wave 09 CAM strictly additive `V1_30__create_usage_meter_tables.sql` (+ manual rollback, leaving landed `V1_1..V1_29` immutable) with `(tenantId, idempotencyKey)` idempotency and preserved late-arrival measurement windows.
+>
+> **Unsigned-off standing holds remain untouched:** `approvals.legacy-local-read-enabled=true` (`ADR-005`), all `opencrm.jev.*.enabled=false` (`ADR-014`/`ADR-015`), `opencrm.pricing.ramp.enabled=false` & `opencrm.pricing.metrics.acv-version=legacy` (`ADR-023` D-03/D-06/D-09), `opencrm.saga.enabled=false` (G03), `opencrm.outbox.relay.enabled=false` (`ADR-025` D-07), `opencrm.crm.*.kafka.enabled=false`, `frontend/proxy.conf.json` (`:8080`), and zero NgRx.
+
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* Proposed residual Decision brief. This file restates what Cluster C already **Adopted** versus what remains **Proposed** for the meter / true-up-intent product path, **cites** the merged Cluster C frame without rewriting or reopening those Adopted forks, and surfaces **remaining owner forks as Proposed OQ-557-***. **It authorizes no production code path, no schema change, no Flyway migration, no meter table as landed schema, no `TRUE_UP` addition to `QuoteContinuationRequest.Operation`, no threshold job, no feature flag, no dual-read flip, no Jev enablement, no ramp flag, no asset-write hold bypass, no Kafka topic, no gateway route, and no deploy.** Product / schema / flag work for capacity meters and true-up intent is **NO-GO** until the owner closes the residual OQ-557-* forks below (or explicitly defers a named fork with words and a time).
 
 **Base:** `main` at `0a3f0f8e7552aaf5b9fc1321c357e2fe4e32b225`.
 

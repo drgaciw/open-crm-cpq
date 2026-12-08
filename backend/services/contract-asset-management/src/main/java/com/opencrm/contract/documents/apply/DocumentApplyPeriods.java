@@ -22,11 +22,17 @@ final class DocumentApplyPeriods {
 
     static String blockReason(AmendmentApplicationUnit unit, Subscription subscription, List<ApplyLine> lines,
                               List<SubscriptionRatePeriod> periods, String observedPricebook) {
+        return blockReason(unit, subscription, lines, periods, observedPricebook, null);
+    }
+
+    static String blockReason(AmendmentApplicationUnit unit, Subscription subscription, List<ApplyLine> lines,
+                              List<SubscriptionRatePeriod> periods, String observedPricebook,
+                              LocalDate contractEndDate) {
         if (subscription == null || !Objects.equals(subscription.getCommercialRevision(), unit.getObservedCommercialRevision())) {
             return "V3";
         }
         for (ApplyLine line : lines) {
-            String lineReason = lineReason(line, periods, observedPricebook);
+            String lineReason = lineReason(line, periods, observedPricebook, contractEndDate);
             if (lineReason != null) {
                 return lineReason;
             }
@@ -47,6 +53,7 @@ final class DocumentApplyPeriods {
             case "V4" -> "source accepted line is missing or retired";
             case "V9" -> "pinned pricebook version differs at apply";
             case "CO_TERM_MISSING" -> "the new period has no co-term end date";
+            case "CO_TERM_MISMATCH" -> "the new period effective_to does not match the contract end date";
             case "START_DATE_MISSING" -> "the change line or source period has no start date";
             case "ACTION_NOT_IN_SLICE" -> "the action is outside Add, Update, Remove, Terminate, Swap, and Upgrade";
             default -> code;
@@ -75,14 +82,17 @@ final class DocumentApplyPeriods {
         return opened;
     }
 
-    private static String lineReason(ApplyLine line, List<SubscriptionRatePeriod> periods, String observedPricebook) {
+    private static String lineReason(ApplyLine line, List<SubscriptionRatePeriod> periods, String observedPricebook,
+                                     LocalDate contractEndDate) {
         return switch (line.action()) {
-            case ADD, UPDATE, REMOVE, UPGRADE, SWAP, TERMINATE -> sliceReason(line, periods, observedPricebook);
+            case ADD, UPDATE, REMOVE, UPGRADE, SWAP, TERMINATE ->
+                    sliceReason(line, periods, observedPricebook, contractEndDate);
             case NO_CHANGE, RENEW, DOWNGRADE, CONVERT_METRIC, SUSPEND, RESUME -> "ACTION_NOT_IN_SLICE";
         };
     }
 
-    private static String sliceReason(ApplyLine line, List<SubscriptionRatePeriod> periods, String observedPricebook) {
+    private static String sliceReason(ApplyLine line, List<SubscriptionRatePeriod> periods, String observedPricebook,
+                                      LocalDate contractEndDate) {
         if (line.effectiveFrom() == null) {
             return "START_DATE_MISSING";
         }
@@ -103,6 +113,9 @@ final class DocumentApplyPeriods {
         }
         if (line.action() != ActionCode.REMOVE && line.action() != ActionCode.TERMINATE && line.effectiveTo() == null) {
             return "CO_TERM_MISSING";
+        }
+        if (line.action() == ActionCode.ADD && contractEndDate != null && !line.effectiveTo().equals(contractEndDate)) {
+            return "CO_TERM_MISMATCH";
         }
         return null;
     }

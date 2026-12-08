@@ -55,5 +55,7 @@ class KafkaTopicsTest {
         assertThat(KafkaTopics.ORDER_CANCELLATION_REJECTED).isEqualTo("cpq.order.cancellation.rejected");
         assertThat(KafkaTopics.ORDER_COMMAND_SUBMIT).isEqualTo("cpq.order.command.submit");
         assertThat(KafkaTopics.ORDER_COMMAND_CANCEL).isEqualTo("cpq.order.command.cancel");
+        assertThat(KafkaTopics.USAGE_INGESTED).isEqualTo("cpq.contract.usage.ingested");
+        assertThat(KafkaTopics.USAGE_RATED).isEqualTo("cpq.contract.usage.rated");
     }
 }

@@ -1,0 +1,32 @@
+package com.opencrm.pricing.ratetier;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * Request DTO to create an immutable, tenant-scoped usage rate-tier schedule (DRG-337).
+ *
+ * <p>Deliberately carries NO {@code tenantId} field: tenant identity is derived exclusively from the
+ * verified JWT {@code tid} claim.</p>
+ */
+public record CreateRateTierScheduleRequest(
+        @NotBlank @Size(max = 255) String productExternalId,
+        @NotBlank @Size(max = 100) String metricCode,
+        @NotBlank @Pattern(regexp = "^[A-Z]{3}$", message = "currencyCode must be three upper-case letters")
+        String currencyCode,
+        @NotNull RateTierModel tierModel,
+        @Size(max = 64) String unitOfMeasure,
+        @NotNull LocalDate validFrom,
+        LocalDate validTo,
+        @Min(1) Integer scheduleVersion,
+        @Size(max = 500) String description,
+        @NotEmpty List<@NotNull @Valid RateTierDto> tiers) {
+}

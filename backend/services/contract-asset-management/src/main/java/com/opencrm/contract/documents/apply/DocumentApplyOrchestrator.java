@@ -1,5 +1,7 @@
 package com.opencrm.contract.documents.apply;
 
+import com.opencrm.audit.AuditTrailService;
+import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.common.commercial.CommercialDigest;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.documents.AmendmentDocumentService;
@@ -33,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -75,6 +78,8 @@ public class DocumentApplyOrchestrator {
     private final AssetLifecycleReadiness assetLifecycleReadiness;
     /** Absent in tests that construct the orchestrator directly. Production injects the DRG-655 mapper. */
     private AssetChangeApply assetChanges;
+    /** Absent in tests without a DataSource or audit auto-configuration. */
+    private AuditTrailService auditTrailService;
 
     public DocumentApplyOrchestrator(AmendmentDocumentRepository documents,
                                      AmendmentApplicationUnitRepository units,
@@ -108,6 +113,11 @@ public class DocumentApplyOrchestrator {
         this.assetChanges = assetChanges;
     }
 
+    @Autowired(required = false)
+    void setAuditTrailService(AuditTrailService auditTrailService) {
+        this.auditTrailService = auditTrailService;
+    }
+
     public ApplyResult apply(ApplyCommand command) {
         AmendmentDocument document = documents.findById(command.amendmentId())
                 .orElseThrow(() -> unknown(command.amendmentId()));
@@ -118,6 +128,11 @@ public class DocumentApplyOrchestrator {
         if (!document.getTenantId().equals(command.tenantId())) {
             audit(document, command, "CROSS_TENANT", "cross-tenant apply");
             throw unknown(document.getId());
+        }
+        if (command.enforceCreatorSeparation() && isSamePrincipal(document.getCreatedBy(), command.callerId())) {
+            audit(document, command, "CREATOR_CANNOT_APPLY", "amendment creator cannot apply their own document");
+            throw new DocumentApplyException(
+                    "Amendment creator cannot apply their own document", HttpStatus.FORBIDDEN, "CREATOR_CANNOT_APPLY");
         }
         Preflight preflight = unitTransaction.execute(status -> classifyUnderLock(command.amendmentId(), command));
         if (preflight == null) throw new IllegalStateException("apply preflight did not complete");
@@ -169,7 +184,8 @@ public class DocumentApplyOrchestrator {
                     throw ex;
                 }
                 // Nothing has committed yet: keep the pre-loop refusal (409, no outcome change).
-                if (!changed && !anyApplied(document)) {
+                if (!changed && !Boolean.TRUE.equals(unitTransaction.execute(
+                        status -> hasPriorUnitProgressUnderLock(applyDocument.getId())))) {
                     audit(document, command, "DIGEST_CONFLICT", "apply key digest does not match the ledger");
                     throw ex;
                 }
@@ -294,7 +310,7 @@ public class DocumentApplyOrchestrator {
             return new Preflight(PreflightKind.ALL_LEDGER_CONFLICT, current, ordered, lines, null, null, null);
         }
         Transition permission = documentService.applyTransition(current.getStatus(), AmendmentDocumentStatus.APPLIED);
-        if (permission.allowed() && !assetLifecycleReadiness.isReady() && hasPendingAssetWork(ordered, lines)) {
+        if (permission.allowed() && !isReadinessSatisfied(current.getTenantId()) && hasPendingAssetWork(ordered, lines)) {
             return new Preflight(PreflightKind.ASSET_LIFECYCLE_HOLD, current, ordered, lines, null, permission, null);
         }
         return new Preflight(permission.allowed() ? PreflightKind.PROCEED : PreflightKind.NOT_EXECUTED,
@@ -381,7 +397,7 @@ public class DocumentApplyOrchestrator {
         }
         document = fresh;
         List<ApplyLine> lines = gateway.lines(document.getId(), document.getCurrentRevisionNo());
-        if (!assetLifecycleReadiness.isReady() && hasPendingAssetWork(orderedUnits(document), lines)) {
+        if (!isReadinessSatisfied(document.getTenantId()) && hasPendingAssetWork(orderedUnits(document), lines)) {
             throw new AssetLifecycleHold();
         }
         AmendmentApplicationUnit unit = orderedUnits(document).stream()
@@ -423,8 +439,23 @@ public class DocumentApplyOrchestrator {
         return true;
     }
 
-    private boolean anyApplied(AmendmentDocument document) {
-        return orderedUnits(document).stream().anyMatch(unit -> unit.getStatus() == ApplicationUnitStatus.APPLIED);
+    /**
+     * DEF-582-1 (Part 1 locked refresh + Part 2 OI-rule5-zero / OQ-565-14 crash-resume parity):
+     * acquires the document lock and clears the persistence context before checking whether any unit
+     * already committed as APPLIED or BLOCKED.
+     */
+    private boolean hasPriorUnitProgressUnderLock(UUID documentId) {
+        lockAndRefresh(documentId);
+        AmendmentDocument fresh = documents.findById(documentId).orElseThrow();
+        return orderedUnits(fresh).stream()
+                .anyMatch(unit -> unit.getStatus() == ApplicationUnitStatus.APPLIED
+                        || unit.getStatus() == ApplicationUnitStatus.BLOCKED);
+    }
+
+    private boolean isReadinessSatisfied(UUID tenantId) {
+        return assetLifecycleReadiness.isReady()
+                && (!assetLifecycleReadiness.isTenantScoped()
+                    || assetLifecycleReadiness.isReadyForTenant(tenantId));
     }
 
     private boolean pendingMatchesLedger(AmendmentDocument document, AmendmentApplicationUnit unit, List<ApplyLine> lines) {
@@ -449,12 +480,13 @@ public class DocumentApplyOrchestrator {
             throw new DocumentApplyException("apply revision changed", HttpStatus.CONFLICT, "DIGEST_CONFLICT");
         }
         document = fresh;
-        if (!assetLifecycleReadiness.isReady() && hasPendingAssetWork(orderedUnits(document),
-                gateway.lines(document.getId(), document.getCurrentRevisionNo()))) {
+        List<AmendmentApplicationUnit> currentUnits = orderedUnits(document);
+        List<ApplyLine> documentLines = gateway.lines(document.getId(), document.getCurrentRevisionNo());
+        if (!isReadinessSatisfied(document.getTenantId()) && hasPendingAssetWork(currentUnits, documentLines)) {
             throw new AssetLifecycleHold();
         }
         gateway.lockSubscription(stale.getTargetRef());
-        AmendmentApplicationUnit unit = orderedUnits(document).stream()
+        AmendmentApplicationUnit unit = currentUnits.stream()
                 .filter(row -> row.getUnitNo().equals(stale.getUnitNo()))
                 .findFirst()
                 .orElseThrow();
@@ -464,7 +496,7 @@ public class DocumentApplyOrchestrator {
         if (hasForeignTenantLedger(document, unit)) {
             throw new DocumentApplyException("apply ledger tenant differs", HttpStatus.CONFLICT, "DIGEST_CONFLICT");
         }
-        List<ApplyLine> lines = linesFor(gateway.lines(document.getId(), document.getCurrentRevisionNo()), unit.getUnitNo());
+        List<ApplyLine> lines = linesFor(documentLines, unit.getUnitNo());
         String digest = DocumentApplyDigest.unitDigest(document.getId(), unit, lines);
         if (unit.getStatus() == ApplicationUnitStatus.BLOCKED) {
             if (!digest.equals(unit.getApplyKeyDigest()) || !hasAttemptEvidence(document, unit, command)
@@ -503,9 +535,11 @@ public class DocumentApplyOrchestrator {
         List<SubscriptionRatePeriod> periods = subscription == null ? List.of()
                 : rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(subscription.getId());
         String observedPricebook = command.observedPricebookByUnit().get(unit.getUnitNo());
+        UUID contractId = document.getContractId();
         String block = membershipBlock(subscription, document)
                 .orElseGet(() -> DocumentApplyPeriods.blockReason(
-                        unit, subscription, lines, periods, observedPricebook));
+                        unit, subscription, lines, periods, observedPricebook,
+                        gateway.contractEndDate(contractId).orElse(null)));
         if (block != null) {
             unit.setStatus(ApplicationUnitStatus.BLOCKED);
             unit.setBlockReason(block);
@@ -634,8 +668,30 @@ public class DocumentApplyOrchestrator {
         unitTransaction.executeWithoutResult(status ->
                 events.appendApplyDecision(event(document, command, EVENT_REFUSED, document.getStatus(), null, null,
                         reason, "apply:" + reason + ":" + detail)));
+        if (auditTrailService != null) {
+            String authorities = command.authorities().isBlank() ? "NONE" : command.authorities();
+            String details = "reason=" + reason
+                    + ";authorities=" + authorities
+                    + ";correlationId=" + command.correlationId()
+                    + ";detail=" + detail;
+            auditTrailService.append(new AppendAuditEntryCommand(
+                    document.getTenantId() == null ? null : document.getTenantId().toString(),
+                    "AmendmentDocument",
+                    document.getId().toString(),
+                    limit(command.callerId(), 255),
+                    EVENT_REFUSED,
+                    details,
+                    Instant.now().truncatedTo(ChronoUnit.MICROS)));
+        }
         meters.counter(UNITS_METRIC, "result", "refused").increment();
         log.info("document apply refused documentId={} reason={} caller={}", document.getId(), reason, command.callerId());
+    }
+
+    private static boolean isSamePrincipal(String createdBy, String callerId) {
+        if (createdBy == null || createdBy.isBlank() || callerId == null || callerId.isBlank()) {
+            return false;
+        }
+        return createdBy.trim().equalsIgnoreCase(callerId.trim());
     }
 
     private AmendmentEventAppend event(AmendmentDocument document, ApplyCommand command, String type,

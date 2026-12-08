@@ -125,6 +125,28 @@ class DocumentApplyAuthorizationTest {
                             && command.authorities().contains("ROLE_INTERNAL_INVOKE")));
         }
 
+        /**
+         * {@code specs/apply-authorization.md} Option A item 10: the HTTP matcher checks
+         * {@code hasAuthority(ROLE_INTERNAL_INVOKE)} and admits a user JWT carrying that role;
+         * the service-principal restriction lives in the Entra app-role assignment
+         * ({@code allowedMemberTypes: ["Application"]}), verified by
+         * {@code SecurityBaselineFitnessTest.entraManifestMatchesTheCode}.
+         */
+        @Test
+        void userJwtWithInternalInvokePassesAuthorityMatcherDocumentingEntraAssignmentBoundary() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(orchestrator.apply(any())).thenReturn(new ApplyResult(AmendmentDocumentStatus.APPLIED, false));
+            mvc.perform(post(DocumentApplyController.PATH, id)
+                            .header(HttpHeaders.AUTHORIZATION,
+                                    TestTokens.user("user-with-internal-role", "Internal.Invoke").bearer()))
+                    .andExpect(status().isOk());
+            verify(orchestrator).apply(argThat(command ->
+                    command.amendmentId().equals(id)
+                            && command.tenantId().equals(UUID.fromString(TestTokens.TENANT))
+                            && "user-with-internal-role".equals(command.callerId())
+                            && command.authorities().contains("ROLE_INTERNAL_INVOKE")));
+        }
+
         @Test
         void aNonCamPathIsNotThisEndpoint() throws Exception {
             mvc.perform(post("/api/v1/amendments/{amendmentId}:apply", UUID.randomUUID())

@@ -1,12 +1,23 @@
 # DRG-470 — [BC-09-02] Idempotent usage ingestion — Decision brief
 
-**Status:** Proposed
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`) per `DEC-013`.
 **Story:** DRG-470 (BC-09-02, `IngestUsage` · `UsageIngested`). Related: DRG-557, DRG-570, DRG-569, DRG-471, DRG-584.
-**Owner decision:** ____ (words) at ____ (time)
-**Base:** `main` at `156b1e44`. No code, schema, event contract, flag or workflow changes in this brief.
+**Owner decision:** Accepted (recommended `OQ-470-1..4` defaults adopted per `DEC-013`) — `drg` at `2026-12-07 23:00 UTC` (`18:00 EST`).
+**Base:** `main` at `156b1e44`.
 
-> Filed by a Claude Code session at drg's request. This is not an owner decision or approval. The status stays
-> **Proposed** until drg accepts it (G07).
+> **Owner Sign-Off (`2026-12-07 23:00 UTC` / `18:00 EST`, Project Owner `drg`):**
+>
+> > "i am the owner, i sign off on:
+> > • DRG-337 / DRG-470 / DRG-471 / DRG-557 / DRG-569 (usage ingestion/rating/true-up — Proposed briefs awaiting owner words)
+> > • DRG-687 (ADR-041 opportunity-service extraction — Proposed ADR awaiting acceptance)
+> > • DRG-582 / DRG-625 (S4 rollout & DEF-582-1 — held behind OQ-582-* and AssetLifecycleReadiness)
+> > proceed with the parallel implementation of these"
+>
+> **Adopted `OQ-470-*` Defaults (`DEC-013`, Waves 08–10):** Recommended `OQ-470-1..4` defaults are adopted for Waves 08–10 parallel implementation: aligned with `DRG-557` commitment-line metric & reading body (`OQ-470-1`); hosted in `contract-asset-management` via strictly additive Wave 09 `V1_30__create_usage_meter_tables.sql` (+ manual rollback, leaving `V1_1..V1_29` immutable, `OQ-470-2`); `USAGE_INGESTED_V1` (`cpq.contract.usage.ingested`) staged as `RESERVED` in `backend/libs/common` in Wave 08 and promoted to `PUBLISHED` atomically with CAM's single outbox emitter in Wave 10, strictly separate from S6 / `DRG-584` (`OQ-470-3`); unique `(tenantId, idempotencyKey)` with identical-body replay no-op, different-body `409 IDEMPOTENCY_CONFLICT`, and late-arriving readings stored with their own measurement window (`OQ-470-4`).
+>
+> **Unsigned-off standing holds remain untouched:** `approvals.legacy-local-read-enabled=true` (`ADR-005`), all `opencrm.jev.*.enabled=false` (`ADR-014`/`ADR-015`), `opencrm.pricing.ramp.enabled=false` & `opencrm.pricing.metrics.acv-version=legacy` (`ADR-023` D-03/D-06/D-09), `opencrm.saga.enabled=false` (G03), `opencrm.outbox.relay.enabled=false` (`ADR-025` D-07), `opencrm.crm.*.kafka.enabled=false`, `frontend/proxy.conf.json` (`:8080`), and zero NgRx.
+
+> *Historical filing note:* Filed by a Claude Code session at drg's request as `Proposed` prior to the `2026-12-07 23:00 UTC` owner sign-off recorded above.
 
 ---
 

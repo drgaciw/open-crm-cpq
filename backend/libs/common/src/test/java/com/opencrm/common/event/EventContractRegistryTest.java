@@ -170,6 +170,9 @@ class EventContractRegistryTest {
         expected.put("cpq.order.cancellation.rejected", "OrderCancellationRejected v1, order-service, PUBLISHED");
         expected.put("cpq.order.command.submit", "SubmitOrder v1, order-service, PUBLISHED");
         expected.put("cpq.order.command.cancel", "CancelOrder v1, order-service, PUBLISHED");
+        // DRG-470 / DRG-471 / BC-09-02 / BC-09-03: usage metering & rating contracts promoted PUBLISHED in Wave 10.
+        expected.put("cpq.contract.usage.ingested", "UsageIngested v1, contract-asset-management, PUBLISHED");
+        expected.put("cpq.contract.usage.rated", "UsageRated v1, contract-asset-management, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
         for (EventContract contract : EventContractRegistry.all()) {
             actual.put(contract.topic(), contract.eventType() + " v" + contract.eventVersion() + ", "

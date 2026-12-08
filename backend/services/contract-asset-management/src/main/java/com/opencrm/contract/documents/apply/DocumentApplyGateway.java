@@ -1,5 +1,6 @@
 package com.opencrm.contract.documents.apply;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,6 +36,14 @@ public interface DocumentApplyGateway {
     String contractCustomerAccountBlock(long subscriptionId);
 
     List<ApplyLine> lines(UUID documentId, int revisionNo);
+
+    /**
+     * Returns the contract's co-term {@code end_date}, or {@link Optional#empty()} when the contract
+     * is absent or evergreen (null {@code end_date}).
+     */
+    default Optional<LocalDate> contractEndDate(UUID contractId) {
+        return Optional.empty();
+    }
 
     void bindAmendmentLine(long periodId, UUID lineId, int revisionNo);
 }
