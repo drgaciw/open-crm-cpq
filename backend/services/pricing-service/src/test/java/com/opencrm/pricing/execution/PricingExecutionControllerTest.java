@@ -51,7 +51,9 @@ class PricingExecutionControllerTest {
         when(priceBooks.resolveBatch("NA", List.of()))
                 .thenReturn(ResolveBatchResponse.builder().priceBookId(1L).priceBookCurrency("USD")
                         .entries(Map.of()).build());
-        mvc = MockMvcBuilders.standaloneSetup(new PricingExecutionController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new PricingExecutionController(service,
+                        new PriceOverridePolicy(new com.opencrm.security.CurrentActor("service:test", true)),
+                        new PricingAuditViews()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter())
                 .build();
