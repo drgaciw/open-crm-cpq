@@ -47,4 +47,5 @@ export interface CreateAmendment {
   backdatingReasonCode?: string;
   currency?: string;
   lines?: unknown[];
+  intent?: string;
 }

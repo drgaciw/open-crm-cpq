@@ -82,6 +82,19 @@ export const QUOTE_CONTINUATION_OPERATIONS: readonly QuoteContinuationOperation[
 /** Mirrors: com.opencrm.quote.quote.QuoteContinuationRequest.RenewalSourceMode */
 export type RenewalSourceMode = 'FROM_ACTIVE_ASSETS';
 
+/** Mirrors: com.opencrm.quote.quote.ContinuationLineItemRequest */
+export interface ContinuationLineItemRequest {
+  sourceSubscriptionLineUuid?: string;
+  action?: 'UPDATE' | 'REMOVE' | 'ADD';
+  productExternalId?: string;
+  productName?: string;
+  lineItemType?: string;
+  productType?: string;
+  billingFrequency?: string;
+  quantity?: number;
+  unitPrice?: number;
+}
+
 /**
  * Mirrors: com.opencrm.quote.quote.QuoteContinuationRequest
  * Sent to POST /api/v1/quotes/continuations (renewal-from-assets uses renewalSourceMode).
@@ -103,6 +116,7 @@ export interface QuoteContinuationRequest {
   renewalPolicyAccountId?: string;
   renewalPolicyAgreementId?: string;
   renewalAssetIds?: string[];
+  lines?: ContinuationLineItemRequest[];
 }
 
 export const QUOTE_DEAL_TYPE_LABELS: Record<QuoteDealType, string> = {
