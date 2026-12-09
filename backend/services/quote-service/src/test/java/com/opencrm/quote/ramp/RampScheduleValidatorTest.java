@@ -199,6 +199,31 @@ class RampScheduleValidatorTest {
                 .doesNotThrowAnyException();
     }
 
+    @Test
+    void missingStepSortsAfterDatedSteps() {
+        List<RampStepDto> steps = new ArrayList<>();
+        steps.add(null);
+        RampStepDto dated = absolute(1, 1, 1, 1, "-1");
+        steps.add(dated);
+
+        assertThat(invalid(steps, 2, "MONTHLY", "SUBSCRIPTION").getReasons())
+                .containsExactly(RampReasons.NEGATIVE_VALUE);
+
+        dated.setUnitPrice(BigDecimal.ONE);
+        assertThat(invalid(steps, 2, "MONTHLY", "SUBSCRIPTION").getReasons())
+                .containsExactly(RampReasons.PERIOD_EMPTY);
+    }
+
+    @Test
+    void missingSequenceSortsLastWhenStartMonthsTie() {
+        RampStepDto unsequenced = absolute(1, 1, 1, 1, "-1");
+        unsequenced.setSequence(null);
+        RampStepDto sequenced = absolute(2, 1, 1, 1, "40");
+
+        assertThat(invalid(List.of(unsequenced, sequenced), 2, "MONTHLY", "SUBSCRIPTION").getReasons())
+                .containsExactly(RampReasons.OVERLAP);
+    }
+
     private RampScheduleException invalid(List<RampStepDto> steps, int duration, String billing, String type) {
         assertThatThrownBy(() -> validator.validate(steps, duration, billing, type, 36))
                 .isInstanceOf(RampScheduleException.class);

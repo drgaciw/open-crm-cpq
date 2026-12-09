@@ -26,7 +26,7 @@ class AuditEntryRepositoryContractTest {
         String[] forbidden = {"delete", "deleteAll", "deleteById", "update"};
         Method[] declared = AuditEntryRepository.class.getDeclaredMethods();
 
-        assertThat(Arrays.stream(declared).map(Method::getName))
+        assertThat(Arrays.stream(declared).map(method -> method.getName()))
                 .noneMatch(name -> Arrays.stream(forbidden).anyMatch(name::startsWith));
     }
 
