@@ -294,6 +294,68 @@ class RenewalOpportunityIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events", Integer.class)).isZero();
     }
 
+    @Test
+    void perLineUpliftResolvesSeparatelyPerContractLineAndAggregatesWithoutCrossLineOverride() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        UUID contractId = seedContract(TENANT_A, accountId, "C-PER-LINE", "TERMED", "ACTIVE",
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        UUID line1Id = UUID.randomUUID();
+        UUID line2Id = UUID.randomUUID();
+        String accLine1 = "acc-pl-1-" + UUID.randomUUID().toString().substring(0, 6);
+        String accLine2 = "acc-pl-2-" + UUID.randomUUID().toString().substring(0, 6);
+
+        jdbc.update("""
+                INSERT INTO contract_lines (
+                    id, tenant_id, contract_id, line_no, accepted_line_uuid, product_external_id,
+                    quantity, status, effective_from, charge_type, license_model, is_permanent, created_by, version)
+                VALUES (?, ?, ?, 1, ?, 'SKU-1', 1.0000, 'ACTIVE', DATE '2026-01-01', 'RECURRING', 'SUBSCRIPTION', false, 'it', 0),
+                       (?, ?, ?, 2, ?, 'SKU-2', 1.0000, 'ACTIVE', DATE '2026-01-01', 'RECURRING', 'SUBSCRIPTION', false, 'it', 0)
+                """, line1Id, TENANT_A, contractId, accLine1, line2Id, TENANT_A, contractId, accLine2);
+
+        String subNum = "SUB-PL-" + UUID.randomUUID().toString().substring(0, 6);
+        Long subId = jdbc.queryForObject("""
+                INSERT INTO subscriptions (
+                    uuid, subscription_number, tenant_id, customer_id, customer_account_id, quote_id,
+                    contract_id, status, plan_name, start_date, end_date, mrr, arr, currency_code,
+                    erp_sync_status, commercial_revision, is_deleted, version, created_at)
+                VALUES (?, ?, ?, 'CUST-PL', ?, 'Q-PL', ?, 'ACTIVE', 'Enterprise', DATE '2026-01-01', DATE '2026-12-31',
+                    16.67, 200.00, 'USD', 'PENDING', 0, false, 0, now())
+                RETURNING id
+                """, Long.class, UUID.randomUUID().toString(), subNum, TENANT_A, accountId, contractId);
+
+        jdbc.update("""
+                INSERT INTO subscription_rate_periods (
+                    uuid, subscription_id, accepted_line_uuid, accepted_quote_id, product_external_id,
+                    sequence, start_month, months, start_date, billing_anchor_date, end_date, effective_end_date,
+                    quantity, net_unit_price, net_monthly, annual_run_rate, period_amount, currency_code,
+                    provenance, applied, retired, is_deleted, version, created_at)
+                VALUES (?, ?, ?, 'Q-PL', 'SKU-1', 1, 1, 12, DATE '2026-01-01', DATE '2026-01-01',
+                    DATE '2026-12-31', DATE '2026-12-31', 1, 100.00, 8.33, 100.00, 100.00, 'USD',
+                    'ACCEPTED_PRICED', true, false, false, 0, now()),
+                       (?, ?, ?, 'Q-PL', 'SKU-2', 1, 1, 12, DATE '2026-01-01', DATE '2026-01-01',
+                    DATE '2026-12-31', DATE '2026-12-31', 1, 100.00, 8.33, 100.00, 100.00, 'USD',
+                    'ACCEPTED_PRICED', true, false, false, 0, now())
+                """, UUID.randomUUID().toString(), subId, accLine1, UUID.randomUUID().toString(), subId, accLine2);
+
+        // Line 1: 100 @ 10% = 110; Line 2: 100 @ 20% = 120 => total 230.00 (not 220.00)
+        seedPolicy(TENANT_A, "LINE", line1Id, 1, "UPLIFT_PCT", "10.0000", null, null);
+        seedPolicy(TENANT_A, "LINE", line2Id, 1, "UPLIFT_PCT", "20.0000", null, null);
+
+        mvc.perform(as(TENANT_A, get("/api/v1/contracts/renewal-candidates")
+                        .param("windowStart", "2026-12-01")
+                        .param("windowEnd", "2026-12-31")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].priorArr").value(200.00))
+                .andExpect(jsonPath("$.data[0].upliftedArr").value(230.00));
+
+        mvc.perform(as(TENANT_A, post("/api/v1/contracts/" + contractId + "/renewal-opportunity")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.priorArr").value(200.00))
+                .andExpect(jsonPath("$.data.upliftedArr").value(230.00))
+                .andExpect(jsonPath("$.data.upliftPercentPoints").value(15.0));
+    }
+
     private UUID seedContract(
             UUID tenantId, UUID accountId, String number, String termModel, String status,
             LocalDate startDate, LocalDate endDate) {

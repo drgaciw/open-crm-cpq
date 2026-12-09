@@ -13,6 +13,7 @@ import com.opencrm.contract.usage.provenance.MeterProvenanceDtos.OpenMeterDisput
 import com.opencrm.contract.usage.provenance.MeterProvenanceDtos.TrueUpMeterSnapshotDto;
 import com.opencrm.contract.usage.provenance.MeterProvenanceDtos.UsageReadingProvenanceDto;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -213,6 +214,88 @@ class MeterProvenanceAndSnapshotServiceTest {
         assertThat(frozen.getStatus()).isEqualTo(TrueUpSnapshotStatus.FROZEN);
         assertThat(frozen.getContentHash()).isEqualTo("a".repeat(64));
         assertThat(attested.getReadingStatus()).isEqualTo(MeterReadingStatus.ATTESTED);
+    }
+
+    @Test
+    @DisplayName("DRG-1019: createSnapshot rejects explicit usageRecordIds outside requested subscription, metric, contract, or window scope")
+    void createSnapshotRejectsOutOfScopeExplicitReadings() {
+        UsageRecord wrongSub = UsageRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT).idempotencyKey("k-sub").payloadDigest("a".repeat(64))
+                .subscriptionId("SUB-OTHER").contractId(CONTRACT_ID.toString()).metricCode("CORES")
+                .quantity(new BigDecimal("10.0000")).unitOfMeasure("CORE").windowStart(W_START).windowEnd(W_END)
+                .ingestedAt(FIXED_NOW).sourceSystem("telemetry").createdAt(FIXED_NOW).createdBy("ing")
+                .readingStatus(MeterReadingStatus.ATTESTED).sourceKind(MeterSourceKind.INTERNAL_TELEMETRY).build();
+        UsageRecord wrongMetric = UsageRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT).idempotencyKey("k-met").payloadDigest("b".repeat(64))
+                .subscriptionId("SUB-1").contractId(CONTRACT_ID.toString()).metricCode("STORAGE")
+                .quantity(new BigDecimal("10.0000")).unitOfMeasure("TB").windowStart(W_START).windowEnd(W_END)
+                .ingestedAt(FIXED_NOW).sourceSystem("telemetry").createdAt(FIXED_NOW).createdBy("ing")
+                .readingStatus(MeterReadingStatus.ATTESTED).sourceKind(MeterSourceKind.INTERNAL_TELEMETRY).build();
+        UsageRecord wrongContract = UsageRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT).idempotencyKey("k-ctr").payloadDigest("c".repeat(64))
+                .subscriptionId("SUB-1").contractId(UUID.randomUUID().toString()).metricCode("CORES")
+                .quantity(new BigDecimal("10.0000")).unitOfMeasure("CORE").windowStart(W_START).windowEnd(W_END)
+                .ingestedAt(FIXED_NOW).sourceSystem("telemetry").createdAt(FIXED_NOW).createdBy("ing")
+                .readingStatus(MeterReadingStatus.ATTESTED).sourceKind(MeterSourceKind.INTERNAL_TELEMETRY).build();
+        UsageRecord wrongWindow = UsageRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT).idempotencyKey("k-win").payloadDigest("d".repeat(64))
+                .subscriptionId("SUB-1").contractId(CONTRACT_ID.toString()).metricCode("CORES")
+                .quantity(new BigDecimal("10.0000")).unitOfMeasure("CORE")
+                .windowStart(W_END).windowEnd(W_END.plusSeconds(3600))
+                .ingestedAt(FIXED_NOW).sourceSystem("telemetry").createdAt(FIXED_NOW).createdBy("ing")
+                .readingStatus(MeterReadingStatus.ATTESTED).sourceKind(MeterSourceKind.INTERNAL_TELEMETRY).build();
+
+        for (UsageRecord bad : List.of(wrongSub, wrongMetric, wrongContract, wrongWindow)) {
+            when(usageRepo.findById(bad.getId())).thenReturn(Optional.of(bad));
+            assertThatThrownBy(() -> service.createSnapshot(
+                    TENANT, "admin-oid",
+                    new CreateSnapshotRequest(CONTRACT_ID, "SUB-1", "CORES", W_START, W_END, "trueup-v1", List.of(bad.getId()))))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        BusinessException be = (BusinessException) ex;
+                        assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(be.getErrorCode()).isEqualTo("READING_OUT_OF_SCOPE");
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("DRG-1019: correctReading rejects already-CORRECTED reading and computeSnapshotHash prevents delimiter collisions")
+    void rejectsRepeatedCorrectionAndSnapshotHashPreventsDelimiterCollisions() {
+        UsageRecord alreadyCorrected = reading(MeterSourceKind.INTERNAL_TELEMETRY, MeterReadingStatus.CORRECTED, "50.0000");
+        when(usageRepo.findById(alreadyCorrected.getId())).thenReturn(Optional.of(alreadyCorrected));
+
+        assertThatThrownBy(() -> service.correctReading(
+                TENANT, "admin-oid", alreadyCorrected.getId(),
+                new CorrectReadingRequest("corr-second", new BigDecimal("60.0000"), null, null, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(MeterProvenanceAndSnapshotService.READING_ALREADY_CORRECTED);
+                });
+
+        // Snapshot canonical hash must not collide when fields contain '|'
+        TrueUpMeterSnapshot snap1 = TrueUpMeterSnapshot.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT).contractId(CONTRACT_ID)
+                .subscriptionId("SUB|1").metricCode("A").windowStart(W_START).windowEnd(W_END)
+                .policyVersion("v1").status(TrueUpSnapshotStatus.OPEN).createdAt(FIXED_NOW).createdBy("admin").build();
+        TrueUpMeterSnapshot snap2 = TrueUpMeterSnapshot.builder()
+                .id(snap1.getId()).tenantId(TENANT).contractId(CONTRACT_ID)
+                .subscriptionId("SUB").metricCode("1|A").windowStart(W_START).windowEnd(W_END)
+                .policyVersion("v1").status(TrueUpSnapshotStatus.OPEN).createdAt(FIXED_NOW).createdBy("admin").build();
+        UsageRecord r1 = reading(MeterSourceKind.INTERNAL_TELEMETRY, MeterReadingStatus.ATTESTED, "10.0000");
+        UsageRecord r2 = reading(MeterSourceKind.INTERNAL_TELEMETRY, MeterReadingStatus.ATTESTED, "20.0000");
+        TrueUpMeterSnapshotReading p1 = pinnedRow(snap1.getId(), r1);
+        TrueUpMeterSnapshotReading p2 = pinnedRow(snap1.getId(), r2);
+
+        String h1 = MeterProvenanceAndSnapshotService.computeSnapshotHash(snap1, List.of(p1, p2));
+        String h2 = MeterProvenanceAndSnapshotService.computeSnapshotHash(snap2, List.of(p1, p2));
+        String h1Reversed = MeterProvenanceAndSnapshotService.computeSnapshotHash(snap1, List.of(p2, p1));
+
+        assertThat(h1).matches("^[0-9a-f]{64}$");
+        assertThat(h1).isEqualTo(h1Reversed);
+        assertThat(h1).isNotEqualTo(h2);
     }
 
     private static UsageRecord reading(MeterSourceKind sourceKind, MeterReadingStatus status, String qty) {

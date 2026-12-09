@@ -374,6 +374,114 @@ class RenewalOpportunityServiceTest {
         verify(eventPort, times(1)).publishCreated(any());
     }
 
+    @Test
+    void resolvesPerLineUpliftSeparatelyAndAggregatesWithoutCrossLineOverride() throws Exception {
+        UUID contractId = UUID.randomUUID();
+        UUID line1Id = UUID.randomUUID();
+        UUID line2Id = UUID.randomUUID();
+        ContractHeader contract = contract(contractId, "C-MULTI-LINE", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+        LocalDate windowStart = LocalDate.of(2026, 12, 1);
+        LocalDate windowEnd = LocalDate.of(2026, 12, 31);
+
+        when(contractHeaderRepository.findRenewalCandidatesInWindow(
+                TENANT_A, ContractStatus.ACTIVE, TermModel.EVERGREEN, windowStart, windowEnd))
+                .thenReturn(List.of(contract));
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A))
+                .thenReturn(Optional.of(contract));
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdInAndStatus(
+                TENANT_A, List.of(contractId), RenewalOpportunityStatus.OPEN))
+                .thenReturn(List.of());
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdAndCurrentEndDateAndStatus(
+                TENANT_A, contractId, LocalDate.of(2026, 12, 31), RenewalOpportunityStatus.OPEN))
+                .thenReturn(Optional.empty());
+        when(amendmentDocumentRepository.findContractIdsWithOpenDocuments(
+                eq(TENANT_A), eq(List.of(contractId)), eq(DocumentKind.RENEWAL),
+                eq(RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES), eq(NOW)))
+                .thenReturn(Set.of());
+        when(amendmentDocumentRepository.existsOpenDocument(
+                eq(TENANT_A), eq(contractId), eq(DocumentKind.RENEWAL),
+                eq(RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES), eq(NOW)))
+                .thenReturn(false);
+
+        ContractLine line1 = ContractLine.builder()
+                .id(line1Id).tenantId(TENANT_A).contractId(contractId).lineNo(1)
+                .acceptedLineUuid("acc-line-1").status(ContractLineStatus.ACTIVE).build();
+        ContractLine line2 = ContractLine.builder()
+                .id(line2Id).tenantId(TENANT_A).contractId(contractId).lineNo(2)
+                .acceptedLineUuid("acc-line-2").status(ContractLineStatus.ACTIVE).build();
+        when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, contractId))
+                .thenReturn(List.of(line1, line2));
+
+        Subscription sub = subscription(40L, contractId, "CUST-ML", "USD", new BigDecimal("200.00"));
+        when(subscriptionRepository.findByTenantIdAndContractIdInAndStatusAndDeletedFalse(
+                TENANT_A, List.of(contractId), SubscriptionStatus.ACTIVE))
+                .thenReturn(List.of(sub));
+        when(subscriptionRepository.findByTenantIdAndContractIdAndStatusAndDeletedFalse(
+                TENANT_A, contractId, SubscriptionStatus.ACTIVE))
+                .thenReturn(List.of(sub));
+
+        SubscriptionRatePeriod p1 = SubscriptionRatePeriod.builder()
+                .subscriptionId(40L).acceptedLineUuid("acc-line-1").sequence(1)
+                .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
+                .annualRunRate(new BigDecimal("100.00")).retired(false).build();
+        SubscriptionRatePeriod p2 = SubscriptionRatePeriod.builder()
+                .subscriptionId(40L).acceptedLineUuid("acc-line-2").sequence(1)
+                .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
+                .annualRunRate(new BigDecimal("100.00")).retired(false).build();
+        when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(40L))
+                .thenReturn(List.of(p1, p2));
+
+        // Scenario A: Line 1 = 100 @ 10% (110), Line 2 = 100 @ 20% (120) => aggregate 230.00 (NOT 220.00)
+        RenewalPolicyRecord line1Policy = RenewalPolicyRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.LINE)
+                .scopeRef(line1Id).policyVersion(1).mode("UPLIFT_PCT")
+                .upliftPercentPoints(new BigDecimal("10.0000"))
+                .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
+        RenewalPolicyRecord line2Policy = RenewalPolicyRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.LINE)
+                .scopeRef(line2Id).policyVersion(1).mode("UPLIFT_PCT")
+                .upliftPercentPoints(new BigDecimal("20.0000"))
+                .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.LINE, line1Id)).thenReturn(List.of(line1Policy));
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.LINE, line2Id)).thenReturn(List.of(line2Policy));
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.AGREEMENT, contractId)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.ACCOUNT, ACCOUNT_1)).thenReturn(List.of());
+        when(renewalOpportunityRepository.saveAndFlush(any(RenewalOpportunity.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        RenewalCandidateDto candA = service.getRenewalCandidates(TENANT_A, windowStart, windowEnd).getFirst();
+        assertThat(candA.priorArr()).isEqualByComparingTo("200.00");
+        assertThat(candA.upliftedArr()).isEqualByComparingTo("230.00");
+
+        RenewalOpportunityDto createdA = service.createRenewalOpportunity(TENANT_A, "actor-ml", contractId, null);
+        assertThat(createdA.priorArr()).isEqualByComparingTo("200.00");
+        assertThat(createdA.upliftedArr()).isEqualByComparingTo("230.00");
+
+        // Scenario B: Line 1 has 10% LINE policy, Line 2 has NO line policy, contract has 5% AGREEMENT policy
+        // -> Line 1 = 110.00, Line 2 = 105.00 => total 215.00 (Line 1 policy must NOT override agreement on Line 2!)
+        RenewalPolicyRecord agreementPolicy = RenewalPolicyRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.AGREEMENT)
+                .scopeRef(contractId).policyVersion(1).mode("UPLIFT_PCT")
+                .upliftPercentPoints(new BigDecimal("5.0000"))
+                .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.LINE, line2Id)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.AGREEMENT, contractId)).thenReturn(List.of(agreementPolicy));
+
+        RenewalCandidateDto candB = service.getRenewalCandidates(TENANT_A, windowStart, windowEnd).getFirst();
+        assertThat(candB.priorArr()).isEqualByComparingTo("200.00");
+        assertThat(candB.upliftedArr()).isEqualByComparingTo("215.00");
+
+        RenewalOpportunityDto createdB = service.createRenewalOpportunity(TENANT_A, "actor-ml", contractId, null);
+        assertThat(createdB.priorArr()).isEqualByComparingTo("200.00");
+        assertThat(createdB.upliftedArr()).isEqualByComparingTo("215.00");
+    }
+
     private static ContractHeader contract(UUID id, String number, LocalDate start, LocalDate end) {
         return ContractHeader.builder()
                 .id(id)
