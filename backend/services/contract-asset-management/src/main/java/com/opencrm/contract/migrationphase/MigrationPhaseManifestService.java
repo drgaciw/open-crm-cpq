@@ -2,6 +2,7 @@ package com.opencrm.contract.migrationphase;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.CoexistenceCheckResponse;
+import com.opencrm.contract.migrationphase.MigrationPhaseDtos.ExpansionApprovalEvidence;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.ManifestFilter;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.ManifestMetadata;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.PhaseExpansionValidationRequest;
@@ -44,7 +45,18 @@ public class MigrationPhaseManifestService {
     public static final String ACCEPTANCE_PATH_MIGRATED = "MIGRATED_HEADER_PRESENT";
 
     private static final String PLACEHOLDER_MARKER = "___";
+    private static final String AUDIT_REF_PREFIX = "audit:";
+    private static final Set<String> FORBIDDEN_PLACEHOLDER_TOKENS = Set.of(
+            "tbd", "todo", "placeholder", "n/a", "none", "unknown", "true", "false"
+    );
     private static final String FORBIDDEN_AUTOMATED_ACTOR = String.join("", "sys", "tem");
+
+    private static final String SQL_AUDIT_EVIDENCE_EXISTS = """
+            SELECT count(*)
+              FROM audit_entries
+             WHERE tenant_id = ?
+               AND uuid = ?
+            """;
 
     private static final String SQL_ELIGIBLE_UNMIGRATED = """
             SELECT s.id, s.end_date
@@ -85,7 +97,22 @@ public class MigrationPhaseManifestService {
         LocalDate windowEnd = request.windowEndDate() != null ? request.windowEndDate() : maxPhase1End;
         boolean expansionApproved = Boolean.TRUE.equals(request.expansionApproved());
 
-        if (windowEnd.isBefore(executionDate) || (!expansionApproved && windowEnd.isAfter(maxPhase1End))) {
+        if (windowEnd.isBefore(executionDate)) {
+            throw new BusinessException(
+                    "Phase 1 windowEndDate must be between executionDate and executionDate + 90 days inclusive",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    INVALID_MIGRATION_WINDOW);
+        }
+
+        if (expansionApproved && !hasTrustedApprovalEvidence(tenantId, request.approvalEvidence())) {
+            throw new BusinessException(
+                    "Expansion manifest is unapproved: trusted approvalEvidence (named ownerApprovalActor, "
+                            + "ownerApprovalTimestamp, restorePointId, dryRunVerified=true, and non-blank approvalReference) is required",
+                    HttpStatus.CONFLICT,
+                    MANIFEST_UNAPPROVED);
+        }
+
+        if (!expansionApproved && windowEnd.isAfter(maxPhase1End)) {
             throw new BusinessException(
                     "Phase 1 windowEndDate must be between executionDate and executionDate + 90 days inclusive",
                     HttpStatus.UNPROCESSABLE_CONTENT,
@@ -240,6 +267,28 @@ public class MigrationPhaseManifestService {
         return true;
     }
 
+    private boolean hasTrustedApprovalEvidence(UUID tenantId, ExpansionApprovalEvidence evidence) {
+        if (evidence == null
+                || !isValidOwnerApprovalActor(evidence.ownerApprovalActor())
+                || evidence.ownerApprovalTimestamp() == null
+                || isBlankOrPlaceholder(evidence.restorePointId())
+                || !Boolean.TRUE.equals(evidence.dryRunVerified())
+                || isBlankOrPlaceholder(evidence.approvalReference())) {
+            return false;
+        }
+        String trimmedRef = evidence.approvalReference().trim();
+        if (trimmedRef.toLowerCase(Locale.ROOT).startsWith(AUDIT_REF_PREFIX)) {
+            String auditUuid = trimmedRef.substring(AUDIT_REF_PREFIX.length()).trim();
+            if (auditUuid.isBlank()) {
+                return false;
+            }
+            Integer count = jdbcTemplate.queryForObject(
+                    SQL_AUDIT_EVIDENCE_EXISTS, Integer.class, tenantId.toString(), auditUuid);
+            return count != null && count > 0;
+        }
+        return true;
+    }
+
     private static boolean isValidOwnerApprovalActor(String actor) {
         if (isBlankOrPlaceholder(actor)) {
             return false;
@@ -249,7 +298,10 @@ public class MigrationPhaseManifestService {
     }
 
     private static boolean isBlankOrPlaceholder(String value) {
-        return isBlank(value) || value.contains(PLACEHOLDER_MARKER);
+        if (isBlank(value) || value.contains(PLACEHOLDER_MARKER)) {
+            return true;
+        }
+        return FORBIDDEN_PLACEHOLDER_TOKENS.contains(value.trim().toLowerCase(Locale.ROOT));
     }
 
     private static boolean isBlank(String value) {
