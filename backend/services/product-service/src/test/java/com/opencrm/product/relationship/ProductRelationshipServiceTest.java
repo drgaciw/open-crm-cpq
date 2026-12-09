@@ -381,6 +381,56 @@ class ProductRelationshipServiceTest {
                         || name.toLowerCase().contains("currency"));
     }
 
+    @Test
+    void evaluateAllowedTransitionRefusesDatesOutsideEffectiveWindow() {
+        ProductRelationship activeV1 = ProductRelationship.builder()
+                .tenantId(TENANT_A)
+                .sourceSku("SKU-A")
+                .targetSku("SKU-B")
+                .relationshipType(ProductRelationshipType.SUCCESSOR)
+                .relationshipVersion(1)
+                .lifecycleStatus(RelationshipLifecycleStatus.ACTIVE)
+                .disputeStatus(RelationshipDisputeStatus.ACTIVE)
+                .effectiveFrom(D_START)
+                .effectiveTo(D_END)
+                .catalogVersion("cat-2026.1")
+                .build();
+        when(relationshipRepository.findVersions(TENANT_A, "SKU-A", "SKU-B", ProductRelationshipType.SUCCESSOR))
+                .thenReturn(List.of(activeV1));
+        when(eligibilityRepository.findEffectiveRules(any(), any(), any(), any())).thenReturn(List.of());
+
+        // Inclusive start and end boundaries are allowed
+        assertThat(service.evaluateAllowedTransition(new AllowedTransitionRequest(
+                "SKU-A", "SKU-B", ProductRelationshipType.SUCCESSOR, LifecycleAction.RENEW, D_START, 1, TENANT_A))
+                .allowed()).isTrue();
+        assertThat(service.evaluateAllowedTransition(new AllowedTransitionRequest(
+                "SKU-A", "SKU-B", ProductRelationshipType.SUCCESSOR, LifecycleAction.RENEW, D_END, 1, TENANT_A))
+                .allowed()).isTrue();
+
+        // Day before effectiveFrom and day after effectiveTo fail closed with RELATIONSHIP_NOT_EFFECTIVE
+        AllowedTransitionResponse before = service.evaluateAllowedTransition(new AllowedTransitionRequest(
+                "SKU-A", "SKU-B", ProductRelationshipType.SUCCESSOR, LifecycleAction.RENEW, D_START.minusDays(1), null, TENANT_A));
+        assertThat(before.allowed()).isFalse();
+        assertThat(before.refusalReason()).isEqualTo(ProductRelationshipService.REFUSAL_RELATIONSHIP_NOT_EFFECTIVE);
+
+        AllowedTransitionResponse after = service.evaluateAllowedTransition(new AllowedTransitionRequest(
+                "SKU-A", "SKU-B", ProductRelationshipType.SUCCESSOR, LifecycleAction.RENEW, D_END.plusDays(1), 1, TENANT_A));
+        assertThat(after.allowed()).isFalse();
+        assertThat(after.refusalReason()).isEqualTo(ProductRelationshipService.REFUSAL_RELATIONSHIP_NOT_EFFECTIVE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(LifecycleAction.class)
+    void supportsAllSevenLifecycleEligibilityActions(LifecycleAction action) {
+        authenticateAs("admin-1", TENANT_A, "Admin");
+        var created = service.createEligibility(new CreateEligibilityRequest(
+                "SKU-LIFE", action, true, D_START, D_END, null, "cat-2026.1"));
+        assertThat(created.sku()).isEqualTo("SKU-LIFE");
+        assertThat(created.lifecycleAction()).isEqualTo(action);
+        assertThat(created.eligible()).isTrue();
+        assertThat(created.catalogVersion()).isEqualTo("cat-2026.1");
+    }
+
     private static void authenticateAs(String oid, String tenantId, String... roles) {
         Jwt jwt = Jwt.withTokenValue("token-" + oid)
                 .header("alg", "RS256")
