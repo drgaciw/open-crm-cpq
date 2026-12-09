@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 
@@ -45,7 +46,10 @@ public class AuditTrailService {
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public AuditEntryDto append(AppendAuditEntryCommand command) {
         Objects.requireNonNull(command, "command is required");
-        Instant occurredAt = command.occurredAt() != null ? command.occurredAt() : Instant.now();
+        // occurredAt is hashed, so cut it to what TIMESTAMPTZ keeps first: PostgreSQL rounds finer values, and the
+        // reloaded row would no longer match its hash.
+        Instant occurredAt = (command.occurredAt() != null ? command.occurredAt() : Instant.now())
+                .truncatedTo(ChronoUnit.MICROS);
         String previousHash = repository.findTopByOrderByIdDesc()
                 .map(head -> head.getEntryHash())
                 .orElse(AuditHashing.GENESIS_HASH);
