@@ -105,10 +105,10 @@ public class QuoteToRevenueSagaEngine {
         if (existingOpt.isPresent()) {
             SagaInstance existing = existingOpt.get();
             enforceTenantMatch(existing, tenantId);
-            // ADR-024 D-04 repair: re-emitted QuoteAccepted carrying lineItems releases MISSING_SOURCE_DATA hold.
+            // ADR-024 D-04 repair: re-emitted QuoteAccepted carrying non-empty lineItems releases MISSING_SOURCE_DATA hold.
             if (existing.state() == SagaState.ON_HOLD
                     && existing.holdReason() == SagaHoldReason.MISSING_SOURCE_DATA
-                    && event.getLineItems() != null) {
+                    && hasNonEmptyLineItems(event)) {
                 return supplyMissingLineItemsAndResume(existing, event, effectiveCausation);
             }
             log.info("Quote-to-Revenue saga already exists for quoteId={} sagaId={} state={}; ignoring duplicate",
@@ -123,7 +123,7 @@ public class QuoteToRevenueSagaEngine {
         String payloadJson = serializeEvent(event);
         UUID sagaId = UUID.randomUUID();
 
-        if (event.getLineItems() == null) {
+        if (!hasNonEmptyLineItems(event)) {
             SagaInstance held = new SagaInstance(
                     sagaId,
                     Q2rSagaDefinition.SAGA_TYPE,
@@ -231,8 +231,10 @@ public class QuoteToRevenueSagaEngine {
         enforceTenantMatch(saga, reply.tenantId());
 
         if (saga.state() == SagaState.ON_HOLD) {
-            log.info("Ignoring reply for held sagaId={} step={} attempt={} while ON_HOLD (ADR-027 D-06)",
-                    saga.id(), reply.step(), reply.attempt());
+            Instant now = clock.instant();
+            boolean buffered = repository.bufferHeldReply(reply, now);
+            log.info("Buffered reply for held sagaId={} step={} direction={} attempt={} newlyBuffered={} (DRG-1018)",
+                    saga.id(), reply.step(), reply.direction(), reply.attempt(), buffered);
             return saga;
         }
 
@@ -285,9 +287,15 @@ public class QuoteToRevenueSagaEngine {
         }
 
         Instant now = clock.instant();
-        Long remainingMs = saga.deadlineAt() != null
-                ? Math.max(0L, Duration.between(now, saga.deadlineAt()).toMillis())
-                : null;
+        Instant preservedRetryReadyAt = saga.retryReadyAt();
+        Long remainingMs;
+        if (preservedRetryReadyAt != null) {
+            remainingMs = Math.max(0L, Duration.between(now, preservedRetryReadyAt).toMillis());
+        } else if (saga.deadlineAt() != null) {
+            remainingMs = Math.max(0L, Duration.between(now, saga.deadlineAt()).toMillis());
+        } else {
+            remainingMs = null;
+        }
         SagaInstance held = new SagaInstance(
                 saga.id(),
                 saga.sagaType(),
@@ -311,7 +319,8 @@ public class QuoteToRevenueSagaEngine {
                 saga.lastError(),
                 saga.createdAt(),
                 now,
-                saga.completedAt()
+                saga.completedAt(),
+                preservedRetryReadyAt
         );
         SagaInstance saved = repository.updateWithOptimisticLock(held, saga.version());
         Q2rSagaStep activeStep = saga.state() == SagaState.COMPENSATING ? saga.compensationStep() : saga.currentStep();
@@ -335,15 +344,31 @@ public class QuoteToRevenueSagaEngine {
         if (saga.state() != SagaState.ON_HOLD) {
             throw new IllegalStateException("Saga " + sagaId + " is not ON_HOLD (current state: " + saga.state() + ")");
         }
+        if (saga.holdReason() == SagaHoldReason.MISSING_SOURCE_DATA && !payloadHasLineItems(saga.payloadJson())) {
+            throw new IllegalStateException(
+                    "Cannot manually release MISSING_SOURCE_DATA hold for saga " + sagaId
+                            + " until a repaired QuoteAccepted event supplies non-empty lineItems");
+        }
         SagaState targetState = saga.preHoldState() != null ? saga.preHoldState() : SagaState.RUNNING;
         Q2rSagaStep activeStep = targetState == SagaState.COMPENSATING ? saga.compensationStep() : saga.currentStep();
         Instant now = clock.instant();
 
         boolean needsInitialDispatch = targetState == SagaState.RUNNING && saga.currentAttempt() == 0;
         int nextAttempt = needsInitialDispatch ? 1 : saga.currentAttempt();
-        Instant restoredDeadline = saga.remainingDeadlineMs() != null
-                ? now.plusMillis(saga.remainingDeadlineMs())
-                : now.plus(properties.deadlineFor(activeStep));
+        boolean waitingForRetry = saga.retryReadyAt() != null;
+        Instant restoredDeadline;
+        Instant restoredRetryReadyAt;
+        if (waitingForRetry) {
+            restoredDeadline = null;
+            restoredRetryReadyAt = saga.remainingDeadlineMs() != null
+                    ? now.plusMillis(saga.remainingDeadlineMs())
+                    : now;
+        } else {
+            restoredDeadline = saga.remainingDeadlineMs() != null
+                    ? now.plusMillis(saga.remainingDeadlineMs())
+                    : now.plus(properties.deadlineFor(activeStep));
+            restoredRetryReadyAt = null;
+        }
 
         SagaInstance resumed = new SagaInstance(
                 saga.id(),
@@ -368,7 +393,8 @@ public class QuoteToRevenueSagaEngine {
                 saga.lastError(),
                 saga.createdAt(),
                 now,
-                saga.completedAt()
+                saga.completedAt(),
+                restoredRetryReadyAt
         );
         SagaInstance saved = repository.updateWithOptimisticLock(resumed, saga.version());
         repository.appendStepLog(lifecycleLog(
@@ -379,6 +405,69 @@ public class QuoteToRevenueSagaEngine {
                 dispatchCommand(saved, activeStep, SagaStepDirection.FORWARD, 1, restoredDeadline,
                         "hold-release:" + saved.id(), now);
             }
+        }
+        List<SagaStepReply> bufferedReplies = repository.drainHeldReplies(saved.id());
+        SagaInstance current = saved;
+        for (SagaStepReply buffered : bufferedReplies) {
+            current = handleReply(buffered);
+        }
+        return current;
+    }
+
+    /**
+     * Dispatches a scheduled retry whose {@code retry_ready_at} backoff has expired, leased by
+     * {@link SagaDeadlineSweeper} inside its {@code FOR UPDATE SKIP LOCKED} transaction (DRG-1018).
+     */
+    SagaInstance dispatchDueRetry(SagaInstance leasedSaga) {
+        if (leasedSaga.retryReadyAt() == null || !leasedSaga.state().isActive()) {
+            return leasedSaga;
+        }
+        Instant now = clock.instant();
+        String causationId = "retry-sweeper:" + leasedSaga.id();
+        Q2rSagaStep step;
+        SagaStepDirection direction;
+        int attempt;
+        if (leasedSaga.state() == SagaState.RUNNING) {
+            step = leasedSaga.currentStep();
+            direction = SagaStepDirection.FORWARD;
+            attempt = leasedSaga.currentAttempt();
+        } else if (leasedSaga.state() == SagaState.COMPENSATING) {
+            step = leasedSaga.compensationStep();
+            direction = SagaStepDirection.COMPENSATION;
+            attempt = leasedSaga.compensationAttempt();
+        } else {
+            return leasedSaga;
+        }
+        Instant nextDeadline = now.plus(properties.deadlineFor(step));
+        SagaInstance dispatched = new SagaInstance(
+                leasedSaga.id(),
+                leasedSaga.sagaType(),
+                leasedSaga.correlationId(),
+                leasedSaga.quoteId(),
+                leasedSaga.tenantId(),
+                leasedSaga.state(),
+                leasedSaga.currentStep(),
+                leasedSaga.currentAttempt(),
+                leasedSaga.compensationStep(),
+                leasedSaga.compensationAttempt(),
+                leasedSaga.completedSteps(),
+                leasedSaga.compensatedSteps(),
+                leasedSaga.skippedSteps(),
+                leasedSaga.version(),
+                nextDeadline,
+                null,
+                null,
+                null,
+                leasedSaga.payloadJson(),
+                leasedSaga.lastError(),
+                leasedSaga.createdAt(),
+                now,
+                null,
+                null
+        );
+        SagaInstance saved = repository.updateWithOptimisticLock(dispatched, leasedSaga.version());
+        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+            dispatchCommand(saved, step, direction, attempt, nextDeadline, causationId, now);
         }
         return saved;
     }
@@ -400,7 +489,9 @@ public class QuoteToRevenueSagaEngine {
                 if (attempt <= properties.getMaxRetries()) {
                     int nextAttempt = attempt + 1;
                     Duration backoff = properties.backoffForAttempt(nextAttempt);
-                    Instant nextDeadline = now.plus(backoff).plus(properties.deadlineFor(step));
+                    boolean deferDispatch = backoff.compareTo(Duration.ZERO) > 0;
+                    Instant retryReadyAt = deferDispatch ? now.plus(backoff) : null;
+                    Instant nextDeadline = deferDispatch ? null : now.plus(properties.deadlineFor(step));
                     SagaInstance retried = new SagaInstance(
                             leasedSaga.id(),
                             leasedSaga.sagaType(),
@@ -424,7 +515,8 @@ public class QuoteToRevenueSagaEngine {
                             timeoutError,
                             leasedSaga.createdAt(),
                             now,
-                            null
+                            null,
+                            retryReadyAt
                     );
                     SagaInstance saved = repository.updateWithOptimisticLock(retried, leasedSaga.version());
                     repository.appendStepLog(stepEventLog(
@@ -433,7 +525,9 @@ public class QuoteToRevenueSagaEngine {
                     repository.appendStepLog(stepEventLog(
                             saved, step, SagaStepDirection.FORWARD, step.forwardCommand(), null, nextAttempt,
                             SagaStepOutcome.RETRY_SCHEDULED, causationId, null, "Backoff " + backoff, now));
-                    dispatchCommand(saved, step, SagaStepDirection.FORWARD, nextAttempt, nextDeadline, causationId, now);
+                    if (!deferDispatch) {
+                        dispatchCommand(saved, step, SagaStepDirection.FORWARD, nextAttempt, nextDeadline, causationId, now);
+                    }
                     return saved;
                 }
 
@@ -449,7 +543,9 @@ public class QuoteToRevenueSagaEngine {
                 if (compAttempt <= properties.getMaxRetries()) {
                     int nextAttempt = compAttempt + 1;
                     Duration backoff = properties.backoffForAttempt(nextAttempt);
-                    Instant nextDeadline = now.plus(backoff).plus(properties.deadlineFor(compStep));
+                    boolean deferDispatch = backoff.compareTo(Duration.ZERO) > 0;
+                    Instant retryReadyAt = deferDispatch ? now.plus(backoff) : null;
+                    Instant nextDeadline = deferDispatch ? null : now.plus(properties.deadlineFor(compStep));
                     SagaInstance retried = new SagaInstance(
                             leasedSaga.id(),
                             leasedSaga.sagaType(),
@@ -473,7 +569,8 @@ public class QuoteToRevenueSagaEngine {
                             timeoutError,
                             leasedSaga.createdAt(),
                             now,
-                            null
+                            null,
+                            retryReadyAt
                     );
                     SagaInstance saved = repository.updateWithOptimisticLock(retried, leasedSaga.version());
                     repository.appendStepLog(stepEventLog(
@@ -482,7 +579,9 @@ public class QuoteToRevenueSagaEngine {
                     repository.appendStepLog(stepEventLog(
                             saved, compStep, SagaStepDirection.COMPENSATION, compStep.compensationCommand(), null, nextAttempt,
                             SagaStepOutcome.RETRY_SCHEDULED, causationId, null, "Backoff " + backoff, now));
-                    dispatchCommand(saved, compStep, SagaStepDirection.COMPENSATION, nextAttempt, nextDeadline, causationId, now);
+                    if (!deferDispatch) {
+                        dispatchCommand(saved, compStep, SagaStepDirection.COMPENSATION, nextAttempt, nextDeadline, causationId, now);
+                    }
                     return saved;
                 }
 
@@ -580,7 +679,9 @@ public class QuoteToRevenueSagaEngine {
             if (reply.retryable() && saga.currentAttempt() <= properties.getMaxRetries()) {
                 int nextAttempt = saga.currentAttempt() + 1;
                 Duration backoff = properties.backoffForAttempt(nextAttempt);
-                Instant nextDeadline = now.plus(backoff).plus(properties.deadlineFor(step));
+                boolean deferDispatch = backoff.compareTo(Duration.ZERO) > 0;
+                Instant retryReadyAt = deferDispatch ? now.plus(backoff) : null;
+                Instant nextDeadline = deferDispatch ? null : now.plus(properties.deadlineFor(step));
                 SagaInstance retried = new SagaInstance(
                         saga.id(),
                         saga.sagaType(),
@@ -604,7 +705,8 @@ public class QuoteToRevenueSagaEngine {
                         errorMessage,
                         saga.createdAt(),
                         now,
-                        null
+                        null,
+                        retryReadyAt
                 );
                 SagaInstance saved = repository.updateWithOptimisticLock(retried, saga.version());
                 repository.appendStepLog(stepEventLog(
@@ -613,7 +715,9 @@ public class QuoteToRevenueSagaEngine {
                 repository.appendStepLog(stepEventLog(
                         saved, step, SagaStepDirection.FORWARD, step.forwardCommand(), null,
                         nextAttempt, SagaStepOutcome.RETRY_SCHEDULED, causationId, null, "Backoff " + backoff, now));
-                dispatchCommand(saved, step, SagaStepDirection.FORWARD, nextAttempt, nextDeadline, causationId, now);
+                if (!deferDispatch) {
+                    dispatchCommand(saved, step, SagaStepDirection.FORWARD, nextAttempt, nextDeadline, causationId, now);
+                }
                 return saved;
             }
 
@@ -710,7 +814,9 @@ public class QuoteToRevenueSagaEngine {
             if (reply.retryable() && saga.compensationAttempt() <= properties.getMaxRetries()) {
                 int nextAttempt = saga.compensationAttempt() + 1;
                 Duration backoff = properties.backoffForAttempt(nextAttempt);
-                Instant nextDeadline = now.plus(backoff).plus(properties.deadlineFor(step));
+                boolean deferDispatch = backoff.compareTo(Duration.ZERO) > 0;
+                Instant retryReadyAt = deferDispatch ? now.plus(backoff) : null;
+                Instant nextDeadline = deferDispatch ? null : now.plus(properties.deadlineFor(step));
                 SagaInstance retried = new SagaInstance(
                         saga.id(),
                         saga.sagaType(),
@@ -734,7 +840,8 @@ public class QuoteToRevenueSagaEngine {
                         errorMessage,
                         saga.createdAt(),
                         now,
-                        null
+                        null,
+                        retryReadyAt
                 );
                 SagaInstance saved = repository.updateWithOptimisticLock(retried, saga.version());
                 repository.appendStepLog(stepEventLog(
@@ -743,7 +850,9 @@ public class QuoteToRevenueSagaEngine {
                 repository.appendStepLog(stepEventLog(
                         saved, step, SagaStepDirection.COMPENSATION, step.compensationCommand(), null,
                         nextAttempt, SagaStepOutcome.RETRY_SCHEDULED, causationId, null, "Backoff " + backoff, now));
-                dispatchCommand(saved, step, SagaStepDirection.COMPENSATION, nextAttempt, nextDeadline, causationId, now);
+                if (!deferDispatch) {
+                    dispatchCommand(saved, step, SagaStepDirection.COMPENSATION, nextAttempt, nextDeadline, causationId, now);
+                }
                 return saved;
             }
 
@@ -977,6 +1086,23 @@ public class QuoteToRevenueSagaEngine {
         } catch (JsonProcessingException e) {
             throw new NonRetryableEventException("Failed to serialize QuoteAcceptedEvent", e);
         }
+    }
+
+    private boolean payloadHasLineItems(String payloadJson) {
+        if (payloadJson == null || payloadJson.isBlank()) {
+            return false;
+        }
+        try {
+            QuoteAcceptedEvent event = objectMapper.readValue(payloadJson, QuoteAcceptedEvent.class);
+            return hasNonEmptyLineItems(event);
+        } catch (JsonProcessingException e) {
+            log.warn("Could not deserialize saga payloadJson while validating lineItems: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private static boolean hasNonEmptyLineItems(QuoteAcceptedEvent event) {
+        return event != null && event.getLineItems() != null && !event.getLineItems().isEmpty();
     }
 
     private static void enforceTenantMatch(SagaInstance saga, String callerTenantId) {

@@ -14,6 +14,7 @@ import com.opencrm.common.event.dto.OrderSubmittedEvent;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.common.event.dto.SubmitOrderCommand;
 import com.opencrm.order.domain.Order;
+import com.opencrm.order.domain.OrderCancellationFence;
 import com.opencrm.order.domain.OrderHoldReason;
 import com.opencrm.order.domain.OrderLine;
 import com.opencrm.order.domain.OrderLineState;
@@ -130,14 +131,109 @@ class OrderCommandHandlersUnitTest {
         assertThat(emitted.attempt()).isEqualTo(1);
         assertThat(emitted.lineCount()).isEqualTo(2);
 
-        // Duplicate same commandId
+        // Duplicate same commandId -> inbox duplicate, zero additional OrderSubmitted events
         assertThat(submitHandler.handle(command).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.DUPLICATE);
-        // Duplicate new commandId for same quoteId
+        verify(outboxEventPublisher, times(1)).publish(any(), any(), eq(EventContractRegistry.ORDER_SUBMITTED_V1), any());
+
+        // DRG-1018 Defect #1: Retry with new commandId & attempt=2 for same quoteId preserves 1 Order / 2 OrderLines
+        // AND emits a correlated OrderSubmitted reply carrying the new commandId & attempt so saga retries recover.
+        String retryCmdId = UUID.randomUUID().toString();
         SubmitOrderCommand replayNewCmd = new SubmitOrderCommand(
-                UUID.randomUUID().toString(), sagaId, "SUBMIT_ORDER", 2, NOW.plusSeconds(1800),
+                retryCmdId, sagaId, "SUBMIT_ORDER", 2, NOW.plusSeconds(1800),
                 "tenant-a", "quote-100", "cust-1", "USD", new BigDecimal("2500.00"), command.lineItems());
-        assertThat(submitHandler.handle(replayNewCmd).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.DUPLICATE);
+        SubmitOrderCommandHandler.Result retryRes = submitHandler.handle(replayNewCmd);
+        assertThat(retryRes.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.DUPLICATE);
+        assertThat(retryRes.order().id()).isEqualTo(res.order().id());
         assertThat(orderRepository.ordersById).hasSize(1);
+        assertThat(orderRepository.findLinesByOrderId(res.order().id())).hasSize(2);
+
+        ArgumentCaptor<OrderSubmittedEvent> retryCaptor = ArgumentCaptor.forClass(OrderSubmittedEvent.class);
+        verify(outboxEventPublisher, times(2)).publish(
+                eq(OrderEventPublisher.AGGREGATE_TYPE),
+                eq(res.order().id().toString()),
+                eq(EventContractRegistry.ORDER_SUBMITTED_V1),
+                retryCaptor.capture());
+        OrderSubmittedEvent retryReply = retryCaptor.getAllValues().get(1);
+        assertThat(retryReply.commandId()).isEqualTo(retryCmdId);
+        assertThat(retryReply.sagaId()).isEqualTo(sagaId);
+        assertThat(retryReply.stepId()).isEqualTo("SUBMIT_ORDER");
+        assertThat(retryReply.attempt()).isEqualTo(2);
+        assertThat(retryReply.orderId()).isEqualTo(res.order().id().toString());
+        assertThat(retryReply.lineCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("DRG-1018 Defect #2: CancelOrder before delayed SubmitOrder persists cancellation fence and rejects late SubmitOrder")
+    void cancelBeforeSubmitPersistsFenceAndBlocksLateSubmit() {
+        String sagaId = UUID.randomUUID().toString();
+        String quoteId = "quote-fenced-1";
+
+        // 1. CancelOrder arrives first (timed-out forward step never consumed yet)
+        CancelOrderCommand earlyCancel = new CancelOrderCommand(
+                UUID.randomUUID().toString(), sagaId, "SUBMIT_ORDER", 1, NOW.plusSeconds(60),
+                "tenant-a", quoteId, null, "Forward SubmitOrder timed out");
+        CancelOrderCommandHandler.Result cancelRes = cancelHandler.handle(earlyCancel);
+        assertThat(cancelRes.outcome()).isEqualTo(CancelOrderCommandHandler.Outcome.CANCELLED_NO_OP);
+        assertThat(orderRepository.findCancellationFence(OrderSourceType.QUOTE, quoteId, 0)).isPresent();
+
+        // 2. Delayed SubmitOrder arrives later -> rejected with ORDER_CANCELLED_FENCE; zero zombie order created
+        String lateCmdId = UUID.randomUUID().toString();
+        SubmitOrderCommand lateSubmit = new SubmitOrderCommand(
+                lateCmdId, sagaId, "SUBMIT_ORDER", 1, NOW.plusSeconds(60),
+                "tenant-a", quoteId, "cust-1", "USD", new BigDecimal("500.00"),
+                List.of(new SubmitOrderCommand.OrderLineInput("l1", "SKU-1", "Item", 1, new BigDecimal("500.00"), new BigDecimal("500.00"))));
+        SubmitOrderCommandHandler.Result lateRes = submitHandler.handle(lateSubmit);
+        assertThat(lateRes.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.REJECTED);
+        assertThat(lateRes.rejectionCode()).isEqualTo("ORDER_CANCELLED_FENCE");
+        assertThat(orderRepository.ordersById).isEmpty();
+        verify(outboxEventPublisher, never()).publish(any(), any(), eq(EventContractRegistry.ORDER_SUBMITTED_V1), any());
+
+        ArgumentCaptor<OrderSubmissionRejectedEvent> rejCaptor = ArgumentCaptor.forClass(OrderSubmissionRejectedEvent.class);
+        verify(outboxEventPublisher, times(1)).publish(
+                any(), any(), eq(EventContractRegistry.ORDER_SUBMISSION_REJECTED_V1), rejCaptor.capture());
+        assertThat(rejCaptor.getValue().commandId()).isEqualTo(lateCmdId);
+        assertThat(rejCaptor.getValue().reasonCode()).isEqualTo("ORDER_CANCELLED_FENCE");
+        assertThat(rejCaptor.getValue().retryable()).isFalse();
+
+        // 3. Cross-tenant SubmitOrder against fenced quote -> TENANT_MISMATCH
+        SubmitOrderCommand crossTenantLate = new SubmitOrderCommand(
+                UUID.randomUUID().toString(), UUID.randomUUID().toString(), "SUBMIT_ORDER", 1, NOW.plusSeconds(60),
+                "tenant-b", quoteId, "cust-2", "USD", BigDecimal.TEN, lateSubmit.lineItems());
+        SubmitOrderCommandHandler.Result crossTenantRes = submitHandler.handle(crossTenantLate);
+        assertThat(crossTenantRes.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.REJECTED);
+        assertThat(crossTenantRes.rejectionCode()).isEqualTo("TENANT_MISMATCH");
+
+        // 4. Expired SubmitOrder command deadline -> COMMAND_EXPIRED without creating an order
+        SubmitOrderCommand expiredSubmit = new SubmitOrderCommand(
+                UUID.randomUUID().toString(), UUID.randomUUID().toString(), "SUBMIT_ORDER", 1, NOW.minusSeconds(1),
+                "tenant-a", "quote-expired-1", "cust-1", "USD", BigDecimal.TEN, lateSubmit.lineItems());
+        SubmitOrderCommandHandler.Result expiredRes = submitHandler.handle(expiredSubmit);
+        assertThat(expiredRes.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.REJECTED);
+        assertThat(expiredRes.rejectionCode()).isEqualTo("COMMAND_EXPIRED");
+        assertThat(orderRepository.ordersById).isEmpty();
+    }
+
+    @Test
+    @DisplayName("DRG-1018 Defect #1/#2: Retry SubmitOrder against already-CANCELLED order rejects with ORDER_CANCELLED_FENCE instead of emitting OrderSubmitted")
+    void retrySubmitAfterCancelledOrderRejectsWithFence() {
+        String sagaId = UUID.randomUUID().toString();
+        SubmitOrderCommand submit = new SubmitOrderCommand(
+                UUID.randomUUID().toString(), sagaId, "SUBMIT_ORDER", 1, NOW.plusSeconds(60),
+                "tenant-a", "quote-cancelled-retry", "cust-1", "USD", BigDecimal.TEN,
+                List.of(new SubmitOrderCommand.OrderLineInput("l1", "SKU-1", "Item", 1, BigDecimal.TEN, BigDecimal.TEN)));
+        assertThat(submitHandler.handle(submit).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.SUBMITTED);
+
+        CancelOrderCommand cancel = new CancelOrderCommand(
+                UUID.randomUUID().toString(), sagaId, "SUBMIT_ORDER", 1, NOW.plusSeconds(60),
+                "tenant-a", "quote-cancelled-retry", null, "Compensated");
+        assertThat(cancelHandler.handle(cancel).outcome()).isEqualTo(CancelOrderCommandHandler.Outcome.CANCELLED);
+
+        SubmitOrderCommand lateRetry = new SubmitOrderCommand(
+                UUID.randomUUID().toString(), sagaId, "SUBMIT_ORDER", 2, NOW.plusSeconds(60),
+                "tenant-a", "quote-cancelled-retry", "cust-1", "USD", BigDecimal.TEN, submit.lineItems());
+        SubmitOrderCommandHandler.Result res = submitHandler.handle(lateRetry);
+        assertThat(res.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.REJECTED);
+        assertThat(res.rejectionCode()).isEqualTo("ORDER_CANCELLED_FENCE");
         verify(outboxEventPublisher, times(1)).publish(any(), any(), eq(EventContractRegistry.ORDER_SUBMITTED_V1), any());
     }
 
@@ -325,6 +421,20 @@ class OrderCommandHandlersUnitTest {
     private static final class InMemoryOrderRepository implements OrderRepository {
         final Map<UUID, Order> ordersById = new HashMap<>();
         final Map<UUID, List<OrderLine>> linesByOrder = new HashMap<>();
+        final Map<String, OrderCancellationFence> fencesByKey = new HashMap<>();
+
+        @Override
+        public boolean insertCancellationFenceIfAbsent(OrderCancellationFence fence) {
+            String key = fence.sourceType().name() + ":" + fence.sourceId() + ":" + fence.sourceAmendmentNo();
+            return fencesByKey.putIfAbsent(key, fence) == null;
+        }
+
+        @Override
+        public Optional<OrderCancellationFence> findCancellationFence(
+                OrderSourceType sourceType, String sourceId, int sourceAmendmentNo) {
+            String key = sourceType.name() + ":" + sourceId + ":" + sourceAmendmentNo;
+            return Optional.ofNullable(fencesByKey.get(key));
+        }
 
         @Override
         public boolean insertIfAbsent(Order order) {

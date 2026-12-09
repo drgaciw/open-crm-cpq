@@ -10,6 +10,7 @@ import com.opencrm.order.saga.model.SagaState;
 import com.opencrm.order.saga.model.SagaStepDirection;
 import com.opencrm.order.saga.model.SagaStepLogEntry;
 import com.opencrm.order.saga.model.SagaStepOutcome;
+import com.opencrm.order.saga.model.SagaStepReply;
 import com.opencrm.order.saga.model.StepClass;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,7 +35,7 @@ public class JdbcSagaRepository implements SagaRepository {
             id, saga_type, correlation_id, quote_id, tenant_id, state, current_step, current_attempt,
             compensation_step, compensation_attempt, completed_steps, compensated_steps, skipped_steps,
             version, deadline_at, remaining_deadline_ms, hold_reason, pre_hold_state, payload_json,
-            last_error, created_at, updated_at, completed_at
+            last_error, created_at, updated_at, completed_at, retry_ready_at
             """;
 
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
@@ -44,6 +45,7 @@ public class JdbcSagaRepository implements SagaRepository {
     private final ObjectMapper objectMapper;
     private final RowMapper<SagaInstance> sagaRowMapper = this::mapSagaInstance;
     private final RowMapper<SagaStepLogEntry> stepLogRowMapper = this::mapStepLogEntry;
+    private final RowMapper<SagaStepReply> heldReplyRowMapper = this::mapHeldReply;
 
     public JdbcSagaRepository(JdbcTemplate jdbc, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
@@ -76,8 +78,8 @@ public class JdbcSagaRepository implements SagaRepository {
                     id, saga_type, correlation_id, quote_id, tenant_id, state, current_step, current_attempt,
                     compensation_step, compensation_attempt, completed_steps, compensated_steps, skipped_steps,
                     version, deadline_at, remaining_deadline_ms, hold_reason, pre_hold_state, payload_json,
-                    last_error, created_at, updated_at, completed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    last_error, created_at, updated_at, completed_at, retry_ready_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """ + (onConflictDoNothing ? " ON CONFLICT (saga_type, correlation_id) DO NOTHING" : "");
         var ps = connection.prepareStatement(sql);
         ps.setObject(1, instance.id());
@@ -103,6 +105,7 @@ public class JdbcSagaRepository implements SagaRepository {
         setTimestamp(ps, 21, instance.createdAt());
         setTimestamp(ps, 22, instance.updatedAt());
         setTimestamp(ps, 23, instance.completedAt());
+        setTimestamp(ps, 24, instance.retryReadyAt());
         return ps;
     }
 
@@ -118,7 +121,7 @@ public class JdbcSagaRepository implements SagaRepository {
                         deadline_at = ?, remaining_deadline_ms = ?,
                         hold_reason = ?, pre_hold_state = ?,
                         payload_json = ?, last_error = ?,
-                        updated_at = ?, completed_at = ?
+                        updated_at = ?, completed_at = ?, retry_ready_at = ?
                     WHERE id = ? AND version = ?
                     """);
             ps.setString(1, instance.state().name());
@@ -137,8 +140,9 @@ public class JdbcSagaRepository implements SagaRepository {
             ps.setString(14, instance.lastError());
             setTimestamp(ps, 15, instance.updatedAt());
             setTimestamp(ps, 16, instance.completedAt());
-            ps.setObject(17, instance.id());
-            ps.setLong(18, expectedVersion);
+            setTimestamp(ps, 17, instance.retryReadyAt());
+            ps.setObject(18, instance.id());
+            ps.setLong(19, expectedVersion);
             return ps;
         });
         if (updated == 0) {
@@ -167,7 +171,8 @@ public class JdbcSagaRepository implements SagaRepository {
                 instance.lastError(),
                 instance.createdAt(),
                 instance.updatedAt(),
-                instance.completedAt()
+                instance.completedAt(),
+                instance.retryReadyAt()
         );
     }
 
@@ -267,6 +272,93 @@ public class JdbcSagaRepository implements SagaRepository {
                 sagaRowMapper,
                 Timestamp.from(now),
                 batchSize
+        );
+    }
+
+    @Override
+    public List<SagaInstance> leaseDueRetriesForSweep(Instant now, int batchSize) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("FOR UPDATE SKIP LOCKED retry sweep must run inside a database transaction");
+        }
+        return jdbc.query(
+                "SELECT " + SELECT_COLUMNS + """
+                        FROM orders.saga_instance
+                        WHERE state IN ('RUNNING', 'COMPENSATING')
+                          AND retry_ready_at IS NOT NULL
+                          AND retry_ready_at <= ?
+                        ORDER BY retry_ready_at ASC, id ASC
+                        LIMIT ?
+                        FOR UPDATE SKIP LOCKED
+                        """,
+                sagaRowMapper,
+                Timestamp.from(now),
+                batchSize
+        );
+    }
+
+    @Override
+    public boolean bufferHeldReply(SagaStepReply reply, Instant receivedAt) {
+        int rows = jdbc.update(connection -> {
+            var ps = connection.prepareStatement("""
+                    INSERT INTO orders.saga_held_replies (
+                        id, saga_id, tenant_id, step_name, direction, attempt,
+                        command_id, reply_status, retryable, error_message, causation_id, received_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT ON CONSTRAINT uq_saga_held_replies_key DO NOTHING
+                    """);
+            ps.setObject(1, UUID.randomUUID());
+            ps.setObject(2, reply.sagaId());
+            ps.setString(3, reply.tenantId());
+            ps.setString(4, reply.step().name());
+            ps.setString(5, reply.direction().name());
+            ps.setInt(6, reply.attempt());
+            if (reply.commandId() != null) {
+                ps.setObject(7, reply.commandId());
+            } else {
+                ps.setNull(7, Types.OTHER);
+            }
+            ps.setString(8, reply.status().name());
+            ps.setBoolean(9, reply.retryable());
+            ps.setString(10, reply.errorMessage());
+            ps.setString(11, reply.causationId());
+            setTimestamp(ps, 12, receivedAt);
+            return ps;
+        });
+        return rows == 1;
+    }
+
+    @Override
+    public List<SagaStepReply> drainHeldReplies(UUID sagaId) {
+        List<SagaStepReply> replies = jdbc.query(
+                """
+                SELECT saga_id, tenant_id, step_name, direction, attempt,
+                       command_id, reply_status, retryable, error_message, causation_id
+                FROM orders.saga_held_replies
+                WHERE saga_id = ?
+                ORDER BY received_at ASC, id ASC
+                FOR UPDATE
+                """,
+                heldReplyRowMapper,
+                sagaId
+        );
+        if (!replies.isEmpty()) {
+            jdbc.update("DELETE FROM orders.saga_held_replies WHERE saga_id = ?", sagaId);
+        }
+        return replies;
+    }
+
+    @Override
+    public List<SagaStepReply> findHeldReplies(UUID sagaId) {
+        return jdbc.query(
+                """
+                SELECT saga_id, tenant_id, step_name, direction, attempt,
+                       command_id, reply_status, retryable, error_message, causation_id
+                FROM orders.saga_held_replies
+                WHERE saga_id = ?
+                ORDER BY received_at ASC, id ASC
+                """,
+                heldReplyRowMapper,
+                sagaId
         );
     }
 
@@ -378,7 +470,23 @@ public class JdbcSagaRepository implements SagaRepository {
                 rs.getString("last_error"),
                 toInstant(rs.getTimestamp("created_at")),
                 toInstant(rs.getTimestamp("updated_at")),
-                toInstant(rs.getTimestamp("completed_at"))
+                toInstant(rs.getTimestamp("completed_at")),
+                toInstant(rs.getTimestamp("retry_ready_at"))
+        );
+    }
+
+    private SagaStepReply mapHeldReply(ResultSet rs, int rowNum) throws SQLException {
+        return new SagaStepReply(
+                rs.getObject("saga_id", UUID.class),
+                rs.getString("tenant_id"),
+                Q2rSagaStep.valueOf(rs.getString("step_name")),
+                SagaStepDirection.valueOf(rs.getString("direction")),
+                rs.getInt("attempt"),
+                rs.getObject("command_id", UUID.class),
+                SagaStepReply.ReplyStatus.valueOf(rs.getString("reply_status")),
+                rs.getBoolean("retryable"),
+                rs.getString("error_message"),
+                rs.getString("causation_id")
         );
     }
 
