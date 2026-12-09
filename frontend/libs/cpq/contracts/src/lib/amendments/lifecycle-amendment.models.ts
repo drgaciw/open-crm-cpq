@@ -36,12 +36,23 @@ export const OPEN_AMENDMENT_STATUSES: ReadonlySet<string> = new Set([
   'ACCEPTED',
 ]);
 
+export interface ApiPageInfo {
+  page?: number;
+  size?: number;
+  totalElements?: number;
+  totalPages?: number;
+  hasNext?: boolean;
+  hasPrevious?: boolean;
+}
+
 export interface ApiEnvelope<T> {
   success: boolean;
   data: T;
   message?: string | null;
   errorCode?: string | null;
   traceId?: string | null;
+  pagination?: ApiPageInfo | null;
+  pageInfo?: ApiPageInfo | null;
 }
 
 export interface AmendmentSummaryDto {

@@ -105,15 +105,47 @@ describe('ContractDetailComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/contracts']);
   });
 
-  it('navigates to the contract amendments list when clicking Amendments', async () => {
-    await render();
+  it('navigates to the contract amendments list using the CAM contractId UUID when linked', async () => {
+    const camContractId = '22222222-2222-4222-8222-222222222222';
+    await render(
+      of({ ...MOCK_CONTRACTS[0], contractId: camContractId } as SubscriptionDto),
+    );
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const amendmentsBtn = el().querySelector(
       '[data-testid="open-contract-amendments"]',
     ) as HTMLButtonElement;
     expect(amendmentsBtn).toBeTruthy();
+    expect(amendmentsBtn.disabled).toBe(false);
+    expect(el().querySelector('[data-testid="amendment-contract-id-missing"]')).toBeNull();
     amendmentsBtn.click();
-    expect(navigate).toHaveBeenCalledWith(['/contracts', '7', 'amendments']);
+    expect(navigate).toHaveBeenCalledWith(['/contracts', camContractId, 'amendments']);
+  });
+
+  it('disables Amendments and surfaces a notice when the subscription has no CAM contractId UUID', async () => {
+    await render(of(MOCK_CONTRACTS[0]));
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const amendmentsBtn = el().querySelector(
+      '[data-testid="open-contract-amendments"]',
+    ) as HTMLButtonElement;
+    expect(amendmentsBtn).toBeTruthy();
+    expect(amendmentsBtn.disabled).toBe(true);
+    expect(el().querySelector('[data-testid="amendment-contract-id-missing"]')?.textContent).toContain(
+      'CAM contract header UUID',
+    );
+    fixture.componentInstance.openAmendments();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('refuses to forward a non-UUID contractId (such as numeric subscription id) to amendment routes', async () => {
+    await render(of({ ...MOCK_CONTRACTS[0], contractId: '7' } as SubscriptionDto));
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const amendmentsBtn = el().querySelector(
+      '[data-testid="open-contract-amendments"]',
+    ) as HTMLButtonElement;
+    expect(amendmentsBtn.disabled).toBe(true);
+    expect(el().querySelector('[data-testid="amendment-contract-id-missing"]')).toBeTruthy();
+    fixture.componentInstance.openAmendments();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('is read-only: it offers no lifecycle action', async () => {
