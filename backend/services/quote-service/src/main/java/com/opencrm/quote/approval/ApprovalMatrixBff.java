@@ -72,6 +72,7 @@ public class ApprovalMatrixBff {
                 .quoteVersion(String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion()))
                 .verdict(verdict.verdict())
                 .quoteTenantId(quote.getTenantId())
+                .quoteAccountId(quote.getCustomerExternalId())
                 .matrixId(request.getMatrixId())
                 .breaches(breaches)
                 .build());

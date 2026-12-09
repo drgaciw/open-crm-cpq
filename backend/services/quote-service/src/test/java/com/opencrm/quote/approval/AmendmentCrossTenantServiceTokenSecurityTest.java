@@ -168,7 +168,8 @@ class AmendmentCrossTenantServiceTokenSecurityTest {
         mvc.perform(get("/api/v1/quotes/{id}", QUOTE_ID)
                         .header(HttpHeaders.AUTHORIZATION, ownService))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(QUOTE_ID));
+                .andExpect(jsonPath("$.data.id").value(QUOTE_ID))
+                .andExpect(jsonPath("$.data.customerExternalId").value("acct-a"));
     }
 
     @Test
@@ -212,5 +213,57 @@ class AmendmentCrossTenantServiceTokenSecurityTest {
                         .header(HttpHeaders.AUTHORIZATION, noTenantService))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"));
+    }
+
+    @Test
+    @DisplayName("DRG-1035: malformed, zero, negative, whitespace, or traversal quoteIds return 400 across GET, approve, and reject without DB or routing calls")
+    void malformedQuoteIdsReturn400AcrossAmendmentEndpoints() throws Exception {
+        String reviewer = TestTokens.user("vp-1", "SalesVP").tenant(TENANT_A).bearer();
+        Mockito.clearInvocations(QUOTES, ROUTING);
+
+        for (String badQuoteId : new String[]{"0", "-1", "abc", "123$drop", "12 34", "9".repeat(65)}) {
+            mvc.perform(get("/api/v1/quotes/{quoteId}/amendment-approvals", badQuoteId)
+                            .header(HttpHeaders.AUTHORIZATION, reviewer))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_AMENDMENT_APPROVAL_REQUEST"));
+
+            mvc.perform(post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/approve", badQuoteId, APPROVAL_ID)
+                            .header(HttpHeaders.AUTHORIZATION, reviewer)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"comment\":\"ok\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_AMENDMENT_APPROVAL_REQUEST"));
+
+            mvc.perform(post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/reject", badQuoteId, APPROVAL_ID)
+                            .header(HttpHeaders.AUTHORIZATION, reviewer)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reason\":\"bad\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_AMENDMENT_APPROVAL_REQUEST"));
+        }
+
+        // Semicolon and path-traversal segments are rejected with 400 before reaching DB or routing
+        for (String firewallSegment : new String[]{"123;drop", ".."}) {
+            for (var req : List.of(
+                    get("/api/v1/quotes/{quoteId}/amendment-approvals", firewallSegment),
+                    post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/approve", firewallSegment, APPROVAL_ID)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"comment\":\"ok\"}"),
+                    post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/reject", firewallSegment, APPROVAL_ID)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"bad\"}"))) {
+                int status;
+                try {
+                    status = mvc.perform(req.header(HttpHeaders.AUTHORIZATION, reviewer))
+                            .andReturn().getResponse().getStatus();
+                } catch (org.springframework.security.web.firewall.RequestRejectedException rejected) {
+                    status = 400;
+                }
+                org.assertj.core.api.Assertions.assertThat(status).isEqualTo(400);
+            }
+        }
+
+        verify(QUOTES, never()).findByIdAndTenantIdAndDeletedFalse(any(), any());
+        verify(ROUTING, never()).listAmendmentApprovals(any());
+        verify(ROUTING, never()).approveAmendment(any(), any(), any());
+        verify(ROUTING, never()).rejectAmendment(any(), any(), any(), any());
     }
 }
