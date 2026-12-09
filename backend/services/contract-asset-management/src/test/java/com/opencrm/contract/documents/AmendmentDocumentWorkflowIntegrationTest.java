@@ -64,7 +64,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @Tag("integration")
 @Testcontainers
-@SpringBootTest(classes = ContractAssetManagementApplication.class, properties = {
+@SpringBootTest(classes = {
+        ContractAssetManagementApplication.class,
+        AmendmentDocumentWorkflowIntegrationTest.ApprovalRefVerifierStubConfig.class
+}, properties = {
         "spring.profiles.active=test",
         "spring.kafka.listener.auto-startup=false",
         "opencrm.erp-sync.enabled=false",
@@ -97,6 +100,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @Autowired WebApplicationContext web;
+    @Autowired ScriptedApprovalRefVerifier approvalRefVerifier;
 
     private MockMvc mvc;
     private final AtomicInteger keys = new AtomicInteger();
@@ -104,11 +108,13 @@ class AmendmentDocumentWorkflowIntegrationTest {
     @BeforeEach
     void http() {
         mvc = MockMvcBuilders.webAppContextSetup(web).build();
+        approvalRefVerifier.reset();
     }
 
     @org.junit.jupiter.api.AfterEach
     void clearToken() {
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        approvalRefVerifier.reset();
     }
 
     @Test
@@ -680,6 +686,48 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.data.contractId").value(linked.contract.getId().toString()));
     }
 
+    @Test
+    void drg1007_recordApprovalRefusesUnverifiedRefsAndTransitionsOnlyOnValidApproved() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        seedExistingSaasSeat(fixture);
+        AmendmentView draft = documents.create(fixture.contract.getId(), create(fixture), context(fixture, "drg1007-create"));
+        AmendmentView priced = revisions.installPricing(draft.id(), 1, pricing(fixture, draft), context(fixture, "drg1007-price"));
+        AmendmentView submitted = documents.submit(priced.id(), priced.version(), context(fixture, "drg1007-submit"));
+        assertThat(submitted.status()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
+
+        approvalRefVerifier.stub("APR-UNKNOWN", ApprovalRefVerifier.ApprovalRefVerificationResult.notFound());
+        approvalRefVerifier.stub("APR-OTHER-TENANT", ApprovalRefVerifier.ApprovalRefVerificationResult.tenantMismatch());
+        approvalRefVerifier.stub("APR-PENDING", ApprovalRefVerifier.ApprovalRefVerificationResult.notApproved(
+                55L, "PENDING", fixture.tenant.toString()));
+        approvalRefVerifier.stub("APR-SUPERSEDED", ApprovalRefVerifier.ApprovalRefVerificationResult.superseded(
+                81L, fixture.tenant.toString()));
+        approvalRefVerifier.stub("APR-DOWN", ApprovalRefVerifier.ApprovalRefVerificationResult.unavailable());
+
+        assertApprovalRefRefused(fixture, submitted, "APR-UNKNOWN", AmendmentWorkflow.APPROVAL_REF_NOT_FOUND);
+        assertApprovalRefRefused(fixture, submitted, "APR-OTHER-TENANT", AmendmentWorkflow.APPROVAL_REF_TENANT_MISMATCH);
+        assertApprovalRefRefused(fixture, submitted, "APR-PENDING", AmendmentWorkflow.APPROVAL_REF_NOT_APPROVED);
+        assertApprovalRefRefused(fixture, submitted, "APR-SUPERSEDED", AmendmentWorkflow.APPROVAL_REF_SUPERSEDED);
+        assertApprovalRefRefused(fixture, submitted, "APR-DOWN", AmendmentWorkflow.APPROVAL_VERIFIER_UNAVAILABLE);
+
+        // Verified VALID_APPROVED transitions IN_REVIEW -> APPROVED and persists approvalRef
+        approvalRefVerifier.stub("APR-VALID-42", ApprovalRefVerifier.ApprovalRefVerificationResult.validApproved(
+                42L, fixture.tenant.toString()));
+        AmendmentView approved = documents.recordApproval(
+                submitted.id(), submitted.version(), "APR-VALID-42", context(fixture, "drg1007-approve-valid"));
+        assertThat(approved.status()).isEqualTo(AmendmentDocumentStatus.APPROVED);
+        assertThat(approved.approvalRef()).isEqualTo("APR-VALID-42");
+    }
+
+    private void assertApprovalRefRefused(Fixture fixture, AmendmentView submitted, String ref, String expectedCode) {
+        AmendmentCommandException refused = catchCommand(() -> documents.recordApproval(
+                submitted.id(), submitted.version(), ref, context(fixture, "drg1007-" + ref)));
+        assertThat(refused.getStatus().value()).isEqualTo(422);
+        assertThat(refused.getErrorCode()).isEqualTo(expectedCode);
+        AmendmentView reloaded = documents.get(submitted.id());
+        assertThat(reloaded.status()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
+        assertThat(reloaded.approvalRef()).isNull();
+    }
+
     private void assertLegalReviewRequired(Fixture fixture, AmendmentView priced, String seed) {
         AmendmentCommandException refused = catchCommand(() ->
                 documents.submit(priced.id(), priced.version(), context(fixture, seed + "-submit")));
@@ -974,6 +1022,37 @@ class AmendmentDocumentWorkflowIntegrationTest {
         Fixture(ContractHeader contract, UUID tenant, UUID lifecycleChangeId, UUID targetQuoteId,
                 UUID subscriptionId, SignaturePolicy policy) {
             this(contract, tenant, lifecycleChangeId, targetQuoteId, subscriptionId, policy, UUID.randomUUID());
+        }
+    }
+
+    static final class ScriptedApprovalRefVerifier implements ApprovalRefVerifier {
+        private final java.util.Map<String, ApprovalRefVerificationResult> overrides =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        void stub(String ref, ApprovalRefVerificationResult result) {
+            overrides.put(ref, result);
+        }
+
+        void reset() {
+            overrides.clear();
+        }
+
+        @Override
+        public ApprovalRefVerificationResult verify(String approvalRef, String tenantId) {
+            ApprovalRefVerificationResult scripted = overrides.get(approvalRef);
+            if (scripted != null) {
+                return scripted;
+            }
+            return ApprovalRefVerificationResult.validApproved(1L, tenantId);
+        }
+    }
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class ApprovalRefVerifierStubConfig {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Primary
+        ScriptedApprovalRefVerifier scriptedApprovalRefVerifier() {
+            return new ScriptedApprovalRefVerifier();
         }
     }
 }
