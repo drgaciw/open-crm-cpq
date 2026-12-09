@@ -304,5 +304,27 @@ class ProductRelationshipAuthorizationTest {
                 .andExpect(jsonPath("$.data.allowed").value(true))
                 .andExpect(jsonPath("$.data.applyAllowed").value(true))
                 .andExpect(jsonPath("$.data.holdState").value("NONE"));
+
+        mvc.perform(get("/internal/v1/product-relationships/allowed-transitions")
+                        .param("sourceSku", "SKU-A")
+                        .param("targetSku", "SKU-B")
+                        .param("relationshipType", "UPGRADE")
+                        .param("lifecycleAction", "UPGRADE")
+                        .param("effectiveDate", "2026-06-15")
+                        .param("tenantId", TENANT_A)
+                        .header(HttpHeaders.AUTHORIZATION, cpqUser))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(get("/internal/v1/product-relationships/allowed-transitions")
+                        .param("sourceSku", "SKU-A")
+                        .param("targetSku", "SKU-B")
+                        .param("relationshipType", "UPGRADE")
+                        .param("lifecycleAction", "UPGRADE")
+                        .param("effectiveDate", "2026-06-15")
+                        .param("tenantId", TENANT_A)
+                        .header(HttpHeaders.AUTHORIZATION, internal))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.applyAllowed").value(true));
     }
 }
