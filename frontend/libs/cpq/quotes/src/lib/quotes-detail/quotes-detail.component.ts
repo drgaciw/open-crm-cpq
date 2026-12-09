@@ -177,7 +177,7 @@ function httpErrorMessage(err: unknown): string {
             [disabled]="!canSubmit() || actionBusy()"
             [title]="
               canSubmit()
-                ? 'Submit quote for review'
+                ? 'Submit quote for approval'
                 : rampPricingBlocked() ? 'Check the ramp schedule and Calculate before submitting' : 'Submit is available only for DRAFT quotes'
             "
           >
@@ -1335,10 +1335,11 @@ export class QuotesDetailComponent {
       return;
     }
     this.submitPromptOpen.set(false);
+    const expectedVersion = this.quote()?.version ?? 0;
     this.runQuoteAction(
       () => this.canSubmit(),
-      (id) => this.quoteService.submit(id),
-      'Quote submitted for review.',
+      (id) => this.quoteService.submit(id, expectedVersion),
+      'Quote submitted for approval.',
     );
   }
 

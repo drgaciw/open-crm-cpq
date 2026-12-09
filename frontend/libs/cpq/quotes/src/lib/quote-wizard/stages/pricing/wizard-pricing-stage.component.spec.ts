@@ -243,7 +243,7 @@ describe('WizardPricingStageComponent (DRG-708)', () => {
     submitBtn?.click();
     fixture.detectChanges();
 
-    expect(quoteServiceMock.submit).toHaveBeenCalledWith(42);
+    expect(quoteServiceMock.submit).toHaveBeenCalledWith(42, 3);
     expect(quoteUpdatedSpy).toHaveBeenCalledWith(submitted);
   });
 
@@ -426,6 +426,7 @@ describe('WizardPricingStageComponent (DRG-708)', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="pricing-submit-btn"]')?.click();
     fixture.detectChanges();
 
+    expect(quoteServiceMock.submit).toHaveBeenCalledWith(42, 3);
     expect(conflictDetectedSpy).toHaveBeenCalledWith(staleConflict);
     expect(el.querySelector('[data-testid="pricing-conflict-refusal"]')?.textContent?.trim()).toBe(
       'STALE_PRICE',
