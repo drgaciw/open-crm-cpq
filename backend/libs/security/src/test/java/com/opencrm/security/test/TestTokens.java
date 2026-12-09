@@ -152,6 +152,12 @@ public final class TestTokens {
             return this;
         }
 
+        /** Leaves out the {@code exp} claim: a token that would never expire. */
+        public Builder withoutExpiry() {
+            this.expiresAt = null;
+            return this;
+        }
+
         /** Signed with a different private key under the same key id: a forged token. */
         public Builder signedByForeignKey() {
             this.signingKey = FOREIGN_KEY;
@@ -167,9 +173,11 @@ public final class TestTokens {
                     .audience(List.of(audience))
                     .issuedAt(issuedAt)
                     .notBefore(issuedAt)
-                    .expiresAt(expiresAt)
                     .claim("tid", tenantId)
                     .claim("ver", "2.0");
+            if (expiresAt != null) {
+                claims.expiresAt(expiresAt);
+            }
             if (accountId != null && !accountId.isBlank()) {
                 claims.claim("account_id", accountId);
             }

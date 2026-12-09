@@ -110,6 +110,15 @@ class OpenCrmJwtDecodersTest {
     }
 
     @Test
+    @DisplayName("a correctly signed token without exp is rejected")
+    void missingExpiryRejected() {
+        String token = TestTokens.user("alice").withoutExpiry().mint();
+
+        assertThatThrownBy(() -> testKeyDecoder(tenant()).decode(token))
+                .isInstanceOf(JwtValidationException.class).hasMessageContaining("exp");
+    }
+
+    @Test
     @DisplayName("expiry within the 60 s clock skew is tolerated")
     void skewTolerated() {
         String token = TestTokens.user("alice").expiresAt(Instant.now().minusSeconds(20)).mint();
