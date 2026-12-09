@@ -19,6 +19,10 @@ const ERP_SYNC_LABELS: Record<string, string> = {
   FAILED: 'Failed',
 };
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | null };
+
 /** Read-only contract detail with the contract's assets (DRG-761). Lifecycle actions stay held. */
 @Component({
   selector: 'cpq-contract-detail',
@@ -34,6 +38,7 @@ const ERP_SYNC_LABELS: Record<string, string> = {
             color="primary"
             type="button"
             data-testid="open-contract-amendments"
+            [disabled]="!amendmentContractId()"
             (click)="openAmendments()"
           >
             <mat-icon aria-hidden="true">description</mat-icon>
@@ -45,6 +50,12 @@ const ERP_SYNC_LABELS: Record<string, string> = {
           </button>
         </div>
       </app-page-header>
+
+      @if (!amendmentContractId()) {
+        <p class="amendment-notice" role="status" data-testid="amendment-contract-id-missing">
+          Amendments are unavailable until a CAM contract header UUID is linked to this subscription.
+        </p>
+      }
 
       <section class="card" aria-labelledby="terms-heading">
         <h2 id="terms-heading">Terms</h2>
@@ -160,6 +171,14 @@ const ERP_SYNC_LABELS: Record<string, string> = {
       .loading {
         margin: 32px;
       }
+      .amendment-notice {
+        margin: 0 32px 16px;
+        padding: 10px 16px;
+        border-radius: 8px;
+        background: var(--mat-sys-surface-container, #f1f3f4);
+        color: var(--mat-sys-on-surface-variant, #555);
+        font-size: 13px;
+      }
     `,
   ],
 })
@@ -169,10 +188,15 @@ export class ContractDetailComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly money = new CurrencyFormatPipe();
 
-  readonly contract = signal<SubscriptionDto | null>(null);
+  readonly contract = signal<SubscriptionWithContractHeader | null>(null);
   readonly error = signal<string | null>(null);
   readonly assets = signal<AssetDto[]>([]);
   readonly assetState = signal<'loading' | 'ready' | 'denied' | 'failed'>('loading');
+
+  readonly amendmentContractId = computed<string | null>(() => {
+    const raw = this.contract()?.contractId?.trim() ?? '';
+    return UUID_PATTERN.test(raw) ? raw : null;
+  });
 
   readonly terms = computed(() => {
     const c = this.contract();
@@ -220,10 +244,11 @@ export class ContractDetailComponent implements OnInit {
   }
 
   openAmendments(): void {
-    const id = this.route.snapshot.paramMap.get('id') ?? String(this.contract()?.id ?? '');
-    if (id) {
-      void this.router.navigate(['/contracts', id, 'amendments']);
+    const contractId = this.amendmentContractId();
+    if (!contractId) {
+      return;
     }
+    void this.router.navigate(['/contracts', contractId, 'amendments']);
   }
 
   back(): void {

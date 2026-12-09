@@ -1,6 +1,7 @@
 package com.opencrm.order.persistence;
 
 import com.opencrm.order.domain.Order;
+import com.opencrm.order.domain.OrderCancellationFence;
 import com.opencrm.order.domain.OrderHoldReason;
 import com.opencrm.order.domain.OrderLine;
 import com.opencrm.order.domain.OrderLineState;
@@ -38,9 +39,20 @@ public class JdbcOrderRepository implements OrderRepository {
     private final JdbcTemplate jdbc;
     private final RowMapper<Order> orderRowMapper = this::mapOrder;
     private final RowMapper<OrderLine> lineRowMapper = this::mapLine;
+    private final RowMapper<OrderCancellationFence> fenceRowMapper = this::mapFence;
 
     public JdbcOrderRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Override
+    public void lockSourceKey(OrderSourceType sourceType, String sourceId, int sourceAmendmentNo) {
+        String key = sourceType.name() + ":" + sourceId + ":" + sourceAmendmentNo;
+        jdbc.query(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                rs -> null,
+                key
+        );
     }
 
     @Override
@@ -167,6 +179,47 @@ public class JdbcOrderRepository implements OrderRepository {
     }
 
     @Override
+    public boolean insertCancellationFenceIfAbsent(OrderCancellationFence fence) {
+        int rows = jdbc.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement("""
+                    INSERT INTO orders.order_cancellation_fences (
+                        source_type, source_id, source_amendment_no, tenant_id,
+                        command_id, saga_id, reason, cancelled_at, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (source_type, source_id, source_amendment_no) DO NOTHING
+                    """);
+            ps.setString(1, fence.sourceType().name());
+            ps.setString(2, fence.sourceId());
+            ps.setInt(3, fence.sourceAmendmentNo());
+            ps.setString(4, fence.tenantId());
+            ps.setString(5, fence.commandId());
+            ps.setString(6, fence.sagaId());
+            ps.setString(7, fence.reason());
+            setTimestamp(ps, 8, fence.cancelledAt());
+            setTimestamp(ps, 9, fence.cancelledAt());
+            return ps;
+        });
+        return rows == 1;
+    }
+
+    @Override
+    public Optional<OrderCancellationFence> findCancellationFence(
+            OrderSourceType sourceType, String sourceId, int sourceAmendmentNo) {
+        return jdbc.query(
+                """
+                SELECT source_type, source_id, source_amendment_no, tenant_id,
+                       command_id, saga_id, reason, cancelled_at
+                FROM orders.order_cancellation_fences
+                WHERE source_type = ? AND source_id = ? AND source_amendment_no = ?
+                """,
+                fenceRowMapper,
+                sourceType.name(),
+                sourceId,
+                sourceAmendmentNo
+        ).stream().findFirst();
+    }
+
+    @Override
     public void insertLines(List<OrderLine> lines) {
         for (OrderLine line : lines) {
             jdbc.update(connection -> {
@@ -256,6 +309,19 @@ public class JdbcOrderRepository implements OrderRepository {
                 rs.getLong("version"),
                 toInstant(rs.getTimestamp("created_at")),
                 toInstant(rs.getTimestamp("updated_at"))
+        );
+    }
+
+    private OrderCancellationFence mapFence(ResultSet rs, int rowNum) throws SQLException {
+        return new OrderCancellationFence(
+                OrderSourceType.valueOf(rs.getString("source_type")),
+                rs.getString("source_id"),
+                rs.getInt("source_amendment_no"),
+                rs.getString("tenant_id"),
+                rs.getString("command_id"),
+                rs.getString("saga_id"),
+                rs.getString("reason"),
+                toInstant(rs.getTimestamp("cancelled_at"))
         );
     }
 

@@ -106,6 +106,55 @@ class AmendmentPricePolicyServiceTest {
     }
 
     @Test
+    @DisplayName("DRG-1020 LIST mode rejects mismatched currency, cross-region, inactive price book, and wrong priceBookId with explicit domain codes")
+    void listModeRejectsMismatchedCurrencyRegionInactiveOrWrongBookId() {
+        PriceBookAsOfClient client = mock(PriceBookAsOfClient.class);
+        AmendmentPricePolicyService service = AmendmentPricePolicyService.withPriceBookAsOfClient(client);
+        AmendmentPricePolicyRequest req = new AmendmentPricePolicyRequest(
+                "USD", AmendmentPriceMode.LIST, ChargeType.RECURRING, new BigDecimal("5"),
+                new BigDecimal("40.0000"),
+                EFFECTIVE, "SKU-PRO", "NA", "EACH", 10L,
+                null, null, null, null, null,
+                null, null, null, null, null);
+
+        // Mismatched currency -> 422 PRICEBOOK_CURRENCY_MISMATCH
+        when(client.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE, "EUR", "NA", 10L, true)));
+        assertUnprocessable(() -> service.evaluate(req),
+                AmendmentPricePolicyService.PRICEBOOK_CURRENCY_MISMATCH);
+
+        // Cross-region -> 422 PRICEBOOK_REGION_MISMATCH
+        when(client.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE, "USD", "EMEA", 10L, true)));
+        assertUnprocessable(() -> service.evaluate(req),
+                AmendmentPricePolicyService.PRICEBOOK_REGION_MISMATCH);
+
+        // Inactive price book -> 422 PRICEBOOK_INACTIVE
+        when(client.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE, "USD", "NA", 10L, false)));
+        assertUnprocessable(() -> service.evaluate(req),
+                AmendmentPricePolicyService.PRICEBOOK_INACTIVE);
+
+        // Mismatched priceBookId -> 422 UNRESOLVED_BASIS
+        when(client.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-99-v1", EFFECTIVE, "USD", "NA", 99L, true)));
+        assertUnprocessable(() -> service.evaluate(req),
+                AmendmentPricePolicyService.UNRESOLVED_BASIS);
+
+        // Matching currency/region/active/bookId -> succeeds
+        when(client.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE, "USD", "NA", 10L, true)));
+        AmendmentPricePolicyResponse ok = service.evaluate(req);
+        assertThat(ok.effectiveUnitPrice()).isEqualByComparingTo("52.0000");
+        assertThat(ok.resolvedPriceBookVersionId()).isEqualTo("pb-10-v4");
+    }
+
+    @Test
     @DisplayName("OVERRIDE mode enforces legalOverridePermitted=true and all V14 fields")
     void overrideModeEnforcesLegalPermissionAndV14Fields() {
         AmendmentPricePolicyService service = AmendmentPricePolicyService.withoutPriceBookClient();

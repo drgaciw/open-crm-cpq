@@ -2,6 +2,7 @@ package com.opencrm.contract.migrationphase;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.CoexistenceCheckResponse;
+import com.opencrm.contract.migrationphase.MigrationPhaseDtos.ExpansionApprovalEvidence;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.ManifestFilter;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.ManifestMetadata;
 import com.opencrm.contract.migrationphase.MigrationPhaseDtos.PhaseExpansionValidationRequest;
@@ -226,6 +227,55 @@ class MigrationPhaseManifestServiceTest {
                     });
         }
         verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    @DisplayName("DRG-1015: bare expansionApproved=true without trusted approvalEvidence fails closed 409 MANIFEST_UNAPPROVED")
+    @SuppressWarnings("unchecked")
+    void bareExpansionApprovedBooleanWithoutTrustedEvidenceFailsClosed() throws Exception {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(TENANT_ID))).thenAnswer(inv -> {
+            RowMapper<?> mapper = inv.getArgument(1);
+            return List.of(mapEligible(mapper, 501L, LocalDate.of(2027, 3, 1)));
+        });
+
+        MigrationPhaseManifestService service = new MigrationPhaseManifestService(jdbc);
+        Instant approvedAt = Instant.parse("2026-12-08T20:05:00Z");
+
+        // 1. Bare caller-supplied expansionApproved=true with null evidence -> 409 MANIFEST_UNAPPROVED
+        assertThatThrownBy(() -> service.previewPhaseManifest(
+                TENANT_ID,
+                new PhaseManifestPreviewRequest(
+                        LocalDate.of(2026, 10, 1), LocalDate.of(2027, 4, 1), null, null, true, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(MigrationPhaseManifestService.MANIFEST_UNAPPROVED);
+                });
+
+        // 2. Placeholder approvalReference ("TBD") -> 409 MANIFEST_UNAPPROVED
+        assertThatThrownBy(() -> service.previewPhaseManifest(
+                TENANT_ID,
+                new PhaseManifestPreviewRequest(
+                        LocalDate.of(2026, 10, 1), LocalDate.of(2027, 4, 1), null, null, true,
+                        new ExpansionApprovalEvidence("drg", approvedAt, "rp-1", true, "TBD"))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(MigrationPhaseManifestService.MANIFEST_UNAPPROVED);
+                });
+
+        // 3. Trusted non-placeholder approvalEvidence succeeds read-only
+        PhaseManifestPreviewResponse expanded = service.previewPhaseManifest(
+                TENANT_ID,
+                new PhaseManifestPreviewRequest(
+                        LocalDate.of(2026, 10, 1), LocalDate.of(2027, 4, 1), null, null, true,
+                        new ExpansionApprovalEvidence("drg", approvedAt, "rp-1", true, "CHG-598-APPROVED-01")));
+        assertThat(expanded.manifestSubscriptionIds()).containsExactly(501L);
+        assertThat(expanded.headerWritten()).isFalse();
+        assertThat(expanded.backfillInvoked()).isFalse();
     }
 
     private static Object mapEligible(RowMapper<?> mapper, long id, LocalDate endDate) throws Exception {

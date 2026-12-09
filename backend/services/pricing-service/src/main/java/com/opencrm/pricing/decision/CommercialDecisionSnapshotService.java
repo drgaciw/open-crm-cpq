@@ -12,10 +12,15 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.pricing.decision.CommercialDecisionDtos.CommercialDecisionSnapshotDto;
 import com.opencrm.pricing.decision.CommercialDecisionDtos.ConfirmCommercialDecisionRequest;
 import com.opencrm.pricing.decision.CommercialDecisionDtos.DigestVerificationDto;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -58,15 +63,24 @@ public class CommercialDecisionSnapshotService {
 
     private final CommercialDecisionSnapshotRepository repository;
     private final Clock clock;
+    private final ObjectProvider<PlatformTransactionManager> transactionManagerProvider;
     private final ObjectMapper canonicalMapper;
 
-    public CommercialDecisionSnapshotService(CommercialDecisionSnapshotRepository repository, Clock clock) {
+    @Autowired
+    public CommercialDecisionSnapshotService(
+            CommercialDecisionSnapshotRepository repository,
+            Clock clock,
+            ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
         this.repository = repository;
         this.clock = clock != null ? clock : Clock.systemUTC();
+        this.transactionManagerProvider = transactionManagerProvider;
         this.canonicalMapper = new ObjectMapper();
     }
 
-    @Transactional
+    public CommercialDecisionSnapshotService(CommercialDecisionSnapshotRepository repository, Clock clock) {
+        this(repository, clock, null);
+    }
+
     public CommercialDecisionSnapshotDto confirm(
             String tenantId,
             String actorId,
@@ -132,7 +146,7 @@ public class CommercialDecisionSnapshotService {
         );
 
         Optional<CommercialDecisionSnapshot> existing =
-                repository.findByTenantIdAndIdempotencyKey(normalizedTenant, idempotencyKey);
+                findExistingInFreshReadOnlyTx(normalizedTenant, idempotencyKey);
         if (existing.isPresent()) {
             return resolveExisting(existing.get(), digest);
         }
@@ -163,16 +177,45 @@ public class CommercialDecisionSnapshotService {
                 .build();
 
         try {
-            CommercialDecisionSnapshot saved = repository.saveAndFlush(entity);
+            CommercialDecisionSnapshot saved = saveInNewTx(entity);
             return toDto(saved, false);
         } catch (DataIntegrityViolationException ex) {
             Optional<CommercialDecisionSnapshot> raced =
-                    repository.findByTenantIdAndIdempotencyKey(normalizedTenant, idempotencyKey);
+                    findExistingInFreshReadOnlyTx(normalizedTenant, idempotencyKey);
             if (raced.isPresent()) {
                 return resolveExisting(raced.get(), digest);
             }
             throw ex;
         }
+    }
+
+    private CommercialDecisionSnapshot saveInNewTx(CommercialDecisionSnapshot entity) {
+        PlatformTransactionManager txManager = transactionManagerProvider == null
+                ? null
+                : transactionManagerProvider.getIfAvailable();
+        if (txManager == null) {
+            return repository.saveAndFlush(entity);
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> repository.saveAndFlush(entity));
+    }
+
+    private Optional<CommercialDecisionSnapshot> findExistingInFreshReadOnlyTx(
+            String tenantId,
+            String idempotencyKey) {
+        PlatformTransactionManager txManager = transactionManagerProvider == null
+                ? null
+                : transactionManagerProvider.getIfAvailable();
+        if (txManager == null) {
+            return repository.findByTenantIdAndIdempotencyKey(tenantId, idempotencyKey);
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setReadOnly(true);
+        Optional<CommercialDecisionSnapshot> found =
+                template.execute(status -> repository.findByTenantIdAndIdempotencyKey(tenantId, idempotencyKey));
+        return found != null ? found : Optional.empty();
     }
 
     @Transactional(readOnly = true)

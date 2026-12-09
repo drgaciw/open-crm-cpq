@@ -106,6 +106,65 @@ class ApprovalMatrixGatingTest {
         assertThat(service.getByQuoteId(42L)).extracting(ApprovalRequestDto::getId).containsExactly(1L);
     }
 
+    @Test
+    @DisplayName("DRG-1003: 2-step sequential matrix route holds PENDING_APPROVAL after step 1 and approves quote after final step 2")
+    void twoStepMatrixRouteHoldsUntilFinalStepApproved() {
+        Quote quote = quote(QuoteStatus.PENDING_APPROVAL, ApprovalState.PENDING);
+        RoutingApprovalDto step1Pending = matrixRow(10L, "PENDING", "DEAL_DESK", "3", 7L, 2, 1);
+        RoutingApprovalDto step1Approved = matrixRow(10L, "APPROVED", "DEAL_DESK", "3", 7L, 2, 1);
+        RoutingApprovalDto step2Pending = matrixRow(11L, "PENDING", "SALES_VP", "3", 7L, 2, 2);
+        RoutingApprovalDto step2Approved = matrixRow(11L, "APPROVED", "SALES_VP", "3", 7L, 2, 2);
+
+        when(routing.getById(10L)).thenReturn(step1Pending);
+        when(routing.approve(10L, "step 1 ok")).thenReturn(step1Approved);
+        when(routing.getByQuoteId(42L)).thenReturn(List.of(step1Approved, step2Pending));
+
+        service.approveRequest(10L, ApprovalResponseRequest.builder().comments("step 1 ok").build());
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.PENDING_APPROVAL);
+        assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.PENDING);
+
+        when(routing.getById(11L)).thenReturn(step2Pending);
+        when(routing.approve(11L, "step 2 ok")).thenReturn(step2Approved);
+        when(routing.getByQuoteId(42L)).thenReturn(List.of(step1Approved, step2Approved));
+
+        service.approveRequest(11L, ApprovalResponseRequest.builder().comments("step 2 ok").build());
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.APPROVED);
+        assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.APPROVED);
+    }
+
+    @Test
+    @DisplayName("DRG-1003: stale-version, older-matrix, and CONTRACT_MODIFICATION PENDING rows do not block active final step")
+    void staleVersionOlderMatrixAndAmendmentRowsDoNotBlockFinalApproval() {
+        Quote quote = quote(QuoteStatus.PENDING_APPROVAL, ApprovalState.PENDING);
+        RoutingApprovalDto activeFinalPending = matrixRow(20L, "PENDING", "SALES_VP", "4", 7L, 3, 2);
+        RoutingApprovalDto activeFinalApproved = matrixRow(20L, "APPROVED", "SALES_VP", "4", 7L, 3, 2);
+        RoutingApprovalDto olderQuoteVersionRow = matrixRow(15L, "PENDING", "DEAL_DESK", "2", 7L, 3, 1);
+        RoutingApprovalDto olderMatrixVersionRow = matrixRow(16L, "PENDING", "DEAL_DESK", "4", 7L, 1, 1);
+        RoutingApprovalDto amendmentRow = RoutingApprovalDto.builder()
+                .id(17L).quoteId("42").status("PENDING").approvalType("CONTRACT_MODIFICATION")
+                .approvalTier("CFO").quoteVersion("4").build();
+
+        when(routing.getById(20L)).thenReturn(activeFinalPending);
+        when(routing.approve(20L, null)).thenReturn(activeFinalApproved);
+        when(routing.getByQuoteId(42L)).thenReturn(List.of(
+                activeFinalApproved, olderQuoteVersionRow, olderMatrixVersionRow, amendmentRow));
+
+        service.approveRequest(20L, null);
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.APPROVED);
+        assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.APPROVED);
+    }
+
+    private static RoutingApprovalDto matrixRow(
+            Long id, String status, String tier, String quoteVersion, Long matrixId, int matrixVersion, int step) {
+        return RoutingApprovalDto.builder()
+                .id(id).quoteId("42").status(status).approvalTier(tier)
+                .quoteVersion(quoteVersion).matrixId(matrixId).matrixVersion(matrixVersion).routingStep(step)
+                .build();
+    }
+
     private static void assertNotPending(Runnable decision) {
         assertThatThrownBy(decision::run).isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo("QUOTE_NOT_PENDING_APPROVAL");

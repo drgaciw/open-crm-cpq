@@ -162,10 +162,35 @@ class LifecycleWorkQueueServiceTest {
         LocalDate due = LocalDate.of(2026, 8, 1);
         service.updateAssignment(
                 TENANT_A, ADMIN, DOC_ID, new UpdateQueueAssignmentRequest("rep-2", due, "Coverage during leave"));
+        verify(visibilityService).lockContractOwnership(TENANT_A, CONTRACT_ID);
         verify(visibilityService).recordAdminBreakGlass(
                 TENANT_A, CONTRACT_ID, OWNER.actorId(), ADMIN.actorId(), "Coverage during leave");
         verify(jdbc).update(
                 contains("INSERT INTO amendment_queue_assignments"),
                 eq(DOC_ID), eq(TENANT_A), eq(LC_ID), eq("rep-2"), eq(Date.valueOf(due)), eq(ADMIN.actorId()));
+    }
+
+    @Test
+    @DisplayName("DRG-1015: stale owner re-checked under ownership lock is refused 403 ASSIGNMENT_FORBIDDEN with zero write")
+    void staleOwnerRefusedUnderOwnershipLock() throws Exception {
+        var docRefCtor = Class.forName(LifecycleWorkQueueService.class.getName() + "$DocumentRef")
+                .getDeclaredConstructor(UUID.class, UUID.class, UUID.class, UUID.class);
+        docRefCtor.setAccessible(true);
+        Object docRef = docRefCtor.newInstance(DOC_ID, TENANT_A, CONTRACT_ID, LC_ID);
+
+        when(jdbc.query(contains("FROM amendment_documents"), any(RowMapper.class), eq(DOC_ID)))
+                .thenReturn(List.of(docRef));
+        when(visibilityService.findOwnerActorId(CONTRACT_ID)).thenReturn("rep-new-owner-2");
+
+        assertThatThrownBy(() -> service.updateAssignment(
+                TENANT_A, OWNER, DOC_ID, new UpdateQueueAssignmentRequest(OWNER.actorId(), LocalDate.of(2026, 9, 1), null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo(LifecycleWorkQueueService.ASSIGNMENT_FORBIDDEN);
+                });
+        verify(visibilityService).lockContractOwnership(TENANT_A, CONTRACT_ID);
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 }

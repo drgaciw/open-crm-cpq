@@ -145,6 +145,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
                        effective_from, effective_to, pricebook_version, product_external_id, unit_price
                 from amendment_document_lines
                 where document_id = ? and revision_no = ?
+                  and apply_target_type <> 'NONE'
                 order by line_no
                 """, (rs, row) -> new ApplyLine(
                 rs.getObject("id", UUID.class),

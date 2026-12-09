@@ -13,7 +13,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ApprovalSubmitRequest {
 
-    @NotNull(message = "Approval tier is required")
+    /**
+     * Optional legacy field retained for wire compatibility only; ignored by the server.
+     * Approval tier is derived strictly server-side from the priced quote or fails closed to CFO (DRG-1004).
+     */
     private ApprovalTier tier;
 
     /** Version the caller intends to submit; stale commands are refused before routing. */

@@ -15,7 +15,13 @@ public final class QuoteContinuationPolicy {
     private QuoteContinuationPolicy() {}
     public record Period(int sequence, int startMonth, int months, int quantity, BigDecimal unitPrice) {}
     public record Plan(LocalDate startDate, LocalDate endDate, int termMonths, List<Period> periods,
-                       QuoteAcceptedEvent.ProrationSnapshot initialProration, BigDecimal tcv) {}
+                       QuoteAcceptedEvent.ProrationSnapshot initialProration, BigDecimal tcv,
+                       boolean ordinaryLinePricing) {
+        public Plan(LocalDate startDate, LocalDate endDate, int termMonths, List<Period> periods,
+                    QuoteAcceptedEvent.ProrationSnapshot initialProration, BigDecimal tcv) {
+            this(startDate, endDate, termMonths, periods, initialProration, tcv, false);
+        }
+    }
     public record PlannedLine(int lineNumber, ContinuationLineItemRequest.Action action,
                               String sourceSubscriptionLineUuid, String productExternalId, String productName,
                               String lineItemType, String productType, String billingFrequency,

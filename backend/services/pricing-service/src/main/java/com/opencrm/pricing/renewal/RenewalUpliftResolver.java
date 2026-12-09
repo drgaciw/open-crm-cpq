@@ -148,8 +148,21 @@ public final class RenewalUpliftResolver {
         if (pin.date() == null || priceBookAsOfClient == null) {
             return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
         }
+        if (request.priceBookId() != null && request.priceBookId() <= 0) {
+            return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+        }
+        if (request.exitNet() != null && request.exitNet().signum() < 0) {
+            return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+        }
+        boolean exitNetRequiredForBounds = maxIncrease != null
+                || minIncrease != null
+                || Boolean.TRUE.equals(merged.notBelowExitNet().value());
+        if (exitNetRequiredForBounds && request.exitNet() == null) {
+            return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+        }
         Pin effectivePin;
         String sku = blankToNull(request.productExternalId());
+        String requestedRegion = blankToNull(request.region());
         if (sku != null) {
             Optional<PriceBookAsOfClient.ResolvedAsOfPrice> resolved;
             try {
@@ -157,7 +170,7 @@ public final class RenewalUpliftResolver {
                         pin.date(),
                         sku,
                         request.currency(),
-                        blankToNull(request.region()),
+                        requestedRegion,
                         blankToNull(request.unitOfMeasure()),
                         request.priceBookId()));
             } catch (RuntimeException ex) {
@@ -169,6 +182,10 @@ public final class RenewalUpliftResolver {
             PriceBookAsOfClient.ResolvedAsOfPrice asOf = resolved.get();
             String versionId = blankToNull(asOf.versionId());
             if (asOf.listUnit() == null || asOf.listUnit().signum() < 0 || versionId == null) {
+                return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
+            }
+            if (!matchesResolvedPriceBookConstraints(asOf, request.currency(), requestedRegion,
+                    request.priceBookId(), pin.date())) {
                 return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null, null);
             }
             effectivePin = new Pin(
@@ -184,9 +201,10 @@ public final class RenewalUpliftResolver {
 
         BigDecimal baseAmount = effectivePin.listUnit();
         boolean listRequired = Boolean.TRUE.equals(merged.notAboveList().value());
-        Side cap = cap(baseAmount, maxIncrease, listRequired ? effectivePin.listUnit() : null);
-        Side floor = floorWithExplicitExitNet(
-                baseAmount, request.exitNet(), merged.notBelowExitNet().value(), minIncrease, minUnit);
+        // ADR D-02: maxIncreasePct, minIncreasePct, and notBelowExitNet always bind to exitNet,
+        // including when the renewal basis is CURRENT_LIST.
+        Side cap = cap(request.exitNet(), maxIncrease, listRequired ? effectivePin.listUnit() : null);
+        Side floor = floor(request.exitNet(), merged.notBelowExitNet().value(), minIncrease, minUnit);
         if (cap != null && floor != null && floor.normalized().compareTo(cap.normalized()) > 0) {
             return finish(merged, effectivePin, RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT,
                     bound(cap), bound(floor), null, null, null, baseAmount);
@@ -331,6 +349,29 @@ public final class RenewalUpliftResolver {
         return merged.mode().sourceId();
     }
 
+    private static boolean matchesResolvedPriceBookConstraints(
+            PriceBookAsOfClient.ResolvedAsOfPrice asOf,
+            String requestedCurrency,
+            String requestedRegion,
+            Long requestedPriceBookId,
+            LocalDate requestedEffectiveDate) {
+        if (asOf.currency() != null && !asOf.currency().trim().equalsIgnoreCase(requestedCurrency.trim())) {
+            return false;
+        }
+        if (requestedRegion != null && asOf.region() != null
+                && !asOf.region().trim().equalsIgnoreCase(requestedRegion)) {
+            return false;
+        }
+        if (requestedPriceBookId != null && asOf.priceBookId() != null
+                && !requestedPriceBookId.equals(asOf.priceBookId())) {
+            return false;
+        }
+        if (Boolean.FALSE.equals(asOf.active())) {
+            return false;
+        }
+        return asOf.effectiveDate() == null || !asOf.effectiveDate().isAfter(requestedEffectiveDate);
+    }
+
     private static Side cap(BigDecimal exitNet, FieldSource<BigDecimal> maxIncrease, BigDecimal listUnit) {
         Side winner = null;
         if (maxIncrease != null) {
@@ -344,21 +385,12 @@ public final class RenewalUpliftResolver {
 
     private static Side floor(BigDecimal exitNet, boolean notBelowExitNet, FieldSource<BigDecimal> minIncrease,
                               FieldSource<BigDecimal> minUnit) {
-        return floorWithExplicitExitNet(exitNet, exitNet, notBelowExitNet, minIncrease, minUnit);
-    }
-
-    private static Side floorWithExplicitExitNet(
-            BigDecimal basisAmount,
-            BigDecimal exitNet,
-            boolean notBelowExitNet,
-            FieldSource<BigDecimal> minIncrease,
-            FieldSource<BigDecimal> minUnit) {
         Side winner = null;
         if (notBelowExitNet && exitNet != null && exitNet.signum() >= 0) {
             winner = higher(winner, side(exitNet, RoundingMode.CEILING));
         }
         if (minIncrease != null) {
-            winner = higher(winner, side(increase(basisAmount, minIncrease.value()), RoundingMode.CEILING));
+            winner = higher(winner, side(increase(exitNet, minIncrease.value()), RoundingMode.CEILING));
         }
         if (minUnit != null) {
             winner = higher(winner, side(minUnit.value(), RoundingMode.CEILING));

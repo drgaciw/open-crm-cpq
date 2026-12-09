@@ -377,14 +377,25 @@ describe('WizardPricingAdapter (DRG-708)', () => {
       }
     });
 
-    it('submitForApproval delegates to QuoteService.submit and handles 409 RAMP_SCHEDULE_STALE & 422 rejection', async () => {
+    it('submitForApproval delegates to QuoteService.submit with expectedVersion (no tier) and handles 409 RAMP_SCHEDULE_STALE & 422 rejection', async () => {
+      const pending = makeQuote({
+        status: 'PENDING_APPROVAL',
+        approvalState: 'PENDING',
+        approvalTier: 'DEAL_DESK',
+        version: 4,
+      });
+      quoteServiceMock.submit.mockReturnValueOnce(of(pending));
+      const okResult = await firstValueFrom(adapter.submitForApproval(42, 3));
+      expect(quoteServiceMock.submit).toHaveBeenCalledWith(42, 3);
+      expect(okResult).toEqual({ ok: true, quote: pending });
+
       const staleErr = new HttpErrorResponse({
         status: 409,
         error: { errorCode: 'RAMP_SCHEDULE_STALE', message: 'Recalculate first' },
       });
       quoteServiceMock.submit.mockReturnValueOnce(throwError(() => staleErr));
 
-      const staleResult = await firstValueFrom(adapter.submitForApproval(42));
+      const staleResult = await firstValueFrom(adapter.submitForApproval(42, 3));
       expect(staleResult.ok).toBe(false);
       if (!staleResult.ok) {
         expect(staleResult.failure.kind).toBe('conflict');
@@ -397,7 +408,7 @@ describe('WizardPricingAdapter (DRG-708)', () => {
       });
       quoteServiceMock.submit.mockReturnValueOnce(throwError(() => rejectedErr));
 
-      const rejectedResult = await firstValueFrom(adapter.submitForApproval(42));
+      const rejectedResult = await firstValueFrom(adapter.submitForApproval(42, 3));
       expect(rejectedResult.ok).toBe(false);
       if (!rejectedResult.ok) {
         expect(rejectedResult.failure.kind).toBe('error');

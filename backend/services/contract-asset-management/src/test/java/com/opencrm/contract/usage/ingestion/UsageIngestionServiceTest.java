@@ -280,4 +280,85 @@ class UsageIngestionServiceTest {
             assertThat(ctx.getBean(UsageIngestionEventPort.class)).isSameAs(custom);
         });
     }
+
+    @Test
+    @DisplayName("DRG-1019: rejects mismatched unitOfMeasure fail-closed against meter canonical unit")
+    void rejectsMismatchedUnitOfMeasure() {
+        MeterDefinition tbMeter = MeterDefinition.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).metricCode("STORAGE_TB")
+                .metricCategory(MeterCategory.TB).displayName("Storage TB")
+                .unitOfMeasure("TB").lateArrivalGraceHours(24).active(true)
+                .createdAt(NOW).createdBy("admin").build();
+        when(meterRepo.findByTenantIdAndMetricCode(TENANT_A, "STORAGE_TB")).thenReturn(Optional.of(tbMeter));
+        when(usageRepo.findByTenantIdAndIdempotencyKey(TENANT_A, "idem-bad-unit")).thenReturn(Optional.empty());
+
+        IngestUsageRequest badUnitReq = new IngestUsageRequest(
+                "idem-bad-unit", "SUB-100", "CTR-10", "STORAGE_TB",
+                new BigDecimal("1000"), "GB", WIN_START, WIN_END, "telemetry", "ref-1", false);
+
+        assertThatThrownBy(() -> service.ingest(TENANT_A, "admin", badUnitReq))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getErrorCode()).isEqualTo("UNIT_OF_MEASURE_MISMATCH");
+                });
+        verify(usageRepo, never()).saveAndFlush(any());
+        verifyNoInteractions(eventPort);
+    }
+
+    @Test
+    @DisplayName("DRG-1019: digest prevents '|' delimiter collisions and distinguishes changed unitOfMeasure or caller lateArrival")
+    void digestUnambiguousAndCoversUnitAndLateArrival() {
+        String dA = UsagePayloadDigest.compute(TENANT_A, "SUB-1", "CTR-1", "API_CALLS",
+                new BigDecimal("100"), WIN_START, WIN_END, "meter|batch", "x");
+        String dB = UsagePayloadDigest.compute(TENANT_A, "SUB-1", "CTR-1", "API_CALLS",
+                new BigDecimal("100"), WIN_START, WIN_END, "meter", "batch|x");
+        assertThat(dA).isNotEqualTo(dB);
+
+        when(meterRepo.findByTenantIdAndMetricCode(TENANT_A, "API_CALLS")).thenReturn(Optional.of(activeMeter(24)));
+        when(usageRepo.findByTenantIdAndIdempotencyKey(TENANT_A, "idem-late-flip")).thenReturn(Optional.empty());
+        when(usageRepo.saveAndFlush(any(UsageRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        IngestUsageRequest firstReq = new IngestUsageRequest(
+                "idem-late-flip", "SUB-100", "CTR-10", "API_CALLS",
+                new BigDecimal("100"), "CALL", WIN_START, WIN_END, "telemetry", "ref-1", false);
+        IngestUsageOutcome first = service.ingest(TENANT_A, "admin", firstReq);
+
+        UsageRecord stored = UsageRecord.builder()
+                .id(first.record().id()).tenantId(TENANT_A).idempotencyKey("idem-late-flip")
+                .payloadDigest(first.record().payloadDigest()).subscriptionId("SUB-100").contractId("CTR-10")
+                .metricCode("API_CALLS").quantity(new BigDecimal("100.0000")).unitOfMeasure("CALL")
+                .windowStart(WIN_START).windowEnd(WIN_END).ingestedAt(NOW).lateArrival(false)
+                .sourceSystem("telemetry").sourceReference("ref-1").createdAt(NOW).createdBy("admin").build();
+        when(usageRepo.findByTenantIdAndIdempotencyKey(TENANT_A, "idem-late-flip")).thenReturn(Optional.of(stored));
+
+        IngestUsageRequest flippedLate = new IngestUsageRequest(
+                "idem-late-flip", "SUB-100", "CTR-10", "API_CALLS",
+                new BigDecimal("100"), "CALL", WIN_START, WIN_END, "telemetry", "ref-1", true);
+        assertThatThrownBy(() -> service.ingest(TENANT_A, "admin", flippedLate))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(UsageIngestionService.IDEMPOTENCY_CONFLICT);
+                });
+
+        IngestUsageRequest flippedUnit = new IngestUsageRequest(
+                "idem-late-flip", "SUB-100", "CTR-10", "API_CALLS",
+                new BigDecimal("100"), "GB", WIN_START, WIN_END, "telemetry", "ref-1", false);
+        assertThatThrownBy(() -> service.ingest(TENANT_A, "admin", flippedUnit))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(UsageIngestionService.IDEMPOTENCY_CONFLICT);
+                });
+
+        // Identical retry at a later clock time (past grace window) still replays cleanly
+        UsageIngestionService laterClockService = new UsageIngestionService(
+                meterRepo, usageRepo, eventPort, Clock.fixed(NOW.plusSeconds(48 * 3600L), ZoneOffset.UTC));
+        IngestUsageOutcome replayed = laterClockService.ingest(TENANT_A, "admin", firstReq);
+        assertThat(replayed.created()).isFalse();
+        assertThat(replayed.record().replayed()).isTrue();
+    }
 }

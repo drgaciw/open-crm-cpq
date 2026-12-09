@@ -103,29 +103,47 @@ export class LifecycleAmendmentService {
     const params = new HttpParams().set('page', page).set('size', size);
     return this.http
       .get<
-        | ApiEnvelope<RawPageShape<AmendmentSummaryDto> | AmendmentSummaryDto[]>
+        | ApiEnvelope<RawPageShape<AmendmentSummaryDto> | AmendmentSummaryDto[] | null>
         | RawPageShape<AmendmentSummaryDto>
         | AmendmentSummaryDto[]
+        | null
       >(`/api/v1/contracts/${encodeURIComponent(contractId)}/amendments`, { params })
       .pipe(
         map((raw) => {
-          const data = unwrapEnvelope(raw);
+          const envelopePageInfo =
+            raw && typeof raw === 'object'
+              ? ('pagination' in raw && raw.pagination
+                  ? raw.pagination
+                  : 'pageInfo' in raw
+                    ? raw.pageInfo
+                    : null)
+              : null;
+          const data = raw == null ? null : unwrapEnvelope(raw);
+          if (data == null) {
+            return {
+              content: [],
+              page: envelopePageInfo?.page ?? page,
+              size: envelopePageInfo?.size ?? size,
+              totalElements: envelopePageInfo?.totalElements ?? 0,
+              totalPages: envelopePageInfo?.totalPages ?? 0,
+            };
+          }
           if (Array.isArray(data)) {
             return {
               content: data,
-              page,
-              size,
-              totalElements: data.length,
-              totalPages: data.length > 0 ? 1 : 0,
+              page: envelopePageInfo?.page ?? page,
+              size: envelopePageInfo?.size ?? size,
+              totalElements: envelopePageInfo?.totalElements ?? data.length,
+              totalPages: envelopePageInfo?.totalPages ?? (data.length > 0 ? 1 : 0),
             };
           }
           const content = Array.isArray(data?.content) ? data.content : [];
           return {
             content,
-            page: data?.number ?? data?.page ?? page,
-            size: data?.size ?? size,
-            totalElements: data?.totalElements ?? content.length,
-            totalPages: data?.totalPages ?? (content.length > 0 ? 1 : 0),
+            page: data?.number ?? data?.page ?? envelopePageInfo?.page ?? page,
+            size: data?.size ?? envelopePageInfo?.size ?? size,
+            totalElements: data?.totalElements ?? envelopePageInfo?.totalElements ?? content.length,
+            totalPages: data?.totalPages ?? envelopePageInfo?.totalPages ?? (content.length > 0 ? 1 : 0),
           };
         }),
       );

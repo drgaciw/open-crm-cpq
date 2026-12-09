@@ -372,6 +372,7 @@ describe('Java source field-name checks (ALM surfaces)', () => {
       [
         'id',
         'uuid',
+        'contractId',
         'subscriptionNumber',
         'customerId',
         'quoteId',

@@ -43,6 +43,9 @@ public class AmendmentPricePolicyService {
     public static final String OVERRIDE_V14_FIELDS_REQUIRED = "OVERRIDE_V14_FIELDS_REQUIRED";
     public static final String NEGATIVE_ONE_TIME_FORBIDDEN = "NEGATIVE_ONE_TIME_FORBIDDEN";
     public static final String INVALID_AMENDMENT_PRICE_INPUT = "INVALID_AMENDMENT_PRICE_INPUT";
+    public static final String PRICEBOOK_CURRENCY_MISMATCH = "PRICEBOOK_CURRENCY_MISMATCH";
+    public static final String PRICEBOOK_REGION_MISMATCH = "PRICEBOOK_REGION_MISMATCH";
+    public static final String PRICEBOOK_INACTIVE = "PRICEBOOK_INACTIVE";
 
     private static final BigDecimal ZERO_MONEY = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final BigDecimal FULL_PRORATION = BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP);
@@ -102,18 +105,20 @@ public class AmendmentPricePolicyService {
                 PriceBookAsOfClient client = priceBookAsOfClient == null ? null : priceBookAsOfClient.getIfAvailable();
                 if (client == null
                         || request.effectiveDate() == null
-                        || isBlank(request.productExternalId())) {
+                        || isBlank(request.productExternalId())
+                        || (request.priceBookId() != null && request.priceBookId() <= 0)) {
                     throw unprocessable(
                             "LIST mode requires PriceBookAsOfClient, effectiveDate, and productExternalId; no fallback to contracted price",
                             UNRESOLVED_BASIS);
                 }
+                String requestedRegion = blankToNull(request.region());
                 Optional<PriceBookAsOfClient.ResolvedAsOfPrice> resolved;
                 try {
                     resolved = client.resolveAsOf(new PriceBookAsOfClient.PriceBookAsOfQuery(
                             request.effectiveDate(),
                             request.productExternalId().trim(),
                             currencyCode,
-                            blankToNull(request.region()),
+                            requestedRegion,
                             blankToNull(request.unitOfMeasure()),
                             request.priceBookId()));
                 } catch (RuntimeException ex) {
@@ -127,6 +132,29 @@ public class AmendmentPricePolicyService {
                 PriceBookAsOfClient.ResolvedAsOfPrice asOf = resolved.get();
                 if (asOf.listUnit() == null || asOf.listUnit().signum() < 0 || isBlank(asOf.versionId())) {
                     throw unprocessable("As-of list price response is incomplete", UNRESOLVED_BASIS);
+                }
+                if (asOf.currency() != null && !asOf.currency().trim().equalsIgnoreCase(currencyCode)) {
+                    throw unprocessable(
+                            "Resolved price book currency '" + asOf.currency()
+                                    + "' does not match requested currency '" + currencyCode + "'",
+                            PRICEBOOK_CURRENCY_MISMATCH);
+                }
+                if (requestedRegion != null && asOf.region() != null
+                        && !asOf.region().trim().equalsIgnoreCase(requestedRegion)) {
+                    throw unprocessable(
+                            "Resolved price book region '" + asOf.region()
+                                    + "' does not match requested region '" + requestedRegion + "'",
+                            PRICEBOOK_REGION_MISMATCH);
+                }
+                if (Boolean.FALSE.equals(asOf.active())) {
+                    throw unprocessable("Resolved price book is not active", PRICEBOOK_INACTIVE);
+                }
+                if (request.priceBookId() != null && asOf.priceBookId() != null
+                        && !request.priceBookId().equals(asOf.priceBookId())) {
+                    throw unprocessable("Resolved priceBookId does not match requested priceBookId", UNRESOLVED_BASIS);
+                }
+                if (asOf.effectiveDate() != null && asOf.effectiveDate().isAfter(request.effectiveDate())) {
+                    throw unprocessable("Resolved price book entry is not effective on requested date", UNRESOLVED_BASIS);
                 }
                 effectiveUnitPrice = unitScale(asOf.listUnit());
                 resolvedListUnitPrice = effectiveUnitPrice;

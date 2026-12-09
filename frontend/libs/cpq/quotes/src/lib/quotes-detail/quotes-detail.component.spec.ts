@@ -112,7 +112,9 @@ describe('QuotesDetailComponent', () => {
     submitSpy = vi.fn(() =>
       of({
         ...toQuoteDto(MOCK_QUOTES[0]),
-        status: 'IN_REVIEW',
+        status: 'PENDING_APPROVAL',
+        approvalState: 'PENDING',
+        approvalTier: 'DEAL_DESK',
       }),
     );
     approveSpy = vi.fn(() =>
@@ -392,8 +394,30 @@ describe('QuotesDetailComponent', () => {
     expect(selectedQuote()?.totalAmount).toBe(99999);
 
     component.onSubmit();
-    expect(submitSpy).toHaveBeenCalledWith(1);
-    expect(selectedQuote()?.status).toBe('IN_REVIEW');
+    expect(submitSpy).toHaveBeenCalledWith(1, 0);
+    expect(selectedQuote()?.status).toBe('PENDING_APPROVAL');
+    expect(selectedQuote()?.approvalTier).toBe('DEAL_DESK');
+  });
+
+  it('DRG-1004 passes quote expectedVersion (and no client tier) when submitting for approval from quote detail', () => {
+    selectedQuote.set({ ...toQuoteDto(MOCK_QUOTES[0]), status: 'DRAFT', version: 5 });
+    submitSpy.mockReturnValueOnce(
+      of({
+        ...toQuoteDto(MOCK_QUOTES[0]),
+        status: 'PENDING_APPROVAL',
+        approvalState: 'PENDING',
+        approvalTier: 'SALES_VP',
+        version: 6,
+      }),
+    );
+    fixture.detectChanges();
+
+    component.onSubmit();
+
+    expect(submitSpy).toHaveBeenCalledWith(1, 5);
+    expect(selectedQuote()?.status).toBe('PENDING_APPROVAL');
+    expect(selectedQuote()?.approvalTier).toBe('SALES_VP');
+    expect(selectedQuote()?.version).toBe(6);
   });
 
   it('prompts before Submit while a confident tier advisory is undecided, and never blocks', () => {
@@ -416,7 +440,7 @@ describe('QuotesDetailComponent', () => {
       .find((b) => b.textContent?.trim() === 'Submit anyway');
     submitAnyway?.click();
     fixture.detectChanges();
-    expect.soft(submitSpy).toHaveBeenCalledWith(1);
+    expect.soft(submitSpy).toHaveBeenCalledWith(1, 0);
     expect(host.querySelector('[data-testid="advisory-prompt"]')).toBeNull();
   });
 
@@ -529,7 +553,7 @@ describe('QuotesDetailComponent', () => {
     selectedQuote.set({ ...toQuoteDto(MOCK_QUOTES[0]), status: 'DRAFT', approvalState: 'PENDING', rampGovernance: { governingPeriod: 1 } });
     expect(component.canSubmit()).toBe(true);
     component.onSubmit();
-    expect(submitSpy).toHaveBeenCalledWith(1);
+    expect(submitSpy).toHaveBeenCalledWith(1, 0);
   });
 
   it('allows a bound pending ramp edit, then reprices the stale draft returned by the server', () => {
@@ -1510,7 +1534,7 @@ describe('QuotesDetailComponent', () => {
 
   it('shows a success toast after Submit', () => {
     component.onSubmit();
-    expect(submitSpy).toHaveBeenCalledWith(1);
+    expect(submitSpy).toHaveBeenCalledWith(1, 0);
     expect(notificationSuccessSpy).toHaveBeenCalled();
   });
 

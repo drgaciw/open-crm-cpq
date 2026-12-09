@@ -124,6 +124,19 @@ class QuoteApprovalSubmitSecurityTest {
     }
 
     @Test
+    @DisplayName("DRG-1004: POST /api/v1/quotes/{id}/approvals accepts { expectedVersion } without tier for server-side derivation")
+    void submitWithoutClientTierIs201() throws Exception {
+        when(APPROVALS.submitForApproval(any(), any())).thenReturn(
+                ApprovalRequestDto.builder().id(99L).quoteId(9L).tier(ApprovalTier.SALES_VP).status(ApprovalStatus.PENDING).build());
+        org.junit.jupiter.api.Assertions.assertEquals(201, call(LEGACY, TestTokens.user("bob", "CPQ.User").bearer(),
+                "{\"expectedVersion\":3}"));
+        var captor = org.mockito.ArgumentCaptor.forClass(ApprovalSubmitRequest.class);
+        verify(APPROVALS).submitForApproval(org.mockito.ArgumentMatchers.eq(9L), captor.capture());
+        org.junit.jupiter.api.Assertions.assertNull(captor.getValue().getTier());
+        org.junit.jupiter.api.Assertions.assertEquals(3L, captor.getValue().getExpectedVersion());
+    }
+
+    @Test
     @DisplayName("a service token has no seller role: 403 on both routes")
     void serviceTokenIs403() throws Exception {
         String bearer = TestTokens.service("quote-service", "Internal.Invoke").bearer();

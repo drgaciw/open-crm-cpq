@@ -116,6 +116,8 @@ public class ContractVisibilityService {
                     INVALID_OWNER);
         }
         verifyContractTenant(tenantId, contractId);
+        lockContractOwnership(tenantId, contractId);
+        verifyContractTenant(tenantId, contractId);
 
         String previousOwner = findOwnerActorId(contractId);
         boolean isOwner = previousOwner != null && previousOwner.equals(caller.actorId());
@@ -195,8 +197,38 @@ public class ContractVisibilityService {
                 },
                 tenantId,
                 contractId);
-        List<UUID> ids = events.stream().map(OwnershipAuditEventDto::eventId).toList();
-        return new AuditVisibilityResponse(contractId, true, ids, events, 0);
+        List<UUID> amendmentEventIds = jdbc.query("""
+                SELECT e.event_id
+                  FROM amendment_document_events e
+                  JOIN amendment_documents d
+                    ON d.id = e.document_id
+                 WHERE d.tenant_id = ?
+                   AND d.contract_id = ?
+                   AND d.is_deleted = false
+                   AND e.tenant_id = d.tenant_id
+                 ORDER BY e.occurred_at ASC, e.seq_no ASC, e.event_id ASC
+                """,
+                (rs, rowNum) -> rs.getObject("event_id", UUID.class),
+                tenantId,
+                contractId);
+        List<UUID> ids = new java.util.ArrayList<>(events.size() + amendmentEventIds.size());
+        for (OwnershipAuditEventDto event : events) {
+            ids.add(event.eventId());
+        }
+        ids.addAll(amendmentEventIds);
+        return new AuditVisibilityResponse(contractId, true, List.copyOf(ids), events, 0);
+    }
+
+    /**
+     * Acquires a transaction-scoped PostgreSQL advisory lock keyed on {@code (tenantId, contractId)} so concurrent
+     * ownership transfers and work-queue assignments serialize atomically without TOCTOU overwrites (DRG-1015).
+     */
+    public void lockContractOwnership(UUID tenantId, UUID contractId) {
+        if (tenantId == null || contractId == null) {
+            return;
+        }
+        String lockKey = "cam:contract-ownership:" + tenantId + ":" + contractId;
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null, lockKey);
     }
 
     @Transactional

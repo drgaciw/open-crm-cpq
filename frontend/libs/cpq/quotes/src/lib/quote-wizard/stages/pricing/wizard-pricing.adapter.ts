@@ -488,9 +488,12 @@ export class WizardPricingAdapter {
     );
   }
 
-  /** Submits a freshly calculated quote for approval via QuoteService.submit. */
-  submitForApproval(quoteId: number): Observable<PricingMutationResult> {
-    return this.quoteService.submit(quoteId).pipe(
+  /**
+   * Submits a freshly calculated quote for server-derived approval via QuoteService.submit
+   * (`POST /api/v1/quotes/{id}/approvals` with `{ expectedVersion }` only — no client tier).
+   */
+  submitForApproval(quoteId: number, expectedVersion: number): Observable<PricingMutationResult> {
+    return this.quoteService.submit(quoteId, expectedVersion).pipe(
       map((quote): PricingMutationResult => ({ ok: true, quote })),
       catchError((error: unknown) =>
         of<PricingMutationResult>({

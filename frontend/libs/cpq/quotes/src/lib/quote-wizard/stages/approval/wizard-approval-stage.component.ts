@@ -575,8 +575,10 @@ export class WizardApprovalStageComponent {
     if (!this.canSubmit()) {
       return;
     }
-    const quoteId = this.quote().id;
-    this.executeAction('submit', () => this.adapter.submit(quoteId));
+    const currentQuote = this.quote();
+    this.executeAction('submit', () =>
+      this.adapter.submit(currentQuote.id, currentQuote.version ?? 0),
+    );
   }
 
   onApprove(): void {

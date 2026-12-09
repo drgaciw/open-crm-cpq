@@ -204,12 +204,27 @@ class QuoteToRevenueSagaEngineTest {
         assertThat(dup2.id()).isEqualTo(first.id());
         assertThat(commandPort.commandsForSaga(first.id())).hasSize(1);
 
-        // Retryable rejection moves attempt 1 -> attempt 2
+        // Retryable rejection schedules attempt 2 with durable retryReadyAt backoff (NOT dispatched synchronously)
         SagaCommand attempt1Cmd = commandPort.latestCommand(first.id());
         SagaInstance afterRetry = engine.handleReply(SagaStepReply.rejected(
                 first.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, attempt1Cmd.commandId(), true, "Transient failure", "reply-rej-1"));
         assertThat(afterRetry.currentAttempt()).isEqualTo(2);
+        assertThat(afterRetry.deadlineAt()).isNull();
+        assertThat(afterRetry.retryReadyAt()).isEqualTo(START_TIME.plusSeconds(10));
+        assertThat(commandPort.commandsForSaga(first.id())).hasSize(1);
+
+        // Sweeping before retryReadyAt expires does NOT dispatch attempt 2
+        clock.advance(Duration.ofSeconds(9));
+        assertThat(sweeper.sweepDueDeadlines()).isEmpty();
+        assertThat(commandPort.commandsForSaga(first.id())).hasSize(1);
+
+        // Once backoff elapses, sweeper dispatches attempt 2
+        clock.advance(Duration.ofSeconds(1));
+        List<SagaInstance> dispatched = sweeper.sweepDueRetries();
+        assertThat(dispatched).hasSize(1);
+        assertThat(dispatched.get(0).retryReadyAt()).isNull();
+        assertThat(dispatched.get(0).deadlineAt()).isEqualTo(clock.instant().plus(properties.deadlineFor(Q2rSagaStep.CREATE_CONTRACT)));
         assertThat(commandPort.commandsForSaga(first.id())).hasSize(2);
 
         // Duplicate of attempt 1 rejection is ignored
@@ -512,5 +527,140 @@ class QuoteToRevenueSagaEngineTest {
                 KafkaTopics.QUOTE_STATUS_ACCEPTED, 0, 44L, "missing", "{\"tenantId\":\"tenant-a\"}");
         assertThatThrownBy(() -> listener.onQuoteAccepted(missingQuoteId))
                 .isInstanceOf(NonRetryableEventException.class);
+    }
+
+    @Test
+    @DisplayName("DRG-1018 Defect #3: durable retry_ready_at backoff defers forward and compensation retries until backoff elapses")
+    void durableRetryBackoffDefersForwardAndCompensationDispatch() {
+        properties.setMaxRetries(2); // 10s then 20s exponential backoff
+        QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-backoff-1", "tenant-a", true);
+        SagaInstance started = engine.startFromQuoteAccepted(event, "evt-bo-1", "evt-bo-1");
+
+        // Attempt 1 retryable rejection -> schedules attempt 2 at +10s without synchronous dispatch
+        SagaCommand cmd1 = commandPort.latestCommand(started.id());
+        SagaInstance afterRej1 = engine.handleReply(SagaStepReply.rejected(
+                started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
+                1, cmd1.commandId(), true, "Transient 503", "rej-1"));
+        assertThat(afterRej1.currentAttempt()).isEqualTo(2);
+        assertThat(afterRej1.deadlineAt()).isNull();
+        assertThat(afterRej1.retryReadyAt()).isEqualTo(START_TIME.plusSeconds(10));
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(1);
+
+        // Before +10s: sweeper does not dispatch
+        clock.advance(Duration.ofSeconds(9));
+        assertThat(sweeper.sweepDueDeadlines()).isEmpty();
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(1);
+
+        // At +10s: sweeper dispatches attempt 2
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(sweeper.sweepDueDeadlines()).hasSize(1);
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(2);
+        SagaCommand cmd2 = commandPort.latestCommand(started.id());
+        assertThat(cmd2.attempt()).isEqualTo(2);
+
+        // Attempt 2 retryable rejection -> schedules attempt 3 at +20s (2.0x multiplier) without synchronous dispatch
+        Instant t2 = clock.instant();
+        SagaInstance afterRej2 = engine.handleReply(SagaStepReply.rejected(
+                started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
+                2, cmd2.commandId(), true, "Still busy", "rej-2"));
+        assertThat(afterRej2.currentAttempt()).isEqualTo(3);
+        assertThat(afterRej2.deadlineAt()).isNull();
+        assertThat(afterRej2.retryReadyAt()).isEqualTo(t2.plusSeconds(20));
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(2);
+
+        clock.advance(Duration.ofSeconds(19));
+        assertThat(sweeper.sweepDueRetries()).isEmpty();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(sweeper.sweepDueRetries()).hasSize(1);
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(3);
+
+        // Exhaust attempt 3 -> enters COMPENSATING (VOID_CONTRACT attempt 1), then retryable rejection defers comp attempt 2
+        SagaCommand cmd3 = commandPort.latestCommand(started.id());
+        SagaInstance compStarted = engine.handleReply(SagaStepReply.rejected(
+                started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
+                3, cmd3.commandId(), true, "Exhausted", "rej-3"));
+        assertThat(compStarted.state()).isEqualTo(SagaState.COMPENSATING);
+        SagaCommand comp1 = commandPort.latestCommand(started.id());
+        assertThat(comp1.direction()).isEqualTo(SagaStepDirection.COMPENSATION);
+
+        Instant tComp = clock.instant();
+        SagaInstance compRetry = engine.handleReply(SagaStepReply.rejected(
+                started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.COMPENSATION,
+                1, comp1.commandId(), true, "Compensator 503", "comp-rej-1"));
+        assertThat(compRetry.compensationAttempt()).isEqualTo(2);
+        assertThat(compRetry.deadlineAt()).isNull();
+        assertThat(compRetry.retryReadyAt()).isEqualTo(tComp.plusSeconds(10));
+        assertThat(commandPort.compensationCommandsForSaga(started.id())).hasSize(1);
+
+        clock.advance(Duration.ofSeconds(10));
+        assertThat(sweeper.sweepDueRetries()).hasSize(1);
+        assertThat(commandPort.compensationCommandsForSaga(started.id())).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("DRG-1018 Defect #4: manual releaseHold is rejected while MISSING_SOURCE_DATA lacks lineItems")
+    void manualReleaseHoldRejectedWhileMissingSourceDataLacksLineItems() {
+        QuoteAcceptedEvent missingLines = SagaTestFixtures.quoteAcceptedWithoutLineItems("quote-no-release-1", "tenant-a");
+        SagaInstance held = engine.startFromQuoteAccepted(missingLines, "evt-nr-1", "evt-nr-1");
+        assertThat(held.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(held.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+
+        assertThatThrownBy(() -> engine.releaseHold(held.id(), "tenant-a", "user:ops-1", "Premature manual release"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("MISSING_SOURCE_DATA");
+
+        // Saga stays ON_HOLD with zero commands dispatched
+        SagaInstance stillHeld = repository.findById(held.id()).orElseThrow();
+        assertThat(stillHeld.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(stillHeld.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+        assertThat(commandPort.commandsForSaga(held.id())).isEmpty();
+
+        // Empty list also cannot repair MISSING_SOURCE_DATA
+        QuoteAcceptedEvent emptyLines = SagaTestFixtures.quoteAcceptedWithoutLineItems("quote-no-release-1", "tenant-a");
+        emptyLines.setLineItems(List.of());
+        SagaInstance stillHeldAfterEmpty = engine.startFromQuoteAccepted(emptyLines, "evt-nr-2", "evt-nr-2");
+        assertThat(stillHeldAfterEmpty.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(commandPort.commandsForSaga(held.id())).isEmpty();
+
+        // Only a repaired event with non-empty lineItems resumes execution
+        QuoteAcceptedEvent repaired = SagaTestFixtures.quoteAccepted("quote-no-release-1", "tenant-a", false);
+        SagaInstance resumed = engine.startFromQuoteAccepted(repaired, "evt-nr-3", "evt-nr-3");
+        assertThat(resumed.state()).isEqualTo(SagaState.RUNNING);
+        assertThat(resumed.holdReason()).isNull();
+        assertThat(commandPort.commandsForSaga(held.id())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("DRG-1018 Defect #5: replies arriving while ON_HOLD are durably buffered and applied on releaseHold")
+    void repliesArrivingWhileOnHoldAreBufferedAndAppliedOnReleaseHold() {
+        QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-hold-reply-1", "tenant-a", true);
+        SagaInstance started = engine.startFromQuoteAccepted(event, "evt-hr-1", "evt-hr-1");
+        SagaCommand contractCmd = commandPort.latestCommand(started.id());
+
+        // Place operator hold while CREATE_CONTRACT attempt 1 is in flight
+        engine.placeHold(started.id(), "tenant-a", SagaHoldReason.MANUAL, "user:ops-1", "Audit pause");
+
+        // Participant completes CREATE_CONTRACT while saga is ON_HOLD
+        SagaStepReply completedWhileHeld = SagaStepReply.succeeded(
+                started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
+                1, contractCmd.commandId(), "reply-during-hold");
+        SagaInstance whileHeld = engine.handleReply(completedWhileHeld);
+        assertThat(whileHeld.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(repository.findHeldReplies(started.id())).hasSize(1);
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(1); // SUBMIT_ORDER not dispatched yet
+
+        // Duplicate delivery of the same held reply is idempotent
+        engine.handleReply(completedWhileHeld);
+        assertThat(repository.findHeldReplies(started.id())).hasSize(1);
+
+        // Releasing hold drains and applies the buffered reply -> immediately advances to SUBMIT_ORDER!
+        SagaInstance resumed = engine.releaseHold(started.id(), "tenant-a", "user:ops-1", "Audit cleared");
+        assertThat(resumed.state()).isEqualTo(SagaState.RUNNING);
+        assertThat(resumed.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
+        assertThat(resumed.completedSteps()).containsExactly(Q2rSagaStep.CREATE_CONTRACT);
+        assertThat(repository.findHeldReplies(started.id())).isEmpty();
+        assertThat(commandPort.forwardCommandsForSaga(started.id()))
+                .extracting(SagaCommand::commandName)
+                .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER");
     }
 }

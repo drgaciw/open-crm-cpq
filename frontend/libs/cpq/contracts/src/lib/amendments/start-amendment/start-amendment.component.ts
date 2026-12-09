@@ -40,6 +40,7 @@ import {
 } from '../lifecycle-amendment.service';
 
 interface AmendmentLineFormGroup {
+  changeLineRef: FormControl<string>;
   action: FormControl<AmendmentActionCode>;
   targetSubscriptionId: FormControl<string>;
   sourceAcceptedLineUuid: FormControl<string>;
@@ -389,6 +390,8 @@ export class StartAmendmentComponent implements OnInit {
   readonly error = signal<AmendmentApiError | null>(null);
   private readonly lineCount = signal(1);
   private activeIdempotencyKey: string | null = null;
+  private cachedSubmission: { idempotencyKey: string; payload: CreateAmendmentRequest } | null =
+    null;
 
   readonly form = this.fb.group({
     signaturePolicy: this.fb.nonNullable.control<AmendmentSignaturePolicy>('CLICK_THROUGH', [
@@ -432,6 +435,7 @@ export class StartAmendmentComponent implements OnInit {
     this.contractId.set(this.route.snapshot.paramMap.get('id') ?? '');
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.activeIdempotencyKey = null;
+      this.cachedSubmission = null;
     });
   }
 
@@ -439,6 +443,7 @@ export class StartAmendmentComponent implements OnInit {
     this.linesArray.push(this.buildLineGroup('ADD'));
     this.lineCount.set(this.linesArray.length);
     this.activeIdempotencyKey = null;
+    this.cachedSubmission = null;
   }
 
   removeLine(index: number): void {
@@ -448,6 +453,7 @@ export class StartAmendmentComponent implements OnInit {
     this.linesArray.removeAt(index);
     this.lineCount.set(this.linesArray.length);
     this.activeIdempotencyKey = null;
+    this.cachedSubmission = null;
   }
 
   submit(): void {
@@ -473,11 +479,15 @@ export class StartAmendmentComponent implements OnInit {
       return;
     }
 
-    if (!this.activeIdempotencyKey) {
-      this.activeIdempotencyKey = generateIdempotencyKey();
+    if (!this.cachedSubmission) {
+      const idempotencyKey = this.activeIdempotencyKey ?? generateIdempotencyKey();
+      this.activeIdempotencyKey = idempotencyKey;
+      this.cachedSubmission = {
+        idempotencyKey,
+        payload: this.buildPayload(),
+      };
     }
-    const idempotencyKey = this.activeIdempotencyKey;
-    const payload = this.buildPayload();
+    const { idempotencyKey, payload } = this.cachedSubmission;
 
     this.submitting.set(true);
     this.service
@@ -487,6 +497,7 @@ export class StartAmendmentComponent implements OnInit {
         next: (created) => {
           this.submitting.set(false);
           this.activeIdempotencyKey = null;
+          this.cachedSubmission = null;
           void this.router.navigate(['/contracts', contractId, 'amendments', created.id]);
         },
         error: (err: unknown) => {
@@ -503,6 +514,7 @@ export class StartAmendmentComponent implements OnInit {
   private buildLineGroup(action: AmendmentActionCode = 'UPDATE'): FormGroup<AmendmentLineFormGroup> {
     const today = todayIso();
     return this.fb.group<AmendmentLineFormGroup>({
+      changeLineRef: this.fb.nonNullable.control(generateIdempotencyKey()),
       action: this.fb.nonNullable.control(action, [Validators.required]),
       targetSubscriptionId: this.fb.nonNullable.control('', [Validators.required]),
       sourceAcceptedLineUuid: this.fb.nonNullable.control(''),
@@ -559,7 +571,7 @@ export class StartAmendmentComponent implements OnInit {
       const source = line.sourceAcceptedLineUuid.trim();
       const effectiveTo = line.effectiveTo.trim();
       return {
-        changeLineRef: generateIdempotencyKey(),
+        changeLineRef: line.changeLineRef,
         action,
         category,
         targetType: 'SUBSCRIPTION',

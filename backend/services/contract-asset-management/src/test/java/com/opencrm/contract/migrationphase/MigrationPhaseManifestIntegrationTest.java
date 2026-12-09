@@ -193,6 +193,64 @@ class MigrationPhaseManifestIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("SUBSCRIPTION_NOT_FOUND"));
 
+        // DRG-1015: bare expansionApproved=true without trusted approvalEvidence fails closed 409 MANIFEST_UNAPPROVED
+        mockMvc.perform(post(MigrationPhaseManifestController.BASE_PATH + "/preview")
+                        .header(HttpHeaders.AUTHORIZATION, adminA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "executionDate": "2026-10-02",
+                                  "windowEndDate": "2027-06-30",
+                                  "expansionApproved": true
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("MANIFEST_UNAPPROVED"));
+
+        // DRG-1015: forged audit:<missing-uuid> reference fails closed 409 MANIFEST_UNAPPROVED
+        mockMvc.perform(post(MigrationPhaseManifestController.BASE_PATH + "/preview")
+                        .header(HttpHeaders.AUTHORIZATION, adminA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "executionDate": "2026-10-02",
+                                  "windowEndDate": "2027-06-30",
+                                  "expansionApproved": true,
+                                  "approvalEvidence": {
+                                    "ownerApprovalActor": "drg",
+                                    "ownerApprovalTimestamp": "2026-12-08T20:05:00Z",
+                                    "restorePointId": "rp-20261208",
+                                    "dryRunVerified": true,
+                                    "approvalReference": "audit:%s"
+                                  }
+                                }
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("MANIFEST_UNAPPROVED"));
+
+        // DRG-1015: trusted approvalEvidence allows expanded read-only preview with zero writes
+        mockMvc.perform(post(MigrationPhaseManifestController.BASE_PATH + "/preview")
+                        .header(HttpHeaders.AUTHORIZATION, adminA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "executionDate": "2026-10-02",
+                                  "windowEndDate": "2027-06-30",
+                                  "expansionApproved": true,
+                                  "approvalEvidence": {
+                                    "ownerApprovalActor": "drg",
+                                    "ownerApprovalTimestamp": "2026-12-08T20:05:00Z",
+                                    "restorePointId": "rp-20261208",
+                                    "dryRunVerified": true,
+                                    "approvalReference": "CHG-598-EXPANSION-APPROVED"
+                                  }
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.manifestSubscriptionIds.length()").value(3))
+                .andExpect(jsonPath("$.data.backfillInvoked").value(false))
+                .andExpect(jsonPath("$.data.headerWritten").value(false));
+
         // Exact zero-write invariance across all 5 tables
         assertThat(countTable("contracts")).isEqualTo(contractsBefore);
         assertThat(countTable("subscriptions")).isEqualTo(subscriptionsBefore);

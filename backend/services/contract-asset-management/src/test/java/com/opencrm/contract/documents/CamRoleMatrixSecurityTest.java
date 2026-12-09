@@ -44,6 +44,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -115,6 +116,8 @@ class CamRoleMatrixSecurityTest {
         routes.add(new Route("activate", HttpMethod.POST, "/api/v1/subscriptions/1/activate", TIERS));
         routes.add(new Route("suspend", HttpMethod.POST, "/api/v1/subscriptions/1/suspend", TIERS));
         routes.add(new Route("cancel", HttpMethod.POST, "/api/v1/subscriptions/1/cancel", TIERS));
+        routes.add(new Route("amendment list", HttpMethod.GET, "/api/v1/contracts/" + UUID.randomUUID() + "/amendments",
+                COMMERCIAL));
         routes.add(new Route("amendment create", HttpMethod.POST, "/api/v1/contracts/" + UUID.randomUUID() + "/amendments",
                 COMMERCIAL));
         routes.add(new Route("amendment read", HttpMethod.GET, AMENDMENT, COMMERCIAL));
@@ -140,6 +143,8 @@ class CamRoleMatrixSecurityTest {
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
         reset(SUBSCRIPTIONS, DETAIL, RAMP, DOCUMENTS, REVISIONS);
+        when(DOCUMENTS.listByContractForTenant(any(), anyInt(), anyInt(), any()))
+                .thenReturn(new AmendmentPageView(List.of(), 0, 20, 0L, 0));
         when(DOCUMENTS.createForHttp(any(), any(), any())).thenReturn(mock(AmendmentOutcome.class));
         when(REVISIONS.openForHttp(any(), any(), any())).thenReturn(mock(AmendmentOutcome.class));
     }

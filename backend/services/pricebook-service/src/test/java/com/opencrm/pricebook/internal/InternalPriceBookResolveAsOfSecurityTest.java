@@ -99,7 +99,8 @@ class InternalPriceBookResolveAsOfSecurityTest {
         reset(BATCH_SERVICE, AS_OF_SERVICE);
         when(AS_OF_SERVICE.resolveAsOf(any())).thenReturn(new ResolveAsOfResponse(
                 10L, "pb-10-v2", 101L, "SKU-SAAS-PRO", "USD", "EACH",
-                LocalDate.of(2026, 11, 1), new BigDecimal("52.0000"), new BigDecimal("40.0000")));
+                LocalDate.of(2026, 11, 1), new BigDecimal("52.0000"), new BigDecimal("40.0000"),
+                "NA", PriceBookAsOfResolutionService.ACTIVE_STATUS));
     }
 
     @Test
@@ -111,7 +112,9 @@ class InternalPriceBookResolveAsOfSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.priceBookVersionId").value("pb-10-v2"))
-                .andExpect(jsonPath("$.data.listPrice").value(52.0));
+                .andExpect(jsonPath("$.data.listPrice").value(52.0))
+                .andExpect(jsonPath("$.data.region").value("NA"))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
         verify(AS_OF_SERVICE).resolveAsOf(new ResolveAsOfRequest(
                 LocalDate.of(2026, 11, 1), "SKU-SAAS-PRO", "USD", null, null, null));
     }

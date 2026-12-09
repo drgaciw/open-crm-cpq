@@ -73,6 +73,7 @@ class AmendmentWorkflow {
     private final ObjectMapper json;
     private final LegalReviewEvidence legalReviewEvidence;
     private final TransactionTemplate business;
+    private final TransactionTemplate readTx;
     private final TransactionTemplate auditTx;
 
     AmendmentWorkflow(EntityManager entityManager, AmendmentDocumentRepository documents,
@@ -87,6 +88,8 @@ class AmendmentWorkflow {
         this.json = json;
         this.legalReviewEvidence = legalReviewEvidence;
         this.business = new TransactionTemplate(transactions);
+        this.readTx = new TransactionTemplate(transactions);
+        this.readTx.setReadOnly(true);
         this.auditTx = new TransactionTemplate(transactions);
         this.auditTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -103,6 +106,55 @@ class AmendmentWorkflow {
         AmendmentDocument document = load(id);
         requireTenant(document, context);
         return view(document);
+    }
+
+    AmendmentPageView listByContractForTenant(UUID contractId, int page, int size, CommandContext context) {
+        return readTx.execute(status -> {
+            ContractHeader contract = entityManager.find(ContractHeader.class, contractId);
+            if (contract == null) {
+                throw new ResourceNotFoundException("Contract", contractId.toString());
+            }
+            requireTenant(contract.getTenantId(), "Contract", contractId, context);
+            int safePage = Math.max(0, page);
+            int safeSize = Math.min(Math.max(1, size), 100);
+            Long count = entityManager.createQuery(
+                            "select count(d) from AmendmentDocument d "
+                                    + "where d.tenantId = :tenantId and d.contractId = :contractId and d.deleted = false",
+                            Long.class)
+                    .setParameter("tenantId", context.tenantId())
+                    .setParameter("contractId", contractId)
+                    .getSingleResult();
+            long totalElements = count == null ? 0L : count;
+            List<AmendmentDocument> rows = totalElements == 0L ? List.of() : entityManager.createQuery(
+                            "select d from AmendmentDocument d "
+                                    + "where d.tenantId = :tenantId and d.contractId = :contractId and d.deleted = false "
+                                    + "order by d.createdAt desc, d.id desc",
+                            AmendmentDocument.class)
+                    .setParameter("tenantId", context.tenantId())
+                    .setParameter("contractId", contractId)
+                    .setFirstResult(safePage * safeSize)
+                    .setMaxResults(safeSize)
+                    .getResultList();
+            List<AmendmentSummaryView> content = rows.stream()
+                    .map(d -> new AmendmentSummaryView(
+                            d.getId(),
+                            d.getContractId(),
+                            d.getProvisionalNumber(),
+                            d.getAmendmentSeq(),
+                            d.getAmendmentNumber(),
+                            d.getDocumentKind(),
+                            d.getStatus(),
+                            d.getSignaturePolicy(),
+                            d.getActionDate(),
+                            d.getContractEffectiveDate(),
+                            version(d),
+                            d.getCurrencyCode(),
+                            d.getTcvDelta(),
+                            d.getArrDelta()))
+                    .toList();
+            int totalPages = totalElements == 0L ? 0 : (int) ((totalElements + safeSize - 1L) / safeSize);
+            return new AmendmentPageView(content, safePage, safeSize, totalElements, totalPages);
+        });
     }
 
     AmendmentView submit(UUID id, int version, CommandContext context) {
@@ -282,12 +334,24 @@ class AmendmentWorkflow {
             throw AmendmentCommandException.rule(document.getId(), "V8", "currency does not match the document", context);
         }
         List<AmendmentDocumentLine> lines = lines(document.getId(), revisionNo);
-        if (lines.size() != command.lines().size()) {
-            throw AmendmentCommandException.rule(document.getId(), "V8", "priced lines do not match the revision", context);
+        Set<UUID> requiredPriceableRefs = new LinkedHashSet<>();
+        for (AmendmentDocumentLine line : lines) {
+            if (line.getApplyTargetType() != ApplyTargetType.NONE) {
+                requiredPriceableRefs.add(line.getChangeLineRef());
+            }
         }
+        Set<UUID> seenRefs = new LinkedHashSet<>();
         for (PricedLine priced : command.lines()) {
+            if (!seenRefs.add(priced.changeLineRef())) {
+                throw AmendmentCommandException.rule(document.getId(), "V8", "duplicate priced line on the revision", context);
+            }
             AmendmentDocumentLine line = lines.stream().filter(item -> item.getChangeLineRef().equals(priced.changeLineRef())).findFirst()
                     .orElseThrow(() -> AmendmentCommandException.rule(document.getId(), "V8", "priced line is not on the revision", context));
+            if (line.getApplyTargetType() == ApplyTargetType.NONE
+                    && (priced.unitPrice() != null || priced.netAmount() != null)) {
+                throw AmendmentCommandException.rule(document.getId(), "V8",
+                        "NONE target line cannot carry unitPrice or netAmount", context);
+            }
             line.setProductExternalId(priced.productExternalId());
             line.setPricebookVersion(priced.pricebookVersion());
             line.setConfigurationHash(priced.configurationHash());
@@ -298,6 +362,9 @@ class AmendmentWorkflow {
             line.setUnitPrice(priced.unitPrice());
             line.setNetAmount(priced.netAmount());
             line.setUpdatedBy(context.actorId());
+        }
+        if (!seenRefs.containsAll(requiredPriceableRefs)) {
+            throw AmendmentCommandException.rule(document.getId(), "V8", "priced lines do not match the revision", context);
         }
         document.setTcvDelta(command.tcvDelta());
         document.setArrDelta(command.arrDelta());
@@ -327,8 +394,10 @@ class AmendmentWorkflow {
             throw refusal(document, submit, context);
         }
         List<AmendmentDocumentLine> submittedLines = lines(document.getId(), document.getCurrentRevisionNo());
-        if (submittedLines.stream().anyMatch(line -> line.getConfigurationHash() == null
-                || line.getProductExternalId() == null || line.getPricebookVersion() == null)) {
+        if (submittedLines.stream()
+                .filter(line -> line.getApplyTargetType() != ApplyTargetType.NONE)
+                .anyMatch(line -> line.getConfigurationHash() == null
+                        || line.getProductExternalId() == null || line.getPricebookVersion() == null)) {
             throw AmendmentCommandException.rule(document.getId(), "V9", "product, pricebook or configuration pin is missing", context);
         }
         for (RuleFailure failure : AmendmentValidationRules.onSubmit(facts(document))) {
@@ -536,11 +605,12 @@ class AmendmentWorkflow {
     }
 
     private CommercialLine commercialLine(AmendmentDocumentLine line) {
+        int unitNo = line.getApplicationUnitNo() == null ? 0 : line.getApplicationUnitNo();
         return new CommercialLine(line.getChangeLineRef(), line.getLineNo(), line.getActionCode().name(),
                 line.getBusinessCategory().name(), line.getApplyTargetType().name(), line.getQuantitySemantics().name(),
                 line.getStartQty(), line.getDeltaQty(), line.getEndQty(), line.getMetric(), line.getEffectiveFrom(),
                 line.getEffectiveTo(), line.getChargeType().name(), line.getPriceAsOf().name(), line.getPolicySlot().name(),
-                line.getApplicationUnitNo(), 0L, line.getTargetSubscriptionId(), line.getSourceAcceptedLineUuid(),
+                unitNo, 0L, line.getTargetSubscriptionId(), line.getSourceAcceptedLineUuid(),
                 line.getProductExternalId(), line.getPricebookVersion(), line.getConfigurationHash(), line.getUnitPrice(),
                 line.getNetAmount(), line.getPolicyId(), line.getPolicyVersion(), line.getPolicyDecisionId(),
                 line.getPricingTraceId(), line.getOverrideValue(), line.getOverrideReasonCode(), line.getOverrideActor());
@@ -554,7 +624,10 @@ class AmendmentWorkflow {
     private SubmitFacts facts(AmendmentDocument document) {
         List<AmendmentDocumentLine> docLines = lines(document.getId(), document.getCurrentRevisionNo());
         List<AmendmentApplicationUnit> docUnits = units(document.getId());
-        AmendmentDocumentLine line = docLines.get(0);
+        AmendmentDocumentLine line = docLines.stream()
+                .filter(l -> l.getApplyTargetType() != ApplyTargetType.NONE)
+                .findFirst()
+                .orElse(docLines.get(0));
         ContractHeader contract = entityManager.find(ContractHeader.class, document.getContractId());
         SubscriptionFact subscription = subscription(line.getTargetSubscriptionId());
         SubmitFacts facts = SubmitFacts.passing();
@@ -585,7 +658,8 @@ class AmendmentWorkflow {
         facts.overrideRequested = line.getOverrideValue() != null || line.getOverrideActor() != null || line.getOverrideReasonCode() != null;
         facts.overrideComplete = line.getOverrideValue() != null && line.getOverrideActor() != null && line.getOverrideReasonCode() != null;
         facts.hasRemove = docLines.stream().anyMatch(l ->
-                l.getActionCode() == ActionCode.REMOVE || l.getActionCode() == ActionCode.TERMINATE);
+                l.getApplyTargetType() != ApplyTargetType.NONE
+                        && (l.getActionCode() == ActionCode.REMOVE || l.getActionCode() == ActionCode.TERMINATE));
         facts.removeAfterAdd = ApplicationUnitDependencyOrderer.isRemoveAfterAdd(docLines, docUnits);
         facts.unitKeysUnique = ApplicationUnitDependencyOrderer.areUnitKeysUnique(docUnits);
         return facts;
@@ -600,25 +674,26 @@ class AmendmentWorkflow {
         }
         int lineNo = 1;
         for (LineCommand line : lines) {
-            if (line.targetType() == ApplyTargetType.NONE) {
-                continue;
-            }
-            AmendmentApplicationUnit unit = entityManager.find(AmendmentApplicationUnit.class,
-                    new com.opencrm.contract.domain.documents.AmendmentApplicationUnitKey(document.getId(), line.applicationUnitNo()));
-            if (unit == null) {
-                unit = AmendmentApplicationUnit.builder()
-                        .documentId(document.getId())
-                        .unitNo(line.applicationUnitNo())
-                        .tenantId(document.getTenantId())
-                        .dependencyOrder(dependencyOrder.get(line.applicationUnitNo()))
-                        .targetType(line.targetType())
-                        .targetRef(line.targetSubscriptionId() == null ? "none" : line.targetSubscriptionId().toString())
-                        .observedCommercialRevision(line.observedCommercialRevision())
-                        .status(ApplicationUnitStatus.PENDING)
-                        .createdBy(context.actorId())
-                        .build();
-                entityManager.persist(unit);
-                entityManager.flush();
+            Integer applicationUnitNo = null;
+            if (line.targetType() != ApplyTargetType.NONE) {
+                applicationUnitNo = line.applicationUnitNo();
+                AmendmentApplicationUnit unit = entityManager.find(AmendmentApplicationUnit.class,
+                        new com.opencrm.contract.domain.documents.AmendmentApplicationUnitKey(document.getId(), applicationUnitNo));
+                if (unit == null) {
+                    unit = AmendmentApplicationUnit.builder()
+                            .documentId(document.getId())
+                            .unitNo(applicationUnitNo)
+                            .tenantId(document.getTenantId())
+                            .dependencyOrder(dependencyOrder.get(applicationUnitNo))
+                            .targetType(line.targetType())
+                            .targetRef(line.targetSubscriptionId() == null ? "none" : line.targetSubscriptionId().toString())
+                            .observedCommercialRevision(line.observedCommercialRevision())
+                            .status(ApplicationUnitStatus.PENDING)
+                            .createdBy(context.actorId())
+                            .build();
+                    entityManager.persist(unit);
+                    entityManager.flush();
+                }
             }
             AmendmentDocumentLine row = AmendmentDocumentLine.builder()
                     .id(UUID.randomUUID())
@@ -641,7 +716,7 @@ class AmendmentWorkflow {
                     .chargeType(line.chargeType())
                     .priceAsOf(line.priceAsOf())
                     .policySlot(line.policySlot())
-                    .applicationUnitNo(line.applicationUnitNo())
+                    .applicationUnitNo(applicationUnitNo)
                     .createdBy(context.actorId())
                     .build();
             entityManager.persist(row);
@@ -890,7 +965,10 @@ class AmendmentWorkflow {
                 .setParameter("id", documentId).getResultList();
     }
 
-    private long observed(UUID documentId, int unitNo) {
+    private long observed(UUID documentId, Integer unitNo) {
+        if (unitNo == null) {
+            return 0L;
+        }
         AmendmentApplicationUnit unit = entityManager.find(AmendmentApplicationUnit.class,
                 new com.opencrm.contract.domain.documents.AmendmentApplicationUnitKey(documentId, unitNo));
         return unit == null ? -1L : unit.getObservedCommercialRevision();

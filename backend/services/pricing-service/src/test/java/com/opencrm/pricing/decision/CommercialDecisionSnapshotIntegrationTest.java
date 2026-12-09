@@ -39,6 +39,14 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,7 +76,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
                 "opencrm.outbox.relay.enabled=false",
                 "spring.kafka.listener.auto-startup=false",
                 "spring.datasource.driver-class-name=org.postgresql.Driver",
-                "spring.datasource.hikari.maximum-pool-size=4",
+                "spring.datasource.hikari.maximum-pool-size=8",
                 "spring.autoconfigure.exclude="
                         + "com.azure.spring.cloud.autoconfigure.implementation.context.AzureTokenCredentialAutoConfiguration,"
                         + "com.azure.spring.cloud.autoconfigure.implementation.compatibility.AzureCompatibilityVerifierAutoConfiguration,"
@@ -245,6 +253,167 @@ class CommercialDecisionSnapshotIntegrationTest {
         assertThat(remigrated.migrationsExecuted).isEqualTo(1);
         assertThat(tableExists(rollbackJdbc, "commercial_decision_snapshots")).isTrue();
         assertThat(historyVersionCount(rollbackJdbc, "21")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("DRG-1017 concurrent identical confirmations recover cleanly outside aborted tx (1x 201, N-1x 200 replay, zero 500s)")
+    void concurrentIdenticalConfirmationsRecoverWithoutAbortedTransactionErrors() throws Exception {
+        String userA = TestTokens.user("rep-race-id", "CPQ.User").tenant(TENANT_A).bearer();
+        int threads = 6;
+        int rounds = 5;
+
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            for (int round = 0; round < rounds; round++) {
+                String key = "pg-concurrent-identical-" + round;
+                CountDownLatch ready = new CountDownLatch(threads);
+                CountDownLatch start = new CountDownLatch(1);
+                List<Future<HttpResponse<String>>> futures = new ArrayList<>();
+
+                for (int t = 0; t < threads; t++) {
+                    final int idx = t;
+                    String inputs = (idx % 2 == 0)
+                            ? "{\"qty\": 10, \"base\": 115}"
+                            : "{\"base\": 115, \"qty\": 10}";
+                    String body = """
+                            {
+                              "idempotencyKey": "%s",
+                              "quoteId": "Q-612-RACE",
+                              "quoteLineId": "QL-1",
+                              "policyId": "RENEWAL_EXIT",
+                              "policyVersion": "v2026.1",
+                              "pricingMode": "RENEWAL_EXIT_RATE",
+                              "scheduleRevision": 4,
+                              "currencyCode": "USD",
+                              "confirmedUnitPrice": 120.5000,
+                              "confirmedExtendedAmount": 1205.0000,
+                              "inputsJson": %s,
+                              "outputsJson": {"unit": 120.5, "extended": 1205},
+                              "explanationsJson": ["RENEWAL_UPLIFT_APPLIED"],
+                              "previewOnly": false
+                            }
+                            """.formatted(key, inputs);
+                    futures.add(pool.submit(() -> {
+                        ready.countDown();
+                        assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                        return send("POST", BASE + "/confirm", body, userA);
+                    }));
+                }
+
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+
+                int createdCount = 0;
+                int replayedCount = 0;
+                List<String> ids = new ArrayList<>();
+                List<String> digests = new ArrayList<>();
+                for (Future<HttpResponse<String>> future : futures) {
+                    HttpResponse<String> resp = future.get(30, TimeUnit.SECONDS);
+                    assertThat(resp.statusCode())
+                            .as("Round %d unexpected response: %s", round, resp.body())
+                            .isIn(200, 201);
+                    JsonNode data = json.readTree(resp.body()).get("data");
+                    ids.add(data.get("id").asText());
+                    digests.add(data.get("snapshotDigest").asText());
+                    if (resp.statusCode() == 201) {
+                        assertThat(data.get("idempotentReplay").asBoolean()).isFalse();
+                        createdCount++;
+                    } else {
+                        assertThat(data.get("idempotentReplay").asBoolean()).isTrue();
+                        replayedCount++;
+                    }
+                }
+
+                assertThat(createdCount).isEqualTo(1);
+                assertThat(replayedCount).isEqualTo(threads - 1);
+                assertThat(Set.copyOf(ids)).hasSize(1);
+                assertThat(Set.copyOf(digests)).hasSize(1);
+
+                Integer rowCount = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM pricing.commercial_decision_snapshots WHERE tenant_id = ? AND idempotency_key = ?",
+                        Integer.class, TENANT_A, key);
+                assertThat(rowCount).isEqualTo(1);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("DRG-1017 concurrent conflicting confirmations recover cleanly outside aborted tx (1x 201, N-1x 409 IDEMPOTENCY_CONFLICT, zero 500s)")
+    void concurrentConflictingConfirmationsReturn409WithoutAbortedTransactionErrors() throws Exception {
+        String userA = TestTokens.user("rep-race-conflict", "CPQ.User").tenant(TENANT_A).bearer();
+        int threads = 6;
+        int rounds = 5;
+
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            for (int round = 0; round < rounds; round++) {
+                String key = "pg-concurrent-conflict-" + round;
+                CountDownLatch ready = new CountDownLatch(threads);
+                CountDownLatch start = new CountDownLatch(1);
+                List<Future<HttpResponse<String>>> futures = new ArrayList<>();
+
+                for (int t = 0; t < threads; t++) {
+                    final int idx = t;
+                    String unitPrice = (120 + idx) + ".5000";
+                    String extended = ((120 + idx) * 10 + 5) + ".0000";
+                    String body = """
+                            {
+                              "idempotencyKey": "%s",
+                              "quoteId": "Q-612-CONFLICT",
+                              "quoteLineId": "QL-1",
+                              "policyId": "RENEWAL_EXIT",
+                              "policyVersion": "v2026.1",
+                              "pricingMode": "RENEWAL_EXIT_RATE",
+                              "scheduleRevision": 4,
+                              "currencyCode": "USD",
+                              "confirmedUnitPrice": %s,
+                              "confirmedExtendedAmount": %s,
+                              "inputsJson": {"qty": 10, "variant": %d},
+                              "outputsJson": {"unit": %s},
+                              "explanationsJson": ["RENEWAL_UPLIFT_APPLIED"],
+                              "previewOnly": false
+                            }
+                            """.formatted(key, unitPrice, extended, idx, unitPrice);
+                    futures.add(pool.submit(() -> {
+                        ready.countDown();
+                        assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                        return send("POST", BASE + "/confirm", body, userA);
+                    }));
+                }
+
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+
+                int createdCount = 0;
+                int conflictCount = 0;
+                for (Future<HttpResponse<String>> future : futures) {
+                    HttpResponse<String> resp = future.get(30, TimeUnit.SECONDS);
+                    assertThat(resp.statusCode())
+                            .as("Round %d unexpected response: %s", round, resp.body())
+                            .isIn(201, 409);
+                    if (resp.statusCode() == 201) {
+                        JsonNode data = json.readTree(resp.body()).get("data");
+                        assertThat(data.get("idempotentReplay").asBoolean()).isFalse();
+                        createdCount++;
+                    } else {
+                        assertThat(resp.body()).contains(CommercialDecisionSnapshotService.IDEMPOTENCY_CONFLICT);
+                        conflictCount++;
+                    }
+                }
+
+                assertThat(createdCount).isEqualTo(1);
+                assertThat(conflictCount).isEqualTo(threads - 1);
+
+                Integer rowCount = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM pricing.commercial_decision_snapshots WHERE tenant_id = ? AND idempotency_key = ?",
+                        Integer.class, TENANT_A, key);
+                assertThat(rowCount).isEqualTo(1);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     private static void assertSqlState42501(Runnable action) {

@@ -146,7 +146,7 @@ class AmendmentMixedLineOrderIntegrationTest {
                 new CommandContext(tenant, "drg565-caller", "k-create", "seller-1", ActorType.USER, "seller", "corr-1"));
 
         // 1. Verify persisted amendment_application_units: ADD (unit 3) -> 1, UPDATE (unit 2) -> 2, REMOVE (unit 1) -> 3;
-        //    NONE (unit 4) is OMITTED!
+        //    NONE (unit 4) is OMITTED from executable units!
         List<Map<String, Object>> unitRows = jdbc.queryForList(
                 "SELECT unit_no, dependency_order, target_type FROM amendment_application_units "
                         + "WHERE document_id = ? ORDER BY dependency_order ASC",
@@ -158,7 +158,48 @@ class AmendmentMixedLineOrderIntegrationTest {
                 .containsExactly(1, 2, 3);
         assertThat(unitRows).noneMatch(r -> "NONE".equals(r.get("target_type")));
 
-        // 2. Price the 3 persisted lines
+        // 1b. DRG-1020: Verify ApplyTargetType.NONE line IS preserved in amendment_document_lines (with NULL application_unit_no),
+        //     returned AmendmentView, AND bound commercial envelope canonical JSON!
+        assertThat(draft.lines()).hasSize(4);
+        assertThat(draft.lines()).extracting(LineView::changeLineRef)
+                .containsExactly(refRemove, refUpdate, refAdd, refNone);
+
+        List<Map<String, Object>> lineRows = jdbc.queryForList(
+                "SELECT change_line_ref, apply_target_type, business_category, application_unit_no "
+                        + "FROM amendment_document_lines WHERE document_id = ? AND revision_no = 1 ORDER BY line_no ASC",
+                draft.id());
+        assertThat(lineRows).hasSize(4);
+        Map<String, Object> persistedNone = lineRows.get(3);
+        assertThat(persistedNone.get("change_line_ref")).isEqualTo(refNone);
+        assertThat(persistedNone.get("apply_target_type")).isEqualTo("NONE");
+        assertThat(persistedNone.get("business_category")).isEqualTo("TERMS_AND_CONDITIONS");
+        assertThat(persistedNone.get("application_unit_no")).isNull();
+
+        byte[] envelopeBytes = jdbc.queryForObject(
+                "SELECT canonical_bytes FROM amendment_commercial_envelopes WHERE document_id = ? AND revision_no = 1 ORDER BY created_at DESC LIMIT 1",
+                byte[].class, draft.id());
+        String envelopeJson = new String(envelopeBytes, java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(envelopeJson).contains(refNone.toString()).contains("TERMS_AND_CONDITIONS").contains("\"NONE\"");
+
+        // 2. Pricing a NONE line with non-null unitPrice/netAmount MUST fail cleanly with V8 (V1_7 chk_amendment_line_none_unpriced);
+        //    pricing all 3 executable lines (or including refNone with null unitPrice/netAmount) succeeds and preserves all 4 lines!
+        InstallPricing illegalNonePricing = new InstallPricing(draft.version(), lifecycleChangeId, 1, targetQuoteId,
+                "snap-565", HASH, "policy", "v1", "dec-1", "trace-1", "USD",
+                new BigDecimal("10.0000"), new BigDecimal("10.0000"), BigDecimal.ZERO, BigDecimal.ZERO,
+                List.of(
+                        new PricedLine(refRemove, "sku-1", "pb-1", HASH, "policy", "v1", "dec-1", "trace-1",
+                                new BigDecimal("10.0000"), new BigDecimal("-10.0000")),
+                        new PricedLine(refUpdate, "sku-2", "pb-1", HASH, "policy", "v1", "dec-1", "trace-1",
+                                new BigDecimal("10.0000"), new BigDecimal("10.0000")),
+                        new PricedLine(refAdd, "sku-3", "pb-1", HASH, "policy", "v1", "dec-1", "trace-1",
+                                new BigDecimal("10.0000"), new BigDecimal("10.0000")),
+                        new PricedLine(refNone, "sku-tc", "pb-1", HASH, "policy", "v1", "dec-1", "trace-1",
+                                BigDecimal.ONE, BigDecimal.ONE)));
+        assertThatThrownBy(() -> revisions.installPricing(draft.id(), 1, illegalNonePricing,
+                new CommandContext(tenant, "drg565-caller", "k-price-illegal-none", "seller-1", ActorType.USER, "seller", "corr-2a")))
+                .isInstanceOf(AmendmentCommandException.class)
+                .satisfies(ex -> assertThat(((AmendmentCommandException) ex).getRuleId()).isEqualTo("V8"));
+
         InstallPricing pricing = new InstallPricing(draft.version(), lifecycleChangeId, 1, targetQuoteId,
                 "snap-565", HASH, "policy", "v1", "dec-1", "trace-1", "USD",
                 new BigDecimal("10.0000"), new BigDecimal("10.0000"), BigDecimal.ZERO, BigDecimal.ZERO,
@@ -171,6 +212,9 @@ class AmendmentMixedLineOrderIntegrationTest {
                                 new BigDecimal("10.0000"), new BigDecimal("10.0000"))));
         AmendmentView priced = revisions.installPricing(draft.id(), 1, pricing,
                 new CommandContext(tenant, "drg565-caller", "k-price", "seller-1", ActorType.USER, "seller", "corr-2"));
+        assertThat(priced.lines()).hasSize(4);
+        assertThat(priced.lines()).extracting(LineView::changeLineRef)
+                .containsExactly(refRemove, refUpdate, refAdd, refNone);
 
         // 3. Corrupt dependency_order to unsafe REMOVE(1) < ADD(3) -> submit MUST fail closed with 422 V12!
         jdbc.update("UPDATE amendment_application_units SET dependency_order = 1 WHERE document_id = ? AND unit_no = 1",
@@ -189,16 +233,97 @@ class AmendmentMixedLineOrderIntegrationTest {
                 });
 
         // 4. Restore safe create-before-terminate order ADD(1) < UPDATE(2) < REMOVE(3) + clean SaaS catalog & source-product evidence:
-        //    V12 now passes cleanly and submit transitions DRAFT -> IN_REVIEW!
-        seedCleanSaasEvidence(targetQuoteId, List.of("sku-1", "sku-2", "sku-3"));
+        //    V12 now passes, and because the TERMS_AND_CONDITIONS NONE line is preserved (no longer silently dropped!),
+        //    LegalReviewClassifier flags 409 LEGAL_REVIEW_REQUIRED.
+        seedCleanSaasEvidence(targetQuoteId, List.of("sku-1", "sku-2", "sku-3", "sku-tc"));
         seedRatePeriod(subUpdate, "src-upd-1", "sku-2");
         jdbc.update("UPDATE amendment_application_units SET dependency_order = 1 WHERE document_id = ? AND unit_no = 3",
                 draft.id());
         jdbc.update("UPDATE amendment_application_units SET dependency_order = 3 WHERE document_id = ? AND unit_no = 1",
                 draft.id());
 
+        assertThatThrownBy(() -> documents.submit(priced.id(), priced.version(),
+                new CommandContext(tenant, "drg565-caller", "k-submit-legal", "seller-1", ActorType.USER, "seller", "corr-4")))
+                .isInstanceOf(AmendmentCommandException.class)
+                .satisfies(ex -> {
+                    AmendmentCommandException ace = (AmendmentCommandException) ex;
+                    assertThat(ace.getStatus().value()).isEqualTo(409);
+                    assertThat(ace.getErrorCode()).isEqualTo("LEGAL_REVIEW_REQUIRED");
+                });
+    }
+
+    @Test
+    @DisplayName("mixed REMOVE+UPDATE+ADD pure-SaaS document passes V12 in safe ADD<UPDATE<REMOVE order and transitions DRAFT -> IN_REVIEW")
+    void mixedRemoveUpdateAddWithoutNonePassesV12AndTransitionsToInReview() {
+        UUID tenant = UUID.randomUUID();
+        UUID subRemove = UUID.randomUUID();
+        UUID subAdd = UUID.randomUUID();
+        UUID subUpdate = UUID.randomUUID();
+
+        ContractHeader contract = new TransactionTemplate(transactions).execute(status -> contracts.saveAndFlush(
+                ContractHeader.builder()
+                        .tenantId(tenant)
+                        .contractNumber("C-565-OK-" + tenant.toString().substring(0, 6))
+                        .customerAccountId(UUID.randomUUID())
+                        .termModel(TermModel.TERMED)
+                        .startDate(LocalDate.of(2026, 1, 1))
+                        .endDate(LocalDate.of(2026, 12, 31))
+                        .status(ContractStatus.ACTIVE)
+                        .lastExecutedSeq(0)
+                        .createdBy("drg565-it")
+                        .build()));
+
+        seedSubscription(subRemove, contract.getId());
+        seedSubscription(subAdd, contract.getId());
+        seedSubscription(subUpdate, contract.getId());
+
+        UUID refRemove = UUID.randomUUID();
+        UUID refUpdate = UUID.randomUUID();
+        UUID refAdd = UUID.randomUUID();
+        UUID lifecycleChangeId = UUID.randomUUID();
+        UUID targetQuoteId = UUID.randomUUID();
+
+        CreateAmendment createCmd = new CreateAmendment(
+                lifecycleChangeId, 1, targetQuoteId, "snap-565-ok", SignaturePolicy.NOT_REQUIRED,
+                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 1), null, "USD",
+                List.of(
+                        new LineCommand(refRemove, ActionCode.REMOVE, BusinessCategory.CANCELLATION,
+                                ApplyTargetType.SUBSCRIPTION, subRemove, "src-rem-ok", QuantitySemantics.DELTA,
+                                BigDecimal.ONE, BigDecimal.ONE.negate(), BigDecimal.ZERO,
+                                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31),
+                                ChargeType.RECURRING, PriceAsOf.EFFECTIVE_DATE, PolicySlot.AMENDMENT, 1, 0L),
+                        new LineCommand(refUpdate, ActionCode.UPDATE, BusinessCategory.UPSELL,
+                                ApplyTargetType.SUBSCRIPTION, subUpdate, "src-upd-ok", QuantitySemantics.DELTA,
+                                BigDecimal.ONE, BigDecimal.ONE, new BigDecimal("2"),
+                                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31),
+                                ChargeType.RECURRING, PriceAsOf.EFFECTIVE_DATE, PolicySlot.AMENDMENT, 2, 0L),
+                        new LineCommand(refAdd, ActionCode.ADD, BusinessCategory.UPSELL,
+                                ApplyTargetType.SUBSCRIPTION, subAdd, null, QuantitySemantics.DELTA,
+                                BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ONE,
+                                LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31),
+                                ChargeType.RECURRING, PriceAsOf.EFFECTIVE_DATE, PolicySlot.AMENDMENT, 3, 0L)));
+
+        AmendmentView draft = documents.create(contract.getId(), createCmd,
+                new CommandContext(tenant, "drg565-caller", "k-ok-create", "seller-1", ActorType.USER, "seller", "corr-ok-1"));
+
+        InstallPricing pricing = new InstallPricing(draft.version(), lifecycleChangeId, 1, targetQuoteId,
+                "snap-565-ok", HASH, "policy", "v1", "dec-1", "trace-1", "USD",
+                new BigDecimal("10.0000"), new BigDecimal("10.0000"), BigDecimal.ZERO, BigDecimal.ZERO,
+                List.of(
+                        new PricedLine(refRemove, "sku-1", "pb-1", HASH, "policy", "v1", "dec-1", "trace-1",
+                                new BigDecimal("10.0000"), new BigDecimal("-10.0000")),
+                        new PricedLine(refUpdate, "sku-2", "pb-1", HASH, "policy", "v1", "dec-1", "trace-1",
+                                new BigDecimal("10.0000"), new BigDecimal("10.0000")),
+                        new PricedLine(refAdd, "sku-3", "pb-1", HASH, "policy", "v1", "dec-1", "trace-1",
+                                new BigDecimal("10.0000"), new BigDecimal("10.0000"))));
+        AmendmentView priced = revisions.installPricing(draft.id(), 1, pricing,
+                new CommandContext(tenant, "drg565-caller", "k-ok-price", "seller-1", ActorType.USER, "seller", "corr-ok-2"));
+
+        seedCleanSaasEvidence(targetQuoteId, List.of("sku-1", "sku-2", "sku-3"));
+        seedRatePeriod(subUpdate, "src-upd-ok", "sku-2");
+
         AmendmentView submitted = documents.submit(priced.id(), priced.version(),
-                new CommandContext(tenant, "drg565-caller", "k-submit-ok", "seller-1", ActorType.USER, "seller", "corr-4"));
+                new CommandContext(tenant, "drg565-caller", "k-ok-submit", "seller-1", ActorType.USER, "seller", "corr-ok-3"));
         assertThat(submitted.status()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
     }
 

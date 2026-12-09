@@ -3,13 +3,18 @@ package com.opencrm.contract.usage.ingestion;
 import com.opencrm.common.event.dto.UsageIngestedEvent;
 import com.opencrm.common.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,12 +39,12 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
-@Transactional
 public class UsageIngestionService {
 
     public static final String TENANT_REQUIRED_CODE = "TENANT_REQUIRED";
     public static final String METER_CODE_EXISTS = "METER_CODE_EXISTS";
     public static final String UNKNOWN_METER_DEFINITION = "UNKNOWN_METER_DEFINITION";
+    public static final String UNIT_OF_MEASURE_MISMATCH = "UNIT_OF_MEASURE_MISMATCH";
     public static final String IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT";
     public static final String INVALID_USAGE_QUANTITY = "INVALID_USAGE_QUANTITY";
     public static final String INVALID_USAGE_WINDOW = "INVALID_USAGE_WINDOW";
@@ -52,14 +57,25 @@ public class UsageIngestionService {
     private final MeterDefinitionRepository meterRepository;
     private final UsageRecordRepository usageRepository;
     private final UsageIngestionEventPort eventPort;
+    private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
     @Autowired
     public UsageIngestionService(
             MeterDefinitionRepository meterRepository,
             UsageRecordRepository usageRepository,
+            UsageIngestionEventPort eventPort,
+            ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+        this(meterRepository, usageRepository, eventPort,
+                transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable(),
+                Clock.systemUTC());
+    }
+
+    public UsageIngestionService(
+            MeterDefinitionRepository meterRepository,
+            UsageRecordRepository usageRepository,
             UsageIngestionEventPort eventPort) {
-        this(meterRepository, usageRepository, eventPort, Clock.systemUTC());
+        this(meterRepository, usageRepository, eventPort, null, Clock.systemUTC());
     }
 
     UsageIngestionService(
@@ -67,13 +83,24 @@ public class UsageIngestionService {
             UsageRecordRepository usageRepository,
             UsageIngestionEventPort eventPort,
             Clock clock) {
+        this(meterRepository, usageRepository, eventPort, null, clock);
+    }
+
+    UsageIngestionService(
+            MeterDefinitionRepository meterRepository,
+            UsageRecordRepository usageRepository,
+            UsageIngestionEventPort eventPort,
+            PlatformTransactionManager transactionManager,
+            Clock clock) {
         this.meterRepository = meterRepository;
         this.usageRepository = usageRepository;
         this.eventPort = eventPort;
+        this.transactionManager = transactionManager;
         this.clock = clock;
     }
 
     /** Creates a tenant-scoped capacity/usage meter definition (DRG-557). */
+    @Transactional
     public MeterDefinitionDto createMeter(UUID tenantId, String actor, CreateMeterDefinitionRequest request) {
         UUID verifiedTenant = requireTenant(tenantId);
         String metricCode = requireText(request.metricCode(), "metricCode");
@@ -157,14 +184,54 @@ public class UsageIngestionService {
                 .setScale(UsagePayloadDigest.QUANTITY_SCALE, UsagePayloadDigest.ROUNDING);
         Instant windowStart = request.windowStart().truncatedTo(ChronoUnit.MICROS);
         Instant windowEnd = request.windowEnd().truncatedTo(ChronoUnit.MICROS);
-        String digest = UsagePayloadDigest.compute(
-                verifiedTenant, subscriptionId, contractId, metricCode,
-                normalizedQuantity, windowStart, windowEnd, sourceSystem, sourceReference);
+        String requestedUnit = trimToNull(request.unitOfMeasure());
+        boolean callerLateArrival = Boolean.TRUE.equals(request.lateArrival());
+
+        try {
+            return executeInNewTransaction(false, () -> ingestAttempt(
+                    verifiedTenant, actor, idempotencyKey, subscriptionId, contractId, metricCode,
+                    normalizedQuantity, requestedUnit, windowStart, windowEnd,
+                    sourceSystem, sourceReference, callerLateArrival));
+        } catch (DataIntegrityViolationException ex) {
+            if (isIdempotencyConstraintViolation(ex)) {
+                return executeInNewTransaction(true, () -> resolveConcurrentIdempotencyRace(
+                        verifiedTenant, idempotencyKey, subscriptionId, contractId, metricCode,
+                        normalizedQuantity, requestedUnit, windowStart, windowEnd,
+                        sourceSystem, sourceReference, callerLateArrival));
+            }
+            throw ex;
+        }
+    }
+
+    private IngestUsageOutcome ingestAttempt(
+            UUID verifiedTenant,
+            String actor,
+            String idempotencyKey,
+            String subscriptionId,
+            String contractId,
+            String metricCode,
+            BigDecimal normalizedQuantity,
+            String requestedUnit,
+            Instant windowStart,
+            Instant windowEnd,
+            String sourceSystem,
+            String sourceReference,
+            boolean callerLateArrival) {
+        Optional<MeterDefinition> activeMeterOpt = meterRepository
+                .findByTenantIdAndMetricCode(verifiedTenant, metricCode)
+                .filter(MeterDefinition::isActive);
 
         Optional<UsageRecord> existingOpt = usageRepository.findByTenantIdAndIdempotencyKey(
                 verifiedTenant, idempotencyKey);
         if (existingOpt.isPresent()) {
             UsageRecord existing = existingOpt.get();
+            String unitForDigest = requestedUnit != null
+                    ? requestedUnit
+                    : activeMeterOpt.map(MeterDefinition::getUnitOfMeasure).orElse(existing.getUnitOfMeasure());
+            String digest = UsagePayloadDigest.compute(
+                    verifiedTenant, subscriptionId, contractId, metricCode,
+                    normalizedQuantity, unitForDigest, windowStart, windowEnd,
+                    sourceSystem, sourceReference, callerLateArrival);
             if (existing.getPayloadDigest().equals(digest)) {
                 log.debug("Idempotent usage replay key={} tenant={} recordId={}",
                         idempotencyKey, verifiedTenant, existing.getId());
@@ -173,20 +240,27 @@ public class UsageIngestionService {
             throw idempotencyConflict(idempotencyKey);
         }
 
-        MeterDefinition meter = meterRepository.findByTenantIdAndMetricCode(verifiedTenant, metricCode)
-                .filter(MeterDefinition::isActive)
-                .orElseThrow(() -> new BusinessException(
-                        "Active meter definition not found for metricCode: " + metricCode,
-                        HttpStatus.BAD_REQUEST,
-                        UNKNOWN_METER_DEFINITION));
+        MeterDefinition meter = activeMeterOpt.orElseThrow(() -> new BusinessException(
+                "Active meter definition not found for metricCode: " + metricCode,
+                HttpStatus.BAD_REQUEST,
+                UNKNOWN_METER_DEFINITION));
 
-        String unitOfMeasure = trimToNull(request.unitOfMeasure());
-        if (unitOfMeasure == null) {
-            unitOfMeasure = meter.getUnitOfMeasure();
+        String canonicalUnit = meter.getUnitOfMeasure().trim();
+        if (requestedUnit != null && !requestedUnit.equalsIgnoreCase(canonicalUnit)) {
+            throw new BusinessException(
+                    "unitOfMeasure '" + requestedUnit + "' does not match meter canonical unit '"
+                            + canonicalUnit + "' for metricCode: " + metricCode,
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    UNIT_OF_MEASURE_MISMATCH);
         }
 
+        String digest = UsagePayloadDigest.compute(
+                verifiedTenant, subscriptionId, contractId, metricCode,
+                normalizedQuantity, canonicalUnit, windowStart, windowEnd,
+                sourceSystem, sourceReference, callerLateArrival);
+
         Instant ingestedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        boolean lateArrival = Boolean.TRUE.equals(request.lateArrival())
+        boolean lateArrival = callerLateArrival
                 || ingestedAt.isAfter(windowEnd.plus(Duration.ofHours(meter.getLateArrivalGraceHours())));
 
         UsageRecord entity = UsageRecord.builder()
@@ -198,7 +272,7 @@ public class UsageIngestionService {
                 .contractId(contractId)
                 .metricCode(metricCode)
                 .quantity(normalizedQuantity)
-                .unitOfMeasure(unitOfMeasure)
+                .unitOfMeasure(canonicalUnit)
                 .windowStart(windowStart)
                 .windowEnd(windowEnd)
                 .ingestedAt(ingestedAt)
@@ -209,16 +283,7 @@ public class UsageIngestionService {
                 .createdBy(normalizeActor(actor))
                 .build();
 
-        UsageRecord saved;
-        try {
-            saved = usageRepository.saveAndFlush(entity);
-        } catch (DataIntegrityViolationException ex) {
-            if (String.valueOf(ex.getMostSpecificCause().getMessage())
-                    .contains("uq_usage_records_tenant_idempotency")) {
-                throw idempotencyConflict(idempotencyKey);
-            }
-            throw ex;
-        }
+        UsageRecord saved = usageRepository.saveAndFlush(entity);
 
         eventPort.publishIngested(new UsageIngestedEvent(
                 EVENT_TYPE_USAGE_INGESTED,
@@ -240,6 +305,58 @@ public class UsageIngestionService {
                 saved.getId(), verifiedTenant, saved.getSubscriptionId(),
                 saved.getMetricCode(), saved.getQuantity(), saved.isLateArrival());
         return new IngestUsageOutcome(toUsageDto(saved, false), true);
+    }
+
+    private IngestUsageOutcome resolveConcurrentIdempotencyRace(
+            UUID verifiedTenant,
+            String idempotencyKey,
+            String subscriptionId,
+            String contractId,
+            String metricCode,
+            BigDecimal normalizedQuantity,
+            String requestedUnit,
+            Instant windowStart,
+            Instant windowEnd,
+            String sourceSystem,
+            String sourceReference,
+            boolean callerLateArrival) {
+        UsageRecord winner = usageRepository.findByTenantIdAndIdempotencyKey(verifiedTenant, idempotencyKey)
+                .orElseThrow(() -> idempotencyConflict(idempotencyKey));
+        String unitForDigest = requestedUnit != null ? requestedUnit : winner.getUnitOfMeasure();
+        String digest = UsagePayloadDigest.compute(
+                verifiedTenant, subscriptionId, contractId, metricCode,
+                normalizedQuantity, unitForDigest, windowStart, windowEnd,
+                sourceSystem, sourceReference, callerLateArrival);
+        if (winner.getPayloadDigest().equals(digest)) {
+            log.debug("Recovered concurrent idempotent usage replay key={} tenant={} recordId={}",
+                    idempotencyKey, verifiedTenant, winner.getId());
+            return new IngestUsageOutcome(toUsageDto(winner, true), false);
+        }
+        throw idempotencyConflict(idempotencyKey);
+    }
+
+    private <T> T executeInNewTransaction(boolean readOnly, java.util.function.Supplier<T> action) {
+        if (transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setReadOnly(readOnly);
+        return template.execute(status -> action.get());
+    }
+
+    private static boolean isIdempotencyConstraintViolation(DataIntegrityViolationException ex) {
+        Throwable curr = ex;
+        while (curr != null) {
+            if (curr.getMessage() != null && curr.getMessage().contains("uq_usage_records_tenant_idempotency")) {
+                return true;
+            }
+            if (curr instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
+                return true;
+            }
+            curr = curr.getCause();
+        }
+        return false;
     }
 
     /** Lists tenant-scoped usage records filtered by subscriptionId and optional metricCode/from/to. */

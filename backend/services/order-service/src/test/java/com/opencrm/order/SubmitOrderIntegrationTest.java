@@ -82,6 +82,8 @@ class SubmitOrderIntegrationTest {
     void cleanTables() {
         jdbc.update("DELETE FROM orders.order_lines");
         jdbc.update("DELETE FROM orders.orders");
+        jdbc.update("DELETE FROM orders.order_cancellation_fences");
+        jdbc.update("DELETE FROM orders.saga_held_replies");
         jdbc.update("DELETE FROM orders.saga_step_log");
         jdbc.update("DELETE FROM orders.saga_instance");
         jdbc.update("DELETE FROM orders.outbox_events");
@@ -130,10 +132,16 @@ class SubmitOrderIntegrationTest {
         assertThat(replyEvent.orderId()).isEqualTo(persisted.id().toString());
         assertThat(replyEvent.lineCount()).isEqualTo(2);
 
-        // 3. Duplicate SubmitOrder & duplicate QuoteAccepted prove exactly 1 Order and 1 OrderSubmitted outbox row
+        // 3. Same-commandId duplicate emits 0 extra outbox rows; new retry attempt (new commandId, attempt=2)
+        // preserves 1 Order & 2 OrderLines AND emits a correlated OrderSubmitted reply for attempt=2 (DRG-1018 #1).
         assertThat(submitHandler.handle(submitCmd).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.DUPLICATE);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM orders.outbox_events WHERE topic = ?",
+                Integer.class, KafkaTopics.ORDER_SUBMITTED)).isEqualTo(1);
+
+        String retryCmdId = UUID.randomUUID().toString();
         SubmitOrderCommand replayNewCmd = new SubmitOrderCommand(
-                UUID.randomUUID().toString(), submitCmd.sagaId(), "SUBMIT_ORDER", 2, submitCmd.deadline(),
+                retryCmdId, submitCmd.sagaId(), "SUBMIT_ORDER", 2, submitCmd.deadline(),
                 submitCmd.tenantId(), submitCmd.quoteId(), submitCmd.customerId(), submitCmd.currencyCode(),
                 submitCmd.totalAmount(), submitCmd.lineItems());
         assertThat(submitHandler.handle(replayNewCmd).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.DUPLICATE);
@@ -141,9 +149,16 @@ class SubmitOrderIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.orders", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.order_lines", Integer.class)).isEqualTo(2);
-        assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM orders.outbox_events WHERE topic = ?",
-                Integer.class, KafkaTopics.ORDER_SUBMITTED)).isEqualTo(1);
+        List<String> submittedPayloads = jdbc.queryForList(
+                "SELECT payload FROM orders.outbox_events WHERE topic = ? ORDER BY id ASC",
+                String.class, KafkaTopics.ORDER_SUBMITTED);
+        assertThat(submittedPayloads).hasSize(2);
+        OrderSubmittedEvent retryReplyEvent = objectMapper.readValue(submittedPayloads.get(1), OrderSubmittedEvent.class);
+        assertThat(retryReplyEvent.commandId()).isEqualTo(retryCmdId);
+        assertThat(retryReplyEvent.sagaId()).isEqualTo(submitCmd.sagaId());
+        assertThat(retryReplyEvent.attempt()).isEqualTo(2);
+        assertThat(retryReplyEvent.orderId()).isEqualTo(persisted.id().toString());
+        assertThat(retryReplyEvent.lineCount()).isEqualTo(2);
 
         // 4. Reply advances Q2R saga past SUBMIT_ORDER to CREATE_BILLING_SCHEDULE
         SagaInstance advanced = sagaEngine.handleReply(SagaStepReply.succeeded(
@@ -310,6 +325,97 @@ class SubmitOrderIntegrationTest {
                 OrderCancellationRejectedEvent.class);
         assertThat(canRej.reasonCode()).isEqualTo("TENANT_MISMATCH");
         assertThat(canRej.orderId()).isNull();
+    }
+
+    @Test
+    @DisplayName("DRG-1018 #2: out-of-order CancelOrder persists atomic PostgreSQL cancellation fence blocking delayed SubmitOrder")
+    void outOfOrderCancelOrderFencesDelayedSubmitOrderOnPostgres() throws Exception {
+        String quoteId = "quote-pg-fence-" + UUID.randomUUID();
+        String sagaId = UUID.randomUUID().toString();
+
+        // 1. CancelOrder arrives first -> persists fence row and emits OrderCancelled
+        CancelOrderCommand earlyCancel = new CancelOrderCommand(
+                UUID.randomUUID().toString(), sagaId, "SUBMIT_ORDER", 1, null,
+                "tenant-a", quoteId, null, "Timeout compensation before delayed SubmitOrder");
+        assertThat(cancelHandler.handle(earlyCancel).outcome())
+                .isEqualTo(CancelOrderCommandHandler.Outcome.CANCELLED_NO_OP);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM orders.order_cancellation_fences WHERE source_id = ?",
+                Integer.class, quoteId)).isEqualTo(1);
+
+        // 2. Delayed SubmitOrder for the same quote -> rejected atomically with ORDER_CANCELLED_FENCE; zero zombie order
+        String lateCmdId = UUID.randomUUID().toString();
+        SubmitOrderCommand lateSubmit = new SubmitOrderCommand(
+                lateCmdId, sagaId, "SUBMIT_ORDER", 1, Instant.now().plusSeconds(600),
+                "tenant-a", quoteId, "cust-1", "USD", new BigDecimal("900.00"),
+                List.of(new SubmitOrderCommand.OrderLineInput("l1", "SKU-1", "Item", 1,
+                        new BigDecimal("900.00"), new BigDecimal("900.00"))));
+        SubmitOrderCommandHandler.Result lateRes = submitHandler.handle(lateSubmit);
+        assertThat(lateRes.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.REJECTED);
+        assertThat(lateRes.rejectionCode()).isEqualTo("ORDER_CANCELLED_FENCE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.orders WHERE source_id = ?", Integer.class, quoteId))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.order_lines", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM orders.outbox_events WHERE topic = ?",
+                Integer.class, KafkaTopics.ORDER_SUBMITTED)).isZero();
+
+        String rejJson = jdbc.queryForObject(
+                "SELECT payload FROM orders.outbox_events WHERE topic = ?",
+                String.class, KafkaTopics.ORDER_SUBMISSION_REJECTED);
+        OrderSubmissionRejectedEvent rejEvent = objectMapper.readValue(rejJson, OrderSubmissionRejectedEvent.class);
+        assertThat(rejEvent.commandId()).isEqualTo(lateCmdId);
+        assertThat(rejEvent.reasonCode()).isEqualTo("ORDER_CANCELLED_FENCE");
+        assertThat(rejEvent.retryable()).isFalse();
+
+        // 3. Cross-tenant SubmitOrder against fenced quote -> TENANT_MISMATCH
+        SubmitOrderCommand crossTenant = new SubmitOrderCommand(
+                UUID.randomUUID().toString(), UUID.randomUUID().toString(), "SUBMIT_ORDER", 1,
+                Instant.now().plusSeconds(600), "tenant-b", quoteId, "cust-b", "USD", BigDecimal.TEN,
+                lateSubmit.lineItems());
+        assertThat(submitHandler.handle(crossTenant).rejectionCode()).isEqualTo("TENANT_MISMATCH");
+    }
+
+    @Test
+    @DisplayName("DRG-1018 #1: lost attempt-1 reply recovers cleanly when attempt-2 retry emits correlated OrderSubmitted")
+    void lostAttemptOneReplyRecoversViaCorrelatedAttemptTwoReply() throws Exception {
+        String quoteId = "quote-pg-retry-recover-" + UUID.randomUUID();
+        QuoteAcceptedEvent quoteEvent = quoteWithLines(quoteId, "tenant-a");
+
+        // 1. Saga starts and dispatches SubmitOrder attempt 1
+        SagaInstance saga = sagaEngine.startFromQuoteAccepted(quoteEvent, "evt-" + quoteId, "evt-" + quoteId);
+        String cmd1Json = jdbc.queryForObject(
+                "SELECT payload FROM orders.outbox_events WHERE topic = ?",
+                String.class, KafkaTopics.ORDER_COMMAND_SUBMIT);
+        SubmitOrderCommand cmd1 = objectMapper.readValue(cmd1Json, SubmitOrderCommand.class);
+
+        // 2. SubmitOrder attempt 1 commits order, but suppose its reply is lost before reaching the saga
+        SubmitOrderCommandHandler.Result res1 = submitHandler.handle(cmd1);
+        assertThat(res1.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.SUBMITTED);
+
+        // 3. Simulate saga advancing to attempt 2 via retryable rejection/timeout; retry SubmitOrder arrives with cmd2 & attempt=2
+        String retryCmdId = UUID.randomUUID().toString();
+        SubmitOrderCommand cmd2 = new SubmitOrderCommand(
+                retryCmdId, saga.id().toString(), "SUBMIT_ORDER", 2, Instant.now().plusSeconds(600),
+                "tenant-a", quoteId, cmd1.customerId(), cmd1.currencyCode(), cmd1.totalAmount(), cmd1.lineItems());
+        SubmitOrderCommandHandler.Result res2 = submitHandler.handle(cmd2);
+        assertThat(res2.outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.DUPLICATE);
+        assertThat(res2.order().id()).isEqualTo(res1.order().id());
+
+        // Still exactly 1 Order & 2 OrderLines, and 2 correlated OrderSubmitted events (attempt 1 and attempt 2)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.orders WHERE source_id = ?", Integer.class, quoteId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.order_lines", Integer.class)).isEqualTo(2);
+        List<String> replies = jdbc.queryForList(
+                "SELECT payload FROM orders.outbox_events WHERE topic = ? ORDER BY id ASC",
+                String.class, KafkaTopics.ORDER_SUBMITTED);
+        assertThat(replies).hasSize(2);
+        OrderSubmittedEvent reply2 = objectMapper.readValue(replies.get(1), OrderSubmittedEvent.class);
+        assertThat(reply2.commandId()).isEqualTo(retryCmdId);
+        assertThat(reply2.sagaId()).isEqualTo(saga.id().toString());
+        assertThat(reply2.attempt()).isEqualTo(2);
+        assertThat(reply2.orderId()).isEqualTo(res1.order().id().toString());
+        assertThat(reply2.lineCount()).isEqualTo(2);
     }
 
     private static QuoteAcceptedEvent quoteWithLines(String quoteId, String tenantId) {
