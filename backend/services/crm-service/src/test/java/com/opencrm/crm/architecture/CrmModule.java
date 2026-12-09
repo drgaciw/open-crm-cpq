@@ -9,7 +9,7 @@ import java.util.Set;
 enum CrmModule {
     KERNEL("config", "api"),
     ACCOUNTS("organization", "contact", "merge", "territory", "duplicate"),
-    PIPELINE("lead", "deal", "buyingrole", "event", "fx"),
+    PIPELINE("lead", "deal", "buyingrole", "event", "fx", "reforecast"),
     ENGAGEMENT("activity"),
     GUIDANCE("playbook", "guided", "recommendation"),
     RECORDS("fields", "fact", "audit", "consent", "retention");

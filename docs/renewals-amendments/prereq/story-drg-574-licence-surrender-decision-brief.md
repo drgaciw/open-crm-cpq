@@ -1,5 +1,16 @@
 # DRG-574 — Perpetual licence surrender / entitlement revocation in conversions: residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`) per `DEC-024`.
+**Owner decision:** Accepted (recommended `OQ-574-*` defaults adopted per `DEC-024`; Loop 4 **Wave 23 `w01`** delivery in CAM `V1_38` + `surrender/**` keeping wire `ActionCode.TERMINATE` with zero `SURRENDER` enum, `HybridMigrationPolicy` untouched, and all runtime holds default-off) — `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`).
+
+> **Owner Sign-Off (`2026-12-08 20:05 UTC` / `15:05 EST`, Project Owner `drg`, `DEC-024`):**
+>
+> > Project owner `drg` approved Loop 4 (Waves 22–24, Issues 37–48 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 4 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-574-*` Defaults (`DEC-024`, Wave 23 `w01`):** Additive CAM `V1_38` (`perpetual_licence_surrenders` + nullable `termination_disposition`/`entitlement_end_date`/`converted_from_line_ids` on `amendment_document_lines`) + non-`CASCADE` rollback; keeps wire `ActionCode.TERMINATE` (zero `SURRENDER` enum), requires explicit `entitlementEndDate` (`422 ENTITLEMENT_END_DATE_REQUIRED`, never touching `HybridMigrationPolicy`), transitions commitment to `SURRENDERED` only upon confirmed revocation evidence, records post-commit scheduled `REVOKE` gated on `notBefore = entitlementEndDate` + `replacementConfirmed` (zero licence-server HTTP calls from quote/pricing, zero S6 topic).
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.crm.*.kafka.enabled=false`, `opencrm.crm.amendment-reforecast.enabled=false`, `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-574](https://linear.app/drgamtd-workspace/issue/DRG-574/perpetual-licence-surrender-and-entitlement-revocation-in-conversions) (RA-40).

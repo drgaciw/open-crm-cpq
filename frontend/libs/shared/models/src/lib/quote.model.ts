@@ -82,6 +82,19 @@ export const QUOTE_CONTINUATION_OPERATIONS: readonly QuoteContinuationOperation[
 /** Mirrors: com.opencrm.quote.quote.QuoteContinuationRequest.RenewalSourceMode */
 export type RenewalSourceMode = 'FROM_ACTIVE_ASSETS';
 
+/** Mirrors: com.opencrm.quote.quote.RenewalCreationMode */
+export type RenewalCreationMode = 'AUTO_GENERATE' | 'START_FROM_SCRATCH';
+
+/** Mirrors: com.opencrm.quote.quote.PriorTermUsageContext */
+export interface PriorTermUsageContext {
+  optIn?: boolean;
+  metricCode?: string;
+  measuredQuantity?: number;
+  periodStart?: string;
+  periodEnd?: string;
+  declaredInPricingPolicy?: boolean;
+}
+
 /** Mirrors: com.opencrm.quote.quote.ContinuationLineItemRequest */
 export interface ContinuationLineItemRequest {
   sourceSubscriptionLineUuid?: string;
@@ -117,6 +130,9 @@ export interface QuoteContinuationRequest {
   renewalPolicyAgreementId?: string;
   renewalAssetIds?: string[];
   lines?: ContinuationLineItemRequest[];
+  renewalCreationMode?: RenewalCreationMode;
+  priorTermUsageContext?: PriorTermUsageContext;
+  systemInitiated?: boolean;
 }
 
 export const QUOTE_DEAL_TYPE_LABELS: Record<QuoteDealType, string> = {

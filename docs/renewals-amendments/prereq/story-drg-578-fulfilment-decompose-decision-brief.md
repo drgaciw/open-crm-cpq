@@ -1,6 +1,17 @@
 # DRG-578 — Action-aware fulfilment decomposition: Decision brief (owner forks)
 
-**Status:** Proposal only. Decision brief for CPQ Decision scoring. This file does **not** accept product code, scaffold `order-service`, amend ADR-024/026/027 into runtime authority, authorize an implementation brief, flip a flag, register an event, or deploy. Every recommendation below is `Status: Proposed`. No row is Adopted by this brief. Adoption for the **product path** requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`) per `DEC-024`.
+**Owner decision:** Accepted (recommended `OQ-578-*` / `OQ1..OQ11` defaults adopted per `DEC-024`; Loop 4 **Wave 23 `w02`** delivery in CAM `V1_39` + `fulfilment/**` with zero `order-service` edits, zero `EventContractRegistry` edits, and all runtime holds default-off) — `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`).
+
+> **Owner Sign-Off (`2026-12-08 20:05 UTC` / `15:05 EST`, Project Owner `drg`, `DEC-024`):**
+>
+> > Project owner `drg` approved Loop 4 (Waves 22–24, Issues 37–48 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 4 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-578-*` Defaults (`DEC-024`, Wave 23 `w02`):** Pure `FulfillmentDecompositionEngine` keyed on `(LicenseModel, ActionCode)` (not `DealType`), `ADD->PROVISION`, `UPDATE->MODIFY`, `RENEW` (`SAAS` no-op / `EXTEND` reserved; `TERM_LICENCE->REGENERATE`), `DOWNGRADE` qty-only `MODIFY` vs SKU-replacement `PROVISION+REVOKE`, `UPGRADE`/`SWAP` create-before-terminate, `REMOVE`/`TERMINATE` shared `REVOKE`, `REVOKE`/`REGENERATE` marked `NON_COMPENSATABLE`, unmapped on-prem unit `BLOCKED` preserving committed units, durable `fulfilment_requests` (`V1_39` + non-`CASCADE` rollback), and zero edits to `order-service` or `opencrm.erp-sync.enabled`.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.crm.*.kafka.enabled=false`, `opencrm.crm.amendment-reforecast.enabled=false`, `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
+*Historical Wave-2 Proposal header (preserved verbatim for provenance):* **Status:** Proposal only. Decision brief for CPQ Decision scoring. This file does **not** accept product code, scaffold `order-service`, amend ADR-024/026/027 into runtime authority, authorize an implementation brief, flip a flag, register an event, or deploy. Every recommendation below is `Status: Proposed`. No row is Adopted by this brief. Adoption for the **product path** requires the owner's words and a time: `Owner decision: ___ (drg, time)`.
 
 **Date:** 2026-11-06. **Project:** OPEN-CRM-CPQ. **Team:** DRG. **Cluster:** Cluster F — fulfilment operation selection (RA-44). **Story:** [DRG-578](https://linear.app/drgamtd-workspace/issue/DRG-578/action-aware-fulfilment-decomposition-for-amendments-and-renewals) (Action-aware fulfilment decomposition for amendments and renewals — provision, modify, extend, revoke, regenerate). Linear read this pass: **In Review**.
 

@@ -14,8 +14,8 @@ public class QuoteContinuationRequest {
     public enum Operation { AMENDMENT, EXPANSION, RENEWAL, EXTENSION }
 
     /**
-     * Renewal line source. Absent keeps the single accepted source line.
-     * DRG-593 "from terms" and "from scratch" are not modes in this service.
+     * Renewal line source. Absent keeps the single accepted source line (or empty draft when
+     * {@link #renewalCreationMode} is {@link RenewalCreationMode#START_FROM_SCRATCH}).
      */
     public enum RenewalSourceMode { FROM_ACTIVE_ASSETS }
 
@@ -55,15 +55,37 @@ public class QuoteContinuationRequest {
     @Valid
     private List<ContinuationLineItemRequest> lines;
 
+    /** Optional DRG-593 renewal creation mode; defaults to {@link RenewalCreationMode#AUTO_GENERATE} when absent. */
+    private RenewalCreationMode renewalCreationMode;
+
+    /** Optional DRG-593 prior-term usage context; defaults to opt-out and excluded from pricing snapshot. */
+    @Valid
+    private PriorTermUsageContext priorTermUsageContext;
+
+    /** Explicit guard for automated kickoff flows; rep-only modes refuse when true. */
+    private Boolean systemInitiated;
+
     @JsonIgnore
     public boolean isMultiLine() {
         return lines != null && !lines.isEmpty();
     }
 
     @JsonIgnore
+    public RenewalCreationMode effectiveRenewalCreationMode() {
+        return RenewalCreationMode.effective(renewalCreationMode);
+    }
+
+    @JsonIgnore
+    public boolean isStartFromScratch() {
+        return renewalCreationMode == RenewalCreationMode.START_FROM_SCRATCH;
+    }
+
+    @JsonIgnore
     @AssertTrue(message = "A continuation needs a source line and a positive quantity")
     public boolean continuationIdentitiesPresent() {
-        if (renewalSourceMode == RenewalSourceMode.FROM_ACTIVE_ASSETS || isMultiLine()) {
+        if (renewalSourceMode == RenewalSourceMode.FROM_ACTIVE_ASSETS
+                || isMultiLine()
+                || (operation == Operation.RENEWAL && renewalCreationMode == RenewalCreationMode.START_FROM_SCRATCH)) {
             return true;
         }
         return sourceSubscriptionLineUuid != null && !sourceSubscriptionLineUuid.isBlank()

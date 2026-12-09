@@ -9,6 +9,7 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.quote.client.*;
 import com.opencrm.quote.lineitem.*;
 import com.opencrm.quote.ramp.*;
+import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -70,9 +71,14 @@ public class QuoteContinuationService {
     static final String CONTINUATION_DRAFT = "CONTINUATION_DRAFT";
     /** Append-only commercial decision for a direct multi-line continuation draft. */
     static final String MULTI_LINE_CONTINUATION_DRAFT = "MULTI_LINE_CONTINUATION_DRAFT";
+    /** Append-only commercial decision for a DRG-593 rep-initiated start-from-scratch renewal draft. */
+    static final String START_FROM_SCRATCH_RENEWAL_DRAFT = "START_FROM_SCRATCH_RENEWAL_DRAFT";
     static final String POLICY_ID = "QuoteContinuationPolicy";
     static final String SINGLE_LINE_CONTINUATION = "SINGLE_LINE_CONTINUATION";
     static final String MULTI_LINE_CONTINUATION = "MULTI_LINE_CONTINUATION";
+    static final String START_FROM_SCRATCH_MODE = "START_FROM_SCRATCH";
+    public static final String START_FROM_SCRATCH_RENEWAL_ONLY = "START_FROM_SCRATCH_RENEWAL_ONLY";
+    public static final String START_FROM_SCRATCH_REP_ONLY = "START_FROM_SCRATCH_REP_ONLY";
     private static final String RENEWAL_EXIT_RATE = "RENEWAL_EXIT_RATE";
     static final String AUDIT_INSERT = """
             INSERT INTO commercial_decision_audit (
@@ -83,6 +89,12 @@ public class QuoteContinuationService {
     @Transactional(readOnly=true)
     public QuoteContinuationPolicy.Plan preview(QuoteContinuationRequest request) {
         requireEnabled();
+        if (request != null && request.isStartFromScratch()) {
+            validateStartFromScratch(request, false);
+            schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
+            SubscriptionScheduleView target = schedules.byNumber(request.getTargetSubscriptionNumber());
+            return previewStartFromScratchRenewal(request, target);
+        }
         if (fromActiveAssets(request)) return assetRenewals().preview(request);
         schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         SubscriptionScheduleView target = schedules.byNumber(request.getTargetSubscriptionNumber());
@@ -102,6 +114,12 @@ public class QuoteContinuationService {
     @Transactional
     public QuoteDto author(QuoteContinuationRequest request) {
         requireEnabled();
+        if (request != null && request.isStartFromScratch()) {
+            validateStartFromScratch(request, false);
+            schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
+            var target = schedules.byNumber(request.getTargetSubscriptionNumber());
+            return authorStartFromScratchRenewal(request, target);
+        }
         if (fromActiveAssets(request)) return assetRenewals().author(request);
         schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         var target=schedules.byNumber(request.getTargetSubscriptionNumber());
@@ -111,8 +129,11 @@ public class QuoteContinuationService {
         return authorSingleLine(request, target, true);
     }
 
-    private QuoteDto authorWithoutContinuationAudit(QuoteContinuationRequest request) {
+    QuoteDto authorWithoutContinuationAudit(QuoteContinuationRequest request) {
         requireEnabled();
+        if (request != null && request.isStartFromScratch()) {
+            validateStartFromScratch(request, true);
+        }
         schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         var target = schedules.byNumber(request.getTargetSubscriptionNumber());
         return authorSingleLine(request, target, false);
@@ -420,6 +441,10 @@ public class QuoteContinuationService {
         inputs.put("upliftPercent", request.getUpliftPercent() == null ? null : request.getUpliftPercent().toPlainString());
         inputs.put("sourceSubscriptionLineUuid", request.getSourceSubscriptionLineUuid());
         inputs.put("quantity", request.getQuantity());
+        inputs.put("renewalCreationMode", request.effectiveRenewalCreationMode().name());
+        if (request.getPriorTermUsageContext() != null) {
+            inputs.put("priorTermUsageContext", priorTermUsageAudit(request.getPriorTermUsageContext()));
+        }
 
         Map<String, Object> outputs = new LinkedHashMap<>();
         outputs.put("quoteId", quote.getId());
@@ -477,6 +502,10 @@ public class QuoteContinuationService {
             }
         }
         inputs.put("lines", lineInputs);
+        inputs.put("renewalCreationMode", request.effectiveRenewalCreationMode().name());
+        if (request.getPriorTermUsageContext() != null) {
+            inputs.put("priorTermUsageContext", priorTermUsageAudit(request.getPriorTermUsageContext()));
+        }
 
         Map<String, Object> outputs = new LinkedHashMap<>();
         outputs.put("quoteId", quote.getId());
@@ -546,6 +575,9 @@ public class QuoteContinuationService {
                 || (quote.getContinuationOperation() != null && quote.getContinuationOperation() != request.getOperation()))
             throw invalid("Continuation commercial identities have changed; author a fresh continuation");
         var target=schedules.byNumber(request.getTargetSubscriptionNumber());
+        if (request.isStartFromScratch()) {
+            return validateStartFromScratchQuote(quote, request, target);
+        }
         if (request.isMultiLine()) {
             return validateMultiLine(quote, items, request, target);
         }
@@ -673,6 +705,169 @@ public class QuoteContinuationService {
             quote.setContinuationOperation(request.getOperation());
         }
         return multiPlan.toSummaryPlan();
+    }
+
+    private void validateStartFromScratch(QuoteContinuationRequest request, boolean systemKickoffPath) {
+        if (request.getOperation() != QuoteContinuationRequest.Operation.RENEWAL) {
+            throw new BusinessException(
+                    "START_FROM_SCRATCH renewal creation mode is allowed only for RENEWAL operations",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    START_FROM_SCRATCH_RENEWAL_ONLY);
+        }
+        if (systemKickoffPath || Boolean.TRUE.equals(request.getSystemInitiated())) {
+            throw new BusinessException(
+                    "START_FROM_SCRATCH renewal creation mode is rep-only and cannot run on automated kickoff paths",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    START_FROM_SCRATCH_REP_ONLY);
+        }
+        Optional<Caller> caller = actor.caller();
+        if (caller.isPresent()) {
+            if (!(caller.get() instanceof Caller.User)) {
+                throw new BusinessException(
+                        "START_FROM_SCRATCH renewal creation mode requires a human sales representative caller",
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        START_FROM_SCRATCH_REP_ONLY);
+            }
+        } else if (!actor.unverifiedCallersAllowed()) {
+            throw new BusinessException(
+                    "START_FROM_SCRATCH renewal creation mode requires a verified human sales representative caller",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    START_FROM_SCRATCH_REP_ONLY);
+        }
+    }
+
+    private QuoteContinuationPolicy.Plan previewStartFromScratchRenewal(QuoteContinuationRequest request,
+                                                                        SubscriptionScheduleView target) {
+        validateStartFromScratchTarget(request, target);
+        LocalDate startDate = target.getEndDate().plusDays(1);
+        int termMonths = request.getTermMonths() != null ? request.getTermMonths() : 12;
+        if (termMonths < 1) {
+            throw invalid("Renewal termMonths must be positive");
+        }
+        LocalDate endDate = startDate.plusMonths(termMonths).minusDays(1);
+        return new QuoteContinuationPolicy.Plan(startDate, endDate, termMonths, List.of(), null, BigDecimal.ZERO.setScale(2));
+    }
+
+    private QuoteDto authorStartFromScratchRenewal(QuoteContinuationRequest request, SubscriptionScheduleView target) {
+        QuoteContinuationPolicy.Plan plan = previewStartFromScratchRenewal(request, target);
+        LocalDate effective = request.getEffectiveDate() == null ? plan.startDate() : request.getEffectiveDate();
+        List<SubscriptionScheduleView.Line> tenantSources = target.getLines() == null
+                ? List.of()
+                : target.getLines().stream().filter(Objects::nonNull).toList();
+        Quote quote = Quote.builder()
+                .name(request.getName() == null ? request.getOperation() + " " + target.getSubscriptionNumber() : request.getName())
+                .quoteNumber(numbers.generate())
+                .customerExternalId(target.getCustomerId())
+                .currency(target.getCurrencyCode())
+                .dealType(DealType.RENEWAL)
+                .continuationOperation(QuoteContinuationRequest.Operation.RENEWAL)
+                .tenantId(draftTenant(lines, target.getCustomerId(), tenantSources))
+                .targetSubscriptionNumber(target.getSubscriptionNumber())
+                .observedRevision(target.getCommercialRevision())
+                .subscriptionEffectiveDate(effective)
+                .durationInMonths(plan.termMonths())
+                .startDate(plan.startDate())
+                .endDate(plan.endDate())
+                .continuationRequestJson(write(request))
+                .rampScheduleStale(true)
+                .build();
+        quote = quotes.save(quote);
+        recordStartFromScratchRenewalDecision(quote, request, target, plan, effective);
+        return mapper.toDto(quote);
+    }
+
+    private QuoteContinuationPolicy.Plan validateStartFromScratchQuote(Quote quote,
+                                                                       QuoteContinuationRequest request,
+                                                                       SubscriptionScheduleView target) {
+        QuoteContinuationPolicy.Plan plan = previewStartFromScratchRenewal(request, target);
+        LocalDate effective = request.getEffectiveDate() == null ? plan.startDate() : request.getEffectiveDate();
+        if (!Objects.equals(quote.getSubscriptionEffectiveDate(), effective)
+                || !Objects.equals(quote.getStartDate(), plan.startDate())
+                || !Objects.equals(quote.getEndDate(), plan.endDate())
+                || quote.getDurationInMonths() != plan.termMonths()) {
+            throw invalid("Continuation dates or term have changed; author a fresh continuation");
+        }
+        if (quote.getContinuationOperation() == null) {
+            quote.setContinuationOperation(request.getOperation());
+        }
+        return plan;
+    }
+
+    private void validateStartFromScratchTarget(QuoteContinuationRequest request, SubscriptionScheduleView target) {
+        if (target == null
+                || !Objects.equals(request.getTargetSubscriptionNumber(), target.getSubscriptionNumber())
+                || !Objects.equals(request.getCustomerExternalId(), target.getCustomerId())
+                || !Objects.equals(request.getCurrency(), target.getCurrencyCode())
+                || !Objects.equals(request.getObservedRevision(), target.getCommercialRevision())
+                || !"ACTIVE".equals(target.getStatus())
+                || target.getStartDate() == null
+                || target.getEndDate() == null
+                || target.getEndDate().isBefore(target.getStartDate())) {
+            throw invalid("Target subscription customer, currency, status or observed revision has changed");
+        }
+    }
+
+    private void recordStartFromScratchRenewalDecision(Quote quote, QuoteContinuationRequest request,
+                                                       SubscriptionScheduleView target,
+                                                       QuoteContinuationPolicy.Plan plan,
+                                                       LocalDate effective) {
+        PriorTermUsageContext usage = request.getPriorTermUsageContext();
+        Map<String, Object> inputs = new LinkedHashMap<>();
+        inputs.put("targetSubscriptionNumber", request.getTargetSubscriptionNumber());
+        inputs.put("observedRevision", target.getCommercialRevision());
+        inputs.put("customerExternalId", target.getCustomerId());
+        inputs.put("currency", target.getCurrencyCode());
+        inputs.put("operation", QuoteContinuationRequest.Operation.RENEWAL.name());
+        inputs.put("renewalCreationMode", START_FROM_SCRATCH_MODE);
+        inputs.put("effectiveDate", effective == null ? null : effective.toString());
+        inputs.put("termMonths", plan.termMonths());
+        inputs.put("priorTermUsageContext", priorTermUsageAudit(usage));
+
+        Map<String, Object> outputs = new LinkedHashMap<>();
+        outputs.put("quoteId", quote.getId());
+        outputs.put("quoteNumber", quote.getQuoteNumber());
+        outputs.put("dealType", DealType.RENEWAL.name());
+        outputs.put("status", quote.getStatus() == null ? QuoteStatus.DRAFT.name() : quote.getStatus().name());
+        outputs.put("renewalCreationMode", START_FROM_SCRATCH_MODE);
+        outputs.put("copiedLineCount", 0);
+        outputs.put("startDate", plan.startDate().toString());
+        outputs.put("endDate", plan.endDate().toString());
+        outputs.put("termMonths", plan.termMonths());
+        outputs.put("priorTermUsageIncludedInPricingSnapshot", usage != null && usage.isIncludedInPricingSnapshot());
+
+        int inserted = jdbc.update(AUDIT_INSERT,
+                quote.getId(),
+                quote.getQuoteNumber(),
+                START_FROM_SCRATCH_RENEWAL_DRAFT,
+                actor.id(),
+                POLICY_ID,
+                QuoteContinuationRequest.Operation.RENEWAL.name(),
+                START_FROM_SCRATCH_MODE,
+                target.getSubscriptionNumber(),
+                null,
+                write(inputs),
+                write(outputs));
+        if (inserted != 1) {
+            throw new IllegalStateException("Start-from-scratch renewal commercial decision was not recorded");
+        }
+    }
+
+    private static Map<String, Object> priorTermUsageAudit(PriorTermUsageContext usage) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        if (usage == null) {
+            entry.put("optIn", false);
+            entry.put("declaredInPricingPolicy", false);
+            entry.put("includedInPricingSnapshot", false);
+            return entry;
+        }
+        entry.put("optIn", usage.isOptIn());
+        entry.put("metricCode", usage.getMetricCode());
+        entry.put("measuredQuantity", usage.getMeasuredQuantity() == null ? null : usage.getMeasuredQuantity().toPlainString());
+        entry.put("periodStart", usage.getPeriodStart() == null ? null : usage.getPeriodStart().toString());
+        entry.put("periodEnd", usage.getPeriodEnd() == null ? null : usage.getPeriodEnd().toString());
+        entry.put("declaredInPricingPolicy", usage.isDeclaredInPricingPolicy());
+        entry.put("includedInPricingSnapshot", usage.isIncludedInPricingSnapshot());
+        return entry;
     }
     private boolean fromActiveAssets(QuoteContinuationRequest request) {
         return request != null && request.getRenewalSourceMode() == QuoteContinuationRequest.RenewalSourceMode.FROM_ACTIVE_ASSETS;

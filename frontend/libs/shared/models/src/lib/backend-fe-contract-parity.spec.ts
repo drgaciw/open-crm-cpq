@@ -15,6 +15,7 @@ import {
 import {
   QUOTE_CONTINUATION_OPERATIONS,
   type ContinuationLineItemRequest,
+  type PriorTermUsageContext,
   type QuoteContinuationRequest,
   type QuoteDto,
 } from './quote.model';
@@ -259,7 +260,24 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'renewalPolicyAgreementId',
         'renewalAssetIds',
         'lines',
+        'renewalCreationMode',
+        'priorTermUsageContext',
+        'systemInitiated',
       ] satisfies (keyof QuoteContinuationRequest)[],
+    );
+    expectFeCoversBackend(
+      'PriorTermUsageContext',
+      javaFields(
+        'backend/services/quote-service/src/main/java/com/opencrm/quote/quote/PriorTermUsageContext.java',
+      ),
+      [
+        'optIn',
+        'metricCode',
+        'measuredQuantity',
+        'periodStart',
+        'periodEnd',
+        'declaredInPricingPolicy',
+      ] satisfies (keyof PriorTermUsageContext)[],
     );
     expectFeCoversBackend(
       'ContinuationLineItemRequest',

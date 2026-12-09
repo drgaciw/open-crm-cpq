@@ -1,5 +1,16 @@
 # DRG-607 — Per-cluster dev-ready specs (umbrella): residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`) per `DEC-024`.
+**Owner decision:** Accepted (recommended `OQ-607-1..10` & `OQ-607-IMPL` defaults adopted per `DEC-024`; Loop 4 **Wave 22 `w03`** verify-only docs umbrella confirming all 11 checklist `docs/renewals-amendments/prereq/specs/<cluster>.md` specs present on `2c60f7d9` with all runtime holds default-off) — `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`).
+
+> **Owner Sign-Off (`2026-12-08 20:05 UTC` / `15:05 EST`, Project Owner `drg`, `DEC-024`):**
+>
+> > Project owner `drg` approved Loop 4 (Waves 22–24, Issues 37–48 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 4 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-607-*` Defaults (`DEC-024`, Wave 22 `w03` Verify-Only):** Programmatically verifies all 11 checklist cluster spec files listed at `:33-43` (`capacity-meters.md`, `conversions.md`, `lifecycle-intents.md`, `maintenance.md`, `catalog-model.md`, `co-termination.md`, `partial-apply.md`, `arr-bridge.md`, `ramp-amendments.md`, `spine-dependent.md`, `renewal-automation.md`) plus the 3 additional non-checklist specs in `specs/` exist on `2c60f7d9`, without accepting speculative proposals wholesale or changing runtime holds.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.crm.*.kafka.enabled=false`, `opencrm.crm.amendment-reforecast.enabled=false`, `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-607](https://linear.app/drgamtd-workspace/issue/DRG-607/per-cluster-dev-ready-specs-umbrella) (spec umbrella).

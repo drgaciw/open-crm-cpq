@@ -1,5 +1,6 @@
 package com.opencrm.contract.domain.documents;
 
+import com.opencrm.contract.surrender.TerminationDisposition;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -148,6 +149,16 @@ public class AmendmentDocumentLine extends DocumentAuditedEntity {
 
     @Column(name = "application_unit_no", nullable = false)
     private Integer applicationUnitNo;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "termination_disposition", length = 32)
+    private TerminationDisposition terminationDisposition;
+
+    @Column(name = "entitlement_end_date")
+    private LocalDate entitlementEndDate;
+
+    @Column(name = "converted_from_line_ids", columnDefinition = "text")
+    private String convertedFromLineIds;
 
     @PrePersist
     void assignId() {

@@ -45,6 +45,7 @@ class ServiceSchemaIsolationIntegrationTest {
             "amendment_document_revisions",
             "amendment_documents",
             "amendment_operation_receipts",
+            "amendment_queue_assignments",
             "applied_quote_acceptances",
             "asset_activation_receipts",
             "asset_history",
@@ -58,17 +59,21 @@ class ServiceSchemaIsolationIntegrationTest {
             "contract_lines",
             // V1_26 contract obligations (DRG-463).
             "contract_obligations",
+            "contract_owners",
+            "contract_ownership_audit",
             // V1_34 contract renewal settings and their audit rows.
             "contract_renewal_settings",
             "contract_renewal_settings_audit",
             "contracts",
             "document_apply_ledger",
             "flyway_schema_history",
+            "fulfilment_requests",
             // V1_30 usage meter definitions.
             "meter_definitions",
             // V1_35 meter reading disputes.
             "meter_reading_disputes",
             "outbox_events",
+            "perpetual_licence_surrenders",
             "processed_events",
             // V1_31 rated usage periods.
             "rated_usage_periods",
