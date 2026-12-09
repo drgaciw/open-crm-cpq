@@ -7,7 +7,7 @@
         "build": "cd frontend && yarn build"
     },
     "resolutions": {
-        "cross-spawn": "7.1.2",
+        "cross-spawn": "8.0.0",
         "dompurify": "3.5.1",
         "prosemirror-view": "1.42.3",
         "socket.io-parser": "4.2.7",
