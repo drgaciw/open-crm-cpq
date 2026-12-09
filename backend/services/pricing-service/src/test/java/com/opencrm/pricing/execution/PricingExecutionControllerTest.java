@@ -45,7 +45,8 @@ class PricingExecutionControllerTest {
     void setUp() {
         PricingExecutionService service = new PricingExecutionService(customers, mock(PricingProductRepository.class),
                 mock(RuleSetRepository.class), mock(RuleRepository.class), priceBooks, audits,
-                new PricingContextValidator(), new MetricsCalculator(), new ObjectMapper(), mock(DroolsRulesEngine.class));
+                new PricingContextValidator(), new MetricsCalculator(), new ObjectMapper().findAndRegisterModules(),
+                mock(DroolsRulesEngine.class));
         when(customers.findByExternalIdAndDeletedFalse("CUST-001"))
                 .thenReturn(Optional.of(Customer.builder().externalId("CUST-001").build()));
         when(priceBooks.resolveBatch("NA", List.of()))
