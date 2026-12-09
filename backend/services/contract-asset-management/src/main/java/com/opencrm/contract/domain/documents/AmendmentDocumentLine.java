@@ -147,7 +147,7 @@ public class AmendmentDocumentLine extends DocumentAuditedEntity {
     @Column(name = "override_actor", length = 255)
     private String overrideActor;
 
-    @Column(name = "application_unit_no", nullable = false)
+    @Column(name = "application_unit_no")
     private Integer applicationUnitNo;
 
     @Enumerated(EnumType.STRING)

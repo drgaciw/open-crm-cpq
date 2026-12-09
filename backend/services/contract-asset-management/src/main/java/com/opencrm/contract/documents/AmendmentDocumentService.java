@@ -30,6 +30,10 @@ public class AmendmentDocumentService {
         return workflow.getForTenant(id, context);
     }
 
+    public AmendmentPageView listByContractForTenant(UUID contractId, int page, int size, CommandContext context) {
+        return workflow.listByContractForTenant(contractId, page, size, context);
+    }
+
     public AmendmentView submit(UUID id, int version, CommandContext context) {
         return workflow.submit(id, version, context);
     }

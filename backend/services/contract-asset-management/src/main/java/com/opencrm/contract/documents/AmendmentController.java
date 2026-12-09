@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.opencrm.contract.security.CallerTenant;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
@@ -35,6 +36,14 @@ public class AmendmentController {
     public AmendmentController(AmendmentDocumentService documents, AmendmentRevisionService revisions) {
         this.documents = documents;
         this.revisions = revisions;
+    }
+
+    @GetMapping("/api/v1/contracts/{contractId}/amendments")
+    public ApiResponse<AmendmentPageView> listByContract(@PathVariable UUID contractId,
+                                                         @RequestParam(name = "page", defaultValue = "0") int page,
+                                                         @RequestParam(name = "size", defaultValue = "20") int size,
+                                                         HttpServletRequest request) {
+        return ApiResponse.success(documents.listByContractForTenant(contractId, page, size, context(request, "read")));
     }
 
     @PostMapping("/api/v1/contracts/{contractId}/amendments")

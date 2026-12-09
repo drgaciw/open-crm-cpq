@@ -5,6 +5,7 @@ import com.opencrm.pricebook.PriceBook;
 import com.opencrm.pricebook.PriceBookEntry;
 import com.opencrm.pricebook.PriceBookEntryRepository;
 import com.opencrm.pricebook.PriceBookRepository;
+import com.opencrm.pricebook.PriceBookStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -63,6 +64,8 @@ class PriceBookAsOfResolutionServiceTest {
         assertThat(onStart.effectiveDate()).isEqualTo(start);
         assertThat(onStart.listPrice()).isEqualByComparingTo("52.0000");
         assertThat(onStart.floorPrice()).isEqualByComparingTo("40.0000");
+        assertThat(onStart.region()).isNull();
+        assertThat(onStart.status()).isEqualTo(PriceBookAsOfResolutionService.ACTIVE_STATUS);
 
         ResolveAsOfResponse onEnd = service.resolveAsOf(
                 new ResolveAsOfRequest(end, "SKU-SAAS-PRO", "USD", null, "EACH", null));
@@ -186,10 +189,12 @@ class PriceBookAsOfResolutionServiceTest {
                 .thenReturn(List.of(entry));
 
         ResolveAsOfResponse resp = service.resolveAsOf(
-                new ResolveAsOfRequest(LocalDate.of(2026, 11, 1), "SKU-ENT", "USD", null, "SEAT", 77L));
+                new ResolveAsOfRequest(LocalDate.of(2026, 11, 1), "SKU-ENT", "USD", "NA", "SEAT", 77L));
         assertThat(resp.priceBookId()).isEqualTo(77L);
         assertThat(resp.priceBookVersionId()).isEqualTo("pb-77-v3");
         assertThat(resp.listPrice()).isEqualByComparingTo("120.0000");
+        assertThat(resp.region()).isEqualTo("NA");
+        assertThat(resp.status()).isEqualTo(PriceBookAsOfResolutionService.ACTIVE_STATUS);
 
         assertThatThrownBy(() -> service.resolveAsOf(
                 new ResolveAsOfRequest(null, "SKU-ENT", "USD", null, "SEAT", 77L)))
@@ -198,8 +203,51 @@ class PriceBookAsOfResolutionServiceTest {
                         .isEqualTo(PriceBookAsOfResolutionService.UNRESOLVED_BASIS));
     }
 
+    @Test
+    @DisplayName("DRG-1020: fails closed with 422 UNRESOLVED_BASIS when price book is DRAFT (not published/active)")
+    void draftPriceBookFailsClosed() {
+        LocalDate start = LocalDate.of(2026, 1, 1);
+        LocalDate end = LocalDate.of(2026, 12, 31);
+        PriceBook draftBook = book(30L, "Draft EMEA", "EMEA", "EUR", false, start, end, 1, PriceBookStatus.DRAFT);
+
+        when(priceBookRepository.findByRegionAndDeletedFalse("EMEA")).thenReturn(Optional.of(draftBook));
+
+        assertThatThrownBy(() -> service.resolveAsOf(
+                new ResolveAsOfRequest(LocalDate.of(2026, 6, 15), "SKU-SAAS-PRO", "EUR", "EMEA", null, null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(PriceBookAsOfResolutionService.UNRESOLVED_BASIS);
+                    assertThat(be.getMessage()).containsIgnoringCase("published");
+                });
+    }
+
+    @Test
+    @DisplayName("DRG-1020: fails closed with 422 UNRESOLVED_BASIS when explicit priceBookId region mismatches requested region")
+    void explicitPriceBookIdRegionMismatchFailsClosed() {
+        PriceBook naBook = book(77L, "Enterprise NA", "NA", "USD", false,
+                LocalDate.of(2026, 1, 1), null, 3, PriceBookStatus.PUBLISHED);
+        when(priceBookRepository.findByIdAndDeletedFalse(77L)).thenReturn(Optional.of(naBook));
+
+        assertThatThrownBy(() -> service.resolveAsOf(
+                new ResolveAsOfRequest(LocalDate.of(2026, 11, 1), "SKU-ENT", "USD", "EMEA", "SEAT", 77L)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(PriceBookAsOfResolutionService.UNRESOLVED_BASIS);
+                    assertThat(be.getMessage()).containsIgnoringCase("region");
+                });
+    }
+
     private static PriceBook book(Long id, String name, String region, String currency, boolean isDefault,
                                   LocalDate start, LocalDate end, int versionNumber) {
+        return book(id, name, region, currency, isDefault, start, end, versionNumber, PriceBookStatus.PUBLISHED);
+    }
+
+    private static PriceBook book(Long id, String name, String region, String currency, boolean isDefault,
+                                  LocalDate start, LocalDate end, int versionNumber, PriceBookStatus status) {
         PriceBook b = PriceBook.builder()
                 .name(name)
                 .region(region)
@@ -208,6 +256,7 @@ class PriceBookAsOfResolutionServiceTest {
                 .effectiveDate(start)
                 .expirationDate(end)
                 .versionNumber(versionNumber)
+                .status(status)
                 .build();
         b.setId(id);
         return b;
