@@ -15,6 +15,10 @@ import java.util.Optional;
 
 public interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest, Long> {
 
+    Optional<ApprovalRequest> findByUuidAndDeletedFalse(String uuid);
+
+    Optional<ApprovalRequest> findByIdAndDeletedFalse(Long id);
+
     List<ApprovalRequest> findByQuoteIdAndDeletedFalseOrderBySubmittedAtDescIdDesc(String quoteId);
 
     List<ApprovalRequest> findByQuoteIdAndStatus(String quoteId, ApprovalStatus status);

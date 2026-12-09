@@ -1,5 +1,6 @@
 package com.opencrm.approval.amendment;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.approval.amendment.AmendmentApprovalDtos.AmendmentApprovalView;
 import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitRequest;
 import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitResponse;
@@ -8,6 +9,8 @@ import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
+import com.opencrm.audit.AuditTrailService;
+import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.Caller;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -380,6 +384,75 @@ class AmendmentApprovalServiceTest {
         assertNotFound(() -> service.approve(55L, "ok"));
         assertNotFound(() -> service.reject(55L, "no", null));
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("DRG-1036: approve and reject append BC-20 AuditTrailService entries with structured metadata")
+    void approveAndRejectAppendBc20AuditEntries() {
+        AuditTrailService auditTrail = mock(AuditTrailService.class);
+        AmendmentApprovalService auditedService = new AmendmentApprovalService(
+                repository, currentActor, quoteFacts, auditTrail, new ObjectMapper());
+        auditedService.setClock(Clock.fixed(Instant.parse("2026-10-01T12:00:00Z"), ZoneOffset.UTC));
+
+        when(currentActor.caller()).thenReturn(Optional.of(new Caller.Service("quote-service",
+                Set.of(EntraRoleAuthorities.authorityFor("Internal.Invoke")))));
+        when(currentActor.unverifiedCallersAllowed()).thenReturn(false);
+
+        ApprovalRequest pendingApprove = ApprovalRequest.builder()
+                .quoteId("Q-AUD-1")
+                .tenantId(TENANT)
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier(AmendmentApprovalService.TIER_SALES_VP)
+                .requesterId(SELLER_OID)
+                .build();
+        pendingApprove.setId(701L);
+        when(repository.findById(701L)).thenReturn(Optional.of(pendingApprove));
+
+        auditedService.approve(701L, "Looks good", VP_OID);
+
+        ApprovalRequest pendingReject = ApprovalRequest.builder()
+                .quoteId("Q-AUD-2")
+                .tenantId(TENANT)
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier(AmendmentApprovalService.TIER_DEAL_DESK)
+                .requesterId(SELLER_OID)
+                .build();
+        pendingReject.setId(702L);
+        when(repository.findById(702L)).thenReturn(Optional.of(pendingReject));
+
+        auditedService.reject(702L, "Exceeds policy", "Revise pricing", VP_OID);
+
+        ArgumentCaptor<AppendAuditEntryCommand> captor = ArgumentCaptor.forClass(AppendAuditEntryCommand.class);
+        verify(auditTrail, org.mockito.Mockito.times(2)).append(captor.capture());
+        List<AppendAuditEntryCommand> entries = captor.getAllValues();
+
+        AppendAuditEntryCommand approvedEntry = entries.get(0);
+        assertThat(approvedEntry.tenantId()).isEqualTo(TENANT);
+        assertThat(approvedEntry.aggregateType()).isEqualTo(AmendmentApprovalService.AUDIT_AGGREGATE_TYPE);
+        assertThat(approvedEntry.aggregateId()).isEqualTo("701");
+        assertThat(approvedEntry.principal()).isEqualTo(VP_OID);
+        assertThat(approvedEntry.action()).isEqualTo(AmendmentApprovalService.AUDIT_ACTION_APPROVED);
+        assertThat(approvedEntry.details())
+                .contains("\"quoteId\":\"Q-AUD-1\"")
+                .contains("\"approvalTier\":\"SALES_VP\"")
+                .contains("\"deciderId\":\"" + VP_OID + "\"")
+                .contains("\"serviceClientId\":\"service:quote-service\"")
+                .contains("\"comment\":\"Looks good\"");
+
+        AppendAuditEntryCommand rejectedEntry = entries.get(1);
+        assertThat(rejectedEntry.tenantId()).isEqualTo(TENANT);
+        assertThat(rejectedEntry.aggregateType()).isEqualTo(AmendmentApprovalService.AUDIT_AGGREGATE_TYPE);
+        assertThat(rejectedEntry.aggregateId()).isEqualTo("702");
+        assertThat(rejectedEntry.principal()).isEqualTo(VP_OID);
+        assertThat(rejectedEntry.action()).isEqualTo(AmendmentApprovalService.AUDIT_ACTION_REJECTED);
+        assertThat(rejectedEntry.details())
+                .contains("\"quoteId\":\"Q-AUD-2\"")
+                .contains("\"approvalTier\":\"DEAL_DESK\"")
+                .contains("\"deciderId\":\"" + VP_OID + "\"")
+                .contains("\"rejectionReason\":\"Exceeds policy\"")
+                .contains("\"comment\":\"Revise pricing\"");
     }
 
     private static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

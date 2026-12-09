@@ -14,9 +14,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,6 +80,40 @@ class ListPendingApprovalsTest {
         assertThat(service.listPendingApprovals(QuoteApprovalTier.CFO))
                 .extracting(ApprovalRequestDto::getApprovalTier)
                 .doesNotContain("DEAL_DESK");
+    }
+
+    @Test
+    @DisplayName("DRG-1005: SLA-escalated pending row surfaces slaDeadline, escalatedFromTier, escalatedAt, and escalationPath in inbox DTO output")
+    void listPendingApprovals_surfacesSlaAndEscalationFieldsInInboxDto() {
+        ApprovalRequestMapper realMapper = Mappers.getMapper(ApprovalRequestMapper.class);
+        ApprovalMatrixService mappedService = new ApprovalMatrixService(matrices, requests, realMapper, outbox,
+                new CurrentActor("service:approval-routing", false));
+
+        Instant deadline = Instant.parse("2026-12-10T18:00:00Z");
+        Instant escalatedAt = Instant.parse("2026-12-09T18:00:00Z");
+        ApprovalRequest escalated = ApprovalRequest.builder()
+                .quoteId("Q-ESC-1005")
+                .approvalType(ApprovalType.QUOTE)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier("SALES_VP")
+                .requesterId("seller")
+                .slaDeadline(deadline)
+                .escalatedFromTier("DEAL_DESK")
+                .escalatedAt(escalatedAt)
+                .escalationPath("DEAL_DESK,SALES_VP,CFO")
+                .build();
+        escalated.setId(33L);
+        when(requests.findByStatus(ApprovalStatus.PENDING)).thenReturn(List.of(escalated));
+
+        List<ApprovalRequestDto> inbox = mappedService.listPendingApprovals(QuoteApprovalTier.SALES_VP);
+        assertThat(inbox).singleElement().satisfies(dto -> {
+            assertThat(dto.getId()).isEqualTo(33L);
+            assertThat(dto.getApprovalTier()).isEqualTo("SALES_VP");
+            assertThat(dto.getSlaDeadline()).isEqualTo(deadline);
+            assertThat(dto.getEscalatedFromTier()).isEqualTo("DEAL_DESK");
+            assertThat(dto.getEscalatedAt()).isEqualTo(escalatedAt);
+            assertThat(dto.getEscalationPath()).isEqualTo("DEAL_DESK,SALES_VP,CFO");
+        });
     }
 
     private static ApprovalRequest pending(long id, String tier, String quoteId) {
