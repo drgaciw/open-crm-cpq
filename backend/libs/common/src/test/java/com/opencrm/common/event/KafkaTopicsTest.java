@@ -57,5 +57,7 @@ class KafkaTopicsTest {
         assertThat(KafkaTopics.ORDER_COMMAND_CANCEL).isEqualTo("cpq.order.command.cancel");
         assertThat(KafkaTopics.USAGE_INGESTED).isEqualTo("cpq.contract.usage.ingested");
         assertThat(KafkaTopics.USAGE_RATED).isEqualTo("cpq.contract.usage.rated");
+        assertThat(KafkaTopics.DEAL_REGISTERED).isEqualTo("cpq.crm.deal.registered");
+        assertThat(KafkaTopics.REGISTRATION_APPROVED).isEqualTo("cpq.crm.registration.approved");
     }
 }

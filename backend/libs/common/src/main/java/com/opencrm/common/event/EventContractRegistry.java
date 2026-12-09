@@ -19,6 +19,7 @@ import com.opencrm.common.event.dto.ContractExecutedEvent;
 import com.opencrm.common.event.dto.ContractedPriceRecordedEvent;
 import com.opencrm.common.event.dto.DealClosedEvent;
 import com.opencrm.common.event.dto.DealCreatedEvent;
+import com.opencrm.common.event.dto.DealRegisteredEvent;
 import com.opencrm.common.event.dto.DealStageChangedEvent;
 import com.opencrm.common.event.dto.DecisionRecordedEvent;
 import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
@@ -52,6 +53,7 @@ import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.event.dto.QuotePricedEvent;
 import com.opencrm.common.event.dto.QuoteRevisedEvent;
 import com.opencrm.common.event.dto.RampAppliedEvent;
+import com.opencrm.common.event.dto.RegistrationApprovedEvent;
 import com.opencrm.common.event.dto.RenewalOpportunityCreatedEvent;
 import com.opencrm.common.event.dto.RoleAssignedEvent;
 import com.opencrm.common.event.dto.SignatureCompletedEvent;
@@ -569,6 +571,24 @@ public final class EventContractRegistry {
     public static final EventContract USAGE_RATED_V1 = published(
             "UsageRated", "contract-asset-management", KafkaTopics.USAGE_RATED, UsageRatedEvent.class);
 
+    // --- Partner Deal Registration (DRG-498 / BC-16-03; RESERVED in Wave 35, promoted to PUBLISHED in Wave 36) -----
+
+    /**
+     * DRG-498 / BC-16-03. A partner registered a deal against a customer account. Staged as {@link Status#RESERVED}
+     * in Wave 35 ({@code DEC-032}) and promoted to {@link Status#PUBLISHED} in Wave 36 alongside {@code crm-service}'s
+     * single outbox emitter.
+     */
+    public static final EventContract DEAL_REGISTERED_V1 = reserved(
+            "DealRegistered", "crm-service", KafkaTopics.DEAL_REGISTERED, DealRegisteredEvent.class);
+
+    /**
+     * DRG-498 / BC-16-03. A partner deal registration was approved. Staged as {@link Status#RESERVED} in Wave 35
+     * ({@code DEC-032}) and promoted to {@link Status#PUBLISHED} in Wave 36 alongside {@code crm-service}'s single
+     * outbox emitter.
+     */
+    public static final EventContract REGISTRATION_APPROVED_V1 = reserved(
+            "RegistrationApproved", "crm-service", KafkaTopics.REGISTRATION_APPROVED, RegistrationApprovedEvent.class);
+
     private static final List<EventContract> ALL = List.of(
             QUOTE_ACCEPTED_V1,
             AMENDMENT_AUDIT_RECORDED_V1,
@@ -641,7 +661,9 @@ public final class EventContractRegistry {
             SUBMIT_ORDER_V1,
             CANCEL_ORDER_V1,
             USAGE_INGESTED_V1,
-            USAGE_RATED_V1);
+            USAGE_RATED_V1,
+            DEAL_REGISTERED_V1,
+            REGISTRATION_APPROVED_V1);
 
     /** Every registered contract, published and reserved. */
     public static List<EventContract> all() {
