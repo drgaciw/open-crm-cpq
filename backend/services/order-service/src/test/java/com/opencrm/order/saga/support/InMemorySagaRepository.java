@@ -123,6 +123,19 @@ public class InMemorySagaRepository implements SagaRepository {
     }
 
     @Override
+    public synchronized List<SagaInstance> findByTenant(String tenantId, SagaState stateFilter) {
+        if (tenantId == null || tenantId.isBlank()) {
+            return List.of();
+        }
+        return byId.values().stream()
+                .filter(s -> Objects.equals(s.tenantId(), tenantId))
+                .filter(s -> stateFilter == null || s.state() == stateFilter)
+                .sorted(Comparator.comparing(SagaInstance::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(SagaInstance::id))
+                .toList();
+    }
+
+    @Override
     public synchronized List<SagaInstance> leaseDueSagasForSweep(Instant now, int batchSize) {
         return byId.values().stream()
                 .filter(s -> s.state().isActive() && s.deadlineAt() != null && !s.deadlineAt().isAfter(now))

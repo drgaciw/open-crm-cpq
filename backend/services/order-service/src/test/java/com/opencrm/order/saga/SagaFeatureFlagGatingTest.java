@@ -1,6 +1,7 @@
 package com.opencrm.order.saga;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.audit.AuditTrailService;
 import com.opencrm.common.event.OutboxEventRepository;
 import com.opencrm.order.event.OrderCommandKafkaListener;
 import com.opencrm.order.saga.config.OrderOutboxAutoConfiguration;
@@ -9,6 +10,8 @@ import com.opencrm.order.saga.config.SagaProperties;
 import com.opencrm.order.saga.engine.OrderReplySagaListener;
 import com.opencrm.order.saga.engine.QuoteAcceptedSagaListener;
 import com.opencrm.order.saga.engine.ScheduledSagaDeadlineSweeper;
+import com.opencrm.order.saga.observability.SagaObservabilityController;
+import com.opencrm.order.saga.observability.SagaObservabilityService;
 import com.opencrm.order.saga.persistence.SagaRepository;
 import com.opencrm.order.saga.port.LoggingSagaCommandPort;
 import com.opencrm.order.saga.port.OutboxSagaCommandPort;
@@ -40,13 +43,16 @@ class SagaFeatureFlagGatingTest {
             .withBean(OutboxEventRepository.class, () -> Mockito.mock(OutboxEventRepository.class))
             .withBean(SagaRepository.class, InMemorySagaRepository::new)
             .withBean(SagaInboxClaimer.class, () -> (ns, key) -> true)
+            .withBean(AuditTrailService.class, () -> Mockito.mock(AuditTrailService.class))
             .withConfiguration(AutoConfigurations.of(OrderOutboxAutoConfiguration.class))
             .withUserConfiguration(
                     SagaConfiguration.class,
                     QuoteAcceptedSagaListener.class,
                     OrderCommandKafkaListener.class,
                     OrderReplySagaListener.class,
-                    ScheduledSagaDeadlineSweeper.class
+                    ScheduledSagaDeadlineSweeper.class,
+                    SagaObservabilityService.class,
+                    SagaObservabilityController.class
             );
 
     private final ApplicationContextRunner nonJpaRunner = new ApplicationContextRunner()
@@ -71,6 +77,7 @@ class SagaFeatureFlagGatingTest {
             assertThat(context).doesNotHaveBean(OrderCommandKafkaListener.class);
             assertThat(context).doesNotHaveBean(OrderReplySagaListener.class);
             assertThat(context).doesNotHaveBean(ScheduledSagaDeadlineSweeper.class);
+            assertThat(context).doesNotHaveBean(SagaObservabilityController.class);
             assertThat(context.getBean(SagaCommandPort.class)).isInstanceOf(OutboxSagaCommandPort.class);
         });
     }
@@ -86,6 +93,7 @@ class SagaFeatureFlagGatingTest {
                     assertThat(context).hasSingleBean(OrderCommandKafkaListener.class);
                     assertThat(context).hasSingleBean(OrderReplySagaListener.class);
                     assertThat(context).hasSingleBean(ScheduledSagaDeadlineSweeper.class);
+                    assertThat(context).hasSingleBean(SagaObservabilityController.class);
                     assertThat(context.getBean(SagaCommandPort.class)).isInstanceOf(OutboxSagaCommandPort.class);
                 });
     }

@@ -97,4 +97,21 @@ class SagaPropertiesTest {
             assertThat(d).isBetween(Duration.ofMillis(7_500), Duration.ofSeconds(12));
         }
     }
+
+    @Test
+    @DisplayName("DRG-507: stuckAlertAfter defaults to 15 minutes and falls back safely on null or negative durations")
+    void stuckAlertAfterDefaultsToFifteenMinutes() {
+        SagaProperties props = new SagaProperties();
+        assertThat(props.getStuckAlertAfter()).isEqualTo(Duration.ofMinutes(15));
+        assertThat(props.effectiveStuckAlertAfter()).isEqualTo(Duration.ofMinutes(15));
+
+        props.setStuckAlertAfter(Duration.ofMinutes(5));
+        assertThat(props.effectiveStuckAlertAfter()).isEqualTo(Duration.ofMinutes(5));
+
+        props.setStuckAlertAfter(null);
+        assertThat(props.effectiveStuckAlertAfter()).isEqualTo(Duration.ofMinutes(15));
+
+        props.setStuckAlertAfter(Duration.ofSeconds(-1));
+        assertThat(props.effectiveStuckAlertAfter()).isEqualTo(Duration.ofMinutes(15));
+    }
 }
