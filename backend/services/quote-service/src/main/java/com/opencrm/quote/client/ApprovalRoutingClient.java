@@ -47,6 +47,10 @@ public class ApprovalRoutingClient {
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<ApiResponse<RoutingPolicyExceptionDto>> EXCEPTION =
             new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<ApiResponse<List<AmendmentRoutingView>>> AMENDMENT_LIST =
+            new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<ApiResponse<AmendmentRoutingView>> AMENDMENT =
+            new ParameterizedTypeReference<>() {};
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final RestClient approvalRoutingRestClient;
@@ -562,6 +566,87 @@ public class ApprovalRoutingClient {
                     "APPROVAL_ROUTING_UNAVAILABLE"
             );
         }
+    }
+
+    public List<AmendmentRoutingView> listAmendmentApprovals(String quoteId) {
+        try {
+            ApiResponse<List<AmendmentRoutingView>> response = approvalRoutingSubmitRestClient.get()
+                    .uri("/api/v1/amendment-approvals/quote/{quoteId}", quoteId)
+                    .retrieve()
+                    .onStatus(status -> passThrough(status), (req, res) -> {
+                        throw refusal(res, "APPROVAL_ROUTING_AMENDMENT_FAILED");
+                    })
+                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                        throw new BusinessException(
+                                "approval-routing amendment list failed with HTTP " + res.getStatusCode().value(),
+                                HttpStatus.BAD_GATEWAY,
+                                "APPROVAL_ROUTING_AMENDMENT_FAILED");
+                    })
+                    .body(AMENDMENT_LIST);
+            if (response == null || !response.isSuccess()) {
+                throw new BusinessException("approval-routing amendment list returned an empty response",
+                        HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_AMENDMENT_FAILED");
+            }
+            return response.getData() != null ? response.getData() : List.of();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (RestClientException ex) {
+            throw new BusinessException("Failed to call approval-routing amendment list",
+                    HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_UNAVAILABLE");
+        }
+    }
+
+    public AmendmentRoutingView approveAmendment(Long approvalId, String comment, String actingUserId) {
+        return decide("approve", approvalId, comment, null, actingUserId);
+    }
+
+    public AmendmentRoutingView rejectAmendment(Long approvalId, String reason, String comment, String actingUserId) {
+        return decide("reject", approvalId, comment, reason, actingUserId);
+    }
+
+    private AmendmentRoutingView decide(
+            String action, Long approvalId, String comment, String reason, String actingUserId) {
+        try {
+            ApiResponse<AmendmentRoutingView> response = approvalRoutingSubmitRestClient.post()
+                    .uri(uriBuilder -> {
+                        var builder = uriBuilder.path("/api/v1/amendment-approvals/{id}/" + action);
+                        if (actingUserId != null && !actingUserId.isBlank()) {
+                            builder.queryParam("actingUserId", actingUserId);
+                        }
+                        return builder.build(approvalId);
+                    })
+                    .body(new AmendmentDecisionBody(comment, reason))
+                    .retrieve()
+                    .onStatus(status -> passThrough(status), (req, res) -> {
+                        throw refusal(res, "APPROVAL_ROUTING_AMENDMENT_FAILED");
+                    })
+                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                        throw new BusinessException(
+                                "approval-routing amendment decision failed with HTTP " + res.getStatusCode().value(),
+                                HttpStatus.BAD_GATEWAY,
+                                "APPROVAL_ROUTING_AMENDMENT_FAILED");
+                    })
+                    .body(AMENDMENT);
+            if (response == null || !response.isSuccess() || response.getData() == null) {
+                throw new BusinessException("approval-routing amendment decision returned an empty response",
+                        HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_AMENDMENT_FAILED");
+            }
+            return response.getData();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (RestClientException ex) {
+            throw new BusinessException("Failed to call approval-routing amendment decision",
+                    HttpStatus.BAD_GATEWAY, "APPROVAL_ROUTING_UNAVAILABLE");
+        }
+    }
+
+    /** Comment and reason stay out of the request URL. */
+    private record AmendmentDecisionBody(String comment, String reason) {
+    }
+
+    private static boolean passThrough(HttpStatusCode status) {
+        int code = status.value();
+        return isRefusal(status) || code == 422 || code == 502;
     }
 
     private static RoutingApprovalDto requireData(ApiResponse<RoutingApprovalDto> response, String errorCode) {

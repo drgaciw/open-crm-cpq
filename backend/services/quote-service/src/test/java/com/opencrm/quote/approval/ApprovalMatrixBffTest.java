@@ -198,4 +198,16 @@ class ApprovalMatrixBffTest {
         }
         verify(routing, never()).listInbox(any());
     }
+
+    @Test
+    @DisplayName("F-1 the matrix inbox drops CONTRACT_MODIFICATION rows")
+    void inboxOmitsAmendmentRows() {
+        when(routing.listInbox("DEAL_DESK")).thenReturn(List.of(
+                RoutingApprovalDto.builder().id(1L).approvalType("CONTRACT_MODIFICATION").approvalTier("DEAL_DESK").build(),
+                RoutingApprovalDto.builder().id(2L).approvalType("QUOTE").approvalTier("DEAL_DESK").build()));
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            assertThat(bff.listPendingApprovals("DEAL_DESK")).extracting(RoutingApprovalDto::getId).containsExactly(2L);
+        }
+    }
 }

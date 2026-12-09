@@ -125,6 +125,44 @@ class ApprovalServiceTest {
     }
 
     @Test
+    @DisplayName("F-1 legacy approve, reject and escalate refuse a CONTRACT_MODIFICATION row")
+    void amendmentRowIsNotDecidedOnTheLegacyPath() {
+        signIn("manager-1", "DealDesk");
+        ApprovalRequest amendment = pending("DEAL_DESK", TestTokens.oidOf("rep-1"));
+        amendment.setApprovalType(ApprovalType.CONTRACT_MODIFICATION);
+        stubFind(amendment);
+
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.approve(1L));
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.reject(1L, "no"));
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.escalate(1L));
+        verify(approvalRequestRepository, never()).save(any());
+        verify(outboxEventPublisher, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("F-1 the SLA sweep and the pending list leave out CONTRACT_MODIFICATION")
+    void sweepAndPendingListSkipAmendments() {
+        signIn("manager-1", "DealDesk");
+        ApprovalRequest amendment = pending("DEAL_DESK", TestTokens.oidOf("rep-1"));
+        amendment.setApprovalType(ApprovalType.CONTRACT_MODIFICATION);
+        amendment.setSlaDeadline(Instant.now().minusSeconds(60));
+        ApprovalRequest quote = pending("DEAL_DESK", TestTokens.oidOf("rep-2"));
+        quote.setId(2L);
+        quote.setApprovalType(ApprovalType.QUOTE);
+        when(approvalRequestRepository.findByStatusAndDeletedFalseAndSlaDeadlineLessThanEqual(
+                eq(ApprovalStatus.PENDING), any())).thenReturn(List.of(amendment));
+        when(approvalRequestRepository.findScopedByStatus(ApprovalStatus.PENDING, TENANT, null))
+                .thenReturn(List.of(amendment, quote));
+
+        assertEquals(0, approvalService.escalateDue());
+        List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
+
+        assertEquals(1, pending.size());
+        assertEquals(ApprovalType.QUOTE, pending.get(0).getApprovalType());
+        verify(approvalRequestRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("should approve a PENDING request, recording the authenticated approver's oid")
     void approvePendingRequest() {
         String manager = signIn("manager-1", "DealDesk");
