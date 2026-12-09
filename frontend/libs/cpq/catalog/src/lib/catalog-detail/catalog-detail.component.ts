@@ -347,7 +347,7 @@ function httpErrorMessage(
                   <mat-form-field appearance="outline" class="half">
                     <mat-label>Status</mat-label>
                     <mat-select formControlName="status" aria-label="Status">
-                      @for (s of statuses; track s) {
+                      @for (s of statuses(); track s) {
                         <mat-option [value]="s">{{ statusLabels[s] ?? s }}</mat-option>
                       }
                     </mat-select>
@@ -1036,12 +1036,10 @@ export class CatalogDetailComponent implements OnInit {
     'SERVICES',
     'ADD_ON',
   ];
-  readonly statuses: ProductStatus[] = [
-    'DRAFT',
-    'ACTIVE',
-    'DEPRECATED',
-    'RETIRED',
-  ];
+  // DRG-418: update refuses to retire (only the Retire action can), and a retired product cannot leave RETIRED.
+  readonly statuses = computed<ProductStatus[]>(() =>
+    this.product()?.status === 'RETIRED' ? ['RETIRED'] : ['DRAFT', 'ACTIVE', 'DEPRECATED'],
+  );
 
   readonly form = this.fb.nonNullable.group({
     name: ['', [FormValidators.requiredTrimmed, Validators.maxLength(255)]],
