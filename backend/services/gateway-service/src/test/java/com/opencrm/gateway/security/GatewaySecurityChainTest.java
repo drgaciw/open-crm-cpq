@@ -151,11 +151,12 @@ class GatewaySecurityChainTest {
         }
 
         @Test
-        @DisplayName("bearer lane: forged, expired and wrong-audience tokens get 401 invalid_token")
+        @DisplayName("bearer lane: forged, expired, non-expiring and wrong-audience tokens get 401 invalid_token")
         void invalidBearer() {
             for (String bearer : new String[] {
                     TestTokens.user("alice").signedByForeignKey().bearer(),
                     TestTokens.user("alice").expiresAt(java.time.Instant.now().minusSeconds(600)).bearer(),
+                    TestTokens.user("alice").withoutExpiry().bearer(),
                     TestTokens.user("alice").audience("api://other").bearer()}) {
                 run(withLogin(), client -> client.get().uri("/api/v1/echo").header(HttpHeaders.AUTHORIZATION, bearer)
                         .exchange()
