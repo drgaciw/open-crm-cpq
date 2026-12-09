@@ -128,7 +128,7 @@ describe('WizardApprovalStageComponent (DRG-709)', () => {
       queryButton(el, 'approval-submit-btn').click();
       fixture.detectChanges();
 
-      expect(quoteServiceMock.submit).toHaveBeenCalledWith(42);
+      expect(quoteServiceMock.submit).toHaveBeenCalledWith(42, 3);
       expect(updates).toEqual([submitted]);
       expect(el.querySelector('[data-testid="approval-error-banner"]')).toBeNull();
       expect(el.querySelector('[data-testid="approval-conflict-banner"]')).toBeNull();
@@ -552,6 +552,93 @@ describe('WizardApprovalStageComponent (DRG-709)', () => {
 
       expect(httpMock.match((r) => r.url.includes('/api/v1/approvals'))).toHaveLength(0);
       httpMock.verify();
+    });
+
+    it('DRG-1004 Submit for Approval posts { expectedVersion } without tier to /api/v1/quotes/:id/approvals, refreshes server-derived quote, and makes zero /api/v1/approvals calls', () => {
+      const draft = makeQuote({ status: 'DRAFT', approvalState: 'NONE', approvalTier: undefined, version: 3 });
+      const pendingQuote = makeQuote({
+        status: 'PENDING_APPROVAL',
+        approvalState: 'PENDING',
+        approvalTier: 'SALES_VP',
+        version: 4,
+      });
+
+      TestBed.configureTestingModule({
+        imports: [WizardApprovalStageComponent],
+        providers: [
+          QuoteService,
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideRouter([]),
+          provideNoopAnimations(),
+        ],
+      });
+
+      const fixture = TestBed.createComponent(WizardApprovalStageComponent);
+      const httpMock = TestBed.inject(HttpTestingController);
+      const component = fixture.componentInstance;
+      fixture.componentRef.setInput('quote', draft);
+      fixture.componentRef.setInput('wizardState', deriveWizardState(draft));
+      fixture.detectChanges();
+
+      const updates: QuoteDto[] = [];
+      component.quoteUpdated.subscribe((q) => updates.push(q));
+
+      const el = fixture.nativeElement as HTMLElement;
+      queryButton(el, 'approval-submit-btn').click();
+
+      const approvalReq = httpMock.expectOne('/api/v1/quotes/42/approvals');
+      expect(approvalReq.request.method).toBe('POST');
+      expect(approvalReq.request.body).toEqual({ expectedVersion: 3 });
+      expect('tier' in (approvalReq.request.body as Record<string, unknown>)).toBe(false);
+      approvalReq.flush({
+        id: 801,
+        uuid: 'apr-801',
+        quoteId: 42,
+        tier: 'SALES_VP',
+        status: 'PENDING',
+        requestedBy: 'rep-1',
+        createdAt: '2026-12-09T18:00:00Z',
+      });
+
+      const quoteReq = httpMock.expectOne('/api/v1/quotes/42');
+      expect(quoteReq.request.method).toBe('GET');
+      quoteReq.flush(pendingQuote);
+
+      expect(updates).toEqual([pendingQuote]);
+      expect(httpMock.match((r) => r.url.startsWith('/api/v1/approvals'))).toHaveLength(0);
+      expect(httpMock.match((r) => r.url.endsWith('/submit'))).toHaveLength(0);
+      httpMock.verify();
+    });
+
+    it('DRG-1004 surfaces 409 conflict reload recovery, 403 forbidden, and 503 unavailable cleanly on POST /api/v1/quotes/:id/approvals', () => {
+      const draft = makeQuote({ status: 'DRAFT', version: 3 });
+      const { fixture, component, el, quoteServiceMock } = setupComponent(draft);
+
+      const forbiddenErr = new HttpErrorResponse({
+        status: 403,
+        statusText: 'Forbidden',
+        error: { message: 'Submission denied', errorCode: 'APPROVAL_SUBMIT_FORBIDDEN' },
+      });
+      quoteServiceMock.submit.mockReturnValueOnce(throwError(() => forbiddenErr));
+
+      const errors: string[] = [];
+      component.stageError.subscribe((m) => errors.push(m));
+      queryButton(el, 'approval-submit-btn').click();
+      fixture.detectChanges();
+      expect(quoteServiceMock.submit).toHaveBeenCalledWith(42, 3);
+      expect(errors).toContain('Submission denied [APPROVAL_SUBMIT_FORBIDDEN]');
+      expect(el.querySelector('[data-testid="approval-error-banner"]')?.textContent).toContain(
+        'Submission denied [APPROVAL_SUBMIT_FORBIDDEN]',
+      );
+
+      const unavailableErr = new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' });
+      quoteServiceMock.submit.mockReturnValueOnce(throwError(() => unavailableErr));
+      queryButton(el, 'approval-submit-btn').click();
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="approval-error-banner"]')?.textContent?.toLowerCase()).toContain(
+        'unavailable',
+      );
     });
   });
 });

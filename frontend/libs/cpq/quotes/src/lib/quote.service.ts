@@ -1,8 +1,9 @@
 import { JevSuggestionEnvelope } from '@frontend/shared-models';
 import { Service, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Observable, finalize, type Subscription } from 'rxjs';
+import { Observable, finalize, switchMap, type Subscription } from 'rxjs';
 import {
+  ApprovalRequestDto,
   QuoteDto,
   QuoteCreateRequest,
   QuoteUpdateRequest,
@@ -23,6 +24,14 @@ import {
 export interface BulkLineItemRemovalRequest {
   lineItemIds: number[];
   expectedQuoteVersion: number;
+}
+
+/**
+ * Request body for server-derived quote approval submission (`POST /api/v1/quotes/{id}/approvals`).
+ * Intentionally excludes `tier`: the server derives the approval tier per DRG-1004 / ADR-013.
+ */
+export interface QuoteApprovalSubmitRequest {
+  expectedVersion: number;
 }
 
 /** H1-shaped banner text: `message [CODE]` when errorCode is present. */
@@ -181,8 +190,23 @@ export class QuoteService {
     return this.http.get<JevSuggestionEnvelope>(`${this.basePath}/${id}/approvals/tier-suggestion`);
   }
 
-  submit(id: number): Observable<QuoteDto> {
-    return this.http.post<QuoteDto>(`${this.basePath}/${id}/submit`, {});
+  /**
+   * Opens a server-derived approval row via the quote-service BFF (`POST /api/v1/quotes/{id}/approvals`, DRG-1004).
+   * Sends `{ expectedVersion }` only — never a client-supplied tier, and never calls `/api/v1/approvals/**`.
+   */
+  submitForApproval(id: number, expectedVersion: number): Observable<ApprovalRequestDto> {
+    const body: QuoteApprovalSubmitRequest = { expectedVersion };
+    return this.http.post<ApprovalRequestDto>(`${this.basePath}/${id}/approvals`, body);
+  }
+
+  /**
+   * Submits a quote for server-derived approval (`POST /api/v1/quotes/{id}/approvals` with `{ expectedVersion }`)
+   * and reads back the authoritative server `QuoteDto` (`GET /api/v1/quotes/{id}`).
+   */
+  submit(id: number, expectedVersion: number): Observable<QuoteDto> {
+    return this.submitForApproval(id, expectedVersion).pipe(
+      switchMap(() => this.http.get<QuoteDto>(`${this.basePath}/${id}`)),
+    );
   }
 
   approve(id: number): Observable<QuoteDto> {

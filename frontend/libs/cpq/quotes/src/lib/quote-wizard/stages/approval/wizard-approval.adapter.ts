@@ -95,8 +95,12 @@ export function formatStageError(err: unknown): string {
 export class WizardApprovalAdapter {
   private readonly quoteService = inject(QuoteService);
 
-  submit(quoteId: number): Observable<QuoteDto> {
-    return this.quoteService.submit(quoteId);
+  /**
+   * Submits a quote for server-derived approval through QuoteService BFF
+   * (`POST /api/v1/quotes/{id}/approvals` with `{ expectedVersion }` only — no client tier).
+   */
+  submit(quoteId: number, expectedVersion: number): Observable<QuoteDto> {
+    return this.quoteService.submit(quoteId, expectedVersion);
   }
 
   approve(quoteId: number): Observable<QuoteDto> {
