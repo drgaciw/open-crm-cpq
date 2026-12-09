@@ -11,7 +11,7 @@ export const PRODUCT_TYPES = ['SAAS_SEAT_NAMED', 'SAAS_SEAT_CONCURRENT', 'SAAS_U
   'HARDWARE', 'CUSTOM'];
 export const CATEGORIES = ['SUBSCRIPTION', 'LICENSE', 'SUPPORT', 'SERVICES', 'ADD_ON'];
 export const STATUSES = ['DRAFT', 'ACTIVE', 'DEPRECATED', 'RETIRED'];
-/** List Status filter labels (PRODUCT_STATUS_LABELS, H-CPQ-P-006); the edit form shows them too. */
+/** List Status filter labels (PRODUCT_STATUS_LABELS, H-CPQ-P-006); the edit form shows them without Retired. */
 export const STATUS_FILTER_LABELS = ['Draft', 'Active', 'Deprecated', 'Retired'];
 export const SELECTION_TYPES = ['SINGLE', 'MULTIPLE', 'REQUIRED_SINGLE'];
 export const RULE_TYPES = ['REQUIRES', 'EXCLUDES', 'RECOMMENDS', 'DEFAULT', 'VALIDATES'];
@@ -213,7 +213,7 @@ export const detail = validateSpec({
       { label: 'Description', kind: 'textarea', normalize: 'trim', editSample: 'Edited by the UAT.', persist: { update: true, apiPath: 'description' } },
       { label: 'Product type', kind: 'select', required: true, editSample: 'Training', options: labelled(PRODUCT_TYPES, TYPE_LABELS), persist: { update: true, apiPath: 'productType' } },
       { label: 'Category', kind: 'select', required: true, editSample: 'Services', options: labelled(CATEGORIES, CATEGORY_LABELS), persist: { update: true, apiPath: 'category' } },
-      { label: 'Status', kind: 'select', required: true, editSample: 'Active', options: labelled(STATUSES, STATUS_LABELS), persist: { update: true, apiPath: 'status' } },
+      { label: 'Status', kind: 'select', required: true, editSample: 'Active', options: labelled(STATUSES.filter((s) => s !== 'RETIRED'), STATUS_LABELS), persist: { update: true, apiPath: 'status' } },
       { label: 'List price', kind: 'number', editSample: '99.25', normalize: 'number', persist: { update: true, apiPath: 'listPrice' } },
       { label: 'Currency', kind: 'input', placeholder: 'USD', editSample: 'eur', normalize: 'upper', persist: { update: true, apiPath: 'currency' } },
     ],
