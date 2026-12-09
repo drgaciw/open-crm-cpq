@@ -106,6 +106,15 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/organizations/merge"),
             r(HttpMethod.GET, "/api/v1/activities/1"),
             r(HttpMethod.POST, "/api/v1/activities/1/complete"),
+            r(HttpMethod.GET, "/api/v1/mailbox/connections"),
+            r(HttpMethod.POST, "/api/v1/mailbox/connections"),
+            r(HttpMethod.PUT, "/api/v1/mailbox/connections/1/auto-capture"),
+            r(HttpMethod.DELETE, "/api/v1/mailbox/connections/1"),
+            r(HttpMethod.POST, "/api/v1/mailbox/connections/1/sync"),
+            r(HttpMethod.POST, "/api/v1/mailbox/activities/1/share"),
+            r(HttpMethod.GET, "/api/v1/mailbox/connections/1/suggestions"),
+            r(HttpMethod.POST, "/api/v1/mailbox/suggestions/1/approve"),
+            r(HttpMethod.POST, "/api/v1/mailbox/suggestions/1/dismiss"),
             r(HttpMethod.GET, "/api/v1/guided-sessions/questions"),
             r(HttpMethod.POST, "/api/v1/guided-sessions/1/answers"),
             r(HttpMethod.POST, "/api/v1/guided-sessions/1/derive"),
@@ -292,7 +301,7 @@ class CrmRouteAuthorizationSecurityTest {
                     && (p.matches("/api/v1/deal-registrations/[^/]+/(approve|reject)")))
                     ? Access.APPROVER : Access.COMMERCIAL;
         }
-        if (p.matches("/api/v1/(leads|deals|contacts|organizations|activities|guided-sessions|saved-views)(/.*)?")) {
+        if (p.matches("/api/v1/(leads|deals|contacts|organizations|activities|mailbox|guided-sessions|saved-views)(/.*)?")) {
             return Access.COMMERCIAL;
         }
         throw new AssertionError("route has no entry in the role table: " + route);

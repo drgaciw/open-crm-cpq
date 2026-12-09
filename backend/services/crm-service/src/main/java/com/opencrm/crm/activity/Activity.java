@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -72,4 +73,23 @@ public class Activity extends BaseEntity {
      */
     @Column(name = "calendar_event_ref", length = 512)
     private String calendarEventRef;
+
+    /**
+     * Mailbox owner who ingested this email/meeting activity (DRG-521 / ADR-030 D-05).
+     */
+    @Column(name = "owner_user_id", length = 128)
+    private String ownerUserId;
+
+    /**
+     * Whether the mailbox owner has explicitly shared the activity body with other tenant users (ADR-030 D-05).
+     */
+    @Builder.Default
+    @Column(name = "body_shared", nullable = false)
+    private boolean bodyShared = false;
+
+    /**
+     * Owning mailbox connection ID for ingested email/meeting activities (DRG-521).
+     */
+    @Column(name = "mailbox_connection_id")
+    private Long mailboxConnectionId;
 }

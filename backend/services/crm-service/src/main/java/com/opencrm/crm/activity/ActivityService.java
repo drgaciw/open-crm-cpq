@@ -8,6 +8,7 @@ import com.opencrm.crm.deal.DealRepository;
 import com.opencrm.crm.organization.OrganizationRepository;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
+import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -69,7 +70,7 @@ public class ActivityService {
 
     @Transactional(readOnly = true)
     public ActivityDto getById(Long id) {
-        return ActivityMapper.toDto(loadActive(id));
+        return ActivityMapper.toDtoForViewer(loadActive(id), currentViewerUserId());
     }
 
     /**
@@ -89,8 +90,9 @@ public class ActivityService {
                     "ACTIVITY_TIMELINE_FILTER");
         }
         requireActiveParents(organizationId, contactId, dealId);
+        String viewerUserId = currentViewerUserId();
         Page<Activity> page = loadTimeline(organizationId, contactId, dealId, type, pageable);
-        return page.map(ActivityMapper::toDto);
+        return page.map(activity -> ActivityMapper.toDtoForViewer(activity, viewerUserId));
     }
 
     @Transactional
@@ -217,6 +219,12 @@ public class ActivityService {
                 throw new IllegalStateException("Unhandled caller: " + unexpected);
             }
         });
+    }
+
+    private static String currentViewerUserId() {
+        return SecurityUtils.getCurrentUser()
+                .map(UserContext::getUserId)
+                .orElse(null);
     }
 
     private Activity loadActive(Long id) {

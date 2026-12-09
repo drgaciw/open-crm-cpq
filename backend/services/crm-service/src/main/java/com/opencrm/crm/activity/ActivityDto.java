@@ -28,6 +28,9 @@ public class ActivityDto {
     private Instant occurredAt;
     private String emailThreadRef;
     private String calendarEventRef;
+    private String ownerUserId;
+    private boolean bodyShared;
+    private Long mailboxConnectionId;
     private Instant createdAt;
     private Instant updatedAt;
 }

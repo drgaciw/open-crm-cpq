@@ -5,6 +5,7 @@ DELETE /api/v1/deals/{dealId}/buying-roles/{contactId} -> PIPELINE:DealBuyingRol
 DELETE /api/v1/deals/{id} -> PIPELINE:DealController
 DELETE /api/v1/field-definitions/{id}/values -> RECORDS:FieldDefinitionController
 DELETE /api/v1/leads/{id} -> PIPELINE:LeadController
+DELETE /api/v1/mailbox/connections/{id} -> ENGAGEMENT:MailboxController
 DELETE /api/v1/organizations/{id} -> ACCOUNTS:OrganizationController
 DELETE /api/v1/saved-views/{id} -> RECORDS:SavedViewController
 GET /api/v1/activities -> ENGAGEMENT:ActivityController
@@ -33,6 +34,8 @@ GET /api/v1/leads -> PIPELINE:LeadController
 GET /api/v1/leads/search -> PIPELINE:LeadController
 GET /api/v1/leads/stats -> PIPELINE:LeadController
 GET /api/v1/leads/{id} -> PIPELINE:LeadController
+GET /api/v1/mailbox/connections -> ENGAGEMENT:MailboxController
+GET /api/v1/mailbox/connections/{id}/suggestions -> ENGAGEMENT:MailboxController
 GET /api/v1/organizations -> ACCOUNTS:OrganizationController
 GET /api/v1/organizations/search -> ACCOUNTS:OrganizationController
 GET /api/v1/organizations/territory-rules -> ACCOUNTS:TerritoryAssignmentController
@@ -80,6 +83,11 @@ POST /api/v1/leads/{id}/contact -> PIPELINE:LeadController
 POST /api/v1/leads/{id}/convert -> PIPELINE:LeadController
 POST /api/v1/leads/{id}/lose -> PIPELINE:LeadController
 POST /api/v1/leads/{id}/qualify -> PIPELINE:LeadController
+POST /api/v1/mailbox/activities/{activityId}/share -> ENGAGEMENT:MailboxController
+POST /api/v1/mailbox/connections -> ENGAGEMENT:MailboxController
+POST /api/v1/mailbox/connections/{id}/sync -> ENGAGEMENT:MailboxController
+POST /api/v1/mailbox/suggestions/{id}/approve -> ENGAGEMENT:MailboxController
+POST /api/v1/mailbox/suggestions/{id}/dismiss -> ENGAGEMENT:MailboxController
 POST /api/v1/organizations -> ACCOUNTS:OrganizationController
 POST /api/v1/organizations/merge -> ACCOUNTS:AccountMergeController
 POST /api/v1/organizations/territory-rules -> ACCOUNTS:TerritoryAssignmentController
@@ -103,6 +111,7 @@ PUT /api/v1/field-definitions/{id} -> RECORDS:FieldDefinitionController
 PUT /api/v1/field-definitions/{id}/options/{optionId} -> RECORDS:FieldDefinitionController
 PUT /api/v1/field-definitions/{id}/values -> RECORDS:FieldDefinitionController
 PUT /api/v1/leads/{id} -> PIPELINE:LeadController
+PUT /api/v1/mailbox/connections/{id}/auto-capture -> ENGAGEMENT:MailboxController
 PUT /api/v1/organizations/{id} -> ACCOUNTS:OrganizationController
 PUT /api/v1/organizations/{id}/parent -> ACCOUNTS:OrganizationController
 PUT /api/v1/playbooks/{id} -> GUIDANCE:PlaybookController
