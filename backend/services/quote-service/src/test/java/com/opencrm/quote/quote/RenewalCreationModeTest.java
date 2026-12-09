@@ -1,9 +1,16 @@
 package com.opencrm.quote.quote;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.quote.client.PricingExecuteView;
+import com.opencrm.quote.client.PricingLineResultView;
+import com.opencrm.quote.client.PricingServiceClient;
+import com.opencrm.quote.client.ProductServiceClient;
 import com.opencrm.quote.client.SubscriptionScheduleClient;
 import com.opencrm.quote.client.SubscriptionScheduleView;
+import com.opencrm.quote.event.QuoteEventPublisher;
 import com.opencrm.quote.lineitem.QuoteLineItem;
 import com.opencrm.quote.lineitem.QuoteLineItemRepository;
 import com.opencrm.quote.ramp.RampEscalatorExpander;
@@ -290,6 +297,89 @@ class RenewalCreationModeTest {
                 .declaredInPricingPolicy(true)
                 .build();
         assertThat(declaredButOptedOut.isIncludedInPricingSnapshot()).isFalse();
+    }
+
+    @Test
+    @DisplayName("DRG-1016: author START_FROM_SCRATCH renewal -> add line -> calculate prices through ordinary line pricing without NPE")
+    void startFromScratchAuthorAddLineAndCalculateUsesOrdinaryLinePricing() {
+        authenticateHumanRep("rep-593", "tenant-593");
+        QuoteContinuationRequest request = QuoteContinuationRequest.builder()
+                .operation(QuoteContinuationRequest.Operation.RENEWAL)
+                .renewalCreationMode(RenewalCreationMode.START_FROM_SCRATCH)
+                .targetSubscriptionNumber("SUB-593")
+                .customerExternalId("CUST-593")
+                .currency("USD")
+                .observedRevision(4L)
+                .termMonths(12)
+                .name("Scratch Renewal Q-593")
+                .build();
+
+        QuoteDto authored = service.author(request);
+        assertThat(authored.getId()).isEqualTo(593L);
+        assertThat(savedQuote.getDealType()).isEqualTo(DealType.RENEWAL);
+        assertThat(savedQuote.getTargetSubscriptionNumber()).isEqualTo("SUB-593");
+
+        // Rep adds a freshly authored line item to the scratch renewal draft
+        QuoteLineItem addedLine = QuoteLineItem.builder()
+                .quote(savedQuote)
+                .lineNumber(1)
+                .sortOrder(1)
+                .productExternalId("SKU-NEW-ENTERPRISE")
+                .productName("Enterprise Plan")
+                .lineItemType("SUBSCRIPTION")
+                .productType("SUBSCRIPTION")
+                .billingFrequency("ANNUAL")
+                .quantity(10)
+                .listPrice(new BigDecimal("250.00"))
+                .unitPrice(new BigDecimal("250.00"))
+                .build();
+        addedLine.setId(901L);
+
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(593L, "tenant-593")).thenReturn(Optional.of(savedQuote));
+        when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(593L)).thenReturn(List.of(addedLine));
+
+        PricingServiceClient pricingClient = mock(PricingServiceClient.class);
+        OutboxEventPublisher outbox = mock(OutboxEventPublisher.class);
+        PricingLineResultView pricedLine = PricingLineResultView.builder()
+                .productExternalId("SKU-NEW-ENTERPRISE")
+                .lineItemType("SUBSCRIPTION")
+                .quantity(10)
+                .listPrice(new BigDecimal("250.00"))
+                .unitPrice(new BigDecimal("225.00"))
+                .discountAmount(new BigDecimal("250.00"))
+                .finalPrice(new BigDecimal("2250.00"))
+                .build();
+        when(pricingClient.executePricing(org.mockito.ArgumentMatchers.anyMap()))
+                .thenReturn(ApiResponse.success(PricingExecuteView.builder()
+                        .success(true)
+                        .lineResults(List.of(pricedLine))
+                        .approvalState("REQUIRED")
+                        .approvalTier("DEAL_DESK")
+                        .build()));
+
+        QuoteService quoteService = new QuoteService(
+                quotes,
+                Mappers.getMapper(QuoteMapper.class),
+                mock(QuoteNumberGenerator.class),
+                mock(QuoteEventPublisher.class),
+                lines,
+                pricingClient,
+                mock(ProductServiceClient.class),
+                json,
+                outbox,
+                new CurrentActor("service:quote-service", false),
+                RampScheduleTestSupport.guard(lines, outbox));
+        quoteService.setContinuationService(service);
+
+        QuoteDto calculated = quoteService.calculate(593L);
+
+        assertThat(calculated.getSubtotal()).isEqualByComparingTo("2500.00");
+        assertThat(calculated.getTotalDiscount()).isEqualByComparingTo("250.00");
+        assertThat(calculated.getTotalAmount()).isEqualByComparingTo("2250.00");
+        assertThat(calculated.getApprovalTier()).isEqualTo("DEAL_DESK");
+        assertThat(savedQuote.isRampScheduleStale()).isFalse();
+        verify(pricingClient).executePricing(org.mockito.ArgumentMatchers.anyMap());
+        verify(lines).saveAll(List.of(addedLine));
     }
 
     private static void assertRepOnly(Runnable call) {

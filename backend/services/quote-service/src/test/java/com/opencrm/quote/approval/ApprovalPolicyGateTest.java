@@ -170,6 +170,49 @@ class ApprovalPolicyGateTest {
         assertThat(quote.getApprovalTier()).isEqualTo("CFO");
     }
 
+    @Test
+    @DisplayName("DRG-1004: submitting { expectedVersion } with tier=null derives priced SALES_VP tier server-side")
+    void submitWithNullTierUsesServerDerivedPricedTier() {
+        Quote quote = draft();
+        quote.setApprovalTier("SALES_VP");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null))));
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(pendingAt("SALES_VP"));
+        when(approvalRoutingClient.getById(9001L)).thenReturn(pendingAt("SALES_VP"));
+
+        ApprovalRequestDto created = approvalService.submitForApproval(
+                42L, ApprovalSubmitRequest.builder().expectedVersion(0L).build());
+
+        org.mockito.ArgumentCaptor<RoutingApprovalSubmitRequest> sent =
+                org.mockito.ArgumentCaptor.forClass(RoutingApprovalSubmitRequest.class);
+        verify(approvalRoutingClient).submit(sent.capture());
+        assertThat(sent.getValue().getTier()).isEqualTo("SALES_VP");
+        assertThat(created.getTier()).isEqualTo(ApprovalTier.SALES_VP);
+    }
+
+    @Test
+    @DisplayName("DRG-1004: client-supplied lower tier DEAL_DESK cannot downgrade server-derived SALES_VP tier")
+    void clientSuppliedLowerTierCannotDowngradeServerDerivedTier() {
+        Quote quote = draft();
+        quote.setApprovalTier("SALES_VP");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "REQUIRES_APPROVAL", 0L,
+                List.of(new QuotePolicyVerdict.Breach(7L, 1, "DISCOUNT_PERCENT", "32", "25", null))));
+        when(approvalRoutingClient.submit(any(RoutingApprovalSubmitRequest.class))).thenReturn(pendingAt("SALES_VP"));
+        when(approvalRoutingClient.getById(9001L)).thenReturn(pendingAt("SALES_VP"));
+
+        approvalService.submitForApproval(
+                42L, ApprovalSubmitRequest.builder().tier(ApprovalTier.DEAL_DESK).expectedVersion(0L).build());
+
+        org.mockito.ArgumentCaptor<RoutingApprovalSubmitRequest> sent =
+                org.mockito.ArgumentCaptor.forClass(RoutingApprovalSubmitRequest.class);
+        verify(approvalRoutingClient).submit(sent.capture());
+        assertThat(sent.getValue().getTier()).isEqualTo("SALES_VP");
+    }
+
     private static Quote draft() {
         Quote quote = Quote.builder().quoteNumber("Q-100").status(QuoteStatus.DRAFT).build();
         quote.setId(42L);
