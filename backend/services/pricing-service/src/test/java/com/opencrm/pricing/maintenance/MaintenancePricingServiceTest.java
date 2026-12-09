@@ -385,4 +385,90 @@ class MaintenancePricingServiceTest {
             assertThat(replay.traceDigest()).isEqualTo(jpyResp.traceDigest());
         }
     }
+
+    @Test
+    @DisplayName("DRG-1026 AC-MN-1..5 exact worked figures: 32000.00, 64->80 92/365 delta 2016.44, 32000 x 5% = 33600.00, 90d/365 10% reinstatement = 7890.41 + 789.04 = 8679.45")
+    void drg1026AcMn1Through5ExactWorkedFiguresAndErrorCodes() {
+        List<PolicyRungInput> agreement20Pct = List.of(
+                new PolicyRungInput(PrecedenceRung.AGREEMENT, "agr-mn", new BigDecimal("20"), null, true, null));
+
+        // AC-MN-1: 2500 x 20% x 64 = 32000.00
+        MaintenancePricingResponse acMn1 = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                null, null, null, 0, agreement20Pct));
+        assertThat(acMn1.unitMaintenanceAnnual()).isEqualTo(new BigDecimal("500.0000"));
+        assertThat(acMn1.baseMaintenanceAnnual()).isEqualTo(new BigDecimal("32000.00"));
+        assertThat(acMn1.totalDue()).isEqualTo(new BigDecimal("32000.00"));
+
+        // AC-MN-2: delta 64 -> 80 (+16 cores) raises annual to 40000.00 (+8000.00/yr); 92/365 proration = 2016.44
+        MaintenancePricingResponse acMn2Recalc = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                new BigDecimal("80"), new BigDecimal("80"), null, 0, agreement20Pct));
+        assertThat(acMn2Recalc.baseMaintenanceAnnual()).isEqualTo(new BigDecimal("40000.00"));
+        BigDecimal deltaCores = acMn2Recalc.linkedQuantity().subtract(new BigDecimal("64"));
+        com.opencrm.pricing.amendment.AmendmentPricePolicyService amendmentService =
+                new com.opencrm.pricing.amendment.AmendmentPricePolicyService(null);
+        var proratedDelta = amendmentService.evaluate(
+                new com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.AmendmentPricePolicyRequest(
+                        "USD",
+                        com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.AmendmentPriceMode.RETAIN_CONTRACTED,
+                        com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.ChargeType.RECURRING,
+                        deltaCores,
+                        acMn2Recalc.unitMaintenanceAnnual(),
+                        null, null, null, null, null,
+                        null, null, null, null, null,
+                        92, 365,
+                        null, null, null));
+        assertThat(proratedDelta.netAmount()).isEqualTo(new BigDecimal("2016.44"));
+
+        // AC-MN-2 mismatch guard: 422 MAINTENANCE_QUANTITY_MISMATCH
+        assertThatThrownBy(() -> service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                new BigDecimal("80"), new BigDecimal("64"), null, 0, agreement20Pct)))
+                .isInstanceOfSatisfying(BusinessException.class, be -> {
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(MaintenancePricingService.MAINTENANCE_QUANTITY_MISMATCH);
+                });
+
+        // AC-MN-3: 32000.00 x 5% separate maintenance uplift -> 33600.00
+        List<PolicyRungInput> uplift5Pct = List.of(
+                new PolicyRungInput(PrecedenceRung.AGREEMENT, "agr-mn-up", new BigDecimal("20"),
+                        new BigDecimal("5"), true, null));
+        MaintenancePricingResponse acMn3 = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                null, null, new BigDecimal("32000.00"), 0, uplift5Pct));
+        assertThat(acMn3.upliftAmount()).isEqualTo(new BigDecimal("1600.00"));
+        assertThat(acMn3.renewedAnnual()).isEqualTo(new BigDecimal("33600.00"));
+        assertThat(acMn3.totalDue()).isEqualTo(new BigDecimal("33600.00"));
+
+        // AC-MN-4: lapsed 90 days default OFF -> 422 REINSTATEMENT_NOT_ENABLED
+        assertThatThrownBy(() -> service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                null, null, new BigDecimal("32000.00"), 90, agreement20Pct)))
+                .isInstanceOfSatisfying(BusinessException.class, be -> {
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(MaintenancePricingService.REINSTATEMENT_NOT_ENABLED);
+                });
+
+        // AC-MN-5: opt-in 90 lapsed days / 365 / 10% fee on 32000.00 -> back 7890.41 + fee 789.04 = 8679.45
+        List<PolicyRungInput> reinstatementOptIn = List.of(
+                new PolicyRungInput(PrecedenceRung.AGREEMENT, "agr-mn-reinst", new BigDecimal("20"),
+                        BigDecimal.ZERO, true, new ReinstatementPolicyInput(true, new BigDecimal("10"), 180, 365)));
+        MaintenancePricingResponse acMn5 = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                null, null, new BigDecimal("32000.00"), 90, reinstatementOptIn));
+        assertThat(acMn5.reinstatement().backMaintenanceAmount()).isEqualTo(new BigDecimal("7890.41"));
+        assertThat(acMn5.reinstatement().reinstatementFeeAmount()).isEqualTo(new BigDecimal("789.04"));
+        assertThat(acMn5.reinstatement().totalReinstatementAmount()).isEqualTo(new BigDecimal("8679.45"));
+        assertThat(acMn5.totalDue()).isEqualTo(new BigDecimal("40679.45"));
+
+        // AC-MN-5 maxLapseDays guard -> 422 REINSTATEMENT_LAPSE_EXCEEDED
+        assertThatThrownBy(() -> service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                null, null, new BigDecimal("32000.00"), 181, reinstatementOptIn)))
+                .isInstanceOfSatisfying(BusinessException.class, be -> {
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(MaintenancePricingService.REINSTATEMENT_LAPSE_EXCEEDED);
+                });
+    }
 }

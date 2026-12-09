@@ -39,7 +39,9 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -218,5 +220,53 @@ class AmendmentApprovalSecurityTest {
                 .andExpect(status().isForbidden());
         mvc.perform(delete(BASE).header(HttpHeaders.AUTHORIZATION, TestTokens.user("a", "Admin").bearer()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("DRG-1035: malformed quoteIds on evaluate, supersede, and quote list return 400 INVALID_AMENDMENT_APPROVAL_REQUEST without invoking service")
+    void malformedQuoteIdsReturn400BeforeService() throws Exception {
+        String allowlistedSubmitter = TestTokens.service("quote-submitter", "Internal.Invoke").bearer();
+        String deciderBff = TestTokens.service("quote-decider", "Internal.Invoke").bearer();
+
+        for (String badQuoteId : List.of("../123", "123;drop", "quote with spaces", "A".repeat(65))) {
+            String evalBody = """
+                    {
+                      "quoteId": "%s",
+                      "quoteTenantId": "00000000-0000-4000-8000-00000000c0de",
+                      "actingUserId": "oid-seller"
+                    }
+                    """.formatted(badQuoteId);
+            mvc.perform(post(BASE + "/evaluate-and-submit")
+                            .header(HttpHeaders.AUTHORIZATION, allowlistedSubmitter)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(evalBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value(AmendmentApprovalService.INVALID_AMENDMENT_APPROVAL_REQUEST));
+
+            String supersedeBody = """
+                    {
+                      "quoteId": "%s",
+                      "quoteTenantId": "00000000-0000-4000-8000-00000000c0de",
+                      "newRevisionRef": "rev-2"
+                    }
+                    """.formatted(badQuoteId);
+            mvc.perform(post(BASE + "/supersede-pending")
+                            .header(HttpHeaders.AUTHORIZATION, allowlistedSubmitter)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(supersedeBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value(AmendmentApprovalService.INVALID_AMENDMENT_APPROVAL_REQUEST));
+        }
+
+        for (String badPathQuoteId : List.of("quote with spaces", "bad.quote", "A".repeat(65))) {
+            mvc.perform(get(BASE + "/quote/{quoteId}", badPathQuoteId)
+                            .header(HttpHeaders.AUTHORIZATION, deciderBff))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value(AmendmentApprovalService.INVALID_AMENDMENT_APPROVAL_REQUEST));
+        }
+
+        verify(SERVICE, never()).evaluateAndSubmit(any());
+        verify(SERVICE, never()).supersedePendingOnRevision(any(AmendmentApprovalDtos.SupersedePendingRequest.class));
+        verify(SERVICE, never()).listByQuoteId(any());
     }
 }

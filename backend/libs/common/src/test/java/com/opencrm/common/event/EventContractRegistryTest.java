@@ -173,6 +173,9 @@ class EventContractRegistryTest {
         // DRG-470 / DRG-471 / BC-09-02 / BC-09-03: usage metering & rating contracts promoted PUBLISHED in Wave 10.
         expected.put("cpq.contract.usage.ingested", "UsageIngested v1, contract-asset-management, PUBLISHED");
         expected.put("cpq.contract.usage.rated", "UsageRated v1, contract-asset-management, PUBLISHED");
+        // DRG-498 / BC-16-03: partner deal registration contracts promoted PUBLISHED in Wave 36 (DEC-032).
+        expected.put("cpq.crm.deal.registered", "DealRegistered v1, crm-service, PUBLISHED");
+        expected.put("cpq.crm.registration.approved", "RegistrationApproved v1, crm-service, PUBLISHED");
         Map<String, String> actual = new LinkedHashMap<>();
         for (EventContract contract : EventContractRegistry.all()) {
             actual.put(contract.topic(), contract.eventType() + " v" + contract.eventVersion() + ", "

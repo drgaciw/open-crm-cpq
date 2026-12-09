@@ -9,8 +9,15 @@ import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
+import com.opencrm.approval.service.ApprovalDecisionEventPublisher;
+import com.opencrm.approval.service.ApprovalHistoryRecorder;
 import com.opencrm.audit.AuditTrailService;
 import com.opencrm.audit.dto.AppendAuditEntryCommand;
+import com.opencrm.common.event.EventContractRegistry;
+import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.common.event.dto.ApprovalGrantedEvent;
+import com.opencrm.common.event.dto.ApprovalRejected;
+import com.opencrm.common.event.dto.ApprovalRejectedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.Caller;
@@ -453,6 +460,156 @@ class AmendmentApprovalServiceTest {
                 .contains("\"deciderId\":\"" + VP_OID + "\"")
                 .contains("\"rejectionReason\":\"Exceeds policy\"")
                 .contains("\"comment\":\"Revise pricing\"");
+    }
+
+    @Test
+    @DisplayName("DRG-1000: approve and reject publish outbox events through ApprovalDecisionEventPublisher and record history + BC-20 audit")
+    void approveAndRejectEmitOutboxHistoryAndAuditAtomically() {
+        OutboxEventPublisher outbox = mock(OutboxEventPublisher.class);
+        ApprovalDecisionEventPublisher publisher = new ApprovalDecisionEventPublisher(outbox);
+        ApprovalHistoryRecorder historyRecorder = mock(ApprovalHistoryRecorder.class);
+        AuditTrailService auditTrail = mock(AuditTrailService.class);
+        AmendmentApprovalService fullService = new AmendmentApprovalService(
+                repository, currentActor, quoteFacts, auditTrail, new ObjectMapper(), publisher, historyRecorder);
+        fullService.setClock(Clock.fixed(Instant.parse("2026-10-01T12:00:00Z"), ZoneOffset.UTC));
+
+        when(currentActor.caller()).thenReturn(Optional.of(new Caller.Service("quote-service",
+                Set.of(EntraRoleAuthorities.authorityFor("Internal.Invoke")))));
+        when(currentActor.unverifiedCallersAllowed()).thenReturn(false);
+
+        ApprovalRequest toApprove = ApprovalRequest.builder()
+                .quoteId("Q-EVT-1")
+                .quoteVersion("3")
+                .tenantId(TENANT)
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier(AmendmentApprovalService.TIER_SALES_VP)
+                .requesterId(SELLER_OID)
+                .build();
+        toApprove.setId(801L);
+        when(repository.findById(801L)).thenReturn(Optional.of(toApprove));
+
+        fullService.approve(801L, "Ship it", VP_OID);
+
+        ArgumentCaptor<ApprovalGrantedEvent> grantedCaptor = ArgumentCaptor.forClass(ApprovalGrantedEvent.class);
+        verify(outbox).publish(eq("ApprovalRequest"), eq("Q-EVT-1"),
+                eq(EventContractRegistry.APPROVAL_GRANTED_V1), grantedCaptor.capture());
+        assertThat(grantedCaptor.getValue().approvalId()).isEqualTo(801L);
+        assertThat(grantedCaptor.getValue().approverId()).isEqualTo(VP_OID);
+        verify(historyRecorder).recordGranted(grantedCaptor.getValue(), 3L);
+
+        ApprovalRequest toReject = ApprovalRequest.builder()
+                .quoteId("Q-EVT-2")
+                .quoteVersion("4")
+                .tenantId(TENANT)
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier(AmendmentApprovalService.TIER_DEAL_DESK)
+                .requesterId(SELLER_OID)
+                .build();
+        toReject.setId(802L);
+        when(repository.findById(802L)).thenReturn(Optional.of(toReject));
+
+        fullService.reject(802L, "Margin too low", "Reprice", VP_OID);
+
+        ArgumentCaptor<ApprovalRejectedEvent> quoteRejectedCaptor = ArgumentCaptor.forClass(ApprovalRejectedEvent.class);
+        verify(outbox).publish(eq("ApprovalRequest"), eq("Q-EVT-2"),
+                eq(EventContractRegistry.QUOTE_APPROVAL_REJECTED_V1), quoteRejectedCaptor.capture());
+        assertThat(quoteRejectedCaptor.getValue().getQuoteId()).isEqualTo("Q-EVT-2");
+        assertThat(quoteRejectedCaptor.getValue().getRejectionReason()).isEqualTo("Margin too low");
+
+        ArgumentCaptor<ApprovalRejected> rejectedCaptor = ArgumentCaptor.forClass(ApprovalRejected.class);
+        verify(outbox).publish(eq("ApprovalRequest"), eq("Q-EVT-2"),
+                eq(EventContractRegistry.APPROVAL_REJECTED_V1), rejectedCaptor.capture());
+        assertThat(rejectedCaptor.getValue().approvalId()).isEqualTo(802L);
+        verify(historyRecorder).recordRejected(rejectedCaptor.getValue(), 4L);
+        verify(auditTrail, org.mockito.Mockito.times(2)).append(any(AppendAuditEntryCommand.class));
+    }
+
+    @Test
+    @DisplayName("DRG-1009: evaluateAndSubmit stamps accountId from AmendmentQuoteFacts")
+    void evaluateAndSubmitStampsAccountIdFromQuoteFacts() {
+        when(quoteFacts.find("Q-ACCT-1")).thenReturn(Optional.of(new AmendmentQuoteFacts(
+                TENANT, "USD", "1", true, false, null, false, null, "acct-enterprise")));
+
+        EvaluateAndSubmitRequest req = new EvaluateAndSubmitRequest(
+                "Q-ACCT-1", TENANT, SELLER_OID, "1", "USD",
+                false, false, null, null, false, "Override");
+        service.evaluateAndSubmit(req);
+
+        ArgumentCaptor<ApprovalRequest> saved = ArgumentCaptor.forClass(ApprovalRequest.class);
+        verify(repository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getAccountId()).isEqualTo("acct-enterprise");
+    }
+
+    @Test
+    @DisplayName("DRG-1035: malformed, traversal, whitespace, or >64 char quoteIds fail 400 INVALID_AMENDMENT_APPROVAL_REQUEST before DB or HTTP work")
+    void malformedQuoteIdsFailBeforeDbOrHttpWork() {
+        List<String> invalidIds = List.of(
+                "../123",
+                "123;drop",
+                "quote with spaces",
+                " Q-100 ",
+                "A".repeat(65),
+                "",
+                "   "
+        );
+        for (String badId : invalidIds) {
+            EvaluateAndSubmitRequest evalReq = new EvaluateAndSubmitRequest(
+                    badId, TENANT, SELLER_OID, "1", "USD",
+                    true, false, null, null, false, null);
+            assertInvalidQuoteId(() -> service.evaluateAndSubmit(evalReq));
+
+            AmendmentApprovalDtos.SupersedePendingRequest supReq =
+                    new AmendmentApprovalDtos.SupersedePendingRequest(badId, TENANT, "rev-2");
+            assertInvalidQuoteId(() -> service.supersedePendingOnRevision(supReq));
+            assertInvalidQuoteId(() -> service.supersedePendingOnRevision(TENANT, badId, "rev-2"));
+            assertInvalidQuoteId(() -> service.listByQuoteId(badId));
+        }
+        verify(quoteFacts, never()).find(any());
+        verify(repository, never()).findScopedByQuoteId(any(), any(), any());
+        verify(repository, never()).findByQuoteIdAndDeletedFalseOrderBySubmittedAtDescIdDesc(any());
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("DRG-1038: Oq17Derivation revision mismatch yields ARR_DELTA_UNKNOWN and routes cleanly through evaluateAndSubmit")
+    void revisionMismatchYieldsArrDeltaUnknownAndRoutesCleanly() {
+        Oq17Derivation.Snapshot quoteSnapshot = new Oq17Derivation.Snapshot(
+                TENANT, "acct-1", "USD", 2L, "AMENDMENT", "SUB-9", 4L,
+                new BigDecimal("12000.00"),
+                java.time.LocalDate.parse("2026-09-01"),
+                java.time.LocalDate.parse("2026-08-01"),
+                Instant.parse("2026-06-01T00:00:00Z"),
+                List.of(new Oq17Derivation.Line(
+                        new BigDecimal("10"), new BigDecimal("10"), BigDecimal.ZERO, BigDecimal.ZERO, null)));
+        Oq17Derivation.Baseline liveSchedule = new Oq17Derivation.Baseline(
+                new BigDecimal("10000.00"), 5L, false, false);
+
+        Oq17Derivation.ArrResult arr = Oq17Derivation.arrDelta(quoteSnapshot, liveSchedule);
+        assertThat(arr.delta()).isNull();
+        assertThat(arr.unknown()).isTrue();
+
+        when(quoteFacts.find("Q-MISMATCH")).thenReturn(Optional.of(new AmendmentQuoteFacts(
+                TENANT, "USD", "2", false, false, arr.delta(), arr.unknown(), new BigDecimal("5000"), "acct-1")));
+
+        EvaluateAndSubmitResponse resp = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-MISMATCH", TENANT, SELLER_OID, "2", "USD",
+                false, false, null, null, false, null));
+
+        assertThat(resp.approvalRequired()).isTrue();
+        assertThat(resp.breachTypes()).containsExactly(AmendmentApprovalService.BREACH_ARR_UNKNOWN);
+        assertThat(resp.approvalTier()).isEqualTo(AmendmentApprovalService.TIER_DEAL_DESK);
+    }
+
+    private static void assertInvalidQuoteId(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo(AmendmentApprovalService.INVALID_AMENDMENT_APPROVAL_REQUEST);
+                });
     }
 
     private static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {

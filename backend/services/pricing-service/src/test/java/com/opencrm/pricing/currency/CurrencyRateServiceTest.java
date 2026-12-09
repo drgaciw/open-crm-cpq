@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -109,5 +110,35 @@ class CurrencyRateServiceTest {
         LocalDate asOf = LocalDate.parse("2025-12-31");
         when(repository.findEffectiveRate("USD", "EUR", asOf)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getRate("USD", "EUR", asOf)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("DRG-1028 AC-FX-1 & AC-FX-3: scale-8 USD->JPY rate 151.25000000 converts 19.99 -> JPY 3023 and overlapping window returns 409 CONFLICT")
+    void drg1028AcFx1AndAcFx3Scale8JpyConversionAnd409Overlap() {
+        LocalDate start = LocalDate.parse("2026-01-01");
+        LocalDate end = LocalDate.parse("2026-06-30");
+        when(repository.findOverlapping("USD", "JPY", start, end, OPEN)).thenReturn(List.of());
+        when(repository.save(any(CurrencyRate.class))).thenAnswer(i -> i.getArgument(0));
+
+        CurrencyRateDto saved = service.recordRate(req("USD", "JPY", "151.25000000", "2026-01-01", "2026-06-30"));
+        assertThat(saved.getRate()).isEqualTo(new BigDecimal("151.25000000"));
+        assertThat(saved.getRate().scale()).isEqualTo(8);
+
+        // AC-FX-1: 19.99 x 151.25000000 = 3023.4875 -> JPY 3023 (scale 0 HALF_UP)
+        CurrencyRounding rounding = new CurrencyRounding(new CurrencyRoundingProperties());
+        BigDecimal unrounded = new BigDecimal("19.99").multiply(saved.getRate());
+        assertThat(unrounded).isEqualByComparingTo("3023.4875");
+        BigDecimal roundedJpy = rounding.round(unrounded, "JPY");
+        assertThat(roundedJpy).isEqualTo(new BigDecimal("3023"));
+        assertThat(roundedJpy.scale()).isZero();
+
+        // AC-FX-3: overlapping window for same pair fails with HTTP 409 CONFLICT
+        when(repository.findOverlapping("USD", "JPY", start, end, OPEN))
+                .thenReturn(List.of(CurrencyRate.builder().fromCurrency("USD").toCurrency("JPY").build()));
+        assertThatThrownBy(() -> service.recordRate(req("USD", "JPY", "152.00000000", "2026-01-01", "2026-06-30")))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+                    assertThat(ex.getErrorCode()).isEqualTo("CURRENCY_RATE_OVERLAP");
+                });
     }
 }

@@ -16,6 +16,8 @@ GET /api/v1/contacts/{contactId}/consents -> RECORDS:ContactConsentController
 GET /api/v1/contacts/{id} -> ACCOUNTS:ContactController
 GET /api/v1/contacts/{id}/duplicate-candidates -> ACCOUNTS:DuplicateCandidateController
 GET /api/v1/contacts/{subjectId}/facts/proposals -> RECORDS:FactController
+GET /api/v1/deal-registrations -> PIPELINE:DealRegistrationController
+GET /api/v1/deal-registrations/{id} -> PIPELINE:DealRegistrationController
 GET /api/v1/deals -> PIPELINE:DealController
 GET /api/v1/deals/pipeline -> PIPELINE:DealController
 GET /api/v1/deals/search -> PIPELINE:DealController
@@ -54,6 +56,9 @@ POST /api/v1/contacts/{contactId}/consents/{purpose}/revoke -> RECORDS:ContactCo
 POST /api/v1/contacts/{subjectId}/facts -> RECORDS:FactController
 POST /api/v1/contacts/{subjectId}/facts/{factId}/accept -> RECORDS:FactController
 POST /api/v1/contacts/{subjectId}/facts/{factId}/dismiss -> RECORDS:FactController
+POST /api/v1/deal-registrations -> PIPELINE:DealRegistrationController
+POST /api/v1/deal-registrations/{id}/approve -> PIPELINE:DealRegistrationController
+POST /api/v1/deal-registrations/{id}/reject -> PIPELINE:DealRegistrationController
 POST /api/v1/deals -> PIPELINE:DealController
 POST /api/v1/deals/reforecast/preview -> PIPELINE:AmendmentReforecastController
 POST /api/v1/deals/reforecast/trigger -> PIPELINE:AmendmentReforecastController

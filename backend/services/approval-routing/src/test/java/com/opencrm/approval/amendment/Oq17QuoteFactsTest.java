@@ -131,6 +131,54 @@ class Oq17QuoteFactsTest {
     }
 
     @Test
+    @DisplayName("DRG-1038: a revision mismatch between quote observedRevision and live schedule commercialRevision produces ARR_DELTA_UNKNOWN")
+    void revisionMismatchFailsClosedAsArrDeltaUnknown() {
+        Servers servers = servers();
+        servers.quotes().expect(requestTo("http://quote.test/api/v1/quotes/42"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(AMENDMENT, MediaType.APPLICATION_JSON));
+        String mismatchedSchedule = """
+                {"success": true, "data": {"activeArr": "10000.00", "commercialRevision": 5}}
+                """;
+        servers.schedules().expect(requestTo("http://cam.test/api/v1/subscriptions/by-number/SUB-9/ramp-schedule"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(mismatchedSchedule, MediaType.APPLICATION_JSON));
+
+        AmendmentQuoteFacts facts = servers.source().find("42").orElseThrow();
+
+        assertThat(facts.arrDelta()).isNull();
+        assertThat(facts.arrDeltaUnknown()).isTrue();
+        servers.quotes().verify();
+        servers.schedules().verify();
+    }
+
+    @Test
+    @DisplayName("DRG-1009: extracts customerExternalId (falling back to accountId) into AmendmentQuoteFacts.accountId")
+    void extractsAccountIdFromCustomerExternalIdWithFallback() {
+        String withCustomerExternalId = """
+                {"success":true,"data":{"id":42,"tenantId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "customerExternalId":"acct-primary","accountId":"acct-secondary","currency":"USD","version":3,
+                "dealType":"NEW","startDate":"2026-09-01","createdAt":"2026-06-01T00:00:00Z","lineItems":[]}}
+                """;
+        AmendmentQuoteFacts primary = source().toFacts(
+                withCustomerExternalId, BigDecimal.TEN, Oq17Derivation.Baseline.notApplicable());
+        assertThat(primary.accountId()).isEqualTo("acct-primary");
+
+        String withAccountIdFallback = """
+                {"success":true,"data":{"id":42,"tenantId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "accountId":"acct-fallback","currency":"USD","version":3,
+                "dealType":"NEW","startDate":"2026-09-01","createdAt":"2026-06-01T00:00:00Z","lineItems":[]}}
+                """;
+        AmendmentQuoteFacts fallback = source().toFacts(
+                withAccountIdFallback, BigDecimal.TEN, Oq17Derivation.Baseline.notApplicable());
+        assertThat(fallback.accountId()).isEqualTo("acct-fallback");
+
+        AmendmentQuoteFacts absent = source().toFacts(
+                QUOTE, BigDecimal.TEN, Oq17Derivation.Baseline.notApplicable());
+        assertThat(absent.accountId()).isNull();
+    }
+
+    @Test
     @DisplayName("an amendment quote with no lines or no dates is 422")
     void incompleteAmendmentFailsClosed() {
         assertIncomplete("""

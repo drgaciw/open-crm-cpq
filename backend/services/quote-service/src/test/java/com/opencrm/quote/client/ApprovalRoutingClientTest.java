@@ -369,4 +369,32 @@ class ApprovalRoutingClientTest {
         assertThat(approved.getStatus()).isEqualTo("APPROVED");
         assertThat(rejected.getStatus()).isEqualTo("REJECTED");
     }
+
+    @Test
+    @DisplayName("DRG-1009: submitMatrix serializes server-derived quoteAccountId onto /api/v1/approvals/matrix-submissions")
+    void submitMatrixSerializesQuoteAccountId() {
+        submitServer.expect(requestTo("http://routing.test/api/v1/approvals/matrix-submissions"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("{\"quoteId\":\"42\",\"quoteTenantId\":\"tenant-1\","
+                        + "\"quoteAccountId\":\"acct-42\",\"actingUserId\":\"" + alice + "\"}"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":[]}", MediaType.APPLICATION_JSON));
+
+        client.submitMatrix(RoutingMatrixSubmitRequest.builder()
+                .quoteId("42")
+                .quoteTenantId("tenant-1")
+                .quoteAccountId("acct-42")
+                .build());
+    }
+
+    @Test
+    @DisplayName("DRG-1035: listAmendmentApprovals rejects malformed/traversal quoteIds with 400 before HTTP call")
+    void listAmendmentApprovalsRejectsMalformedQuoteId() {
+        for (String bad : new String[]{"", " ", "../123", "123;drop", "quote with space", "1".repeat(65)}) {
+            assertThatThrownBy(() -> client.listAmendmentApprovals(bad))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo("INVALID_AMENDMENT_APPROVAL_REQUEST");
+                    });
+        }
+    }
 }

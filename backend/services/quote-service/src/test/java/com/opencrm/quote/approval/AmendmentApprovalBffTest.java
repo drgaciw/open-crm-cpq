@@ -197,6 +197,46 @@ class AmendmentApprovalBffTest {
                 org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    @DisplayName("DRG-1035: null/zero/negative/malformed quoteIds return 400 INVALID_AMENDMENT_APPROVAL_REQUEST before DB or routing")
+    void rejectsNonPositiveAndMalformedQuoteIdsBeforeDbOrRouting() {
+        for (Long badId : new Long[]{null, 0L, -1L, -99L}) {
+            assertThatThrownBy(() -> bff.list(badId))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo("INVALID_AMENDMENT_APPROVAL_REQUEST");
+                    });
+            assertThatThrownBy(() -> bff.approve(badId, 9L, "ok"))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo("INVALID_AMENDMENT_APPROVAL_REQUEST");
+                    });
+            assertThatThrownBy(() -> bff.reject(badId, 9L, "reason", null))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo("INVALID_AMENDMENT_APPROVAL_REQUEST");
+                    });
+        }
+
+        for (String badRaw : new String[]{null, "", " ", "abc", "0", "-1", "01", "../123", "123;drop", "12 34", "9".repeat(65)}) {
+            assertThatThrownBy(() -> AmendmentApprovalBff.parseValidQuoteId(badRaw))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo("INVALID_AMENDMENT_APPROVAL_REQUEST");
+                    });
+        }
+        assertThat(AmendmentApprovalBff.parseValidQuoteId("7")).isEqualTo(7L);
+
+        verify(quotes, never()).findByIdAndTenantIdAndDeletedFalse(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+        verify(routing, never()).listAmendmentApprovals(org.mockito.ArgumentMatchers.any());
+        verify(routing, never()).approveAmendment(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(routing, never()).rejectAmendment(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
     private void visibleQuote() {
         when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, TENANT)).thenReturn(Optional.of(quote()));
     }

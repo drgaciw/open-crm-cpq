@@ -166,4 +166,129 @@ class WaterfallExecutorTest {
                     .as(stages.toString()).isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Test
+    @DisplayName("DRG-1023 AC-MG-1: 78.66 price / 55.00 cost on 0.25/0.35/0.50 band yields margin 0.3008 BELOW_TARGET")
+    void drg1023AcMg1WorkedMarginAndBandClassification() {
+        LineInputs line = new LineInputs("SKU-MG", 1, d("78.66"), null, List.of(), List.of(), d("55.00"),
+                new Guidance(d("0.25"), d("0.35"), d("0.50"), "2026-H2"));
+
+        WaterfallExecution result = run(List.of(LIST_PRICE, MARGIN_GUIDANCE), line);
+
+        assertThat(result.margin()).isNotNull();
+        assertThat(result.margin().marginPct()).isEqualTo(d("0.3008"));
+        assertThat(result.margin().position()).isEqualTo(BandPosition.BELOW_TARGET);
+        assertThat(result.margin().bandSetVersion()).isEqualTo("2026-H2");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "75.01,0.2499,BELOW_FLOOR",
+            "75.00,0.2500,BELOW_TARGET",
+            "65.00,0.3500,WITHIN_BAND",
+            "50.00,0.5000,WITHIN_BAND",
+            "49.99,0.5001,ABOVE_CEILING"
+    })
+    @DisplayName("DRG-1023 AC-MG-2: exact boundary edges on 0.25/0.35/0.50 band (floor and ceiling inclusive)")
+    void drg1023AcMg2ExactBandBoundaryEdges(String cost, String expectedMargin, BandPosition expectedPosition) {
+        LineInputs line = new LineInputs("SKU-MG", 1, d("100.00"), null, List.of(), List.of(), d(cost),
+                new Guidance(d("0.25"), d("0.35"), d("0.50"), "2026-H2"));
+
+        WaterfallExecution result = run(List.of(LIST_PRICE, MARGIN_GUIDANCE), line);
+
+        assertThat(result.margin()).isNotNull();
+        assertThat(result.margin().marginPct()).isEqualTo(d(expectedMargin));
+        assertThat(result.margin().position()).isEqualTo(expectedPosition);
+    }
+
+    @Test
+    @DisplayName("DRG-1023 AC-MG-4: missing guidance band still computes margin with null position and bandSetVersion")
+    void drg1023AcMg4NoBandReturnsMarginWithNullPositionAndVersion() {
+        LineInputs line = new LineInputs("SKU-MG", 1, d("78.66"), null, List.of(), List.of(), d("55.00"), null);
+
+        WaterfallExecution result = run(List.of(LIST_PRICE, MARGIN_GUIDANCE), line);
+
+        assertThat(result.margin()).isNotNull();
+        assertThat(result.margin().marginPct()).isEqualTo(d("0.3008"));
+        assertThat(result.margin().position()).isNull();
+        assertThat(result.margin().bandSetVersion()).isNull();
+    }
+
+    @Test
+    @DisplayName("DRG-1023 AC-MG-5: MARGIN_GUIDANCE is observe-only and never mutates unit price, line total, or elements")
+    void drg1023AcMg5ObserveOnlyNeverMutatesPrice() {
+        LineInputs belowFloorLine = new LineInputs("SKU-MG", 12, d("78.66"), null, List.of(), List.of(), d("90.00"),
+                new Guidance(d("0.25"), d("0.35"), d("0.50"), "2026-H2"));
+
+        WaterfallExecution withoutMargin = run(List.of(LIST_PRICE), belowFloorLine);
+        WaterfallExecution withMargin = run(List.of(LIST_PRICE, MARGIN_GUIDANCE), belowFloorLine);
+
+        assertThat(withMargin.netUnitPrice()).isEqualTo(withoutMargin.netUnitPrice());
+        assertThat(withMargin.netLinePrice()).isEqualTo(withoutMargin.netLinePrice());
+        assertThat(withMargin.elements()).isEqualTo(withoutMargin.elements());
+        assertThat(withMargin.margin().position()).isEqualTo(BandPosition.BELOW_FLOOR);
+    }
+
+    @Test
+    @DisplayName("DRG-1030 AC-WF-1: 100.00 -> tier >=100 (8%) 92.00 -> adj A prio 20 (10%) 82.80 -> adj B prio 10 (5%) 78.66 x 120 = 9439.20")
+    void drg1030AcWf1WorkedWaterfallExample() {
+        LineInputs line = new LineInputs(
+                "SKU-WF",
+                120,
+                d("100.00"),
+                null,
+                List.of(new VolumeTier("tier-100", 100, d("0.08"))),
+                List.of(
+                        adjustment("adj-b", Adjustment.Kind.PERCENT_DISCOUNT, "0.05", 10),
+                        adjustment("adj-a", Adjustment.Kind.PERCENT_DISCOUNT, "0.10", 20)),
+                d("55.00"),
+                new Guidance(d("0.25"), d("0.35"), d("0.50"), "2026-H2"));
+
+        WaterfallExecution result = run(FULL, line);
+
+        assertThat(result.elements()).extracting(PriceElement::runningUnitPrice)
+                .containsExactly(d("100.000000"), d("92.000000"), d("82.800000"), d("78.660000"));
+        assertThat(result.netUnitPrice()).isEqualTo(d("78.660000"));
+        assertThat(result.netLinePrice()).isEqualByComparingTo("9439.20");
+        assertThat(new com.opencrm.pricing.currency.CurrencyRounding(java.math.RoundingMode.HALF_UP)
+                .round(result.netLinePrice(), "USD")).isEqualTo(d("9439.20"));
+        assertThat(result.elements().stream().map(PriceElement::amount).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualTo(result.netUnitPrice());
+        assertThat(result.margin().marginPct()).isEqualTo(d("0.3008"));
+        assertThat(result.margin().position()).isEqualTo(BandPosition.BELOW_TARGET);
+    }
+
+    @Test
+    @DisplayName("DRG-1030 AC-WF-3: equal-priority adjustments execute deterministically in lexical ruleId order")
+    void drg1030AcWf3EqualPriorityLexicalRuleIdOrder() {
+        Adjustment adjA = adjustment("rule-a", Adjustment.Kind.PERCENT_DISCOUNT, "0.10", 10);
+        Adjustment adjB = adjustment("rule-b", Adjustment.Kind.AMOUNT_DISCOUNT, "10.00", 10);
+
+        // Order rule-a (100 -> 90) then rule-b (90 -> 80); reversed order would produce (100 -> 90 -> 81)
+        WaterfallExecution ba = run(List.of(LIST_PRICE, ADJUSTMENTS),
+                new LineInputs("SKU-WF", 1, d("100.00"), null, List.of(), List.of(adjB, adjA), null, null));
+        WaterfallExecution ab = run(List.of(LIST_PRICE, ADJUSTMENTS),
+                new LineInputs("SKU-WF", 1, d("100.00"), null, List.of(), List.of(adjA, adjB), null, null));
+
+        assertThat(ba.netUnitPrice()).isEqualTo(d("80.000000"));
+        assertThat(ba).isEqualTo(ab);
+        assertThat(ba.elements()).extracting(PriceElement::ruleId).containsExactly(null, "rule-a", "rule-b");
+    }
+
+    @Test
+    @DisplayName("DRG-1030 AC-WF-5 & AC-WF-6: zero-price line avoids margin div-by-zero; 33.333333 x 3 = 99.999999 -> 100.00 USD")
+    void drg1030AcWf5AndAcWf6PrecisionAndRounding() {
+        LineInputs zeroPrice = new LineInputs("SKU-ZERO", 5, d("0.00"), null, List.of(), List.of(), d("10.00"),
+                new Guidance(d("0.25"), d("0.35"), d("0.50"), "2026-H2"));
+        WaterfallExecution zeroResult = run(List.of(LIST_PRICE, MARGIN_GUIDANCE), zeroPrice);
+        assertThat(zeroResult.netUnitPrice()).isEqualTo(d("0.000000"));
+        assertThat(zeroResult.margin()).isNull();
+
+        LineInputs repeating = new LineInputs("SKU-PREC", 3, d("33.333333"), null, List.of(), List.of(), null, null);
+        WaterfallExecution precisionResult = run(List.of(LIST_PRICE), repeating);
+        assertThat(precisionResult.netUnitPrice()).isEqualTo(d("33.333333"));
+        assertThat(precisionResult.netLinePrice()).isEqualTo(d("99.999999"));
+        assertThat(new com.opencrm.pricing.currency.CurrencyRounding(java.math.RoundingMode.HALF_UP)
+                .round(precisionResult.netLinePrice(), "USD")).isEqualTo(d("100.00"));
+    }
 }

@@ -19,7 +19,11 @@ final class MatrixSessions {
     }
 
     static String user(String name, String tenantId, String... roles) {
-        Jwt jwt = Jwt.withTokenValue("matrix-test")
+        return userInAccount(name, tenantId, null, roles);
+    }
+
+    static String userInAccount(String name, String tenantId, String accountId, String... roles) {
+        Jwt.Builder builder = Jwt.withTokenValue("matrix-test")
                 .header("alg", "none")
                 .subject(name)
                 .claim("oid", TestTokens.oidOf(name))
@@ -28,8 +32,11 @@ final class MatrixSessions {
                 .claim("scp", TestTokens.USER_SCOPE)
                 .claim("roles", List.of(roles))
                 .issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(600))
-                .build();
+                .expiresAt(Instant.now().plusSeconds(600));
+        if (accountId != null) {
+            builder.claim(ApprovalPrincipal.ACCOUNT_CLAIM, accountId);
+        }
+        Jwt jwt = builder.build();
         SecurityContextHolder.getContext().setAuthentication(
                 new JwtAuthenticationToken(jwt, new EntraRoleAuthorities("roles").convert(jwt)));
         return TestTokens.oidOf(name);
