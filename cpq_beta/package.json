@@ -22,7 +22,7 @@
         "**/core-js-compat/browserslist": "4.28.7",
         "**/@babel/helper-compilation-targets/browserslist": "4.28.7",
         "**/@tailwindcss/node/source-map-js": "1.2.2",
-        "@babel/plugin-transform-modules-systemjs": "7.29.4",
+        "@babel/plugin-transform-modules-systemjs": "8.1.5",
         "@tiptap/core": "3.30.5",
         "@tiptap/extension-blockquote": "3.30.5",
         "@tiptap/extension-bold": "3.30.5",
