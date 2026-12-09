@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * null omission, and {@link EventContractRegistry} {@code Status.RESERVED} registration for
  * {@link DealRegisteredEvent} and {@link RegistrationApprovedEvent}.
  */
-@DisplayName("DRG-498: Partner deal registration event DTOs and RESERVED registry contracts")
+@DisplayName("DRG-498: Partner deal registration event DTOs and PUBLISHED registry contracts")
 class DealRegistrationEventContractTest {
 
     private ObjectMapper objectMapper;
@@ -89,8 +89,8 @@ class DealRegistrationEventContractTest {
     }
 
     @Test
-    @DisplayName("DEAL_REGISTERED_V1 and REGISTRATION_APPROVED_V1 are registered as Status.RESERVED owned by crm-service")
-    void contractsAreRegisteredAsReservedForCrmService() {
+    @DisplayName("DEAL_REGISTERED_V1 and REGISTRATION_APPROVED_V1 are registered as Status.PUBLISHED owned by crm-service")
+    void contractsAreRegisteredAsPublishedForCrmService() {
         EventContract dealRegistered = EventContractRegistry.forTopic(KafkaTopics.DEAL_REGISTERED).orElseThrow();
         assertThat(dealRegistered).isEqualTo(EventContractRegistry.DEAL_REGISTERED_V1);
         assertThat(dealRegistered.eventType()).isEqualTo("DealRegistered");
@@ -99,8 +99,8 @@ class DealRegistrationEventContractTest {
         assertThat(dealRegistered.expectedProducer()).isEqualTo("crm-service");
         assertThat(dealRegistered.topic()).isEqualTo("cpq.crm.deal.registered");
         assertThat(dealRegistered.payloadClass()).isEqualTo(DealRegisteredEvent.class);
-        assertThat(dealRegistered.status()).isEqualTo(Status.RESERVED);
-        assertThat(dealRegistered.isPublished()).isFalse();
+        assertThat(dealRegistered.status()).isEqualTo(Status.PUBLISHED);
+        assertThat(dealRegistered.isPublished()).isTrue();
 
         EventContract registrationApproved =
                 EventContractRegistry.forTopic(KafkaTopics.REGISTRATION_APPROVED).orElseThrow();
@@ -111,7 +111,7 @@ class DealRegistrationEventContractTest {
         assertThat(registrationApproved.expectedProducer()).isEqualTo("crm-service");
         assertThat(registrationApproved.topic()).isEqualTo("cpq.crm.registration.approved");
         assertThat(registrationApproved.payloadClass()).isEqualTo(RegistrationApprovedEvent.class);
-        assertThat(registrationApproved.status()).isEqualTo(Status.RESERVED);
-        assertThat(registrationApproved.isPublished()).isFalse();
+        assertThat(registrationApproved.status()).isEqualTo(Status.PUBLISHED);
+        assertThat(registrationApproved.isPublished()).isTrue();
     }
 }

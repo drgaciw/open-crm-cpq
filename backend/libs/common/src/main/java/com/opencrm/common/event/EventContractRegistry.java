@@ -578,7 +578,7 @@ public final class EventContractRegistry {
      * in Wave 35 ({@code DEC-032}) and promoted to {@link Status#PUBLISHED} in Wave 36 alongside {@code crm-service}'s
      * single outbox emitter.
      */
-    public static final EventContract DEAL_REGISTERED_V1 = reserved(
+    public static final EventContract DEAL_REGISTERED_V1 = published(
             "DealRegistered", "crm-service", KafkaTopics.DEAL_REGISTERED, DealRegisteredEvent.class);
 
     /**
@@ -586,7 +586,7 @@ public final class EventContractRegistry {
      * ({@code DEC-032}) and promoted to {@link Status#PUBLISHED} in Wave 36 alongside {@code crm-service}'s single
      * outbox emitter.
      */
-    public static final EventContract REGISTRATION_APPROVED_V1 = reserved(
+    public static final EventContract REGISTRATION_APPROVED_V1 = published(
             "RegistrationApproved", "crm-service", KafkaTopics.REGISTRATION_APPROVED, RegistrationApprovedEvent.class);
 
     private static final List<EventContract> ALL = List.of(
