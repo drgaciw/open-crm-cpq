@@ -5,6 +5,7 @@ import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.dto.SubscriptionDto;
 import com.opencrm.contract.repository.AppliedQuoteAcceptanceRepository;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
+import com.opencrm.contract.documents.ContractHeaderBackfill;
 import com.opencrm.contract.repository.SubscriptionRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +55,7 @@ class SubscriptionTenantProvenanceTest {
     @Mock SubscriptionRatePeriodRepository rates;
     @Mock AppliedQuoteAcceptanceRepository ledger;
     @Mock JdbcTemplate jdbc;
+    @Mock ContractHeaderBackfill contractHeaders;
 
     SimpleMeterRegistry meters = new SimpleMeterRegistry();
     AcceptedQuoteSubscriptionService service;
@@ -61,7 +63,7 @@ class SubscriptionTenantProvenanceTest {
     @BeforeEach
     void setUp() {
         service = new AcceptedQuoteSubscriptionService(subscriptions, rates, ledger, new AcceptedRampValidator(),
-                AcceptedRampValidatorTest.MAPPER, jdbc);
+                AcceptedRampValidatorTest.MAPPER, jdbc, contractHeaders);
         service.bindTenantMeters(meters);
         when(subscriptions.save(any())).thenAnswer(call -> {
             Subscription subscription = call.getArgument(0);

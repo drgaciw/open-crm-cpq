@@ -6,6 +6,7 @@ import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionModel;
 import com.opencrm.contract.repository.AppliedQuoteAcceptanceRepository;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
+import com.opencrm.contract.documents.ContractHeaderBackfill;
 import com.opencrm.contract.repository.SubscriptionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -43,13 +44,14 @@ class SubscriptionModelIngestRejectionTest {
     @Mock AppliedQuoteAcceptanceRepository ledger;
     @Mock JdbcTemplate jdbc;
     @Mock SubscriptionIngestAuditor auditor;
+    @Mock ContractHeaderBackfill contractHeaders;
 
     AcceptedQuoteSubscriptionService service;
 
     @BeforeEach
     void setUp() {
         service = new AcceptedQuoteSubscriptionService(subscriptions, rates, ledger, new AcceptedRampValidator(),
-                AcceptedRampValidatorTest.MAPPER, jdbc);
+                AcceptedRampValidatorTest.MAPPER, jdbc, contractHeaders);
         service.setIngestAuditor(auditor);
         when(subscriptions.save(any())).thenAnswer(call -> {
             Subscription subscription = call.getArgument(0);

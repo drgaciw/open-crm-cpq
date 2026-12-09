@@ -7,6 +7,7 @@ import com.opencrm.common.event.NonRetryableEventException;
 import com.opencrm.contract.domain.ErpSyncStatus;
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionStatus;
+import com.opencrm.contract.documents.ContractHeaderBackfill;
 import com.opencrm.contract.repository.SubscriptionRepository;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
 import com.opencrm.contract.repository.AppliedQuoteAcceptanceRepository;
@@ -50,6 +51,7 @@ class QuoteAcceptedEventConsumerTest {
     @Mock private SubscriptionRatePeriodRepository rates;
     @Mock private AppliedQuoteAcceptanceRepository ledger;
     @Mock private JdbcTemplate jdbc;
+    @Mock private ContractHeaderBackfill contractHeaders;
 
     private QuoteAcceptedEventConsumer consumer;
 
@@ -57,7 +59,8 @@ class QuoteAcceptedEventConsumerTest {
     void setUp() {
         ObjectMapper mapper = new ObjectMapper();
         consumer = new QuoteAcceptedEventConsumer(mapper, inbox,
-                new AcceptedQuoteSubscriptionService(repository, rates, ledger, new AcceptedRampValidator(), mapper, jdbc));
+                new AcceptedQuoteSubscriptionService(repository, rates, ledger, new AcceptedRampValidator(), mapper, jdbc,
+                        contractHeaders));
         when(repository.save(any())).thenAnswer(call -> {
             Subscription subscription = call.getArgument(0);
             subscription.setId(5L);

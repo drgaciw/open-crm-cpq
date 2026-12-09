@@ -6,6 +6,7 @@ import com.opencrm.contract.domain.AppliedQuoteAcceptance;
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionRatePeriod;
 import com.opencrm.contract.domain.SubscriptionStatus;
+import com.opencrm.contract.documents.ContractHeaderBackfill;
 import com.opencrm.contract.repository.AppliedQuoteAcceptanceRepository;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
 import com.opencrm.contract.repository.SubscriptionRepository;
@@ -25,6 +26,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,20 +37,120 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class AcceptedQuoteSubscriptionServiceTest {
+    private static final UUID TENANT = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
     @Mock SubscriptionRepository subscriptions;
     @Mock SubscriptionRatePeriodRepository rates;
     @Mock AppliedQuoteAcceptanceRepository ledger;
     @Mock JdbcTemplate jdbc;
+    @Mock ContractHeaderBackfill contractHeaders;
     AcceptedQuoteSubscriptionService service;
 
     @BeforeEach void setUp() {
         service = new AcceptedQuoteSubscriptionService(subscriptions, rates, ledger, new AcceptedRampValidator(),
-                AcceptedRampValidatorTest.MAPPER, jdbc);
+                AcceptedRampValidatorTest.MAPPER, jdbc, contractHeaders);
         when(subscriptions.save(any())).thenAnswer(call -> {
             Subscription subscription = call.getArgument(0);
             if (subscription.getId() == null) subscription.setId(5L);
             return subscription;
         });
+    }
+
+    @Test void newSaleWithStoredTenantAndCanonicalCustomerCreatesHeaderAfterInsert() throws Exception {
+        var event = legacyNew();
+        String customer = UUID.randomUUID().toString();
+        event.setCustomerId(customer);
+        event.getCustomer().setCustomerId(customer);
+
+        service.apply(event, TENANT.toString());
+
+        var inOrder = inOrder(subscriptions, contractHeaders);
+        inOrder.verify(subscriptions).save(any());
+        inOrder.verify(contractHeaders).ensureHeaderAtCreation(5L, TENANT);
+    }
+
+    @Test void newSaleWithoutTenantSkipsHeaderAndStillCommits() throws Exception {
+        var event = legacyNew();
+        String customer = UUID.randomUUID().toString();
+        event.setCustomerId(customer);
+        event.getCustomer().setCustomerId(customer);
+
+        service.apply(event, null);
+
+        verify(subscriptions).save(any());
+        verifyNoInteractions(contractHeaders);
+    }
+
+    @Test void newSaleWithNonGuidTenantSkipsHeaderAndStillCommits() throws Exception {
+        var event = legacyNew();
+        String customer = UUID.randomUUID().toString();
+        event.setCustomerId(customer);
+        event.getCustomer().setCustomerId(customer);
+
+        service.apply(event, "not-a-guid");
+
+        verify(subscriptions).save(any());
+        verifyNoInteractions(contractHeaders);
+    }
+
+    @Test void newSaleWithNonUuidCustomerSkipsHeaderAndStillCommits() throws Exception {
+        var event = legacyNew();
+        event.setCustomerId("C-001");
+        event.getCustomer().setCustomerId("C-001");
+
+        service.apply(event, TENANT.toString());
+
+        verify(subscriptions).save(any());
+        verifyNoInteractions(contractHeaders);
+    }
+
+    @Test void replayedNewSaleCreatesOnlyOneHeader() throws Exception {
+        var event = legacyNew();
+        String customer = UUID.randomUUID().toString();
+        event.setCustomerId(customer);
+        event.getCustomer().setCustomerId(customer);
+        AtomicReference<AppliedQuoteAcceptance> saved = new AtomicReference<>();
+        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(call -> Optional.ofNullable(saved.get()));
+        when(ledger.save(any())).thenAnswer(call -> { saved.set(call.getArgument(0)); return saved.get(); });
+
+        service.apply(event, TENANT.toString());
+        service.apply(event, TENANT.toString());
+
+        verify(subscriptions, times(1)).save(any());
+        verify(contractHeaders, times(1)).ensureHeaderAtCreation(5L, TENANT);
+    }
+
+    @Test void headerEligibilityMirrorsTheSqlPredicate() {
+        String customer = UUID.randomUUID().toString();
+        LocalDate start = LocalDate.of(2027, 1, 1);
+        LocalDate end = LocalDate.of(2027, 12, 31);
+
+        assertThat(AcceptedQuoteSubscriptionService.isHeaderAtCreationEligible(
+                headerCandidate(TENANT, customer, start, end, SubscriptionStatus.PENDING, false))).isTrue();
+        assertThat(AcceptedQuoteSubscriptionService.isHeaderAtCreationEligible(
+                headerCandidate(null, customer, start, end, SubscriptionStatus.PENDING, false))).isFalse();
+        assertThat(AcceptedQuoteSubscriptionService.isHeaderAtCreationEligible(
+                headerCandidate(TENANT, "C-001", start, end, SubscriptionStatus.PENDING, false))).isFalse();
+        assertThat(AcceptedQuoteSubscriptionService.isHeaderAtCreationEligible(
+                headerCandidate(TENANT, customer, end, start, SubscriptionStatus.PENDING, false))).isFalse();
+        assertThat(AcceptedQuoteSubscriptionService.isHeaderAtCreationEligible(
+                headerCandidate(TENANT, customer, start, end, SubscriptionStatus.PENDING, true))).isFalse();
+        assertThat(AcceptedQuoteSubscriptionService.isHeaderAtCreationEligible(
+                headerCandidate(TENANT, customer, start, end, null, false))).isFalse();
+    }
+
+    private static Subscription headerCandidate(UUID tenant, String customer, LocalDate start, LocalDate end,
+                                                SubscriptionStatus status, boolean deleted) {
+        return Subscription.builder().id(5L).tenantId(tenant).customerId(customer)
+                .subscriptionNumber("SUB-test").quoteId("Q-test").planName("plan")
+                .startDate(start).endDate(end).status(status).deleted(deleted).build();
+    }
+
+    private static QuoteAcceptedEvent legacyNew() throws Exception {
+        var event = AcceptedRampValidatorTest.fixture("ramp-new");
+        event.getLineItems().getFirst().setRamp(null);
+        event.getLineItems().getFirst().setProductType(null);
+        return event;
     }
 
     @Test void explicitLegacyFlatAcceptedTermsAndPricingArePreserved() throws Exception {
