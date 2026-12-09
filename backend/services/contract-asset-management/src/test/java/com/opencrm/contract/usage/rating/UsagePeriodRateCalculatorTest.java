@@ -204,6 +204,55 @@ class UsagePeriodRateCalculatorTest {
         ), false, false), UsageRatingException.INVALID_QUANTITY);
     }
 
+    @Test
+    void drg1024WorkedExamplesBoundaryAnd100ReplayDeterminism() {
+        List<PinnedRateTier> graduatedAndVolumeTiers = List.of(
+                new PinnedRateTier(1, BigDecimal.ZERO, new BigDecimal("1000"), new BigDecimal("0.1000"), BigDecimal.ZERO),
+                new PinnedRateTier(2, new BigDecimal("1000"), new BigDecimal("5000"), new BigDecimal("0.0800"), BigDecimal.ZERO),
+                new PinnedRateTier(3, new BigDecimal("5000"), null, new BigDecimal("0.0500"), BigDecimal.ZERO)
+        );
+        List<PinnedRateTier> stairstepTiers = List.of(
+                new PinnedRateTier(1, BigDecimal.ZERO, new BigDecimal("1000"), BigDecimal.ZERO, new BigDecimal("50.00")),
+                new PinnedRateTier(2, new BigDecimal("1000"), new BigDecimal("5000"), BigDecimal.ZERO, new BigDecimal("150.00")),
+                new PinnedRateTier(3, new BigDecimal("5000"), null, BigDecimal.ZERO, new BigDecimal("250.00"))
+        );
+
+        UsageObservation q6500 = obs("00000000-0000-4000-8000-000000001024", "6500",
+                "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false);
+
+        PinnedRateSchedule grad = new PinnedRateSchedule("drg1024-grad", 1, "API_CALL", "USD",
+                UsageTierModel.GRADUATED, graduatedAndVolumeTiers);
+        UsageRatingResult gradResult = UsagePeriodRateCalculator.rate(input(grad, List.of(q6500), false, false));
+        assertThat(gradResult.ratedAmount()).isEqualByComparingTo("495.00");
+
+        PinnedRateSchedule vol = new PinnedRateSchedule("drg1024-vol", 1, "API_CALL", "USD",
+                UsageTierModel.VOLUME, graduatedAndVolumeTiers);
+        UsageRatingResult volResult = UsagePeriodRateCalculator.rate(input(vol, List.of(q6500), false, false));
+        assertThat(volResult.ratedAmount()).isEqualByComparingTo("325.00");
+
+        PinnedRateSchedule stair = new PinnedRateSchedule("drg1024-stair", 1, "API_CALL", "USD",
+                UsageTierModel.STAIRSTEP, stairstepTiers);
+        UsageRatingResult stairResult = UsagePeriodRateCalculator.rate(input(stair, List.of(q6500), false, false));
+        assertThat(stairResult.ratedAmount()).isEqualByComparingTo("250.00");
+
+        // Boundary 1000 stays in Tier 1; 1000.0001 crosses into Tier 2
+        UsageRatingResult at1000 = UsagePeriodRateCalculator.rate(input(vol, List.of(
+                obs("00000000-0000-4000-8000-000000001025", "1000", "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false)
+        ), false, false));
+        UsageRatingResult above1000 = UsagePeriodRateCalculator.rate(input(vol, List.of(
+                obs("00000000-0000-4000-8000-000000001026", "1000.0001", "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false)
+        ), false, false));
+        assertThat(at1000.slices().getFirst().tierOrder()).isEqualTo(1);
+        assertThat(above1000.slices().getFirst().tierOrder()).isEqualTo(2);
+
+        // 100-replay determinism: identical ratedAmount & traceDigest on every replay
+        for (int i = 0; i < 100; i++) {
+            UsageRatingResult replay = UsagePeriodRateCalculator.rate(input(grad, List.of(q6500), false, false));
+            assertThat(replay.ratedAmount()).isEqualByComparingTo(gradResult.ratedAmount());
+            assertThat(replay.traceDigest()).isEqualTo(gradResult.traceDigest());
+        }
+    }
+
     private static void assertInvalid(UsageRatingInput input, String expectedCode) {
         assertThatThrownBy(() -> UsagePeriodRateCalculator.rate(input))
                 .isInstanceOfSatisfying(UsageRatingException.class, ex -> {

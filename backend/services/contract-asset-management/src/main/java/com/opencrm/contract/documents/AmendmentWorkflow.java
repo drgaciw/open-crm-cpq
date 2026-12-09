@@ -55,6 +55,12 @@ import java.util.UUID;
 @Service
 class AmendmentWorkflow {
 
+    static final String APPROVAL_REF_NOT_FOUND = "APPROVAL_REF_NOT_FOUND";
+    static final String APPROVAL_REF_TENANT_MISMATCH = "APPROVAL_REF_TENANT_MISMATCH";
+    static final String APPROVAL_REF_NOT_APPROVED = "APPROVAL_REF_NOT_APPROVED";
+    static final String APPROVAL_REF_SUPERSEDED = "APPROVAL_REF_SUPERSEDED";
+    static final String APPROVAL_VERIFIER_UNAVAILABLE = "APPROVAL_VERIFIER_UNAVAILABLE";
+
     private static final String CREATE = "CREATE";
     private static final String OPEN = "OPEN_REVISION";
     private static final String PRICE = "INSTALL_PRICING";
@@ -72,6 +78,7 @@ class AmendmentWorkflow {
     private final AmendmentEventWriter events;
     private final ObjectMapper json;
     private final LegalReviewEvidence legalReviewEvidence;
+    private final ApprovalRefVerifier approvalRefVerifier;
     private final TransactionTemplate business;
     private final TransactionTemplate readTx;
     private final TransactionTemplate auditTx;
@@ -79,7 +86,7 @@ class AmendmentWorkflow {
     AmendmentWorkflow(EntityManager entityManager, AmendmentDocumentRepository documents,
                       AmendmentCommercialEnvelopeRepository envelopes, AmendmentOperationReceiptRepository receipts,
                       AmendmentEventWriter events, ObjectMapper json, LegalReviewEvidence legalReviewEvidence,
-                      PlatformTransactionManager transactions) {
+                      ApprovalRefVerifier approvalRefVerifier, PlatformTransactionManager transactions) {
         this.entityManager = entityManager;
         this.documents = documents;
         this.envelopes = envelopes;
@@ -87,6 +94,7 @@ class AmendmentWorkflow {
         this.events = events;
         this.json = json;
         this.legalReviewEvidence = legalReviewEvidence;
+        this.approvalRefVerifier = approvalRefVerifier;
         this.business = new TransactionTemplate(transactions);
         this.readTx = new TransactionTemplate(transactions);
         this.readTx.setReadOnly(true);
@@ -441,6 +449,7 @@ class AmendmentWorkflow {
         if (!approve.allowed()) {
             throw refusal(document, approve, context);
         }
+        verifyApprovalRef(document, approvalRef, context);
         document.setApprovalRef(approvalRef);
         document.setUpdatedBy(context.actorId());
         if (approve.status() == AmendmentDocumentStatus.EXECUTED) {
@@ -452,6 +461,47 @@ class AmendmentWorkflow {
                 document.getCurrentRevisionNo(), "approval:" + approvalRef, context);
         String digest = CommercialDigest.sha256(("approve:" + id + ":" + approvalRef).getBytes(StandardCharsets.UTF_8));
         return store(context, APPROVE, digest, document, document.getLifecycleChangeId(), document.getLifecycleChangeRevision(), true);
+    }
+
+    private void verifyApprovalRef(AmendmentDocument document, String approvalRef, CommandContext context) {
+        if (approvalRef == null || approvalRef.isBlank()) {
+            throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_NOT_FOUND, "approvalRef is required", context);
+        }
+        if (context.tenantId() == null) {
+            throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_TENANT_MISMATCH, "tenantId is required to verify approvalRef", context);
+        }
+        ApprovalRefVerifier.ApprovalRefVerificationResult result = approvalRefVerifier == null
+                ? ApprovalRefVerifier.ApprovalRefVerificationResult.unavailable()
+                : approvalRefVerifier.verify(approvalRef.trim(), context.tenantId().toString());
+        if (result == null) {
+            result = ApprovalRefVerifier.ApprovalRefVerificationResult.unavailable();
+        }
+        if (result.isValidApproved()) {
+            return;
+        }
+        ApprovalRefVerifier.Status status = result.status();
+        if (status == null) {
+            status = ApprovalRefVerifier.Status.VERIFIER_UNAVAILABLE;
+        }
+        switch (status) {
+            case NOT_FOUND -> throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_NOT_FOUND,
+                    "Approval reference was not found: " + approvalRef.trim(), context);
+            case TENANT_MISMATCH -> throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_TENANT_MISMATCH,
+                    "Approval reference does not belong to the caller tenant", context);
+            case NOT_APPROVED -> throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_NOT_APPROVED,
+                    "Approval reference is not in APPROVED status", context);
+            case SUPERSEDED -> throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_SUPERSEDED,
+                    "Approval reference has been superseded", context);
+            default -> throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_VERIFIER_UNAVAILABLE,
+                    "Approval reference verification service is unavailable", context);
+        }
     }
 
     private AmendmentOutcome acceptTx(UUID id, int version, CommandContext context) {
