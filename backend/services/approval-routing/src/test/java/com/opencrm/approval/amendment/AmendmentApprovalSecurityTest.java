@@ -110,12 +110,12 @@ class AmendmentApprovalSecurityTest {
         when(SERVICE.supersedePendingOnRevision(any(AmendmentApprovalDtos.SupersedePendingRequest.class)))
                 .thenReturn(new SupersedePendingResponse("Q-500", "rev-2", 1, List.of(10L)));
         when(SERVICE.listByQuoteId(any())).thenReturn(List.of());
-        when(SERVICE.approve(any(), any())).thenReturn(new AmendmentApprovalView(
+        when(SERVICE.approve(any(), any(), any())).thenReturn(new AmendmentApprovalView(
                 10L, "APR-10", "Q-500", TestTokens.TENANT, null, ApprovalType.CONTRACT_MODIFICATION,
                 ApprovalStatus.APPROVED, "SALES_VP", "OVERRIDE", "1", "USD",
                 "oid-seller", "oid-vp", "Override", "OK", null, null,
                 Instant.now(), Instant.now(), null, null));
-        when(SERVICE.reject(any(), any(), any())).thenReturn(new AmendmentApprovalView(
+        when(SERVICE.reject(any(), any(), any(), any())).thenReturn(new AmendmentApprovalView(
                 10L, "APR-10", "Q-500", TestTokens.TENANT, null, ApprovalType.CONTRACT_MODIFICATION,
                 ApprovalStatus.REJECTED, "SALES_VP", "OVERRIDE", "1", "USD",
                 "oid-seller", "oid-vp", "Override", "No", "No", null,
@@ -170,30 +170,30 @@ class AmendmentApprovalSecurityTest {
     }
 
     @Test
-    @DisplayName("approve/reject admit DealDesk/SalesVP/CFO only; GET quote admits commercial + Internal.Invoke; unmapped methods denyAll")
-    void decisionsReadsAndCatchAllDenyAll() throws Exception {
-        for (String tier : new String[]{"DealDesk", "SalesVP", "CFO"}) {
+    @DisplayName("decide and list admit only the allowlisted BFF service; a direct person is refused")
+    void decisionsAndListAreBffOnly() throws Exception {
+        String bff = TestTokens.service("quote-service", "Internal.Invoke").bearer();
+        String otherService = TestTokens.service("pricing-service", "Internal.Invoke").bearer();
+
+        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, bff))
+                .andExpect(status().isOk());
+        mvc.perform(post(BASE + "/10/reject?reason=bad").header(HttpHeaders.AUTHORIZATION, bff))
+                .andExpect(status().isOk());
+        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, bff))
+                .andExpect(status().isOk());
+
+        for (String tier : new String[]{"DealDesk", "SalesVP", "CFO", "CPQ.User", "Admin"}) {
             String bearer = TestTokens.user("decider-" + tier, tier).bearer();
             mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, bearer))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isForbidden());
             mvc.perform(post(BASE + "/10/reject?reason=bad").header(HttpHeaders.AUTHORIZATION, bearer))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isForbidden());
+            mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, bearer))
+                    .andExpect(status().isForbidden());
         }
-        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, TestTokens.user("s", "CPQ.User").bearer()))
+        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, otherService))
                 .andExpect(status().isForbidden());
-        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, TestTokens.user("a", "Admin").bearer()))
-                .andExpect(status().isForbidden());
-        mvc.perform(post(BASE + "/10/approve")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer()))
-                .andExpect(status().isForbidden());
-
-        // Reads: CPQ.User, tiers, and Internal.Invoke pass; Admin refused
-        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, TestTokens.user("s", "CPQ.User").bearer()))
-                .andExpect(status().isOk());
-        mvc.perform(get(BASE + "/quote/Q-500")
-                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer()))
-                .andExpect(status().isOk());
-        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, TestTokens.user("a", "Admin").bearer()))
+        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, otherService))
                 .andExpect(status().isForbidden());
 
         // Catch-all denyAll refuses DELETE even for CFO and Admin

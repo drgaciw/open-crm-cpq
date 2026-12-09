@@ -2,6 +2,7 @@ package com.opencrm.approval.service;
 
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
+import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.dto.ApprovalRequestDto;
 import com.opencrm.approval.dto.ApprovalSubmitRequest;
 import com.opencrm.approval.mapper.ApprovalRequestMapper;
@@ -172,7 +173,7 @@ public class ApprovalService {
         List<ApprovalRequest> rows = scope.enforced()
                 ? approvalRequestRepository.findScopedByStatus(ApprovalStatus.PENDING, scope.tenantId(), scope.accountId())
                 : approvalRequestRepository.findByStatus(ApprovalStatus.PENDING);
-        return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, rows));
+        return approvalRequestMapper.toDtoList(withoutAmendments(rows));
     }
 
     @Transactional(readOnly = true)
@@ -181,7 +182,7 @@ public class ApprovalService {
         List<ApprovalRequest> rows = scope.enforced()
                 ? approvalRequestRepository.findScopedByTierAndStatus(tier, ApprovalStatus.PENDING, scope.tenantId(), scope.accountId())
                 : approvalRequestRepository.findByApprovalTierAndStatus(tier, ApprovalStatus.PENDING);
-        return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, rows));
+        return approvalRequestMapper.toDtoList(withoutAmendments(rows));
     }
 
     public ApprovalRequestDto approve(Long id) {
@@ -310,6 +311,9 @@ public class ApprovalService {
         int advanced = 0;
         for (ApprovalRequest request : approvalRequestRepository
                 .findByStatusAndDeletedFalseAndSlaDeadlineLessThanEqual(ApprovalStatus.PENDING, now)) {
+            if (isAmendment(request)) {
+                continue;
+            }
             if (advance(request, now, true, null)) {
                 advanced++;
             }
@@ -502,8 +506,23 @@ public class ApprovalService {
         if (scope.jwtWithoutTenant()) {
             throw tenantRequired();
         }
-        return approvalRequestRepository.findById(id)
+        ApprovalRequest request = approvalRequestRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("ApprovalRequest", id));
+        if (isAmendment(request)) {
+            throw new ResourceNotFoundException("ApprovalRequest", id);
+        }
+        return request;
+    }
+
+    private static List<ApprovalRequest> withoutAmendments(List<ApprovalRequest> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        return rows.stream().filter(row -> !isAmendment(row)).toList();
+    }
+
+    private static boolean isAmendment(ApprovalRequest request) {
+        return request != null && request.getApprovalType() == ApprovalType.CONTRACT_MODIFICATION;
     }
 
     /**

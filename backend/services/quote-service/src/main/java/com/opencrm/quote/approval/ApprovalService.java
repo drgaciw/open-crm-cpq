@@ -221,6 +221,7 @@ public class ApprovalService {
 
     public ApprovalRequestDto approveRequest(Long approvalId, ApprovalResponseRequest request) {
         RoutingApprovalDto current = currentRouting(approvalId);
+        refuseAmendment(current, approvalId);
         refuseUndecidable(current);
         try {
             String comments = request == null ? null : request.getComments();
@@ -242,6 +243,7 @@ public class ApprovalService {
     public ApprovalRequestDto rejectRequest(Long approvalId, ApprovalResponseRequest request) {
         String comments = request != null ? request.getComments() : null;
         RoutingApprovalDto current = currentRouting(approvalId);
+        refuseAmendment(current, approvalId);
         refuseUndecidable(current);
         try {
             Long quoteVersion = knownQuoteVersion(current);
@@ -281,6 +283,7 @@ public class ApprovalService {
      */
     public ApprovalRequestDto escalateRequest(Long approvalId) {
         RoutingApprovalDto current = currentRouting(approvalId);
+        refuseAmendment(current, approvalId);
         refuseUndecidable(current);
         try {
             Long quoteVersion = knownQuoteVersion(current);
@@ -465,6 +468,9 @@ public class ApprovalService {
 
         try {
             for (RoutingApprovalDto remote : approvalRoutingClient.getPending()) {
+                if (isAmendment(remote)) {
+                    continue;
+                }
                 Optional<ApprovalTier> tier = mapQuoteTier(remote.getApprovalTier());
                 if (tier.isEmpty()) {
                     // Skip non-quote tiers (e.g. MANAGER discount Kafka path) from agent BFF queue.
@@ -510,6 +516,9 @@ public class ApprovalService {
         }
         Map<Long, Quote> visible = visibleQuotes(remoteRows, scope);
         for (RoutingApprovalDto remote : remoteRows) {
+            if (isAmendment(remote)) {
+                continue;
+            }
             Optional<ApprovalTier> tier = mapQuoteTier(remote.getApprovalTier());
             if (tier.isEmpty()) {
                 continue;
@@ -532,6 +541,21 @@ public class ApprovalService {
             }
         }
         return result;
+    }
+
+    /**
+     * Amendment rows are decided only on the amendment endpoint. This BFF must not grant them
+     * or move the quote to APPROVED/DRAFT because of them. A missing id and an amendment id
+     * are the same 404.
+     */
+    private static void refuseAmendment(RoutingApprovalDto remote, Long approvalId) {
+        if (isAmendment(remote)) {
+            throw new ResourceNotFoundException("ApprovalRequest", approvalId);
+        }
+    }
+
+    private static boolean isAmendment(RoutingApprovalDto remote) {
+        return remote != null && "CONTRACT_MODIFICATION".equals(remote.getApprovalType());
     }
 
     private void applyQuoteDecision(String quoteIdRaw, QuoteStatus status, ApprovalState state) {
