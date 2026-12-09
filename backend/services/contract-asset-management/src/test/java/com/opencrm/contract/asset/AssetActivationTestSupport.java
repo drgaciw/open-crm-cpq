@@ -9,6 +9,7 @@ import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.contract.domain.AppliedQuoteAcceptance;
 import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionRatePeriod;
+import com.opencrm.contract.documents.ContractHeaderBackfill;
 import com.opencrm.contract.repository.AppliedQuoteAcceptanceRepository;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
 import com.opencrm.contract.repository.SubscriptionRepository;
@@ -90,7 +91,7 @@ final class AssetActivationTestSupport {
         activation = new AssetActivation(assetRepository, entitlements,
                 new AssetEventPublisher(publisher), new AssetAuditOutbox(publisher));
         subscriptions = new AcceptedQuoteSubscriptionService(subscriptionRepository, rates, ledger,
-                new AcceptedRampValidator(), MAPPER, jdbc);
+                new AcceptedRampValidator(), MAPPER, jdbc, Mockito.mock(ContractHeaderBackfill.class));
         subscriptions.setAssetActivation(activation);
     }
 
