@@ -94,6 +94,88 @@ describe('LifecycleAmendmentService', () => {
     });
   });
 
+  it('unwraps ApiResponse<List<AmendmentSummaryDto>> with pagination metadata cleanly', () => {
+    let result: unknown;
+    service.listByContract(SAMPLE_AMENDMENT.contractId, 0, 20).subscribe((res) => {
+      result = res;
+    });
+
+    const req = http.expectOne(
+      `/api/v1/contracts/${SAMPLE_AMENDMENT.contractId}/amendments?page=0&size=20`,
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      success: true,
+      data: [
+        {
+          id: SAMPLE_AMENDMENT.id,
+          contractId: SAMPLE_AMENDMENT.contractId,
+          provisionalNumber: 'P-AMEND-001',
+          amendmentNumber: 'AMD-001',
+          status: 'EXECUTED',
+        },
+      ],
+      pagination: {
+        page: 0,
+        size: 20,
+        totalElements: 1,
+        totalPages: 1,
+        hasNext: false,
+        hasPrevious: false,
+      },
+    });
+
+    expect(result).toEqual({
+      content: [
+        {
+          id: SAMPLE_AMENDMENT.id,
+          contractId: SAMPLE_AMENDMENT.contractId,
+          provisionalNumber: 'P-AMEND-001',
+          amendmentNumber: 'AMD-001',
+          status: 'EXECUTED',
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+  });
+
+  it('handles empty array and null ApiResponse data cleanly without throwing', () => {
+    let emptyListResult: unknown;
+    service.listByContract(SAMPLE_AMENDMENT.contractId, 0, 20).subscribe((res) => {
+      emptyListResult = res;
+    });
+    http
+      .expectOne(`/api/v1/contracts/${SAMPLE_AMENDMENT.contractId}/amendments?page=0&size=20`)
+      .flush({ success: true, data: [] });
+
+    expect(emptyListResult).toEqual({
+      content: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+    });
+
+    let nullDataResult: unknown;
+    service.listByContract(SAMPLE_AMENDMENT.contractId, 2, 15).subscribe((res) => {
+      nullDataResult = res;
+    });
+    http
+      .expectOne(`/api/v1/contracts/${SAMPLE_AMENDMENT.contractId}/amendments?page=2&size=15`)
+      .flush({ success: true, data: null });
+
+    expect(nullDataResult).toEqual({
+      content: [],
+      page: 2,
+      size: 15,
+      totalElements: 0,
+      totalPages: 0,
+    });
+  });
+
   it('creates an amendment with Idempotency-Key header and unwraps AmendmentView', () => {
     const body: CreateAmendmentRequest = {
       lifecycleChangeId: '33333333-3333-4333-8333-333333333333',
