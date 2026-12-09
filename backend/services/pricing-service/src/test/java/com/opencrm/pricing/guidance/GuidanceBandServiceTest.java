@@ -9,6 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -148,9 +149,11 @@ class GuidanceBandServiceTest {
                 .volumeFrom(new BigDecimal("50")).volumeTo(new BigDecimal("200"))
                 .effectiveFrom(JUN_30).effectiveTo(null).build(); // effective bounds are inclusive: Jun 30 overlaps
         assertThatThrownBy(() -> service.recordBand(req))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("overlaps")
-                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo("GUIDANCE_BAND_OVERLAP");
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getMessage()).contains("overlaps");
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getErrorCode()).isEqualTo("GUIDANCE_BAND_OVERLAP");
+                });
         verify(repository, never()).saveAndFlush(any());
     }
 
@@ -190,8 +193,10 @@ class GuidanceBandServiceTest {
         when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException(
                 "ERROR: conflicting key value violates exclusion constraint \"guidance_bands_no_overlap\""));
         assertThatThrownBy(() -> service.recordBand(request().build()))
-                .isInstanceOf(BusinessException.class)
-                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo("GUIDANCE_BAND_OVERLAP");
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getErrorCode()).isEqualTo("GUIDANCE_BAND_OVERLAP");
+                });
     }
 
     @Test

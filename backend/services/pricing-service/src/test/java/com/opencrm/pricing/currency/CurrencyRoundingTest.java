@@ -70,4 +70,15 @@ class CurrencyRoundingTest {
         assertThatThrownBy(() -> new CurrencyRounding(RoundingMode.UNNECESSARY))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void drg1028AcFx1AndAcFx2WorkedRoundingExamples() {
+        // AC-FX-1: 19.99 * 151.25000000 = 3023.4875 -> JPY 3023
+        assertThat(rounding.round(new BigDecimal("3023.4875"), "JPY")).isEqualTo(new BigDecimal("3023"));
+        // AC-FX-2: KWD 12.3456 -> 12.346 (scale 3 HALF_UP); JPY 0.5 -> 1 (scale 0 HALF_UP)
+        assertThat(rounding.round(new BigDecimal("12.3456"), "KWD")).isEqualTo(new BigDecimal("12.346"));
+        assertThat(rounding.round(new BigDecimal("12.3456"), "KWD").scale()).isEqualTo(3);
+        assertThat(rounding.round(new BigDecimal("0.5"), "JPY")).isEqualTo(new BigDecimal("1"));
+        assertThat(rounding.round(new BigDecimal("0.5"), "JPY").scale()).isZero();
+    }
 }

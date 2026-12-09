@@ -128,10 +128,10 @@ class GuidanceBandApiIntegrationTest {
         assertThat(product.get("matchedScope").asText()).isEqualTo("PRODUCT");
         assertThat(product.get("band").get("bandSetVersion").asText()).isEqualTo("2026-SKU");
 
-        // overlap rejected (application check) with a stable error code
+        // overlap rejected (application check) with HTTP 409 and stable error code (DRG-1023 AC-MG-3)
         HttpResponse<String> overlap = send("POST", BASE, body("MID_MARKET", null, "50", "150", "2026-02-01",
                 "2026-03-01", "dup", "0.1", "0.2", "0.3"));
-        assertThat(overlap.statusCode()).isEqualTo(400);
+        assertThat(overlap.statusCode()).isEqualTo(409);
         assertThat(json.readTree(overlap.body()).toString()).contains("GUIDANCE_BAND_OVERLAP");
 
         // invalid ordering rejected
