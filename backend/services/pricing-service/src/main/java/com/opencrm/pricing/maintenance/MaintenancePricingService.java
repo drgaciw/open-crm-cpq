@@ -1,6 +1,7 @@
 package com.opencrm.pricing.maintenance;
 
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.currency.CurrencyRounding;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.FieldSource;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.MaintenanceBasis;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.MaintenancePricingRequest;
@@ -9,6 +10,8 @@ import com.opencrm.pricing.maintenance.MaintenancePricingDtos.PolicyRungInput;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.PrecedenceRung;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.ReinstatementBreakdown;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.ReinstatementPolicyInput;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -46,9 +49,25 @@ public class MaintenancePricingService {
     public static final String INVALID_MAINTENANCE_INPUT = "INVALID_MAINTENANCE_INPUT";
 
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
-    private static final BigDecimal ZERO_MONEY = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final int DEFAULT_DAYS_IN_YEAR = 365;
     private static final String BUILT_IN_DEFAULT_SOURCE = "built-in-default";
+
+    private final CurrencyRounding currencyRounding;
+
+    public MaintenancePricingService() {
+        this(new CurrencyRounding(RoundingMode.HALF_UP));
+    }
+
+    public MaintenancePricingService(CurrencyRounding currencyRounding) {
+        this.currencyRounding = currencyRounding != null
+                ? currencyRounding
+                : new CurrencyRounding(RoundingMode.HALF_UP);
+    }
+
+    @Autowired
+    MaintenancePricingService(ObjectProvider<CurrencyRounding> currencyRoundingProvider) {
+        this(currencyRoundingProvider == null ? null : currencyRoundingProvider.getIfAvailable());
+    }
 
     public MaintenancePricingResponse evaluate(MaintenancePricingRequest request) {
         if (request == null) {
@@ -177,20 +196,21 @@ public class MaintenancePricingService {
                 .setScale(4, RoundingMode.HALF_UP);
         BigDecimal baseMaintenanceAnnual = money(licenceNetUnitPrice
                 .multiply(effectiveLinkedQty, MathContext.DECIMAL128)
-                .multiply(rateFraction, MathContext.DECIMAL128));
+                .multiply(rateFraction, MathContext.DECIMAL128), currencyCode);
 
         // 6. Renewal / uplift calculation
-        BigDecimal upliftBase = priorAnnual != null ? money(priorAnnual) : baseMaintenanceAnnual;
+        BigDecimal upliftBase = priorAnnual != null ? money(priorAnnual, currencyCode) : baseMaintenanceAnnual;
         BigDecimal upliftMultiplier = BigDecimal.ONE.add(
                 maintenanceUpliftPct.divide(ONE_HUNDRED, MathContext.DECIMAL128), MathContext.DECIMAL128);
-        BigDecimal renewedAnnual = money(upliftBase.multiply(upliftMultiplier, MathContext.DECIMAL128));
-        BigDecimal upliftAmount = money(renewedAnnual.subtract(upliftBase));
+        BigDecimal renewedAnnual = money(upliftBase.multiply(upliftMultiplier, MathContext.DECIMAL128), currencyCode);
+        BigDecimal upliftAmount = money(renewedAnnual.subtract(upliftBase), currencyCode);
 
         // 7. Lapsed reinstatement (default OFF; fail closed when lapsedDays > 0)
         ReinstatementBreakdown reinstatement = computeReinstatement(
-                reinstatementEnabled, lapsedDays, reinstatementFeePct, maxLapseDays, daysInYear, upliftBase);
+                reinstatementEnabled, lapsedDays, reinstatementFeePct, maxLapseDays, daysInYear,
+                upliftBase, currencyCode);
 
-        BigDecimal totalDue = money(renewedAnnual.add(reinstatement.totalReinstatementAmount()));
+        BigDecimal totalDue = money(renewedAnnual.add(reinstatement.totalReinstatementAmount()), currencyCode);
 
         String traceDigest = computeDigest(
                 currencyCode, basis, licenceNetUnitPrice, linkedPerpetualQty, newPerpetualQty,
@@ -205,10 +225,10 @@ public class MaintenancePricingService {
                 maintenanceUpliftPct,
                 recalcOnLicenceChange,
                 effectiveLinkedQty,
-                money(licenceNetUnitPrice),
+                money(licenceNetUnitPrice, currencyCode),
                 unitMaintenanceAnnual,
                 baseMaintenanceAnnual,
-                priorAnnual == null ? null : money(priorAnnual),
+                priorAnnual == null ? null : money(priorAnnual, currencyCode),
                 upliftAmount,
                 renewedAnnual,
                 reinstatement,
@@ -224,7 +244,8 @@ public class MaintenancePricingService {
             BigDecimal feePct,
             Integer maxLapseDays,
             int daysInYear,
-            BigDecimal annualBasis) {
+            BigDecimal annualBasis,
+            String currencyCode) {
         if (daysInYear < 360 || daysInYear > 366) {
             throw unprocessable("reinstatement daysInYear must be between 360 and 366", INVALID_MAINTENANCE_INPUT);
         }
@@ -232,8 +253,9 @@ public class MaintenancePricingService {
             throw unprocessable("reinstatement maxLapseDays must be > 0 when supplied", INVALID_MAINTENANCE_INPUT);
         }
         if (lapsedDays == 0) {
+            BigDecimal zero = money(BigDecimal.ZERO, currencyCode);
             return new ReinstatementBreakdown(
-                    enabled, 0, feePct, maxLapseDays, daysInYear, ZERO_MONEY, ZERO_MONEY, ZERO_MONEY);
+                    enabled, 0, feePct, maxLapseDays, daysInYear, zero, zero, zero);
         }
         if (!enabled) {
             throw unprocessable(
@@ -252,11 +274,11 @@ public class MaintenancePricingService {
         }
         BigDecimal backMaintenance = money(annualBasis
                 .multiply(BigDecimal.valueOf(lapsedDays), MathContext.DECIMAL128)
-                .divide(BigDecimal.valueOf(daysInYear), MathContext.DECIMAL128));
+                .divide(BigDecimal.valueOf(daysInYear), MathContext.DECIMAL128), currencyCode);
         BigDecimal reinstatementFee = money(backMaintenance
                 .multiply(feePct, MathContext.DECIMAL128)
-                .divide(ONE_HUNDRED, MathContext.DECIMAL128));
-        BigDecimal totalReinstatement = money(backMaintenance.add(reinstatementFee));
+                .divide(ONE_HUNDRED, MathContext.DECIMAL128), currencyCode);
+        BigDecimal totalReinstatement = money(backMaintenance.add(reinstatementFee), currencyCode);
         return new ReinstatementBreakdown(
                 true, lapsedDays, feePct, maxLapseDays, daysInYear,
                 backMaintenance, reinstatementFee, totalReinstatement);
@@ -299,11 +321,17 @@ public class MaintenancePricingService {
         if (currencyCode == null || !currencyCode.trim().matches("^[A-Z]{3}$")) {
             throw unprocessable("currencyCode must be three upper-case letters", INVALID_MAINTENANCE_INPUT);
         }
-        return currencyCode.trim();
+        String normalized = currencyCode.trim();
+        try {
+            CurrencyRounding.fractionDigitsOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw unprocessable(ex.getMessage(), INVALID_MAINTENANCE_INPUT);
+        }
+        return normalized;
     }
 
-    private static BigDecimal money(BigDecimal value) {
-        return value.setScale(2, RoundingMode.HALF_UP);
+    private BigDecimal money(BigDecimal value, String currencyCode) {
+        return currencyRounding.round(value, currencyCode);
     }
 
     private static String formatDecimal(BigDecimal value) {

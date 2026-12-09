@@ -336,4 +336,37 @@ class ApprovalRoutingClientTest {
         assertThat(client.submit(RoutingApprovalSubmitRequest.builder().quoteId("42").tier("DEAL_DESK")
                 .idempotencyKey("quote-submit:42:v7").build()).getId()).isEqualTo(9001L);
     }
+
+    @Test
+    @DisplayName("DRG-1006: amendment list, approve, and reject call approval-routing via the service-token submit client")
+    void amendmentCallsUseServiceTokenClient() {
+        submitServer.expect(requestTo("http://routing.test/api/v1/amendment-approvals/quote/7"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":[{"id":9,"quoteId":"7","approvalType":"CONTRACT_MODIFICATION",
+                         "status":"PENDING","approvalTier":"SALES_VP"}]}
+                        """, MediaType.APPLICATION_JSON));
+        submitServer.expect(requestTo("http://routing.test/api/v1/amendment-approvals/9/approve?actingUserId=vp-oid"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("{\"comment\":\"approved\",\"reason\":null}", true))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"id":9,"quoteId":"7","approvalType":"CONTRACT_MODIFICATION",
+                         "status":"APPROVED","approvalTier":"SALES_VP","approverId":"vp-oid"}}
+                        """, MediaType.APPLICATION_JSON));
+        submitServer.expect(requestTo("http://routing.test/api/v1/amendment-approvals/9/reject?actingUserId=vp-oid"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("{\"comment\":\"needs revision\",\"reason\":\"margin\"}", true))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"id":9,"quoteId":"7","approvalType":"CONTRACT_MODIFICATION",
+                         "status":"REJECTED","approvalTier":"SALES_VP","approverId":"vp-oid"}}
+                        """, MediaType.APPLICATION_JSON));
+
+        List<AmendmentRoutingView> listed = client.listAmendmentApprovals("7");
+        AmendmentRoutingView approved = client.approveAmendment(9L, "approved", "vp-oid");
+        AmendmentRoutingView rejected = client.rejectAmendment(9L, "margin", "needs revision", "vp-oid");
+
+        assertThat(listed).extracting(AmendmentRoutingView::getId).containsExactly(9L);
+        assertThat(approved.getStatus()).isEqualTo("APPROVED");
+        assertThat(rejected.getStatus()).isEqualTo("REJECTED");
+    }
 }

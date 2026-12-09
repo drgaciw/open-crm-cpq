@@ -1,5 +1,6 @@
 package com.opencrm.approval.config;
 
+import com.opencrm.security.SecurityUtils;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import com.opencrm.security.web.OpenCrmSecurityCustomizer;
 import com.opencrm.security.web.OpenCrmSecurityProperties;
@@ -9,6 +10,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.stream.Stream;
 
@@ -37,7 +40,7 @@ import java.util.stream.Stream;
  * controller prefix ends with a catch-all {@code denyAll()}, so a new route is refused until it gets a rule.
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(ApprovalSubmitterProperties.class)
+@EnableConfigurationProperties({ApprovalSubmitterProperties.class, ApprovalDeciderProperties.class})
 class ApprovalRoutingRoleSecurityConfiguration {
 
     private static final String ADMIN = "Admin";
@@ -51,8 +54,15 @@ class ApprovalRoutingRoleSecurityConfiguration {
     }
 
     @Bean
+    ApprovalDeciders approvalDeciders(ApprovalDeciderProperties properties,
+                                      OpenCrmSecurityProperties securityProperties, Environment environment) {
+        return new ApprovalDeciders(properties, securityProperties, environment);
+    }
+
+    @Bean
     OpenCrmSecurityCustomizer approvalRoutingRoleRules(ApprovalSubmitters submitters) {
         String admin = EntraRoleAuthorities.authorityFor(ADMIN);
+        String internalAuthority = EntraRoleAuthorities.authorityFor(INTERNAL);
         String[] tiers = authorities(Stream.of(TIERS));
         String[] tiersAndAdmin = authorities(Stream.concat(Stream.of(TIERS), Stream.of(ADMIN)));
         String[] submittersAndService = authorities(Stream.concat(Stream.of("CPQ.User", INTERNAL), Stream.of(TIERS)));
@@ -85,6 +95,12 @@ class ApprovalRoutingRoleSecurityConfiguration {
                         "/api/v1/approvals/*/comments", "/api/v1/approvals/*/approve",
                         "/api/v1/approvals/*/reject", "/api/v1/approvals/*/escalate")
                 .hasAnyAuthority(tiers)
+                // internal approval reference verification (DRG-1007): Internal.Invoke app-only service tokens only
+                .requestMatchers(HttpMethod.GET, "/api/v1/approvals/internal/verify")
+                .access((authentication, context) -> new AuthorizationDecision(
+                        isInternalServiceCaller(authentication.get(), internalAuthority)))
+                .requestMatchers("/api/v1/approvals/internal", "/api/v1/approvals/internal/**")
+                .denyAll()
                 // submit and reads
                 .requestMatchers(HttpMethod.POST, "/api/v1/approvals")
                 .access((authentication, context) -> new AuthorizationDecision(submitters.permits(authentication.get())))
@@ -94,6 +110,15 @@ class ApprovalRoutingRoleSecurityConfiguration {
                 // anything else under the approval prefix has no rule yet
                 .requestMatchers("/api/v1/approvals", "/api/v1/approvals/**")
                 .denyAll();
+    }
+
+    private static boolean isInternalServiceCaller(Authentication authentication, String internalAuthority) {
+        if (!(authentication instanceof JwtAuthenticationToken jwtAuth) || !authentication.isAuthenticated()) {
+            return false;
+        }
+        return SecurityUtils.isAppOnly(jwtAuth.getToken())
+                && authentication.getAuthorities().stream()
+                        .anyMatch(a -> internalAuthority.equals(a.getAuthority()));
     }
 
     private static String[] authorities(Stream<String> roles) {

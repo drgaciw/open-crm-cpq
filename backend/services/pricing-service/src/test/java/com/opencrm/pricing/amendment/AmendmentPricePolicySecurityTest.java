@@ -137,6 +137,16 @@ class AmendmentPricePolicySecurityTest {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode")
                         .value(AmendmentPricePolicyService.OVERRIDE_LEGAL_PERMISSION_REQUIRED));
+
+        String permittedOverrideWithoutVerifier = UNPERMITTED_OVERRIDE_BODY.replace(
+                "\"legalOverridePermitted\": false", "\"legalOverridePermitted\": true");
+        mvc.perform(post(EVALUATE_PATH)
+                        .header(HttpHeaders.AUTHORIZATION, internal)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(permittedOverrideWithoutVerifier))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode")
+                        .value(AmendmentPricePolicyService.APPROVAL_VERIFIER_UNAVAILABLE));
     }
 
     @Test

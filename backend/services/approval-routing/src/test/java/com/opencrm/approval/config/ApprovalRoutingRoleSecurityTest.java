@@ -92,6 +92,10 @@ class ApprovalRoutingRoleSecurityTest {
             r(HttpMethod.POST, "/api/v1/approvals"),
             r(HttpMethod.POST, "/api/v1/approvals/matrix-submissions"));
 
+    /** DRG-1007: internal approval reference verification is Internal.Invoke app-only service callers only. */
+    private static final List<Route> INTERNAL_VERIFY = List.of(
+            r(HttpMethod.GET, "/api/v1/approvals/internal/verify"));
+
     /** History, comments, decisions, inbox and policy exceptions: the deal-desk deciders only. */
     private static final List<Route> DECIDERS = List.of(
             r(HttpMethod.GET, "/api/v1/approvals/quote/Q-1/history"),
@@ -145,7 +149,7 @@ class ApprovalRoutingRoleSecurityTest {
     }
 
     private static List<Route> all() {
-        return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, MATRIX_ADMIN, DECIDERS)
+        return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, INTERNAL_VERIFY, MATRIX_ADMIN, DECIDERS)
                 .flatMap(List::stream).toList();
     }
 
@@ -239,6 +243,20 @@ class ApprovalRoutingRoleSecurityTest {
         expect(SERVICE_SUBMIT, TestTokens.service("pricing-service", "Internal.Invoke").bearer(), 403,
                 "service off the allowlist");
         expect(SERVICE_SUBMIT, service(), 200, "allowlisted service");
+    }
+
+    @Test
+    @DisplayName("DRG-1007 internal verify: only Internal.Invoke app-only service tokens pass")
+    void internalVerifyIsInternalInvokeServiceOnly() throws Exception {
+        for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin"}) {
+            expect(INTERNAL_VERIFY, user(role), 403, role);
+        }
+        expect(INTERNAL_VERIFY, user("CPQ.User", "Internal.Invoke"), 403, "person holding Internal.Invoke");
+        expect(INTERNAL_VERIFY, TestTokens.service("pricing-service").bearer(), 403, "service without Internal.Invoke");
+        expect(INTERNAL_VERIFY, TestTokens.service("pricing-service", "Internal.Invoke").bearer(), 200, "pricing-service");
+        expect(INTERNAL_VERIFY, TestTokens.service("contract-asset-management", "Internal.Invoke").bearer(), 200, "cam");
+        assertEquals(403, call(r(HttpMethod.POST, "/api/v1/approvals/internal/verify"),
+                TestTokens.service("pricing-service", "Internal.Invoke").bearer()));
     }
 
     @Test

@@ -62,4 +62,10 @@ public class AmendmentCommandException extends BusinessException {
                 HttpStatus.UNPROCESSABLE_ENTITY, "SIGNATURE_NOT_SUPPORTED_IN_SLICE", null, documentId,
                 "VALIDATION_REJECTED", documentId != null, context);
     }
+
+    static AmendmentCommandException approvalRefRefused(UUID documentId, String errorCode, String message,
+                                                        CommandContext context) {
+        return new AmendmentCommandException(message, HttpStatus.UNPROCESSABLE_CONTENT, errorCode, null,
+                documentId, "VALIDATION_REJECTED", documentId != null, context);
+    }
 }

@@ -152,6 +152,51 @@ class AmendmentApprovalBffTest {
                 });
     }
 
+    @Test
+    @DisplayName("DRG-1006: approving or rejecting an amendment approval never flips quote.status to APPROVED or DRAFT")
+    void amendmentDecisionsNeverMutateQuoteStatus() {
+        Quote inReview = quote();
+        inReview.setStatus(com.opencrm.quote.quote.QuoteStatus.IN_REVIEW);
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, TENANT)).thenReturn(Optional.of(inReview));
+        AmendmentRoutingView pending = row(TestTokens.oidOf("seller"));
+        when(routing.listAmendmentApprovals("7")).thenReturn(List.of(pending));
+        when(routing.approveAmendment(9L, "ok", approver)).thenReturn(AmendmentRoutingView.builder()
+                .id(9L).quoteId("7").approvalType("CONTRACT_MODIFICATION").status("APPROVED")
+                .approvalTier("SALES_VP").approverId(approver).build());
+        when(routing.rejectAmendment(9L, "margin", "fix it", approver)).thenReturn(AmendmentRoutingView.builder()
+                .id(9L).quoteId("7").approvalType("CONTRACT_MODIFICATION").status("REJECTED")
+                .approvalTier("SALES_VP").approverId(approver).build());
+
+        AmendmentRoutingView approved = bff.approve(7L, 9L, "ok");
+        assertThat(approved.getStatus()).isEqualTo("APPROVED");
+        assertThat(inReview.getStatus()).isEqualTo(com.opencrm.quote.quote.QuoteStatus.IN_REVIEW);
+
+        AmendmentRoutingView rejected = bff.reject(7L, 9L, "margin", "fix it");
+        assertThat(rejected.getStatus()).isEqualTo("REJECTED");
+        assertThat(inReview.getStatus()).isEqualTo(com.opencrm.quote.quote.QuoteStatus.IN_REVIEW);
+
+        verify(quotes, never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("DRG-1006: SalesVP cannot reject a CFO amendment row (server-side tier check)")
+    void salesVpCannotRejectCfoAmendmentRow() {
+        visibleQuote();
+        AmendmentRoutingView cfoRow = AmendmentRoutingView.builder()
+                .id(9L).quoteId("7").approvalType("CONTRACT_MODIFICATION").status("PENDING")
+                .approvalTier("CFO").requesterId(TestTokens.oidOf("seller")).build();
+        when(routing.listAmendmentApprovals("7")).thenReturn(List.of(cfoRow));
+
+        assertThatThrownBy(() -> bff.reject(7L, 9L, "too steep", null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(ex.getErrorCode()).isEqualTo("INSUFFICIENT_APPROVAL_TIER");
+                });
+        verify(routing, never()).rejectAmendment(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
     private void visibleQuote() {
         when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, TENANT)).thenReturn(Optional.of(quote()));
     }

@@ -44,6 +44,12 @@ public interface SagaRepository {
     List<SagaInstance> findByStateAndTenantId(SagaState state, String tenantId);
 
     /**
+     * Lists sagas belonging strictly to {@code tenantId}, optionally filtered by {@code stateFilter}, ordered
+     * newest-updated first ({@code updated_at DESC, id ASC}) for observability dashboards (DRG-507).
+     */
+    List<SagaInstance> findByTenant(String tenantId, SagaState stateFilter);
+
+    /**
      * Leases up to {@code batchSize} active sagas whose deadline is due at or before {@code now}
      * using {@code FOR UPDATE SKIP LOCKED}. Must be called inside an active database transaction.
      */
@@ -76,4 +82,9 @@ public interface SagaRepository {
     List<SagaStepLogEntry> findStepLogsBySagaId(UUID sagaId);
 
     List<SagaStepLogEntry> findStepLogsBySagaIdAndTenantId(UUID sagaId, String tenantId);
+
+    /** Convenience tenant-scoped step log query for saga observability (DRG-507). */
+    default List<SagaStepLogEntry> findStepLogs(UUID sagaId, String tenantId) {
+        return findStepLogsBySagaIdAndTenantId(sagaId, tenantId);
+    }
 }

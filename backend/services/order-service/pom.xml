@@ -36,6 +36,12 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Internal: BC-20 append-only hash-chained audit trail (DRG-507 / DEC-030) -->
+        <dependency>
+            <groupId>com.opencrm</groupId>
+            <artifactId>audit</artifactId>
+        </dependency>
+
         <!-- Spring Web: the servlet container the actuator and the security chain run on -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

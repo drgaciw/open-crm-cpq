@@ -10,6 +10,9 @@ import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
 import com.opencrm.quote.quote.QuoteTenantResolver;
+import com.opencrm.security.Caller;
+import com.opencrm.security.SecurityUtils;
+import com.opencrm.security.web.EntraRoleAuthorities;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -18,7 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Quote-service BFF for the approval matrix (ADR-013). Approval rows are written only by approval-routing.
@@ -83,15 +89,102 @@ public class ApprovalMatrixBff {
         return created;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<RoutingApprovalDto> listPendingApprovals(String tier) {
         String tenantId = QuoteTenantResolver.currentTenantId();
         if (tenantId == null || tenantId.isBlank()) {
             throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
         }
-        return approvalRoutingClient.listInbox(tier).stream()
+        enforceRequestedTierRole(tier);
+        List<RoutingApprovalDto> rows = approvalRoutingClient.listInbox(tier).stream()
                 .filter(row -> row == null || !"CONTRACT_MODIFICATION".equals(row.getApprovalType()))
                 .toList();
+        reconcileEscalatedQuoteTiers(rows, tenantId);
+        return rows;
+    }
+
+    private static void enforceRequestedTierRole(String tier) {
+        if (tier == null || tier.isBlank()) {
+            return;
+        }
+        Caller caller = SecurityUtils.getCurrentCaller().orElse(null);
+        if (!(caller instanceof Caller.User user)) {
+            return;
+        }
+        String normalized = tier.trim().toUpperCase(Locale.ROOT);
+        String requiredAuthority = switch (normalized) {
+            case "DEAL_DESK" -> EntraRoleAuthorities.authorityFor("DealDesk");
+            case "SALES_VP" -> EntraRoleAuthorities.authorityFor("SalesVP");
+            case "CFO" -> EntraRoleAuthorities.authorityFor("CFO");
+            default -> null;
+        };
+        if (requiredAuthority == null || !user.authorities().contains(requiredAuthority)) {
+            throw new BusinessException("Listing a " + tier.trim() + " queue needs that approver role",
+                    HttpStatus.FORBIDDEN, "APPROVER_ROLE_REQUIRED");
+        }
+    }
+
+    private void reconcileEscalatedQuoteTiers(List<RoutingApprovalDto> rows, String tenantId) {
+        Map<Long, String> highestByQuoteId = new LinkedHashMap<>();
+        for (RoutingApprovalDto row : rows) {
+            if (row == null || !isEscalated(row) || row.getQuoteId() == null) {
+                continue;
+            }
+            String liveTier = normalizeTier(row.getApprovalTier());
+            if (liveTier == null) {
+                continue;
+            }
+            Long quoteId = tryParseQuoteId(row.getQuoteId());
+            if (quoteId == null) {
+                continue;
+            }
+            highestByQuoteId.merge(quoteId, liveTier, ApprovalMatrixBff::higherTier);
+        }
+        if (highestByQuoteId.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Long, String> entry : highestByQuoteId.entrySet()) {
+            quoteRepository.findByIdAndTenantIdAndDeletedFalse(entry.getKey(), tenantId).ifPresent(quote -> {
+                if (quote.getStatus() == QuoteStatus.PENDING_APPROVAL
+                        && isTierUpgrade(quote.getApprovalTier(), entry.getValue())) {
+                    quote.setApprovalTier(entry.getValue());
+                    quoteRepository.save(quote);
+                }
+            });
+        }
+    }
+
+    private static boolean isEscalated(RoutingApprovalDto row) {
+        return (row.getEscalatedFromTier() != null && !row.getEscalatedFromTier().isBlank())
+                || row.getEscalatedAt() != null;
+    }
+
+    private static String normalizeTier(String tier) {
+        if (tier == null || tier.isBlank()) {
+            return null;
+        }
+        String normalized = tier.trim().toUpperCase(Locale.ROOT);
+        return TIER_RANK.contains(normalized) ? normalized : null;
+    }
+
+    private static String higherTier(String left, String right) {
+        return TIER_RANK.indexOf(right) > TIER_RANK.indexOf(left) ? right : left;
+    }
+
+    private static boolean isTierUpgrade(String currentRaw, String liveTier) {
+        String current = normalizeTier(currentRaw);
+        return current == null || TIER_RANK.indexOf(liveTier) > TIER_RANK.indexOf(current);
+    }
+
+    private static Long tryParseQuoteId(String quoteIdRaw) {
+        if (quoteIdRaw == null || quoteIdRaw.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(quoteIdRaw.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     /** The matrix band is chosen by the amount, which is the evaluated actual; a non-numeric actual (a clause) is zero. */

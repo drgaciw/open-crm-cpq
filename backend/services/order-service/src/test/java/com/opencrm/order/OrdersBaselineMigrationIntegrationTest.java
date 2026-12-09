@@ -25,6 +25,7 @@ class OrdersBaselineMigrationIntegrationTest {
     private static final Path ROLLBACK_V1_2 = Path.of("src/main/resources/db/rollback/V1_2__drop_saga_tables.sql");
     private static final Path ROLLBACK_V1_3 = Path.of("src/main/resources/db/rollback/V1_3__drop_order_tables.sql");
     private static final Path ROLLBACK_V1_4 = Path.of("src/main/resources/db/rollback/V1_4__revert_q2r_saga_stabilization.sql");
+    private static final Path ROLLBACK_V1_5 = Path.of("src/main/resources/db/rollback/V1_5__revert_audit_entries.sql");
 
     @Test
     void baselineCreatesTheSchemaAndNoBusinessTablesAndRollbackRemovesIt() throws Exception {
@@ -247,6 +248,102 @@ class OrdersBaselineMigrationIntegrationTest {
 
                 // Full chain rollback V1_4 -> V1_3 -> V1_2 -> V1_1 removes orders schema without CASCADE
                 statement.execute(rollbackV14Sql);
+                statement.execute(Files.readString(ROLLBACK_V1_3));
+                statement.execute(Files.readString(ROLLBACK_V1_2));
+                statement.execute(Files.readString(ROLLBACK_V1_1));
+                var rs = statement.executeQuery(
+                        "select count(*) from information_schema.schemata where schema_name = 'orders'");
+                rs.next();
+                assertThat(rs.getInt(1)).isZero();
+            }
+        }
+    }
+
+    @Test
+    void auditEntriesV15MigrateRollbackRemigrateAndFullChainRollback() throws Exception {
+        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+            database.start();
+            Flyway flyway = Flyway.configure()
+                    .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
+                    .locations("classpath:db/migration")
+                    .schemas("orders").defaultSchema("orders")
+                    .target("1.5")
+                    .baselineOnMigrate(false)
+                    .load();
+
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(5);
+            flyway.validate();
+            assertThat(java.util.Arrays.stream(flyway.info().applied()).filter(i -> i.getVersion() != null)
+                    .map(i -> i.getVersion().getVersion())).containsExactly("1.1", "1.2", "1.3", "1.4", "1.5");
+            assertThat(flyway.migrate().migrationsExecuted).as("re-running V1_5 is a no-op").isZero();
+
+            String rollbackV15Sql = Files.readString(ROLLBACK_V1_5);
+            String executableRollbackSql = rollbackV15Sql.lines()
+                    .filter(line -> !line.stripLeading().startsWith("--"))
+                    .reduce("", (a, b) -> a + "\n" + b);
+            assertThat(executableRollbackSql.toUpperCase()).doesNotContain("CASCADE");
+
+            try (var connection = DriverManager.getConnection(
+                    database.getJdbcUrl(), database.getUsername(), database.getPassword());
+                 Statement statement = connection.createStatement()) {
+                assertThat(tables(statement)).containsExactly(
+                        "audit_entries",
+                        "flyway_schema_history",
+                        "order_cancellation_fences",
+                        "order_lines",
+                        "orders",
+                        "outbox_events",
+                        "processed_events",
+                        "saga_held_replies",
+                        "saga_instance",
+                        "saga_step_log"
+                );
+
+                // Verify append-only triggers reject UPDATE and DELETE on orders.audit_entries
+                statement.execute("""
+                        INSERT INTO orders.audit_entries
+                            (uuid, tenant_id, aggregate_type, aggregate_id, principal, action, details, occurred_at, previous_hash, entry_hash)
+                        VALUES
+                            ('11111111-1111-4111-8111-111111111111', 't-1', 'Q2R_SAGA', 's-1', 'ops-1', 'SAGA_MANUAL_RESUME', '{}', NOW(),
+                             '0000000000000000000000000000000000000000000000000000000000000000',
+                             'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+                        """);
+                org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        statement.executeUpdate("UPDATE orders.audit_entries SET action = 'TAMPERED'"))
+                        .hasMessageContaining("append-only");
+                org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        statement.executeUpdate("DELETE FROM orders.audit_entries"))
+                        .hasMessageContaining("append-only");
+
+                // Manual non-CASCADE V1_5 rollback reverts cleanly to V1_4
+                statement.execute(rollbackV15Sql);
+                assertThat(tables(statement)).containsExactly(
+                        "flyway_schema_history",
+                        "order_cancellation_fences",
+                        "order_lines",
+                        "orders",
+                        "outbox_events",
+                        "processed_events",
+                        "saga_held_replies",
+                        "saga_instance",
+                        "saga_step_log"
+                );
+
+                // Re-running Flyway pinned to 1.5 cleanly re-applies V1_5
+                Flyway remigrate = Flyway.configure()
+                        .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
+                        .locations("classpath:db/migration")
+                        .schemas("orders").defaultSchema("orders")
+                        .target("1.5")
+                        .baselineOnMigrate(false)
+                        .load();
+                assertThat(remigrate.migrate().migrationsExecuted).isEqualTo(1);
+                remigrate.validate();
+                assertThat(tables(statement)).contains("audit_entries");
+
+                // Full chain rollback V1_5 -> V1_4 -> V1_3 -> V1_2 -> V1_1 removes orders schema without CASCADE
+                statement.execute(rollbackV15Sql);
+                statement.execute(Files.readString(ROLLBACK_V1_4));
                 statement.execute(Files.readString(ROLLBACK_V1_3));
                 statement.execute(Files.readString(ROLLBACK_V1_2));
                 statement.execute(Files.readString(ROLLBACK_V1_1));

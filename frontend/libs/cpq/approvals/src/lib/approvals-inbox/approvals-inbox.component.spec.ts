@@ -7,15 +7,20 @@ import { of, throwError } from 'rxjs';
 import { ApprovalsInboxComponent } from './approvals-inbox.component';
 import { ApprovalService } from '../approval.service';
 import { MOCK_PENDING_APPROVALS } from '../approvals.mock';
-import { ApprovalRequestDto } from '@frontend/shared-models';
+import {
+  ApprovalHistoryEntryDto,
+  ApprovalRequestDto,
+} from '@frontend/shared-models';
 
 describe('ApprovalsInboxComponent', () => {
   let fixture: ComponentFixture<ApprovalsInboxComponent>;
   let component: ApprovalsInboxComponent;
   let router: Router;
-  let listPendingSpy: ReturnType<typeof vi.fn>;
+  let listInboxSpy: ReturnType<typeof vi.fn>;
   let approveSpy: ReturnType<typeof vi.fn>;
   let rejectSpy: ReturnType<typeof vi.fn>;
+  let getHistorySpy: ReturnType<typeof vi.fn>;
+  let addCommentSpy: ReturnType<typeof vi.fn>;
   let dialogOpen: ReturnType<typeof vi.fn>;
 
   const pending = signal<ApprovalRequestDto[]>([...MOCK_PENDING_APPROVALS]);
@@ -29,7 +34,7 @@ describe('ApprovalsInboxComponent', () => {
     listReadConfirmed.set(true);
     error.set(null);
 
-    listPendingSpy = vi.fn(() => {
+    listInboxSpy = vi.fn(() => {
       pending.set([...MOCK_PENDING_APPROVALS]);
     });
     approveSpy = vi.fn((id: number) => {
@@ -46,6 +51,35 @@ describe('ApprovalsInboxComponent', () => {
           MOCK_PENDING_APPROVALS[0],
       );
     });
+    getHistorySpy = vi.fn((quoteId: number) =>
+      of<ApprovalHistoryEntryDto[]>([
+        {
+          id: 1,
+          approvalId: 10,
+          quoteId: String(quoteId),
+          kind: 'ESCALATION',
+          eventName: 'SLA_ESCALATED',
+          occurredAt: '2026-12-08T18:00:00Z',
+          actorId: 'service:approval-routing',
+          fromTier: 'DEAL_DESK',
+          toTier: 'SALES_VP',
+          body: 'SLA window elapsed',
+        },
+      ]),
+    );
+    addCommentSpy = vi.fn((quoteId: number, approvalId: number, body: string) =>
+      of<ApprovalHistoryEntryDto>({
+        id: 2,
+        approvalId,
+        quoteId: String(quoteId),
+        commentId: 2,
+        kind: 'COMMENT',
+        eventName: 'COMMENT_ADDED',
+        occurredAt: '2026-12-09T15:00:00Z',
+        actorId: 'ops-reviewer',
+        body,
+      }),
+    );
     dialogOpen = vi.fn(() => ({
       afterClosed: () => of(true),
     }));
@@ -55,9 +89,12 @@ describe('ApprovalsInboxComponent', () => {
       loading,
       error,
       isEmpty: computed(() => listReadConfirmed() && pending().length === 0 && !loading()),
-      listPending: listPendingSpy,
+      listInbox: listInboxSpy,
+      listPending: listInboxSpy,
       approve: approveSpy,
       reject: rejectSpy,
+      getHistory: getHistorySpy,
+      addComment: addCommentSpy,
     };
 
     await TestBed.configureTestingModule({
@@ -76,8 +113,8 @@ describe('ApprovalsInboxComponent', () => {
     fixture.detectChanges();
   });
 
-  it('loads pending on init via ApprovalService.listPending', () => {
-    expect(listPendingSpy).toHaveBeenCalled();
+  it('loads role-scoped inbox on init via ApprovalService.listInbox', () => {
+    expect(listInboxSpy).toHaveBeenCalled();
     expect(component.pending()).toHaveLength(2);
   });
 
@@ -114,6 +151,54 @@ describe('ApprovalsInboxComponent', () => {
     const pill = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.tier-pill');
     expect(pill?.textContent?.trim()).toBe('Deal Desk');
     expect(pill?.style.getPropertyValue('--tier-pill-fill')).toBe('var(--crm-color-info-container)');
+  });
+
+  it('renders server SLA deadline, overdue badge, and escalation reason badge (DRG-1005)', () => {
+    pending.set([
+      {
+        ...MOCK_PENDING_APPROVALS[0],
+        tier: 'SALES_VP',
+        slaDeadline: '2020-01-01T00:00:00Z',
+        escalatedFromTier: 'DEAL_DESK',
+        escalatedAt: '2020-01-01T01:00:00Z',
+        escalationPath: 'DEAL_DESK->SALES_VP',
+      },
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="sla-deadline"]')?.textContent).toContain('SLA:');
+    expect(el.querySelector('[data-testid="sla-overdue-badge"]')?.textContent?.trim()).toBe('Overdue');
+    const escBadge = el.querySelector('[data-testid="escalation-badge"]');
+    expect(escBadge?.textContent?.trim()).toBe('Escalated from Deal Desk');
+    expect(escBadge?.getAttribute('title')).toContain('DEAL_DESK->SALES_VP');
+  });
+
+  it('opens inline history drawer via quote BFF getHistory and posts collaboration comments via addComment', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const toggleBtn = el.querySelector<HTMLButtonElement>('[data-testid="toggle-approval-details"]');
+    expect(toggleBtn).toBeTruthy();
+    toggleBtn?.click();
+    fixture.detectChanges();
+
+    expect(getHistorySpy).toHaveBeenCalledWith(MOCK_PENDING_APPROVALS[0].quoteId);
+    expect(el.querySelector('[data-testid="approval-detail-panel"]')).toBeTruthy();
+    expect(el.querySelectorAll('[data-testid="approval-history-item"]')).toHaveLength(1);
+    expect(el.textContent).toContain('SLA window elapsed');
+
+    component.commentDraft.set('Approved subject to 24-month commitment');
+    fixture.detectChanges();
+    component.submitComment();
+    fixture.detectChanges();
+
+    expect(addCommentSpy).toHaveBeenCalledWith(
+      MOCK_PENDING_APPROVALS[0].quoteId,
+      MOCK_PENDING_APPROVALS[0].id,
+      'Approved subject to 24-month commitment',
+    );
+    expect(el.querySelectorAll('[data-testid="approval-history-item"]')).toHaveLength(2);
+    expect(el.textContent).toContain('Approved subject to 24-month commitment');
+    expect(component.commentDraft()).toBe('');
   });
 
   // §5.5: Approve is the brand flat button, Reject the destructive one, Open quote a text button.
@@ -177,9 +262,11 @@ describe('ApprovalsInboxComponent', () => {
       `Approve approval #${first.id} for quote ${first.quoteId}`,
       `Reject approval #${first.id} for quote ${first.quoteId}`,
       `Open quote ${first.quoteId}`,
+      `History and comments for approval #${first.id} for quote ${first.quoteId}`,
       `Approve approval #${second.id} for quote ${second.quoteId}`,
       `Reject approval #${second.id} for quote ${second.quoteId}`,
       `Open quote ${second.quoteId}`,
+      `History and comments for approval #${second.id} for quote ${second.quoteId}`,
     ]);
   });
 
@@ -237,13 +324,14 @@ describe('ApprovalsInboxComponent', () => {
     error.set('Pending approvals could not be loaded');
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    const dismiss: HTMLButtonElement = el.querySelector('[role="alert"] button')!;
-    dismiss.click();
+    const dismiss = el.querySelector<HTMLButtonElement>('[role="alert"] button');
+    expect(dismiss).toBeTruthy();
+    dismiss?.click();
     fixture.detectChanges();
 
     expect(el.querySelector('[role="alert"]')).toBeNull();
     expect(el.querySelector('app-empty-state')).toBeNull();
     expect(el.querySelector('table')).toBeNull();
-    expect(listPendingSpy).toHaveBeenCalledTimes(1);
+    expect(listInboxSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -63,8 +63,8 @@ export function isApprovalRequestStatus(
 }
 
 /**
- * Mirrors: com.opencrm.quote.approval.ApprovalRequestDto
- * Returned by GET /api/v1/quotes/approvals/pending and approve/reject POSTs.
+ * Mirrors: com.opencrm.quote.approval.ApprovalRequestDto & RoutingApprovalDto (DRG-1005).
+ * Returned by GET /api/v1/quotes/approvals/inbox and approve/reject POSTs.
  */
 export interface ApprovalRequestDto {
   id: number;
@@ -77,12 +77,50 @@ export interface ApprovalRequestDto {
   comments?: string;
   requestedAt?: string;
   respondedAt?: string;
+  /** Server-computed SLA deadline (ISO-8601 instant, DRG-1005). Never client-supplied. */
+  slaDeadline?: string | null;
+  /** Prior tier before SLA escalation (e.g. DEAL_DESK, DRG-1005). */
+  escalatedFromTier?: string | null;
+  /** Timestamp when SLA escalation occurred (ISO-8601 instant, DRG-1005). */
+  escalatedAt?: string | null;
+  /** Escalation trail recorded by approval-routing (e.g. DEAL_DESK->SALES_VP, DRG-1005). */
+  escalationPath?: string | null;
   /**
    * Set when `status` is SUPERSEDED: the approval that replaced this one. A superseded approval is history; deciding
    * it answers 409 APPROVAL_SUPERSEDED (owner decision 9).
    */
   supersededBy?: number;
   createdAt?: string;
+}
+
+/**
+ * Mirrors: com.opencrm.quote.approval.ApprovalHistoryEntryDto.
+ * Returned by GET /api/v1/quotes/{quoteId}/approvals/history and
+ * POST /api/v1/quotes/{quoteId}/approvals/{approvalId}/comments.
+ */
+export interface ApprovalHistoryEntryDto {
+  id: number;
+  approvalId?: number | null;
+  quoteId?: string | number | null;
+  quoteVersion?: number | null;
+  commentId?: number | null;
+  parentCommentId?: number | null;
+  kind: string;
+  eventName?: string | null;
+  occurredAt: string;
+  actorId?: string | null;
+  body?: string | null;
+  fromTier?: string | null;
+  toTier?: string | null;
+}
+
+/**
+ * Mirrors: com.opencrm.quote.approval.ApprovalCommentRequest.
+ * Body for POST /api/v1/quotes/{quoteId}/approvals/{approvalId}/comments.
+ */
+export interface ApprovalCommentRequest {
+  body: string;
+  parentCommentId?: number | null;
 }
 
 /**

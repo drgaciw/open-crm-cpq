@@ -308,4 +308,81 @@ class MaintenancePricingServiceTest {
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(MaintenancePricingService.DUPLICATE_PRECEDENCE_RUNG));
     }
+
+    @Test
+    @DisplayName("DRG-571 Scenario 2 & 4 worked examples: 20% of licence net (64->32k, true-up 80->40k), separate 5% uplift (42k), lapsed reinstatement (50.8k)")
+    void drg571ScenariosTwoAndFourWorkedExamples() {
+        List<PolicyRungInput> agreement20Pct = List.of(
+                new PolicyRungInput(PrecedenceRung.AGREEMENT, "agr-sc2", new BigDecimal("20"), null, true, null));
+
+        // Initial 64 cores * $2,500 * 20% = $32,000.00
+        MaintenancePricingResponse initial = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                null, null, null, 0, agreement20Pct));
+        assertThat(initial.baseMaintenanceAnnual()).isEqualTo(new BigDecimal("32000.00"));
+        assertThat(initial.totalDue()).isEqualTo(new BigDecimal("32000.00"));
+
+        // True-up to 80 cores -> $40,000.00
+        MaintenancePricingResponse trueUp = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("64"),
+                new BigDecimal("80"), new BigDecimal("80"), null, 0, agreement20Pct));
+        assertThat(trueUp.baseMaintenanceAnnual()).isEqualTo(new BigDecimal("40000.00"));
+
+        // Separate 5% maintenance renewal uplift on $40,000 -> $42,000.00
+        List<PolicyRungInput> renewalRungs = List.of(
+                new PolicyRungInput(PrecedenceRung.AGREEMENT, "agr-sc2-ren",
+                        new BigDecimal("20"), new BigDecimal("5"), true,
+                        new ReinstatementPolicyInput(true, new BigDecimal("10"), 180, 365)));
+        MaintenancePricingResponse renewed = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("80"),
+                null, null, new BigDecimal("40000.00"), 0, renewalRungs));
+        assertThat(renewed.renewedAnnual()).isEqualTo(new BigDecimal("42000.00"));
+
+        // Scenario 4 lapsed reinstatement (73 days, 10% fee): $8,000 back + $800 fee = $8,800; totalDue = $50,800.00
+        MaintenancePricingResponse reinstated = service.evaluate(new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("2500.00"), new BigDecimal("80"),
+                null, null, new BigDecimal("40000.00"), 73, renewalRungs));
+        assertThat(reinstated.reinstatement().totalReinstatementAmount()).isEqualTo(new BigDecimal("8800.00"));
+        assertThat(reinstated.totalDue()).isEqualTo(new BigDecimal("50800.00"));
+    }
+
+    @Test
+    @DisplayName("DRG-1022 honors ISO 4217 minor units (JPY=0, USD=2, KWD=3) and 100-replay determinism")
+    void iso4217CurrencyRoundingAndHundredReplayDeterminism() {
+        List<PolicyRungInput> pct20 = List.of(
+                new PolicyRungInput(PrecedenceRung.AGREEMENT, "agr-ccy", new BigDecimal("20"), null, true, null));
+
+        // JPY (0 minor units): 15117.4375 * 1 * 20% = 3023.4875 -> 3023
+        MaintenancePricingRequest jpyReq = new MaintenancePricingRequest(
+                "JPY", MaintenanceBasis.LICENCE_NET, new BigDecimal("15117.4375"), BigDecimal.ONE,
+                null, null, null, 0, pct20);
+        MaintenancePricingResponse jpyResp = service.evaluate(jpyReq);
+        assertThat(jpyResp.baseMaintenanceAnnual()).isEqualTo(new BigDecimal("3023"));
+        assertThat(jpyResp.baseMaintenanceAnnual().scale()).isZero();
+        assertThat(jpyResp.totalDue()).isEqualTo(new BigDecimal("3023"));
+        assertThat(jpyResp.reinstatement().totalReinstatementAmount().scale()).isZero();
+
+        // USD (2 minor units): 499.999995 * 1 * 20% = 99.999999 -> 100.00
+        MaintenancePricingRequest usdReq = new MaintenancePricingRequest(
+                "USD", MaintenanceBasis.LICENCE_NET, new BigDecimal("499.999995"), BigDecimal.ONE,
+                null, null, null, 0, pct20);
+        MaintenancePricingResponse usdResp = service.evaluate(usdReq);
+        assertThat(usdResp.baseMaintenanceAnnual()).isEqualTo(new BigDecimal("100.00"));
+        assertThat(usdResp.baseMaintenanceAnnual().scale()).isEqualTo(2);
+
+        // KWD (3 minor units): 50.6175 * 1 * 20% = 10.1235 -> 10.124
+        MaintenancePricingRequest kwdReq = new MaintenancePricingRequest(
+                "KWD", MaintenanceBasis.LICENCE_NET, new BigDecimal("50.6175"), BigDecimal.ONE,
+                null, null, null, 0, pct20);
+        MaintenancePricingResponse kwdResp = service.evaluate(kwdReq);
+        assertThat(kwdResp.baseMaintenanceAnnual()).isEqualTo(new BigDecimal("10.124"));
+        assertThat(kwdResp.baseMaintenanceAnnual().scale()).isEqualTo(3);
+
+        // NFR-PRC-1: 100 replays produce identical output and SHA-256 traceDigest
+        for (int i = 0; i < 100; i++) {
+            MaintenancePricingResponse replay = service.evaluate(jpyReq);
+            assertThat(replay).isEqualTo(jpyResp);
+            assertThat(replay.traceDigest()).isEqualTo(jpyResp.traceDigest());
+        }
+    }
 }
