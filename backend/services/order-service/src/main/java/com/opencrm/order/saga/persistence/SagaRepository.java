@@ -3,6 +3,7 @@ package com.opencrm.order.saga.persistence;
 import com.opencrm.order.saga.model.SagaInstance;
 import com.opencrm.order.saga.model.SagaState;
 import com.opencrm.order.saga.model.SagaStepLogEntry;
+import com.opencrm.order.saga.model.SagaStepReply;
 
 import java.time.Instant;
 import java.util.List;
@@ -47,6 +48,28 @@ public interface SagaRepository {
      * using {@code FOR UPDATE SKIP LOCKED}. Must be called inside an active database transaction.
      */
     List<SagaInstance> leaseDueSagasForSweep(Instant now, int batchSize);
+
+    /**
+     * Leases up to {@code batchSize} active sagas whose scheduled retry backoff ({@code retry_ready_at}) is due at or
+     * before {@code now} using {@code FOR UPDATE SKIP LOCKED}. Must be called inside an active database transaction.
+     */
+    List<SagaInstance> leaseDueRetriesForSweep(Instant now, int batchSize);
+
+    /**
+     * Durably buffers a participant reply received while the saga is {@code ON_HOLD} so {@code releaseHold} can apply
+     * completed participant work instead of dropping it (DRG-1018). Idempotent on {@code (sagaId, direction, step, attempt)}.
+     *
+     * @return {@code true} if newly buffered; {@code false} if an entry for the same reply key was already buffered
+     */
+    boolean bufferHeldReply(SagaStepReply reply, Instant receivedAt);
+
+    /**
+     * Atomically loads and removes all buffered held replies for {@code sagaId} ordered by {@code (receivedAt, id)}.
+     */
+    List<SagaStepReply> drainHeldReplies(UUID sagaId);
+
+    /** Read-only inspection of buffered held replies for {@code sagaId} ordered by {@code (receivedAt, id)}. */
+    List<SagaStepReply> findHeldReplies(UUID sagaId);
 
     void appendStepLog(SagaStepLogEntry entry);
 

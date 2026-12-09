@@ -3,6 +3,7 @@ package com.opencrm.order.saga.support;
 import com.opencrm.order.saga.model.SagaInstance;
 import com.opencrm.order.saga.model.SagaState;
 import com.opencrm.order.saga.model.SagaStepLogEntry;
+import com.opencrm.order.saga.model.SagaStepReply;
 import com.opencrm.order.saga.persistence.DuplicateSagaException;
 import com.opencrm.order.saga.persistence.SagaOptimisticLockException;
 import com.opencrm.order.saga.persistence.SagaRepository;
@@ -26,6 +27,10 @@ public class InMemorySagaRepository implements SagaRepository {
     private final Map<UUID, SagaInstance> byId = new ConcurrentHashMap<>();
     private final Map<String, UUID> byTypeAndCorrelation = new ConcurrentHashMap<>();
     private final List<SagaStepLogEntry> stepLogs = new ArrayList<>();
+    private final Map<UUID, List<BufferedReply>> heldRepliesBySaga = new ConcurrentHashMap<>();
+
+    private record BufferedReply(SagaStepReply reply, Instant receivedAt) {
+    }
 
     @Override
     public synchronized SagaInstance insert(SagaInstance instance) {
@@ -78,7 +83,8 @@ public class InMemorySagaRepository implements SagaRepository {
                 instance.lastError(),
                 instance.createdAt(),
                 instance.updatedAt(),
-                instance.completedAt()
+                instance.completedAt(),
+                instance.retryReadyAt()
         );
         byId.put(instance.id(), incremented);
         return incremented;
@@ -122,6 +128,53 @@ public class InMemorySagaRepository implements SagaRepository {
                 .filter(s -> s.state().isActive() && s.deadlineAt() != null && !s.deadlineAt().isAfter(now))
                 .sorted(Comparator.comparing(SagaInstance::deadlineAt).thenComparing(SagaInstance::id))
                 .limit(batchSize)
+                .toList();
+    }
+
+    @Override
+    public synchronized List<SagaInstance> leaseDueRetriesForSweep(Instant now, int batchSize) {
+        return byId.values().stream()
+                .filter(s -> s.state().isActive() && s.retryReadyAt() != null && !s.retryReadyAt().isAfter(now))
+                .sorted(Comparator.comparing(SagaInstance::retryReadyAt).thenComparing(SagaInstance::id))
+                .limit(batchSize)
+                .toList();
+    }
+
+    @Override
+    public synchronized boolean bufferHeldReply(SagaStepReply reply, Instant receivedAt) {
+        List<BufferedReply> list = heldRepliesBySaga.computeIfAbsent(reply.sagaId(), k -> new ArrayList<>());
+        boolean duplicate = list.stream().anyMatch(existing ->
+                existing.reply().direction() == reply.direction()
+                        && existing.reply().step() == reply.step()
+                        && existing.reply().attempt() == reply.attempt());
+        if (duplicate) {
+            return false;
+        }
+        list.add(new BufferedReply(reply, receivedAt));
+        return true;
+    }
+
+    @Override
+    public synchronized List<SagaStepReply> drainHeldReplies(UUID sagaId) {
+        List<BufferedReply> removed = heldRepliesBySaga.remove(sagaId);
+        if (removed == null || removed.isEmpty()) {
+            return List.of();
+        }
+        return removed.stream()
+                .sorted(Comparator.comparing(BufferedReply::receivedAt))
+                .map(BufferedReply::reply)
+                .toList();
+    }
+
+    @Override
+    public synchronized List<SagaStepReply> findHeldReplies(UUID sagaId) {
+        List<BufferedReply> list = heldRepliesBySaga.get(sagaId);
+        if (list == null || list.isEmpty()) {
+            return List.of();
+        }
+        return list.stream()
+                .sorted(Comparator.comparing(BufferedReply::receivedAt))
+                .map(BufferedReply::reply)
                 .toList();
     }
 
