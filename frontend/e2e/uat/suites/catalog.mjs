@@ -285,7 +285,8 @@ export default {
           if (wrong.length) throw new Error(wrong.join('; '));
           const statusOptions = await selectOptions(page, card, field(editForm, 'Status'));
           // Labels since the Jev + Playwright MCP UAT (2026-11-15), as the list filter shows them.
-          if (JSON.stringify(statusOptions) !== JSON.stringify(STATUS_FILTER_LABELS)) throw new Error(`Status options are [${statusOptions.join(' | ')}]`);
+          // DRG-418: the edit form does not offer Retired; the Retire button is the way to retire.
+          if (JSON.stringify(statusOptions) !== JSON.stringify(STATUS_FILTER_LABELS.filter((l) => l !== 'Retired'))) throw new Error(`Status options are [${statusOptions.join(' | ')}]`);
           return `prefilled; Status options ${statusOptions.join(' | ')}`;
         },
       },

@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -208,6 +210,61 @@ class ProductDefineReviseTest {
 
         verify(productRepository, never()).save(any());
         verify(outboxEventPublisher, never()).publish(anyString(), anyString(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProductStatus.class, names = {"ACTIVE", "DEPRECATED"})
+    @DisplayName("update() rejects status=RETIRED: retiring needs a reason, so only retire() may do it")
+    void updateRejectsRetiringAProduct(ProductStatus from) {
+        Product product = Product.builder()
+                .sku("SKU-RET")
+                .name("Live")
+                .productType(ProductType.CUSTOM)
+                .category(ProductCategory.SUBSCRIPTION)
+                .status(from)
+                .build();
+        product.setId(10L);
+
+        when(productRepository.findByIdAndDeletedFalse(10L)).thenReturn(Optional.of(product));
+
+        ProductUpdateRequest request = ProductUpdateRequest.builder()
+                .status(ProductStatus.RETIRED)
+                .build();
+
+        assertThatThrownBy(() -> productService.update(10L, request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("/retire")
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo("INVALID_STATUS_TRANSITION");
+
+        assertThat(product.getStatus()).isEqualTo(from);
+        verify(productRepository, never()).save(any());
+        verify(outboxEventPublisher, never()).publish(anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("update() still revises a retired product when the unchanged RETIRED status is resent")
+    void updateAllowsRevisingARetiredProductThatResendsItsStatus() {
+        Product product = Product.builder()
+                .sku("SKU-OLD")
+                .name("Retired")
+                .productType(ProductType.CUSTOM)
+                .category(ProductCategory.SUBSCRIPTION)
+                .status(ProductStatus.RETIRED)
+                .build();
+        product.setId(11L);
+
+        when(productRepository.findByIdAndDeletedFalse(11L)).thenReturn(Optional.of(product));
+        when(productRepository.save(product)).thenReturn(product);
+
+        productService.update(11L, ProductUpdateRequest.builder()
+                .status(ProductStatus.RETIRED)
+                .unitOfMeasure("SEAT")
+                .build());
+
+        verify(productRepository).save(product);
+        verify(outboxEventPublisher, never()).publish(
+                anyString(), anyString(), eq(EventContractRegistry.PRODUCT_RETIRED_V1), any());
     }
 
     @Test
