@@ -93,4 +93,21 @@ class ApprovalProjectionRecoveryTest {
         new ApprovalProjectionReconciler(candidates, routing, writes, meters, Runnable::run).reconcile();
         assertThat(meters.get("approval.projection.reconcile").tag("outcome", "STALE_BINDING").counter().count()).isEqualTo(1);
     }
+    @Test void slaEscalatedTerminalDecisionReconcilesAndSyncsTierWhileUnescalatedMismatchBlocks() {
+        Quote escalatedQuote = pending();
+        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(escalatedQuote));
+        RoutingApprovalDto escalatedApproved = RoutingApprovalDto.builder()
+                .id(90L).quoteId("42").status("APPROVED").approvalTier("SALES_VP")
+                .escalatedFromTier("DEAL_DESK").escalationPath("DEAL_DESK->SALES_VP->CFO").build();
+        assertThat(writer.reconcile(42L, 8L, 90L, escalatedApproved)).isEqualTo(ApprovalProjectionWriter.Outcome.APPLIED);
+        assertThat(escalatedQuote.getStatus()).isEqualTo(QuoteStatus.APPROVED);
+        assertThat(escalatedQuote.getApprovalTier()).isEqualTo("SALES_VP");
+
+        Quote mismatchedQuote = pending();
+        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(mismatchedQuote));
+        RoutingApprovalDto unescalatedMismatch = RoutingApprovalDto.builder()
+                .id(90L).quoteId("42").status("APPROVED").approvalTier("SALES_VP").build();
+        assertThat(writer.reconcile(42L, 8L, 90L, unescalatedMismatch)).isEqualTo(ApprovalProjectionWriter.Outcome.STALE_BINDING);
+        assertThat(mismatchedQuote.getApprovalTier()).isEqualTo("DEAL_DESK");
+    }
 }

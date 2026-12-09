@@ -233,4 +233,62 @@ class ApprovalMatrixBffTest {
             assertThat(bff.listPendingApprovals("DEAL_DESK")).extracting(RoutingApprovalDto::getId).containsExactly(2L);
         }
     }
+
+    @Test
+    @DisplayName("DRG-1005: inbox preserves server SLA/escalation fields and syncs stale quote.approvalTier")
+    void inboxReconcilesEscalatedQuoteTierAndPreservesServerSla() {
+        java.time.Instant slaDeadline = java.time.Instant.parse("2026-12-10T18:00:00Z");
+        java.time.Instant escalatedAt = java.time.Instant.parse("2026-12-09T18:00:00Z");
+        Quote quote = new Quote();
+        quote.setId(42L);
+        quote.setTenantId("tenant-a");
+        quote.setStatus(QuoteStatus.PENDING_APPROVAL);
+        quote.setApprovalState(ApprovalState.PENDING);
+        quote.setApprovalTier("DEAL_DESK");
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(42L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(routing.listInbox(null)).thenReturn(List.of(
+                RoutingApprovalDto.builder()
+                        .id(55L)
+                        .quoteId("42")
+                        .approvalType("QUOTE")
+                        .status("PENDING")
+                        .approvalTier("SALES_VP")
+                        .slaDeadline(slaDeadline)
+                        .escalatedFromTier("DEAL_DESK")
+                        .escalatedAt(escalatedAt)
+                        .escalationPath("DEAL_DESK->SALES_VP->CFO")
+                        .build()));
+
+        List<RoutingApprovalDto> rows;
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            rows = bff.listPendingApprovals(null);
+        }
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getApprovalTier()).isEqualTo("SALES_VP");
+            assertThat(row.getSlaDeadline()).isEqualTo(slaDeadline);
+            assertThat(row.getEscalatedFromTier()).isEqualTo("DEAL_DESK");
+            assertThat(row.getEscalatedAt()).isEqualTo(escalatedAt);
+            assertThat(row.getEscalationPath()).isEqualTo("DEAL_DESK->SALES_VP->CFO");
+        });
+        assertThat(quote.getApprovalTier()).isEqualTo("SALES_VP");
+        verify(quotes).save(quote);
+    }
+
+    @Test
+    @DisplayName("DRG-1005: client-supplied tier cannot widen inbox access beyond caller's exact role")
+    void inboxRefusesUnauthorizedClientSuppliedTier() {
+        com.opencrm.security.test.TestCallers.signInUserInTenant("desk-user", "tenant-a", null, "DealDesk");
+        try {
+            assertThatThrownBy(() -> bff.listPendingApprovals("CFO"))
+                    .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+                        assertThat(ex.getErrorCode()).isEqualTo("APPROVER_ROLE_REQUIRED");
+                    });
+        } finally {
+            com.opencrm.security.test.TestCallers.clear();
+        }
+        verify(routing, never()).listInbox(any());
+    }
 }
