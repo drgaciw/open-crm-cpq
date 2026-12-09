@@ -51,22 +51,42 @@ class ServiceSchemaIsolationIntegrationTest {
             "asset_history_replay_events",
             "asset_lifecycle_changes",
             "assets",
+            // V1_31 rated usage and true-up audit entries.
+            "audit_entries",
+            // V1_31 capacity true-up assessments.
+            "capacity_trueup_assessments",
             "contract_lines",
             // V1_26 contract obligations (DRG-463).
             "contract_obligations",
+            // V1_34 contract renewal settings and their audit rows.
+            "contract_renewal_settings",
+            "contract_renewal_settings_audit",
             "contracts",
             "document_apply_ledger",
             "flyway_schema_history",
+            // V1_30 usage meter definitions.
+            "meter_definitions",
+            // V1_35 meter reading disputes.
+            "meter_reading_disputes",
             "outbox_events",
             "processed_events",
+            // V1_31 rated usage periods.
+            "rated_usage_periods",
             "renewal_eligibility_publications",
+            // V1_29 renewal opportunities.
+            "renewal_opportunities",
             "renewal_policy_record",
             // V1_22 signature envelopes (DRG-457).
             "signature_envelope_events",
             "signature_envelopes",
             "subscription_ingest_audits",
             "subscription_rate_periods",
-            "subscriptions");
+            "subscriptions",
+            // V1_35 frozen true-up meter snapshots and their readings.
+            "trueup_meter_snapshot_readings",
+            "trueup_meter_snapshots",
+            // V1_30 usage records.
+            "usage_records");
 
     /** Counts are the versioned scripts in each module's {@code db/migration} folder. */
     private static final List<Service> SERVICES = List.of(
@@ -81,7 +101,8 @@ class ServiceSchemaIsolationIntegrationTest {
             StandardEnvironment config = configuration(service, Map.of());
             assertThat(config.getProperty("spring.datasource.url"))
                     .contains("/opencrm?currentSchema=" + service.schema());
-            assertThat(config.getProperty("spring.jpa.properties.hibernate.default_schema"))
+            // #1327 rekeyed the YAML map entry to "[default_schema]", which flattens to this name.
+            assertThat(config.getProperty("spring.jpa.properties.hibernate[default_schema]"))
                     .isEqualTo(service.schema());
             Flyway flyway = flyway(service, config);
             assertThat(flyway.migrate().migrationsExecuted).isEqualTo(service.migrations());
@@ -135,7 +156,8 @@ class ServiceSchemaIsolationIntegrationTest {
             String database = "cpq_" + service.schema();
             createDatabase(database);
             StandardEnvironment config = configuration(service, Map.of("DB_NAME", database, "DB_SCHEMA", "public"));
-            assertThat(config.getProperty("spring.jpa.properties.hibernate.default_schema")).isEqualTo("public");
+            // #1327 rekeyed the YAML map entry to "[default_schema]", which flattens to this name.
+            assertThat(config.getProperty("spring.jpa.properties.hibernate[default_schema]")).isEqualTo("public");
             Flyway flyway = flyway(service, config);
             flyway.migrate();
             try (Connection connection = connection(config); var statement = connection.createStatement()) {
