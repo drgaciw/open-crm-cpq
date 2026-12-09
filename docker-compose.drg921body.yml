@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: drg921body-postgres
+    environment:
+      POSTGRES_USER: drg921body
+      POSTGRES_PASSWORD: drg921bodylocal
+      POSTGRES_DB: opencrm_drg921body
+    ports:
+      - "127.0.0.1:25432:5432"
+    volumes:
+      - drg921body_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drg921body"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [drg921body]
+
+  redis:
+    image: redis:8-alpine
+    container_name: drg921body-redis
+    ports:
+      - "127.0.0.1:26379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [drg921body]
+
+volumes:
+  drg921body_pgdata:
+
+networks:
+  drg921body:
+    name: drg921body-network
