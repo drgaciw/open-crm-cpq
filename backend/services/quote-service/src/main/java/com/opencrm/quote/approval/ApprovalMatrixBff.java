@@ -74,6 +74,9 @@ public class ApprovalMatrixBff {
             quote.setStatus(QuoteStatus.PENDING_APPROVAL);
             quote.setApprovalState(ApprovalState.PENDING);
             quote.setApprovalTier(highestPendingTier(created));
+            // The matrix route replaces any earlier single submission; its recovery sweep must not approve the quote.
+            quote.setApprovalSubmissionId(null);
+            quote.setApprovalSubmissionVersion(null);
             quoteRepository.save(quote);
         }
         log.info("Quote {} matrix submission forwarded to approval-routing ({} requests)", quoteId, created.size());

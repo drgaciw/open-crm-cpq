@@ -229,7 +229,9 @@ public class ApprovalService {
             RoutingApprovalDto remote = quoteVersion == null
                     ? approvalRoutingClient.approve(approvalId, comments)
                     : approvalRoutingClient.approve(approvalId, comments, quoteVersion);
-            applyQuoteDecision(remote.getQuoteId(), QuoteStatus.APPROVED, ApprovalState.APPROVED);
+            if (!hasOpenSibling(remote)) {
+                applyQuoteDecision(remote.getQuoteId(), QuoteStatus.APPROVED, ApprovalState.APPROVED);
+            }
             log.info("Approval {} approved via routing for quote {} by {}",
                     approvalId, remote.getQuoteId(), remote.getApproverId());
             return toDtoFromRouting(remote);
@@ -313,8 +315,8 @@ public class ApprovalService {
 
         try {
             for (RoutingApprovalDto remote : approvalRoutingClient.getByQuoteId(quoteId)) {
-                // Terminal policy-retirement rows are routing audit records, not approver decisions.
-                if (remote.getPricingFingerprint() != null && "CANCELLED".equals(remote.getStatus())) continue;
+                // Cancelled rows (policy retirement, siblings of a rejection) are routing audit records, not decisions.
+                if ("CANCELLED".equals(remote.getStatus())) continue;
                 if (!String.valueOf(quoteId).equals(remote.getQuoteId())) {
                     continue;
                 }
@@ -572,6 +574,14 @@ public class ApprovalService {
         }
     }
 
+    /** Another approval on the same quote is still undecided, so this grant alone does not approve the quote. */
+    private boolean hasOpenSibling(RoutingApprovalDto decided) {
+        return approvalRoutingClient.getByQuoteId(parseQuoteId(decided.getQuoteId())).stream()
+                .anyMatch(row -> "PENDING".equals(row.getStatus())
+                        && decided.getQuoteId().equals(row.getQuoteId())
+                        && !java.util.Objects.equals(decided.getId(), row.getId()));
+    }
+
     /**
      * Checks that a decision can be applied to the quote before approval-routing records it, so the two
      * stores cannot diverge. A quote deleted while its approval was pending is refused here (UAT 2026-11-14:
@@ -580,11 +590,19 @@ public class ApprovalService {
     private void refuseUndecidable(RoutingApprovalDto remote) {
         if (remote == null) return;
         Quote quote = requireQuote(parseQuoteId(remote.getQuoteId()));
-        if (remote.getPricingFingerprint() == null) return;
-        if (quote.isRampScheduleStale()
-                || !remote.getPricingFingerprint().equals(com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote))) {
+        boolean ramp = remote.getPricingFingerprint() != null;
+        if (ramp && (quote.isRampScheduleStale()
+                || !remote.getPricingFingerprint().equals(com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote)))) {
             throw new BusinessException("Approval belongs to an older ramp pricing snapshot",
                     HttpStatus.CONFLICT, "APPROVAL_SUPERSEDED");
+        }
+        // A ramp approval is created by repricing and may be decided before the seller submits the quote. Every other
+        // approval is decidable only while the quote waits on it; a rejection returned it to Draft.
+        boolean beforeSubmit = ramp && quote.getApprovalState() != ApprovalState.REJECTED
+                && (quote.getStatus() == QuoteStatus.DRAFT || quote.getStatus() == QuoteStatus.IN_REVIEW);
+        if (quote.getStatus() != QuoteStatus.PENDING_APPROVAL && !beforeSubmit) {
+            throw new BusinessException("Quote is not waiting on an approval",
+                    HttpStatus.CONFLICT, "QUOTE_NOT_PENDING_APPROVAL");
         }
     }
 

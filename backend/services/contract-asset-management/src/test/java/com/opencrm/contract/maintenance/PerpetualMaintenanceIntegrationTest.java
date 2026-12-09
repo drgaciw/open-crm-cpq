@@ -317,6 +317,7 @@ class PerpetualMaintenanceIntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.33")
                 .load()
                 .migrate();
 
@@ -351,6 +352,7 @@ class PerpetualMaintenanceIntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.33")
                 .load()
                 .migrate();
         assertThat(remigrated.migrationsExecuted).isEqualTo(1);

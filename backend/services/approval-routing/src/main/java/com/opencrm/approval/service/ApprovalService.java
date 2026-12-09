@@ -173,7 +173,7 @@ public class ApprovalService {
         List<ApprovalRequest> rows = scope.enforced()
                 ? approvalRequestRepository.findScopedByStatus(ApprovalStatus.PENDING, scope.tenantId(), scope.accountId())
                 : approvalRequestRepository.findByStatus(ApprovalStatus.PENDING);
-        return approvalRequestMapper.toDtoList(withoutAmendments(rows));
+        return pendingDtos(rows);
     }
 
     @Transactional(readOnly = true)
@@ -182,7 +182,7 @@ public class ApprovalService {
         List<ApprovalRequest> rows = scope.enforced()
                 ? approvalRequestRepository.findScopedByTierAndStatus(tier, ApprovalStatus.PENDING, scope.tenantId(), scope.accountId())
                 : approvalRequestRepository.findByApprovalTierAndStatus(tier, ApprovalStatus.PENDING);
-        return approvalRequestMapper.toDtoList(withoutAmendments(rows));
+        return pendingDtos(rows);
     }
 
     public ApprovalRequestDto approve(Long id) {
@@ -199,10 +199,12 @@ public class ApprovalService {
         ApprovalRequest request = findEntityById(id);
         String approver = authorizeDecision(request);
         requireNotSuperseded(request);
+        List<ApprovalRequest> route = requireActionable(request);
         request.approve(approver);
         request.setDecisionComment(blankToNull(comment));
 
         ApprovalRequest saved = approvalRequestRepository.save(request);
+        startNextStepClock(saved, route);
         ApprovalGrantedEvent granted = new ApprovalGrantedEvent(
                 saved.getId(),
                 saved.getQuoteId(),
@@ -232,10 +234,12 @@ public class ApprovalService {
         ApprovalRequest request = findEntityById(id);
         String approver = authorizeDecision(request);
         requireNotSuperseded(request);
+        List<ApprovalRequest> route = requireActionable(request);
         request.reject(approver, rejectionReason);
         request.setDecisionComment(blankToNull(rejectionReason));
 
         ApprovalRequest saved = approvalRequestRepository.save(request);
+        cancelOpenSiblings(saved, route);
 
         ApprovalRejectedEvent event = new ApprovalRejectedEvent(
                 request.getQuoteId(),
@@ -285,6 +289,7 @@ public class ApprovalService {
             throw new BusinessException("Only a PENDING approval can be escalated",
                     HttpStatus.CONFLICT, "APPROVAL_NOT_PENDING");
         }
+        requireActionable(request);
         Instant now = clock.instant();
         if (request.getSlaDeadline() == null || now.isBefore(request.getSlaDeadline())) {
             throw new BusinessException("SLA window has not elapsed",
@@ -396,6 +401,49 @@ public class ApprovalService {
         return user.actorId();
     }
 
+    /**
+     * Refuses a decision on a matrix row whose turn has not come, or whose route was rejected. Returns the locked route
+     * rows, empty for a row that is not part of a route. A row already decided is left to the state machine.
+     */
+    private List<ApprovalRequest> requireActionable(ApprovalRequest request) {
+        if (!MatrixRoute.routed(request) || request.getStatus() != ApprovalStatus.PENDING) {
+            return List.of();
+        }
+        approvalRequestRepository.lockRoute(request.getQuoteId(), request.getQuoteVersion());
+        List<ApprovalRequest> route = MatrixRoute.rows(approvalRequestRepository, request);
+        if (MatrixRoute.rejected(request, route)) {
+            throw new BusinessException("Approval " + request.getId() + " belongs to a rejected route",
+                    HttpStatus.CONFLICT, "APPROVAL_ROUTE_REJECTED");
+        }
+        if (MatrixRoute.waiting(request, route)) {
+            throw new BusinessException("Approval " + request.getId() + " waits for an earlier step",
+                    HttpStatus.CONFLICT, "APPROVAL_STEP_WAITING");
+        }
+        return route;
+    }
+
+    /** The SLA window of a later step opens when its last earlier row is approved. */
+    private void startNextStepClock(ApprovalRequest approved, List<ApprovalRequest> route) {
+        for (ApprovalRequest next : route) {
+            if (next.getStatus() == ApprovalStatus.PENDING && next.getSlaDeadline() == null
+                    && next.getRoutingStep() > approved.getRoutingStep() && !MatrixRoute.waiting(next, route)) {
+                next.setSlaDeadline(clock.instant().plus(slaWindow));
+                approvalRequestRepository.save(next);
+            }
+        }
+    }
+
+    private void cancelOpenSiblings(ApprovalRequest rejected, List<ApprovalRequest> route) {
+        for (ApprovalRequest sibling : route) {
+            if (sibling.getStatus() == ApprovalStatus.PENDING && !sibling.getId().equals(rejected.getId())) {
+                sibling.cancel();
+                approvalRequestRepository.save(sibling);
+                log.info("Cancelled approval {}: approval {} rejected quote {}", sibling.getId(), rejected.getId(),
+                        rejected.getQuoteId());
+            }
+        }
+    }
+
     private static String blankToNull(String value) {
         if (value == null) {
             return null;
@@ -464,6 +512,15 @@ public class ApprovalService {
             throw new ResourceNotFoundException("ApprovalRequest", id);
         }
         return request;
+    }
+
+    /**
+     * Decision-service inbox: skip amendment rows and matrix steps that are not yet someone's turn
+     * ({@link MatrixRoute#actionable}). Unrouted rows stay listed.
+     */
+    private List<ApprovalRequestDto> pendingDtos(List<ApprovalRequest> rows) {
+        return approvalRequestMapper.toDtoList(
+                MatrixRoute.actionable(approvalRequestRepository, withoutAmendments(rows)));
     }
 
     private static List<ApprovalRequest> withoutAmendments(List<ApprovalRequest> rows) {

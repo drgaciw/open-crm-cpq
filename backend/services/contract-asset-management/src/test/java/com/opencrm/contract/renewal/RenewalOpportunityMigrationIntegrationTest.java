@@ -40,6 +40,7 @@ class RenewalOpportunityMigrationIntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.29")
                 .load();
 
         flyway.migrate();

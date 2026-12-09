@@ -357,6 +357,7 @@ class CapacityTrueUpScenario2IntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.32")
                 .load()
                 .migrate();
 
@@ -397,6 +398,7 @@ class CapacityTrueUpScenario2IntegrationTest {
                 .schemas("contract")
                 .defaultSchema("contract")
                 .locations("classpath:db/migration")
+                .target("1.32")
                 .load()
                 .migrate();
         assertThat(remigrated.migrationsExecuted).isEqualTo(1);
