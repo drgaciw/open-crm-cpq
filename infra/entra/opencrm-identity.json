@@ -92,7 +92,7 @@
       "service": "pricing-service",
       "serviceAccount": "pricing-service",
       "appRoles": ["Internal.Invoke"],
-      "calls": "pricebook-service /internal (service token)"
+      "calls": "pricebook-service /internal (service token); approval-routing GET /api/v1/approvals/internal/verify (service token)"
     },
     {
       "service": "configuration-engine",
@@ -117,6 +117,12 @@
       "serviceAccount": "approval-routing",
       "appRoles": [],
       "calls": "quote-service GET /api/v1/quotes and contract-asset-management GET /api/v1/subscriptions/by-number/{number}/ramp-schedule (relayed token) to recompute amendment OQ17 triggers"
+    },
+    {
+      "service": "contract-asset-management",
+      "serviceAccount": "contract-asset-management",
+      "appRoles": ["Internal.Invoke"],
+      "calls": "approval-routing GET /api/v1/approvals/internal/verify (service token) for DRG-1007 amendment approvalRef verification"
     }
   ],
   "everyService": {
