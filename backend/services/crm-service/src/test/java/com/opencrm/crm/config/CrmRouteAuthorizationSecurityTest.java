@@ -134,9 +134,16 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/field-definitions/1/options"),
             r(HttpMethod.PUT, "/api/v1/field-definitions/1/options/2"),
             r(HttpMethod.POST, "/api/v1/field-definitions/1/options/2/archive"),
-            // existing Admin rule (DRG-313): must stay Admin-only and unshadowed
+            // existing Admin rule (DRG-313) & DRG-516 archive/purge/suppression: must stay Admin-only and unshadowed
             r(HttpMethod.GET, "/api/v1/retention/policies"),
-            r(HttpMethod.POST, "/api/v1/retention/legal-holds"));
+            r(HttpMethod.POST, "/api/v1/retention/legal-holds"),
+            r(HttpMethod.POST, "/api/v1/retention/records/CONTACT/1/archive"),
+            r(HttpMethod.POST, "/api/v1/retention/records/CONTACT/1/restore"),
+            r(HttpMethod.POST, "/api/v1/retention/records/CONTACT/1/purge"),
+            r(HttpMethod.GET, "/api/v1/retention/suppressions/contacts"),
+            r(HttpMethod.POST, "/api/v1/retention/suppressions/contacts"),
+            r(HttpMethod.GET, "/api/v1/retention/suppressions/domains"),
+            r(HttpMethod.POST, "/api/v1/retention/suppressions/domains"));
 
     private static final String[] COMMERCIAL = {"CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin"};
     private static final String[] NON_ADMIN = {"CPQ.User", "DealDesk", "SalesVP", "CFO"};

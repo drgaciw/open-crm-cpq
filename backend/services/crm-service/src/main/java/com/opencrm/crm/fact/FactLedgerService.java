@@ -2,10 +2,12 @@ package com.opencrm.crm.fact;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.crm.api.ContactSuppressionPort;
 import com.opencrm.crm.fields.AgentFieldValueGuard;
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +45,12 @@ public class FactLedgerService {
     private final FactDecisionAudit decisionAudit;
     private final CurrentActor currentActor;
     private final Clock clock;
+    private ContactSuppressionPort suppressionPort;
+
+    @Autowired(required = false)
+    void attachSuppressionPort(ContactSuppressionPort suppressionPort) {
+        this.suppressionPort = suppressionPort;
+    }
 
     public FactResponse propose(
             FactSubjectType subjectType,
@@ -52,6 +60,7 @@ public class FactLedgerService {
         String tenant = FactTenantResolver.requireTenant(requestedTenant);
         String actorId = AgentFieldValueGuard.actorId(currentActor);
         Prepared proposal = prepare(request);
+        assertProposalNotSuppressed(tenant, subjectType, proposal.fieldKey(), proposal.value());
         recordFields.requireSubject(subjectType, subjectId, tenant);
         String subject = Long.toString(subjectId);
         boolean humanOwns = humanOwns(tenant, subjectType, subject, proposal.fieldKey());
@@ -436,6 +445,32 @@ public class FactLedgerService {
             return null;
         }
         return value.trim();
+    }
+
+    private void assertProposalNotSuppressed(
+            String tenant,
+            FactSubjectType subjectType,
+            String fieldKey,
+            String value) {
+        if (suppressionPort == null || value == null || value.isBlank()) {
+            return;
+        }
+        if (subjectType == FactSubjectType.CONTACT
+                && "email".equalsIgnoreCase(fieldKey)
+                && suppressionPort.isEmailSuppressed(tenant, value)) {
+            throw new BusinessException(
+                    "Contact email or domain is on the tenant suppression list",
+                    HttpStatus.CONFLICT,
+                    "IDENTITY_SUPPRESSED");
+        }
+        if (subjectType == FactSubjectType.ORGANIZATION
+                && ("website_domain".equalsIgnoreCase(fieldKey) || "website".equalsIgnoreCase(fieldKey))
+                && suppressionPort.isDomainSuppressed(tenant, value)) {
+            throw new BusinessException(
+                    "Organization domain is on the tenant suppression list",
+                    HttpStatus.CONFLICT,
+                    "IDENTITY_SUPPRESSED");
+        }
     }
 
     private record Prepared(

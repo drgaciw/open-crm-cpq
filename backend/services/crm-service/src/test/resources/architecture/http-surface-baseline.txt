@@ -46,6 +46,8 @@ GET /api/v1/playbooks/{id} -> GUIDANCE:PlaybookController
 GET /api/v1/playbooks/{id}/steps/next -> GUIDANCE:PlaybookController
 GET /api/v1/retention/legal-holds -> RECORDS:RetentionController
 GET /api/v1/retention/policies -> RECORDS:RetentionController
+GET /api/v1/retention/suppressions/contacts -> RECORDS:ArchivePurgeSuppressionController
+GET /api/v1/retention/suppressions/domains -> RECORDS:ArchivePurgeSuppressionController
 GET /api/v1/saved-views -> RECORDS:SavedViewController
 GET /api/v1/saved-views/{id} -> RECORDS:SavedViewController
 POST /api/v1/activities -> ENGAGEMENT:ActivityController
@@ -89,6 +91,11 @@ POST /api/v1/playbooks -> GUIDANCE:PlaybookController
 POST /api/v1/playbooks/{id}/steps -> GUIDANCE:PlaybookController
 POST /api/v1/retention/legal-holds -> RECORDS:RetentionController
 POST /api/v1/retention/legal-holds/{holdId}/release -> RECORDS:RetentionController
+POST /api/v1/retention/records/{recordType}/{recordId}/archive -> RECORDS:ArchivePurgeSuppressionController
+POST /api/v1/retention/records/{recordType}/{recordId}/purge -> RECORDS:ArchivePurgeSuppressionController
+POST /api/v1/retention/records/{recordType}/{recordId}/restore -> RECORDS:ArchivePurgeSuppressionController
+POST /api/v1/retention/suppressions/contacts -> RECORDS:ArchivePurgeSuppressionController
+POST /api/v1/retention/suppressions/domains -> RECORDS:ArchivePurgeSuppressionController
 POST /api/v1/saved-views -> RECORDS:SavedViewController
 PUT /api/v1/contacts/{id} -> ACCOUNTS:ContactController
 PUT /api/v1/deals/{id} -> PIPELINE:DealController
