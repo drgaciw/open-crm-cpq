@@ -11,10 +11,19 @@ public record QuotePolicyVerdict(
         boolean configured,
         String verdict,
         Long quoteVersion,
-        List<Breach> breaches) {
+        List<Breach> breaches,
+        boolean requiresSecondApprover) {
 
     public QuotePolicyVerdict {
         breaches = breaches == null ? List.of() : List.copyOf(breaches);
+    }
+
+    public QuotePolicyVerdict(
+            boolean configured,
+            String verdict,
+            Long quoteVersion,
+            List<Breach> breaches) {
+        this(configured, verdict, quoteVersion, breaches, false);
     }
 
     public record Breach(
@@ -27,7 +36,7 @@ public record QuotePolicyVerdict(
     }
 
     public static QuotePolicyVerdict notConfigured() {
-        return new QuotePolicyVerdict(false, "PASS", null, List.of());
+        return new QuotePolicyVerdict(false, "PASS", null, List.of(), false);
     }
 
     /** A blocked quote must not be written to approval-routing. */

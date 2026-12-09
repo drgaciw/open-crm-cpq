@@ -234,11 +234,13 @@ public class ApprovalService {
             RoutingApprovalDto remote = quoteVersion == null
                     ? approvalRoutingClient.approve(approvalId, comments)
                     : approvalRoutingClient.approve(approvalId, comments, quoteVersion);
-            List<RoutingApprovalDto> openSiblings = openSiblings(remote);
-            if (openSiblings.isEmpty()) {
-                applyQuoteDecision(remote, QuoteStatus.APPROVED, ApprovalState.APPROVED);
-            } else {
-                syncEscalatedTierOnPendingQuote(remote, openSiblings);
+            if (!isLineDiscountException(current) && !isLineDiscountException(remote)) {
+                List<RoutingApprovalDto> openSiblings = openSiblings(remote);
+                if (openSiblings.isEmpty()) {
+                    applyQuoteDecision(remote, QuoteStatus.APPROVED, ApprovalState.APPROVED);
+                } else {
+                    syncEscalatedTierOnPendingQuote(remote, openSiblings);
+                }
             }
             log.info("Approval {} approved via routing for quote {} by {}",
                     approvalId, remote.getQuoteId(), remote.getApproverId());
@@ -258,8 +260,10 @@ public class ApprovalService {
             RoutingApprovalDto remote = quoteVersion == null
                     ? approvalRoutingClient.reject(approvalId, comments)
                     : approvalRoutingClient.reject(approvalId, comments, quoteVersion);
-            // A rejection returns the quote to Draft so the seller can revise it. The approval row stays REJECTED.
-            applyQuoteDecision(remote, QuoteStatus.DRAFT, ApprovalState.REJECTED);
+            if (!isLineDiscountException(current) && !isLineDiscountException(remote)) {
+                // A rejection returns the quote to Draft so the seller can revise it. The approval row stays REJECTED.
+                applyQuoteDecision(remote, QuoteStatus.DRAFT, ApprovalState.REJECTED);
+            }
             log.info("Approval {} rejected via routing for quote {} by {}",
                     approvalId, remote.getQuoteId(), remote.getApproverId());
             return toDtoFromRouting(remote);
@@ -298,13 +302,15 @@ public class ApprovalService {
             RoutingApprovalDto remote = quoteVersion == null
                     ? approvalRoutingClient.escalate(approvalId)
                     : approvalRoutingClient.escalate(approvalId, quoteVersion);
-            Long quoteId = parseQuoteId(remote.getQuoteId());
-            Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
-            quote.setStatus(QuoteStatus.PENDING_APPROVAL);
-            quote.setApprovalState(ApprovalState.PENDING);
-            quote.setApprovalTier(remote.getApprovalTier());
-            quoteRepository.save(quote);
+            if (!isLineDiscountException(current) && !isLineDiscountException(remote)) {
+                Long quoteId = parseQuoteId(remote.getQuoteId());
+                Quote quote = quoteRepository.findByIdAndDeletedFalse(quoteId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Quote", quoteId));
+                quote.setStatus(QuoteStatus.PENDING_APPROVAL);
+                quote.setApprovalState(ApprovalState.PENDING);
+                quote.setApprovalTier(remote.getApprovalTier());
+                quoteRepository.save(quote);
+            }
             log.info("Approval {} escalated via routing for quote {} to {}",
                     approvalId, remote.getQuoteId(), remote.getApprovalTier());
             return toDtoFromRouting(remote);
@@ -488,7 +494,7 @@ public class ApprovalService {
                 }
                 ApprovalRequestDto dto = toDtoFromRouting(remote);
                 result.add(dto);
-                if (remote.getQuoteId() != null) {
+                if (remote.getQuoteId() != null && !isLineDiscountException(remote)) {
                     routingQuoteKeys.add(remote.getQuoteId() + "|" + tier.get().name());
                     if (remote.getEscalatedFromTier() != null && !remote.getEscalatedFromTier().isBlank()) {
                         routingQuoteKeys.add(remote.getQuoteId() + "|"
@@ -542,10 +548,12 @@ public class ApprovalService {
                 continue;
             }
             result.add(toDtoFromRouting(remote));
-            routingQuoteKeys.add(remote.getQuoteId() + "|" + tier.get().name());
-            if (remote.getEscalatedFromTier() != null && !remote.getEscalatedFromTier().isBlank()) {
-                routingQuoteKeys.add(remote.getQuoteId() + "|"
-                        + remote.getEscalatedFromTier().trim().toUpperCase(Locale.ROOT));
+            if (!isLineDiscountException(remote)) {
+                routingQuoteKeys.add(remote.getQuoteId() + "|" + tier.get().name());
+                if (remote.getEscalatedFromTier() != null && !remote.getEscalatedFromTier().isBlank()) {
+                    routingQuoteKeys.add(remote.getQuoteId() + "|"
+                            + remote.getEscalatedFromTier().trim().toUpperCase(Locale.ROOT));
+                }
             }
         }
         if (legacyLocalReadEnabled) {
@@ -574,6 +582,16 @@ public class ApprovalService {
 
     private static boolean isAmendment(RoutingApprovalDto remote) {
         return remote != null && "CONTRACT_MODIFICATION".equals(remote.getApprovalType());
+    }
+
+    /**
+     * DRG-1010: a line-level margin/discount exception row routed from pricing events onto the deal-desk queue.
+     * It is worked in the inbox independently and must never release or mutate the quote's status by itself.
+     */
+    private static boolean isLineDiscountException(RoutingApprovalDto remote) {
+        return remote != null
+                && "DISCOUNT".equals(remote.getApprovalType())
+                && remote.getPricingFingerprint() == null;
     }
 
     private void applyQuoteDecision(RoutingApprovalDto remote, QuoteStatus status, ApprovalState state) {
@@ -695,6 +713,16 @@ public class ApprovalService {
     private void refuseUndecidable(RoutingApprovalDto remote) {
         if (remote == null) return;
         Quote quote = requireQuote(parseQuoteId(remote.getQuoteId()));
+        if (isLineDiscountException(remote)) {
+            QuoteStatus status = quote.getStatus();
+            if (status != QuoteStatus.DRAFT
+                    && status != QuoteStatus.IN_REVIEW
+                    && status != QuoteStatus.PENDING_APPROVAL) {
+                throw new BusinessException("Quote is not in an editable or pending state for a discount exception decision",
+                        HttpStatus.CONFLICT, "QUOTE_NOT_PENDING_APPROVAL");
+            }
+            return;
+        }
         boolean ramp = remote.getPricingFingerprint() != null;
         if (ramp && (quote.isRampScheduleStale()
                 || !remote.getPricingFingerprint().equals(com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote)))) {

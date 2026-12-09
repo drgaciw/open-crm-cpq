@@ -266,4 +266,60 @@ class AmendmentCrossTenantServiceTokenSecurityTest {
         verify(ROUTING, never()).approveAmendment(any(), any(), any());
         verify(ROUTING, never()).rejectAmendment(any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("DRG-1002: unknown JSON fields (tier, approverId) on amendment approve/reject return HTTP 400 while valid payloads succeed")
+    void unknownJsonFieldsOnAmendmentDecisionsReturn400WhileValidPayloadsSucceed() throws Exception {
+        String reviewer = TestTokens.user("vp-1", "SalesVP").tenant(TENANT_A).bearer();
+        String reviewerActor = TestTokens.oidOf("vp-1");
+        when(ROUTING.approveAmendment(APPROVAL_ID, "ok", reviewerActor)).thenReturn(AmendmentRoutingView.builder()
+                .id(APPROVAL_ID).quoteId(String.valueOf(QUOTE_ID)).approvalType("CONTRACT_MODIFICATION")
+                .status("APPROVED").approvalTier("SALES_VP").approverId(reviewerActor).build());
+        when(ROUTING.approveAmendment(APPROVAL_ID, null, reviewerActor)).thenReturn(AmendmentRoutingView.builder()
+                .id(APPROVAL_ID).quoteId(String.valueOf(QUOTE_ID)).approvalType("CONTRACT_MODIFICATION")
+                .status("APPROVED").approvalTier("SALES_VP").approverId(reviewerActor).build());
+        when(ROUTING.rejectAmendment(APPROVAL_ID, "no", "details", reviewerActor)).thenReturn(AmendmentRoutingView.builder()
+                .id(APPROVAL_ID).quoteId(String.valueOf(QUOTE_ID)).approvalType("CONTRACT_MODIFICATION")
+                .status("REJECTED").approvalTier("SALES_VP").approverId(reviewerActor).build());
+
+        for (String unknownBody : List.of(
+                "{\"comment\":\"ok\",\"tier\":\"DEAL_DESK\"}",
+                "{\"reason\":\"no\",\"approverId\":\"user-9\"}")) {
+            mvc.perform(post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/approve", QUOTE_ID, APPROVAL_ID)
+                            .header(HttpHeaders.AUTHORIZATION, reviewer)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(unknownBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("UNKNOWN_REQUEST_FIELD"));
+
+            mvc.perform(post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/reject", QUOTE_ID, APPROVAL_ID)
+                            .header(HttpHeaders.AUTHORIZATION, reviewer)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(unknownBody))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("UNKNOWN_REQUEST_FIELD"));
+        }
+
+        verify(ROUTING, never()).approveAmendment(any(), any(), any());
+        verify(ROUTING, never()).rejectAmendment(any(), any(), any(), any());
+
+        mvc.perform(post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/approve", QUOTE_ID, APPROVAL_ID)
+                        .header(HttpHeaders.AUTHORIZATION, reviewer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"ok\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"));
+
+        mvc.perform(post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/approve", QUOTE_ID, APPROVAL_ID)
+                        .header(HttpHeaders.AUTHORIZATION, reviewer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("APPROVED"));
+
+        mvc.perform(post("/api/v1/quotes/{quoteId}/amendment-approvals/{approvalId}/reject", QUOTE_ID, APPROVAL_ID)
+                        .header(HttpHeaders.AUTHORIZATION, reviewer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"no\",\"comment\":\"details\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("REJECTED"));
+    }
 }

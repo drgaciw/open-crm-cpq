@@ -11,6 +11,7 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -115,6 +116,24 @@ public class GlobalExceptionHandler {
         logger.warn("{} [traceId={}]", message, traceId);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(message, "VALIDATION_ERROR", traceId));
+    }
+
+    /** Malformed JSON or unknown/invalid request body fields are the caller's error (DRG-1002). */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        String traceId = MDC.get(TRACE_ID_KEY);
+        Throwable cause = ex.getCause();
+        while (cause != null) {
+            if (cause instanceof BusinessException business && business.getStatus().is4xxClientError()) {
+                logger.warn("Invalid request body: {} [traceId={}]", business.getMessage(), traceId);
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error(business.getMessage(), business.getErrorCode(), traceId));
+            }
+            cause = cause.getCause();
+        }
+        logger.warn("Unreadable request body [traceId={}]: {}", traceId, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("Invalid or unreadable request body", "INVALID_REQUEST_BODY", traceId));
     }
 
     @ExceptionHandler(Exception.class)

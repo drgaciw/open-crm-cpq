@@ -387,6 +387,13 @@ public class QuoteService {
                     HttpStatus.CONFLICT,
                     "APPROVAL_REQUIRED");
         }
+        if (verdict.requiresSecondApprover()) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber()
+                            + " has a policy exception covering a breach that still requires tiered approval by a second person; submit it for approval instead",
+                    HttpStatus.CONFLICT,
+                    "APPROVAL_REQUIRED");
+        }
     }
 
     /**
