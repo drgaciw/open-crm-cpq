@@ -77,12 +77,14 @@ class AiRoleSecurityTest {
 
     private static final List<Route> USAGE = List.of(r(HttpMethod.GET, "/api/v1/ai/usage"));
 
-    /** Invoke and stream: commercial roles. */
+    /** Invoke, stream, and enrichment re-enrich: commercial roles. */
     private static final List<Route> INVOKE = List.of(
             r(HttpMethod.POST, "/api/v1/ai/agents/deal-strategist/invoke"),
             r(HttpMethod.POST, "/api/v1/ai/agents/deal-strategist/stream"),
             r(HttpMethod.POST, "/api/v1/ai/orchestrations/deal-desk/invoke"),
-            r(HttpMethod.POST, "/api/v1/ai/orchestrations/deal-desk/stream"));
+            r(HttpMethod.POST, "/api/v1/ai/orchestrations/deal-desk/stream"),
+            r(HttpMethod.POST, "/api/v1/ai/enrichment/contacts/42/re-enrich"),
+            r(HttpMethod.POST, "/api/v1/ai/enrichment/organizations/42/re-enrich"));
 
     /** Selling-profile read: commercial roles (the profile feeds the agents' context). */
     private static final List<Route> PROFILE_READ = List.of(r(HttpMethod.GET, "/api/v1/ai/selling-profile"));

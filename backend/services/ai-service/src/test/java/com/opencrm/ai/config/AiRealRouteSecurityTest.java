@@ -1,5 +1,8 @@
 package com.opencrm.ai.config;
 
+import com.opencrm.ai.enrichment.EnrichmentController;
+import com.opencrm.ai.enrichment.EnrichmentEventTrigger;
+import com.opencrm.ai.enrichment.EnrichmentProperties;
 import com.opencrm.ai.ledger.AgentLedgerRepository;
 import com.opencrm.ai.ledger.AgentLedgerService;
 import com.opencrm.ai.ledger.LedgerTypes.Run;
@@ -109,7 +112,9 @@ class AiRealRouteSecurityTest {
             "POST /api/v1/ai/orchestrations/1/stream",
             "GET /api/v1/ai/selling-profile",
             "PUT /api/v1/ai/selling-profile",
-            "POST /api/v1/ai/selling-profile/ingest-url");
+            "POST /api/v1/ai/selling-profile/ingest-url",
+            "POST /api/v1/ai/enrichment/contacts/1/re-enrich",
+            "POST /api/v1/ai/enrichment/organizations/1/re-enrich");
 
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
@@ -153,6 +158,11 @@ class AiRealRouteSecurityTest {
         @Bean
         SellingProfileController sellingProfileController(SellingProfileService service) {
             return new SellingProfileController(service);
+        }
+
+        @Bean
+        EnrichmentController enrichmentController() {
+            return new EnrichmentController(mock(EnrichmentEventTrigger.class), new EnrichmentProperties());
         }
     }
 
@@ -214,7 +224,7 @@ class AiRealRouteSecurityTest {
         Set<String> declared = new TreeSet<>(DECLARED_OPEN);
         declared.addAll(DECLARED_GATED);
         assertEquals(declared, discoveredRoutes());
-        assertEquals(18, declared.size(), "declared route count");
+        assertEquals(20, declared.size(), "declared route count");
         assertEquals(0, context.getBeansOfType(RouterFunction.class).size(),
                 "functional routes cannot be enumerated here; add them to the inventory first");
     }

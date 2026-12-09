@@ -50,7 +50,8 @@ class AiRoleSecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/v1/ai/agents", "/api/v1/ai/orchestrations")
                 .authenticated()
                 .requestMatchers("/api/v1/ai/agents", "/api/v1/ai/agents/**",
-                        "/api/v1/ai/orchestrations", "/api/v1/ai/orchestrations/**")
+                        "/api/v1/ai/orchestrations", "/api/v1/ai/orchestrations/**",
+                        "/api/v1/ai/enrichment", "/api/v1/ai/enrichment/**")
                 .hasAnyAuthority(commercial);
     }
 
