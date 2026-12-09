@@ -71,7 +71,7 @@ public final class SelectionTypes {
             if (!probabilities.keySet().equals(Set.of("suitable", "unsuitable")) || evidenceRefs.isEmpty())
                 throw new IllegalArgumentException("Incomplete Jev evidence");
             probabilities.values().forEach(SelectionTypes::unit);
-            BigDecimal sum = probabilities.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal sum = probabilities.get("suitable").add(probabilities.get("unsuitable"));
             if (sum.subtract(BigDecimal.ONE).abs().compareTo(new BigDecimal("0.02")) > 0)
                 throw new IllegalArgumentException("Invalid Jev distribution");
             String selected = suitable ? "suitable" : "unsuitable";

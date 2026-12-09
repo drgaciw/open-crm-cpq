@@ -39,10 +39,10 @@ public class RampScheduleValidator {
 
         List<RampStepDto> ordered = steps.stream()
                 .sorted(Comparator
-                        .comparing((RampStepDto step) -> step == null || step.getStartMonth() == null
+                        .comparingInt((RampStepDto step) -> step == null || step.getStartMonth() == null
                                 ? Integer.MAX_VALUE
                                 : step.getStartMonth())
-                        .thenComparing(step -> step == null || step.getSequence() == null
+                        .thenComparingInt(step -> step == null || step.getSequence() == null
                                 ? Integer.MAX_VALUE
                                 : step.getSequence()))
                 .toList();
