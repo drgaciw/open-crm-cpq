@@ -21,6 +21,10 @@ public final class AmendmentApprovalDtos {
      *
      * <p>When no OQ17 trigger fires, zero rows are persisted and {@code approvalRequired=false},
      * {@code approvalRef=null} is returned.</p>
+     *
+     * <p>{@code overrideTriggered}, {@code backdatingTriggered}, {@code arrDelta},
+     * {@code financeThresholdAmount} and {@code arrDeltaCheckRequested} are ignored. The service
+     * recomputes them from the persisted quote and policy. They remain so older callers still bind.</p>
      */
     public record EvaluateAndSubmitRequest(
             @NotBlank String quoteId,

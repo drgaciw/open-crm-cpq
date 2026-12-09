@@ -17,6 +17,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.time.LocalDate;
@@ -39,6 +43,24 @@ class RampScheduleServiceTest {
         subscription = Subscription.builder().id(42L).subscriptionNumber("SUB-RAMP").customerId("C-1")
                 .currencyCode("USD").commercialRevision(7L).status(SubscriptionStatus.ACTIVE)
                 .startDate(LocalDate.of(2027,1,1)).endDate(LocalDate.of(2029,12,31)).build();
+    }
+
+    @Test
+    void aServiceCallerDoesNotSeeAnotherTenantsScheduleByNumber() {
+        UUID mine = UUID.randomUUID();
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("quote-service")
+                .claim("oid", "svc").claim("azp", "quote-service").claim("idtyp", "app")
+                .claim("tid", mine.toString()).claim("roles", List.of("Internal.Invoke")).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
+                List.of(new SimpleGrantedAuthority("ROLE_INTERNAL_INVOKE"))));
+        try {
+            when(subscriptions.findBySubscriptionNumberAndTenantIdAndDeletedFalse("SUB-RAMP", mine))
+                    .thenReturn(Optional.empty());
+            assertThatThrownBy(() -> service.byNumber("SUB-RAMP", null)).isInstanceOf(ResourceNotFoundException.class);
+            verify(subscriptions, never()).findBySubscriptionNumberAndDeletedFalse(any());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @ParameterizedTest @CsvSource({"2027-12-31,2000", "2028-01-01,2250", "2029-12-31,2500", "2030-01-01,0"})

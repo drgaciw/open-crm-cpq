@@ -9,6 +9,7 @@ import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
+import com.opencrm.approval.service.ActingUser;
 import com.opencrm.approval.service.ApprovalAuthority;
 import com.opencrm.approval.service.ApprovalPrincipal;
 import com.opencrm.common.exception.BusinessException;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -36,9 +38,10 @@ import java.util.stream.Collectors;
  *
  * <p>Reuses the existing {@code approval_requests} table with {@link ApprovalType#CONTRACT_MODIFICATION}
  * and {@code line_id = null} (OQ-560-1 / OQ-560-5). Fires strictly on OQ17 triggers ({@code OVERRIDE},
- * {@code BACKDATING}, {@code ARR_DELTA_ABOVE_THRESHOLD}), refuses self-approval with HTTP 403
- * {@code SELF_APPROVAL_FORBIDDEN}, and supersedes only {@code PENDING} rows on revision without
- * mutating {@code APPROVED} history (OQ-560-6).</p>
+ * {@code BACKDATING}, {@code ARR_DELTA_ABOVE_THRESHOLD}). Those inputs are computed from the
+ * persisted quote and policy. The request's trigger flags and threshold are ignored. The requester
+ * is an Entra object id ({@link ActingUser}). Self-approval and self-rejection are HTTP 403
+ * {@code SELF_APPROVAL_FORBIDDEN}. Supersession touches only {@code PENDING} rows (OQ-560-6).</p>
  */
 @Service
 @Transactional
@@ -54,17 +57,24 @@ public class AmendmentApprovalService {
     public static final String BREACH_OVERRIDE = "OVERRIDE";
     public static final String BREACH_BACKDATING = "BACKDATING";
     public static final String BREACH_ARR_DELTA = "ARR_DELTA_ABOVE_THRESHOLD";
+    public static final String BREACH_ARR_UNKNOWN = "ARR_DELTA_UNKNOWN";
+    public static final String AMENDMENT_FACTS_INCOMPLETE = "AMENDMENT_FACTS_INCOMPLETE";
 
     public static final String TIER_DEAL_DESK = "DEAL_DESK";
     public static final String TIER_SALES_VP = "SALES_VP";
 
     private final ApprovalRequestRepository repository;
     private final CurrentActor currentActor;
+    private final AmendmentQuoteFactsSource quoteFacts;
     private Clock clock = Clock.systemUTC();
 
-    public AmendmentApprovalService(ApprovalRequestRepository repository, CurrentActor currentActor) {
+    public AmendmentApprovalService(
+            ApprovalRequestRepository repository,
+            CurrentActor currentActor,
+            AmendmentQuoteFactsSource quoteFacts) {
         this.repository = repository;
         this.currentActor = currentActor;
+        this.quoteFacts = quoteFacts;
     }
 
     void setClock(Clock clock) {
@@ -72,19 +82,16 @@ public class AmendmentApprovalService {
     }
 
     public EvaluateAndSubmitResponse evaluateAndSubmit(EvaluateAndSubmitRequest request) {
-        if (request == null || isBlank(request.quoteId()) || isBlank(request.actingUserId())) {
-            throw new BusinessException("quoteId and actingUserId are required",
+        if (request == null || isBlank(request.quoteId())) {
+            throw new BusinessException("quoteId is required",
                     HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
         }
-        String actingUser = request.actingUserId().trim();
-        if (actingUser.startsWith("service:")) {
-            throw new BusinessException("actingUserId must identify a human requester, not a service principal",
-                    HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
-        }
+        String actingUser = requireHumanRequester(request.actingUserId());
         String quoteId = request.quoteId().trim();
         String tenantId = resolveSubmitTenant(request.quoteTenantId(), quoteId);
+        AmendmentQuoteFacts facts = quoteInTenant(quoteId, tenantId);
 
-        List<String> breaches = evaluateOq17Triggers(request);
+        List<String> breaches = evaluateOq17Triggers(facts);
         if (breaches.isEmpty()) {
             return new EvaluateAndSubmitResponse(false, null, null, null, null, List.of(), 0);
         }
@@ -104,8 +111,8 @@ public class AmendmentApprovalService {
                 .status(ApprovalStatus.PENDING)
                 .approvalTier(tier)
                 .breachTypes(String.join(",", breaches))
-                .quoteVersion(blankToNull(request.quoteVersion()))
-                .currencyCode(blankToNull(request.currencyCode()))
+                .quoteVersion(firstNonBlank(facts.quoteVersion(), request.quoteVersion()))
+                .currencyCode(firstNonBlank(facts.currency(), request.currencyCode()))
                 .requesterId(actingUser)
                 .reason(reason)
                 .submittedAt(now)
@@ -196,8 +203,12 @@ public class AmendmentApprovalService {
     }
 
     public AmendmentApprovalView approve(Long id, String comment) {
+        return approve(id, comment, null);
+    }
+
+    public AmendmentApprovalView approve(Long id, String comment, String actingUserId) {
         ApprovalRequest entity = loadScopedAmendmentApproval(id);
-        String deciderId = authorizeDecision(entity, true);
+        String deciderId = authorizeDecision(entity, actingUserId);
         if (entity.getStatus() != ApprovalStatus.PENDING) {
             throw new IllegalStateException("Can only approve PENDING amendment approval requests");
         }
@@ -208,12 +219,16 @@ public class AmendmentApprovalService {
     }
 
     public AmendmentApprovalView reject(Long id, String rejectionReason, String comment) {
+        return reject(id, rejectionReason, comment, null);
+    }
+
+    public AmendmentApprovalView reject(Long id, String rejectionReason, String comment, String actingUserId) {
         if (isBlank(rejectionReason)) {
             throw new BusinessException("rejectionReason is required",
                     HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
         }
         ApprovalRequest entity = loadScopedAmendmentApproval(id);
-        String deciderId = authorizeDecision(entity, false);
+        String deciderId = authorizeDecision(entity, actingUserId);
         if (entity.getStatus() != ApprovalStatus.PENDING) {
             throw new IllegalStateException("Can only reject PENDING amendment approval requests");
         }
@@ -223,24 +238,56 @@ public class AmendmentApprovalService {
         return toView(saved);
     }
 
-    private List<String> evaluateOq17Triggers(EvaluateAndSubmitRequest request) {
+    private AmendmentQuoteFacts quoteInTenant(String quoteId, String tenantId) {
+        AmendmentQuoteFacts facts = quoteFacts.find(quoteId).orElse(null);
+        if (facts == null) {
+            throw new ResourceNotFoundException("Quote", quoteId);
+        }
+        // The quote GET is tenant-scoped by the relayed token, so a cross-tenant quote is already a 404
+        // and never arrives here. When the payload does name a tenant, it must be this token's tenant.
+        if (!isBlank(facts.tenantId()) && !tenantId.equals(facts.tenantId().trim())) {
+            throw new ResourceNotFoundException("Quote", quoteId);
+        }
+        return facts;
+    }
+
+    /**
+     * Submit is a service call. The person is {@code actingUserId}, validated as an Entra object id.
+     * Dev mode, with no caller, may still name that person. A user token may not submit.
+     */
+    private String requireHumanRequester(String actingUserId) {
+        Optional<Caller> caller = currentActor.caller();
+        if (caller.isEmpty() && !currentActor.unverifiedCallersAllowed()) {
+            throw new BusinessException("An authenticated service is required to submit amendment approvals",
+                    HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
+        }
+        if (caller.isPresent() && !(caller.get() instanceof Caller.Service)) {
+            throw new BusinessException("Amendment approvals are submitted by a service, not directly",
+                    HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED");
+        }
+        return ActingUser.require(actingUserId);
+    }
+
+    /** Trigger flags, the ARR delta and the finance threshold on the request are not read. */
+    private List<String> evaluateOq17Triggers(AmendmentQuoteFacts facts) {
         List<String> breaches = new ArrayList<>();
-        if (Boolean.TRUE.equals(request.overrideTriggered())) {
+        if (facts.overrideTriggered()) {
             breaches.add(BREACH_OVERRIDE);
         }
-        if (Boolean.TRUE.equals(request.backdatingTriggered())) {
+        if (facts.backdatingTriggered()) {
             breaches.add(BREACH_BACKDATING);
         }
-        boolean checkArrDelta = request.arrDelta() != null || Boolean.TRUE.equals(request.arrDeltaCheckRequested());
-        if (checkArrDelta) {
-            BigDecimal threshold = request.financeThresholdAmount();
+        if (facts.arrDeltaUnknown()) {
+            breaches.add(BREACH_ARR_UNKNOWN);
+        } else if (facts.arrDelta() != null) {
+            BigDecimal threshold = facts.financeThresholdAmount();
             if (threshold == null || threshold.signum() < 0) {
                 throw new BusinessException(
-                        "Explicit non-negative financeThresholdAmount is required to evaluate ARR delta trigger",
+                        "A non-negative finance ARR threshold on the commercial policy is required to evaluate ARR delta",
                         HttpStatus.UNPROCESSABLE_CONTENT,
                         FINANCE_THRESHOLD_REQUIRED);
             }
-            if (request.arrDelta() != null && request.arrDelta().abs().compareTo(threshold) > 0) {
+            if (facts.arrDelta().abs().compareTo(threshold) > 0) {
                 breaches.add(BREACH_ARR_DELTA);
             }
         }
@@ -260,8 +307,13 @@ public class AmendmentApprovalService {
         return entity;
     }
 
-    private String authorizeDecision(ApprovalRequest entity, boolean isApprove) {
+    private String authorizeDecision(ApprovalRequest entity, String actingUserId) {
         Caller caller = currentActor.caller().orElse(null);
+        if (caller instanceof Caller.Service) {
+            String deciderId = ActingUser.require(actingUserId);
+            forbidSelfDecision(entity, deciderId);
+            return deciderId;
+        }
         if (caller != null) {
             if (!(caller instanceof Caller.User user)) {
                 throw new BusinessException("Only a verified human approver may decide an amendment approval",
@@ -275,13 +327,7 @@ public class AmendmentApprovalService {
                         INSUFFICIENT_APPROVAL_TIER);
             }
             String deciderId = user.actorId();
-            if (isApprove && entity.getRequesterId() != null
-                    && entity.getRequesterId().equalsIgnoreCase(deciderId)) {
-                throw new BusinessException(
-                        "Self-approval is forbidden: requester cannot approve their own amendment",
-                        HttpStatus.FORBIDDEN,
-                        SELF_APPROVAL_FORBIDDEN);
-            }
+            forbidSelfDecision(entity, deciderId);
             return deciderId;
         }
         // Dev-mode fallback (no verified JWT on thread): allowed only when dev mode permits unverified callers.
@@ -290,14 +336,17 @@ public class AmendmentApprovalService {
                     HttpStatus.FORBIDDEN, ACTOR_REQUIRED);
         }
         String fallbackActor = currentActor.id();
-        if (isApprove && entity.getRequesterId() != null
-                && entity.getRequesterId().equalsIgnoreCase(fallbackActor)) {
+        forbidSelfDecision(entity, fallbackActor);
+        return fallbackActor;
+    }
+
+    private static void forbidSelfDecision(ApprovalRequest entity, String deciderId) {
+        if (entity.getRequesterId() != null && entity.getRequesterId().equalsIgnoreCase(deciderId)) {
             throw new BusinessException(
-                    "Self-approval is forbidden: requester cannot approve their own amendment",
+                    "Self-decision is forbidden: requester cannot approve or reject their own amendment",
                     HttpStatus.FORBIDDEN,
                     SELF_APPROVAL_FORBIDDEN);
         }
-        return fallbackActor;
     }
 
     private String resolveSubmitTenant(String quoteTenantId, String quoteId) {
@@ -383,5 +432,12 @@ public class AmendmentApprovalService {
 
     private static String blankToNull(String value) {
         return isBlank(value) ? null : value.trim();
+    }
+
+    private static String firstNonBlank(String preferred, String fallback) {
+        if (!isBlank(preferred)) {
+            return preferred.trim();
+        }
+        return blankToNull(fallback);
     }
 }
