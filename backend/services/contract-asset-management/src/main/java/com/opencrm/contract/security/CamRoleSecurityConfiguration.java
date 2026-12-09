@@ -15,8 +15,10 @@ import java.util.stream.Stream;
  *
  * <ul>
  *   <li><b>Subscription and ramp-schedule reads</b>: {@code CPQ.User}, {@code DealDesk}, {@code SalesVP}, {@code CFO},
- *       {@code Admin}. The ramp-schedule read by id also admits {@code Internal.Invoke}: quote-service reads it with its
- *       own service token when a renewal event arrives.</li>
+ *       {@code Admin}. The ramp-schedule read by id, and GET by subscription number, also admit
+ *       {@code Internal.Invoke}: quote-service reads them with its own service token. The by-number
+ *       GET is the only extra path; other subscription paths and other methods stay commercial-only.
+ *       {@code RampScheduleService.byNumber} still scopes that read to the token tenant.</li>
  *   <li><b>Activate, suspend, cancel</b>: {@code DealDesk}, {@code SalesVP}, {@code CFO}, {@code Admin}.</li>
  *   <li><b>Amendment read, create, revise, submit, withdraw, send for signature</b>: the five commercial roles.</li>
  *   <li><b>Amendment record-approval, accept, execute</b>: {@code DealDesk}, {@code SalesVP}, {@code CFO}, {@code Admin}.</li>
@@ -44,6 +46,8 @@ class CamRoleSecurityConfiguration {
                         "/api/v1/subscriptions/*/cancel")
                 .hasAnyAuthority(tiers)
                 .requestMatchers(HttpMethod.GET, "/api/v1/subscriptions/*/ramp-schedule")
+                .hasAnyAuthority(commercialAndInternal)
+                .requestMatchers(HttpMethod.GET, "/api/v1/subscriptions/by-number/*/ramp-schedule")
                 .hasAnyAuthority(commercialAndInternal)
                 .requestMatchers("/api/v1/subscriptions", "/api/v1/subscriptions/**")
                 .hasAnyAuthority(commercial)

@@ -4,6 +4,7 @@ import com.opencrm.approval.domain.ApprovalMatrix;
 import com.opencrm.approval.domain.ApprovalMatrixRule;
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
+import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.domain.MatrixStatus;
 import com.opencrm.approval.domain.MatrixStepMode;
 import com.opencrm.approval.domain.QuoteApprovalTier;
@@ -206,6 +207,7 @@ public class ApprovalMatrixService {
                 ? approvalRequestRepository.findByStatus(ApprovalStatus.PENDING)
                 : approvalRequestRepository.findPendingVisibleToTenant(tenantId);
         List<ApprovalRequest> mine = rows.stream()
+                .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
                 .filter(row -> approver.name().equals(row.getApprovalTier()))
                 .filter(row -> tenantId == null || tenantId.equals(row.getTenantId()))
                 .sorted(Comparator.comparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
@@ -233,6 +235,7 @@ public class ApprovalMatrixService {
         String requested = tier == null || tier.isBlank() ? null : tier.trim().toUpperCase(Locale.ROOT);
         List<ApprovalRequest> rows = approvalRequestRepository.findPendingVisibleToTenant(tenantId);
         List<ApprovalRequest> mine = rows.stream()
+                .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
                 .filter(row -> tenantId.equals(row.getTenantId()))
                 .filter(row -> held.contains(row.getApprovalTier()))
                 .filter(row -> requested == null || requested.equals(row.getApprovalTier()))

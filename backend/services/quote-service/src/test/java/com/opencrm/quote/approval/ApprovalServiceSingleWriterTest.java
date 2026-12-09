@@ -1,6 +1,9 @@
 package com.opencrm.quote.approval;
 
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.approval.ApprovalRequestDto;
+import com.opencrm.quote.approval.ApprovalStatus;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
@@ -24,7 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,6 +73,44 @@ class ApprovalServiceSingleWriterTest {
                 org.mockito.ArgumentMatchers.nullable(String.class));
         verify(approvalRoutingClient, never()).reject(any(), any());
         verify(quoteRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("F-1 a BFF decision on an amendment row is rejected and does not change the quote")
+    void amendmentDecisionIsRejected() {
+        when(approvalRoutingClient.getById(9L)).thenReturn(RoutingApprovalDto.builder()
+                .id(9L)
+                .quoteId("42")
+                .approvalType("CONTRACT_MODIFICATION")
+                .approvalTier("SALES_VP")
+                .status("PENDING")
+                .build());
+
+        assertThatThrownBy(() -> approvalService.approveRequest(9L, null))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> approvalService.rejectRequest(9L, null))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> approvalService.escalateRequest(9L))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        verify(approvalRoutingClient, times(3)).getById(9L);
+        verifyNoMoreInteractions(approvalRoutingClient);
+        verify(quoteRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("F-1 the quote inbox omits CONTRACT_MODIFICATION rows")
+    void amendmentRowIsOmittedFromTheInbox() {
+        when(approvalRoutingClient.getPending()).thenReturn(List.of(
+                RoutingApprovalDto.builder().id(1L).quoteId("42").approvalTier("DEAL_DESK")
+                        .approvalType("CONTRACT_MODIFICATION").status("PENDING").build(),
+                RoutingApprovalDto.builder().id(2L).quoteId("43").approvalTier("DEAL_DESK")
+                        .approvalType("QUOTE").status("PENDING").build()));
+        when(approvalRepository.findByStatusAndDeletedFalse(ApprovalStatus.PENDING)).thenReturn(List.of());
+
+        List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
+
+        assertThat(pending).extracting(ApprovalRequestDto::getId).containsExactly(2L);
     }
 
     @Test

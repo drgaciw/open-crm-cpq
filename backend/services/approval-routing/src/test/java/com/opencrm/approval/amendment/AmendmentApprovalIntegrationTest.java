@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -23,9 +25,10 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,7 +39,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("integration")
 @Testcontainers
-@SpringBootTest(classes = ApprovalRoutingApplication.class, properties = {
+@SpringBootTest(classes = {
+        ApprovalRoutingApplication.class,
+        AmendmentApprovalIntegrationTest.FactsStub.class
+}, properties = {
         "spring.profiles.active=test",
         "spring.kafka.listener.auto-startup=false",
         "opencrm.security.mode=dev",
@@ -65,6 +71,9 @@ class AmendmentApprovalIntegrationTest {
     private AmendmentApprovalService service;
 
     @Autowired
+    private ScriptedAmendmentFacts facts;
+
+    @Autowired
     private ApprovalRequestRepository repository;
 
     @Autowired
@@ -79,21 +88,23 @@ class AmendmentApprovalIntegrationTest {
     @DisplayName("persists CONTRACT_MODIFICATION with line_id=null, leaves no-trigger empty, and supersedes PENDING without mutating APPROVED")
     void persistsContractModificationAndSupersedesPendingOnly() {
         String sellerOid = TestTokens.oidOf("seller-1");
+        facts.put("Q-AMEND-NO-TRIGGER", false, false);
 
-        // 1. No OQ17 trigger -> 0 rows persisted
+        // 1. No OQ17 trigger -> 0 rows persisted. Body flags would have required approval; the quote does not.
         EvaluateAndSubmitResponse noTrigger = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
                 "Q-AMEND-NO-TRIGGER", TENANT_A, sellerOid, "1", "USD",
-                false, false, new BigDecimal("1000"), new BigDecimal("50000"), true, null));
+                true, true, null, null, true, null));
         assertThat(noTrigger.approvalRequired()).isFalse();
         assertThat(noTrigger.approvalRef()).isNull();
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM approval_requests WHERE quote_id = ?",
                 Integer.class, "Q-AMEND-NO-TRIGGER")).isZero();
 
-        // 2. Submit OVERRIDE -> SALES_VP row with approval_type=CONTRACT_MODIFICATION and line_id IS NULL
+        // 2. Persisted override -> SALES_VP row. The body does not claim an override.
+        facts.put("Q-AMEND-REV", true, false);
         EvaluateAndSubmitResponse first = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
                 "Q-AMEND-REV", TENANT_A, sellerOid, "1", "USD",
-                true, false, null, null, false, "Override revision 1"));
+                false, false, null, null, false, "Override revision 1"));
         assertThat(first.approvalRequired()).isTrue();
         assertThat(first.approvalTier()).isEqualTo("SALES_VP");
         assertThat(first.status()).isEqualTo(ApprovalStatus.PENDING);
@@ -113,10 +124,11 @@ class AmendmentApprovalIntegrationTest {
         assertThat(approved.approvalType()).isEqualTo(ApprovalType.CONTRACT_MODIFICATION);
         assertThat(approved.lineId()).isNull();
 
-        // 4. Submit BACKDATING for revision 2 -> PENDING DEAL_DESK row
+        // 4. Persisted backdating for revision 2 -> PENDING DEAL_DESK row
+        facts.put("Q-AMEND-REV", false, true);
         EvaluateAndSubmitResponse second = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
                 "Q-AMEND-REV", TENANT_A, sellerOid, "2", "USD",
-                false, true, null, null, false, "Backdating revision 2"));
+                false, false, null, null, false, "Backdating revision 2"));
         assertThat(second.approvalRequired()).isTrue();
         assertThat(second.approvalTier()).isEqualTo("DEAL_DESK");
         assertThat(second.status()).isEqualTo(ApprovalStatus.PENDING);
@@ -139,5 +151,28 @@ class AmendmentApprovalIntegrationTest {
         List<AmendmentApprovalView> listed = service.listByQuoteId("Q-AMEND-REV");
         assertThat(listed).hasSize(2);
         assertThat(listed).allMatch(v -> v.approvalType() == ApprovalType.CONTRACT_MODIFICATION && v.lineId() == null);
+    }
+
+    static final class ScriptedAmendmentFacts implements AmendmentQuoteFactsSource {
+        private final Map<String, AmendmentQuoteFacts> rows = new HashMap<>();
+
+        void put(String quoteId, boolean override, boolean backdating) {
+            rows.put(quoteId, new AmendmentQuoteFacts(
+                    TENANT_A, "USD", "1", override, backdating, null, false, null));
+        }
+
+        @Override
+        public Optional<AmendmentQuoteFacts> find(String quoteId) {
+            return Optional.ofNullable(rows.get(quoteId));
+        }
+    }
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class FactsStub {
+        @Bean
+        @Primary
+        ScriptedAmendmentFacts scriptedAmendmentQuoteFacts() {
+            return new ScriptedAmendmentFacts();
+        }
     }
 }

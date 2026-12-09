@@ -109,7 +109,7 @@ class CamRoleMatrixSecurityTest {
         routes.add(new Route("by customer", HttpMethod.GET, "/api/v1/subscriptions/customer/C-1", COMMERCIAL));
         routes.add(new Route("by status", HttpMethod.GET, "/api/v1/subscriptions/status/ACTIVE", COMMERCIAL));
         routes.add(new Route("ramp by number", HttpMethod.GET, "/api/v1/subscriptions/by-number/SUB-1/ramp-schedule",
-                COMMERCIAL));
+                COMMERCIAL_AND_INTERNAL));
         routes.add(new Route("ramp by id", HttpMethod.GET, "/api/v1/subscriptions/1/ramp-schedule",
                 COMMERCIAL_AND_INTERNAL));
         routes.add(new Route("activate", HttpMethod.POST, "/api/v1/subscriptions/1/activate", TIERS));
@@ -189,6 +189,17 @@ class CamRoleMatrixSecurityTest {
             status(route.request().header(HttpHeaders.AUTHORIZATION, bearer));
         }
         verifyNoInteractions(SUBSCRIPTIONS, DETAIL, RAMP, DOCUMENTS, REVISIONS);
+    }
+
+    @Test
+    void internalInvokeIsAdmittedOnlyOnTheByNumberRampScheduleGet() throws Exception {
+        String service = TestTokens.service("quote-service", "Internal.Invoke").bearer();
+        assertThat(status(MockMvcRequestBuilders.get("/api/v1/subscriptions/by-number/SUB-1/ramp-schedule")
+                .header(HttpHeaders.AUTHORIZATION, service))).isNotIn(401, 403);
+        assertThat(status(MockMvcRequestBuilders.get("/api/v1/subscriptions/by-number/SUB-1")
+                .header(HttpHeaders.AUTHORIZATION, service))).isEqualTo(403);
+        assertThat(status(MockMvcRequestBuilders.post("/api/v1/subscriptions/by-number/SUB-1/ramp-schedule")
+                .header(HttpHeaders.AUTHORIZATION, service))).isEqualTo(403);
     }
 
     /** The internal ramp read keeps its baseline rule: Internal.Invoke only. */
