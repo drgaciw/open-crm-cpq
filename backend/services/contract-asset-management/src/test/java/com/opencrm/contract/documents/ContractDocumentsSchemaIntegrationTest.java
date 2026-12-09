@@ -164,7 +164,7 @@ class ContractDocumentsSchemaIntegrationTest {
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM information_schema.columns
                 WHERE table_schema = 'contract' AND table_name = 'contracts' AND column_name = 'precedence_flag'
-                """, Long.class)).isZero();
+                """, Long.class)).isEqualTo(1L);
         assertThat(indexNames()).contains(
                 "uq_contracts_tenant_number", "uq_amendment_document_lifecycle", "uq_amendment_document_seq",
                 "uq_amendment_document_request", "uq_amendment_document_envelope",
@@ -487,24 +487,28 @@ class ContractDocumentsSchemaIntegrationTest {
         put(columns, "contracts", "YES character varying", "governing_agreement_ref", "updated_by");
         put(columns, "contracts", "NO integer", "last_executed_seq", "version");
         put(columns, "contracts", "YES uuid", "prior_contract_id");
+        put(columns, "contracts", "NO boolean", "precedence_flag");
         put(columns, "contracts", "NO timestamp with time zone", "created_at");
         put(columns, "contracts", "YES timestamp with time zone", "updated_at");
 
-        put(columns, "amendment_documents", "NO uuid", "id", "tenant_id", "contract_id", "lifecycle_change_id");
+        put(columns, "amendment_documents", "NO uuid", "id", "tenant_id", "contract_id");
         put(columns, "amendment_documents", "YES uuid",
-                "supersedes_document_id", "superseded_by_document_id", "voids_document_id");
-        put(columns, "amendment_documents", "NO integer", "lifecycle_change_revision", "current_revision_no", "version");
-        put(columns, "amendment_documents", "YES integer", "amendment_seq", "executed_revision_no");
+                "lifecycle_change_id", "supersedes_document_id", "superseded_by_document_id", "voids_document_id",
+                "co_term_anchor_agreement_id");
+        put(columns, "amendment_documents", "NO integer", "version");
+        put(columns, "amendment_documents", "YES integer",
+                "lifecycle_change_revision", "current_revision_no", "amendment_seq", "executed_revision_no");
         put(columns, "amendment_documents", "NO character varying",
-                "intent", "initiation_trigger", "provisional_number", "document_kind", "status", "signature_policy",
-                "currency_code", "evidence_class", "created_by");
+                "intent", "initiation_trigger", "provisional_number", "document_kind", "amendment_mode", "status",
+                "signature_policy", "currency_code", "evidence_class", "created_by");
         put(columns, "amendment_documents", "YES character varying",
                 "request_identifier", "amendment_number", "approval_ref", "signature_envelope_ref",
                 "backdating_reason_code", "content_digest", "rendition_digest", "signed_copy_sha256", "template_id",
-                "template_version", "updated_by");
+                "template_version", "co_term_mode", "co_term_rate_policy", "co_term_policy_version", "updated_by");
         put(columns, "amendment_documents", "NO date", "action_date", "contract_effective_date");
         put(columns, "amendment_documents", "YES date",
-                "service_activation_date", "customer_acceptance_date", "co_term_date", "retention_until");
+                "service_activation_date", "customer_acceptance_date", "co_term_date", "co_term_anchor_date",
+                "retention_until");
         put(columns, "amendment_documents", "YES numeric", "tcv_delta", "arr_delta", "one_time_total", "credit_total");
         put(columns, "amendment_documents", "NO boolean", "legal_hold", "is_deleted");
         put(columns, "amendment_documents", "YES timestamp with time zone", "expires_at", "executed_at", "applied_at", "updated_at");
@@ -540,11 +544,14 @@ class ContractDocumentsSchemaIntegrationTest {
         put(columns, "amendment_document_lines", "YES character varying",
                 "product_external_id", "pricebook_version", "configuration_hash",
                 "source_accepted_line_uuid", "result_accepted_line_uuid", "metric", "policy_id", "policy_version",
-                "policy_decision_id", "pricing_trace_id", "override_reason_code", "override_actor", "updated_by");
+                "policy_decision_id", "pricing_trace_id", "override_reason_code", "override_actor",
+                "termination_disposition", "updated_by");
         put(columns, "amendment_document_lines", "NO numeric", "start_qty", "delta_qty", "end_qty");
         put(columns, "amendment_document_lines", "YES numeric", "unit_price", "net_amount", "override_value");
         put(columns, "amendment_document_lines", "NO date", "effective_from");
-        put(columns, "amendment_document_lines", "YES date", "effective_to");
+        put(columns, "amendment_document_lines", "YES date",
+                "effective_to", "entitlement_end_date", "service_period_start", "service_period_end");
+        put(columns, "amendment_document_lines", "YES text", "converted_from_line_ids");
         put(columns, "amendment_document_lines", "YES jsonb", "segment_schedule");
         put(columns, "amendment_document_lines", "NO timestamp with time zone", "created_at");
         put(columns, "amendment_document_lines", "YES timestamp with time zone", "updated_at");
