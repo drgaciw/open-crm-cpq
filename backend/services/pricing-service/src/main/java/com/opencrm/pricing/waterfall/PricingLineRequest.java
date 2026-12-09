@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -23,6 +24,7 @@ public class PricingLineRequest {
 
     private String productExternalId;
     private String lineItemType;
+    @JsonDeserialize(using = ExactPricingIntegerDeserializer.class)
     private Integer quantity;
     private BigDecimal listPriceOverride;
     /** Serialized key-sorted so replay output is byte-stable regardless of insertion order (DRG-943). */

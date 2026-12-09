@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -26,6 +27,7 @@ public class PricingContext {
     private List<PricingLineRequest> lineItems;
     private String region;
     private String currency;
+    @JsonDeserialize(using = ExactPricingIntegerDeserializer.class)
     private Integer durationInMonths;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd")
