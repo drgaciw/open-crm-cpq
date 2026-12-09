@@ -10,6 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,9 +37,20 @@ public class AmendmentPricePolicyController {
 
     @PostMapping("/evaluate")
     @Operation(summary = "EvaluateAmendmentPricePolicy",
-            description = "Deterministically evaluates RETAIN_CONTRACTED, LIST, or OVERRIDE amendment price policy with NO_CREDIT/NO_FEE defaults and SHA-256 traceDigest.")
+            description = "Deterministically evaluates RETAIN_CONTRACTED, LIST, or OVERRIDE amendment price policy with NO_CREDIT/NO_FEE defaults, fail-closed approval verification on OVERRIDE, ISO 4217 currency rounding, and SHA-256 traceDigest.")
     public ApiResponse<AmendmentPricePolicyResponse> evaluate(@Valid @RequestBody AmendmentPricePolicyRequest request) {
-        return ApiResponse.success(service.evaluate(request), "Amendment price policy evaluated");
+        return ApiResponse.success(
+                service.evaluate(request, extractTenantFromToken()),
+                "Amendment price policy evaluated");
+    }
+
+    private static String extractTenantFromToken() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof JwtAuthenticationToken jwt) {
+            String tid = jwt.getToken().getClaimAsString("tid");
+            return (tid == null || tid.isBlank()) ? null : tid.trim();
+        }
+        return null;
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
