@@ -6,7 +6,10 @@ import {
 import { provideHttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { ApprovalService } from './approval.service';
-import { ApprovalRequestDto } from '@frontend/shared-models';
+import {
+  ApprovalHistoryEntryDto,
+  ApprovalRequestDto,
+} from '@frontend/shared-models';
 import { MOCK_PENDING_APPROVALS } from './approvals.mock';
 
 function approval(
@@ -35,20 +38,62 @@ describe('ApprovalService', () => {
     httpMock.verify();
   });
 
-  it('listPending GETs quote BFF /api/v1/quotes/approvals/pending', () => {
-    service.listPending();
-    const req = httpMock.expectOne('/api/v1/quotes/approvals/pending');
+  it('listInbox GETs role-scoped quote BFF /api/v1/quotes/approvals/inbox (DRG-1005)', () => {
+    service.listInbox();
+    const req = httpMock.expectOne('/api/v1/quotes/approvals/inbox');
     expect(req.request.method).toBe('GET');
     req.flush(MOCK_PENDING_APPROVALS);
     expect(service.pending()).toEqual(MOCK_PENDING_APPROVALS);
     expect(service.loading()).toBe(false);
   });
 
-  it('does not call approval-routing /api/v1/approvals paths', () => {
+  it('normalizes RoutingApprovalDto wire fields including SLA deadline and escalation metadata', () => {
+    service.listInbox();
+    const req = httpMock.expectOne('/api/v1/quotes/approvals/inbox');
+    req.flush({
+      success: true,
+      data: [
+        {
+          id: 42,
+          uuid: 'apr-42',
+          quoteId: '107',
+          approvalTier: 'SALES_VP',
+          status: 'PENDING',
+          requesterId: 'rep-alice',
+          submittedAt: '2026-12-08T10:00:00Z',
+          reason: '25% discount requested',
+          slaDeadline: '2026-12-09T10:00:00Z',
+          escalatedFromTier: 'DEAL_DESK',
+          escalatedAt: '2026-12-08T18:00:00Z',
+          escalationPath: 'DEAL_DESK->SALES_VP',
+        },
+      ],
+    });
+
+    expect(service.pending()).toEqual([
+      {
+        id: 42,
+        uuid: 'apr-42',
+        quoteId: 107,
+        tier: 'SALES_VP',
+        status: 'PENDING',
+        requestedBy: 'rep-alice',
+        requestedAt: '2026-12-08T10:00:00Z',
+        comments: '25% discount requested',
+        slaDeadline: '2026-12-09T10:00:00Z',
+        escalatedFromTier: 'DEAL_DESK',
+        escalatedAt: '2026-12-08T18:00:00Z',
+        escalationPath: 'DEAL_DESK->SALES_VP',
+      },
+    ]);
+  });
+
+  it('does not call /api/v1/quotes/approvals/pending or approval-routing /api/v1/approvals paths', () => {
     service.listPending();
-    const req = httpMock.expectOne('/api/v1/quotes/approvals/pending');
-    expect(req.request.url).not.toContain('/api/v1/approvals/pending');
-    expect(req.request.url.startsWith('/api/v1/quotes/approvals')).toBe(true);
+    const req = httpMock.expectOne('/api/v1/quotes/approvals/inbox');
+    expect(req.request.url).not.toContain('/api/v1/approvals/');
+    expect(req.request.url).not.toContain('/pending');
+    expect(req.request.url).toBe('/api/v1/quotes/approvals/inbox');
     req.flush([]);
   });
 
@@ -91,9 +136,56 @@ describe('ApprovalService', () => {
     expect(service.pending().map((a) => a.id)).toEqual([10]);
   });
 
-  it('listPending records HTTP error message', () => {
-    service.listPending();
-    const req = httpMock.expectOne('/api/v1/quotes/approvals/pending');
+  it('getHistory GETs quote BFF /api/v1/quotes/{quoteId}/approvals/history', async () => {
+    const historyPromise = firstValueFrom(service.getHistory(7));
+    const req = httpMock.expectOne('/api/v1/quotes/7/approvals/history');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.url).not.toContain('/api/v1/approvals/');
+    const entries: ApprovalHistoryEntryDto[] = [
+      {
+        id: 101,
+        approvalId: 10,
+        quoteId: '7',
+        kind: 'ESCALATION',
+        eventName: 'SLA_ESCALATED',
+        occurredAt: '2026-12-08T18:00:00Z',
+        fromTier: 'DEAL_DESK',
+        toTier: 'SALES_VP',
+        body: 'Escalated after SLA deadline elapsed',
+      },
+    ];
+    req.flush({ success: true, data: entries });
+    await expect(historyPromise).resolves.toEqual(entries);
+  });
+
+  it('addComment POSTs quote BFF /api/v1/quotes/{quoteId}/approvals/{approvalId}/comments', async () => {
+    const commentPromise = firstValueFrom(
+      service.addComment(7, 10, 'Margin approved with multi-year lock-in'),
+    );
+    const req = httpMock.expectOne('/api/v1/quotes/7/approvals/10/comments');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.url).not.toContain('/api/v1/approvals/');
+    expect(req.request.body).toEqual({
+      body: 'Margin approved with multi-year lock-in',
+    });
+    const created: ApprovalHistoryEntryDto = {
+      id: 202,
+      approvalId: 10,
+      quoteId: '7',
+      commentId: 202,
+      kind: 'COMMENT',
+      eventName: 'COMMENT_ADDED',
+      occurredAt: '2026-12-09T12:00:00Z',
+      actorId: 'vp-jane',
+      body: 'Margin approved with multi-year lock-in',
+    };
+    req.flush({ success: true, data: created });
+    await expect(commentPromise).resolves.toEqual(created);
+  });
+
+  it('listInbox records HTTP error message', () => {
+    service.listInbox();
+    const req = httpMock.expectOne('/api/v1/quotes/approvals/inbox');
     req.flush(
       { message: 'BFF unavailable' },
       { status: 503, statusText: 'Service Unavailable' },
@@ -102,15 +194,15 @@ describe('ApprovalService', () => {
     expect(service.loading()).toBe(false);
   });
 
-  it('reports an empty inbox only after a successful pending read', () => {
-    const url = '/api/v1/quotes/approvals/pending';
+  it('reports an empty inbox only after a successful inbox read', () => {
+    const url = '/api/v1/quotes/approvals/inbox';
     expect(service.isEmpty()).toBe(false);
 
-    service.listPending();
+    service.listInbox();
     httpMock.expectOne(url).flush([]);
     expect(service.isEmpty()).toBe(true);
 
-    service.listPending();
+    service.listInbox();
     httpMock.expectOne(url).flush(
       { message: 'BFF unavailable' },
       { status: 503, statusText: 'Service Unavailable' },
@@ -119,7 +211,7 @@ describe('ApprovalService', () => {
     service.error.set(null);
     expect(service.isEmpty()).toBe(false);
 
-    service.listPending();
+    service.listInbox();
     httpMock.expectOne(url).flush([]);
     expect(service.isEmpty()).toBe(true);
   });
