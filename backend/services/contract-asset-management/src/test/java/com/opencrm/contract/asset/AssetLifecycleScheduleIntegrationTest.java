@@ -78,7 +78,7 @@ class AssetLifecycleScheduleIntegrationTest {
 
     @Test
     void migratesAnEmptyDatabaseToTheLatestVersionAndRemigratesWithNothingPending() throws Exception {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1.40");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1.42");
         flyway.validate();
 
         try (Connection admin = admin()) {
@@ -96,7 +96,7 @@ class AssetLifecycleScheduleIntegrationTest {
                 .load();
         MigrateResult first = fresh.migrate();
         assertThat(first.migrationsExecuted).isPositive();
-        assertThat(fresh.info().current().getVersion().getVersion()).isEqualTo("1.40");
+        assertThat(fresh.info().current().getVersion().getVersion()).isEqualTo("1.42");
         fresh.validate();
         assertThat(fresh.info().pending()).isEmpty();
         MigrateResult second = fresh.migrate();
