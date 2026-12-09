@@ -57,9 +57,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         initializers = ConfigDataApplicationContextInitializer.class)
 @TestPropertySource(properties = {
         "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
-        "opencrm.approvals.submitters.client-ids=quote-service"
+        "opencrm.approvals.submitters.client-ids=quote-submitter",
+        "opencrm.approvals.deciders.client-ids=quote-decider"
 })
-@DisplayName("DRG-560 /api/v1/amendment-approvals RS256 RBAC & ApprovalSubmitters tests")
+@DisplayName("DRG-560 / DRG-1036 /api/v1/amendment-approvals RS256 RBAC, ApprovalSubmitters & ApprovalDeciders tests")
 class AmendmentApprovalSecurityTest {
 
     private static final String BASE = AmendmentApprovalController.PATH;
@@ -143,21 +144,28 @@ class AmendmentApprovalSecurityTest {
     }
 
     @Test
-    @DisplayName("evaluate-and-submit and supersede-pending admit ONLY allowlisted Internal.Invoke submitter")
+    @DisplayName("evaluate-and-submit and supersede-pending admit ONLY allowlisted ApprovalSubmitters service (not decider-only service)")
     void submitAndSupersedeAreAllowlistedServiceOnly() throws Exception {
-        String allowlisted = TestTokens.service("quote-service", "Internal.Invoke").bearer();
+        String allowlistedSubmitter = TestTokens.service("quote-submitter", "Internal.Invoke").bearer();
+        String deciderOnlyService = TestTokens.service("quote-decider", "Internal.Invoke").bearer();
         String unallowlisted = TestTokens.service("pricing-service", "Internal.Invoke").bearer();
         String user = TestTokens.user("alice", "DealDesk").bearer();
 
-        mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, allowlisted)
+        mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, allowlistedSubmitter)
                         .contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.approvalRef").value("APR-10"));
-        mvc.perform(post(BASE + "/supersede-pending").header(HttpHeaders.AUTHORIZATION, allowlisted)
+        mvc.perform(post(BASE + "/supersede-pending").header(HttpHeaders.AUTHORIZATION, allowlistedSubmitter)
                         .contentType(MediaType.APPLICATION_JSON).content(SUPERSEDE_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.supersededCount").value(1));
 
+        mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, deciderOnlyService)
+                        .contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/supersede-pending").header(HttpHeaders.AUTHORIZATION, deciderOnlyService)
+                        .contentType(MediaType.APPLICATION_JSON).content(SUPERSEDE_BODY))
+                .andExpect(status().isForbidden());
         mvc.perform(post(BASE + "/evaluate-and-submit").header(HttpHeaders.AUTHORIZATION, unallowlisted)
                         .contentType(MediaType.APPLICATION_JSON).content(EVALUATE_BODY))
                 .andExpect(status().isForbidden());
@@ -170,17 +178,26 @@ class AmendmentApprovalSecurityTest {
     }
 
     @Test
-    @DisplayName("decide and list admit only the allowlisted BFF service; a direct person is refused")
+    @DisplayName("DRG-1036: decide and quote-list admit ONLY allowlisted ApprovalDeciders service; submitter-only service and persons are refused")
     void decisionsAndListAreBffOnly() throws Exception {
-        String bff = TestTokens.service("quote-service", "Internal.Invoke").bearer();
+        String deciderBff = TestTokens.service("quote-decider", "Internal.Invoke").bearer();
+        String submitterOnly = TestTokens.service("quote-submitter", "Internal.Invoke").bearer();
         String otherService = TestTokens.service("pricing-service", "Internal.Invoke").bearer();
 
-        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, bff))
+        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, deciderBff))
                 .andExpect(status().isOk());
-        mvc.perform(post(BASE + "/10/reject?reason=bad").header(HttpHeaders.AUTHORIZATION, bff))
+        mvc.perform(post(BASE + "/10/reject?reason=bad").header(HttpHeaders.AUTHORIZATION, deciderBff))
                 .andExpect(status().isOk());
-        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, bff))
+        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, deciderBff))
                 .andExpect(status().isOk());
+
+        // Submitter allowlist alone CANNOT call approve, reject, or quote-get!
+        mvc.perform(post(BASE + "/10/approve").header(HttpHeaders.AUTHORIZATION, submitterOnly))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/10/reject?reason=bad").header(HttpHeaders.AUTHORIZATION, submitterOnly))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/quote/Q-500").header(HttpHeaders.AUTHORIZATION, submitterOnly))
+                .andExpect(status().isForbidden());
 
         for (String tier : new String[]{"DealDesk", "SalesVP", "CFO", "CPQ.User", "Admin"}) {
             String bearer = TestTokens.user("decider-" + tier, tier).bearer();
