@@ -574,12 +574,39 @@ public class ApprovalService {
         }
     }
 
-    /** Another approval on the same quote is still undecided, so this grant alone does not approve the quote. */
+    /**
+     * Another quote approval in the same active route/version scope is still undecided, so this grant alone
+     * does not approve the quote. Excludes amendment ({@code CONTRACT_MODIFICATION}) rows and stale rows
+     * from other quote versions, matrix routes/versions, or ramp pricing snapshots.
+     */
     private boolean hasOpenSibling(RoutingApprovalDto decided) {
         return approvalRoutingClient.getByQuoteId(parseQuoteId(decided.getQuoteId())).stream()
-                .anyMatch(row -> "PENDING".equals(row.getStatus())
+                .anyMatch(row -> row != null
+                        && "PENDING".equals(row.getStatus())
+                        && !isAmendment(row)
                         && decided.getQuoteId().equals(row.getQuoteId())
-                        && !java.util.Objects.equals(decided.getId(), row.getId()));
+                        && !java.util.Objects.equals(decided.getId(), row.getId())
+                        && sameApprovalScope(decided, row));
+    }
+
+    private static boolean sameApprovalScope(RoutingApprovalDto decided, RoutingApprovalDto candidate) {
+        if (decided.getQuoteVersion() != null && candidate.getQuoteVersion() != null
+                && !decided.getQuoteVersion().equals(candidate.getQuoteVersion())) {
+            return false;
+        }
+        if (decided.getMatrixId() != null && candidate.getMatrixId() != null
+                && !decided.getMatrixId().equals(candidate.getMatrixId())) {
+            return false;
+        }
+        if (decided.getMatrixVersion() != null && candidate.getMatrixVersion() != null
+                && !decided.getMatrixVersion().equals(candidate.getMatrixVersion())) {
+            return false;
+        }
+        if (decided.getPricingFingerprint() != null && candidate.getPricingFingerprint() != null
+                && !decided.getPricingFingerprint().equals(candidate.getPricingFingerprint())) {
+            return false;
+        }
+        return true;
     }
 
     /**

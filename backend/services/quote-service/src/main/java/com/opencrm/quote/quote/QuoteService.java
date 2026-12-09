@@ -727,9 +727,11 @@ public class QuoteService {
         }
 
         QuoteContinuationPolicy.Plan continuation = validateContinuation(quote,lineItems);
-        PricingExecuteView partialPolicy = continuation != null && continuation.initialProration() != null
+        boolean ordinaryContinuationPricing = continuation != null && continuation.ordinaryLinePricing();
+        PricingExecuteView partialPolicy = continuation != null && !ordinaryContinuationPricing
+                && continuation.initialProration() != null
                 ? priceInitialInterval(quote,lineItems,continuation) : null;
-        if (continuation != null && continuation.periods().isEmpty()) {
+        if (continuation != null && !ordinaryContinuationPricing && continuation.periods().isEmpty()) {
             applyPartialOnly(quote,lineItems.getFirst(),continuation,partialPolicy);
             quote.setRampScheduleStale(false);
             bindRampSnapshot(quote,lineItems,previousFingerprint,previousApproval,previouslyRequired);
@@ -746,7 +748,7 @@ public class QuoteService {
         Map<String, ArrayDeque<PricingLineResultView>> pricingResultByLine =
                 indexLineResults(pricingData.getLineResults());
         refuseUnpricedSchedules(lineItems, pricingResultByLine);
-        if (continuation != null) verifyContinuationPeriods(continuation,pricingData,lineItems);
+        if (continuation != null && !ordinaryContinuationPricing) verifyContinuationPeriods(continuation,pricingData,lineItems);
 
         Map<Long, List<PricedPeriodView>> pricedByLineId = new HashMap<>();
         PricingTotals totals = applyPricingToLineItems(lineItems, pricingResultByLine, pricedByLineId);
