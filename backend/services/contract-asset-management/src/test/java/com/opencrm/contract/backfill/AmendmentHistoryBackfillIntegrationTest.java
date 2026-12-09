@@ -279,6 +279,69 @@ class AmendmentHistoryBackfillIntegrationTest {
     }
 
     @Test
+    @DisplayName("Dry-run and apply backfill RENEW history while excluding NEW sales")
+    void dryRunAndApplyExcludeNewSalesFromAmendmentHistory() {
+        UUID tenantId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        UUID contractId = insertContract(
+                tenantId, "C-MIXED-" + UUID.randomUUID().toString().substring(0, 8));
+        String subUuid = UUID.randomUUID().toString();
+        String newQuoteId = "Q-NEW-" + UUID.randomUUID().toString().substring(0, 8);
+        String renewalQuoteId = "Q-RENEW-" + UUID.randomUUID().toString().substring(0, 8);
+
+        Long subId = jdbcTemplate.queryForObject("""
+                INSERT INTO subscriptions (
+                    uuid, subscription_number, customer_id, quote_id, status, plan_name,
+                    start_date, end_date, currency_code, contract_id, created_by
+                ) VALUES (
+                    ?, ?, ?, ?, 'ACTIVE', 'Enterprise Plan',
+                    DATE '2026-01-01', DATE '2026-12-31', 'EUR', ?, 'test-seed'
+                ) RETURNING id
+                """, Long.class, subUuid, "SUB-" + subUuid.substring(0, 8),
+                customerId.toString(), newQuoteId, contractId);
+
+        jdbcTemplate.update("""
+                INSERT INTO applied_quote_acceptances (
+                    uuid, accepted_quote_id, subscription_id, operation, commercial_digest, created_by
+                ) VALUES
+                    (?, ?, ?, 'NEW', ?, 'test-seed'),
+                    (?, ?, ?, 'RENEW', ?, 'test-seed')
+                """, UUID.randomUUID().toString(), newQuoteId, subId, "a".repeat(64),
+                UUID.randomUUID().toString(), renewalQuoteId, subId, "b".repeat(64));
+
+        var dryRun = backfillService.dryRun(tenantId);
+        assertThat(dryRun.originalCandidates()).isEqualTo(1);
+        assertThat(dryRun.backfilledCandidates()).isEqualTo(1);
+        assertThat(dryRun.totalCandidates()).isEqualTo(2);
+        assertThat(dryRun.writesPerformed()).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM amendment_documents WHERE tenant_id = ?", Long.class, tenantId)).isZero();
+
+        var firstApply = backfillService.apply(tenantId, true);
+        assertThat(firstApply.insertedCount()).isEqualTo(2);
+        assertThat(firstApply.idempotentNoOp()).isFalse();
+
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT request_identifier
+                  FROM amendment_documents
+                 WHERE tenant_id = ?
+                   AND document_kind = 'BACKFILLED'
+                """, String.class, tenantId))
+                .containsExactly(renewalQuoteId);
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                  FROM amendment_documents
+                 WHERE tenant_id = ?
+                   AND request_identifier = ?
+                """, Long.class, tenantId, newQuoteId)).isZero();
+
+        assertThat(backfillService.count(tenantId)).isZero();
+        var secondApply = backfillService.apply(tenantId, true);
+        assertThat(secondApply.insertedCount()).isZero();
+        assertThat(secondApply.idempotentNoOp()).isTrue();
+    }
+
+    @Test
     @DisplayName("V1_37 migrate -> manual non-CASCADE rollback -> re-migrate succeeds cleanly on an isolated DB")
     void v137MigrateRollbackAndRemigrate() throws Exception {
         String isolatedDb = "v137_rollback_test";
