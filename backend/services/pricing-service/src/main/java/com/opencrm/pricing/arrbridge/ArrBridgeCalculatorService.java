@@ -1,0 +1,368 @@
+package com.opencrm.pricing.arrbridge;
+
+import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeComponents;
+import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeEvaluationRequest;
+import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeEvaluationResponse;
+import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeLineInput;
+import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeLineResult;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * DRG-575 deterministic 6-component ARR bridge calculator (0 Flyway, read-only, zero CRM push).
+ *
+ * <p>Implements Adopted contracts A1–A15 and OQ-575-* rules:
+ * <ul>
+ *   <li>Refuses mixed-currency line sets without an explicit FX contract ({@code 422 MIXED_CURRENCY_AGGREGATION}).</li>
+ *   <li>Excludes {@code ONE_TIME}, {@code CREDIT}, and {@code FEE} lines from ARR annualization ({@code 0.00}).</li>
+ *   <li>Price-then-quantity decomposition with {@code HALF_UP} scale-2 rounding residual explicitly
+ *       assigned to {@code qtyEffect} so {@code base + priceEffect + qtyEffect + crossSell + conversion + churn == endingArr}.</li>
+ *   <li>{@code REPLACE} requires a pinned {@code replacedQuantityMap} entry (else {@code bridge=null}
+ *       with {@code REPLACE_QUANTITY_MAP_REQUIRED}).</li>
+ *   <li>{@code CONVERSION} anchors arriving SaaS {@code C2-D} recurring delta into {@code conversion}.</li>
+ *   <li>Emits immutable {@code LIST_DISCOUNT_RESET} warning when {@code listDiscountReset=true}.</li>
+ *   <li>Invalidates bridge to {@code null} with {@code OVERRIDE_RECOMPUTE_REQUIRED} when an override was
+ *       applied after compute.</li>
+ *   <li>Always returns {@code crmPushPerformed=false}.</li>
+ * </ul>
+ */
+@Service
+public class ArrBridgeCalculatorService {
+
+    public static final String MIXED_CURRENCY_AGGREGATION = "MIXED_CURRENCY_AGGREGATION";
+    public static final String VALIDATION_ERROR = "VALIDATION_ERROR";
+    public static final String INVALID_RENEWAL_DISPOSITION = "INVALID_RENEWAL_DISPOSITION";
+    public static final String REPLACE_QUANTITY_MAP_REQUIRED = "REPLACE_QUANTITY_MAP_REQUIRED";
+    public static final String OVERRIDE_RECOMPUTE_REQUIRED = "OVERRIDE_RECOMPUTE_REQUIRED";
+    public static final String LIST_DISCOUNT_RESET_WARNING = "LIST_DISCOUNT_RESET";
+
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
+    private static final Pattern CURRENCY_PATTERN = Pattern.compile("^[A-Z]{3}$");
+
+    private final Clock clock;
+
+    public ArrBridgeCalculatorService(Clock clock) {
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    public ArrBridgeEvaluationResponse evaluate(ArrBridgeEvaluationRequest request) {
+        if (request == null || request.operation() == null || request.lines() == null || request.lines().isEmpty()) {
+            throw new BusinessException("operation and at least one line are required",
+                    HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+        }
+
+        Set<String> currencies = new LinkedHashSet<>();
+        if (request.currencyCode() != null && !request.currencyCode().isBlank()) {
+            currencies.add(validateCurrency(request.currencyCode()));
+        }
+        for (ArrBridgeLineInput line : request.lines()) {
+            if (line == null || line.lineRef() == null || line.lineRef().isBlank() || line.lineKind() == null) {
+                throw new BusinessException("Each line requires lineRef, lineKind, and currencyCode",
+                        HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+            }
+            currencies.add(validateCurrency(line.currencyCode()));
+        }
+        if (currencies.size() > 1) {
+            throw new BusinessException(
+                    "Mixed-currency ARR bridge aggregation is refused without an explicit FX contract: " + currencies,
+                    HttpStatus.UNPROCESSABLE_CONTENT, MIXED_CURRENCY_AGGREGATION);
+        }
+        String resolvedCurrency = currencies.iterator().next();
+
+        List<String> policyVersionIds = request.policyVersionIds() == null
+                ? List.of()
+                : List.copyOf(request.policyVersionIds());
+        Map<String, BigDecimal> replacedQuantityMap = request.replacedQuantityMap() == null
+                ? Map.of()
+                : request.replacedQuantityMap();
+        boolean requestOverrideInvalidated = Boolean.TRUE.equals(request.overrideAppliedAfterCompute());
+
+        List<ArrBridgeLineResult> lineResults = new ArrayList<>(request.lines().size());
+        Set<String> allWarnings = new LinkedHashSet<>();
+        boolean allComputed = true;
+        String firstUncomputedReason = null;
+
+        BigDecimal sumBase = ZERO;
+        BigDecimal sumPrice = ZERO;
+        BigDecimal sumQty = ZERO;
+        BigDecimal sumCrossSell = ZERO;
+        BigDecimal sumConversion = ZERO;
+        BigDecimal sumChurn = ZERO;
+        BigDecimal sumEnding = ZERO;
+
+        for (ArrBridgeLineInput line : request.lines()) {
+            ArrBridgeLineResult result = evaluateLine(
+                    request.operation(),
+                    line,
+                    resolvedCurrency,
+                    replacedQuantityMap,
+                    requestOverrideInvalidated
+            );
+            lineResults.add(result);
+            allWarnings.addAll(result.pricingWarnings());
+            if (result.bridge() == null) {
+                allComputed = false;
+                if (firstUncomputedReason == null) {
+                    firstUncomputedReason = result.uncomputedReason();
+                }
+            } else {
+                ArrBridgeComponents c = result.bridge();
+                sumBase = sumBase.add(c.base());
+                sumPrice = sumPrice.add(c.priceEffect());
+                sumQty = sumQty.add(c.qtyEffect());
+                sumCrossSell = sumCrossSell.add(c.crossSell());
+                sumConversion = sumConversion.add(c.conversion());
+                sumChurn = sumChurn.add(c.churn());
+                sumEnding = sumEnding.add(c.endingArr());
+            }
+        }
+
+        ArrBridgeComponents rollup = allComputed
+                ? new ArrBridgeComponents(sumBase, sumPrice, sumQty, sumCrossSell, sumConversion, sumChurn, sumEnding)
+                : null;
+
+        return new ArrBridgeEvaluationResponse(
+                request.operation(),
+                resolvedCurrency,
+                Instant.now(clock),
+                policyVersionIds,
+                List.copyOf(lineResults),
+                rollup,
+                allComputed ? null : firstUncomputedReason,
+                List.copyOf(allWarnings),
+                false
+        );
+    }
+
+    private ArrBridgeLineResult evaluateLine(
+            ArrBridgeOperation operation,
+            ArrBridgeLineInput line,
+            String currency,
+            Map<String, BigDecimal> replacedQuantityMap,
+            boolean requestOverrideInvalidated) {
+
+        List<String> warnings = Boolean.TRUE.equals(line.listDiscountReset())
+                ? List.of(LIST_DISCOUNT_RESET_WARNING)
+                : List.of();
+
+        // A15 / OQ-575-13: override applied after compute invalidates the bridge until recomputed
+        if (requestOverrideInvalidated || Boolean.TRUE.equals(line.overrideAppliedAfterCompute())) {
+            return new ArrBridgeLineResult(
+                    line.lineRef(),
+                    line.lineKind(),
+                    line.renewalDisposition(),
+                    currency,
+                    null,
+                    OVERRIDE_RECOMPUTE_REQUIRED,
+                    warnings
+            );
+        }
+
+        // A8: ONE_TIME, CREDIT, and FEE never annualize into ARR
+        if (line.lineKind() != ArrBridgeLineKind.RECURRING) {
+            return new ArrBridgeLineResult(
+                    line.lineRef(),
+                    line.lineKind(),
+                    line.renewalDisposition(),
+                    currency,
+                    zeroComponents(),
+                    null,
+                    warnings
+            );
+        }
+
+        // A5: renewalDisposition is only valid on RENEWAL (or optional NON_RENEW on non-anchor conversion exclusion)
+        if (operation == ArrBridgeOperation.AMENDMENT && line.renewalDisposition() != null) {
+            throw new BusinessException(
+                    "renewalDisposition must be null on AMENDMENT line " + line.lineRef(),
+                    HttpStatus.UNPROCESSABLE_CONTENT, INVALID_RENEWAL_DISPOSITION);
+        }
+
+        if (operation == ArrBridgeOperation.CONVERSION) {
+            return evaluateConversionLine(line, currency, warnings);
+        }
+
+        if (operation == ArrBridgeOperation.RENEWAL && line.renewalDisposition() == RenewalDisposition.NON_RENEW) {
+            BigDecimal base = round2(priorArr(line));
+            return new ArrBridgeLineResult(
+                    line.lineRef(),
+                    line.lineKind(),
+                    line.renewalDisposition(),
+                    currency,
+                    new ArrBridgeComponents(base, ZERO, ZERO, ZERO, ZERO, base.negate(), ZERO),
+                    null,
+                    warnings
+            );
+        }
+
+        if (operation == ArrBridgeOperation.RENEWAL && line.renewalDisposition() == RenewalDisposition.REPLACE) {
+            return evaluateReplaceLine(line, currency, replacedQuantityMap, warnings);
+        }
+
+        // New recurring product -> crossSell (A9 / A11)
+        if (Boolean.TRUE.equals(line.newProduct())) {
+            BigDecimal ending = round2(newArr(line));
+            return new ArrBridgeLineResult(
+                    line.lineRef(),
+                    line.lineKind(),
+                    line.renewalDisposition(),
+                    currency,
+                    new ArrBridgeComponents(ZERO, ZERO, ZERO, ending, ZERO, ZERO, ending),
+                    null,
+                    warnings
+            );
+        }
+
+        // Standard recurring RENEW or AMENDMENT: price-then-quantity with HALF_UP rounding residual in qtyEffect (A10 / OQ-575-12)
+        BigDecimal p0 = zeroIfNull(line.priorAnnualizedUnitPrice());
+        BigDecimal q0 = zeroIfNull(line.priorQuantity());
+        BigDecimal p1 = zeroIfNull(line.newAnnualizedUnitPrice());
+        BigDecimal q1 = zeroIfNull(line.newQuantity());
+
+        BigDecimal base = round2(p0.multiply(q0));
+        BigDecimal ending = round2(p1.multiply(q1));
+        BigDecimal priceEffect = round2(p1.subtract(p0).multiply(q0));
+        // Exact reconciliation: qtyEffect = round2(p1*(q1-q0)) + roundingResidual == ending - base - priceEffect
+        BigDecimal qtyEffect = ending.subtract(base).subtract(priceEffect);
+
+        return new ArrBridgeLineResult(
+                line.lineRef(),
+                line.lineKind(),
+                line.renewalDisposition(),
+                currency,
+                new ArrBridgeComponents(base, priceEffect, qtyEffect, ZERO, ZERO, ZERO, ending),
+                null,
+                warnings
+        );
+    }
+
+    private ArrBridgeLineResult evaluateReplaceLine(
+            ArrBridgeLineInput line,
+            String currency,
+            Map<String, BigDecimal> replacedQuantityMap,
+            List<String> warnings) {
+        BigDecimal mappedPriorQty = replacedQuantityMap.get(line.lineRef());
+        if (mappedPriorQty == null || mappedPriorQty.compareTo(BigDecimal.ZERO) <= 0) {
+            // A10 / OQ-575-7: missing pinned map -> null bridge with explicit reason, never guessed zero
+            return new ArrBridgeLineResult(
+                    line.lineRef(),
+                    line.lineKind(),
+                    line.renewalDisposition(),
+                    currency,
+                    null,
+                    REPLACE_QUANTITY_MAP_REQUIRED,
+                    warnings
+            );
+        }
+
+        BigDecimal baseRaw = priorArr(line);
+        BigDecimal p1 = zeroIfNull(line.newAnnualizedUnitPrice());
+        BigDecimal q1 = zeroIfNull(line.newQuantity());
+        BigDecimal p0Normalized = baseRaw.divide(mappedPriorQty, MathContext.DECIMAL128);
+
+        BigDecimal base = round2(baseRaw);
+        BigDecimal ending = round2(p1.multiply(q1));
+        BigDecimal priceEffect = round2(p1.subtract(p0Normalized).multiply(mappedPriorQty));
+        BigDecimal qtyEffect = ending.subtract(base).subtract(priceEffect);
+
+        return new ArrBridgeLineResult(
+                line.lineRef(),
+                line.lineKind(),
+                line.renewalDisposition(),
+                currency,
+                new ArrBridgeComponents(base, priceEffect, qtyEffect, ZERO, ZERO, ZERO, ending),
+                null,
+                warnings
+        );
+    }
+
+    private ArrBridgeLineResult evaluateConversionLine(
+            ArrBridgeLineInput line,
+            String currency,
+            List<String> warnings) {
+        if (Boolean.TRUE.equals(line.conversionAnchor())) {
+            // A6 / C2-D: arriving SaaS line anchors base = prior recurring ARR and conversion = ending - base
+            BigDecimal base = round2(priorArr(line));
+            BigDecimal ending = round2(newArr(line));
+            BigDecimal conversion = ending.subtract(base);
+            return new ArrBridgeLineResult(
+                    line.lineRef(),
+                    line.lineKind(),
+                    line.renewalDisposition(),
+                    currency,
+                    new ArrBridgeComponents(base, ZERO, ZERO, ZERO, conversion, ZERO, ending),
+                    null,
+                    warnings
+            );
+        }
+        if (line.renewalDisposition() == RenewalDisposition.NON_RENEW) {
+            BigDecimal base = round2(priorArr(line));
+            return new ArrBridgeLineResult(
+                    line.lineRef(),
+                    line.lineKind(),
+                    line.renewalDisposition(),
+                    currency,
+                    new ArrBridgeComponents(base, ZERO, ZERO, ZERO, ZERO, base.negate(), ZERO),
+                    null,
+                    warnings
+            );
+        }
+        // Retiring source perpetual/maintenance lines already accounted for by the C2-D anchor contribute zero (A3 / A6)
+        return new ArrBridgeLineResult(
+                line.lineRef(),
+                line.lineKind(),
+                line.renewalDisposition(),
+                currency,
+                zeroComponents(),
+                null,
+                warnings
+        );
+    }
+
+    private static BigDecimal priorArr(ArrBridgeLineInput line) {
+        if (line.priorRecurringArrOverride() != null) {
+            return line.priorRecurringArrOverride();
+        }
+        return zeroIfNull(line.priorAnnualizedUnitPrice()).multiply(zeroIfNull(line.priorQuantity()));
+    }
+
+    private static BigDecimal newArr(ArrBridgeLineInput line) {
+        if (line.newRecurringArrOverride() != null) {
+            return line.newRecurringArrOverride();
+        }
+        return zeroIfNull(line.newAnnualizedUnitPrice()).multiply(zeroIfNull(line.newQuantity()));
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
+    }
+
+    private static BigDecimal round2(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static ArrBridgeComponents zeroComponents() {
+        return new ArrBridgeComponents(ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO);
+    }
+
+    private static String validateCurrency(String currency) {
+        if (currency == null || !CURRENCY_PATTERN.matcher(currency.trim()).matches()) {
+            throw new BusinessException("currencyCode must be three upper-case ISO letters",
+                    HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+        }
+        return currency.trim();
+    }
+}

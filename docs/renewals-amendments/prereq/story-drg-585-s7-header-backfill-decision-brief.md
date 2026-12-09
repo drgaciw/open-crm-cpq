@@ -1,5 +1,16 @@
 # DRG-585 — S7 Contract header backfill: residual Decision brief
 
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`) per `DEC-024`.
+**Owner decision:** Accepted (recommended `OQ-585-1..9` & `OQ-585-IMPL` defaults adopted per `DEC-024`; Loop 4 **Wave 22 `w03`** verify-only — keeping `V1_8__contract_header_backfill.sql` & `ContractHeaderBackfill.java` 100% immutable, `M1–M8` owner-gated real-env run hold, `DRG-619` NEW-path tracking, `DRG-657`/`DRG-660` holds, and `DRG-566`/`DRG-598` separation) — `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`).
+
+> **Owner Sign-Off (`2026-12-08 20:05 UTC` / `15:05 EST`, Project Owner `drg`, `DEC-024`):**
+>
+> > Project owner `drg` approved Loop 4 (Waves 22–24, Issues 37–48 of 53) and signed off as owner adopting recommended `OQ-*` defaults across the Loop 4 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `OQ-585-*` Defaults (`DEC-024`, Wave 22 `w03` Verify-Only):** Preserves already-landed `V1_8__contract_header_backfill.sql`, `ContractHeaderBackfill.java`, and `ContractHeaderBackfillIntegrationTest` (`5/5 PASS`) with zero code/migration edits; keeps real-environment execution strictly owner-gated under `M1–M8` and strictly separate from `DRG-566` (`V1_37`) and `DRG-598` read-only phase manifests.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.crm.*.kafka.enabled=false`, `opencrm.crm.amendment-reforecast.enabled=false`, `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
 *open-crm-cpq (drgaciw/open-crm-cpq). Documentation only. New file. Date: 2026-11-06.*
 
 **Story:** [DRG-585](https://linear.app/drgamtd-workspace/issue/DRG-585/s7-contract-header-backfill-for-existing-subscriptions-no-synthetic) (RA-51 / first-slice **S7**).

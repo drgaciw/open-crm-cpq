@@ -1,6 +1,17 @@
 # DRG-588 — CRM forecast definitions spec (decision frame)
 
-**Status:** Draft. Documentation only. Not an ADR. Accepting this note authorizes **no** product code, **no** Flyway / CRM schema change, **no** feature flag, **no** Kafka topic or registry edit, **no** gateway route, and **no** forecast runtime.
+**Status:** Accepted — Owner sign-off by `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`) per `DEC-024`.
+**Owner decision:** Accepted (preserving Adopted `FQ1–FQ3` and adopting recommended `FQ4–FQ10` Option A baseline defaults per `DEC-024`; Loop 4 **Wave 22 `w03`** verify-only definitions gate for `DRG-600`, zero CRM schema or flag changes) — `drg` at `2026-12-08 20:05 UTC` (`15:05 EST`).
+
+> **Owner Sign-Off (`2026-12-08 20:05 UTC` / `15:05 EST`, Project Owner `drg`, `DEC-024`):**
+>
+> > Project owner `drg` approved Loop 4 (Waves 22–24, Issues 37–48 of 53) and signed off as owner adopting recommended `OQ-*` / `FQ4–FQ10` Option A defaults across the Loop 4 decision briefs while keeping all standing runtime feature/hold flags safely default-off.
+>
+> **Adopted `FQ1–FQ10` Defaults (`DEC-024`, Wave 22 `w03` Verify-Only):** Preserves Adopted `FQ1–FQ3` (`2026-10-23`, CAM ARR authoritative, CRM deal `Amount` never used to derive ARR) and adopts `FQ4–FQ10` Option A baseline defaults (`TCV delta = camArr * termMonths / 12` scale 2 `HALF_UP`, zero silent cross-currency FX) closing the definitions prerequisite for `DRG-600`.
+>
+> **Standing runtime holds remain default-off / untouched:** `opencrm.crm.*.kafka.enabled=false`, `opencrm.crm.amendment-reforecast.enabled=false`, `opencrm.pricing.ramp.enabled=false`, `opencrm.pricing.metrics.acv-version=legacy`, `opencrm.amendment.s4.enabled=false`, `opencrm.amendment.routing.document-path-tenants=""`, `auto_renew_enabled=false`, `auto_kickoff_enabled=false`, `opencrm.saga.enabled=false`, `opencrm.outbox.relay.enabled=false`, all `opencrm.jev.*.enabled=false`, `approvals.legacy-local-read-enabled=true`, zero NgRx, and `frontend/proxy.conf.json` -> `:8080`.
+
+*Historical Draft header (preserved verbatim for provenance):* **Status:** Draft. Documentation only. Not an ADR. Accepting this note authorizes **no** product code, **no** Flyway / CRM schema change, **no** feature flag, **no** Kafka topic or registry edit, **no** gateway route, and **no** forecast runtime.
 
 **Story:** [DRG-588](https://linear.app/drgamtd-workspace/issue/DRG-588/crm-forecasting-requirements-maturity-review-separate-from-amendment) (RA-54 / PL-6 / OQ22).
 

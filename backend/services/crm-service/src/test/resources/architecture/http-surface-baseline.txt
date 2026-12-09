@@ -55,6 +55,8 @@ POST /api/v1/contacts/{subjectId}/facts -> RECORDS:FactController
 POST /api/v1/contacts/{subjectId}/facts/{factId}/accept -> RECORDS:FactController
 POST /api/v1/contacts/{subjectId}/facts/{factId}/dismiss -> RECORDS:FactController
 POST /api/v1/deals -> PIPELINE:DealController
+POST /api/v1/deals/reforecast/preview -> PIPELINE:AmendmentReforecastController
+POST /api/v1/deals/reforecast/trigger -> PIPELINE:AmendmentReforecastController
 POST /api/v1/deals/{dealId}/buying-roles -> PIPELINE:DealBuyingRoleController
 POST /api/v1/deals/{id}/advance -> PIPELINE:DealController
 POST /api/v1/deals/{id}/lose -> PIPELINE:DealController
