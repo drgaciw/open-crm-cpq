@@ -399,6 +399,87 @@ class ApprovalMatrixServiceTest {
         verify(requests, never()).save(any());
     }
 
+    @Test
+    @DisplayName("DRG-1008: pending CONTRACT_MODIFICATION row on same or different quoteVersion does not stand in or conflict with matrix submit")
+    void pendingContractModificationDoesNotStandInOrConflictWithMatrixSubmit() {
+        MatrixSessions.service("quote-service");
+        when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
+                .thenReturn(List.of(serialMatrix()));
+
+        // (a) Pending CONTRACT_MODIFICATION on SAME quoteVersion ("7") must NOT stand in for matrix rows
+        ApprovalRequest sameVersionAmendment = ApprovalRequest.builder()
+                .quoteId("42")
+                .quoteVersion("7")
+                .approvalType(com.opencrm.approval.domain.ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier("SALES_VP")
+                .tenantId(MatrixSessions.TENANT_A)
+                .requesterId("someone-else")
+                .build();
+        sameVersionAmendment.setId(901L);
+        when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(any(), any()))
+                .thenReturn(List.of(sameVersionAmendment));
+
+        List<ApprovalRequestDto> sameVersionCreated = service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL));
+        assertThat(sameVersionCreated).extracting(ApprovalRequestDto::getApprovalTier)
+                .containsExactly("DEAL_DESK", "SALES_VP");
+        assertThat(sameVersionCreated).extracting(ApprovalRequestDto::getId).doesNotContain(901L);
+
+        // (b) Pending CONTRACT_MODIFICATION on DIFFERENT quoteVersion ("6") must NOT throw 409 APPROVAL_ALREADY_OPEN
+        ApprovalRequest diffVersionAmendment = ApprovalRequest.builder()
+                .quoteId("42")
+                .quoteVersion("6")
+                .approvalType(com.opencrm.approval.domain.ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier("DEAL_DESK")
+                .tenantId(MatrixSessions.TENANT_A)
+                .requesterId("someone-else")
+                .build();
+        diffVersionAmendment.setId(902L);
+        when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(any(), any()))
+                .thenReturn(List.of(diffVersionAmendment));
+
+        List<ApprovalRequestDto> diffVersionCreated = service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL));
+        assertThat(diffVersionCreated).extracting(ApprovalRequestDto::getApprovalTier)
+                .containsExactly("DEAL_DESK", "SALES_VP");
+        assertThat(diffVersionCreated).extracting(ApprovalRequestDto::getId).doesNotContain(902L);
+    }
+
+    @Test
+    @DisplayName("DRG-1009: matrix submit stamps quoteAccountId and account-scoped inbox hides cross-account and missing-account rows")
+    void submitForApprovalStampsQuoteAccountIdAndInboxScopesByAccount() {
+        MatrixSessions.service("quote-service");
+        when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(any(), any())).thenReturn(List.of());
+        when(matrices.findByTenantIdAndStatusAndDeletedFalse(MatrixSessions.TENANT_A, MatrixStatus.ACTIVE))
+                .thenReturn(List.of(serialMatrix()));
+
+        SubmitForApprovalRequest req = submission(PolicyVerdict.REQUIRES_APPROVAL);
+        req.setQuoteAccountId("  acct-alpha  ");
+        service.submitForApproval(req);
+
+        ArgumentCaptor<ApprovalRequest> savedCaptor = ArgumentCaptor.forClass(ApprovalRequest.class);
+        verify(requests, org.mockito.Mockito.times(2)).save(savedCaptor.capture());
+        assertThat(savedCaptor.getAllValues()).extracting(ApprovalRequest::getAccountId)
+                .containsOnly("acct-alpha");
+
+        ApprovalRequest acctAlpha = pending("DEAL_DESK", MatrixSessions.TENANT_A);
+        acctAlpha.setId(11L);
+        acctAlpha.setAccountId("acct-alpha");
+        ApprovalRequest acctBeta = pending("DEAL_DESK", MatrixSessions.TENANT_A);
+        acctBeta.setId(12L);
+        acctBeta.setAccountId("acct-beta");
+        ApprovalRequest missingAccount = pending("DEAL_DESK", MatrixSessions.TENANT_A);
+        missingAccount.setId(13L);
+        missingAccount.setAccountId(null);
+        when(requests.findPendingVisibleToTenant(MatrixSessions.TENANT_A))
+                .thenReturn(List.of(acctAlpha, acctBeta, missingAccount));
+
+        MatrixSessions.userInAccount("desk", MatrixSessions.TENANT_A, "acct-alpha", "DealDesk");
+        assertThat(service.listPendingApprovals(null, null))
+                .extracting(ApprovalRequestDto::getId)
+                .containsExactly(11L);
+    }
+
     /** Runs the call with matrix 9 missing, then with matrix 9 owned by tenant B; both must fail identically (404). */
     private void assertNoMatrixOracle(Runnable call) {
         when(matrices.findByIdAndDeletedFalse(9L)).thenReturn(Optional.empty());

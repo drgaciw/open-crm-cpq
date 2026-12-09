@@ -14,6 +14,19 @@ public record AmendmentQuoteFacts(
         boolean backdatingTriggered,
         BigDecimal arrDelta,
         boolean arrDeltaUnknown,
-        BigDecimal financeThresholdAmount
+        BigDecimal financeThresholdAmount,
+        String accountId
 ) {
+    public AmendmentQuoteFacts(
+            String tenantId,
+            String currency,
+            String quoteVersion,
+            boolean overrideTriggered,
+            boolean backdatingTriggered,
+            BigDecimal arrDelta,
+            boolean arrDeltaUnknown,
+            BigDecimal financeThresholdAmount) {
+        this(tenantId, currency, quoteVersion, overrideTriggered, backdatingTriggered,
+                arrDelta, arrDeltaUnknown, financeThresholdAmount, null);
+    }
 }

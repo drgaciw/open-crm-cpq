@@ -42,6 +42,7 @@ public class AmendmentApprovalController {
     @Operation(summary = "Evaluate OQ17 triggers and submit CONTRACT_MODIFICATION approval if required")
     public ApiResponse<EvaluateAndSubmitResponse> evaluateAndSubmit(
             @Valid @RequestBody EvaluateAndSubmitRequest request) {
+        AmendmentApprovalService.requireValidQuoteId(request == null ? null : request.quoteId());
         return ApiResponse.success(service.evaluateAndSubmit(request), "Amendment approval evaluated");
     }
 
@@ -49,12 +50,14 @@ public class AmendmentApprovalController {
     @Operation(summary = "Supersede open PENDING CONTRACT_MODIFICATION approvals on amendment revision")
     public ApiResponse<SupersedePendingResponse> supersedePending(
             @Valid @RequestBody SupersedePendingRequest request) {
+        AmendmentApprovalService.requireValidQuoteId(request == null ? null : request.quoteId());
         return ApiResponse.success(service.supersedePendingOnRevision(request), "Pending amendment approvals superseded");
     }
 
     @GetMapping("/quote/{quoteId}")
     @Operation(summary = "List CONTRACT_MODIFICATION amendment approvals for a quote")
     public ApiResponse<List<AmendmentApprovalView>> listByQuoteId(@PathVariable String quoteId) {
+        AmendmentApprovalService.requireValidQuoteId(quoteId);
         return ApiResponse.success(service.listByQuoteId(quoteId));
     }
 

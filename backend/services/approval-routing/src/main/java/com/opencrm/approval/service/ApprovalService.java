@@ -12,12 +12,10 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.ApprovalEscalatedEvent;
 import com.opencrm.common.event.dto.ApprovalGrantedEvent;
 import com.opencrm.common.event.dto.ApprovalRejected;
-import com.opencrm.common.event.dto.ApprovalRejectedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +44,6 @@ import java.util.TreeSet;
  * </ul>
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 @Transactional
 public class ApprovalService {
@@ -56,7 +53,29 @@ public class ApprovalService {
     private final ApprovalRequestMapper approvalRequestMapper;
     private final CurrentActor currentActor;
 
+    private ApprovalDecisionEventPublisher decisionEventPublisher;
+
     private ApprovalHistoryRecorder historyRecorder = ApprovalHistoryRecorder.noop();
+
+    public ApprovalService(
+            ApprovalRequestRepository approvalRequestRepository,
+            OutboxEventPublisher outboxEventPublisher,
+            ApprovalRequestMapper approvalRequestMapper,
+            CurrentActor currentActor) {
+        this.approvalRequestRepository = approvalRequestRepository;
+        this.outboxEventPublisher = outboxEventPublisher;
+        this.approvalRequestMapper = approvalRequestMapper;
+        this.currentActor = currentActor;
+        this.decisionEventPublisher = new ApprovalDecisionEventPublisher(outboxEventPublisher);
+    }
+
+    /** Present in the running service. Absent in slice tests that import only this class. */
+    @Autowired(required = false)
+    void attachDecisionEventPublisher(ApprovalDecisionEventPublisher decisionEventPublisher) {
+        if (decisionEventPublisher != null) {
+            this.decisionEventPublisher = decisionEventPublisher;
+        }
+    }
 
     private Clock clock = Clock.systemUTC();
 
@@ -205,18 +224,7 @@ public class ApprovalService {
 
         ApprovalRequest saved = approvalRequestRepository.save(request);
         startNextStepClock(saved, route);
-        ApprovalGrantedEvent granted = new ApprovalGrantedEvent(
-                saved.getId(),
-                saved.getQuoteId(),
-                saved.getApproverId(),
-                saved.getApprovalTier(),
-                saved.getDecisionComment(),
-                saved.getApprovedAt());
-        outboxEventPublisher.publish(
-                "ApprovalRequest",
-                saved.getQuoteId(),
-                EventContractRegistry.APPROVAL_GRANTED_V1,
-                granted);
+        ApprovalGrantedEvent granted = decisionEventPublisher.emitGranted(saved);
         historyRecorder.recordGranted(granted, quoteVersion);
 
         log.info("Approved request ID: {} for quote: {} by {}", id, request.getQuoteId(), request.getApproverId());
@@ -241,31 +249,7 @@ public class ApprovalService {
         ApprovalRequest saved = approvalRequestRepository.save(request);
         cancelOpenSiblings(saved, route);
 
-        ApprovalRejectedEvent event = new ApprovalRejectedEvent(
-                request.getQuoteId(),
-                request.getRejectedAt(),
-                rejectionReason,
-                "REVISE_QUOTE"
-        );
-
-        outboxEventPublisher.publish(
-                "ApprovalRequest",
-                request.getQuoteId(),
-                EventContractRegistry.QUOTE_APPROVAL_REJECTED_V1,
-                event
-        );
-        ApprovalRejected rejected = new ApprovalRejected(
-                saved.getId(),
-                saved.getQuoteId(),
-                saved.getApproverId(),
-                saved.getApprovalTier(),
-                saved.getDecisionComment(),
-                saved.getRejectedAt());
-        outboxEventPublisher.publish(
-                "ApprovalRequest",
-                saved.getQuoteId(),
-                EventContractRegistry.APPROVAL_REJECTED_V1,
-                rejected);
+        ApprovalRejected rejected = decisionEventPublisher.emitRejected(saved, rejectionReason);
         historyRecorder.recordRejected(rejected, quoteVersion);
 
         log.info("Rejected request ID: {} for quote: {} by {}", id, request.getQuoteId(), request.getApproverId());
