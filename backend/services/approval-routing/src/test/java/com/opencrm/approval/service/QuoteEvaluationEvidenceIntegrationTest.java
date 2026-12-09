@@ -8,6 +8,7 @@ import com.opencrm.approval.domain.ThresholdType;
 import com.opencrm.approval.dto.QuoteEvaluationDto;
 import com.opencrm.approval.dto.QuoteEvaluationRequest;
 import com.opencrm.approval.repository.CommercialPolicyRepository;
+import com.opencrm.audit.AuditTrailService;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
 import org.junit.jupiter.api.AfterEach;
@@ -79,6 +80,8 @@ class QuoteEvaluationEvidenceIntegrationTest {
     private CommercialPolicyRepository policies;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private AuditTrailService auditTrail;
 
     @AfterEach
     void clearActor() {
@@ -123,6 +126,7 @@ class QuoteEvaluationEvidenceIntegrationTest {
         assertThat(audit.get("principal")).isEqualTo("user:seller-oid");
         assertThat(audit.get("tenant_id")).isEqualTo("tenant-1");
         assertThat(audit.get("details").toString()).contains("32").contains("25");
+        assertThat(auditTrail.verifyChainIntegrity().intact()).isTrue();
     }
 
     private static void asUser(String tenantId) {

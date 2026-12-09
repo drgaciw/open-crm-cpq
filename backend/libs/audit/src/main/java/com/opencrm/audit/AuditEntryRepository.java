@@ -31,6 +31,9 @@ interface AuditEntryRepository extends Repository<AuditEntry, Long> {
     /**
      * SearchAuditTrail: filter by tenant, aggregate (type and/or id), principal and an occurred-at time range.
      * Every filter is optional; an absent ({@code null}) parameter matches every row for that column.
+     *
+     * <p>The {@code CAST} on the time bounds is required: the PostgreSQL driver sends {@link Instant} parameters
+     * untyped, so a bare {@code ? IS NULL} fails with "could not determine data type of parameter".
      */
     @Query("""
             SELECT a FROM AuditEntry a
@@ -38,8 +41,8 @@ interface AuditEntryRepository extends Repository<AuditEntry, Long> {
               AND (:aggregateType IS NULL OR a.aggregateType = :aggregateType)
               AND (:aggregateId IS NULL OR a.aggregateId = :aggregateId)
               AND (:principal IS NULL OR a.principal = :principal)
-              AND (:from IS NULL OR a.occurredAt >= :from)
-              AND (:to IS NULL OR a.occurredAt <= :to)
+              AND (CAST(:from AS Instant) IS NULL OR a.occurredAt >= :from)
+              AND (CAST(:to AS Instant) IS NULL OR a.occurredAt <= :to)
             ORDER BY a.id DESC
             """)
     Page<AuditEntry> search(@Param("tenantId") String tenantId,

@@ -8,7 +8,7 @@ import java.util.Objects;
  * {@code aggregateType}, {@code aggregateId} and {@code action} are required; everything else is optional.
  *
  * @param occurredAt when the audited action happened; defaults to "now" ({@code AuditTrailService.append}) when
- *                    null, so most callers can omit it.
+ *                    null, so most callers can omit it. Truncated to microseconds before it is hashed and stored.
  */
 public record AppendAuditEntryCommand(
         String tenantId,
