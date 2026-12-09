@@ -1,6 +1,8 @@
 package com.opencrm.approval.event;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.approval.amendment.AmendmentQuoteFacts;
+import com.opencrm.approval.amendment.AmendmentQuoteFactsSource;
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
@@ -24,7 +26,9 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -100,20 +104,22 @@ class DiscountApprovalEventConsumerTest {
         return request;
     }
 
-    @ParameterizedTest(name = "margin delta {0} routes to {1}")
+    @ParameterizedTest(name = "margin delta {0} routes to canonical deal-desk tier {1}")
     @CsvSource({
-            "0, MANAGER",
-            "20, MANAGER",
-            "20.01, DIRECTOR",
-            "30, DIRECTOR",
-            "30.01, VP_SALES",
-            "75, VP_SALES"
+            "0, DEAL_DESK",
+            "20, DEAL_DESK",
+            "20.01, SALES_VP",
+            "30, SALES_VP",
+            "30.01, CFO",
+            "75, CFO"
     })
-    @DisplayName("tier thresholds are exclusive at 20 and 30")
+    @DisplayName("DRG-1010: tier thresholds route to canonical deal-desk tiers exclusive at 20 and 30")
     void tierThresholds(String marginDelta, String expectedTier) {
         consumer.handleDiscountApprovalRequired(event(marginDelta));
 
-        assertThat(saved().getApprovalTier()).isEqualTo(expectedTier);
+        ApprovalRequest created = saved();
+        assertThat(created.getApprovalTier()).isEqualTo(expectedTier);
+        assertThat(created.getSlaDeadline()).isEqualTo(created.getSubmittedAt().plus(Duration.ofHours(24)));
     }
 
     @Test
@@ -130,6 +136,7 @@ class DiscountApprovalEventConsumerTest {
         assertThat(request.getMarginDelta()).isEqualByComparingTo("25");
         assertThat(request.getCurrencyCode()).isEqualTo("USD");
         assertThat(request.getSubmittedAt()).isNotNull();
+        assertThat(request.getSlaDeadline()).isEqualTo(request.getSubmittedAt().plus(Duration.ofHours(24)));
         assertThat(request.getRequesterId()).as("the consumer acts as this service (ADR-016 decision 6)")
                 .isEqualTo("service:approval-routing");
     }
@@ -173,7 +180,7 @@ class DiscountApprovalEventConsumerTest {
         assertThat(older.getSupersededBy()).isEqualTo(100L);
         assertThat(older.getSupersededAt()).isNotNull();
         verify(approvalRequestRepository).save(older);
-        verify(discountTierShadow).recordAfterCommit(eq(100L), any(), eq("DIRECTOR"));
+        verify(discountTierShadow).recordAfterCommit(eq(100L), any(), eq("SALES_VP"));
     }
 
     @Test
@@ -283,7 +290,43 @@ class DiscountApprovalEventConsumerTest {
     void shadowReceivesTheAuthoritativeTier() {
         consumer.handleDiscountApprovalRequired(event("25"));
 
-        verify(discountTierShadow).recordAfterCommit(eq(100L), any(), eq("DIRECTOR"));
-        assertThat(saved().getApprovalTier()).isEqualTo("DIRECTOR");
+        verify(discountTierShadow).recordAfterCommit(eq(100L), any(), eq("SALES_VP"));
+        assertThat(saved().getApprovalTier()).isEqualTo("SALES_VP");
+    }
+
+    @Test
+    @DisplayName("DRG-1010: non-ramp events ignore event-supplied approvalTier and stamp server-derived slaDeadline and accountId")
+    void nonRampEventIgnoresSuppliedTierAndEnrichesAccountIdSafely() {
+        AmendmentQuoteFactsSource factsSource = org.mockito.Mockito.mock(AmendmentQuoteFactsSource.class);
+        when(factsSource.find("Q-1")).thenReturn(Optional.of(new AmendmentQuoteFacts(
+                "tenant-a", "USD", "1", false, false, null, false, null, "acct-from-quote")));
+        consumer.attachQuoteFactsSource(factsSource);
+        consumer.setSlaWindow(Duration.ofHours(12));
+
+        consumer.handleDiscountApprovalRequired(record("""
+                {"quoteId":"Q-1","lineId":"L-1","marginDelta":35,"requestedDiscount":40,"currencyCode":"USD",
+                 "tenantId":"tenant-a","approvalTier":"DEAL_DESK"}"""));
+
+        ApprovalRequest created = saved();
+        assertThat(created.getApprovalTier()).isEqualTo("CFO");
+        assertThat(created.getAccountId()).isEqualTo("acct-from-quote");
+        assertThat(created.getSlaDeadline()).isEqualTo(created.getSubmittedAt().plus(Duration.ofHours(12)));
+    }
+
+    @Test
+    @DisplayName("DRG-1010: transient quoteFacts failure or cross-tenant facts leave accountId null without failing consumer")
+    void quoteFactsFailureDoesNotBreakConsumer() {
+        AmendmentQuoteFactsSource failingSource = org.mockito.Mockito.mock(AmendmentQuoteFactsSource.class);
+        when(failingSource.find("Q-1")).thenThrow(new IllegalStateException("quote-service unreachable"));
+        consumer.attachQuoteFactsSource(failingSource);
+
+        consumer.handleDiscountApprovalRequired(record("""
+                {"quoteId":"Q-1","lineId":"L-1","marginDelta":10,"requestedDiscount":15,"currencyCode":"USD",
+                 "tenantId":"tenant-a"}"""));
+
+        ApprovalRequest created = saved();
+        assertThat(created.getApprovalTier()).isEqualTo("DEAL_DESK");
+        assertThat(created.getAccountId()).isNull();
+        assertThat(created.getSlaDeadline()).isNotNull();
     }
 }

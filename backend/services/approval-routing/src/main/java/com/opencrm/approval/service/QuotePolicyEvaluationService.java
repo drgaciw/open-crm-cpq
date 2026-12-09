@@ -124,6 +124,8 @@ public class QuotePolicyEvaluationService {
                 .quoteVersion(facts.quoteVersion())
                 .verdict(decision.verdict())
                 .breaches(decision.explainPolicyBreaches().stream().map(QuotePolicyEvaluationService::toDto).toList())
+                .requiresSecondApprover(decision.requiresSecondApprover())
+                .waivedBreaches(decision.waivedBreaches().stream().map(QuotePolicyEvaluationService::toDto).toList())
                 .build();
     }
 

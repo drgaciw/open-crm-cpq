@@ -35,6 +35,7 @@ public final class QuotePolicyEvaluator {
             List<PolicyExceptionGrant> exceptions,
             Instant now) {
         List<PolicyBreach> breaches = new ArrayList<>();
+        List<PolicyBreach> waivedBreaches = new ArrayList<>();
         List<Long> applied = new ArrayList<>();
         List<CommercialPolicy> applicable = policies == null ? List.of() : policies;
         for (CommercialPolicy policy : applicable) {
@@ -50,12 +51,16 @@ public final class QuotePolicyEvaluator {
                     continue;
                 }
                 PolicyBreach breach = breach(policy, threshold, quoteVersion);
-                if (breach != null && !honored(quoteVersion, breach, exceptions, now)) {
-                    breaches.add(breach);
+                if (breach != null) {
+                    if (honored(quoteVersion, breach, exceptions, now)) {
+                        waivedBreaches.add(breach);
+                    } else {
+                        breaches.add(breach);
+                    }
                 }
             }
         }
-        return new QuotePolicyDecision(verdict(breaches), breaches, applied);
+        return new QuotePolicyDecision(verdict(breaches), breaches, applied, waivedBreaches);
     }
 
 /**

@@ -83,6 +83,8 @@ class QuotePolicyEvaluationServiceTest {
         QuoteEvaluationDto pass = service.evaluate(request("10", "40", "tenant-1"));
         assertThat(pass.getVerdict()).isEqualTo(PolicyVerdict.PASS);
         assertThat(pass.getBreaches()).isEmpty();
+        assertThat(pass.isRequiresSecondApprover()).isFalse();
+        assertThat(pass.getWaivedBreaches()).isEmpty();
 
         QuoteEvaluationDto approval = service.evaluate(request("32", "40", "tenant-1"));
         assertThat(approval.getVerdict()).isEqualTo(PolicyVerdict.REQUIRES_APPROVAL);
@@ -182,12 +184,22 @@ class QuotePolicyEvaluationServiceTest {
         when(exceptions.findByQuoteIdAndQuoteVersionAndTenantIdAndDeletedFalse("42", 3L, "tenant-1"))
                 .thenReturn(List.of(stored(Instant.now().plusSeconds(600))));
 
-        assertThat(service.evaluate(request("32", "40", "tenant-1")).getVerdict()).isEqualTo(PolicyVerdict.PASS);
+        QuoteEvaluationDto waived = service.evaluate(request("32", "40", "tenant-1"));
+        assertThat(waived.getVerdict()).isEqualTo(PolicyVerdict.PASS);
+        assertThat(waived.getBreaches()).isEmpty();
+        assertThat(waived.isRequiresSecondApprover()).isTrue();
+        assertThat(waived.getWaivedBreaches()).singleElement().satisfies(breach -> {
+            assertThat(breach.getThresholdType()).isEqualTo(ThresholdType.DISCOUNT_PERCENT);
+            assertThat(breach.getActual()).isEqualTo("32");
+            assertThat(breach.getLimit()).isEqualTo("25");
+        });
 
         when(exceptions.findByQuoteIdAndQuoteVersionAndTenantIdAndDeletedFalse("42", 3L, "tenant-1"))
                 .thenReturn(List.of(stored(Instant.now().minusSeconds(60))));
-        assertThat(service.evaluate(request("32", "40", "tenant-1")).getVerdict())
-                .isEqualTo(PolicyVerdict.REQUIRES_APPROVAL);
+        QuoteEvaluationDto expired = service.evaluate(request("32", "40", "tenant-1"));
+        assertThat(expired.getVerdict()).isEqualTo(PolicyVerdict.REQUIRES_APPROVAL);
+        assertThat(expired.isRequiresSecondApprover()).isFalse();
+        assertThat(expired.getWaivedBreaches()).isEmpty();
     }
 
     private static PolicyException stored(Instant expiresAt) {

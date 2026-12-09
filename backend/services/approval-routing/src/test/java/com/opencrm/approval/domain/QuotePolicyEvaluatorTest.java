@@ -27,6 +27,8 @@ class QuotePolicyEvaluatorTest {
         assertThat(decision.verdict()).isEqualTo(PolicyVerdict.PASS);
         assertThat(decision.explainPolicyBreaches()).isEmpty();
         assertThat(decision.appliedPolicyIds()).containsExactly(7L);
+        assertThat(decision.requiresSecondApprover()).isFalse();
+        assertThat(decision.waivedBreaches()).isEmpty();
     }
 
     @Test
@@ -185,6 +187,12 @@ class QuotePolicyEvaluatorTest {
 
         assertThat(decision.verdict()).isEqualTo(PolicyVerdict.PASS);
         assertThat(decision.explainPolicyBreaches()).isEmpty();
+        assertThat(decision.requiresSecondApprover()).isTrue();
+        assertThat(decision.waivedBreaches()).singleElement().satisfies(breach -> {
+            assertThat(breach.thresholdType()).isEqualTo(ThresholdType.DISCOUNT_PERCENT);
+            assertThat(breach.actual()).isEqualTo("32");
+            assertThat(breach.limit()).isEqualTo("25");
+        });
     }
 
     @Test
@@ -199,6 +207,8 @@ class QuotePolicyEvaluatorTest {
                 NOW);
 
         assertThat(decision.verdict()).isEqualTo(PolicyVerdict.REQUIRES_APPROVAL);
+        assertThat(decision.requiresSecondApprover()).isFalse();
+        assertThat(decision.waivedBreaches()).isEmpty();
         assertThat(decision.explainPolicyBreaches()).singleElement()
                 .satisfies(breach -> assertThat(breach.thresholdType()).isEqualTo(ThresholdType.DISCOUNT_PERCENT));
     }
@@ -215,6 +225,8 @@ class QuotePolicyEvaluatorTest {
                 NOW);
 
         assertThat(decision.verdict()).isEqualTo(PolicyVerdict.REQUIRES_APPROVAL);
+        assertThat(decision.requiresSecondApprover()).isFalse();
+        assertThat(decision.waivedBreaches()).isEmpty();
         assertThat(decision.explainPolicyBreaches()).isNotEmpty();
     }
 
@@ -230,6 +242,8 @@ class QuotePolicyEvaluatorTest {
                 NOW);
 
         assertThat(decision.verdict()).isEqualTo(PolicyVerdict.REQUIRES_APPROVAL);
+        assertThat(decision.requiresSecondApprover()).isFalse();
+        assertThat(decision.waivedBreaches()).isEmpty();
     }
 
     private static PolicyExceptionGrant grant(long quoteVersion, String tenantId, Instant expiresAt) {

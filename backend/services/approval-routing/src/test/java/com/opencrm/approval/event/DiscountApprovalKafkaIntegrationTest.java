@@ -123,7 +123,7 @@ class DiscountApprovalKafkaIntegrationTest {
         ApprovalRequest current = one(quoteId, ApprovalStatus.PENDING);
         ApprovalRequest replaced = one(quoteId, ApprovalStatus.SUPERSEDED);
         assertThat(current.getMarginDelta().intValue()).isEqualTo(40);
-        assertThat(current.getApprovalTier()).isEqualTo("VP_SALES");
+        assertThat(current.getApprovalTier()).isEqualTo("CFO");
         assertThat(replaced.getMarginDelta().intValue()).isEqualTo(25);
         assertThat(replaced.getSupersededBy()).isEqualTo(current.getId());
         assertThat(replaced.getSupersededAt()).isNotNull();
