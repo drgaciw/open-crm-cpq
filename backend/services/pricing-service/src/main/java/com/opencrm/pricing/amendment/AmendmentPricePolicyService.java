@@ -8,9 +8,12 @@ import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.ChargeType;
 import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.CreditPolicy;
 import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.OverrideEvidence;
 import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.TerminationFeePolicy;
+import com.opencrm.pricing.amendment.ApprovalRefVerifier.ApprovalRefVerificationResult;
+import com.opencrm.pricing.currency.CurrencyRounding;
 import com.opencrm.pricing.renewal.PriceBookAsOfClient;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -46,14 +49,43 @@ public class AmendmentPricePolicyService {
     public static final String PRICEBOOK_CURRENCY_MISMATCH = "PRICEBOOK_CURRENCY_MISMATCH";
     public static final String PRICEBOOK_REGION_MISMATCH = "PRICEBOOK_REGION_MISMATCH";
     public static final String PRICEBOOK_INACTIVE = "PRICEBOOK_INACTIVE";
+    public static final String OVERRIDE_APPROVAL_TENANT_REQUIRED = "OVERRIDE_APPROVAL_TENANT_REQUIRED";
+    public static final String APPROVAL_REF_NOT_FOUND = "APPROVAL_REF_NOT_FOUND";
+    public static final String APPROVAL_REF_TENANT_MISMATCH = "APPROVAL_REF_TENANT_MISMATCH";
+    public static final String APPROVAL_REF_NOT_APPROVED = "APPROVAL_REF_NOT_APPROVED";
+    public static final String APPROVAL_REF_SUPERSEDED = "APPROVAL_REF_SUPERSEDED";
+    public static final String APPROVAL_VERIFIER_UNAVAILABLE = "APPROVAL_VERIFIER_UNAVAILABLE";
 
-    private static final BigDecimal ZERO_MONEY = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
     private static final BigDecimal FULL_PRORATION = BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP);
 
     private final ObjectProvider<PriceBookAsOfClient> priceBookAsOfClient;
+    private final ObjectProvider<ApprovalRefVerifier> approvalRefVerifier;
+    private final CurrencyRounding currencyRounding;
+
+    @Autowired
+    public AmendmentPricePolicyService(
+            ObjectProvider<PriceBookAsOfClient> priceBookAsOfClient,
+            ObjectProvider<ApprovalRefVerifier> approvalRefVerifier,
+            ObjectProvider<CurrencyRounding> currencyRoundingProvider) {
+        this(
+                priceBookAsOfClient,
+                approvalRefVerifier,
+                currencyRoundingProvider == null ? null : currencyRoundingProvider.getIfAvailable());
+    }
+
+    public AmendmentPricePolicyService(
+            ObjectProvider<PriceBookAsOfClient> priceBookAsOfClient,
+            ObjectProvider<ApprovalRefVerifier> approvalRefVerifier,
+            CurrencyRounding currencyRounding) {
+        this.priceBookAsOfClient = priceBookAsOfClient;
+        this.approvalRefVerifier = approvalRefVerifier;
+        this.currencyRounding = currencyRounding != null
+                ? currencyRounding
+                : new CurrencyRounding(RoundingMode.HALF_UP);
+    }
 
     public AmendmentPricePolicyService(ObjectProvider<PriceBookAsOfClient> priceBookAsOfClient) {
-        this.priceBookAsOfClient = priceBookAsOfClient;
+        this(priceBookAsOfClient, null, (CurrencyRounding) null);
     }
 
     static AmendmentPricePolicyService withoutPriceBookClient() {
@@ -61,10 +93,28 @@ public class AmendmentPricePolicyService {
     }
 
     static AmendmentPricePolicyService withPriceBookAsOfClient(PriceBookAsOfClient client) {
-        return new AmendmentPricePolicyService(new SingleClientProvider(client));
+        return new AmendmentPricePolicyService(new SingleObjectProvider<>(client), null, (CurrencyRounding) null);
+    }
+
+    static AmendmentPricePolicyService withApprovalRefVerifier(ApprovalRefVerifier verifier) {
+        return new AmendmentPricePolicyService(null, new SingleObjectProvider<>(verifier), (CurrencyRounding) null);
+    }
+
+    static AmendmentPricePolicyService withDependencies(
+            PriceBookAsOfClient priceBookClient,
+            ApprovalRefVerifier verifier,
+            CurrencyRounding currencyRounding) {
+        return new AmendmentPricePolicyService(
+                new SingleObjectProvider<>(priceBookClient),
+                new SingleObjectProvider<>(verifier),
+                currencyRounding);
     }
 
     public AmendmentPricePolicyResponse evaluate(AmendmentPricePolicyRequest request) {
+        return evaluate(request, null);
+    }
+
+    public AmendmentPricePolicyResponse evaluate(AmendmentPricePolicyRequest request, String tenantId) {
         if (request == null) {
             throw unprocessable("Amendment price policy request is required", INVALID_AMENDMENT_PRICE_INPUT);
         }
@@ -181,6 +231,7 @@ public class AmendmentPricePolicyService {
                     }
                     throw unprocessable("overrideValue must be >= 0", OVERRIDE_V14_FIELDS_REQUIRED);
                 }
+                verifyApprovalReferenceFailClosed(request.approvalRef().trim(), tenantId);
                 effectiveUnitPrice = unitScale(request.overrideValue());
                 overrideEvidence = new OverrideEvidence(
                         request.overrideActor().trim(),
@@ -196,33 +247,35 @@ public class AmendmentPricePolicyService {
         Integer billingPeriodDays = request.billingPeriodDays();
         BigDecimal prorationFactor = computeProrationFactor(remainingDays, billingPeriodDays);
 
+        BigDecimal zeroMoney = money(BigDecimal.ZERO, currencyCode);
         BigDecimal rawExtended = money(effectiveUnitPrice
                 .multiply(quantity, MathContext.DECIMAL128)
-                .multiply(prorationFactor, MathContext.DECIMAL128));
+                .multiply(prorationFactor, MathContext.DECIMAL128), currencyCode);
 
         if (chargeType == ChargeType.ONE_TIME && rawExtended.signum() < 0) {
             throw unprocessable("Negative ONE_TIME charge amount is forbidden (OQ-550-12)",
                     NEGATIVE_ONE_TIME_FORBIDDEN);
         }
 
-        BigDecimal terminationFeeAmount = resolveTerminationFee(terminationFeePolicy, request.explicitTerminationFee());
+        BigDecimal terminationFeeAmount = resolveTerminationFee(
+                terminationFeePolicy, request.explicitTerminationFee(), currencyCode);
 
         BigDecimal grossAmount;
         BigDecimal creditAmount;
         BigDecimal netAmount;
         if (rawExtended.signum() < 0) {
-            grossAmount = ZERO_MONEY;
+            grossAmount = zeroMoney;
             if (creditPolicy == CreditPolicy.NO_CREDIT) {
-                creditAmount = ZERO_MONEY;
-                netAmount = money(terminationFeeAmount);
+                creditAmount = zeroMoney;
+                netAmount = money(terminationFeeAmount, currencyCode);
             } else {
                 creditAmount = rawExtended.abs();
-                netAmount = money(rawExtended.add(terminationFeeAmount));
+                netAmount = money(rawExtended.add(terminationFeeAmount), currencyCode);
             }
         } else {
             grossAmount = rawExtended;
-            creditAmount = ZERO_MONEY;
-            netAmount = money(grossAmount.add(terminationFeeAmount));
+            creditAmount = zeroMoney;
+            netAmount = money(grossAmount.add(terminationFeeAmount), currencyCode);
         }
 
         String traceDigest = computeDigest(
@@ -269,30 +322,96 @@ public class AmendmentPricePolicyService {
                 .divide(BigDecimal.valueOf(billingPeriodDays), 6, RoundingMode.HALF_UP);
     }
 
-    private static BigDecimal resolveTerminationFee(TerminationFeePolicy policy, BigDecimal explicitFee) {
+    private void verifyApprovalReferenceFailClosed(String approvalRef, String tenantId) {
+        ApprovalRefVerifier verifier = approvalRefVerifier == null ? null : approvalRefVerifier.getIfAvailable();
+        if (verifier == null) {
+            throw unprocessable(
+                    "OVERRIDE mode requires an active approval reference verifier; failing closed",
+                    APPROVAL_VERIFIER_UNAVAILABLE);
+        }
+        if (isBlank(tenantId)) {
+            throw unprocessable(
+                    "Verified tenant identity is required to validate OVERRIDE approvalRef",
+                    OVERRIDE_APPROVAL_TENANT_REQUIRED);
+        }
+        String normalizedTenant = tenantId.trim();
+        ApprovalRefVerificationResult result;
+        try {
+            result = verifier.verify(approvalRef, normalizedTenant);
+        } catch (RuntimeException ex) {
+            throw unprocessable(
+                    "Approval reference verification failed; refusing OVERRIDE fail-closed",
+                    APPROVAL_VERIFIER_UNAVAILABLE);
+        }
+        if (result == null || result.status() == null) {
+            throw unprocessable(
+                    "Approval reference verification returned no status; refusing OVERRIDE fail-closed",
+                    APPROVAL_VERIFIER_UNAVAILABLE);
+        }
+        switch (result.status()) {
+            case VALID_APPROVED -> {
+                if (!result.valid()) {
+                    throw unprocessable(
+                            "Approval reference verification returned invalid APPROVED state",
+                            APPROVAL_VERIFIER_UNAVAILABLE);
+                }
+                if (result.tenantId() != null && !result.tenantId().trim().equals(normalizedTenant)) {
+                    throw unprocessable(
+                            "Approval reference belongs to a different tenant",
+                            APPROVAL_REF_TENANT_MISMATCH);
+                }
+            }
+            case NOT_FOUND -> throw unprocessable(
+                    "Approval reference '" + approvalRef + "' was not found",
+                    APPROVAL_REF_NOT_FOUND);
+            case TENANT_MISMATCH -> throw unprocessable(
+                    "Approval reference '" + approvalRef + "' does not belong to the caller tenant",
+                    APPROVAL_REF_TENANT_MISMATCH);
+            case NOT_APPROVED -> throw unprocessable(
+                    "Approval reference '" + approvalRef + "' is not in APPROVED status",
+                    APPROVAL_REF_NOT_APPROVED);
+            case SUPERSEDED -> throw unprocessable(
+                    "Approval reference '" + approvalRef + "' has been superseded",
+                    APPROVAL_REF_SUPERSEDED);
+            case VERIFIER_UNAVAILABLE -> throw unprocessable(
+                    "Approval reference verifier is unavailable; refusing OVERRIDE fail-closed",
+                    APPROVAL_VERIFIER_UNAVAILABLE);
+        }
+    }
+
+    private BigDecimal resolveTerminationFee(
+            TerminationFeePolicy policy,
+            BigDecimal explicitFee,
+            String currencyCode) {
         if (policy == TerminationFeePolicy.NO_FEE) {
-            return ZERO_MONEY;
+            return money(BigDecimal.ZERO, currencyCode);
         }
         if (explicitFee == null || explicitFee.signum() < 0) {
             throw unprocessable("EXPLICIT_FEE policy requires explicitTerminationFee >= 0",
                     INVALID_AMENDMENT_PRICE_INPUT);
         }
-        return money(explicitFee);
+        return money(explicitFee, currencyCode);
     }
 
     private static String validateCurrency(String currencyCode) {
         if (currencyCode == null || !currencyCode.trim().matches("^[A-Z]{3}$")) {
             throw unprocessable("currencyCode must be three upper-case letters", INVALID_AMENDMENT_PRICE_INPUT);
         }
-        return currencyCode.trim();
+        String normalized = currencyCode.trim();
+        try {
+            CurrencyRounding.fractionDigitsOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw unprocessable(ex.getMessage(), INVALID_AMENDMENT_PRICE_INPUT);
+        }
+        return normalized;
     }
 
     private static BigDecimal unitScale(BigDecimal value) {
         return value.setScale(4, RoundingMode.HALF_UP);
     }
 
-    private static BigDecimal money(BigDecimal value) {
-        return value.setScale(2, RoundingMode.HALF_UP);
+    private BigDecimal money(BigDecimal value, String currencyCode) {
+        return currencyRounding.round(value, currencyCode);
     }
 
     private static boolean isBlank(String value) {
@@ -369,30 +488,30 @@ public class AmendmentPricePolicyService {
         }
     }
 
-    private record SingleClientProvider(PriceBookAsOfClient client) implements ObjectProvider<PriceBookAsOfClient> {
+    private record SingleObjectProvider<T>(T value) implements ObjectProvider<T> {
         @Override
-        public PriceBookAsOfClient getObject(Object... args) throws BeansException {
-            return client;
+        public T getObject(Object... args) throws BeansException {
+            return value;
         }
 
         @Override
-        public PriceBookAsOfClient getIfAvailable() throws BeansException {
-            return client;
+        public T getIfAvailable() throws BeansException {
+            return value;
         }
 
         @Override
-        public PriceBookAsOfClient getIfUnique() throws BeansException {
-            return client;
+        public T getIfUnique() throws BeansException {
+            return value;
         }
 
         @Override
-        public PriceBookAsOfClient getObject() throws BeansException {
-            return client;
+        public T getObject() throws BeansException {
+            return value;
         }
 
         @Override
-        public Iterator<PriceBookAsOfClient> iterator() {
-            return client == null ? List.<PriceBookAsOfClient>of().iterator() : List.of(client).iterator();
+        public Iterator<T> iterator() {
+            return value == null ? List.<T>of().iterator() : List.of(value).iterator();
         }
     }
 }

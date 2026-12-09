@@ -206,6 +206,83 @@ class RateTierDeterminismAndParityTest {
         assertThat(differentQty.traceDigest()).isNotEqualTo(run1.traceDigest());
     }
 
+    @Test
+    void drg1024AcUt1Through7ExactFixturesBoundariesValidationAndHundredReplayDeterminism() {
+        List<RateTierEvaluator.TierSpec> perUnitTiers = List.of(
+                new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, new BigDecimal("1000"),
+                        new BigDecimal("0.1000"), BigDecimal.ZERO),
+                new RateTierEvaluator.TierSpec(2, new BigDecimal("1000"), new BigDecimal("5000"),
+                        new BigDecimal("0.0800"), BigDecimal.ZERO),
+                new RateTierEvaluator.TierSpec(3, new BigDecimal("5000"), null,
+                        new BigDecimal("0.0500"), BigDecimal.ZERO));
+
+        List<RateTierEvaluator.TierSpec> stairstepTiers = List.of(
+                new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, new BigDecimal("1000"),
+                        BigDecimal.ZERO, new BigDecimal("50.00")),
+                new RateTierEvaluator.TierSpec(2, new BigDecimal("1000"), new BigDecimal("5000"),
+                        BigDecimal.ZERO, new BigDecimal("150.00")),
+                new RateTierEvaluator.TierSpec(3, new BigDecimal("5000"), null,
+                        BigDecimal.ZERO, new BigDecimal("250.00")));
+
+        var graduated = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-drg1024-grad", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null, perUnitTiers);
+        var volume = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-drg1024-vol", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.VOLUME, "CALL", VALID_FROM, null, perUnitTiers);
+        var stairstep = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-drg1024-stair", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.STAIRSTEP, "CALL", VALID_FROM, null, stairstepTiers);
+
+        // AC-UT-1: GRADUATED 6500 -> 1000*0.10 + 4000*0.08 + 1500*0.05 = 495.00
+        var grad6500 = RateTierEvaluator.evaluate(graduated, new BigDecimal("6500"), AS_OF);
+        assertThat(grad6500.totalAmount()).isEqualTo(new BigDecimal("495.00"));
+        assertThat(grad6500.tierBreakdowns()).hasSize(3);
+
+        // AC-UT-2: VOLUME 6500 -> 6500*0.05 = 325.00
+        var vol6500 = RateTierEvaluator.evaluate(volume, new BigDecimal("6500"), AS_OF);
+        assertThat(vol6500.totalAmount()).isEqualTo(new BigDecimal("325.00"));
+        assertThat(vol6500.tierBreakdowns()).singleElement()
+                .satisfies(b -> assertThat(b.tierOrder()).isEqualTo(3));
+
+        // AC-UT-3: STAIRSTEP 6500 -> Tier 3 flat 250.00
+        var stair6500 = RateTierEvaluator.evaluate(stairstep, new BigDecimal("6500"), AS_OF);
+        assertThat(stair6500.totalAmount()).isEqualTo(new BigDecimal("250.00"));
+        assertThat(stair6500.tierBreakdowns()).singleElement()
+                .satisfies(b -> assertThat(b.tierOrder()).isEqualTo(3));
+
+        // AC-UT-4/5: Exact boundary 1000 stays in Tier 1 [0, 1000]; 1000.0001 enters Tier 2 (1000, 5000]
+        assertThat(RateTierEvaluator.evaluate(graduated, new BigDecimal("1000"), AS_OF).tierBreakdowns()).hasSize(1);
+        assertThat(RateTierEvaluator.evaluate(graduated, new BigDecimal("1000.0001"), AS_OF).tierBreakdowns()).hasSize(2);
+        assertThat(RateTierEvaluator.evaluate(volume, new BigDecimal("1000"), AS_OF)
+                .tierBreakdowns().getFirst().tierOrder()).isEqualTo(1);
+        assertThat(RateTierEvaluator.evaluate(volume, new BigDecimal("1000.0001"), AS_OF)
+                .tierBreakdowns().getFirst().tierOrder()).isEqualTo(2);
+        assertThat(RateTierEvaluator.evaluate(stairstep, new BigDecimal("1000"), AS_OF).totalAmount())
+                .isEqualTo(new BigDecimal("50.00"));
+        assertThat(RateTierEvaluator.evaluate(stairstep, new BigDecimal("1000.0001"), AS_OF).totalAmount())
+                .isEqualTo(new BigDecimal("150.00"));
+
+        // AC-UT-6: INVALID_SCHEDULE rejected on gap
+        List<RateTierEvaluator.TierSpec> gapped = List.of(
+                new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, new BigDecimal("1000"),
+                        new BigDecimal("0.1000"), BigDecimal.ZERO),
+                new RateTierEvaluator.TierSpec(2, new BigDecimal("1001"), null,
+                        new BigDecimal("0.0800"), BigDecimal.ZERO));
+        assertThatThrownBy(() -> RateTierEvaluator.validateAndNormalizeTiers(gapped))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getErrorCode()).isEqualTo(RateTierEvaluator.INVALID_SCHEDULE_CODE);
+                });
+
+        // AC-UT-7: 100 replays produce identical totalAmount, breakdowns, and SHA-256 traceDigest
+        for (int i = 0; i < 100; i++) {
+            var replay = RateTierEvaluator.evaluate(graduated, new BigDecimal("6500"), AS_OF);
+            assertThat(replay).isEqualTo(grad6500);
+            assertThat(replay.traceDigest()).isEqualTo(grad6500.traceDigest());
+        }
+    }
+
     private static RateTierEvaluator.ScheduleSnapshot standardThreeTierSnapshot(RateTierModel model) {
         return new RateTierEvaluator.ScheduleSnapshot(
                 "sched-parity-1", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
