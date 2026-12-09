@@ -27,7 +27,14 @@ public interface PriceBookAsOfClient {
     record ResolvedAsOfPrice(
             BigDecimal listUnit,
             String versionId,
-            LocalDate effectiveDate
+            LocalDate effectiveDate,
+            String currency,
+            String region,
+            Long priceBookId,
+            Boolean active
     ) {
+        public ResolvedAsOfPrice(BigDecimal listUnit, String versionId, LocalDate effectiveDate) {
+            this(listUnit, versionId, effectiveDate, null, null, null, null);
+        }
     }
 }

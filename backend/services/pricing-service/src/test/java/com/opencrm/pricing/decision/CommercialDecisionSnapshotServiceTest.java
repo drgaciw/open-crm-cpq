@@ -12,12 +12,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -192,6 +201,127 @@ class CommercialDecisionSnapshotServiceTest {
         when(repository.findByIdAndTenantId(id, "other-tenant")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getById("other-tenant", id))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("DRG-1017 recovers concurrent DataIntegrityViolationException in a fresh read-only REQUIRES_NEW transaction (replay or 409 conflict)")
+    void recoversRaceOutsideFailedWriteTransactionInFreshReadOnlyRequiresNewTx() {
+        List<TransactionDefinition> observedDefs = new ArrayList<>();
+        PlatformTransactionManager recordingTxManager = new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                observedDefs.add(definition);
+                return new SimpleTransactionStatus();
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {
+            }
+        };
+
+        CommercialDecisionSnapshotService txService = new CommercialDecisionSnapshotService(
+                repository,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                singleProvider(recordingTxManager));
+
+        ConfirmCommercialDecisionRequest req = baseRequest("idem-race", Map.of("qty", 10), new BigDecimal("100.00"), false);
+        String canonicalInputs = txService.canonicalizeJson(req.inputsJson(), "inputsJson");
+        String canonicalOutputs = txService.canonicalizeJson(req.outputsJson(), "outputsJson");
+        String canonicalExplanations = txService.canonicalizeJson(req.explanationsJson(), "explanationsJson");
+        String expectedDigest = txService.computeSnapshotDigest(
+                TENANT_A, req.quoteId(), req.quoteLineId(), req.policyId(), req.policyVersion(),
+                req.pricingMode(), req.scheduleRevision(), req.currencyCode(),
+                new BigDecimal("100.0000"), new BigDecimal("1000.0000"),
+                canonicalInputs, canonicalOutputs, canonicalExplanations);
+
+        CommercialDecisionSnapshot winner = CommercialDecisionSnapshot.builder()
+                .id(UUID.randomUUID())
+                .tenantId(TENANT_A)
+                .idempotencyKey("idem-race")
+                .quoteId(req.quoteId())
+                .quoteLineId(req.quoteLineId())
+                .policyId(req.policyId())
+                .policyVersion(req.policyVersion())
+                .pricingMode(req.pricingMode())
+                .scheduleRevision(req.scheduleRevision())
+                .currencyCode(req.currencyCode())
+                .confirmedUnitPrice(new BigDecimal("100.0000"))
+                .confirmedExtendedAmount(new BigDecimal("1000.0000"))
+                .inputsJson(canonicalInputs)
+                .outputsJson(canonicalOutputs)
+                .explanationsJson(canonicalExplanations)
+                .snapshotDigest(expectedDigest)
+                .actorId("oid-winner")
+                .confirmedAt(FIXED_NOW)
+                .retentionUntil(FIXED_NOW.plusSeconds(86400))
+                .build();
+
+        // 1. Identical concurrent race: initial read empty -> saveAndFlush throws 23505 -> fresh read-only REQUIRES_NEW returns winner
+        when(repository.findByTenantIdAndIdempotencyKey(TENANT_A, "idem-race"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(winner));
+        when(repository.saveAndFlush(any(CommercialDecisionSnapshot.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
+
+        CommercialDecisionSnapshotDto replayed = txService.confirm(TENANT_A, "oid-loser", req);
+        assertThat(replayed.idempotentReplay()).isTrue();
+        assertThat(replayed.id()).isEqualTo(winner.getId());
+        assertThat(replayed.snapshotDigest()).isEqualTo(expectedDigest);
+
+        // Verify 3 separate REQUIRES_NEW transactions: initial read (ro), failed write (rw), recovery read (ro)
+        assertThat(observedDefs).hasSize(3);
+        assertThat(observedDefs).allSatisfy(def ->
+                assertThat(def.getPropagationBehavior()).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW));
+        assertThat(observedDefs.get(0).isReadOnly()).isTrue();
+        assertThat(observedDefs.get(1).isReadOnly()).isFalse();
+        assertThat(observedDefs.get(2).isReadOnly()).isTrue();
+
+        // 2. Conflicting concurrent race -> 409 IDEMPOTENCY_CONFLICT
+        when(repository.findByTenantIdAndIdempotencyKey(TENANT_A, "idem-race"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(winner));
+        ConfirmCommercialDecisionRequest conflicting =
+                baseRequest("idem-race", Map.of("qty", 10), new BigDecimal("110.00"), false);
+        assertThatThrownBy(() -> txService.confirm(TENANT_A, "oid-loser", conflicting))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(CommercialDecisionSnapshotService.IDEMPOTENCY_CONFLICT);
+                });
+    }
+
+    private static ObjectProvider<PlatformTransactionManager> singleProvider(PlatformTransactionManager manager) {
+        return new ObjectProvider<>() {
+            @Override
+            public PlatformTransactionManager getObject(Object... args) throws BeansException {
+                return manager;
+            }
+
+            @Override
+            public PlatformTransactionManager getIfAvailable() throws BeansException {
+                return manager;
+            }
+
+            @Override
+            public PlatformTransactionManager getIfUnique() throws BeansException {
+                return manager;
+            }
+
+            @Override
+            public PlatformTransactionManager getObject() throws BeansException {
+                return manager;
+            }
+
+            @Override
+            public Iterator<PlatformTransactionManager> iterator() {
+                return List.of(manager).iterator();
+            }
+        };
     }
 
     private static ConfirmCommercialDecisionRequest baseRequest(
