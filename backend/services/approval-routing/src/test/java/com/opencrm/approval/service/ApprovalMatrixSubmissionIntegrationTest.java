@@ -1,6 +1,9 @@
 package com.opencrm.approval.service;
 
 import com.opencrm.approval.ApprovalRoutingApplication;
+import com.opencrm.approval.domain.ApprovalRequest;
+import com.opencrm.approval.domain.ApprovalStatus;
+import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.domain.MatrixStepMode;
 import com.opencrm.approval.domain.QuoteApprovalTier;
 import com.opencrm.approval.domain.ThresholdType;
@@ -11,7 +14,10 @@ import com.opencrm.approval.dto.MatrixRuleRequest;
 import com.opencrm.approval.dto.PolicyBreachRequest;
 import com.opencrm.approval.dto.SubmitForApprovalRequest;
 import com.opencrm.approval.domain.PolicyVerdict;
+import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.exception.ResourceNotFoundException;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -69,6 +75,8 @@ class ApprovalMatrixSubmissionIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private ApprovalService approvals;
+    @Autowired
+    private ApprovalRequestRepository requestRepository;
     @Autowired
     private PlatformTransactionManager transactions;
 
@@ -214,6 +222,137 @@ class ApprovalMatrixSubmissionIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM approval_requests WHERE id = ? AND sla_deadline IS NOT NULL",
                 Integer.class, created.get(2).getId())).isEqualTo(1);
+    }
+
+    @Test
+    void pendingAmendmentRowDoesNotStandInOrConflictWithMatrixSubmit() {
+        MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
+        ApprovalMatrixDto defined = matrices.define(DefineApprovalMatrixRequest.builder()
+                .name("DRG-1008 Matrix " + System.nanoTime())
+                .rules(List.of(rule(1, MatrixStepMode.SERIAL, QuoteApprovalTier.DEAL_DESK)))
+                .build());
+
+        // (a) Pending CONTRACT_MODIFICATION on SAME quoteVersion ("7") must not stand in for matrix submit
+        ApprovalRequest sameVersionAmendment = requestRepository.saveAndFlush(ApprovalRequest.builder()
+                .quoteId("Q-1008-SAME")
+                .quoteVersion("7")
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier("SALES_VP")
+                .tenantId(MatrixSessions.TENANT_A)
+                .requesterId(com.opencrm.security.test.TestTokens.oidOf("seller"))
+                .submittedAt(java.time.Instant.now())
+                .build());
+
+        MatrixSessions.service("quote-service");
+        List<ApprovalRequestDto> createdSame = matrices.submitForApproval(SubmitForApprovalRequest.builder()
+                .quoteId("Q-1008-SAME")
+                .quoteVersion("7")
+                .verdict(PolicyVerdict.REQUIRES_APPROVAL)
+                .quoteTenantId(MatrixSessions.TENANT_A)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
+                .matrixId(defined.getId())
+                .breaches(List.of(PolicyBreachRequest.builder()
+                        .breachType("DISCOUNT_PERCENT")
+                        .amount(new BigDecimal("25000"))
+                        .build()))
+                .build());
+        assertThat(createdSame).hasSize(1);
+        assertThat(createdSame.get(0).getId()).isNotEqualTo(sameVersionAmendment.getId());
+        assertThat(createdSame.get(0).getApprovalType()).isNotEqualTo(ApprovalType.CONTRACT_MODIFICATION);
+
+        // (b) Pending CONTRACT_MODIFICATION on DIFFERENT quoteVersion ("6") must not throw 409 APPROVAL_ALREADY_OPEN
+        ApprovalRequest diffVersionAmendment = requestRepository.saveAndFlush(ApprovalRequest.builder()
+                .quoteId("Q-1008-DIFF")
+                .quoteVersion("6")
+                .approvalType(ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier("DEAL_DESK")
+                .tenantId(MatrixSessions.TENANT_A)
+                .requesterId(com.opencrm.security.test.TestTokens.oidOf("seller"))
+                .submittedAt(java.time.Instant.now())
+                .build());
+
+        List<ApprovalRequestDto> createdDiff = matrices.submitForApproval(SubmitForApprovalRequest.builder()
+                .quoteId("Q-1008-DIFF")
+                .quoteVersion("7")
+                .verdict(PolicyVerdict.REQUIRES_APPROVAL)
+                .quoteTenantId(MatrixSessions.TENANT_A)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
+                .matrixId(defined.getId())
+                .breaches(List.of(PolicyBreachRequest.builder()
+                        .breachType("DISCOUNT_PERCENT")
+                        .amount(new BigDecimal("25000"))
+                        .build()))
+                .build());
+        assertThat(createdDiff).hasSize(1);
+        assertThat(createdDiff.get(0).getId()).isNotEqualTo(diffVersionAmendment.getId());
+    }
+
+    @Test
+    void matrixAccountIdStampingAndIdentical404ForCrossAccountAndMissingAccount() {
+        MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
+        ApprovalMatrixDto defined = matrices.define(DefineApprovalMatrixRequest.builder()
+                .name("DRG-1009 Matrix " + System.nanoTime())
+                .rules(List.of(rule(1, MatrixStepMode.SERIAL, QuoteApprovalTier.DEAL_DESK)))
+                .build());
+
+        MatrixSessions.service("quote-service");
+        Long acctAId = submitWithAccount(defined.getId(), "Q-1009-A", "acct-a");
+        Long acctBId = submitWithAccount(defined.getId(), "Q-1009-B", "acct-b");
+        Long missingAcctId = submitWithAccount(defined.getId(), "Q-1009-NULL", null);
+
+        assertThat(jdbc.queryForObject("SELECT account_id FROM approval_requests WHERE id = ?", String.class, acctAId))
+                .isEqualTo("acct-a");
+        assertThat(jdbc.queryForObject("SELECT account_id FROM approval_requests WHERE id = ?", String.class, acctBId))
+                .isEqualTo("acct-b");
+        assertThat(jdbc.queryForObject("SELECT account_id FROM approval_requests WHERE id = ?", String.class, missingAcctId))
+                .isNull();
+
+        MatrixSessions.userInAccount("desk-acct-a", MatrixSessions.TENANT_A, "acct-a", "DealDesk");
+        assertThat(inboxForQuote("Q-1009-A")).extracting(ApprovalRequestDto::getId).containsExactly(acctAId);
+        assertThat(inboxForQuote("Q-1009-B")).isEmpty();
+        assertThat(inboxForQuote("Q-1009-NULL")).isEmpty();
+
+        // Cross-account, missing-account, and nonexistent IDs all answer identical 404 RESOURCE_NOT_FOUND
+        assertNotFound(() -> approvals.getById(acctBId));
+        assertNotFound(() -> approvals.getById(missingAcctId));
+        assertNotFound(() -> approvals.getById(999_999L));
+        assertNotFound(() -> approvals.approve(acctBId));
+        assertNotFound(() -> approvals.approve(missingAcctId));
+        assertNotFound(() -> approvals.approve(999_999L));
+
+        // Matching-account row succeeds cleanly
+        ApprovalRequestDto granted = approvals.approve(acctAId);
+        assertThat(granted.getStatus()).isEqualTo(ApprovalStatus.APPROVED);
+    }
+
+    private Long submitWithAccount(Long matrixId, String quoteId, String quoteAccountId) {
+        List<ApprovalRequestDto> created = matrices.submitForApproval(SubmitForApprovalRequest.builder()
+                .quoteId(quoteId)
+                .quoteVersion("1")
+                .verdict(PolicyVerdict.REQUIRES_APPROVAL)
+                .quoteTenantId(MatrixSessions.TENANT_A)
+                .quoteAccountId(quoteAccountId)
+                .actingUserId(com.opencrm.security.test.TestTokens.oidOf("seller"))
+                .matrixId(matrixId)
+                .breaches(List.of(PolicyBreachRequest.builder()
+                        .breachType("DISCOUNT_PERCENT")
+                        .amount(new BigDecimal("25000"))
+                        .build()))
+                .build());
+        assertThat(created).hasSize(1);
+        return created.get(0).getId();
+    }
+
+    private static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(ResourceNotFoundException.class)
+                .satisfies(ex -> {
+                    ResourceNotFoundException nf = (ResourceNotFoundException) ex;
+                    assertThat(nf.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(nf.getErrorCode()).isEqualTo("RESOURCE_NOT_FOUND");
+                });
     }
 
     /** Roles before the last share step 1 in the given mode; the last role is a serial step 2. */

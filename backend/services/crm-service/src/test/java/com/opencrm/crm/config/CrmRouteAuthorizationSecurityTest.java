@@ -250,7 +250,7 @@ class CrmRouteAuthorizationSecurityTest {
         assertEquals(403, call(r(HttpMethod.PATCH, "/api/v1/field-definitions/1"), seller));
     }
 
-    private enum Access { COMMERCIAL, ADMIN, SALES_OPS_HELD }
+    private enum Access { COMMERCIAL, ADMIN, SALES_OPS_HELD, APPROVER }
 
     /** Scans the real controllers lazily (no instances), so only the mapping metadata is registered. */
     @EnableWebMvc
@@ -279,6 +279,11 @@ class CrmRouteAuthorizationSecurityTest {
             boolean values = p.matches("/api/v1/field-definitions/[^/]+/values");
             return get || (values && (route.method() == HttpMethod.PUT || route.method() == HttpMethod.DELETE))
                     ? Access.COMMERCIAL : Access.ADMIN;
+        }
+        if (p.startsWith("/api/v1/deal-registrations")) {
+            return (route.method() == HttpMethod.POST
+                    && (p.matches("/api/v1/deal-registrations/[^/]+/(approve|reject)")))
+                    ? Access.APPROVER : Access.COMMERCIAL;
         }
         if (p.matches("/api/v1/(leads|deals|contacts|organizations|activities|guided-sessions|saved-views)(/.*)?")) {
             return Access.COMMERCIAL;
@@ -338,7 +343,8 @@ class CrmRouteAuthorizationSecurityTest {
             Access access = expected(route);
             check(wrong, route, "anonymous", call(route, null), 401);
             check(wrong, route, "no role", call(route, roleless), 403);
-            check(wrong, route, "CPQ.User", call(route, seller), access == Access.ADMIN ? 403 : 200);
+            check(wrong, route, "CPQ.User", call(route, seller),
+                    access == Access.ADMIN || access == Access.APPROVER ? 403 : 200);
             check(wrong, route, "Admin", call(route, admin), 200);
             check(wrong, route, "SalesOps.AccountMerge", call(route, salesOps),
                     access == Access.SALES_OPS_HELD ? 200 : 403);

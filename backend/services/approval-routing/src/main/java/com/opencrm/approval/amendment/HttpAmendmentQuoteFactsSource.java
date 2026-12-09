@@ -92,7 +92,8 @@ final class HttpAmendmentQuoteFactsSource implements AmendmentQuoteFactsSource {
                 Oq17Derivation.backdatingTriggered(quote),
                 arr.delta(),
                 arr.unknown(),
-                financeThreshold);
+                financeThreshold,
+                quote.accountId());
     }
 
     private void requireComplete(Oq17Derivation.Snapshot quote) {
@@ -180,8 +181,10 @@ final class HttpAmendmentQuoteFactsSource implements AmendmentQuoteFactsSource {
             }
             Long version = data.path("version").isNumber() ? data.path("version").longValue() : null;
             Long observed = data.path("observedRevision").isNumber() ? data.path("observedRevision").longValue() : null;
+            String accountId = firstNonBlank(text(data, "customerExternalId"), text(data, "accountId"));
             return new Oq17Derivation.Snapshot(
                     text(data, "tenantId"),
+                    accountId,
                     text(data, "currency"),
                     version,
                     text(data, "dealType"),
@@ -215,6 +218,16 @@ final class HttpAmendmentQuoteFactsSource implements AmendmentQuoteFactsSource {
         }
         String text = value.asText();
         return text == null || text.isBlank() ? null : text;
+    }
+
+    private static String firstNonBlank(String primary, String fallback) {
+        if (primary != null && !primary.isBlank()) {
+            return primary.strip();
+        }
+        if (fallback != null && !fallback.isBlank()) {
+            return fallback.strip();
+        }
+        return null;
     }
 
     private static BigDecimal decimal(JsonNode node, String field) {

@@ -22,6 +22,7 @@ import org.springframework.web.client.RestClientException;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * HTTP client for approval-routing (canonical approval writer for S2C-12).
@@ -52,6 +53,7 @@ public class ApprovalRoutingClient {
     private static final ParameterizedTypeReference<ApiResponse<AmendmentRoutingView>> AMENDMENT =
             new ParameterizedTypeReference<>() {};
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Pattern AMENDMENT_QUOTE_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
 
     private final RestClient approvalRoutingRestClient;
     private final RestClient approvalRoutingSubmitRestClient;
@@ -569,6 +571,12 @@ public class ApprovalRoutingClient {
     }
 
     public List<AmendmentRoutingView> listAmendmentApprovals(String quoteId) {
+        if (quoteId == null || !AMENDMENT_QUOTE_ID_PATTERN.matcher(quoteId).matches()) {
+            throw new BusinessException(
+                    "quoteId must match ^[A-Za-z0-9_-]{1,64}$",
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_AMENDMENT_APPROVAL_REQUEST");
+        }
         try {
             ApiResponse<List<AmendmentRoutingView>> response = approvalRoutingSubmitRestClient.get()
                     .uri("/api/v1/amendment-approvals/quote/{quoteId}", quoteId)

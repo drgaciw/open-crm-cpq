@@ -23,6 +23,9 @@ public class RoutingMatrixSubmitRequest {
     private String quoteVersion;
     private String verdict;
     private String quoteTenantId;
+    /** DRG-1009: server-derived account id copied by the quote BFF from {@code quote.getCustomerExternalId()}. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String quoteAccountId;
     /** DRG-980: set by {@code ApprovalRoutingClient} from the signed-in person. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String actingUserId;

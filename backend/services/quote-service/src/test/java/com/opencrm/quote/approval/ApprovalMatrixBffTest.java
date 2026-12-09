@@ -291,4 +291,28 @@ class ApprovalMatrixBffTest {
         }
         verify(routing, never()).listInbox(any());
     }
+
+    @Test
+    @DisplayName("DRG-1009: submitForApproval copies quote.customerExternalId as server-derived quoteAccountId")
+    void submitForwardsServerDerivedQuoteAccountId() {
+        Quote quote = new Quote();
+        quote.setStatus(QuoteStatus.DRAFT);
+        quote.setVersion(6L);
+        quote.setTenantId("tenant-a");
+        quote.setCustomerExternalId("acct-enterprise-42");
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        when(policyEvaluation.evaluate(quote)).thenReturn(requiresApproval());
+        when(routing.submitMatrix(any())).thenReturn(List.of(
+                RoutingApprovalDto.builder().id(5L).quoteId("7").status("PENDING").approvalTier("DEAL_DESK").build()));
+
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder().verdict("REQUIRES_APPROVAL").build());
+        }
+
+        ArgumentCaptor<RoutingMatrixSubmitRequest> sent = ArgumentCaptor.forClass(RoutingMatrixSubmitRequest.class);
+        verify(routing).submitMatrix(sent.capture());
+        assertThat(sent.getValue().getQuoteTenantId()).isEqualTo("tenant-a");
+        assertThat(sent.getValue().getQuoteAccountId()).isEqualTo("acct-enterprise-42");
+    }
 }

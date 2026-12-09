@@ -38,6 +38,9 @@ public class SubmitForApprovalRequest {
     @NotBlank
     private String quoteTenantId;
 
+    /** Optional server-derived account id of the quote (populated by quote-service from customerExternalId). */
+    private String quoteAccountId;
+
     /** Active matrix to bind. When null, the tenant's single active matrix is used. */
     private Long matrixId;
 

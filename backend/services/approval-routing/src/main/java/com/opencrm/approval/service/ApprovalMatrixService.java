@@ -152,6 +152,7 @@ public class ApprovalMatrixService {
         List<ApprovalRequest> open = approvalRequestRepository
                 .findByQuoteIdAndDeletedFalseAndStatusIn(quoteId, OPEN).stream()
                 .filter(row -> tenantId.equals(row.getTenantId()))
+                .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
                 .filter(row -> !cancelIfRouteRejected(row))
                 .toList();
         if (!open.isEmpty()) {
@@ -173,6 +174,7 @@ public class ApprovalMatrixService {
         Instant submittedAt = Instant.now();
         int firstStep = route.steps().get(0).order();
         Instant firstDeadline = submittedAt.plus(Duration.parse(slaWindowText.trim()));
+        String quoteAccountId = blankToNull(request.getQuoteAccountId());
         for (ApprovalMatrixResolver.ResolvedStep step : route.steps()) {
             String breaches = String.join(",", step.breachTypes());
             for (QuoteApprovalTier role : step.roles()) {
@@ -183,6 +185,7 @@ public class ApprovalMatrixService {
                         .approvalType(mapped.approvalType())
                         .status(ApprovalStatus.PENDING)
                         .tenantId(tenantId)
+                        .accountId(quoteAccountId)
                         .matrixId(matrix.getId())
                         .matrixVersion(matrix.getMatrixVersion())
                         .routingStep(step.order())
@@ -216,6 +219,7 @@ public class ApprovalMatrixService {
             throw new BusinessException("Approver role is required", "APPROVER_ROLE_REQUIRED");
         }
         String tenantId = ApprovalTenancy.currentTenantId();
+        String accountId = ApprovalPrincipal.current().accountId();
         List<ApprovalRequest> rows = tenantId == null
                 ? approvalRequestRepository.findByStatus(ApprovalStatus.PENDING)
                 : approvalRequestRepository.findPendingVisibleToTenant(tenantId);
@@ -223,6 +227,7 @@ public class ApprovalMatrixService {
                 .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
                 .filter(row -> approver.name().equals(row.getApprovalTier()))
                 .filter(row -> tenantId == null || tenantId.equals(row.getTenantId()))
+                .filter(row -> accountId == null || accountId.equals(row.getAccountId()))
                 .sorted(Comparator.comparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, mine));
@@ -246,10 +251,12 @@ public class ApprovalMatrixService {
                     HttpStatus.FORBIDDEN, "APPROVER_ROLE_REQUIRED");
         }
         String requested = tier == null || tier.isBlank() ? null : tier.trim().toUpperCase(Locale.ROOT);
+        String accountId = ApprovalPrincipal.current().accountId();
         List<ApprovalRequest> rows = approvalRequestRepository.findPendingVisibleToTenant(tenantId);
         List<ApprovalRequest> mine = rows.stream()
                 .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
                 .filter(row -> tenantId.equals(row.getTenantId()))
+                .filter(row -> accountId == null || accountId.equals(row.getAccountId()))
                 .filter(row -> held.contains(row.getApprovalTier()))
                 .filter(row -> requested == null || requested.equals(row.getApprovalTier()))
                 .sorted(Comparator.comparing(ApprovalRequest::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -555,5 +562,13 @@ public class ApprovalMatrixService {
             return left == null && right == null;
         }
         return left.compareTo(right) == 0;
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

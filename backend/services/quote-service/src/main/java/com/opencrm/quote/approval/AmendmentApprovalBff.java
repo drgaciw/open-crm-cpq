@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Quote-service BFF for amendment approvals (ADR-013). The browser talks only to quote-service.
@@ -27,11 +28,50 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AmendmentApprovalBff {
 
+    static final String INVALID_REQUEST_CODE = "INVALID_AMENDMENT_APPROVAL_REQUEST";
+    private static final Pattern QUOTE_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
+    private static final Pattern POSITIVE_NUMERIC_ID = Pattern.compile("^[1-9][0-9]{0,18}$");
+
     private final QuoteRepository quotes;
     private final ApprovalRoutingClient routing;
     private final CurrentActor currentActor;
 
+    /**
+     * DRG-1035: enforces the shared {@code ^[A-Za-z0-9_-]{1,64}$} quoteId pattern and positive numeric
+     * quote identity before any DB query or downstream {@code approval-routing} call.
+     */
+    public static Long parseValidQuoteId(String rawQuoteId) {
+        if (rawQuoteId == null
+                || !QUOTE_ID_PATTERN.matcher(rawQuoteId).matches()
+                || !POSITIVE_NUMERIC_ID.matcher(rawQuoteId).matches()) {
+            throw invalidQuoteId();
+        }
+        try {
+            long parsed = Long.parseLong(rawQuoteId);
+            if (parsed <= 0L) {
+                throw invalidQuoteId();
+            }
+            return parsed;
+        } catch (NumberFormatException ex) {
+            throw invalidQuoteId();
+        }
+    }
+
+    static void requirePositiveQuoteId(Long quoteId) {
+        if (quoteId == null || quoteId <= 0L) {
+            throw invalidQuoteId();
+        }
+    }
+
+    private static BusinessException invalidQuoteId() {
+        return new BusinessException(
+                "quoteId must be a positive numeric identifier matching ^[A-Za-z0-9_-]{1,64}$",
+                HttpStatus.BAD_REQUEST,
+                INVALID_REQUEST_CODE);
+    }
+
     public List<AmendmentRoutingView> list(Long quoteId) {
+        requirePositiveQuoteId(quoteId);
         Quote quote = QuoteVisibility.requireVisible(quotes, quoteId);
         String id = String.valueOf(quote.getId());
         return routing.listAmendmentApprovals(id).stream()
@@ -41,15 +81,17 @@ public class AmendmentApprovalBff {
     }
 
     public AmendmentRoutingView approve(Long quoteId, Long approvalId, String comment) {
+        requirePositiveQuoteId(quoteId);
         AmendmentRoutingView row = requireRow(quoteId, approvalId);
         requireMayDecide(row.getApprovalTier());
         return routing.approveAmendment(approvalId, comment, actingUserId());
     }
 
     public AmendmentRoutingView reject(Long quoteId, Long approvalId, String reason, String comment) {
+        requirePositiveQuoteId(quoteId);
         if (reason == null || reason.isBlank()) {
             throw new BusinessException("rejectionReason is required",
-                    HttpStatus.BAD_REQUEST, "INVALID_AMENDMENT_APPROVAL_REQUEST");
+                    HttpStatus.BAD_REQUEST, INVALID_REQUEST_CODE);
         }
         AmendmentRoutingView row = requireRow(quoteId, approvalId);
         requireMayDecide(row.getApprovalTier());

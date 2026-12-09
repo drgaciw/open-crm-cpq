@@ -24,6 +24,7 @@ final class Oq17Derivation {
 
     record Snapshot(
             String tenantId,
+            String accountId,
             String currency,
             Long version,
             String dealType,
@@ -35,6 +36,21 @@ final class Oq17Derivation {
             Instant createdAt,
             List<Line> lines
     ) {
+        Snapshot(
+                String tenantId,
+                String currency,
+                Long version,
+                String dealType,
+                String targetSubscriptionNumber,
+                Long observedRevision,
+                BigDecimal quoteArr,
+                LocalDate startDate,
+                LocalDate subscriptionEffectiveDate,
+                Instant createdAt,
+                List<Line> lines) {
+            this(tenantId, null, currency, version, dealType, targetSubscriptionNumber, observedRevision,
+                    quoteArr, startDate, subscriptionEffectiveDate, createdAt, lines);
+        }
     }
 
     /** Baseline from the existing subscription ramp-schedule read. {@code unreadable} is a transport failure. */

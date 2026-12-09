@@ -8,6 +8,9 @@ import com.opencrm.approval.amendment.AmendmentApprovalDtos.SupersedePendingResp
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
+import com.opencrm.common.event.EventContractRegistry;
+import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.security.test.TestCallers;
 import com.opencrm.security.test.TestTokens;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * DRG-560 PostgreSQL 16 integration test proving {@link ApprovalType#CONTRACT_MODIFICATION} persistence
@@ -147,6 +152,20 @@ class AmendmentApprovalIntegrationTest {
                 .contains("\"approvalTier\":\"SALES_VP\"")
                 .contains("\"comment\":\"Approved rev 1\"");
 
+        // DRG-1000: Verify ApprovalGranted outbox row AND approval_timeline_entries row persisted atomically
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE topic = ? AND aggregate_id = ?",
+                Integer.class, EventContractRegistry.APPROVAL_GRANTED_V1.topic(), "Q-AMEND-REV"))
+                .isEqualTo(1);
+        Map<String, Object> grantedTimeline = jdbc.queryForMap(
+                "SELECT entry_kind, quote_id, quote_version, actor_id, to_tier FROM approval_timeline_entries WHERE approval_request_id = ?",
+                first.approvalId());
+        assertThat(grantedTimeline.get("entry_kind")).isEqualTo("GRANTED");
+        assertThat(grantedTimeline.get("quote_id")).isEqualTo("Q-AMEND-REV");
+        assertThat(grantedTimeline.get("quote_version")).isEqualTo(1L);
+        assertThat(grantedTimeline.get("actor_id")).isEqualTo(approved.approverId());
+        assertThat(grantedTimeline.get("to_tier")).isEqualTo("SALES_VP");
+
         // 4. Persisted backdating for revision 2 -> PENDING DEAL_DESK row
         facts.put("Q-AMEND-REV", false, true);
         EvaluateAndSubmitResponse second = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
@@ -200,15 +219,95 @@ class AmendmentApprovalIntegrationTest {
                 .contains("\"approvalTier\":\"DEAL_DESK\"")
                 .contains("\"rejectionReason\":\"Missing CFO signoff\"")
                 .contains("\"comment\":\"Please revise\"");
+
+        // DRG-1000: Verify BOTH rejection outbox rows AND approval_timeline_entries row persisted atomically
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE topic = ? AND aggregate_id = ?",
+                Integer.class, EventContractRegistry.QUOTE_APPROVAL_REJECTED_V1.topic(), "Q-AMEND-REJECT"))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE topic = ? AND aggregate_id = ?",
+                Integer.class, EventContractRegistry.APPROVAL_REJECTED_V1.topic(), "Q-AMEND-REJECT"))
+                .isEqualTo(1);
+        Map<String, Object> rejectedTimeline = jdbc.queryForMap(
+                "SELECT entry_kind, quote_id, quote_version, actor_id, to_tier FROM approval_timeline_entries WHERE approval_request_id = ?",
+                toReject.approvalId());
+        assertThat(rejectedTimeline.get("entry_kind")).isEqualTo("REJECTED");
+        assertThat(rejectedTimeline.get("quote_id")).isEqualTo("Q-AMEND-REJECT");
+        assertThat(rejectedTimeline.get("quote_version")).isEqualTo(1L);
+        assertThat(rejectedTimeline.get("actor_id")).isEqualTo(rejected.approverId());
+        assertThat(rejectedTimeline.get("to_tier")).isEqualTo("DEAL_DESK");
+
         assertThat(auditTrailService.verifyChainIntegrity().intact()).isTrue();
+    }
+
+    @Test
+    @DisplayName("DRG-1009: stamps accountId on amendment rows and returns identical 404 for cross-account and missing-account rows")
+    void amendmentAccountIdStampingAndIdentical404() {
+        String sellerOid = TestTokens.oidOf("seller-acct");
+        facts.put("Q-AMEND-ACCT-A", true, false, "acct-a");
+        facts.put("Q-AMEND-ACCT-B", true, false, "acct-b");
+        facts.put("Q-AMEND-ACCT-NULL", true, false, null);
+
+        EvaluateAndSubmitResponse rowA = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-ACCT-A", TENANT_A, sellerOid, "1", "USD",
+                false, false, null, null, false, "Acct A override"));
+        EvaluateAndSubmitResponse rowB = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-ACCT-B", TENANT_A, sellerOid, "1", "USD",
+                false, false, null, null, false, "Acct B override"));
+        EvaluateAndSubmitResponse rowNull = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-ACCT-NULL", TENANT_A, sellerOid, "1", "USD",
+                false, false, null, null, false, "Null acct override"));
+
+        assertThat(jdbc.queryForObject("SELECT account_id FROM approval_requests WHERE id = ?", String.class, rowA.approvalId()))
+                .isEqualTo("acct-a");
+        assertThat(jdbc.queryForObject("SELECT account_id FROM approval_requests WHERE id = ?", String.class, rowB.approvalId()))
+                .isEqualTo("acct-b");
+        assertThat(jdbc.queryForObject("SELECT account_id FROM approval_requests WHERE id = ?", String.class, rowNull.approvalId()))
+                .isNull();
+
+        TestCallers.signInUserInTenant("vp-acct-a", TENANT_A, "acct-a", "SalesVP");
+        try {
+            assertThat(service.listByQuoteId("Q-AMEND-ACCT-A"))
+                    .extracting(AmendmentApprovalView::id)
+                    .containsExactly(rowA.approvalId());
+            assertThat(service.listByQuoteId("Q-AMEND-ACCT-B")).isEmpty();
+            assertThat(service.listByQuoteId("Q-AMEND-ACCT-NULL")).isEmpty();
+
+            assertNotFound(() -> service.approve(rowB.approvalId(), "ok"));
+            assertNotFound(() -> service.approve(rowNull.approvalId(), "ok"));
+            assertNotFound(() -> service.approve(888_888L, "ok"));
+            assertNotFound(() -> service.reject(rowB.approvalId(), "no", null));
+            assertNotFound(() -> service.reject(rowNull.approvalId(), "no", null));
+            assertNotFound(() -> service.reject(888_888L, "no", null));
+
+            AmendmentApprovalView granted = service.approve(rowA.approvalId(), "Approved for acct-a");
+            assertThat(granted.status()).isEqualTo(ApprovalStatus.APPROVED);
+        } finally {
+            TestCallers.clear();
+        }
+    }
+
+    private static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(ResourceNotFoundException.class)
+                .satisfies(ex -> {
+                    ResourceNotFoundException nf = (ResourceNotFoundException) ex;
+                    assertThat(nf.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(nf.getErrorCode()).isEqualTo("RESOURCE_NOT_FOUND");
+                });
     }
 
     static final class ScriptedAmendmentFacts implements AmendmentQuoteFactsSource {
         private final Map<String, AmendmentQuoteFacts> rows = new HashMap<>();
 
         void put(String quoteId, boolean override, boolean backdating) {
+            put(quoteId, override, backdating, null);
+        }
+
+        void put(String quoteId, boolean override, boolean backdating, String accountId) {
             rows.put(quoteId, new AmendmentQuoteFacts(
-                    TENANT_A, "USD", "1", override, backdating, null, false, null));
+                    TENANT_A, "USD", "1", override, backdating, null, false, null, accountId));
         }
 
         @Override

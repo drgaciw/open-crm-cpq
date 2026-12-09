@@ -392,4 +392,68 @@ class ConversionPricingServiceTest {
             assertThat(replay.traceDigest()).isEqualTo(jpyResp.traceDigest());
         }
     }
+
+    @Test
+    @DisplayName("DRG-1026 AC-CV-1..4 exact worked figures: 100x1.6=160, 20000x2.5=50000.00/312.5000/26.04, credits 5000+min(40%*10000,3500)=8500 -> net 41500.00")
+    void drg1026AcCv1Through4ExactWorkedFiguresAndErrorCodes() {
+        // AC-CV-1 & AC-CV-2: 100 x 1.6 = 160; 20000 x 2.5 = 50000.00; annual unit 312.5000; monthly unit 26.04
+        ConversionPricingResponse parity = service.evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                new BigDecimal("100"), new BigDecimal("1.6"), QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("20000.00"), new BigDecimal("2.5"), null, null,
+                null, true, null));
+        assertThat(parity.targetQuantity()).isEqualByComparingTo("160");
+        assertThat(parity.grossAnnualAmount()).isEqualTo(new BigDecimal("50000.00"));
+        assertThat(parity.effectiveAnnualUnitPrice()).isEqualTo(new BigDecimal("312.5000"));
+        assertThat(parity.effectiveMonthlyUnitPrice()).isEqualTo(new BigDecimal("26.04"));
+
+        // AC-CV-2 fail closed: SPEND_PARITY_MULTIPLE_REQUIRED
+        assertThatThrownBy(() -> service.evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                new BigDecimal("100"), new BigDecimal("1.6"), QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("20000.00"), null, null, null, null, true, null)))
+                .isInstanceOfSatisfying(BusinessException.class, be -> {
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(ConversionPricingService.SPEND_PARITY_MULTIPLE_REQUIRED);
+                });
+
+        // AC-CV-3 fail closed: TARGET_LIST_LESS_DISCOUNT without targetListUnitPrice -> UNRESOLVED_BASIS
+        assertThatThrownBy(() -> service.evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.TARGET_LIST_LESS_DISCOUNT,
+                new BigDecimal("100"), new BigDecimal("1.6"), QuantityRoundingMode.HALF_UP, 1,
+                null, null, null, new BigDecimal("10"), null, true, null)))
+                .isInstanceOfSatisfying(BusinessException.class, be -> {
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(ConversionPricingService.UNRESOLVED_BASIS);
+                });
+
+        // AC-CV-4: credits 5000 + min(40% * 10000 = 4000, cap 3500) = 8500 -> net 41500.00
+        List<CreditEntryInput> credits = List.of(
+                new CreditEntryInput(ConversionCreditType.UNUSED_PREPAID, "prepaid-1",
+                        new BigDecimal("5000.00"), null, null, null),
+                new CreditEntryInput(ConversionCreditType.TRADE_IN_PCT_OF_BOOK, "tradein-1",
+                        null, new BigDecimal("10000.00"), new BigDecimal("40"), new BigDecimal("3500.00")));
+        ConversionPricingResponse withCredits = service.evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                new BigDecimal("100"), new BigDecimal("1.6"), QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("20000.00"), new BigDecimal("2.5"), null, null,
+                credits, true, null));
+        assertThat(withCredits.credits().get(0).effectiveAmount()).isEqualTo(new BigDecimal("5000.00"));
+        assertThat(withCredits.credits().get(1).rawAmount()).isEqualTo(new BigDecimal("4000.00"));
+        assertThat(withCredits.credits().get(1).effectiveAmount()).isEqualTo(new BigDecimal("3500.00"));
+        assertThat(withCredits.appliedTotalCredit()).isEqualTo(new BigDecimal("8500.00"));
+        assertThat(withCredits.netConversionAmount()).isEqualTo(new BigDecimal("41500.00"));
+
+        // AC-CV-4 capTotalCreditAtGross caps total credits at gross (50000.00), leaving net 0.00 and unused 10000.00
+        ConversionPricingResponse capped = service.evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                new BigDecimal("100"), new BigDecimal("1.6"), QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("20000.00"), new BigDecimal("2.5"), null, null,
+                List.of(new CreditEntryInput(ConversionCreditType.FIXED, "oversized",
+                        new BigDecimal("60000.00"), null, null, null)),
+                true, null));
+        assertThat(capped.appliedTotalCredit()).isEqualTo(new BigDecimal("50000.00"));
+        assertThat(capped.unusedCredit()).isEqualTo(new BigDecimal("10000.00"));
+        assertThat(capped.netConversionAmount()).isEqualTo(new BigDecimal("0.00"));
+    }
 }

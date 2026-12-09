@@ -188,4 +188,75 @@ class ContractedPriceServiceTest {
                     assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
                 });
     }
+
+    @Test
+    @DisplayName("DRG-1027 AC-CP-3: inclusive validity window matches on 2026-12-31 and misses on 2027-01-01")
+    void drg1027AcCp3InclusiveEffectiveWindowBoundary() {
+        LocalDate endOfYear = LocalDate.of(2026, 12, 31);
+        LocalDate nextYear = LocalDate.of(2027, 1, 1);
+        ContractedPrice row = price(LocalDate.of(2026, 1, 1), endOfYear);
+        when(repository.findEffective("CUST-1", "SKU-1", "USD", endOfYear)).thenReturn(Optional.of(row));
+        when(repository.findEffective("CUST-1", "SKU-1", "USD", nextYear)).thenReturn(Optional.empty());
+
+        assertThat(service.find("CUST-1", "SKU-1", "USD", endOfYear)).isPresent()
+                .get().extracting(ContractedPriceDto::validTo).isEqualTo(endOfYear);
+        assertThat(service.find("CUST-1", "SKU-1", "USD", nextYear)).isEmpty();
+        assertThatThrownBy(() -> service.get("CUST-1", "SKU-1", "USD", nextYear))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("DRG-1027 AC-CP-4 & AC-CP-5: overlap returns 409 and EUR contracted price is isolated from USD")
+    void drg1027AcCp4Overlap409AndAcCp5CurrencyIsolation() {
+        customerExists();
+        saveAssignsUuid();
+        LocalDate start = LocalDate.of(2026, 1, 1);
+        LocalDate end = LocalDate.of(2026, 12, 31);
+
+        // Same currency overlapping window -> 409 CONFLICT
+        when(repository.findLiveByKey("CUST-1", "SKU-1", "USD")).thenReturn(List.of(price(start, end)));
+        assertOverlap(new RecordContractedPriceRequest("CUST-1", "SKU-1", "USD",
+                new BigDecimal("11.00"), LocalDate.of(2026, 6, 1), end, "AGR-DUP"));
+
+        // Different currency (EUR) on the exact same window is isolated and allowed
+        when(repository.findLiveByKey("CUST-1", "SKU-1", "EUR")).thenReturn(List.of());
+        ContractedPriceDto eur = service.record(new RecordContractedPriceRequest("CUST-1", "SKU-1", "EUR",
+                new BigDecimal("10.50"), start, end, "AGR-EUR"));
+        assertThat(eur.currency()).isEqualTo("EUR");
+
+        // Lookup for USD does not return EUR
+        when(repository.findEffective("CUST-1", "SKU-1", "USD", LocalDate.of(2026, 6, 15)))
+                .thenReturn(Optional.empty());
+        assertThat(service.find("CUST-1", "SKU-1", "USD", LocalDate.of(2026, 6, 15))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("DRG-1027 AC-CP-6: precision caps at scale 6 and ContractedPrice is append-only (all columns updatable=false)")
+    void drg1027AcCp6PrecisionScale6AndAppendOnlyImmutability() {
+        customerExists();
+        saveAssignsUuid();
+
+        // Scale 6 accepted and preserved exactly
+        ContractedPriceDto sixDecimals = service.record(new RecordContractedPriceRequest("CUST-1", "SKU-1", "USD",
+                new BigDecimal("12.123456"), FROM, TO, "AGR-6"));
+        assertThat(sixDecimals.unitPrice()).isEqualTo(new BigDecimal("12.123456"));
+        assertThat(sixDecimals.unitPrice().scale()).isEqualTo(6);
+
+        // Scale 7 rejected fail-closed
+        assertThatThrownBy(() -> service.record(new RecordContractedPriceRequest("CUST-1", "SKU-1", "USD",
+                new BigDecimal("12.1234567"), FROM, TO, "AGR-7")))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        err -> assertThat(err.getErrorCode()).isEqualTo("INVALID_CONTRACTED_PRICE"));
+
+        // Append-only contract: every domain column on ContractedPrice is updatable=false and service exposes no update/delete
+        for (java.lang.reflect.Field field : ContractedPrice.class.getDeclaredFields()) {
+            jakarta.persistence.Column col = field.getAnnotation(jakarta.persistence.Column.class);
+            if (col != null) {
+                assertThat(col.updatable()).as("column %s must be immutable", col.name()).isFalse();
+            }
+        }
+        assertThat(ContractedPriceService.class.getDeclaredMethods())
+                .extracting(java.lang.reflect.Method::getName)
+                .doesNotContain("update", "delete", "remove", "mutate");
+    }
 }

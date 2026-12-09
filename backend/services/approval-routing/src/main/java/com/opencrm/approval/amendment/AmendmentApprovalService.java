@@ -13,9 +13,13 @@ import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.opencrm.approval.service.ActingUser;
 import com.opencrm.approval.service.ApprovalAuthority;
+import com.opencrm.approval.service.ApprovalDecisionEventPublisher;
+import com.opencrm.approval.service.ApprovalHistoryRecorder;
 import com.opencrm.approval.service.ApprovalPrincipal;
 import com.opencrm.audit.AuditTrailService;
 import com.opencrm.audit.dto.AppendAuditEntryCommand;
+import com.opencrm.common.event.dto.ApprovalGrantedEvent;
+import com.opencrm.common.event.dto.ApprovalRejected;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.Caller;
@@ -43,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -65,6 +70,7 @@ public class AmendmentApprovalService {
     public static final String TENANT_REQUIRED = "TENANT_REQUIRED";
     public static final String ACTOR_REQUIRED = "ACTOR_REQUIRED";
     public static final String INVALID_AMENDMENT_APPROVAL_REQUEST = "INVALID_AMENDMENT_APPROVAL_REQUEST";
+    public static final Pattern QUOTE_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
 
     public static final String BREACH_OVERRIDE = "OVERRIDE";
     public static final String BREACH_BACKDATING = "BACKDATING";
@@ -84,13 +90,15 @@ public class AmendmentApprovalService {
     private final AmendmentQuoteFactsSource quoteFacts;
     private final AuditTrailService auditTrailService;
     private final ObjectMapper objectMapper;
+    private final ApprovalDecisionEventPublisher decisionEventPublisher;
+    private final ApprovalHistoryRecorder historyRecorder;
     private Clock clock = Clock.systemUTC();
 
     public AmendmentApprovalService(
             ApprovalRequestRepository repository,
             CurrentActor currentActor,
             AmendmentQuoteFactsSource quoteFacts) {
-        this(repository, currentActor, quoteFacts, (AuditTrailService) null, new ObjectMapper());
+        this(repository, currentActor, quoteFacts, (AuditTrailService) null, new ObjectMapper(), null, null);
     }
 
     public AmendmentApprovalService(
@@ -99,11 +107,24 @@ public class AmendmentApprovalService {
             AmendmentQuoteFactsSource quoteFacts,
             AuditTrailService auditTrailService,
             ObjectMapper objectMapper) {
+        this(repository, currentActor, quoteFacts, auditTrailService, objectMapper, null, null);
+    }
+
+    public AmendmentApprovalService(
+            ApprovalRequestRepository repository,
+            CurrentActor currentActor,
+            AmendmentQuoteFactsSource quoteFacts,
+            AuditTrailService auditTrailService,
+            ObjectMapper objectMapper,
+            ApprovalDecisionEventPublisher decisionEventPublisher,
+            ApprovalHistoryRecorder historyRecorder) {
         this.repository = repository;
         this.currentActor = currentActor;
         this.quoteFacts = quoteFacts;
         this.auditTrailService = auditTrailService;
         this.objectMapper = objectMapper == null ? new ObjectMapper() : objectMapper;
+        this.decisionEventPublisher = decisionEventPublisher;
+        this.historyRecorder = historyRecorder == null ? ApprovalHistoryRecorder.noop() : historyRecorder;
     }
 
     @Autowired
@@ -112,12 +133,24 @@ public class AmendmentApprovalService {
             CurrentActor currentActor,
             AmendmentQuoteFactsSource quoteFacts,
             ObjectProvider<AuditTrailService> auditTrailServiceProvider,
-            ObjectProvider<ObjectMapper> objectMapperProvider) {
+            ObjectProvider<ObjectMapper> objectMapperProvider,
+            ObjectProvider<ApprovalDecisionEventPublisher> decisionEventPublisherProvider,
+            ObjectProvider<ApprovalHistoryRecorder> historyRecorderProvider) {
         this(repository,
                 currentActor,
                 quoteFacts,
                 auditTrailServiceProvider == null ? null : auditTrailServiceProvider.getIfAvailable(),
-                objectMapperProvider == null ? new ObjectMapper() : objectMapperProvider.getIfAvailable(ObjectMapper::new));
+                objectMapperProvider == null ? new ObjectMapper() : objectMapperProvider.getIfAvailable(ObjectMapper::new),
+                decisionEventPublisherProvider == null ? null : decisionEventPublisherProvider.getIfAvailable(),
+                historyRecorderProvider == null ? null : historyRecorderProvider.getIfAvailable());
+    }
+
+    public static String requireValidQuoteId(String quoteId) {
+        if (quoteId == null || !QUOTE_ID_PATTERN.matcher(quoteId).matches()) {
+            throw new BusinessException("quoteId must match ^[A-Za-z0-9_-]{1,64}$",
+                    HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
+        }
+        return quoteId;
     }
 
     void setClock(Clock clock) {
@@ -125,12 +158,12 @@ public class AmendmentApprovalService {
     }
 
     public EvaluateAndSubmitResponse evaluateAndSubmit(EvaluateAndSubmitRequest request) {
-        if (request == null || isBlank(request.quoteId())) {
+        if (request == null) {
             throw new BusinessException("quoteId is required",
                     HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
         }
+        String quoteId = requireValidQuoteId(request.quoteId());
         String actingUser = requireHumanRequester(request.actingUserId());
-        String quoteId = request.quoteId().trim();
         String tenantId = resolveSubmitTenant(request.quoteTenantId(), quoteId);
         AmendmentQuoteFacts facts = quoteInTenant(quoteId, tenantId);
 
@@ -149,6 +182,7 @@ public class AmendmentApprovalService {
         ApprovalRequest entity = ApprovalRequest.builder()
                 .quoteId(quoteId)
                 .tenantId(tenantId)
+                .accountId(blankToNull(facts.accountId()))
                 .lineId(null)
                 .approvalType(ApprovalType.CONTRACT_MODIFICATION)
                 .status(ApprovalStatus.PENDING)
@@ -188,11 +222,15 @@ public class AmendmentApprovalService {
     }
 
     public SupersedePendingResponse supersedePendingOnRevision(SupersedePendingRequest request) {
-        if (request == null || isBlank(request.quoteId()) || isBlank(request.newRevisionRef())) {
+        if (request == null) {
             throw new BusinessException("quoteId and newRevisionRef are required",
                     HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
         }
-        String quoteId = request.quoteId().trim();
+        String quoteId = requireValidQuoteId(request.quoteId());
+        if (isBlank(request.newRevisionRef())) {
+            throw new BusinessException("quoteId and newRevisionRef are required",
+                    HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
+        }
         String tenantId = resolveSubmitTenant(request.quoteTenantId(), quoteId);
         return supersedePendingOnRevision(tenantId, quoteId, request.newRevisionRef().trim());
     }
@@ -204,15 +242,15 @@ public class AmendmentApprovalService {
      */
     public SupersedePendingResponse supersedePendingOnRevision(
             String tenantId, String quoteId, String newRevisionRef) {
-        if (isBlank(tenantId) || isBlank(quoteId) || isBlank(newRevisionRef)) {
+        String validQuote = requireValidQuoteId(quoteId);
+        if (isBlank(tenantId) || isBlank(newRevisionRef)) {
             throw new BusinessException("tenantId, quoteId, and newRevisionRef are required",
                     HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
         }
         String trimmedTenant = tenantId.trim();
-        String trimmedQuote = quoteId.trim();
         String trimmedRev = newRevisionRef.trim();
 
-        List<ApprovalRequest> rows = repository.findScopedByQuoteId(trimmedQuote, trimmedTenant, null);
+        List<ApprovalRequest> rows = repository.findScopedByQuoteId(validQuote, trimmedTenant, null);
         List<Long> supersededIds = new ArrayList<>();
         for (ApprovalRequest row : rows) {
             if (row.getApprovalType() == ApprovalType.CONTRACT_MODIFICATION
@@ -226,19 +264,16 @@ public class AmendmentApprovalService {
                 supersededIds.add(row.getId());
             }
         }
-        return new SupersedePendingResponse(trimmedQuote, trimmedRev, supersededIds.size(), List.copyOf(supersededIds));
+        return new SupersedePendingResponse(validQuote, trimmedRev, supersededIds.size(), List.copyOf(supersededIds));
     }
 
     @Transactional(readOnly = true)
     public List<AmendmentApprovalView> listByQuoteId(String quoteId) {
-        if (isBlank(quoteId)) {
-            throw new BusinessException("quoteId is required",
-                    HttpStatus.BAD_REQUEST, INVALID_AMENDMENT_APPROVAL_REQUEST);
-        }
+        String validQuote = requireValidQuoteId(quoteId);
         ApprovalPrincipal.Scope scope = requireReadScope();
         List<ApprovalRequest> rows = scope.enforced()
-                ? repository.findScopedByQuoteId(quoteId.trim(), scope.tenantId(), scope.accountId())
-                : repository.findByQuoteIdAndDeletedFalseOrderBySubmittedAtDescIdDesc(quoteId.trim());
+                ? repository.findScopedByQuoteId(validQuote, scope.tenantId(), scope.accountId())
+                : repository.findByQuoteIdAndDeletedFalseOrderBySubmittedAtDescIdDesc(validQuote);
         return rows.stream()
                 .filter(row -> row.getApprovalType() == ApprovalType.CONTRACT_MODIFICATION)
                 .map(AmendmentApprovalService::toView)
@@ -261,6 +296,10 @@ public class AmendmentApprovalService {
         entity.approve(deciderId);
         entity.setDecisionComment(normalizedComment);
         ApprovalRequest saved = repository.save(entity);
+        ApprovalGrantedEvent granted = decisionEventPublisher != null
+                ? decisionEventPublisher.emitGranted(saved)
+                : ApprovalDecisionEventPublisher.grantedEvent(saved);
+        historyRecorder.recordGranted(granted, parseQuoteVersion(saved.getQuoteVersion()));
         recordDecisionAudit(saved, AUDIT_ACTION_APPROVED, deciderId, normalizedComment, null);
         return toView(saved);
     }
@@ -286,6 +325,10 @@ public class AmendmentApprovalService {
         entity.reject(deciderId, trimmedReason);
         entity.setDecisionComment(normalizedComment);
         ApprovalRequest saved = repository.save(entity);
+        ApprovalRejected rejected = decisionEventPublisher != null
+                ? decisionEventPublisher.emitRejected(saved, trimmedReason)
+                : ApprovalDecisionEventPublisher.rejectedEvent(saved);
+        historyRecorder.recordRejected(rejected, parseQuoteVersion(saved.getQuoteVersion()));
         recordDecisionAudit(saved, AUDIT_ACTION_REJECTED, deciderId, normalizedComment, trimmedReason);
         return toView(saved);
     }
@@ -546,5 +589,16 @@ public class AmendmentApprovalService {
             return preferred.trim();
         }
         return blankToNull(fallback);
+    }
+
+    private static Long parseQuoteVersion(String quoteVersion) {
+        if (isBlank(quoteVersion)) {
+            return null;
+        }
+        try {
+            return Long.valueOf(quoteVersion.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

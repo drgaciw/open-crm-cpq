@@ -5,6 +5,7 @@ import com.opencrm.pricing.customer.CustomerSegment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -167,6 +168,7 @@ public class GuidanceBandService {
                         + "(volume range and effective window must not overlap)",
                 conflictingId == null ? "" : " (id " + conflictingId + ")",
                 band.getSegment(), band.getProductExternalId() == null ? "(all)" : band.getProductExternalId()),
+                HttpStatus.CONFLICT,
                 OVERLAP_CODE);
     }
 }

@@ -187,4 +187,10 @@ public final class KafkaTopics {
     public static final String USAGE_INGESTED = "cpq.contract.usage.ingested";
     /** DRG-471 / BC-09-03. Period usage was deterministically rated against a pinned RateTier schedule. */
     public static final String USAGE_RATED = "cpq.contract.usage.rated";
+
+    // Partner Deal Registration Events (DRG-498 / BC-16-03; RESERVED in Wave 35, promoted to PUBLISHED in Wave 36)
+    /** DRG-498 / BC-16-03. A partner registered a deal against a customer account. */
+    public static final String DEAL_REGISTERED = "cpq.crm.deal.registered";
+    /** DRG-498 / BC-16-03. A partner deal registration was approved. */
+    public static final String REGISTRATION_APPROVED = "cpq.crm.registration.approved";
 }
