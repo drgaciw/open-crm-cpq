@@ -255,6 +255,28 @@ public class JdbcSagaRepository implements SagaRepository {
     }
 
     @Override
+    public List<SagaInstance> findByTenant(String tenantId, SagaState stateFilter) {
+        if (tenantId == null || tenantId.isBlank()) {
+            return List.of();
+        }
+        if (stateFilter == null) {
+            return jdbc.query(
+                    "SELECT " + SELECT_COLUMNS
+                            + " FROM orders.saga_instance WHERE tenant_id = ? ORDER BY updated_at DESC, id ASC",
+                    sagaRowMapper,
+                    tenantId
+            );
+        }
+        return jdbc.query(
+                "SELECT " + SELECT_COLUMNS
+                        + " FROM orders.saga_instance WHERE tenant_id = ? AND state = ? ORDER BY updated_at DESC, id ASC",
+                sagaRowMapper,
+                tenantId,
+                stateFilter.name()
+        );
+    }
+
+    @Override
     public List<SagaInstance> leaseDueSagasForSweep(Instant now, int batchSize) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("FOR UPDATE SKIP LOCKED sweep must run inside a database transaction");

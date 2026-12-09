@@ -415,6 +415,237 @@ public class QuoteToRevenueSagaEngine {
     }
 
     /**
+     * Operator-initiated manual resume for an {@code ON_HOLD}, {@code NEEDS_ATTENTION}, or stalled active saga
+     * (DRG-507 / SAGA-03). Releases holds via {@link #releaseHold} or advances and re-dispatches the active step,
+     * recording the operator actor and reason in {@code orders.saga_step_log}.
+     */
+    @Transactional
+    public SagaInstance manualResume(UUID sagaId, String tenantId, String actor, String reason) {
+        String verifiedActor = requireOperatorActor(actor);
+        String verifiedReason = requireReason(reason);
+        SagaInstance saga = repository.findById(sagaId)
+                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        enforceTenantMatch(saga, tenantId);
+
+        if (saga.state() == SagaState.ON_HOLD) {
+            return releaseHold(sagaId, tenantId, verifiedActor, verifiedReason);
+        }
+        if (saga.state().isTerminal()) {
+            throw new IllegalStateException("Cannot manually resume terminal saga " + sagaId + " in state " + saga.state());
+        }
+
+        Instant now = clock.instant();
+        String causationId = "manual-resume:" + saga.id() + ":" + now.toEpochMilli();
+        boolean resumingCompensation = saga.state() == SagaState.COMPENSATING
+                || (saga.state() == SagaState.NEEDS_ATTENTION && saga.compensationStep() != null);
+
+        if (resumingCompensation) {
+            Q2rSagaStep step = saga.compensationStep();
+            if (step == null) {
+                throw new IllegalStateException("Saga " + sagaId + " has no compensation step to resume");
+            }
+            int nextAttempt = saga.compensationAttempt() + 1;
+            Instant nextDeadline = now.plus(properties.deadlineFor(step));
+            SagaInstance resumed = new SagaInstance(
+                    saga.id(),
+                    saga.sagaType(),
+                    saga.correlationId(),
+                    saga.quoteId(),
+                    saga.tenantId(),
+                    SagaState.COMPENSATING,
+                    saga.currentStep(),
+                    saga.currentAttempt(),
+                    step,
+                    nextAttempt,
+                    saga.completedSteps(),
+                    saga.compensatedSteps(),
+                    saga.skippedSteps(),
+                    saga.version(),
+                    nextDeadline,
+                    null,
+                    null,
+                    null,
+                    saga.payloadJson(),
+                    null,
+                    saga.createdAt(),
+                    now,
+                    null,
+                    null
+            );
+            SagaInstance saved = repository.updateWithOptimisticLock(resumed, saga.version());
+            repository.appendStepLog(lifecycleLog(
+                    saved, step, SagaStepOutcome.MANUAL_RESUMED, causationId, verifiedActor, verifiedReason, now));
+            try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+                dispatchCommand(saved, step, SagaStepDirection.COMPENSATION, nextAttempt, nextDeadline, causationId, now);
+            }
+            return saved;
+        }
+
+        Q2rSagaStep step = saga.currentStep();
+        if (step == null) {
+            throw new IllegalStateException("Saga " + sagaId + " has no active forward step to resume");
+        }
+        int nextAttempt = saga.currentAttempt() + 1;
+        Instant nextDeadline = now.plus(properties.deadlineFor(step));
+        SagaInstance resumed = new SagaInstance(
+                saga.id(),
+                saga.sagaType(),
+                saga.correlationId(),
+                saga.quoteId(),
+                saga.tenantId(),
+                SagaState.RUNNING,
+                step,
+                nextAttempt,
+                null,
+                0,
+                saga.completedSteps(),
+                saga.compensatedSteps(),
+                saga.skippedSteps(),
+                saga.version(),
+                nextDeadline,
+                null,
+                null,
+                null,
+                saga.payloadJson(),
+                null,
+                saga.createdAt(),
+                now,
+                null,
+                null
+        );
+        SagaInstance saved = repository.updateWithOptimisticLock(resumed, saga.version());
+        repository.appendStepLog(lifecycleLog(
+                saved, step, SagaStepOutcome.MANUAL_RESUMED, causationId, verifiedActor, verifiedReason, now));
+        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+            dispatchCommand(saved, step, SagaStepDirection.FORWARD, nextAttempt, nextDeadline, causationId, now);
+        }
+        return saved;
+    }
+
+    /**
+     * Operator-initiated manual compensation for a pre-pivot non-terminal saga (DRG-507 / SAGA-03, ADR-027 D-01/D-04).
+     * Refuses terminal sagas, already-compensating sagas, and sagas that have passed the {@code PIVOT} step
+     * ({@code CREATE_BILLING_SCHEDULE}). Appends the operator decision to {@code orders.saga_step_log} and dispatches
+     * the reverse compensation plan.
+     */
+    @Transactional
+    public SagaInstance manualCompensate(UUID sagaId, String tenantId, String actor, String reason) {
+        String verifiedActor = requireOperatorActor(actor);
+        String verifiedReason = requireReason(reason);
+        SagaInstance saga = repository.findById(sagaId)
+                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        enforceTenantMatch(saga, tenantId);
+
+        if (saga.state().isTerminal()) {
+            throw new IllegalStateException("Cannot manually compensate terminal saga " + sagaId + " in state " + saga.state());
+        }
+        if (saga.state() == SagaState.COMPENSATING) {
+            throw new IllegalStateException("Saga " + sagaId + " is already COMPENSATING");
+        }
+        if (saga.completedSteps().contains(Q2rSagaStep.CREATE_BILLING_SCHEDULE)) {
+            throw new IllegalStateException(
+                    "Cannot manually compensate saga " + sagaId + " after PIVOT step CREATE_BILLING_SCHEDULE has completed");
+        }
+
+        Instant now = clock.instant();
+        String causationId = "manual-compensate:" + saga.id() + ":" + now.toEpochMilli();
+        Q2rSagaStep stepForPlan = saga.currentStep() != null && saga.currentAttempt() > 0 ? saga.currentStep() : null;
+        List<Q2rSagaStep> plan = Q2rSagaDefinition.compensationPlan(
+                stepForPlan, saga.completedSteps(), saga.compensatedSteps());
+
+        if (plan.isEmpty()) {
+            SagaInstance compensated = new SagaInstance(
+                    saga.id(),
+                    saga.sagaType(),
+                    saga.correlationId(),
+                    saga.quoteId(),
+                    saga.tenantId(),
+                    SagaState.COMPENSATED,
+                    saga.currentStep(),
+                    saga.currentAttempt(),
+                    null,
+                    0,
+                    saga.completedSteps(),
+                    saga.compensatedSteps(),
+                    saga.skippedSteps(),
+                    saga.version(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    saga.payloadJson(),
+                    saga.lastError(),
+                    saga.createdAt(),
+                    now,
+                    now,
+                    null
+            );
+            SagaInstance saved = repository.updateWithOptimisticLock(compensated, saga.version());
+            repository.appendStepLog(lifecycleLog(
+                    saved, saga.currentStep(), SagaStepOutcome.MANUAL_COMPENSATION_TRIGGERED,
+                    causationId, verifiedActor, verifiedReason, now));
+            return saved;
+        }
+
+        Q2rSagaStep firstCompStep = plan.get(0);
+        Instant compDeadline = now.plus(properties.deadlineFor(firstCompStep));
+        SagaInstance compensating = new SagaInstance(
+                saga.id(),
+                saga.sagaType(),
+                saga.correlationId(),
+                saga.quoteId(),
+                saga.tenantId(),
+                SagaState.COMPENSATING,
+                saga.currentStep(),
+                saga.currentAttempt(),
+                firstCompStep,
+                1,
+                saga.completedSteps(),
+                saga.compensatedSteps(),
+                saga.skippedSteps(),
+                saga.version(),
+                compDeadline,
+                null,
+                null,
+                null,
+                saga.payloadJson(),
+                saga.lastError(),
+                saga.createdAt(),
+                now,
+                null,
+                null
+        );
+        SagaInstance saved = repository.updateWithOptimisticLock(compensating, saga.version());
+        repository.appendStepLog(lifecycleLog(
+                saved, firstCompStep, SagaStepOutcome.MANUAL_COMPENSATION_TRIGGERED,
+                causationId, verifiedActor, verifiedReason, now));
+        repository.appendStepLog(stepEventLog(
+                saved, firstCompStep, SagaStepDirection.COMPENSATION, firstCompStep.compensationCommand(), null, 1,
+                SagaStepOutcome.COMPENSATION_STARTED, causationId, null,
+                "Manual reverse compensation plan: " + plan, now));
+        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+            dispatchCommand(saved, firstCompStep, SagaStepDirection.COMPENSATION, 1, compDeadline, causationId, now);
+        }
+        return saved;
+    }
+
+    private static String requireOperatorActor(String actor) {
+        String trimmed = blankToNull(actor);
+        if (trimmed == null || ("sys" + "tem").equalsIgnoreCase(trimmed)) {
+            throw new IllegalArgumentException("An authenticated non-automated operator actor is required");
+        }
+        return trimmed;
+    }
+
+    private static String requireReason(String reason) {
+        String trimmed = blankToNull(reason);
+        if (trimmed == null) {
+            throw new IllegalArgumentException("A non-blank reason is required for manual saga intervention");
+        }
+        return trimmed;
+    }
+
+    /**
      * Dispatches a scheduled retry whose {@code retry_ready_at} backoff has expired, leased by
      * {@link SagaDeadlineSweeper} inside its {@code FOR UPDATE SKIP LOCKED} transaction (DRG-1018).
      */
