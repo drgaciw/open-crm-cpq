@@ -15,6 +15,7 @@ import com.opencrm.contract.usage.provenance.MeterProvenanceDtos.TrueUpMeterSnap
 import com.opencrm.contract.usage.provenance.MeterProvenanceDtos.UsageReadingProvenanceDto;
 import com.opencrm.security.Caller;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -51,6 +53,7 @@ public class MeterProvenanceAndSnapshotService {
     public static final String READING_NOT_ATTESTED = "READING_NOT_ATTESTED";
     public static final String READING_DISPUTED = "READING_DISPUTED";
     public static final String READING_ALREADY_CORRECTED = "READING_ALREADY_CORRECTED";
+    public static final String READING_OUT_OF_SCOPE = "READING_OUT_OF_SCOPE";
     public static final String EMPTY_SNAPSHOT = "EMPTY_SNAPSHOT";
     public static final String SNAPSHOT_ALREADY_FROZEN = "SNAPSHOT_ALREADY_FROZEN";
     public static final String IDEMPOTENCY_KEY_ALREADY_USED = "IDEMPOTENCY_KEY_ALREADY_USED";
@@ -148,6 +151,13 @@ public class MeterProvenanceAndSnapshotService {
         }
         String idempotencyKey = request.idempotencyKey().trim();
         UsageRecord prior = requireOwnedRecord(verifiedTenant, priorRecordId);
+        if (prior.getReadingStatus() == MeterReadingStatus.CORRECTED) {
+            throw new BusinessException(
+                    "Reading " + prior.getId()
+                            + " is already CORRECTED; submit further corrections against its active replacement",
+                    HttpStatus.CONFLICT,
+                    READING_ALREADY_CORRECTED);
+        }
 
         if (usageRecordRepository.findByTenantIdAndIdempotencyKey(verifiedTenant, idempotencyKey).isPresent()) {
             throw new BusinessException("idempotencyKey already exists: " + idempotencyKey,
@@ -174,10 +184,12 @@ public class MeterProvenanceAndSnapshotService {
                 prior.getContractId(),
                 prior.getMetricCode(),
                 normalizedQty,
+                prior.getUnitOfMeasure(),
                 prior.getWindowStart(),
                 prior.getWindowEnd(),
                 sourceSystem,
-                sourceRef);
+                sourceRef,
+                prior.isLateArrival());
 
         UsageRecord superseding = UsageRecord.builder()
                 .id(UUID.randomUUID())
@@ -201,7 +213,20 @@ public class MeterProvenanceAndSnapshotService {
                 .sourceKind(sourceKind)
                 .supersedesRecordId(prior.getId())
                 .build();
-        UsageRecord savedSuperseding = usageRecordRepository.saveAndFlush(superseding);
+        UsageRecord savedSuperseding;
+        try {
+            savedSuperseding = usageRecordRepository.saveAndFlush(superseding);
+        } catch (DataIntegrityViolationException ex) {
+            if (String.valueOf(ex.getMostSpecificCause().getMessage())
+                    .contains("uq_usage_records_single_supersession")) {
+                throw new BusinessException(
+                        "Reading " + prior.getId()
+                                + " is already CORRECTED; submit further corrections against its active replacement",
+                        HttpStatus.CONFLICT,
+                        READING_ALREADY_CORRECTED);
+            }
+            throw ex;
+        }
 
         return new CorrectReadingResponse(toReadingDto(savedPrior), toReadingDto(savedSuperseding));
     }
@@ -231,8 +256,10 @@ public class MeterProvenanceAndSnapshotService {
 
         List<UsageRecord> selectedRecords = new ArrayList<>();
         if (request.usageRecordIds() != null && !request.usageRecordIds().isEmpty()) {
-            for (UUID recordId : request.usageRecordIds()) {
-                selectedRecords.add(requireOwnedRecord(verifiedTenant, recordId));
+            for (UUID recordId : new LinkedHashSet<>(request.usageRecordIds())) {
+                UsageRecord record = requireOwnedRecord(verifiedTenant, recordId);
+                validateReadingInSnapshotScope(record, request.contractId(), subId, metricCode, windowStart, windowEnd);
+                selectedRecords.add(record);
             }
         } else {
             List<UsageRecord> inWindow = usageRecordRepository
@@ -413,22 +440,23 @@ public class MeterProvenanceAndSnapshotService {
                 .sorted(Comparator.comparing(r -> r.getUsageRecordId().toString()))
                 .toList();
 
-        StringBuilder canonical = new StringBuilder();
-        canonical.append("v1|")
-                .append(snapshot.getPolicyVersion()).append('|')
-                .append(snapshot.getContractId()).append('|')
-                .append(snapshot.getSubscriptionId()).append('|')
-                .append(snapshot.getMetricCode()).append('|')
-                .append(snapshot.getWindowStart().truncatedTo(ChronoUnit.MICROS)).append('|')
-                .append(snapshot.getWindowEnd().truncatedTo(ChronoUnit.MICROS));
+        StringBuilder canonical = new StringBuilder(256);
+        UsagePayloadDigest.appendField(canonical, "v2");
+        UsagePayloadDigest.appendField(canonical, snapshot.getPolicyVersion());
+        UsagePayloadDigest.appendField(canonical, snapshot.getContractId() == null ? "" : snapshot.getContractId().toString());
+        UsagePayloadDigest.appendField(canonical, snapshot.getSubscriptionId());
+        UsagePayloadDigest.appendField(canonical, snapshot.getMetricCode());
+        UsagePayloadDigest.appendField(canonical, snapshot.getWindowStart().truncatedTo(ChronoUnit.MICROS).toString());
+        UsagePayloadDigest.appendField(canonical, snapshot.getWindowEnd().truncatedTo(ChronoUnit.MICROS).toString());
+        UsagePayloadDigest.appendField(canonical, Integer.toString(sorted.size()));
 
         for (TrueUpMeterSnapshotReading r : sorted) {
-            canonical.append('\n')
-                    .append(r.getUsageRecordId()).append('|')
-                    .append(r.getPinnedQuantity().setScale(UsagePayloadDigest.QUANTITY_SCALE, RoundingMode.HALF_UP)
-                            .toPlainString()).append('|')
-                    .append(r.getPinnedDigest()).append('|')
-                    .append(r.getPinnedStatus().name());
+            UsagePayloadDigest.appendField(canonical, r.getUsageRecordId().toString());
+            UsagePayloadDigest.appendField(canonical, r.getPinnedQuantity()
+                    .setScale(UsagePayloadDigest.QUANTITY_SCALE, RoundingMode.HALF_UP)
+                    .toPlainString());
+            UsagePayloadDigest.appendField(canonical, r.getPinnedDigest());
+            UsagePayloadDigest.appendField(canonical, r.getPinnedStatus().name());
         }
 
         try {
@@ -437,6 +465,46 @@ public class MeterProvenanceAndSnapshotService {
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }
+    }
+
+    private static void validateReadingInSnapshotScope(
+            UsageRecord record,
+            UUID expectedContractId,
+            String expectedSubscriptionId,
+            String expectedMetricCode,
+            Instant expectedWindowStart,
+            Instant expectedWindowEnd) {
+        if (record.getReadingStatus() == MeterReadingStatus.CORRECTED) {
+            throw new BusinessException(
+                    "Superseded CORRECTED reading " + record.getId() + " cannot be pinned in a snapshot",
+                    HttpStatus.CONFLICT,
+                    READING_ALREADY_CORRECTED);
+        }
+        if (!expectedSubscriptionId.equals(record.getSubscriptionId())) {
+            throw outOfScope(record.getId(), "subscriptionId", expectedSubscriptionId, record.getSubscriptionId());
+        }
+        if (!expectedMetricCode.equals(record.getMetricCode())) {
+            throw outOfScope(record.getId(), "metricCode", expectedMetricCode, record.getMetricCode());
+        }
+        String recordContract = record.getContractId() == null ? null : record.getContractId().trim();
+        if (recordContract == null || !expectedContractId.toString().equals(recordContract)) {
+            throw outOfScope(record.getId(), "contractId", expectedContractId.toString(), recordContract);
+        }
+        if (record.getWindowStart() == null || record.getWindowEnd() == null
+                || !record.getWindowEnd().isAfter(expectedWindowStart)
+                || !record.getWindowStart().isBefore(expectedWindowEnd)) {
+            throw outOfScope(record.getId(), "window",
+                    expectedWindowStart + ".." + expectedWindowEnd,
+                    record.getWindowStart() + ".." + record.getWindowEnd());
+        }
+    }
+
+    private static BusinessException outOfScope(UUID recordId, String field, String expected, String actual) {
+        return new BusinessException(
+                "Usage record " + recordId + " is outside requested snapshot scope on " + field
+                        + " (expected=" + expected + ", actual=" + actual + ")",
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                READING_OUT_OF_SCOPE);
     }
 
     private Optional<TrueUpMeterSnapshot> findFrozenSnapshotContaining(
