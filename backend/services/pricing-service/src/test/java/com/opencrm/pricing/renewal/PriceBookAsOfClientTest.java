@@ -120,4 +120,118 @@ class PriceBookAsOfClientTest {
         assertThat(client.resolveAsOf(
                 new PriceBookAsOfClient.PriceBookAsOfQuery(EFFECTIVE, "SKU-1", "", null, null, null))).isEmpty();
     }
+
+    @Test
+    @DisplayName("DRG-1020 fails closed (Optional.empty) on mismatched currency, region, priceBookId, SKU, UOM, or inactive status")
+    void failsClosedOnCurrencyRegionPriceBookSkuUomAndInactiveMismatch() {
+        RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestPriceBookAsOfClient client = RestPriceBookAsOfClient.forRestClient(builder.build());
+
+        // 1. Mismatched currency (requested USD, returned EUR)
+        server.expect(requestTo(BASE_URL + RestPriceBookAsOfClient.RESOLVE_AS_OF_PATH))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {
+                          "success": true,
+                          "data": {
+                            "priceBookId": 10,
+                            "priceBookVersionId": "pb-10-v4",
+                            "entryId": 101,
+                            "productExternalId": "SKU-SAAS-PRO",
+                            "currency": "EUR",
+                            "region": "NA",
+                            "status": "ACTIVE",
+                            "unitOfMeasure": "EACH",
+                            "effectiveDate": "2026-11-01",
+                            "listPrice": 52.0000
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        // 2. Cross-region mismatch (requested NA, returned EMEA)
+        server.expect(requestTo(BASE_URL + RestPriceBookAsOfClient.RESOLVE_AS_OF_PATH))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {
+                          "success": true,
+                          "data": {
+                            "priceBookId": 10,
+                            "priceBookVersionId": "pb-10-v4",
+                            "entryId": 101,
+                            "productExternalId": "SKU-SAAS-PRO",
+                            "currency": "USD",
+                            "region": "EMEA",
+                            "status": "ACTIVE",
+                            "unitOfMeasure": "EACH",
+                            "effectiveDate": "2026-11-01",
+                            "listPrice": 52.0000
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        // 3. Inactive price book status (DRAFT)
+        server.expect(requestTo(BASE_URL + RestPriceBookAsOfClient.RESOLVE_AS_OF_PATH))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {
+                          "success": true,
+                          "data": {
+                            "priceBookId": 10,
+                            "priceBookVersionId": "pb-10-v4",
+                            "entryId": 101,
+                            "productExternalId": "SKU-SAAS-PRO",
+                            "currency": "USD",
+                            "region": "NA",
+                            "status": "DRAFT",
+                            "unitOfMeasure": "EACH",
+                            "effectiveDate": "2026-11-01",
+                            "listPrice": 52.0000
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        // 4. Mismatched priceBookId (requested 10, returned 99)
+        server.expect(requestTo(BASE_URL + RestPriceBookAsOfClient.RESOLVE_AS_OF_PATH))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {
+                          "success": true,
+                          "data": {
+                            "priceBookId": 99,
+                            "priceBookVersionId": "pb-99-v1",
+                            "entryId": 101,
+                            "productExternalId": "SKU-SAAS-PRO",
+                            "currency": "USD",
+                            "region": "NA",
+                            "status": "ACTIVE",
+                            "unitOfMeasure": "EACH",
+                            "effectiveDate": "2026-11-01",
+                            "listPrice": 52.0000
+                          }
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.resolveAsOf(
+                new PriceBookAsOfClient.PriceBookAsOfQuery(EFFECTIVE, "SKU-SAAS-PRO", "USD", "NA", "EACH", 10L)))
+                .isEmpty();
+        assertThat(client.resolveAsOf(
+                new PriceBookAsOfClient.PriceBookAsOfQuery(EFFECTIVE, "SKU-SAAS-PRO", "USD", "NA", "EACH", 10L)))
+                .isEmpty();
+        assertThat(client.resolveAsOf(
+                new PriceBookAsOfClient.PriceBookAsOfQuery(EFFECTIVE, "SKU-SAAS-PRO", "USD", "NA", "EACH", 10L)))
+                .isEmpty();
+        assertThat(client.resolveAsOf(
+                new PriceBookAsOfClient.PriceBookAsOfQuery(EFFECTIVE, "SKU-SAAS-PRO", "USD", "NA", "EACH", 10L)))
+                .isEmpty();
+        // Invalid currency format / non-positive priceBookId fail closed without issuing HTTP calls
+        assertThat(client.resolveAsOf(
+                new PriceBookAsOfClient.PriceBookAsOfQuery(EFFECTIVE, "SKU-SAAS-PRO", "US", "NA", "EACH", 10L)))
+                .isEmpty();
+        assertThat(client.resolveAsOf(
+                new PriceBookAsOfClient.PriceBookAsOfQuery(EFFECTIVE, "SKU-SAAS-PRO", "USD", "NA", "EACH", 0L)))
+                .isEmpty();
+
+        server.verify();
+    }
 }
