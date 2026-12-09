@@ -41,6 +41,7 @@ class RenewalOpportunityMigrationIntegrationTest {
                 .schemas("crm")
                 .locations("classpath:db/migration")
                 .placeholders(Map.of("crm_base_currency", "USD"))
+                .target("27")
                 .load();
 
         flyway.migrate();
