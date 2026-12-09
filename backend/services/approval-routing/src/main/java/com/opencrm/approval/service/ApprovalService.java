@@ -173,7 +173,7 @@ public class ApprovalService {
         List<ApprovalRequest> rows = scope.enforced()
                 ? approvalRequestRepository.findScopedByStatus(ApprovalStatus.PENDING, scope.tenantId(), scope.accountId())
                 : approvalRequestRepository.findByStatus(ApprovalStatus.PENDING);
-        return approvalRequestMapper.toDtoList(withoutAmendments(rows));
+        return pendingDtos(rows);
     }
 
     @Transactional(readOnly = true)
@@ -182,7 +182,7 @@ public class ApprovalService {
         List<ApprovalRequest> rows = scope.enforced()
                 ? approvalRequestRepository.findScopedByTierAndStatus(tier, ApprovalStatus.PENDING, scope.tenantId(), scope.accountId())
                 : approvalRequestRepository.findByApprovalTierAndStatus(tier, ApprovalStatus.PENDING);
-        return approvalRequestMapper.toDtoList(withoutAmendments(rows));
+        return pendingDtos(rows);
     }
 
     public ApprovalRequestDto approve(Long id) {
@@ -512,6 +512,15 @@ public class ApprovalService {
             throw new ResourceNotFoundException("ApprovalRequest", id);
         }
         return request;
+    }
+
+    /**
+     * Decision-service inbox: skip amendment rows and matrix steps that are not yet someone's turn
+     * ({@link MatrixRoute#actionable}). Unrouted rows stay listed.
+     */
+    private List<ApprovalRequestDto> pendingDtos(List<ApprovalRequest> rows) {
+        return approvalRequestMapper.toDtoList(
+                MatrixRoute.actionable(approvalRequestRepository, withoutAmendments(rows)));
     }
 
     private static List<ApprovalRequest> withoutAmendments(List<ApprovalRequest> rows) {
