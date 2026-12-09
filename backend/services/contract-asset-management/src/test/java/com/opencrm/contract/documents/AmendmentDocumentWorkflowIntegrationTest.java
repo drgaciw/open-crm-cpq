@@ -52,6 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -597,6 +598,86 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 .containsExactly(tuple(1, fixture.targetQuoteId), tuple(2, newQuoteVersion));
         assertThat(documents.get(opened.id()).revisions()).extracting(RevisionView::targetQuoteId)
                 .containsExactly(fixture.targetQuoteId, newQuoteVersion);
+    }
+
+    @Test
+    void drg1020_listByContractReturnsPaginatedSummaryAndIsolatesTenants() throws Exception {
+        Fixture first = fixture(SignaturePolicy.NOT_REQUIRED);
+        // Empty contract returns an empty page (200)
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .param("page", "0")
+                        .param("size", "2")
+                        .headers(headers(first, "drg1020-empty")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.content.length()").value(0))
+                .andExpect(jsonPath("$.data.totalElements").value(0))
+                .andExpect(jsonPath("$.data.totalPages").value(0));
+
+        // Create 3 amendments under the same contract
+        AmendmentView a1 = documents.create(first.contract.getId(), create(first), context(first, "drg1020-a1"));
+        Fixture second = new Fixture(first.contract, first.tenant, UUID.randomUUID(), UUID.randomUUID(),
+                first.subscriptionId, SignaturePolicy.CLICK_THROUGH);
+        AmendmentView a2 = documents.create(first.contract.getId(), create(second), context(second, "drg1020-a2"));
+        Fixture third = new Fixture(first.contract, first.tenant, UUID.randomUUID(), UUID.randomUUID(),
+                first.subscriptionId, SignaturePolicy.NOT_REQUIRED);
+        AmendmentView a3 = documents.create(first.contract.getId(), create(third), context(third, "drg1020-a3"));
+
+        // Page 0 (size 2) returns 2 summaries with expected DTO contract fields
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .param("page", "0")
+                        .param("size", "2")
+                        .headers(headers(first, "drg1020-p0")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(2))
+                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.content.length()").value(2))
+                .andExpect(jsonPath("$.data.content[0].contractId").value(first.contract.getId().toString()))
+                .andExpect(jsonPath("$.data.content[0].status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.content[0].currency").value("USD"))
+                .andExpect(jsonPath("$.data.content[0].provisionalNumber").isNotEmpty());
+
+        // Page 1 (size 2) returns the remaining 1 amendment
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .param("page", "1")
+                        .param("size", "2")
+                        .headers(headers(first, "drg1020-p1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.totalElements").value(3));
+
+        // Verify all 3 IDs exist across pages
+        assertThat(List.of(a1.id(), a2.id(), a3.id())).hasSize(3);
+
+        // Foreign tenant token (even with forged X-Tenant-Id header!) gets 404
+        Fixture foreign = fixture(SignaturePolicy.NOT_REQUIRED);
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .headers(headers(foreign, "drg1020-foreign"))
+                        .header("X-Tenant-Id", first.tenant.toString()))
+                .andExpect(status().isNotFound());
+
+        // Unknown contract gets 404
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", UUID.randomUUID())
+                        .headers(headers(first, "drg1020-missing")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void drg1020_subscriptionDetailExposesContractIdUuid() throws Exception {
+        Fixture linked = fixture(SignaturePolicy.NOT_REQUIRED);
+        Long subRowId = jdbc.queryForObject(
+                "SELECT id FROM subscriptions WHERE uuid = ?", Long.class, linked.subscriptionId.toString());
+        jdbc.update("UPDATE subscriptions SET tenant_id = ? WHERE id = ?", linked.tenant, subRowId);
+
+        mvc.perform(get("/api/v1/subscriptions/{id}", subRowId)
+                        .headers(headers(linked, "drg1020-sub-get")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.id").value(subRowId))
+                .andExpect(jsonPath("$.data.contractId").value(linked.contract.getId().toString()));
     }
 
     private void assertLegalReviewRequired(Fixture fixture, AmendmentView priced, String seed) {

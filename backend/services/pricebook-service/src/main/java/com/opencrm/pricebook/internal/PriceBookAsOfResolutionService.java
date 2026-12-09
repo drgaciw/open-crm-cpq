@@ -28,6 +28,7 @@ public class PriceBookAsOfResolutionService {
 
     public static final String UNRESOLVED_BASIS = "UNRESOLVED_BASIS";
     public static final String DEFAULT_UNIT_OF_MEASURE = "EACH";
+    public static final String ACTIVE_STATUS = "ACTIVE";
 
     private final PriceBookRepository priceBookRepository;
     private final PriceBookEntryRepository priceBookEntryRepository;
@@ -83,6 +84,9 @@ public class PriceBookAsOfResolutionService {
         PriceBookEntry match = matches.get(0);
         int versionNumber = book.getVersionNumber() == null ? 1 : book.getVersionNumber();
         String versionId = "pb-" + book.getId() + "-v" + versionNumber;
+        String resolvedRegion = (book.getRegion() == null || book.getRegion().isBlank())
+                ? null
+                : book.getRegion().trim();
 
         return new ResolveAsOfResponse(
                 book.getId(),
@@ -93,22 +97,32 @@ public class PriceBookAsOfResolutionService {
                 match.getUnitOfMeasure(),
                 effectiveDate,
                 match.getListPrice(),
-                match.getFloorPrice()
+                match.getFloorPrice(),
+                resolvedRegion,
+                ACTIVE_STATUS
         );
     }
 
     private PriceBook resolveBookStrictly(Long priceBookId, String region) {
+        PriceBook book;
         if (priceBookId != null) {
-            return priceBookRepository.findByIdAndDeletedFalse(priceBookId)
+            book = priceBookRepository.findByIdAndDeletedFalse(priceBookId)
                     .orElseThrow(() -> unresolved("Price book not found: " + priceBookId));
-        }
-        if (region != null) {
+        } else if (region != null) {
             // Strict regional matching: ZERO fallthrough to default book when region is supplied.
-            return priceBookRepository.findByRegionAndDeletedFalse(region)
+            book = priceBookRepository.findByRegionAndDeletedFalse(region)
                     .orElseThrow(() -> unresolved("No price book found for region " + region));
+        } else {
+            book = priceBookRepository.findByIsDefaultTrueAndDeletedFalse()
+                    .orElseThrow(() -> unresolved("No default price book found"));
         }
-        return priceBookRepository.findByIsDefaultTrueAndDeletedFalse()
-                .orElseThrow(() -> unresolved("No default price book found"));
+        if (!book.isPublished()) {
+            throw unresolved("Price book is not published/active: " + book.getId());
+        }
+        if (region != null && (book.getRegion() == null || !book.getRegion().trim().equalsIgnoreCase(region))) {
+            throw unresolved("Price book region does not match requested region " + region);
+        }
+        return book;
     }
 
     private static boolean isBookEffectiveOn(PriceBook book, LocalDate asOfDate) {
