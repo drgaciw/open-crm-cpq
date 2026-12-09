@@ -120,6 +120,8 @@ public class LifecycleWorkQueueService {
                     ContractVisibilityService.TENANT_MISMATCH);
         }
 
+        // DRG-1015: serialize with concurrent ownership transfers and re-check live ownership under lock
+        visibilityService.lockContractOwnership(tenantId, doc.contractId());
         String storedOwner = visibilityService.findOwnerActorId(doc.contractId());
         boolean isOwner = storedOwner != null && storedOwner.equals(caller.actorId());
 

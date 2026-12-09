@@ -4,7 +4,10 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.domain.documents.ActionCode;
 import com.opencrm.contract.domain.documents.AmendmentDocument;
+import com.opencrm.contract.domain.documents.AmendmentDocumentLine;
+import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import com.opencrm.contract.domain.documents.ContractHeader;
+import com.opencrm.contract.repository.documents.AmendmentDocumentLineRepository;
 import com.opencrm.contract.repository.documents.AmendmentDocumentRepository;
 import com.opencrm.contract.repository.documents.ContractHeaderRepository;
 import com.opencrm.contract.surrender.LicenceSurrenderDtos.ConfirmRevocationRequest;
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 
 import java.time.Clock;
@@ -50,6 +54,8 @@ class PerpetualLicenceSurrenderServiceTest {
     private ContractHeaderRepository contractHeaderRepository;
     @Mock
     private AmendmentDocumentRepository amendmentDocumentRepository;
+    @Mock
+    private AmendmentDocumentLineRepository amendmentDocumentLineRepository;
 
     private PerpetualLicenceSurrenderService service;
 
@@ -59,6 +65,8 @@ class PerpetualLicenceSurrenderServiceTest {
                 repository,
                 contractHeaderRepository,
                 amendmentDocumentRepository,
+                amendmentDocumentLineRepository,
+                null,
                 Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
     }
 
@@ -107,7 +115,15 @@ class PerpetualLicenceSurrenderServiceTest {
         when(contractHeaderRepository.findByIdAndTenantId(contractId, TENANT_A))
                 .thenReturn(Optional.of(ContractHeader.builder().id(contractId).tenantId(TENANT_A).build()));
         when(amendmentDocumentRepository.findById(docId))
-                .thenReturn(Optional.of(AmendmentDocument.builder().id(docId).tenantId(TENANT_A).contractId(contractId).build()));
+                .thenReturn(Optional.of(AmendmentDocument.builder()
+                        .id(docId).tenantId(TENANT_A).contractId(contractId)
+                        .status(AmendmentDocumentStatus.EXECUTED).executedRevisionNo(1).currentRevisionNo(1).build()));
+        when(amendmentDocumentLineRepository.findById(lineId))
+                .thenReturn(Optional.of(AmendmentDocumentLine.builder()
+                        .id(lineId).tenantId(TENANT_A).documentId(docId).revisionNo(1)
+                        .actionCode(ActionCode.TERMINATE)
+                        .terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
+                        .entitlementEndDate(endDate).build()));
         when(repository.findByTenantIdAndDocumentIdAndSourceLineId(TENANT_A, docId, lineId))
                 .thenReturn(Optional.empty());
         when(repository.saveAndFlush(any(PerpetualLicenceSurrender.class)))
@@ -138,6 +154,7 @@ class PerpetualLicenceSurrenderServiceTest {
                 .terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
                 .entitlementEndDate(endDate)
                 .notBefore(endDate)
+                .convertedFromLineIds("SRC-1,SRC-2")
                 .commitmentStatus(SurrenderCommitmentStatus.SURRENDER_PENDING)
                 .revokeStatus(RevokeScheduleStatus.SCHEDULED)
                 .replacementConfirmed(false)
@@ -221,5 +238,131 @@ class PerpetualLicenceSurrenderServiceTest {
         when(repository.findByIdAndTenantId(surrenderId, otherTenant)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getById(otherTenant, surrenderId))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("DRG-1016: confirmRevocation rejects caller-supplied future effectiveAt when server Clock is still before notBefore")
+    void confirmRevocationRejectsPrematureClockEvenWithFutureCallerEffectiveAt() {
+        PerpetualLicenceSurrenderService earlyClockService = new PerpetualLicenceSurrenderService(
+                repository,
+                contractHeaderRepository,
+                amendmentDocumentRepository,
+                amendmentDocumentLineRepository,
+                null,
+                Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC));
+
+        UUID surrenderId = UUID.randomUUID();
+        LocalDate notBefore = LocalDate.of(2026, 6, 30);
+        PerpetualLicenceSurrender pending = PerpetualLicenceSurrender.builder()
+                .id(surrenderId)
+                .tenantId(TENANT_A)
+                .contractId(UUID.randomUUID())
+                .documentId(UUID.randomUUID())
+                .sourceLineId(UUID.randomUUID())
+                .actionCode(ActionCode.TERMINATE)
+                .terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
+                .entitlementEndDate(notBefore)
+                .notBefore(notBefore)
+                .commitmentStatus(SurrenderCommitmentStatus.SURRENDER_PENDING)
+                .revokeStatus(RevokeScheduleStatus.SCHEDULED)
+                .replacementConfirmed(false)
+                .createdAt(Instant.parse("2026-06-10T10:00:00Z"))
+                .createdBy("oid-rep-1")
+                .build();
+        when(repository.findByIdAndTenantId(surrenderId, TENANT_A)).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> earlyClockService.confirmRevocation(TENANT_A, "oid-ops-1", surrenderId,
+                new ConfirmRevocationRequest(true, "EV-PREMATURE", LocalDate.of(2026, 6, 30))))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(PerpetualLicenceSurrenderService.REVOCATION_BEFORE_NOT_BEFORE);
+                });
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("DRG-1016/1017: scheduleSurrender rejects DRAFT document, ineligible sourceLine, and recovers from unique conflict cleanly")
+    void scheduleRejectsDraftAndIneligibleLineAndRecoversOnUniqueConflict() {
+        UUID contractId = UUID.randomUUID();
+        UUID docId = UUID.randomUUID();
+        UUID lineId = UUID.randomUUID();
+        LocalDate endDate = LocalDate.of(2026, 6, 30);
+
+        when(contractHeaderRepository.findByIdAndTenantId(contractId, TENANT_A))
+                .thenReturn(Optional.of(ContractHeader.builder().id(contractId).tenantId(TENANT_A).build()));
+        when(amendmentDocumentRepository.findById(docId))
+                .thenReturn(Optional.of(AmendmentDocument.builder()
+                        .id(docId).tenantId(TENANT_A).contractId(contractId)
+                        .status(AmendmentDocumentStatus.DRAFT).currentRevisionNo(1).build()));
+
+        ScheduleSurrenderRequest req = new ScheduleSurrenderRequest(
+                contractId, docId, lineId, "TERMINATE", TerminationDisposition.PERPETUAL_SURRENDER,
+                endDate, List.of("SRC-1"));
+
+        // 1. DRAFT document -> 409 DOCUMENT_NOT_ELIGIBLE
+        assertThatThrownBy(() -> service.scheduleSurrender(TENANT_A, "oid-rep-1", req))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(PerpetualLicenceSurrenderService.DOCUMENT_NOT_ELIGIBLE);
+                });
+
+        // 2. EXECUTED document with non-TERMINATE source line -> 422 TERMINATE_ACTION_REQUIRED
+        when(amendmentDocumentRepository.findById(docId))
+                .thenReturn(Optional.of(AmendmentDocument.builder()
+                        .id(docId).tenantId(TENANT_A).contractId(contractId)
+                        .status(AmendmentDocumentStatus.EXECUTED).executedRevisionNo(1).currentRevisionNo(1).build()));
+        when(amendmentDocumentLineRepository.findById(lineId))
+                .thenReturn(Optional.of(AmendmentDocumentLine.builder()
+                        .id(lineId).tenantId(TENANT_A).documentId(docId).revisionNo(1)
+                        .actionCode(ActionCode.UPDATE)
+                        .terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
+                        .entitlementEndDate(endDate).build()));
+        assertThatThrownBy(() -> service.scheduleSurrender(TENANT_A, "oid-rep-1", req))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(be.getErrorCode()).isEqualTo(PerpetualLicenceSurrenderService.TERMINATE_ACTION_REQUIRED);
+                });
+
+        // 3. Unique constraint race -> recovers cleanly with idempotentReplay=true, or 409 IDEMPOTENCY_CONFLICT on mismatch
+        when(amendmentDocumentLineRepository.findById(lineId))
+                .thenReturn(Optional.of(AmendmentDocumentLine.builder()
+                        .id(lineId).tenantId(TENANT_A).documentId(docId).revisionNo(1)
+                        .actionCode(ActionCode.TERMINATE)
+                        .terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
+                        .entitlementEndDate(endDate).build()));
+        PerpetualLicenceSurrender winner = PerpetualLicenceSurrender.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).contractId(contractId).documentId(docId).sourceLineId(lineId)
+                .actionCode(ActionCode.TERMINATE).terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
+                .entitlementEndDate(endDate).notBefore(endDate).convertedFromLineIds("SRC-1")
+                .commitmentStatus(SurrenderCommitmentStatus.SURRENDER_PENDING)
+                .revokeStatus(RevokeScheduleStatus.SCHEDULED)
+                .replacementConfirmed(false).createdAt(FIXED_NOW).createdBy("oid-rep-other").build();
+        when(repository.findByTenantIdAndDocumentIdAndSourceLineId(TENANT_A, docId, lineId))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(winner));
+        when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate key"));
+
+        PerpetualLicenceSurrenderDto replayed = service.scheduleSurrender(TENANT_A, "oid-rep-1", req);
+        assertThat(replayed.idempotentReplay()).isTrue();
+        assertThat(replayed.id()).isEqualTo(winner.getId());
+
+        ScheduleSurrenderRequest conflictingReq = new ScheduleSurrenderRequest(
+                contractId, docId, lineId, "TERMINATE", TerminationDisposition.PERPETUAL_SURRENDER,
+                endDate, List.of("SRC-DIFFERENT"));
+        when(repository.findByTenantIdAndDocumentIdAndSourceLineId(TENANT_A, docId, lineId))
+                .thenReturn(Optional.of(winner));
+        assertThatThrownBy(() -> service.scheduleSurrender(TENANT_A, "oid-rep-1", conflictingReq))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(PerpetualLicenceSurrenderService.IDEMPOTENCY_CONFLICT);
+                });
     }
 }

@@ -178,4 +178,27 @@ class ContractVisibilityServiceTest {
                     assertThat(be.getErrorCode()).isEqualTo(ContractVisibilityService.READ_ONLY_FORBIDDEN);
                 });
     }
+
+    @Test
+    @DisplayName("DRG-1015: assignOrTransferOwner acquires advisory lock and readAuditEvents surfaces amendment_document_events IDs")
+    void ownershipTransferAcquiresAdvisoryLockAndAuditIncludesAmendmentEvents() {
+        stubContractAndOwner(TENANT_A, OWNER.actorId());
+        UUID ownershipEventId = UUID.randomUUID();
+        UUID amendmentEventId = UUID.randomUUID();
+        when(jdbc.query(contains("FROM contract_ownership_audit"), any(RowMapper.class), eq(TENANT_A), eq(CONTRACT_ID)))
+                .thenReturn(List.of(new OwnershipAuditEventDto(
+                        ownershipEventId, CONTRACT_ID, ContractVisibilityService.EVENT_OWNER_ASSIGNED,
+                        null, OWNER.actorId(), ADMIN.actorId(), "Initial", Instant.now())));
+        when(jdbc.query(contains("FROM amendment_document_events"), any(RowMapper.class), eq(TENANT_A), eq(CONTRACT_ID)))
+                .thenReturn(List.of(amendmentEventId));
+
+        AuditVisibilityResponse audit = service.readAuditEvents(TENANT_A, FINANCE, CONTRACT_ID);
+        assertThat(audit.allowed()).isTrue();
+        assertThat(audit.writes()).isZero();
+        assertThat(audit.auditEventIds()).containsExactly(ownershipEventId, amendmentEventId);
+
+        service.assignOrTransferOwner(TENANT_A, OWNER, CONTRACT_ID, new TransferOwnerRequest("rep-next", "Handoff"));
+        verify(jdbc).query(contains("pg_advisory_xact_lock"), any(org.springframework.jdbc.core.ResultSetExtractor.class),
+                eq("cam:contract-ownership:" + TENANT_A + ":" + CONTRACT_ID));
+    }
 }

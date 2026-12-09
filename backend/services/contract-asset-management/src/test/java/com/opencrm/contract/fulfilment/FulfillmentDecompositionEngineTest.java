@@ -235,4 +235,55 @@ class FulfillmentDecompositionEngineTest {
         assertThatThrownBy(() -> service.listByDocument(TENANT_B, DOC_ID))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
+
+    @Test
+    @DisplayName("DRG-1017: service recovers cleanly from unique conflict on identical replay and returns 409 DECOMPOSITION_CONFLICT on mismatch")
+    void serviceConflictRecoveryAndMismatchRefusal() {
+        AmendmentDocumentRepository docRepo = mock(AmendmentDocumentRepository.class);
+        FulfillmentRequestRepository reqRepo = mock(FulfillmentRequestRepository.class);
+        FulfillmentDecompositionService service = new FulfillmentDecompositionService(docRepo, reqRepo, engine);
+
+        AmendmentDocument doc = AmendmentDocument.builder().id(DOC_ID).tenantId(TENANT_A).deleted(false).build();
+        when(docRepo.findById(DOC_ID)).thenReturn(Optional.of(doc));
+
+        FulfillmentRequest persisted = FulfillmentRequest.builder()
+                .id(UUID.randomUUID())
+                .tenantId(TENANT_A)
+                .documentId(DOC_ID)
+                .unitNo(1)
+                .operation(FulfillmentOperation.PROVISION)
+                .licenseModel(LicenseModel.SUBSCRIPTION)
+                .actionCode(ActionCode.ADD)
+                .compensatable(true)
+                .status(FulfillmentRequestStatus.PENDING)
+                .dependencyOrder(1)
+                .createdAt(Instant.now())
+                .createdBy("rep-1")
+                .build();
+
+        // Simulate concurrent DataIntegrityViolationException -> recovered cleanly in fresh read path
+        when(reqRepo.findByTenantIdAndDocumentIdAndUnitNoAndOperation(TENANT_A, DOC_ID, 1, FulfillmentOperation.PROVISION))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(persisted));
+        when(reqRepo.saveAndFlush(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("23505"));
+
+        DecomposeFulfillmentRequest identical = new DecomposeFulfillmentRequest(DOC_ID, List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.ADD, null, null, EFF, null, true)));
+        DecomposeFulfillmentResponse recovered = service.decomposeAndPersist(TENANT_A, "rep-2", identical);
+        assertThat(recovered.persistedRequests()).hasSize(1);
+        assertThat(recovered.persistedRequests().getFirst().id()).isEqualTo(persisted.getId());
+
+        // Conflicting licenseModel for same (documentId, unitNo, operation) -> 409 DECOMPOSITION_CONFLICT
+        when(reqRepo.findByTenantIdAndDocumentIdAndUnitNoAndOperation(TENANT_A, DOC_ID, 1, FulfillmentOperation.PROVISION))
+                .thenReturn(Optional.of(persisted));
+        DecomposeFulfillmentRequest conflicting = new DecomposeFulfillmentRequest(DOC_ID, List.of(
+                new DecomposeUnitInput(1, LicenseModel.PERPETUAL, ActionCode.ADD, null, null, EFF, null, true)));
+        assertThatThrownBy(() -> service.decomposeAndPersist(TENANT_A, "rep-2", conflicting))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getErrorCode()).isEqualTo(FulfillmentDecompositionService.DECOMPOSITION_CONFLICT);
+                });
+    }
 }

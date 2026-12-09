@@ -66,7 +66,14 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -125,6 +132,7 @@ class PerpetualLicenceSurrenderIntegrationTest {
     @Autowired AmendmentDocumentLineRepository lines;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired PerpetualLicenceSurrenderService surrenderService;
 
     private MockMvc mvc;
 
@@ -165,8 +173,9 @@ class PerpetualLicenceSurrenderIntegrationTest {
                     .initiationTrigger(InitiationTrigger.MANUAL)
                     .provisionalNumber("PROV-" + docId.toString().substring(0, 8))
                     .documentKind(DocumentKind.AMENDMENT)
-                    .status(AmendmentDocumentStatus.DRAFT)
+                    .status(AmendmentDocumentStatus.EXECUTED)
                     .currentRevisionNo(1)
+                    .executedRevisionNo(1)
                     .signaturePolicy(SignaturePolicy.NOT_REQUIRED)
                     .actionDate(LocalDate.of(2026, 6, 1))
                     .contractEffectiveDate(LocalDate.of(2026, 6, 1))
@@ -357,6 +366,161 @@ class PerpetualLicenceSurrenderIntegrationTest {
         assertThat(remigrated.migrationsExecuted).isEqualTo(1);
         assertThat(tableExists(rollbackJdbc, "perpetual_licence_surrenders")).isTrue();
         assertThat(historyVersionCount(rollbackJdbc, "1.38")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("DRG-1016/1017: concurrent scheduleSurrender recovers cleanly in REQUIRES_NEW tx without aborted-tx 500, and future notBefore rejects forged future effectiveAt")
+    void concurrentScheduleRecoveryAndPrematureRevocationGuardOnPostgres() throws Exception {
+        UUID docId = UUID.randomUUID();
+        UUID lineId = UUID.randomUUID();
+        LocalDate futureEndDate = LocalDate.now(ZoneOffset.UTC).plusDays(30);
+
+        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+                ContractHeader.builder()
+                        .tenantId(TENANT_A)
+                        .contractNumber("C-574-CONC-" + UUID.randomUUID().toString().substring(0, 6))
+                        .customerAccountId(UUID.randomUUID())
+                        .termModel(TermModel.TERMED)
+                        .startDate(LocalDate.of(2026, 1, 1))
+                        .endDate(futureEndDate.plusDays(60))
+                        .status(ContractStatus.ACTIVE)
+                        .lastExecutedSeq(1)
+                        .createdBy("w28-it")
+                        .build()));
+
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            documents.saveAndFlush(AmendmentDocument.builder()
+                    .id(docId)
+                    .tenantId(TENANT_A)
+                    .contractId(contract.getId())
+                    .lifecycleChangeId(UUID.randomUUID())
+                    .lifecycleChangeRevision(1)
+                    .intent(AmendmentIntent.RESTRUCTURE)
+                    .initiationTrigger(InitiationTrigger.MANUAL)
+                    .provisionalNumber("PROV-CONC-" + docId.toString().substring(0, 8))
+                    .documentKind(DocumentKind.AMENDMENT)
+                    .status(AmendmentDocumentStatus.EXECUTED)
+                    .currentRevisionNo(1)
+                    .executedRevisionNo(1)
+                    .signaturePolicy(SignaturePolicy.NOT_REQUIRED)
+                    .actionDate(LocalDate.now(ZoneOffset.UTC))
+                    .contractEffectiveDate(LocalDate.now(ZoneOffset.UTC))
+                    .currencyCode("USD")
+                    .tcvDelta(BigDecimal.ZERO)
+                    .arrDelta(BigDecimal.ZERO)
+                    .oneTimeTotal(BigDecimal.ZERO)
+                    .creditTotal(BigDecimal.ZERO)
+                    .contentDigest("c".repeat(64))
+                    .evidenceClass(EvidenceClass.STANDARD)
+                    .createdBy("w28-it")
+                    .build());
+            revisions.saveAndFlush(AmendmentDocumentRevision.builder()
+                    .documentId(docId)
+                    .revisionNo(1)
+                    .tenantId(TENANT_A)
+                    .lifecycleChangeRevision(1)
+                    .targetQuoteId(UUID.randomUUID())
+                    .contentDigest("c".repeat(64))
+                    .inputsSnapshotRef("snap://w28-conc")
+                    .statusAtClose(RevisionCloseStatus.EXECUTED)
+                    .createdBy("w28-it")
+                    .build());
+            units.saveAndFlush(AmendmentApplicationUnit.builder()
+                    .documentId(docId)
+                    .unitNo(1)
+                    .tenantId(TENANT_A)
+                    .dependencyOrder(1)
+                    .targetType(ApplyTargetType.ENTITLEMENT)
+                    .targetRef("perp-conc-1")
+                    .observedCommercialRevision(0L)
+                    .status(ApplicationUnitStatus.PENDING)
+                    .createdBy("w28-it")
+                    .build());
+            lines.saveAndFlush(AmendmentDocumentLine.builder()
+                    .id(lineId)
+                    .tenantId(TENANT_A)
+                    .documentId(docId)
+                    .revisionNo(1)
+                    .lineNo(1)
+                    .changeLineRef(UUID.randomUUID())
+                    .actionCode(ActionCode.TERMINATE)
+                    .businessCategory(BusinessCategory.CANCELLATION)
+                    .applyTargetType(ApplyTargetType.ENTITLEMENT)
+                    .quantitySemantics(QuantitySemantics.ABSOLUTE)
+                    .startQty(BigDecimal.TEN)
+                    .deltaQty(BigDecimal.TEN.negate())
+                    .endQty(BigDecimal.ZERO)
+                    .effectiveFrom(LocalDate.now(ZoneOffset.UTC))
+                    .effectiveTo(futureEndDate)
+                    .chargeType(ChargeType.ONE_TIME)
+                    .priceAsOf(PriceAsOf.EFFECTIVE_DATE)
+                    .policySlot(PolicySlot.AMENDMENT)
+                    .applicationUnitNo(1)
+                    .terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
+                    .entitlementEndDate(futureEndDate)
+                    .convertedFromLineIds("PERP-CONC-1")
+                    .createdBy("w28-it")
+                    .build());
+        });
+
+        // 1. Launch 6 concurrent threads scheduling the EXACT same (tenantId, documentId, sourceLineId)
+        int threads = 6;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        LicenceSurrenderDtos.ScheduleSurrenderRequest req = new LicenceSurrenderDtos.ScheduleSurrenderRequest(
+                contract.getId(), docId, lineId, "TERMINATE", TerminationDisposition.PERPETUAL_SURRENDER,
+                futureEndDate, List.of("PERP-CONC-1"));
+
+        var executor = Executors.newFixedThreadPool(threads);
+        List<LicenceSurrenderDtos.PerpetualLicenceSurrenderDto> results = new ArrayList<>();
+        try {
+            List<Future<LicenceSurrenderDtos.PerpetualLicenceSurrenderDto>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                final String actor = "rep-conc-" + i;
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    return surrenderService.scheduleSurrender(TENANT_A, actor, req);
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<LicenceSurrenderDtos.PerpetualLicenceSurrenderDto> f : futures) {
+                results.add(f.get(15, TimeUnit.SECONDS));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // All 6 threads succeeded with the exact same surrender ID; exactly 1 fresh insert + 5 idempotent replays; 1 DB row
+        UUID winningId = results.getFirst().id();
+        assertThat(results).allSatisfy(r -> assertThat(r.id()).isEqualTo(winningId));
+        assertThat(results.stream().filter(r -> !r.idempotentReplay()).count()).isEqualTo(1L);
+        assertThat(results.stream().filter(LicenceSurrenderDtos.PerpetualLicenceSurrenderDto::idempotentReplay).count())
+                .isEqualTo(threads - 1L);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM perpetual_licence_surrenders WHERE document_id = ? AND source_line_id = ?",
+                Integer.class, docId, lineId)).isEqualTo(1);
+
+        // 2. Conflicting convertedFromLineIds replay -> 409 IDEMPOTENCY_CONFLICT
+        LicenceSurrenderDtos.ScheduleSurrenderRequest conflicting = new LicenceSurrenderDtos.ScheduleSurrenderRequest(
+                contract.getId(), docId, lineId, "TERMINATE", TerminationDisposition.PERPETUAL_SURRENDER,
+                futureEndDate, List.of("PERP-DIFFERENT"));
+        assertThatThrownBy(() -> surrenderService.scheduleSurrender(TENANT_A, "rep-conflict", conflicting))
+                .isInstanceOf(com.opencrm.common.exception.BusinessException.class)
+                .satisfies(ex -> assertThat(((com.opencrm.common.exception.BusinessException) ex).getErrorCode())
+                        .isEqualTo(PerpetualLicenceSurrenderService.IDEMPOTENCY_CONFLICT));
+
+        // 3. Premature confirmation before future notBefore MUST be rejected 409 even when caller passes future effectiveAt!
+        String repA = TestTokens.user("rep-a", "CPQ.User").tenant(TENANT_A.toString()).bearer();
+        mvc.perform(post(PerpetualLicenceSurrenderController.BASE_PATH + "/" + winningId + "/confirm-revocation")
+                        .header(HttpHeaders.AUTHORIZATION, repA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"replacementConfirmed":true,"revocationEvidenceRef":"EV-FORGED-FUTURE","effectiveAt":"%s"}
+                                """.formatted(futureEndDate.plusDays(1))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value(PerpetualLicenceSurrenderService.REVOCATION_BEFORE_NOT_BEFORE));
     }
 
     private static void assertSqlState23514(Runnable action) {
