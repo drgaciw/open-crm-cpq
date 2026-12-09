@@ -73,7 +73,10 @@ class LifecycleConcurrencyIntegrationTest {
         @Bean LifecycleCreateLock createLock(JdbcTemplate jdbc) { return new LifecycleCreateLock(jdbc); }
         @Bean LifecycleChangeService lifecycleService(LifecycleChangeRepository changes, LifecycleChangeAuditWriter audit,
                 SubscriptionTargetReader subscriptions, PricingServiceClient pricing, ObjectMapper json, LifecycleCreateLock lock) {
-            return new LifecycleChangeService(changes, audit, subscriptions, pricing, json, lock);
+            LifecycleChangeService service =
+                    new LifecycleChangeService(changes, audit, subscriptions, pricing, json, lock);
+            service.setApprovalRouting(change -> { });
+            return service;
         }
     }
 

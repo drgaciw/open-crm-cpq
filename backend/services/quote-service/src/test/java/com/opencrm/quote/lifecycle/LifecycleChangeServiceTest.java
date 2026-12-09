@@ -19,6 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -27,10 +28,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -58,6 +63,7 @@ class LifecycleChangeServiceTest {
     private final SubscriptionTargetReader subscriptions = mock(SubscriptionTargetReader.class);
     private final PricingServiceClient pricing = mock(PricingServiceClient.class);
     private final LifecycleCreateLock createLock = mock(LifecycleCreateLock.class);
+    private final LifecycleApprovalRouting approvalRouting = mock(LifecycleApprovalRouting.class);
     private final Map<UUID, LifecycleChange> stored = new HashMap<>();
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
@@ -479,12 +485,49 @@ class LifecycleChangeServiceTest {
         UUID id = service.create(twoLines(), "idem-1").body().getId();
         assertThat(service.price(id, priceCommand(0L)).body().getStatus()).isEqualTo("PRICED");
 
+        AtomicReference<LifecycleChangeStatus> statusAtRouting = new AtomicReference<>();
+        doAnswer(invocation -> {
+            statusAtRouting.set(invocation.getArgument(0, LifecycleChange.class).getStatus());
+            return null;
+        }).when(approvalRouting).submit(any());
+
         LifecycleChangeResult submitted = service.submit(id, version(1L));
 
         assertThat(submitted.replayed()).isFalse();
         assertThat(submitted.body().getStatus()).isEqualTo("IN_APPROVAL");
         assertThat(service.submit(id, version(1L)).replayed()).isTrue();
+        assertThat(statusAtRouting.get()).isEqualTo(LifecycleChangeStatus.PRICED);
+        verify(approvalRouting).submit(any());
         verify(audit, never()).record(any());
+    }
+
+    @Test
+    @DisplayName("DRG-936: routing fails closed, leaving the change PRICED and unpersisted")
+    void submitFailsClosedWhenApprovalRoutingIsUnavailable() {
+        LifecycleCallers.signIn("seller", TENANT, "CPQ.User");
+        LifecycleChangeService service = service();
+        when(pricing.evaluateContinuation(any())).thenAnswer(invocation -> priced(invocation.getArgument(0)));
+        UUID id = service.create(twoLines(), null).body().getId();
+        service.price(id, priceCommand(0L));
+        BusinessException unavailable = new BusinessException(
+                "routing unavailable", HttpStatus.SERVICE_UNAVAILABLE,
+                UnavailableLifecycleApprovalRouting.ERROR_CODE);
+        doThrow(unavailable).when(approvalRouting).submit(any());
+        clearInvocations(changes);
+
+        assertThatThrownBy(() -> service.submit(id, version(1L))).isSameAs(unavailable);
+
+        assertThat(stored.get(id).getStatus()).isEqualTo(LifecycleChangeStatus.PRICED);
+        verify(changes, never()).save(any());
+        verify(audit, never()).record(any());
+    }
+
+    @Test
+    @DisplayName("DRG-936: the submit command has no tier for the client to choose")
+    void submitCommandHasNoTier() {
+        assertThat(java.util.Arrays.stream(VersionedCommand.class.getDeclaredFields())
+                .map(Field::getName))
+                .doesNotContain("tier", "approvalTier", "approverRole", "approver");
     }
 
     @Test
@@ -618,7 +661,10 @@ class LifecycleChangeServiceTest {
     }
 
     private LifecycleChangeService service() {
-        return new LifecycleChangeService(changes, audit, subscriptions, pricing, json, createLock);
+        LifecycleChangeService service =
+                new LifecycleChangeService(changes, audit, subscriptions, pricing, json, createLock);
+        service.setApprovalRouting(approvalRouting);
+        return service;
     }
 
     private static void assertStatus(Throwable error, HttpStatus status, String code) {

@@ -38,6 +38,8 @@ class LifecycleWiringTest {
             assertThat(loaded).hasSingleBean(LifecycleChangeAuditWriter.class);
             assertThat(loaded).hasSingleBean(ScheduleSubscriptionTargetReader.class);
             assertThat(loaded).hasSingleBean(SubscriptionTargetReader.class);
+            assertThat(loaded).hasSingleBean(LifecycleApprovalRouting.class);
+            assertThat(loaded).hasSingleBean(UnavailableLifecycleApprovalRouting.class);
         });
     }
 

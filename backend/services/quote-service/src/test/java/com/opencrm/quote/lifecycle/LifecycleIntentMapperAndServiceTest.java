@@ -198,7 +198,10 @@ class LifecycleIntentMapperAndServiceTest {
     }
 
     private LifecycleChangeService service() {
-        return new LifecycleChangeService(changes, audit, subscriptions, pricing, json, createLock);
+        LifecycleChangeService service =
+                new LifecycleChangeService(changes, audit, subscriptions, pricing, json, createLock);
+        service.setApprovalRouting(change -> { });
+        return service;
     }
 
     private static CreateLifecycleChangeRequest request(String intent) {
