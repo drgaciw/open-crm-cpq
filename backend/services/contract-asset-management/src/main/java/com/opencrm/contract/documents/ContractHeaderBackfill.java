@@ -46,8 +46,10 @@ public class ContractHeaderBackfill {
     }
 
     /**
-     * Header at creation for one subscription (AC-S7-3). The quote-accepted NEW writer is not
-     * called from here: that path has no tenant.
+     * Header at creation for one subscription (AC-S7-3). The quote-accepted NEW path calls this
+     * after it has stored a non-null tenant on the new subscription, and only when the V1_8
+     * eligibility predicate says the call is safe. The tenant argument must be that stored
+     * {@code subscriptions.tenant_id}; it is never invented from event payloads.
      */
     @Transactional
     public UUID ensureHeaderAtCreation(long subscriptionId, UUID tenantId) {

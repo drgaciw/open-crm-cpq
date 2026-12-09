@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.event.KafkaInbox;
 import com.opencrm.common.event.KafkaTopics;
 import com.opencrm.contract.domain.Subscription;
+import com.opencrm.contract.documents.ContractHeaderBackfill;
 import com.opencrm.contract.repository.AppliedQuoteAcceptanceRepository;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
 import com.opencrm.contract.repository.SubscriptionRepository;
@@ -48,6 +49,7 @@ class QuoteAcceptedTenantProvenanceConsumerTest {
     @Mock SubscriptionRatePeriodRepository rates;
     @Mock AppliedQuoteAcceptanceRepository ledger;
     @Mock JdbcTemplate jdbc;
+    @Mock ContractHeaderBackfill contractHeaders;
 
     SimpleMeterRegistry meters = new SimpleMeterRegistry();
     QuoteAcceptedEventConsumer consumer;
@@ -56,7 +58,7 @@ class QuoteAcceptedTenantProvenanceConsumerTest {
     void setUp() {
         ObjectMapper mapper = new ObjectMapper();
         AcceptedQuoteSubscriptionService accepted = new AcceptedQuoteSubscriptionService(
-                repository, rates, ledger, new AcceptedRampValidator(), mapper, jdbc);
+                repository, rates, ledger, new AcceptedRampValidator(), mapper, jdbc, contractHeaders);
         accepted.bindTenantMeters(meters);
         consumer = new QuoteAcceptedEventConsumer(mapper, inbox, accepted);
         when(repository.save(any())).thenAnswer(call -> {
