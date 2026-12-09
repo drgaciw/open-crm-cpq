@@ -90,6 +90,13 @@ export const appRoutes: Route[] = [
           ),
       },
       {
+        path: 'sagas',
+        loadComponent: () =>
+          import('./sagas/saga-observability.component').then(
+            (m) => m.SagaObservabilityComponent,
+          ),
+      },
+      {
         path: '**',
         loadComponent: () =>
           import('./not-found/not-found.component').then(

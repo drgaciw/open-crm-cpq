@@ -478,6 +478,137 @@ class ContractDocumentsSchemaIntegrationTest {
         assertThat(contracts.findByTenantIdAndContractNumber(tenant, "C-ROUND")).isPresent();
     }
 
+    @Test
+    void drg1020_v142MigrateRollbackRemigrateAndNoneUnitCheckConstraint() throws Exception {
+        String schema = "v142_it_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        String url = schemaUrl(POSTGRES, schema);
+        Flyway.configure()
+                .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
+                .defaultSchema(schema)
+                .schemas(schema)
+                .locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("1.42"))
+                .load()
+                .migrate();
+
+        UUID contractId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        UUID noneLineId = UUID.randomUUID();
+
+        // 1. Verify nullable application_unit_no, CHECK constraint, NONE succeeds with NULL unit, SUBSCRIPTION fails 23514
+        try (Connection connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            try (PreparedStatement col = connection.prepareStatement("""
+                    SELECT is_nullable FROM information_schema.columns
+                    WHERE table_schema = ? AND table_name = 'amendment_document_lines' AND column_name = 'application_unit_no'
+                    """)) {
+                col.setString(1, schema);
+                try (ResultSet rs = col.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString(1)).isEqualTo("YES");
+                }
+            }
+
+            connection.setAutoCommit(false);
+            insertContract(connection, contractId, "C-V142");
+            insertDocument(connection, documentId, contractId, UUID.randomUUID(), null, null);
+            insertRevision(connection, documentId, 1, 1, "OPEN");
+            connection.commit();
+            connection.setAutoCommit(true);
+
+            try (PreparedStatement insertNone = connection.prepareStatement("""
+                    INSERT INTO amendment_document_lines(
+                        id, tenant_id, document_id, revision_no, line_no, change_line_ref,
+                        action_code, business_category, apply_target_type, quantity_semantics,
+                        start_qty, delta_qty, end_qty, effective_from, charge_type, price_as_of,
+                        policy_slot, application_unit_no, created_by)
+                    VALUES (?, ?, ?, 1, 1, ?, 'UPDATE', 'TERMS_AND_CONDITIONS', 'NONE', 'DELTA',
+                        1, 0, 1, DATE '2026-06-01', 'RECURRING', 'EFFECTIVE_DATE', 'AMENDMENT', NULL, 'v142-it')
+                    """)) {
+                insertNone.setObject(1, noneLineId);
+                insertNone.setObject(2, UUID.randomUUID());
+                insertNone.setObject(3, documentId);
+                insertNone.setObject(4, UUID.randomUUID());
+                assertThat(insertNone.executeUpdate()).isEqualTo(1);
+            }
+
+            assertThatThrownBy(() -> {
+                try (PreparedStatement badSub = connection.prepareStatement("""
+                        INSERT INTO amendment_document_lines(
+                            id, tenant_id, document_id, revision_no, line_no, change_line_ref,
+                            action_code, business_category, apply_target_type, target_subscription_id,
+                            quantity_semantics, start_qty, delta_qty, end_qty, effective_from,
+                            charge_type, price_as_of, policy_slot, application_unit_no, created_by)
+                        VALUES (?, ?, ?, 1, 2, ?, 'ADD', 'UPSELL', 'SUBSCRIPTION', ?, 'DELTA',
+                            0, 1, 1, DATE '2026-06-01', 'RECURRING', 'EFFECTIVE_DATE', 'AMENDMENT', NULL, 'v142-it')
+                        """)) {
+                    badSub.setObject(1, UUID.randomUUID());
+                    badSub.setObject(2, UUID.randomUUID());
+                    badSub.setObject(3, documentId);
+                    badSub.setObject(4, UUID.randomUUID());
+                    badSub.setObject(5, UUID.randomUUID());
+                    badSub.executeUpdate();
+                }
+            }).isInstanceOf(SQLException.class)
+                    .hasMessageContaining("chk_amendment_line_unit_required_unless_none");
+
+            // Clean up the NULL-unit test row before executing rollback (which restores NOT NULL)
+            try (PreparedStatement deleteNone = connection.prepareStatement(
+                    "DELETE FROM amendment_document_lines WHERE id = ?")) {
+                deleteNone.setObject(1, noneLineId);
+                assertThat(deleteNone.executeUpdate()).isEqualTo(1);
+            }
+
+            // 2. Run manual non-CASCADE rollback script
+            String rollbackSql = java.nio.file.Files.readString(java.nio.file.Path.of(
+                    "src/main/resources/db/rollback/V1_42__revert_allow_null_unit_for_none_target_lines.sql"));
+            assertThat(rollbackSql.toUpperCase()).doesNotContain("CASCADE");
+            try (java.sql.Statement stmt = connection.createStatement()) {
+                stmt.execute(rollbackSql);
+            }
+
+            try (PreparedStatement col = connection.prepareStatement("""
+                    SELECT is_nullable FROM information_schema.columns
+                    WHERE table_schema = ? AND table_name = 'amendment_document_lines' AND column_name = 'application_unit_no'
+                    """)) {
+                col.setString(1, schema);
+                try (ResultSet rs = col.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString(1)).isEqualTo("NO");
+                }
+            }
+            try (PreparedStatement hist = connection.prepareStatement(
+                    "SELECT count(*) FROM flyway_schema_history WHERE version = '1.42'")) {
+                try (ResultSet rs = hist.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getLong(1)).isZero();
+                }
+            }
+        }
+
+        // 3. Re-migrate up to 1.42 cleanly
+        var remigrated = Flyway.configure()
+                .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
+                .defaultSchema(schema)
+                .schemas(schema)
+                .locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("1.42"))
+                .load()
+                .migrate();
+        assertThat(remigrated.migrationsExecuted).isEqualTo(1);
+
+        try (Connection connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+             PreparedStatement col = connection.prepareStatement("""
+                     SELECT is_nullable FROM information_schema.columns
+                     WHERE table_schema = ? AND table_name = 'amendment_document_lines' AND column_name = 'application_unit_no'
+                     """)) {
+            col.setString(1, schema);
+            try (ResultSet rs = col.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).isEqualTo("YES");
+            }
+        }
+    }
+
     private static Map<String, String> expectedColumns() {
         Map<String, String> columns = new HashMap<>();
         put(columns, "contracts", "NO uuid", "id", "tenant_id", "customer_account_id");
@@ -537,7 +668,8 @@ class ContractDocumentsSchemaIntegrationTest {
 
         put(columns, "amendment_document_lines", "NO uuid", "id", "tenant_id", "document_id", "change_line_ref");
         put(columns, "amendment_document_lines", "YES uuid", "target_subscription_id");
-        put(columns, "amendment_document_lines", "NO integer", "revision_no", "line_no", "application_unit_no", "version");
+        put(columns, "amendment_document_lines", "NO integer", "revision_no", "line_no", "version");
+        put(columns, "amendment_document_lines", "YES integer", "application_unit_no");
         put(columns, "amendment_document_lines", "NO character varying",
                 "action_code", "business_category", "apply_target_type", "quantity_semantics", "charge_type",
                 "price_as_of", "policy_slot", "created_by");

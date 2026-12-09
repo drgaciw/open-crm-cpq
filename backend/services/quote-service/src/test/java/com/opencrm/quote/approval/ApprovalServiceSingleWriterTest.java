@@ -424,6 +424,130 @@ class ApprovalServiceSingleWriterTest {
         verify(approvalRepository, never()).save(any());
     }
 
+    @Test
+    @DisplayName("DRG-1005: toDtoFromRouting preserves slaDeadline, escalatedFromTier, escalatedAt, and escalationPath")
+    void toDtoFromRoutingPreservesSlaAndEscalationMetadata() {
+        Instant slaDeadline = Instant.parse("2026-12-10T18:00:00Z");
+        Instant escalatedAt = Instant.parse("2026-12-09T18:00:00Z");
+        RoutingApprovalDto escalated = RoutingApprovalDto.builder()
+                .id(77L)
+                .quoteId("42")
+                .status("PENDING")
+                .approvalTier("SALES_VP")
+                .slaDeadline(slaDeadline)
+                .escalatedFromTier("DEAL_DESK")
+                .escalatedAt(escalatedAt)
+                .escalationPath("DEAL_DESK->SALES_VP->CFO")
+                .build();
+        when(approvalRoutingClient.getByQuoteId(42L)).thenReturn(List.of(escalated));
+        when(approvalRepository.findByQuoteIdAndDeletedFalseOrderByCreatedAtDesc(42L)).thenReturn(List.of());
+
+        List<ApprovalRequestDto> rows = approvalService.getByQuoteId(42L);
+
+        assertThat(rows).singleElement().satisfies(dto -> {
+            assertThat(dto.getId()).isEqualTo(77L);
+            assertThat(dto.getTier()).isEqualTo(ApprovalTier.SALES_VP);
+            assertThat(dto.getSlaDeadline()).isEqualTo(slaDeadline);
+            assertThat(dto.getEscalatedFromTier()).isEqualTo("DEAL_DESK");
+            assertThat(dto.getEscalatedAt()).isEqualTo(escalatedAt);
+            assertThat(dto.getEscalationPath()).isEqualTo("DEAL_DESK->SALES_VP->CFO");
+        });
+    }
+
+    @Test
+    @DisplayName("DRG-1005: approving an SLA-escalated row syncs stale quote.approvalTier and preserves SLA metadata")
+    void approveSlaEscalatedRowSyncsStaleQuoteTier() {
+        Instant slaDeadline = Instant.parse("2026-12-10T18:00:00Z");
+        Instant escalatedAt = Instant.parse("2026-12-09T18:00:00Z");
+        Quote quote = Quote.builder()
+                .quoteNumber("Q-100")
+                .status(QuoteStatus.PENDING_APPROVAL)
+                .approvalState(ApprovalState.PENDING)
+                .approvalTier("DEAL_DESK")
+                .build();
+        quote.setId(42L);
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+
+        RoutingApprovalDto livePending = RoutingApprovalDto.builder()
+                .id(9001L)
+                .quoteId("42")
+                .status("PENDING")
+                .approvalTier("SALES_VP")
+                .slaDeadline(slaDeadline)
+                .escalatedFromTier("DEAL_DESK")
+                .escalatedAt(escalatedAt)
+                .escalationPath("DEAL_DESK->SALES_VP->CFO")
+                .build();
+        RoutingApprovalDto approved = RoutingApprovalDto.builder()
+                .id(9001L)
+                .quoteId("42")
+                .status("APPROVED")
+                .approvalTier("SALES_VP")
+                .approverId("vp-oid")
+                .approvedAt(Instant.parse("2026-12-09T19:00:00Z"))
+                .slaDeadline(slaDeadline)
+                .escalatedFromTier("DEAL_DESK")
+                .escalatedAt(escalatedAt)
+                .escalationPath("DEAL_DESK->SALES_VP->CFO")
+                .build();
+        when(approvalRoutingClient.getById(9001L)).thenReturn(livePending);
+        when(approvalRoutingClient.approve(9001L, "approved after SLA escalation")).thenReturn(approved);
+        when(approvalRoutingClient.getByQuoteId(42L)).thenReturn(List.of(approved));
+
+        ApprovalRequestDto dto = approvalService.approveRequest(
+                9001L,
+                ApprovalResponseRequest.builder().comments("approved after SLA escalation").build());
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.APPROVED);
+        assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.APPROVED);
+        assertThat(quote.getApprovalTier()).isEqualTo("SALES_VP");
+        assertThat(dto.getTier()).isEqualTo(ApprovalTier.SALES_VP);
+        assertThat(dto.getSlaDeadline()).isEqualTo(slaDeadline);
+        assertThat(dto.getEscalatedFromTier()).isEqualTo("DEAL_DESK");
+        assertThat(dto.getEscalatedAt()).isEqualTo(escalatedAt);
+        assertThat(dto.getEscalationPath()).isEqualTo("DEAL_DESK->SALES_VP->CFO");
+    }
+
+    @Test
+    @DisplayName("DRG-1005: rejecting an SLA-escalated row syncs stale quote.approvalTier and preserves SLA metadata")
+    void rejectSlaEscalatedRowSyncsStaleQuoteTier() {
+        Instant slaDeadline = Instant.parse("2026-12-10T18:00:00Z");
+        Instant escalatedAt = Instant.parse("2026-12-09T18:00:00Z");
+        Quote quote = Quote.builder()
+                .quoteNumber("Q-100")
+                .status(QuoteStatus.PENDING_APPROVAL)
+                .approvalState(ApprovalState.PENDING)
+                .approvalTier("DEAL_DESK")
+                .build();
+        quote.setId(42L);
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quoteRepository.save(quote)).thenReturn(quote);
+
+        when(approvalRoutingClient.getById(9001L)).thenReturn(RoutingApprovalDto.builder()
+                .id(9001L).quoteId("42").status("PENDING").approvalTier("SALES_VP")
+                .slaDeadline(slaDeadline).escalatedFromTier("DEAL_DESK").escalatedAt(escalatedAt)
+                .escalationPath("DEAL_DESK->SALES_VP->CFO").build());
+        when(approvalRoutingClient.reject(9001L, "margin too low")).thenReturn(RoutingApprovalDto.builder()
+                .id(9001L).quoteId("42").status("REJECTED").approvalTier("SALES_VP")
+                .approverId("vp-oid").decisionComment("margin too low")
+                .slaDeadline(slaDeadline).escalatedFromTier("DEAL_DESK").escalatedAt(escalatedAt)
+                .escalationPath("DEAL_DESK->SALES_VP->CFO").build());
+
+        ApprovalRequestDto dto = approvalService.rejectRequest(
+                9001L,
+                ApprovalResponseRequest.builder().comments("margin too low").build());
+
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.DRAFT);
+        assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.REJECTED);
+        assertThat(quote.getApprovalTier()).isEqualTo("SALES_VP");
+        assertThat(dto.getTier()).isEqualTo(ApprovalTier.SALES_VP);
+        assertThat(dto.getSlaDeadline()).isEqualTo(slaDeadline);
+        assertThat(dto.getEscalatedFromTier()).isEqualTo("DEAL_DESK");
+        assertThat(dto.getEscalatedAt()).isEqualTo(escalatedAt);
+        assertThat(dto.getEscalationPath()).isEqualTo("DEAL_DESK->SALES_VP->CFO");
+    }
+
     private RoutingApprovalDto historyRow(Long id, String quoteId, String status) {
         return RoutingApprovalDto.builder().id(id).quoteId(quoteId).status(status)
                 .approvalTier("DEAL_DESK").build();

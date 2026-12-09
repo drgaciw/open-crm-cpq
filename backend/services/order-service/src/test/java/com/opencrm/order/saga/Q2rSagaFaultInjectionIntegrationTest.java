@@ -119,7 +119,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
     @BeforeEach
     void resetState() {
-        jdbcTemplate.execute("TRUNCATE TABLE orders.saga_step_log, orders.saga_instance, orders.processed_events, orders.outbox_events RESTART IDENTITY CASCADE");
+        jdbcTemplate.execute("TRUNCATE TABLE orders.saga_held_replies, orders.order_cancellation_fences, orders.saga_step_log, orders.saga_instance, orders.processed_events, orders.outbox_events RESTART IDENTITY CASCADE");
         clock = new MutableClock(BASE_TIME);
         properties = defaultProperties(1);
         commandPort = new FaultInjectingSagaCommandPort();
@@ -287,15 +287,33 @@ class Q2rSagaFaultInjectionIntegrationTest {
         }
         assertThat(saga.currentStep()).isEqualTo(timeoutStep);
 
-        // Attempt 1 times out -> sweeper retries (attempt 2)
+        // Attempt 1 times out -> sweeper schedules attempt 2 with durable retry_ready_at backoff (NOT dispatched yet!)
+        int cmdsBeforeTimeout = commandPort.commandsForSaga(saga.id()).size();
         clock.advance(properties.deadlineFor(timeoutStep).plusSeconds(1));
         List<SagaInstance> sweep1 = tx.execute(s -> sweeper.sweepDueDeadlines());
         assertThat(sweep1).hasSize(1);
         assertThat(sweep1.get(0).state()).isEqualTo(SagaState.RUNNING);
         assertThat(sweep1.get(0).currentAttempt()).isEqualTo(2);
+        assertThat(sweep1.get(0).deadlineAt()).isNull();
+        assertThat(sweep1.get(0).retryReadyAt()).isEqualTo(clock.instant().plus(properties.backoffForAttempt(2)));
+        assertThat(commandPort.commandsForSaga(saga.id())).hasSize(cmdsBeforeTimeout);
+
+        // Sweeping before retry_ready_at expires does NOT dispatch attempt 2
+        clock.advance(Duration.ofSeconds(5));
+        List<SagaInstance> sweepBeforeBackoff = tx.execute(s -> sweeper.sweepDueDeadlines());
+        assertThat(sweepBeforeBackoff).isEmpty();
+        assertThat(commandPort.commandsForSaga(saga.id())).hasSize(cmdsBeforeTimeout);
+
+        // Once retry_ready_at is reached, sweeper dispatches attempt 2 and arms its deadline
+        clock.set(sweep1.get(0).retryReadyAt());
+        List<SagaInstance> retryDispatched = tx.execute(s -> sweeper.sweepDueDeadlines());
+        assertThat(retryDispatched).hasSize(1);
+        assertThat(retryDispatched.get(0).retryReadyAt()).isNull();
+        assertThat(retryDispatched.get(0).deadlineAt()).isNotNull();
+        assertThat(commandPort.commandsForSaga(saga.id())).hasSize(cmdsBeforeTimeout + 1);
 
         // Attempt 2 times out -> retries exhausted -> compensate (COMPENSATABLE) or park (PIVOT/RETRIABLE)
-        Instant secondDeadline = sweep1.get(0).deadlineAt();
+        Instant secondDeadline = retryDispatched.get(0).deadlineAt();
         clock.set(secondDeadline.plusSeconds(1));
         List<SagaInstance> sweep2 = tx.execute(s -> sweeper.sweepDueDeadlines());
         assertThat(sweep2).hasSize(1);
@@ -575,5 +593,119 @@ class Q2rSagaFaultInjectionIntegrationTest {
         assertThat(stillRunningA.state()).isEqualTo(SagaState.RUNNING);
         assertThat(stillRunningA.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
         assertThat(commandPort.commandsForSaga(heldA.id())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("DRG-1018 #3: durable retry_ready_at backoff survives restart and uses FOR UPDATE SKIP LOCKED")
+    void durableRetryBackoffSurvivesRestartAndUsesSkipLockedInPostgres() throws Exception {
+        properties = defaultProperties(2);
+        bootFreshRuntime();
+
+        QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-backoff", "tenant-a", true);
+        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-bo-pg-1", "evt-bo-pg-1"));
+        SagaCommand cmd1 = commandPort.latestCommand(started.id());
+
+        // Retryable rejection persists retry_ready_at = now + 10s without dispatching attempt 2
+        SagaInstance scheduled = tx.execute(s -> engine.handleReply(SagaStepReply.rejected(
+                started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
+                1, cmd1.commandId(), true, "Downstream busy", "rej-bo-1")));
+        assertThat(scheduled.currentAttempt()).isEqualTo(2);
+        assertThat(scheduled.deadlineAt()).isNull();
+        assertThat(scheduled.retryReadyAt()).isEqualTo(BASE_TIME.plusSeconds(10));
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(1);
+
+        // Simulate process restart before backoff expires
+        bootFreshRuntime();
+        clock.advance(Duration.ofSeconds(9));
+        List<SagaInstance> beforeBackoff = tx.execute(s -> sweeper.sweepDueRetries());
+        assertThat(beforeBackoff).isEmpty();
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(1);
+
+        // At +10s, verify FOR UPDATE SKIP LOCKED prevents concurrent double-dispatch across two transactions
+        clock.advance(Duration.ofSeconds(1));
+        CountDownLatch tx1Locked = new CountDownLatch(1);
+        CountDownLatch releaseTx1 = new CountDownLatch(1);
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<List<SagaInstance>> tx1Future = executor.submit(() -> tx.execute(status -> {
+                List<SagaInstance> leased = repository.leaseDueRetriesForSweep(clock.instant(), 10);
+                tx1Locked.countDown();
+                try {
+                    assertThat(releaseTx1.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return leased;
+            }));
+            assertThat(tx1Locked.await(5, TimeUnit.SECONDS)).isTrue();
+            List<SagaInstance> tx2Retries = tx.execute(status -> repository.leaseDueRetriesForSweep(clock.instant(), 10));
+            assertThat(tx2Retries).isEmpty();
+            releaseTx1.countDown();
+            assertThat(tx1Future.get(5, TimeUnit.SECONDS)).hasSize(1);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        List<SagaInstance> dispatched = tx.execute(s -> sweeper.sweepDueRetries());
+        assertThat(dispatched).hasSize(1);
+        assertThat(dispatched.get(0).retryReadyAt()).isNull();
+        assertThat(dispatched.get(0).deadlineAt()).isNotNull();
+        assertThat(commandPort.commandsForSaga(started.id())).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("DRG-1018 #4: manual releaseHold rejected in PostgreSQL while MISSING_SOURCE_DATA lacks lineItems")
+    void manualReleaseHoldRejectedInPostgresWhileMissingSourceData() {
+        QuoteAcceptedEvent missingLines = SagaTestFixtures.quoteAcceptedWithoutLineItems("quote-pg-no-manual-rel", "tenant-a");
+        SagaInstance held = tx.execute(s -> engine.startFromQuoteAccepted(missingLines, "evt-nmr-1", "evt-nmr-1"));
+        assertThat(held.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(held.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+
+        assertThatThrownBy(() -> tx.execute(s -> engine.releaseHold(
+                held.id(), "tenant-a", "user:ops", "Should be rejected")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("MISSING_SOURCE_DATA");
+
+        SagaInstance reloaded = repository.findById(held.id()).orElseThrow();
+        assertThat(reloaded.state()).isEqualTo(SagaState.ON_HOLD);
+        assertThat(reloaded.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
+        assertThat(commandPort.commandsForSaga(held.id())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("DRG-1018 #5: replies arriving while ON_HOLD persist in orders.saga_held_replies, survive restart, and replay on releaseHold")
+    void heldRepliesPersistAcrossRestartAndReplayOnReleaseHoldInPostgres() {
+        QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-held-reply", "tenant-a", true);
+        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-hr-pg-1", "evt-hr-pg-1"));
+        SagaCommand contractCmd = commandPort.latestCommand(started.id());
+
+        tx.execute(s -> engine.placeHold(
+                started.id(), "tenant-a", SagaHoldReason.CREDIT, "user:credit-ops", "Hold during contract step"));
+
+        // Participant completes CREATE_CONTRACT while saga is ON_HOLD
+        SagaStepReply replyDuringHold = SagaStepReply.succeeded(
+                started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
+                1, contractCmd.commandId(), "reply-during-hold-pg");
+        tx.execute(s -> engine.handleReply(replyDuringHold));
+        // Duplicate delivery while still held is idempotent
+        tx.execute(s -> engine.handleReply(replyDuringHold));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM orders.saga_held_replies WHERE saga_id = ?",
+                Integer.class, started.id())).isEqualTo(1);
+
+        // Simulate crash & restart before operator releases hold
+        bootFreshRuntime();
+
+        SagaInstance resumed = tx.execute(s -> engine.releaseHold(
+                started.id(), "tenant-a", "user:credit-ops", "Credit cleared"));
+        assertThat(resumed.state()).isEqualTo(SagaState.RUNNING);
+        assertThat(resumed.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
+        assertThat(resumed.completedSteps()).containsExactly(Q2rSagaStep.CREATE_CONTRACT);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM orders.saga_held_replies WHERE saga_id = ?",
+                Integer.class, started.id())).isZero();
+        assertThat(commandPort.forwardCommandsForSaga(started.id()))
+                .extracting(SagaCommand::commandName)
+                .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER");
     }
 }

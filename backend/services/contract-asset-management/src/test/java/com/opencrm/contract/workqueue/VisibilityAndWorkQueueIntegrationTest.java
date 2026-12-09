@@ -1,7 +1,12 @@
 package com.opencrm.contract.workqueue;
 
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.web.CorrelationIdFilter;
 import com.opencrm.contract.ContractAssetManagementApplication;
+import com.opencrm.contract.visibility.CallerVisibilityProfile;
+import com.opencrm.contract.visibility.ContractVisibilityDtos.TransferOwnerRequest;
+import com.opencrm.contract.visibility.ContractVisibilityService;
+import com.opencrm.contract.workqueue.LifecycleWorkQueueDtos.UpdateQueueAssignmentRequest;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
 import com.opencrm.security.web.EntraRoleAuthorities;
@@ -37,8 +42,15 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -91,6 +103,12 @@ class VisibilityAndWorkQueueIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private ContractVisibilityService visibilityService;
+
+    @Autowired
+    private LifecycleWorkQueueService workQueueService;
 
     private MockMvc mockMvc;
 
@@ -336,6 +354,154 @@ class VisibilityAndWorkQueueIntegrationTest {
                 "SELECT count(*) FROM flyway_schema_history WHERE version = '1.40' AND success = true",
                 Integer.class)).isEqualTo(1);
         assertThat(countExistingV140Tables(isolatedJdbc)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("DRG-1015: concurrent ownership transfers serialize with contiguous audit chain, stale owner refused on workqueue, and read-only audit includes amendment events")
+    void concurrentOwnershipTransfersSerializeAndAuditCoversAmendmentEvents() throws Exception {
+        UUID tenantId = UUID.randomUUID();
+        UUID contractId = insertContract(tenantId, "CNT-CONC-" + tenantId.toString().substring(0, 8));
+        UUID docId = insertAmendmentDocument(tenantId, contractId, "AMEND", "DRAFT", "PROV-CONC-" + contractId);
+
+        // Seed an amendment_document_events audit row and verify same-tenant read-only Sales Ops sees it with writes=0
+        UUID amendmentEventId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO amendment_document_events (
+                    event_id, tenant_id, document_id, seq_no, event_type, from_status, to_status,
+                    revision_no, actor_id, actor_type, actor_role, occurred_at,
+                    payload_digest, payload_ref, prev_hash, content_hash, correlation_id, created_by
+                ) VALUES (
+                    ?, ?, ?, 1, 'DOCUMENT_CREATED', NULL, 'DRAFT',
+                    1, 'rep-init', 'USER', 'CPQ.User', NOW(),
+                    ?, 'inline://test', ?, ?, 'corr-595', 'rep-init'
+                )
+                """, amendmentEventId, tenantId, docId, SHA_HEX, "0".repeat(64),
+                UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", ""));
+
+        CallerVisibilityProfile admin = new CallerVisibilityProfile("admin-conc", true, false, false);
+        CallerVisibilityProfile owner1 = new CallerVisibilityProfile("rep-owner-1", false, false, false);
+
+        // Initial assignment to rep-owner-1
+        visibilityService.assignOrTransferOwner(
+                tenantId, admin, contractId, new TransferOwnerRequest("rep-owner-1", "Initial assignment"));
+
+        // Verify Sales Ops read-only audit endpoint returns BOTH ownership audit event ID and amendment event ID
+        mockMvc.perform(get("/api/v1/contracts/{id}/visibility/audit", contractId)
+                        .with(readOnlyJwt(tenantId, "ops-conc-reader", "sales-ops.read")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.writes").value(0))
+                .andExpect(jsonPath("$.data.auditEventIds.length()").value(2))
+                .andExpect(jsonPath("$.data.auditEventIds[1]").value(amendmentEventId.toString()));
+
+        // Race 6 concurrent Admin break-glass transfers on the same (tenantId, contractId) -> must serialize cleanly
+        // with a strictly contiguous previous_owner_id -> new_owner_id audit chain and zero lost updates!
+        int threads = 6;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<String>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                final String targetOwner = "rep-target-" + i;
+                final String reason = "Concurrent territory transfer #" + i;
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    return visibilityService.assignOrTransferOwner(
+                            tenantId, admin, contractId, new TransferOwnerRequest(targetOwner, reason))
+                            .ownerActorId();
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<String> f : futures) {
+                assertThat(f.get(10, TimeUnit.SECONDS)).startsWith("rep-target-");
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // Verify strictly contiguous previous_owner_id -> new_owner_id chain across all 7 audit rows!
+        List<String[]> auditPairs = jdbcTemplate.query("""
+                SELECT previous_owner_id, new_owner_id
+                  FROM contract_ownership_audit
+                 WHERE tenant_id = ? AND contract_id = ?
+                 ORDER BY created_at ASC, id ASC
+                """, (rs, rowNum) -> new String[]{rs.getString("previous_owner_id"), rs.getString("new_owner_id")},
+                tenantId, contractId);
+        assertThat(auditPairs).hasSize(1 + threads);
+        String finalOwner = jdbcTemplate.queryForObject(
+                "SELECT owner_actor_id FROM contract_owners WHERE tenant_id = ? AND contract_id = ?",
+                String.class, tenantId, contractId);
+        // Because all transactions serialized under pg_advisory_xact_lock, the set of previous->new edges forms a
+        // contiguous chain from null -> rep-owner-1 -> ... -> finalOwner with every edge linked!
+        var outgoing = new java.util.HashMap<String, String>();
+        for (String[] pair : auditPairs) {
+            String prevKey = pair[0] == null ? "<NULL>" : pair[0];
+            assertThat(outgoing).doesNotContainKey(prevKey);
+            outgoing.put(prevKey, pair[1]);
+        }
+        String cursor = "<NULL>";
+        int steps = 0;
+        while (outgoing.containsKey(cursor)) {
+            cursor = outgoing.get(cursor);
+            steps++;
+        }
+        assertThat(steps).isEqualTo(1 + threads);
+        assertThat(cursor).isEqualTo(finalOwner);
+
+        // Now verify stale-owner race protection: owner1 (rep-owner-1) is no longer owner and MUST be refused 403
+        // ASSIGNMENT_FORBIDDEN on workQueueService.updateAssignment!
+        assertThatThrownBy(() -> workQueueService.updateAssignment(
+                tenantId, owner1, docId,
+                new UpdateQueueAssignmentRequest("rep-owner-1", LocalDate.of(2026, 9, 15), null)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getErrorCode()).isEqualTo(LifecycleWorkQueueService.ASSIGNMENT_FORBIDDEN);
+                });
+
+        // Also test 2 concurrent transfers by the SAME current owner (ownerA -> ownerB vs ownerA -> ownerC):
+        // exactly 1 MUST succeed and the other MUST fail closed with 403 OWNER_REQUIRED!
+        UUID contractId2 = insertContract(tenantId, "CNT-RACE2-" + tenantId.toString().substring(0, 8));
+        visibilityService.assignOrTransferOwner(
+                tenantId, admin, contractId2, new TransferOwnerRequest("rep-owner-1", "Seed for owner race"));
+        CountDownLatch r2Ready = new CountDownLatch(2);
+        CountDownLatch r2Start = new CountDownLatch(1);
+        AtomicInteger succeeded = new AtomicInteger();
+        AtomicInteger refusedOwner = new AtomicInteger();
+        var exec2 = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<?>> fs = new ArrayList<>();
+            for (String target : List.of("rep-win-A", "rep-win-B")) {
+                fs.add(exec2.submit(() -> {
+                    r2Ready.countDown();
+                    try {
+                        r2Start.await(5, TimeUnit.SECONDS);
+                        visibilityService.assignOrTransferOwner(
+                                tenantId, owner1, contractId2, new TransferOwnerRequest(target, "Handoff"));
+                        succeeded.incrementAndGet();
+                    } catch (BusinessException be) {
+                        if (ContractVisibilityService.OWNER_REQUIRED.equals(be.getErrorCode())) {
+                            refusedOwner.incrementAndGet();
+                        } else {
+                            throw be;
+                        }
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+            }
+            assertThat(r2Ready.await(5, TimeUnit.SECONDS)).isTrue();
+            r2Start.countDown();
+            for (Future<?> f : fs) {
+                f.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            exec2.shutdownNow();
+        }
+        assertThat(succeeded.get()).isEqualTo(1);
+        assertThat(refusedOwner.get()).isEqualTo(1);
     }
 
     private static JwtRequestPostProcessor readOnlyJwt(UUID tenantId, String actorOid, String scopeToken) {

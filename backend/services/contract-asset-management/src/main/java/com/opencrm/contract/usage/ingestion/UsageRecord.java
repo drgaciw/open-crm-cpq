@@ -132,6 +132,9 @@ public class UsageRecord {
     }
 
     public void markCorrected() {
+        if (this.readingStatus == MeterReadingStatus.CORRECTED) {
+            throw new IllegalStateException("UsageRecord " + id + " is already CORRECTED");
+        }
         this.readingStatus = MeterReadingStatus.CORRECTED;
     }
 }

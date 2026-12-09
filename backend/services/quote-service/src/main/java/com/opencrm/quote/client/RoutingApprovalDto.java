@@ -29,6 +29,10 @@ public class RoutingApprovalDto {
     private String reason;
     private String pricingFingerprint;
     private Integer governingPeriod;
+    private Long matrixId;
+    private Integer matrixVersion;
+    private String quoteVersion;
+    private Integer routingStep;
     private java.math.BigDecimal requestedDiscount;
     private String rejectionReason;
     /** Approver comment on grant or rejection (DRG-444). */

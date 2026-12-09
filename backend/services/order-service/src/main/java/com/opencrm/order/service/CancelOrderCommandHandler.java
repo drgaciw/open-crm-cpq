@@ -5,6 +5,7 @@ import com.opencrm.common.event.dto.CancelOrderCommand;
 import com.opencrm.common.event.dto.OrderCancellationRejectedEvent;
 import com.opencrm.common.event.dto.OrderCancelledEvent;
 import com.opencrm.order.domain.Order;
+import com.opencrm.order.domain.OrderCancellationFence;
 import com.opencrm.order.domain.OrderSourceType;
 import com.opencrm.order.domain.OrderState;
 import com.opencrm.order.event.OrderEventPublisher;
@@ -94,6 +95,10 @@ public class CancelOrderCommandHandler {
                 return Result.of(Outcome.DUPLICATE, null);
             }
 
+            if (quoteId != null) {
+                orderRepository.lockSourceKey(OrderSourceType.QUOTE, quoteId, 0);
+            }
+
             Optional<Order> existingOpt;
             if (orderIdRaw != null) {
                 UUID orderUuid;
@@ -104,11 +109,38 @@ public class CancelOrderCommandHandler {
                             "CancelOrder orderId is not a valid UUID", false, now);
                 }
                 existingOpt = orderRepository.findById(orderUuid);
+                if (existingOpt.isPresent() && quoteId == null) {
+                    Order found = existingOpt.get();
+                    orderRepository.lockSourceKey(found.sourceType(), found.sourceId(), found.sourceAmendmentNo());
+                    existingOpt = orderRepository.findById(orderUuid);
+                }
             } else {
                 existingOpt = orderRepository.findBySourceAnyTenant(OrderSourceType.QUOTE, quoteId, 0);
             }
 
             if (existingOpt.isEmpty()) {
+                String effectiveReason = reason != null ? reason : "No order created; idempotent cancellation no-op";
+                if (quoteId != null) {
+                    Optional<OrderCancellationFence> existingFence =
+                            orderRepository.findCancellationFence(OrderSourceType.QUOTE, quoteId, 0);
+                    if (existingFence.isPresent() && !Objects.equals(existingFence.get().tenantId(), tenantId)) {
+                        log.warn("Cross-tenant CancelOrder rejected by cancellation fence for commandId={} quoteId={}",
+                                commandId, quoteId);
+                        return reject(command, tenantId, null, quoteId, "TENANT_MISMATCH",
+                                "Order cancellation fence belongs to another tenant", false, now);
+                    }
+                    if (existingFence.isEmpty()) {
+                        orderRepository.insertCancellationFenceIfAbsent(new OrderCancellationFence(
+                                OrderSourceType.QUOTE,
+                                quoteId,
+                                0,
+                                tenantId,
+                                commandId,
+                                trimToNull(command.sagaId()),
+                                effectiveReason,
+                                now));
+                    }
+                }
                 eventPublisher.publishOrderCancelled(new OrderCancelledEvent(
                         commandId,
                         trimToNull(command.sagaId()),
@@ -118,9 +150,10 @@ public class CancelOrderCommandHandler {
                         null,
                         quoteId,
                         OrderState.CANCELLED.name(),
-                        reason != null ? reason : "No order created; idempotent cancellation no-op",
+                        effectiveReason,
                         now));
-                log.info("CancelOrder idempotent no-op: no order found for orderId={} quoteId={}", orderIdRaw, quoteId);
+                log.info("CancelOrder idempotent no-op with cancellation fence: no order found for orderId={} quoteId={}",
+                        orderIdRaw, quoteId);
                 return Result.of(Outcome.CANCELLED_NO_OP, null);
             }
 
@@ -132,6 +165,15 @@ public class CancelOrderCommandHandler {
             }
 
             if (existing.state() == OrderState.CANCELLED) {
+                orderRepository.insertCancellationFenceIfAbsent(new OrderCancellationFence(
+                        existing.sourceType(),
+                        existing.sourceId(),
+                        existing.sourceAmendmentNo(),
+                        existing.tenantId(),
+                        commandId,
+                        trimToNull(command.sagaId()),
+                        existing.cancelReason() != null ? existing.cancelReason() : reason,
+                        existing.cancelledAt() != null ? existing.cancelledAt() : now));
                 eventPublisher.publishOrderCancelled(new OrderCancelledEvent(
                         commandId,
                         trimToNull(command.sagaId()),
@@ -170,6 +212,15 @@ public class CancelOrderCommandHandler {
                     reason);
             Order saved = orderRepository.updateWithOptimisticLock(cancelled, existing.version());
             orderRepository.cancelPendingLines(saved.id(), now);
+            orderRepository.insertCancellationFenceIfAbsent(new OrderCancellationFence(
+                    saved.sourceType(),
+                    saved.sourceId(),
+                    saved.sourceAmendmentNo(),
+                    saved.tenantId(),
+                    commandId,
+                    trimToNull(command.sagaId()),
+                    reason,
+                    now));
 
             eventPublisher.publishOrderCancelled(new OrderCancelledEvent(
                     commandId,

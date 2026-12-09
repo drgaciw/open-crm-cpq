@@ -567,10 +567,12 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       expect(submitBtn.disabled).toBe(false);
       submitBtn.click();
 
-      const submitReq = http.expectOne('/api/v1/quotes/42/submit');
+      const submitReq = http.expectOne('/api/v1/quotes/42/approvals');
       expect(submitReq.request.method).toBe('POST');
+      expect(submitReq.request.body).toEqual({ expectedVersion: 2 });
+      expect('tier' in (submitReq.request.body as Record<string, unknown>)).toBe(false);
       submitReq.flush(
-        { errorCode: 'QUOTE_VERSION_CONFLICT', message: 'Quote modified concurrently' },
+        { errorCode: 'STALE_APPROVAL_SUBMISSION', message: 'Quote modified concurrently' },
         { status: 409, statusText: 'Conflict' },
       );
       fixture.detectChanges();
@@ -601,6 +603,57 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       expect(el.querySelector('[data-testid="wizard-refusal-banner"]')).toBeNull();
       expect(el.querySelector('[data-testid="wizard-quote-version"]')?.textContent?.trim()).toBe('4');
 
+      expect(http.match((r) => r.url.startsWith('/api/v1/approvals'))).toHaveLength(0);
+      http.verify();
+    });
+
+    it('DRG-1004 Submit for Approval from S4 posts { expectedVersion } without tier to /api/v1/quotes/:id/approvals and transitions shell to S5 Approval', () => {
+      const { fixture, component, http } = setupShell({ id: '42' });
+      const el = fixture.nativeElement as HTMLElement;
+      http
+        .expectOne('/api/v1/quotes/42')
+        .flush(makeQuote({ status: 'DRAFT', version: 2, lineItems: [line(1)], totalAmount: 15000 }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+
+      const submitBtn = el.querySelector('[data-testid="pricing-submit-btn"]') as HTMLButtonElement;
+      expect(submitBtn.disabled).toBe(false);
+      submitBtn.click();
+
+      const approvalReq = http.expectOne('/api/v1/quotes/42/approvals');
+      expect(approvalReq.request.method).toBe('POST');
+      expect(approvalReq.request.body).toEqual({ expectedVersion: 2 });
+      expect('tier' in (approvalReq.request.body as Record<string, unknown>)).toBe(false);
+      approvalReq.flush({
+        id: 701,
+        uuid: 'apr-701',
+        quoteId: 42,
+        tier: 'SALES_VP',
+        status: 'PENDING',
+        requestedBy: 'rep-1',
+        createdAt: '2026-12-09T18:00:00Z',
+      });
+
+      const refreshedReq = http.expectOne('/api/v1/quotes/42');
+      expect(refreshedReq.request.method).toBe('GET');
+      refreshedReq.flush(
+        makeQuote({
+          status: 'PENDING_APPROVAL',
+          approvalState: 'PENDING',
+          approvalTier: 'SALES_VP',
+          version: 3,
+          lineItems: [line(1)],
+          totalAmount: 15000,
+        }),
+      );
+      fixture.detectChanges();
+
+      expect(component.wizard.stage()).toBe('S5');
+      expect(el.querySelector('[data-testid="wizard-quote-status"]')?.textContent?.trim()).toBe('PENDING_APPROVAL');
+      expect(el.querySelector('[data-testid="approval-pending-panel"]')).toBeTruthy();
+      expect(el.querySelector('[data-testid="approval-tier-label"]')?.textContent).toContain('Sales VP');
+      expect(http.match((r) => r.url.startsWith('/api/v1/approvals'))).toHaveLength(0);
+      expect(http.match((r) => r.url.endsWith('/submit'))).toHaveLength(0);
       http.verify();
     });
   });

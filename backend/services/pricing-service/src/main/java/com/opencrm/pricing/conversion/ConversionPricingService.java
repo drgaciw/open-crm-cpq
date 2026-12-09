@@ -10,6 +10,9 @@ import com.opencrm.pricing.conversion.ConversionPricingDtos.CreditTransferInput;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.CreditTransferSnapshot;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.EvaluatedCreditItem;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.QuantityRoundingMode;
+import com.opencrm.pricing.currency.CurrencyRounding;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -43,7 +46,23 @@ public class ConversionPricingService {
 
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
     private static final BigDecimal TWELVE = BigDecimal.valueOf(12);
-    private static final BigDecimal ZERO_MONEY = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+    private final CurrencyRounding currencyRounding;
+
+    public ConversionPricingService() {
+        this(new CurrencyRounding(RoundingMode.HALF_UP));
+    }
+
+    public ConversionPricingService(CurrencyRounding currencyRounding) {
+        this.currencyRounding = currencyRounding != null
+                ? currencyRounding
+                : new CurrencyRounding(RoundingMode.HALF_UP);
+    }
+
+    @Autowired
+    ConversionPricingService(ObjectProvider<CurrencyRounding> currencyRoundingProvider) {
+        this(currencyRoundingProvider == null ? null : currencyRoundingProvider.getIfAvailable());
+    }
 
     public ConversionPricingResponse evaluate(ConversionPricingRequest request) {
         if (request == null) {
@@ -77,6 +96,7 @@ public class ConversionPricingService {
             throw unprocessable("Explicit conversion pricing basis is required", UNRESOLVED_BASIS);
         }
 
+        BigDecimal zeroMoney = money(BigDecimal.ZERO, currencyCode);
         BigDecimal grossAnnualAmount;
         BigDecimal effectiveAnnualUnitPrice;
         BigDecimal effectiveMonthlyUnitPrice;
@@ -94,10 +114,10 @@ public class ConversionPricingService {
                         UNRESOLVED_BASIS);
             }
             grossAnnualAmount = money(request.priorAnnualMaintenanceSpend()
-                    .multiply(request.spendParityMultiple(), MathContext.DECIMAL128));
+                    .multiply(request.spendParityMultiple(), MathContext.DECIMAL128), currencyCode);
             effectiveAnnualUnitPrice = grossAnnualAmount.divide(targetQuantity, 4, RoundingMode.HALF_UP);
-            effectiveMonthlyUnitPrice = grossAnnualAmount.divide(
-                    targetQuantity.multiply(TWELVE), 2, RoundingMode.HALF_UP);
+            effectiveMonthlyUnitPrice = money(grossAnnualAmount.divide(
+                    targetQuantity.multiply(TWELVE), MathContext.DECIMAL128), currencyCode);
         } else {
             if (request.targetListUnitPrice() == null || request.targetListUnitPrice().signum() < 0) {
                 throw unprocessable(
@@ -115,8 +135,9 @@ public class ConversionPricingService {
                     .setScale(4, RoundingMode.HALF_UP);
             grossAnnualAmount = money(request.targetListUnitPrice()
                     .multiply(targetQuantity, MathContext.DECIMAL128)
-                    .multiply(netFactor, MathContext.DECIMAL128));
-            effectiveMonthlyUnitPrice = effectiveAnnualUnitPrice.divide(TWELVE, 2, RoundingMode.HALF_UP);
+                    .multiply(netFactor, MathContext.DECIMAL128), currencyCode);
+            effectiveMonthlyUnitPrice = money(
+                    effectiveAnnualUnitPrice.divide(TWELVE, MathContext.DECIMAL128), currencyCode);
         }
 
         // Cross-agreement credit-transfer validation
@@ -124,11 +145,11 @@ public class ConversionPricingService {
 
         // Opt-in credit stack (default empty)
         boolean capAtGross = request.capTotalCreditAtGross() == null || request.capTotalCreditAtGross();
-        List<EvaluatedCreditItem> evaluatedCredits = evaluateCredits(request.credits());
+        List<EvaluatedCreditItem> evaluatedCredits = evaluateCredits(request.credits(), currencyCode);
 
-        BigDecimal requestedTotalCredit = ZERO_MONEY;
+        BigDecimal requestedTotalCredit = zeroMoney;
         for (EvaluatedCreditItem item : evaluatedCredits) {
-            requestedTotalCredit = money(requestedTotalCredit.add(item.effectiveAmount()));
+            requestedTotalCredit = money(requestedTotalCredit.add(item.effectiveAmount()), currencyCode);
         }
 
         BigDecimal appliedTotalCredit;
@@ -136,17 +157,17 @@ public class ConversionPricingService {
         BigDecimal netConversionAmount;
         if (capAtGross) {
             appliedTotalCredit = requestedTotalCredit.min(grossAnnualAmount);
-            unusedCredit = money(requestedTotalCredit.subtract(appliedTotalCredit));
-            netConversionAmount = money(grossAnnualAmount.subtract(appliedTotalCredit));
+            unusedCredit = money(requestedTotalCredit.subtract(appliedTotalCredit), currencyCode);
+            netConversionAmount = money(grossAnnualAmount.subtract(appliedTotalCredit), currencyCode);
         } else {
             appliedTotalCredit = requestedTotalCredit;
-            BigDecimal rawNet = money(grossAnnualAmount.subtract(appliedTotalCredit));
+            BigDecimal rawNet = money(grossAnnualAmount.subtract(appliedTotalCredit), currencyCode);
             if (rawNet.signum() < 0) {
-                netConversionAmount = ZERO_MONEY;
+                netConversionAmount = zeroMoney;
                 unusedCredit = rawNet.negate();
             } else {
                 netConversionAmount = rawNet;
-                unusedCredit = ZERO_MONEY;
+                unusedCredit = zeroMoney;
             }
         }
 
@@ -181,7 +202,7 @@ public class ConversionPricingService {
         );
     }
 
-    private List<EvaluatedCreditItem> evaluateCredits(List<CreditEntryInput> credits) {
+    private List<EvaluatedCreditItem> evaluateCredits(List<CreditEntryInput> credits, String currencyCode) {
         if (credits == null || credits.isEmpty()) {
             return List.of();
         }
@@ -198,7 +219,7 @@ public class ConversionPricingService {
                     if (entry.amount() == null || entry.amount().signum() < 0) {
                         throw unprocessable(entry.type() + " credit requires amount >= 0", INVALID_CONVERSION_INPUT);
                     }
-                    yield money(entry.amount());
+                    yield money(entry.amount(), currencyCode);
                 }
                 case TRADE_IN_PCT_OF_BOOK -> {
                     if (entry.bookValue() == null || entry.bookValue().signum() < 0) {
@@ -213,10 +234,10 @@ public class ConversionPricingService {
                     }
                     yield money(entry.bookValue()
                             .multiply(entry.tradeInPct(), MathContext.DECIMAL128)
-                            .divide(ONE_HUNDRED, MathContext.DECIMAL128));
+                            .divide(ONE_HUNDRED, MathContext.DECIMAL128), currencyCode);
                 }
             };
-            BigDecimal cap = entry.maxCapAmount() == null ? null : money(entry.maxCapAmount());
+            BigDecimal cap = entry.maxCapAmount() == null ? null : money(entry.maxCapAmount(), currencyCode);
             BigDecimal effective = cap == null ? rawAmount : rawAmount.min(cap);
             String label = (entry.label() == null || entry.label().isBlank())
                     ? entry.type().name()
@@ -266,11 +287,17 @@ public class ConversionPricingService {
         if (currencyCode == null || !currencyCode.trim().matches("^[A-Z]{3}$")) {
             throw unprocessable("currencyCode must be three upper-case letters", INVALID_CONVERSION_INPUT);
         }
-        return currencyCode.trim();
+        String normalized = currencyCode.trim();
+        try {
+            CurrencyRounding.fractionDigitsOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw unprocessable(ex.getMessage(), INVALID_CONVERSION_INPUT);
+        }
+        return normalized;
     }
 
-    private static BigDecimal money(BigDecimal value) {
-        return value.setScale(2, RoundingMode.HALF_UP);
+    private BigDecimal money(BigDecimal value, String currencyCode) {
+        return currencyRounding.round(value, currencyCode);
     }
 
     private static String formatDecimal(BigDecimal value) {

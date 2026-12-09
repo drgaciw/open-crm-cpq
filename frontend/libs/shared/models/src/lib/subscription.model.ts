@@ -42,6 +42,8 @@ export function isSubscriptionStatus(value: unknown): value is SubscriptionStatu
 export interface SubscriptionDto {
   id: number;
   uuid: string;
+  /** DRG-1020: nullable CAM ContractHeader UUID for linking amendments. */
+  contractId?: string | null;
   subscriptionNumber?: string;
   customerId?: string;
   quoteId?: string;

@@ -314,4 +314,82 @@ class ConversionPricingServiceTest {
                 new CreditTransferInput("AGR-1", "AGR-2", LocalDate.of(2026, 12, 31)));
         assertThat(service.evaluate(differentVersion).traceDigest()).isNotEqualTo(digest1);
     }
+
+    @Test
+    @DisplayName("DRG-573 Scenario 3 exact worked example: 80 cores + $40k -> 160 CU, $52.08/CU/mo, $99,993.60 ARR, $20,164.38 maint + $19,998.72 trade-in -> $59,830.50 year-1 net")
+    void drg573Scenario3ExactWorkedNumbers() {
+        // Step 1: SPEND_PARITY derives 160 CU and $52.08/CU/mo from 80 cores + $40,000 maintenance * 2.5x
+        ConversionPricingResponse parity = service.evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                new BigDecimal("80"), new BigDecimal("2"), QuantityRoundingMode.HALF_UP, 3,
+                new BigDecimal("40000.00"), new BigDecimal("2.5"), null, null,
+                null, true, null));
+        assertThat(parity.targetQuantity()).isEqualByComparingTo("160");
+        assertThat(parity.effectiveMonthlyUnitPrice()).isEqualTo(new BigDecimal("52.08"));
+
+        // Step 2: Pinning $52.08/CU/mo ($624.96/CU/yr) across 160 CU yields $99,993.60 ARR;
+        // subtracting $20,164.38 unused prepaid maintenance + $19,998.72 trade-in credit yields $59,830.50 year-1 net
+        ConversionPricingResponse scenario3 = service.evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.TARGET_LIST_LESS_DISCOUNT,
+                new BigDecimal("80"), new BigDecimal("2"), QuantityRoundingMode.HALF_UP, 3,
+                null, null, new BigDecimal("624.96"), BigDecimal.ZERO,
+                List.of(
+                        new CreditEntryInput(ConversionCreditType.UNUSED_PREPAID, "unused-maint",
+                                new BigDecimal("20164.38"), null, null, null),
+                        new CreditEntryInput(ConversionCreditType.TRADE_IN_PCT_OF_BOOK, "perpetual-trade-in",
+                                null, new BigDecimal("200000.00"), new BigDecimal("15"), new BigDecimal("19998.72"))),
+                true,
+                new CreditTransferInput("AGR-ONPREM-1", "AGR-SAAS-2", LocalDate.of(2026, 12, 31))));
+
+        assertThat(scenario3.targetQuantity()).isEqualByComparingTo("160");
+        assertThat(scenario3.effectiveMonthlyUnitPrice()).isEqualTo(new BigDecimal("52.08"));
+        assertThat(scenario3.grossAnnualAmount()).isEqualTo(new BigDecimal("99993.60"));
+        assertThat(scenario3.credits().get(0).effectiveAmount()).isEqualTo(new BigDecimal("20164.38"));
+        assertThat(scenario3.credits().get(1).effectiveAmount()).isEqualTo(new BigDecimal("19998.72"));
+        assertThat(scenario3.appliedTotalCredit()).isEqualTo(new BigDecimal("40163.10"));
+        assertThat(scenario3.netConversionAmount()).isEqualTo(new BigDecimal("59830.50"));
+    }
+
+    @Test
+    @DisplayName("DRG-1022 honors ISO 4217 minor units (JPY=0, USD=2, KWD=3) and 100-replay determinism")
+    void iso4217CurrencyRoundingAndHundredReplayDeterminism() {
+        // JPY (0 minor units): 1209.395 * 2.5 = 3023.4875 -> 3023
+        ConversionPricingRequest jpyReq = new ConversionPricingRequest(
+                "JPY", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                BigDecimal.ONE, BigDecimal.ONE, QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("1209.395"), new BigDecimal("2.5"), null, null,
+                null, true, null);
+        ConversionPricingResponse jpyResp = service.evaluate(jpyReq);
+        assertThat(jpyResp.grossAnnualAmount()).isEqualTo(new BigDecimal("3023"));
+        assertThat(jpyResp.grossAnnualAmount().scale()).isZero();
+        assertThat(jpyResp.netConversionAmount()).isEqualTo(new BigDecimal("3023"));
+        assertThat(jpyResp.appliedTotalCredit().scale()).isZero();
+
+        // USD (2 minor units): 39.9999996 * 2.5 = 99.999999 -> 100.00
+        ConversionPricingRequest usdReq = new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                BigDecimal.ONE, BigDecimal.ONE, QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("39.9999996"), new BigDecimal("2.5"), null, null,
+                null, true, null);
+        ConversionPricingResponse usdResp = service.evaluate(usdReq);
+        assertThat(usdResp.grossAnnualAmount()).isEqualTo(new BigDecimal("100.00"));
+        assertThat(usdResp.grossAnnualAmount().scale()).isEqualTo(2);
+
+        // KWD (3 minor units): 4.0494 * 2.5 = 10.1235 -> 10.124
+        ConversionPricingRequest kwdReq = new ConversionPricingRequest(
+                "KWD", LocalDate.of(2026, 7, 1), ConversionBasis.SPEND_PARITY,
+                BigDecimal.ONE, BigDecimal.ONE, QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("4.0494"), new BigDecimal("2.5"), null, null,
+                null, true, null);
+        ConversionPricingResponse kwdResp = service.evaluate(kwdReq);
+        assertThat(kwdResp.grossAnnualAmount()).isEqualTo(new BigDecimal("10.124"));
+        assertThat(kwdResp.grossAnnualAmount().scale()).isEqualTo(3);
+
+        // NFR-PRC-1: 100 replays produce identical output and SHA-256 traceDigest
+        for (int i = 0; i < 100; i++) {
+            ConversionPricingResponse replay = service.evaluate(jpyReq);
+            assertThat(replay).isEqualTo(jpyResp);
+            assertThat(replay.traceDigest()).isEqualTo(jpyResp.traceDigest());
+        }
+    }
 }

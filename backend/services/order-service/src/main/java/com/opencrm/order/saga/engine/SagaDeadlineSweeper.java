@@ -36,7 +36,32 @@ public class SagaDeadlineSweeper {
     }
 
     /**
-     * Leases up to {@link SagaProperties#getSweeperBatchSize()} due sagas with {@code FOR UPDATE SKIP LOCKED}
+     * Leases up to {@link SagaProperties#getSweeperBatchSize()} active sagas whose scheduled retry backoff
+     * ({@code retry_ready_at}) has elapsed and dispatches their deferred retry commands (DRG-1018).
+     *
+     * @return updated snapshots of the sagas whose retries were dispatched
+     */
+    @Transactional
+    public List<SagaInstance> sweepDueRetries() {
+        Instant now = clock.instant();
+        List<SagaInstance> dueRetries = repository.leaseDueRetriesForSweep(now, properties.getSweeperBatchSize());
+        if (dueRetries.isEmpty()) {
+            return List.of();
+        }
+        List<SagaInstance> processed = new ArrayList<>(dueRetries.size());
+        for (SagaInstance saga : dueRetries) {
+            SagaInstance updated = engine.dispatchDueRetry(saga);
+            processed.add(updated);
+            log.info("Dispatched due retry sagaId={} quoteId={} state={} step={} attempt={} compStep={} compAttempt={}",
+                    updated.id(), updated.quoteId(), updated.state(), updated.currentStep(),
+                    updated.currentAttempt(), updated.compensationStep(), updated.compensationAttempt());
+        }
+        return List.copyOf(processed);
+    }
+
+    /**
+     * Dispatches any due retries whose backoff has expired, then leases up to
+     * {@link SagaProperties#getSweeperBatchSize()} due sagas with {@code FOR UPDATE SKIP LOCKED}
      * and applies ADR-027 timeout handling (retry, reverse compensation, or parking).
      *
      * @return updated snapshots of the swept sagas
@@ -44,11 +69,16 @@ public class SagaDeadlineSweeper {
     @Transactional
     public List<SagaInstance> sweepDueDeadlines() {
         Instant now = clock.instant();
-        List<SagaInstance> dueSagas = repository.leaseDueSagasForSweep(now, properties.getSweeperBatchSize());
-        if (dueSagas.isEmpty()) {
-            return List.of();
+        List<SagaInstance> processed = new ArrayList<>();
+        List<SagaInstance> dueRetries = repository.leaseDueRetriesForSweep(now, properties.getSweeperBatchSize());
+        for (SagaInstance saga : dueRetries) {
+            SagaInstance updated = engine.dispatchDueRetry(saga);
+            processed.add(updated);
+            log.info("Dispatched due retry sagaId={} quoteId={} state={} step={} attempt={} compStep={} compAttempt={}",
+                    updated.id(), updated.quoteId(), updated.state(), updated.currentStep(),
+                    updated.currentAttempt(), updated.compensationStep(), updated.compensationAttempt());
         }
-        List<SagaInstance> processed = new ArrayList<>(dueSagas.size());
+        List<SagaInstance> dueSagas = repository.leaseDueSagasForSweep(now, properties.getSweeperBatchSize());
         for (SagaInstance saga : dueSagas) {
             SagaInstance updated = engine.handleTimeout(saga);
             processed.add(updated);

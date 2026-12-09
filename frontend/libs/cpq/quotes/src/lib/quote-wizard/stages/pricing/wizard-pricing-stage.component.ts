@@ -1139,7 +1139,7 @@ export class WizardPricingStageComponent {
     this.conflictState.set(null);
 
     this.adapter
-      .submitForApproval(currentQuote.id)
+      .submitForApproval(currentQuote.id, currentQuote.version ?? 0)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
         this.inFlightAction.set(null);

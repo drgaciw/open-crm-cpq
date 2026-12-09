@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 @Data
 @Builder(toBuilder = true)
@@ -21,6 +22,7 @@ public class SubscriptionDto {
 
     private Long id;
     private String uuid;
+    private UUID contractId;
     private String subscriptionNumber;
     private String customerId;
     private String quoteId;

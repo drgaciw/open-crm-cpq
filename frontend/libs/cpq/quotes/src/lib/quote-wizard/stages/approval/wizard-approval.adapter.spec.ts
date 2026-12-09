@@ -52,14 +52,33 @@ describe('WizardApprovalAdapter (DRG-709)', () => {
     httpMock.verify();
   });
 
-  it('routes submit through QuoteService POST /api/v1/quotes/:id/submit and never /api/v1/approvals/**', async () => {
-    const expected = makeQuote({ status: 'PENDING_APPROVAL', approvalState: 'PENDING', version: 3 });
-    const promise = firstValueFrom(adapter.submit(42));
+  it('routes submit through QuoteService POST /api/v1/quotes/:id/approvals with { expectedVersion } only (no client tier) and never /api/v1/approvals/**', async () => {
+    const expected = makeQuote({
+      status: 'PENDING_APPROVAL',
+      approvalState: 'PENDING',
+      approvalTier: 'SALES_VP',
+      version: 3,
+    });
+    const promise = firstValueFrom(adapter.submit(42, 2));
 
-    const req = httpMock.expectOne('/api/v1/quotes/42/submit');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.url).not.toContain('/api/v1/approvals');
-    req.flush(expected);
+    const approvalReq = httpMock.expectOne('/api/v1/quotes/42/approvals');
+    expect(approvalReq.request.method).toBe('POST');
+    expect(approvalReq.request.body).toEqual({ expectedVersion: 2 });
+    expect('tier' in (approvalReq.request.body as Record<string, unknown>)).toBe(false);
+    expect(approvalReq.request.url).not.toMatch(/^\/api\/v1\/approvals/);
+    approvalReq.flush({
+      id: 501,
+      uuid: 'apr-501',
+      quoteId: 42,
+      tier: 'SALES_VP',
+      status: 'PENDING',
+      requestedBy: 'rep-1',
+      createdAt: '2026-12-09T18:00:00Z',
+    });
+
+    const quoteReq = httpMock.expectOne('/api/v1/quotes/42');
+    expect(quoteReq.request.method).toBe('GET');
+    quoteReq.flush(expected);
 
     await expect(promise).resolves.toEqual(expected);
   });

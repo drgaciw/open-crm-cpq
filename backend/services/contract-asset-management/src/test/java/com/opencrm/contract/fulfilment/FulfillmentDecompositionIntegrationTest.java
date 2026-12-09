@@ -1,5 +1,6 @@
 package com.opencrm.contract.fulfilment;
 
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.ContractAssetManagementApplication;
 import com.opencrm.contract.domain.documents.ActionCode;
@@ -40,8 +41,13 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -224,6 +230,75 @@ class FulfillmentDecompositionIntegrationTest {
         assertThat(remigrated.migrationsExecuted).isEqualTo(1);
         assertThat(tableExists(rollbackJdbc, "fulfilment_requests")).isTrue();
         assertThat(historyVersionCount(rollbackJdbc, "1.39")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("DRG-1017: concurrent decomposeAndPersist serializes cleanly under document advisory lock with zero 500s/duplicates and 409 on conflict")
+    void concurrentDecomposeSerializesCleanlyAndRejectsConflictsOnPostgres() throws Exception {
+        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+                ContractHeader.builder()
+                        .tenantId(TENANT_A)
+                        .contractNumber("C-578-CONC-" + UUID.randomUUID().toString().substring(0, 6))
+                        .customerAccountId(UUID.randomUUID())
+                        .termModel(TermModel.TERMED)
+                        .startDate(LocalDate.of(2026, 1, 1))
+                        .endDate(LocalDate.of(2026, 12, 31))
+                        .status(ContractStatus.ACTIVE)
+                        .lastExecutedSeq(1)
+                        .createdBy("w28-it")
+                        .build()));
+        UUID docId = seedAmendmentDocument(TENANT_A, contract.getId());
+
+        DecomposeFulfillmentRequest req = new DecomposeFulfillmentRequest(docId, List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.ADD, null, null, EFF, null, true),
+                new DecomposeUnitInput(2, LicenseModel.PERPETUAL, ActionCode.UPGRADE, null, null, EFF, ENT_END, true)));
+
+        int threads = 6;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(threads);
+        List<DecomposeFulfillmentResponse> responses = new ArrayList<>();
+        try {
+            List<Future<DecomposeFulfillmentResponse>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                final String actor = "rep-578-conc-" + i;
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    return service.decomposeAndPersist(TENANT_A, actor, req);
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<DecomposeFulfillmentResponse> f : futures) {
+                responses.add(f.get(15, TimeUnit.SECONDS));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // All 6 concurrent threads returned identical persisted IDs (3 rows: unit 1 PROVISION + unit 2 PROVISION & REVOKE)
+        List<UUID> expectedIds = responses.getFirst().persistedRequests().stream()
+                .map(FulfillmentRequestView::id)
+                .toList();
+        assertThat(expectedIds).hasSize(3);
+        assertThat(responses).allSatisfy(r -> assertThat(
+                r.persistedRequests().stream().map(FulfillmentRequestView::id).toList())
+                .containsExactlyElementsOf(expectedIds));
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM fulfilment_requests WHERE tenant_id = ? AND document_id = ?",
+                Long.class, TENANT_A, docId)).isEqualTo(3L);
+
+        // Conflicting payload for unit 1 (PERPETUAL instead of SUBSCRIPTION) -> 409 DECOMPOSITION_CONFLICT, 0 mutations
+        DecomposeFulfillmentRequest conflicting = new DecomposeFulfillmentRequest(docId, List.of(
+                new DecomposeUnitInput(1, LicenseModel.PERPETUAL, ActionCode.ADD, null, null, EFF, null, true)));
+        assertThatThrownBy(() -> service.decomposeAndPersist(TENANT_A, "rep-conflict", conflicting))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(FulfillmentDecompositionService.DECOMPOSITION_CONFLICT));
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM fulfilment_requests WHERE tenant_id = ? AND document_id = ?",
+                Long.class, TENANT_A, docId)).isEqualTo(3L);
     }
 
     private UUID seedAmendmentDocument(UUID tenantId, UUID contractId) {

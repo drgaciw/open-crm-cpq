@@ -2,8 +2,12 @@ package com.opencrm.contract.surrender;
 
 import com.jayway.jsonpath.JsonPath;
 import com.opencrm.contract.config.GlobalExceptionHandler;
+import com.opencrm.contract.domain.documents.ActionCode;
 import com.opencrm.contract.domain.documents.AmendmentDocument;
+import com.opencrm.contract.domain.documents.AmendmentDocumentLine;
+import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import com.opencrm.contract.domain.documents.ContractHeader;
+import com.opencrm.contract.repository.documents.AmendmentDocumentLineRepository;
 import com.opencrm.contract.repository.documents.AmendmentDocumentRepository;
 import com.opencrm.contract.repository.documents.ContractHeaderRepository;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
@@ -97,7 +101,28 @@ class LicenceSurrenderAuthorizationTest {
         AmendmentDocumentRepository amendmentDocumentRepository() {
             AmendmentDocumentRepository repo = mock(AmendmentDocumentRepository.class);
             when(repo.findById(DOC_ID))
-                    .thenReturn(Optional.of(AmendmentDocument.builder().id(DOC_ID).tenantId(TENANT_A).contractId(CONTRACT_ID).build()));
+                    .thenReturn(Optional.of(AmendmentDocument.builder()
+                            .id(DOC_ID).tenantId(TENANT_A).contractId(CONTRACT_ID)
+                            .status(AmendmentDocumentStatus.EXECUTED)
+                            .executedRevisionNo(1)
+                            .currentRevisionNo(1)
+                            .build()));
+            return repo;
+        }
+
+        @Bean
+        AmendmentDocumentLineRepository amendmentDocumentLineRepository() {
+            AmendmentDocumentLineRepository repo = mock(AmendmentDocumentLineRepository.class);
+            when(repo.findById(LINE_ID))
+                    .thenReturn(Optional.of(AmendmentDocumentLine.builder()
+                            .id(LINE_ID)
+                            .tenantId(TENANT_A)
+                            .documentId(DOC_ID)
+                            .revisionNo(1)
+                            .actionCode(ActionCode.TERMINATE)
+                            .terminationDisposition(TerminationDisposition.PERPETUAL_SURRENDER)
+                            .entitlementEndDate(java.time.LocalDate.of(2026, 6, 30))
+                            .build()));
             return repo;
         }
 

@@ -57,8 +57,21 @@ public class SagaProperties {
     /** Maximum number of due sagas leased per sweep via {@code FOR UPDATE SKIP LOCKED}. */
     private int sweeperBatchSize = 25;
 
+    /**
+     * Inactivity threshold after which a non-terminal saga is flagged as stuck in the observability dashboard
+     * (DRG-507 / SAGA-03). Defaults to 15 minutes ({@code opencrm.saga.stuck-alert-after}).
+     */
+    private Duration stuckAlertAfter = Duration.ofMinutes(15);
+
     /** Per-step deadlines keyed by {@link Q2rSagaStep#name()}. */
     private Map<String, Duration> stepDeadlines = new LinkedHashMap<>();
+
+    public Duration effectiveStuckAlertAfter() {
+        if (stuckAlertAfter == null || stuckAlertAfter.isNegative()) {
+            return Duration.ofMinutes(15);
+        }
+        return stuckAlertAfter;
+    }
 
     public Duration deadlineFor(Q2rSagaStep step) {
         if (step == null) {

@@ -10,6 +10,7 @@ import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
 import com.opencrm.security.UserContext;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +38,11 @@ import java.util.UUID;
  * Intent AMEND is not a CRM DealType. This service does not write {@code quotes.deal_type}.
  * Quote DealType AMENDMENT stays on the excluded continuation facade.
  *
- * <p>No approval request, no outbox row and no event. Rejections go to
+ * <p>Submit needs a canonical approval-routing row through the quote-service BFF before the change
+ * can become {@code IN_APPROVAL}; the client never supplies a tier. The current lifecycle route is
+ * fail-closed: DRG-443's matrix has no lifecycle routing facts and OQ-560-5 (quote_id on
+ * LifecycleChange) is unresolved, so submit leaves the change {@code PRICED} rather than inventing
+ * a quote id or tier. There is no local approval row, no outbox row and no event. Rejections go to
  * {@code lifecycle_change_audit}, not {@code commercial_decision_audit}.
  */
 @Slf4j
@@ -59,6 +64,9 @@ public class LifecycleChangeService {
     private final ObjectMapper json;
     private final LifecycleCreateLock createLock;
 
+    /** Fail-closed default; a configured BFF binding replaces it through {@link #setApprovalRouting}. */
+    private LifecycleApprovalRouting approvalRouting = new UnavailableLifecycleApprovalRouting();
+
     public LifecycleChangeService(LifecycleChangeRepository changes, LifecycleChangeAuditWriter audit,
                                   SubscriptionTargetReader subscriptions, PricingServiceClient pricing,
                                   ObjectMapper json, LifecycleCreateLock createLock) {
@@ -68,6 +76,13 @@ public class LifecycleChangeService {
         this.pricing = pricing;
         this.json = json;
         this.createLock = createLock;
+    }
+
+    @Autowired(required = false)
+    void setApprovalRouting(LifecycleApprovalRouting approvalRouting) {
+        if (approvalRouting != null) {
+            this.approvalRouting = approvalRouting;
+        }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -239,6 +254,9 @@ public class LifecycleChangeService {
                 throw rejected("V9: product and pricebook pins are required", "VALIDATION_REJECTED");
             }
         }
+        // Fails closed: no canonical approval-routing row means no IN_APPROVAL. The exception rolls
+        // back the version advance and leaves the change PRICED.
+        approvalRouting.submit(change);
         change.setStatus(LifecycleChangeStatus.IN_APPROVAL);
         LifecycleChange saved = changes.save(change);
         log.info("LifecycleChange submitted id={} tid={} actor={}", saved.getId(), saved.getTid(), user.getUserId());

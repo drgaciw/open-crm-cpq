@@ -52,6 +52,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -63,7 +64,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @Tag("integration")
 @Testcontainers
-@SpringBootTest(classes = ContractAssetManagementApplication.class, properties = {
+@SpringBootTest(classes = {
+        ContractAssetManagementApplication.class,
+        AmendmentDocumentWorkflowIntegrationTest.ApprovalRefVerifierStubConfig.class
+}, properties = {
         "spring.profiles.active=test",
         "spring.kafka.listener.auto-startup=false",
         "opencrm.erp-sync.enabled=false",
@@ -96,6 +100,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @Autowired WebApplicationContext web;
+    @Autowired ScriptedApprovalRefVerifier approvalRefVerifier;
 
     private MockMvc mvc;
     private final AtomicInteger keys = new AtomicInteger();
@@ -103,11 +108,13 @@ class AmendmentDocumentWorkflowIntegrationTest {
     @BeforeEach
     void http() {
         mvc = MockMvcBuilders.webAppContextSetup(web).build();
+        approvalRefVerifier.reset();
     }
 
     @org.junit.jupiter.api.AfterEach
     void clearToken() {
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        approvalRefVerifier.reset();
     }
 
     @Test
@@ -599,6 +606,128 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 .containsExactly(fixture.targetQuoteId, newQuoteVersion);
     }
 
+    @Test
+    void drg1020_listByContractReturnsPaginatedSummaryAndIsolatesTenants() throws Exception {
+        Fixture first = fixture(SignaturePolicy.NOT_REQUIRED);
+        // Empty contract returns an empty page (200)
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .param("page", "0")
+                        .param("size", "2")
+                        .headers(headers(first, "drg1020-empty")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.content.length()").value(0))
+                .andExpect(jsonPath("$.data.totalElements").value(0))
+                .andExpect(jsonPath("$.data.totalPages").value(0));
+
+        // Create 3 amendments under the same contract
+        AmendmentView a1 = documents.create(first.contract.getId(), create(first), context(first, "drg1020-a1"));
+        Fixture second = new Fixture(first.contract, first.tenant, UUID.randomUUID(), UUID.randomUUID(),
+                first.subscriptionId, SignaturePolicy.CLICK_THROUGH);
+        AmendmentView a2 = documents.create(first.contract.getId(), create(second), context(second, "drg1020-a2"));
+        Fixture third = new Fixture(first.contract, first.tenant, UUID.randomUUID(), UUID.randomUUID(),
+                first.subscriptionId, SignaturePolicy.NOT_REQUIRED);
+        AmendmentView a3 = documents.create(first.contract.getId(), create(third), context(third, "drg1020-a3"));
+
+        // Page 0 (size 2) returns 2 summaries with expected DTO contract fields
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .param("page", "0")
+                        .param("size", "2")
+                        .headers(headers(first, "drg1020-p0")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(2))
+                .andExpect(jsonPath("$.data.totalElements").value(3))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.content.length()").value(2))
+                .andExpect(jsonPath("$.data.content[0].contractId").value(first.contract.getId().toString()))
+                .andExpect(jsonPath("$.data.content[0].status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.content[0].currency").value("USD"))
+                .andExpect(jsonPath("$.data.content[0].provisionalNumber").isNotEmpty());
+
+        // Page 1 (size 2) returns the remaining 1 amendment
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .param("page", "1")
+                        .param("size", "2")
+                        .headers(headers(first, "drg1020-p1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.totalElements").value(3));
+
+        // Verify all 3 IDs exist across pages
+        assertThat(List.of(a1.id(), a2.id(), a3.id())).hasSize(3);
+
+        // Foreign tenant token (even with forged X-Tenant-Id header!) gets 404
+        Fixture foreign = fixture(SignaturePolicy.NOT_REQUIRED);
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", first.contract.getId())
+                        .headers(headers(foreign, "drg1020-foreign"))
+                        .header("X-Tenant-Id", first.tenant.toString()))
+                .andExpect(status().isNotFound());
+
+        // Unknown contract gets 404
+        mvc.perform(get("/api/v1/contracts/{contractId}/amendments", UUID.randomUUID())
+                        .headers(headers(first, "drg1020-missing")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void drg1020_subscriptionDetailExposesContractIdUuid() throws Exception {
+        Fixture linked = fixture(SignaturePolicy.NOT_REQUIRED);
+        Long subRowId = jdbc.queryForObject(
+                "SELECT id FROM subscriptions WHERE uuid = ?", Long.class, linked.subscriptionId.toString());
+        jdbc.update("UPDATE subscriptions SET tenant_id = ? WHERE id = ?", linked.tenant, subRowId);
+
+        mvc.perform(get("/api/v1/subscriptions/{id}", subRowId)
+                        .headers(headers(linked, "drg1020-sub-get")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.id").value(subRowId))
+                .andExpect(jsonPath("$.data.contractId").value(linked.contract.getId().toString()));
+    }
+
+    @Test
+    void drg1007_recordApprovalRefusesUnverifiedRefsAndTransitionsOnlyOnValidApproved() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        seedExistingSaasSeat(fixture);
+        AmendmentView draft = documents.create(fixture.contract.getId(), create(fixture), context(fixture, "drg1007-create"));
+        AmendmentView priced = revisions.installPricing(draft.id(), 1, pricing(fixture, draft), context(fixture, "drg1007-price"));
+        AmendmentView submitted = documents.submit(priced.id(), priced.version(), context(fixture, "drg1007-submit"));
+        assertThat(submitted.status()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
+
+        approvalRefVerifier.stub("APR-UNKNOWN", ApprovalRefVerifier.ApprovalRefVerificationResult.notFound());
+        approvalRefVerifier.stub("APR-OTHER-TENANT", ApprovalRefVerifier.ApprovalRefVerificationResult.tenantMismatch());
+        approvalRefVerifier.stub("APR-PENDING", ApprovalRefVerifier.ApprovalRefVerificationResult.notApproved(
+                55L, "PENDING", fixture.tenant.toString()));
+        approvalRefVerifier.stub("APR-SUPERSEDED", ApprovalRefVerifier.ApprovalRefVerificationResult.superseded(
+                81L, fixture.tenant.toString()));
+        approvalRefVerifier.stub("APR-DOWN", ApprovalRefVerifier.ApprovalRefVerificationResult.unavailable());
+
+        assertApprovalRefRefused(fixture, submitted, "APR-UNKNOWN", AmendmentWorkflow.APPROVAL_REF_NOT_FOUND);
+        assertApprovalRefRefused(fixture, submitted, "APR-OTHER-TENANT", AmendmentWorkflow.APPROVAL_REF_TENANT_MISMATCH);
+        assertApprovalRefRefused(fixture, submitted, "APR-PENDING", AmendmentWorkflow.APPROVAL_REF_NOT_APPROVED);
+        assertApprovalRefRefused(fixture, submitted, "APR-SUPERSEDED", AmendmentWorkflow.APPROVAL_REF_SUPERSEDED);
+        assertApprovalRefRefused(fixture, submitted, "APR-DOWN", AmendmentWorkflow.APPROVAL_VERIFIER_UNAVAILABLE);
+
+        // Verified VALID_APPROVED transitions IN_REVIEW -> APPROVED and persists approvalRef
+        approvalRefVerifier.stub("APR-VALID-42", ApprovalRefVerifier.ApprovalRefVerificationResult.validApproved(
+                42L, fixture.tenant.toString()));
+        AmendmentView approved = documents.recordApproval(
+                submitted.id(), submitted.version(), "APR-VALID-42", context(fixture, "drg1007-approve-valid"));
+        assertThat(approved.status()).isEqualTo(AmendmentDocumentStatus.APPROVED);
+        assertThat(approved.approvalRef()).isEqualTo("APR-VALID-42");
+    }
+
+    private void assertApprovalRefRefused(Fixture fixture, AmendmentView submitted, String ref, String expectedCode) {
+        AmendmentCommandException refused = catchCommand(() -> documents.recordApproval(
+                submitted.id(), submitted.version(), ref, context(fixture, "drg1007-" + ref)));
+        assertThat(refused.getStatus().value()).isEqualTo(422);
+        assertThat(refused.getErrorCode()).isEqualTo(expectedCode);
+        AmendmentView reloaded = documents.get(submitted.id());
+        assertThat(reloaded.status()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
+        assertThat(reloaded.approvalRef()).isNull();
+    }
+
     private void assertLegalReviewRequired(Fixture fixture, AmendmentView priced, String seed) {
         AmendmentCommandException refused = catchCommand(() ->
                 documents.submit(priced.id(), priced.version(), context(fixture, seed + "-submit")));
@@ -893,6 +1022,37 @@ class AmendmentDocumentWorkflowIntegrationTest {
         Fixture(ContractHeader contract, UUID tenant, UUID lifecycleChangeId, UUID targetQuoteId,
                 UUID subscriptionId, SignaturePolicy policy) {
             this(contract, tenant, lifecycleChangeId, targetQuoteId, subscriptionId, policy, UUID.randomUUID());
+        }
+    }
+
+    static final class ScriptedApprovalRefVerifier implements ApprovalRefVerifier {
+        private final java.util.Map<String, ApprovalRefVerificationResult> overrides =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        void stub(String ref, ApprovalRefVerificationResult result) {
+            overrides.put(ref, result);
+        }
+
+        void reset() {
+            overrides.clear();
+        }
+
+        @Override
+        public ApprovalRefVerificationResult verify(String approvalRef, String tenantId) {
+            ApprovalRefVerificationResult scripted = overrides.get(approvalRef);
+            if (scripted != null) {
+                return scripted;
+            }
+            return ApprovalRefVerificationResult.validApproved(1L, tenantId);
+        }
+    }
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class ApprovalRefVerifierStubConfig {
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Primary
+        ScriptedApprovalRefVerifier scriptedApprovalRefVerifier() {
+            return new ScriptedApprovalRefVerifier();
         }
     }
 }

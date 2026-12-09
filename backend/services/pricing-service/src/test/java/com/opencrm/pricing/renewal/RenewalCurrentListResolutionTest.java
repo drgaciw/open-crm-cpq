@@ -74,7 +74,8 @@ class RenewalCurrentListResolutionTest {
         verify(client).resolveAsOf(new PriceBookAsOfClient.PriceBookAsOfQuery(
                 EFFECTIVE, "SKU-SAAS-PRO", "USD", "NA", "EACH", 10L));
 
-        // With CLAUSE maxIncreasePct=5 -> 52.0000 * 1.05 = 54.6000 caps 55.6400
+        // With CLAUSE maxIncreasePct=5 -> ADR D-02 caps against exitNet (40.0000 * 1.05 = 42.0000),
+        // NOT against listUnit (52.0000 * 1.05 = 54.6000)
         RenewalResolveRequest capped = new RenewalResolveRequest(
                 "USD",
                 new BigDecimal("40.0000"),
@@ -84,7 +85,7 @@ class RenewalCurrentListResolutionTest {
                 List.of(
                         new RenewalResolveRung(
                                 RenewalUpliftRungKind.CLAUSE, "clause-cap-5", null, null, null,
-                                new BigDecimal("5"), null, null, null, new BigDecimal("50"), null, null),
+                                new BigDecimal("5"), null, null, null, null, null, null),
                         new RenewalResolveRung(
                                 RenewalUpliftRungKind.ACCOUNT, "acct-list-7", RenewalUpliftMode.UPLIFT_PCT,
                                 RenewalUpliftBasis.CURRENT_LIST, new BigDecimal("7"),
@@ -95,9 +96,94 @@ class RenewalCurrentListResolutionTest {
                 "EACH"
         );
         RenewalResolveResponse cappedResp = service.resolve(capped);
-        assertThat(cappedResp.resolution().unitPrice()).isEqualByComparingTo("54.6000");
+        assertThat(cappedResp.resolution().unitPrice()).isEqualByComparingTo("42.0000");
         assertThat(cappedResp.resolution().capApplied()).isNotNull();
-        assertThat(cappedResp.resolution().capApplied().normalized()).isEqualByComparingTo("54.6000");
+        assertThat(cappedResp.resolution().capApplied().normalized()).isEqualByComparingTo("42.0000");
+    }
+
+    @Test
+    @DisplayName("DRG-1020 CURRENT_LIST caps and floors bind strictly to exitNet (never listUnit), detect conflict, and fail closed when exitNet is missing")
+    void currentListCapAndFloorBindStrictlyToExitNet() {
+        PriceBookAsOfClient client = mock(PriceBookAsOfClient.class);
+        when(client.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE)));
+        RenewalUpliftResolver resolver = new RenewalUpliftResolver();
+
+        // 1. maxIncreasePct=5 on exitNet=40.0000 with CURRENT_LIST=52.0000 and minUnitAmount=50.0000:
+        //    cap = 40 * 1.05 = 42.0000, floor = 50.0000 -> PRICE_PROTECTION_CONFLICT (not 54.6000!)
+        RenewalUpliftRequest conflicting = new RenewalUpliftRequest(
+                "USD",
+                new BigDecimal("40.0000"),
+                new BigDecimal("100"),
+                12,
+                new RenewalPriceAsOfPins(ACTION, null, null, EFFECTIVE, null, null, LINE_START, null, null),
+                List.of(
+                        new RenewalUpliftRung(
+                                RenewalUpliftRungKind.CLAUSE, "clause-cap-5-floor-50", null, null, null,
+                                new BigDecimal("5"), null, null, null, new BigDecimal("50"), null, null),
+                        new RenewalUpliftRung(
+                                RenewalUpliftRungKind.ACCOUNT, "acct-list-7", RenewalUpliftMode.UPLIFT_PCT,
+                                RenewalUpliftBasis.CURRENT_LIST, new BigDecimal("7"),
+                                null, null, null, null, null, RenewalPriceAsOf.EFFECTIVE_DATE, null)),
+                "SKU-SAAS-PRO", "NA", 10L, "EACH");
+        RenewalUpliftResult conflictResult = resolver.resolve(conflicting, client);
+        assertThat(conflictResult.resolution()).isEqualTo(RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT);
+        assertThat(conflictResult.capBound().normalized()).isEqualByComparingTo("42.0000");
+        assertThat(conflictResult.floorBound().normalized()).isEqualByComparingTo("50.0000");
+        assertThat(conflictResult.unitPrice()).isNull();
+
+        // 2. minIncreasePct=5 on exitNet=40.0000 with CURRENT_LIST=52.0000, upliftPct=0%:
+        //    floor = 40 * 1.05 = 42.0000 (NOT 52 * 1.05 = 54.6000!), so candidate 52.0000 is NOT over-floored.
+        RenewalUpliftRequest minIncNoOverFloor = new RenewalUpliftRequest(
+                "USD",
+                new BigDecimal("40.0000"),
+                new BigDecimal("10"),
+                12,
+                new RenewalPriceAsOfPins(ACTION, null, null, EFFECTIVE, null, null, LINE_START, null, null),
+                List.of(
+                        new RenewalUpliftRung(
+                                RenewalUpliftRungKind.CLAUSE, "clause-min-5", null, null, null,
+                                null, null, null, new BigDecimal("5"), null, null, null),
+                        new RenewalUpliftRung(
+                                RenewalUpliftRungKind.ACCOUNT, "acct-list-0", RenewalUpliftMode.UPLIFT_PCT,
+                                RenewalUpliftBasis.CURRENT_LIST, BigDecimal.ZERO,
+                                null, null, null, null, null, RenewalPriceAsOf.EFFECTIVE_DATE, null)),
+                "SKU-SAAS-PRO", "NA", 10L, "EACH");
+        RenewalUpliftResult minIncResult = resolver.resolve(minIncNoOverFloor, client);
+        assertThat(minIncResult.resolution()).isEqualTo(RenewalUpliftResolution.PRICED);
+        assertThat(minIncResult.floorBound().normalized()).isEqualByComparingTo("42.0000");
+        assertThat(minIncResult.floorApplied()).isNull();
+        assertThat(minIncResult.unitPrice()).isEqualByComparingTo("52.0000");
+
+        // 3. When listUnit drops to 41.0000, minIncreasePct=5 still floors to exitNet * 1.05 = 42.0000 (not 41 * 1.05 = 43.0500)
+        when(client.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(new BigDecimal("41.0000"), "pb-10-v5", EFFECTIVE)));
+        RenewalUpliftResult flooredResult = resolver.resolve(minIncNoOverFloor, client);
+        assertThat(flooredResult.resolution()).isEqualTo(RenewalUpliftResolution.PRICED);
+        assertThat(flooredResult.floorBound().normalized()).isEqualByComparingTo("42.0000");
+        assertThat(flooredResult.floorApplied()).isNotNull();
+        assertThat(flooredResult.floorApplied().normalized()).isEqualByComparingTo("42.0000");
+        assertThat(flooredResult.unitPrice()).isEqualByComparingTo("42.0000");
+
+        // 4. Missing exitNet with active exit-net bound (default notBelowExitNet=true or maxIncreasePct) fails closed UNRESOLVED_BASIS
+        RenewalUpliftRequest missingExitNet = new RenewalUpliftRequest(
+                "USD",
+                null,
+                new BigDecimal("10"),
+                12,
+                new RenewalPriceAsOfPins(ACTION, null, null, EFFECTIVE, null, null, LINE_START, null, null),
+                List.of(
+                        new RenewalUpliftRung(
+                                RenewalUpliftRungKind.CLAUSE, "clause-cap-5", null, null, null,
+                                new BigDecimal("5"), null, null, null, null, null, null),
+                        new RenewalUpliftRung(
+                                RenewalUpliftRungKind.ACCOUNT, "acct-list-7", RenewalUpliftMode.UPLIFT_PCT,
+                                RenewalUpliftBasis.CURRENT_LIST, new BigDecimal("7"),
+                                null, null, null, null, null, RenewalPriceAsOf.EFFECTIVE_DATE, null)),
+                "SKU-SAAS-PRO", "NA", 10L, "EACH");
+        RenewalUpliftResult missingExitResult = resolver.resolve(missingExitNet, client);
+        assertThat(missingExitResult.resolution()).isEqualTo(RenewalUpliftResolution.UNRESOLVED_BASIS);
+        assertThat(missingExitResult.unitPrice()).isNull();
     }
 
     @Test
@@ -131,6 +217,54 @@ class RenewalCurrentListResolutionTest {
 
         // 3. No PriceBookAsOfClient bean registered
         assertUnresolvedBasis(() -> RenewalResolveService.withoutPriceBookClient().resolve(req));
+    }
+
+    @Test
+    @DisplayName("DRG-1020 CURRENT_LIST rejects mismatched currency, cross-region, wrong priceBookId, and inactive price books fail-closed")
+    void currentListRejectsMismatchedCurrencyRegionPriceBookIdOrInactiveBook() {
+        RenewalResolveRequest req = new RenewalResolveRequest(
+                "USD",
+                new BigDecimal("40.0000"),
+                new BigDecimal("100"),
+                12,
+                new RenewalPriceAsOfPins(ACTION, null, null, EFFECTIVE, null, null, LINE_START, null, null),
+                List.of(new RenewalResolveRung(
+                        RenewalUpliftRungKind.ACCOUNT, "acct-list-7", RenewalUpliftMode.UPLIFT_PCT,
+                        RenewalUpliftBasis.CURRENT_LIST, new BigDecimal("7"),
+                        null, null, null, null, null, RenewalPriceAsOf.EFFECTIVE_DATE, null)),
+                "SKU-SAAS-PRO",
+                "NA",
+                10L,
+                "EACH"
+        );
+
+        // Wrong currency (EUR instead of USD)
+        PriceBookAsOfClient wrongCurrency = mock(PriceBookAsOfClient.class);
+        when(wrongCurrency.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE, "EUR", "NA", 10L, true)));
+        assertUnresolvedBasis(() -> RenewalResolveService.withPriceBookAsOfClient(wrongCurrency).resolve(req));
+
+        // Cross-region (EMEA instead of NA)
+        PriceBookAsOfClient wrongRegion = mock(PriceBookAsOfClient.class);
+        when(wrongRegion.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE, "USD", "EMEA", 10L, true)));
+        assertUnresolvedBasis(() -> RenewalResolveService.withPriceBookAsOfClient(wrongRegion).resolve(req));
+
+        // Wrong priceBookId (99 instead of 10)
+        PriceBookAsOfClient wrongBook = mock(PriceBookAsOfClient.class);
+        when(wrongBook.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-99-v1", EFFECTIVE, "USD", "NA", 99L, true)));
+        assertUnresolvedBasis(() -> RenewalResolveService.withPriceBookAsOfClient(wrongBook).resolve(req));
+
+        // Inactive price book
+        PriceBookAsOfClient inactiveBook = mock(PriceBookAsOfClient.class);
+        when(inactiveBook.resolveAsOf(any())).thenReturn(Optional.of(
+                new PriceBookAsOfClient.ResolvedAsOfPrice(
+                        new BigDecimal("52.0000"), "pb-10-v4", EFFECTIVE, "USD", "NA", 10L, false)));
+        assertUnresolvedBasis(() -> RenewalResolveService.withPriceBookAsOfClient(inactiveBook).resolve(req));
     }
 
     @Test

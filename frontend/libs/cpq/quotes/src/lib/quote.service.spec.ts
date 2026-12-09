@@ -268,12 +268,43 @@ describe('QuoteService', () => {
     });
   });
 
-  it('lifecycle POSTs hit quote action paths', async () => {
-    const submit = firstValueFrom(service.submit(5));
-    httpMock.expectOne('/api/v1/quotes/5/submit').flush(
-      quote({ id: 5, name: 'Q', customerExternalId: 'c', status: 'IN_REVIEW' }),
+  it('lifecycle POSTs hit quote action paths and submit opens a server-derived approval row without client tier', async () => {
+    const submit = firstValueFrom(service.submit(5, 3));
+    const approvalReq = httpMock.expectOne('/api/v1/quotes/5/approvals');
+    expect(approvalReq.request.method).toBe('POST');
+    expect(approvalReq.request.body).toEqual({ expectedVersion: 3 });
+    expect('tier' in (approvalReq.request.body as Record<string, unknown>)).toBe(false);
+    approvalReq.flush({
+      id: 901,
+      uuid: 'apr-901',
+      quoteId: 5,
+      tier: 'SALES_VP',
+      status: 'PENDING',
+      requestedBy: 'rep-1',
+      createdAt: '2026-12-09T18:00:00Z',
+    });
+
+    const refreshedReq = httpMock.expectOne('/api/v1/quotes/5');
+    expect(refreshedReq.request.method).toBe('GET');
+    refreshedReq.flush(
+      quote({
+        id: 5,
+        name: 'Q',
+        customerExternalId: 'c',
+        status: 'PENDING_APPROVAL',
+        approvalState: 'PENDING',
+        approvalTier: 'SALES_VP',
+        version: 4,
+      }),
     );
-    await expect(submit).resolves.toMatchObject({ status: 'IN_REVIEW' });
+    await expect(submit).resolves.toMatchObject({
+      status: 'PENDING_APPROVAL',
+      approvalState: 'PENDING',
+      approvalTier: 'SALES_VP',
+      version: 4,
+    });
+    expect(httpMock.match((r) => r.url.startsWith('/api/v1/approvals'))).toHaveLength(0);
+    expect(httpMock.match((r) => r.url.endsWith('/submit'))).toHaveLength(0);
 
     const approve = firstValueFrom(service.approve(5));
     httpMock.expectOne('/api/v1/quotes/5/approve').flush(
@@ -290,6 +321,34 @@ describe('QuoteService', () => {
       quote({ id: 5, name: 'Q', customerExternalId: 'c', status: 'REJECTED' }),
     );
     await expect(reject).resolves.toMatchObject({ status: 'REJECTED' });
+  });
+
+  it('submitForApproval POSTs { expectedVersion } only to /api/v1/quotes/:id/approvals and propagates 409/403/503 without extra reads', async () => {
+    const okPromise = firstValueFrom(service.submitForApproval(42, 7));
+    const okReq = httpMock.expectOne('/api/v1/quotes/42/approvals');
+    expect(okReq.request.method).toBe('POST');
+    expect(okReq.request.body).toEqual({ expectedVersion: 7 });
+    expect('tier' in (okReq.request.body as Record<string, unknown>)).toBe(false);
+    okReq.flush({
+      id: 77,
+      uuid: 'apr-77',
+      quoteId: 42,
+      tier: 'DEAL_DESK',
+      status: 'PENDING',
+      requestedBy: 'rep-1',
+      createdAt: '2026-12-09T18:00:00Z',
+    });
+    await expect(okPromise).resolves.toMatchObject({ id: 77, tier: 'DEAL_DESK', status: 'PENDING' });
+
+    const conflictPromise = firstValueFrom(service.submit(42, 7));
+    const conflictReq = httpMock.expectOne('/api/v1/quotes/42/approvals');
+    conflictReq.flush(
+      { errorCode: 'STALE_APPROVAL_SUBMISSION', message: 'Quote changed since this approval submission' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await expect(conflictPromise).rejects.toMatchObject({ status: 409 });
+    httpMock.expectNone('/api/v1/quotes/42');
+    expect(httpMock.match((r) => r.url.startsWith('/api/v1/approvals'))).toHaveLength(0);
   });
 
   it('send / accept / calculate / clone hit expected paths', async () => {

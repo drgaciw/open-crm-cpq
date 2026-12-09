@@ -29,6 +29,10 @@ public class ApprovalRequestDto {
     private String reason;
     private Instant requestedAt;
     private Instant respondedAt;
+    private Instant slaDeadline;
+    private String escalatedFromTier;
+    private Instant escalatedAt;
+    private String escalationPath;
     /** Set when {@code status} is SUPERSEDED: the approval that replaced this one. */
     private Long supersededBy;
     private Instant createdAt;

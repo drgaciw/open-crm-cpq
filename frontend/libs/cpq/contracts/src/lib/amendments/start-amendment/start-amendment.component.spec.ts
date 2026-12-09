@@ -122,7 +122,7 @@ describe('StartAmendmentComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments', CREATED_DOC.id]);
   });
 
-  it('preserves Idempotency-Key on retry after failure, regenerates after form edit, and shows 409/422 alert banner', async () => {
+  it('preserves Idempotency-Key and changeLineRef on unchanged retry, regenerates key on edit, and assigns fresh changeLineRef only to new rows', async () => {
     await render();
     const comp = fixture.componentInstance;
     createAmendment.mockReturnValue(
@@ -148,19 +148,55 @@ describe('StartAmendmentComponent', () => {
 
     comp.submit();
     fixture.detectChanges();
-    const firstKey = createAmendment.mock.calls[0][2];
+    const firstPayload = createAmendment.mock.calls[0][1] as CreateAmendmentRequest;
+    const firstKey = createAmendment.mock.calls[0][2] as string;
+    const firstLineRef = firstPayload.lines[0].changeLineRef;
+    expect(firstLineRef).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
     expect(el().querySelector('[data-testid="start-amendment-error"]')?.textContent).toContain(
       'IDEMPOTENCY_CONFLICT',
     );
 
-    // Retry without editing keeps same Idempotency-Key
+    // Retry without editing keeps BOTH the exact same Idempotency-Key AND the exact same payload / changeLineRef
     comp.submit();
-    expect(createAmendment.mock.calls[1][2]).toBe(firstKey);
+    const retryPayload = createAmendment.mock.calls[1][1] as CreateAmendmentRequest;
+    const retryKey = createAmendment.mock.calls[1][2] as string;
+    expect(retryKey).toBe(firstKey);
+    expect(retryPayload).toEqual(firstPayload);
+    expect(retryPayload.lines[0].changeLineRef).toBe(firstLineRef);
 
-    // Editing regenerates Idempotency-Key
+    // Editing a header field regenerates Idempotency-Key while keeping the existing row's changeLineRef stable
     comp.form.controls.currency.setValue('EUR');
     comp.submit();
-    expect(createAmendment.mock.calls[2][2]).not.toBe(firstKey);
+    const editedPayload = createAmendment.mock.calls[2][1] as CreateAmendmentRequest;
+    const editedKey = createAmendment.mock.calls[2][2] as string;
+    expect(editedKey).not.toBe(firstKey);
+    expect(editedPayload.currency).toBe('EUR');
+    expect(editedPayload.lines[0].changeLineRef).toBe(firstLineRef);
+
+    // Adding a new row regenerates Idempotency-Key, preserves row 0 changeLineRef, and assigns a distinct UUID to row 1
+    comp.addLine();
+    comp.linesArray.at(1).patchValue({
+      action: 'ADD',
+      targetSubscriptionId: SUB_ID,
+      sourceAcceptedLineUuid: '',
+      observedCommercialRevision: 1,
+      startQty: '0',
+      deltaQty: '3',
+      endQty: '3',
+      effectiveFrom: '2026-12-08',
+    });
+    comp.submit();
+    const multiLinePayload = createAmendment.mock.calls[3][1] as CreateAmendmentRequest;
+    const multiLineKey = createAmendment.mock.calls[3][2] as string;
+    expect(multiLineKey).not.toBe(editedKey);
+    expect(multiLinePayload.lines).toHaveLength(2);
+    expect(multiLinePayload.lines[0].changeLineRef).toBe(firstLineRef);
+    expect(multiLinePayload.lines[1].changeLineRef).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    expect(multiLinePayload.lines[1].changeLineRef).not.toBe(firstLineRef);
   });
 
   it('blocks submit client-side when UPDATE line omits sourceAcceptedLineUuid', async () => {

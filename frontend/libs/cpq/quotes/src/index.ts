@@ -1,5 +1,6 @@
 export { CPQ_QUOTES_LIB } from './lib/quotes';
 export { QuoteService } from './lib/quote.service';
+export type { QuoteApprovalSubmitRequest } from './lib/quote.service';
 export { QUOTES_ROUTES } from './lib/quotes.routes';
 export { QuotesListComponent } from './lib/quotes-list/quotes-list.component';
 export { QuotesCreateComponent } from './lib/quotes-create/quotes-create.component';

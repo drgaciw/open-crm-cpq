@@ -5,6 +5,7 @@ import com.opencrm.common.event.dto.OrderSubmissionRejectedEvent;
 import com.opencrm.common.event.dto.OrderSubmittedEvent;
 import com.opencrm.common.event.dto.SubmitOrderCommand;
 import com.opencrm.order.domain.Order;
+import com.opencrm.order.domain.OrderCancellationFence;
 import com.opencrm.order.domain.OrderHoldReason;
 import com.opencrm.order.domain.OrderLine;
 import com.opencrm.order.domain.OrderLineState;
@@ -109,23 +110,35 @@ public class SubmitOrderCommandHandler {
                         "SubmitOrder contains a null line item or negative quantity", false, now);
             }
 
+            orderRepository.lockSourceKey(OrderSourceType.QUOTE, quoteId, 0);
+
+            Optional<OrderCancellationFence> fenceOpt =
+                    orderRepository.findCancellationFence(OrderSourceType.QUOTE, quoteId, 0);
+            if (fenceOpt.isPresent()) {
+                OrderCancellationFence fence = fenceOpt.get();
+                if (!Objects.equals(fence.tenantId(), tenantId)) {
+                    log.warn("Cross-tenant SubmitOrder rejected by cancellation fence for quoteId={} commandId={}",
+                            quoteId, commandId);
+                    return reject(command, tenantId, quoteId, "TENANT_MISMATCH",
+                            "Order cancellation fence for source quote belongs to another tenant", false, now);
+                }
+                log.info("SubmitOrder rejected by cancellation fence for (QUOTE, {}, 0) commandId={}",
+                        quoteId, commandId);
+                return reject(command, tenantId, quoteId, "ORDER_CANCELLED_FENCE",
+                        "Order for source quote was already cancelled", false, now);
+            }
+
             Optional<Order> existingAnyTenant =
                     orderRepository.findBySourceAnyTenant(OrderSourceType.QUOTE, quoteId, 0);
             if (existingAnyTenant.isPresent()) {
-                Order existing = existingAnyTenant.get();
-                if (!Objects.equals(existing.tenantId(), tenantId)) {
-                    log.warn("Cross-tenant SubmitOrder rejected for quoteId={} commandId={}", quoteId, commandId);
-                    return reject(command, tenantId, quoteId, "TENANT_MISMATCH",
-                            "Order for source quote belongs to another tenant", false, now);
-                }
-                if (existing.state() == OrderState.ON_HOLD
-                        && existing.holdReason() == OrderHoldReason.MISSING_SOURCE_DATA
-                        && hasNonEmptyLineItems(command.lineItems())) {
-                    return repairHeldOrder(existing, command, now);
-                }
-                log.info("Order already exists for (QUOTE, {}, 0) id={} state={}; ignoring duplicate SubmitOrder",
-                        quoteId, existing.id(), existing.state());
-                return Result.of(Outcome.DUPLICATE, existing);
+                return handleExistingOrder(existingAnyTenant.get(), command, tenantId, quoteId, now);
+            }
+
+            if (command.deadline() != null && command.deadline().isBefore(now)) {
+                log.info("Expired SubmitOrder rejected for quoteId={} commandId={} deadline={} now={}",
+                        quoteId, commandId, command.deadline(), now);
+                return reject(command, tenantId, quoteId, "COMMAND_EXPIRED",
+                        "SubmitOrder command arrived after its step deadline", false, now);
             }
 
             UUID orderId = UUID.randomUUID();
@@ -212,13 +225,45 @@ public class SubmitOrderCommandHandler {
         return Result.of(Outcome.HOLD_RELEASED_AND_SUBMITTED, saved);
     }
 
-    private Result handleConcurrentInsert(SubmitOrderCommand command, String tenantId, String quoteId, Instant now) {
-        Optional<Order> existingOpt = orderRepository.findBySourceAnyTenant(OrderSourceType.QUOTE, quoteId, 0);
-        if (existingOpt.isPresent() && !Objects.equals(existingOpt.get().tenantId(), tenantId)) {
+    private Result handleExistingOrder(
+            Order existing, SubmitOrderCommand command, String tenantId, String quoteId, Instant now) {
+        String commandId = trimToNull(command.commandId());
+        if (!Objects.equals(existing.tenantId(), tenantId)) {
+            log.warn("Cross-tenant SubmitOrder rejected for quoteId={} commandId={}", quoteId, commandId);
             return reject(command, tenantId, quoteId, "TENANT_MISMATCH",
                     "Order for source quote belongs to another tenant", false, now);
         }
-        return Result.of(Outcome.DUPLICATE, existingOpt.orElse(null));
+        if (existing.state() == OrderState.CANCELLED) {
+            log.info("SubmitOrder rejected for already-CANCELLED order {} quoteId={} commandId={}",
+                    existing.id(), quoteId, commandId);
+            return reject(command, tenantId, quoteId, "ORDER_CANCELLED_FENCE",
+                    "Order for source quote was already cancelled", false, now);
+        }
+        if (existing.state() == OrderState.ON_HOLD
+                && existing.holdReason() == OrderHoldReason.MISSING_SOURCE_DATA
+                && hasNonEmptyLineItems(command.lineItems())) {
+            return repairHeldOrder(existing, command, now);
+        }
+        if (existing.state() == OrderState.ON_HOLD || existing.state() == OrderState.NEEDS_ATTENTION) {
+            log.info("Order already {} for (QUOTE, {}, 0) id={}; ignoring duplicate SubmitOrder without reply",
+                    existing.state(), quoteId, existing.id());
+            return Result.of(Outcome.DUPLICATE, existing);
+        }
+        // DRG-1018: preserve business-key idempotency (zero duplicate Order/OrderLine rows) while emitting a
+        // correlated OrderSubmitted reply for this new retry attempt so timed-out saga retries recover cleanly.
+        int lineCount = orderRepository.findLinesByOrderId(existing.id()).size();
+        eventPublisher.publishOrderSubmitted(toSubmittedEvent(command, existing, lineCount, now));
+        log.info("Order already exists for (QUOTE, {}, 0) id={} state={}; published correlated OrderSubmitted for commandId={} attempt={}",
+                quoteId, existing.id(), existing.state(), commandId, command.attempt());
+        return Result.of(Outcome.DUPLICATE, existing);
+    }
+
+    private Result handleConcurrentInsert(SubmitOrderCommand command, String tenantId, String quoteId, Instant now) {
+        Optional<Order> existingOpt = orderRepository.findBySourceAnyTenant(OrderSourceType.QUOTE, quoteId, 0);
+        if (existingOpt.isPresent()) {
+            return handleExistingOrder(existingOpt.get(), command, tenantId, quoteId, now);
+        }
+        return Result.of(Outcome.DUPLICATE, null);
     }
 
     private Result reject(

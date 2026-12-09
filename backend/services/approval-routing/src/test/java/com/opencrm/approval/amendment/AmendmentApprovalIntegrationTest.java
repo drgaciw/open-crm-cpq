@@ -13,6 +13,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import com.opencrm.audit.AuditTrailService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
@@ -79,6 +80,9 @@ class AmendmentApprovalIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private AuditTrailService auditTrailService;
+
     @AfterEach
     void clearSecurity() {
         SecurityContextHolder.clearContext();
@@ -119,10 +123,29 @@ class AmendmentApprovalIntegrationTest {
         assertThat(dbRow.get("breach_types")).isEqualTo("OVERRIDE");
 
         // 3. Approve revision 1 (in dev mode, CurrentActor.id() is the distinct service actor)
+        long auditBeforeApprove = jdbc.queryForObject(
+                "SELECT count(*) FROM audit_entries WHERE aggregate_type = ? AND aggregate_id = ?",
+                Long.class, AmendmentApprovalService.AUDIT_AGGREGATE_TYPE, String.valueOf(first.approvalId()));
         AmendmentApprovalView approved = service.approve(first.approvalId(), "Approved rev 1");
         assertThat(approved.status()).isEqualTo(ApprovalStatus.APPROVED);
         assertThat(approved.approvalType()).isEqualTo(ApprovalType.CONTRACT_MODIFICATION);
         assertThat(approved.lineId()).isNull();
+
+        // DRG-1036: Verify BC-20 audit entry persisted atomically with amendment approval
+        long auditAfterApprove = jdbc.queryForObject(
+                "SELECT count(*) FROM audit_entries WHERE aggregate_type = ? AND aggregate_id = ?",
+                Long.class, AmendmentApprovalService.AUDIT_AGGREGATE_TYPE, String.valueOf(first.approvalId()));
+        assertThat(auditAfterApprove - auditBeforeApprove).isEqualTo(1L);
+        Map<String, Object> approveAudit = jdbc.queryForMap(
+                "SELECT tenant_id, action, principal, details FROM audit_entries WHERE aggregate_type = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
+                AmendmentApprovalService.AUDIT_AGGREGATE_TYPE, String.valueOf(first.approvalId()));
+        assertThat(approveAudit.get("tenant_id")).isEqualTo(TENANT_A);
+        assertThat(approveAudit.get("action")).isEqualTo(AmendmentApprovalService.AUDIT_ACTION_APPROVED);
+        assertThat(approveAudit.get("principal")).isEqualTo(approved.approverId());
+        assertThat(String.valueOf(approveAudit.get("details")))
+                .contains("\"quoteId\":\"Q-AMEND-REV\"")
+                .contains("\"approvalTier\":\"SALES_VP\"")
+                .contains("\"comment\":\"Approved rev 1\"");
 
         // 4. Persisted backdating for revision 2 -> PENDING DEAL_DESK row
         facts.put("Q-AMEND-REV", false, true);
@@ -151,6 +174,33 @@ class AmendmentApprovalIntegrationTest {
         List<AmendmentApprovalView> listed = service.listByQuoteId("Q-AMEND-REV");
         assertThat(listed).hasSize(2);
         assertThat(listed).allMatch(v -> v.approvalType() == ApprovalType.CONTRACT_MODIFICATION && v.lineId() == null);
+
+        // 6. DRG-1036: Rejecting a pending amendment approval also persists a tamper-evident BC-20 audit entry
+        facts.put("Q-AMEND-REJECT", false, true);
+        EvaluateAndSubmitResponse toReject = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-REJECT", TENANT_A, sellerOid, "1", "USD",
+                false, false, null, null, false, "Backdating to reject"));
+        long auditBeforeReject = jdbc.queryForObject(
+                "SELECT count(*) FROM audit_entries WHERE aggregate_type = ? AND aggregate_id = ?",
+                Long.class, AmendmentApprovalService.AUDIT_AGGREGATE_TYPE, String.valueOf(toReject.approvalId()));
+        AmendmentApprovalView rejected = service.reject(toReject.approvalId(), "Missing CFO signoff", "Please revise");
+        assertThat(rejected.status()).isEqualTo(ApprovalStatus.REJECTED);
+        long auditAfterReject = jdbc.queryForObject(
+                "SELECT count(*) FROM audit_entries WHERE aggregate_type = ? AND aggregate_id = ?",
+                Long.class, AmendmentApprovalService.AUDIT_AGGREGATE_TYPE, String.valueOf(toReject.approvalId()));
+        assertThat(auditAfterReject - auditBeforeReject).isEqualTo(1L);
+        Map<String, Object> rejectAudit = jdbc.queryForMap(
+                "SELECT tenant_id, action, principal, details FROM audit_entries WHERE aggregate_type = ? AND aggregate_id = ? ORDER BY id DESC LIMIT 1",
+                AmendmentApprovalService.AUDIT_AGGREGATE_TYPE, String.valueOf(toReject.approvalId()));
+        assertThat(rejectAudit.get("tenant_id")).isEqualTo(TENANT_A);
+        assertThat(rejectAudit.get("action")).isEqualTo(AmendmentApprovalService.AUDIT_ACTION_REJECTED);
+        assertThat(rejectAudit.get("principal")).isEqualTo(rejected.approverId());
+        assertThat(String.valueOf(rejectAudit.get("details")))
+                .contains("\"quoteId\":\"Q-AMEND-REJECT\"")
+                .contains("\"approvalTier\":\"DEAL_DESK\"")
+                .contains("\"rejectionReason\":\"Missing CFO signoff\"")
+                .contains("\"comment\":\"Please revise\"");
+        assertThat(auditTrailService.verifyChainIntegrity().intact()).isTrue();
     }
 
     static final class ScriptedAmendmentFacts implements AmendmentQuoteFactsSource {

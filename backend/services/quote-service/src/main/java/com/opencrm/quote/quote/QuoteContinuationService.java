@@ -745,7 +745,8 @@ public class QuoteContinuationService {
             throw invalid("Renewal termMonths must be positive");
         }
         LocalDate endDate = startDate.plusMonths(termMonths).minusDays(1);
-        return new QuoteContinuationPolicy.Plan(startDate, endDate, termMonths, List.of(), null, BigDecimal.ZERO.setScale(2));
+        return new QuoteContinuationPolicy.Plan(
+                startDate, endDate, termMonths, List.of(), null, BigDecimal.ZERO.setScale(2), true);
     }
 
     private QuoteDto authorStartFromScratchRenewal(QuoteContinuationRequest request, SubscriptionScheduleView target) {

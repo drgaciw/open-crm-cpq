@@ -114,6 +114,7 @@ public class ApprovalService {
 
     /** Fail-closed tier when pricing sets none. CFO is the highest authority; ApprovalPolicyGateTest guards the choice. */
     private static final ApprovalTier HIGHEST_TIER = ApprovalTier.CFO;
+    private static final List<String> TIER_RANK = List.of("DEAL_DESK", "SALES_VP", "CFO");
 
     public ApprovalRequestDto submitForApproval(Long quoteId, ApprovalSubmitRequest request) {
         log.debug("Submitting quote {} for approval at tier {} via approval-routing", quoteId, request.getTier());
@@ -131,8 +132,12 @@ public class ApprovalService {
                 throw staleSubmission();
             }
             // The submitted tier is server-derived (priced tier), so the request's tier says nothing about a replay.
-            // A repeated command must not regress an already committed quote projection.
-            return toDtoFromRouting(approvalRoutingClient.getById(quote.getApprovalSubmissionId()));
+            // A repeated command must not regress an already committed quote projection, while syncing any SLA escalation.
+            RoutingApprovalDto live = approvalRoutingClient.getById(quote.getApprovalSubmissionId());
+            if (live != null && syncEscalatedTier(quote, live.getApprovalTier())) {
+                quoteRepository.save(quote);
+            }
+            return toDtoFromRouting(live);
         }
         if (request.getExpectedVersion() != null && !request.getExpectedVersion().equals(quote.getVersion())) {
             throw staleSubmission();
@@ -229,8 +234,11 @@ public class ApprovalService {
             RoutingApprovalDto remote = quoteVersion == null
                     ? approvalRoutingClient.approve(approvalId, comments)
                     : approvalRoutingClient.approve(approvalId, comments, quoteVersion);
-            if (!hasOpenSibling(remote)) {
-                applyQuoteDecision(remote.getQuoteId(), QuoteStatus.APPROVED, ApprovalState.APPROVED);
+            List<RoutingApprovalDto> openSiblings = openSiblings(remote);
+            if (openSiblings.isEmpty()) {
+                applyQuoteDecision(remote, QuoteStatus.APPROVED, ApprovalState.APPROVED);
+            } else {
+                syncEscalatedTierOnPendingQuote(remote, openSiblings);
             }
             log.info("Approval {} approved via routing for quote {} by {}",
                     approvalId, remote.getQuoteId(), remote.getApproverId());
@@ -251,7 +259,7 @@ public class ApprovalService {
                     ? approvalRoutingClient.reject(approvalId, comments)
                     : approvalRoutingClient.reject(approvalId, comments, quoteVersion);
             // A rejection returns the quote to Draft so the seller can revise it. The approval row stays REJECTED.
-            applyQuoteDecision(remote.getQuoteId(), QuoteStatus.DRAFT, ApprovalState.REJECTED);
+            applyQuoteDecision(remote, QuoteStatus.DRAFT, ApprovalState.REJECTED);
             log.info("Approval {} rejected via routing for quote {} by {}",
                     approvalId, remote.getQuoteId(), remote.getApproverId());
             return toDtoFromRouting(remote);
@@ -338,11 +346,13 @@ public class ApprovalService {
                 if (local.getId() != null && seenIds.contains(local.getId())) {
                     continue;
                 }
-                // Prefer routing when both stores have a PENDING for the same quote+tier.
+                // Prefer routing when both stores have a PENDING for the same quote+tier (or escalated from it).
                 if (local.getStatus() == ApprovalStatus.PENDING
                         && result.stream().anyMatch(r ->
                         r.getStatus() == ApprovalStatus.PENDING
-                                && r.getTier() == local.getTier()
+                                && (r.getTier() == local.getTier()
+                                        || (r.getEscalatedFromTier() != null
+                                                && r.getEscalatedFromTier().equalsIgnoreCase(local.getTier().name())))
                                 && quoteId.equals(r.getQuoteId()))) {
                     continue;
                 }
@@ -480,6 +490,10 @@ public class ApprovalService {
                 result.add(dto);
                 if (remote.getQuoteId() != null) {
                     routingQuoteKeys.add(remote.getQuoteId() + "|" + tier.get().name());
+                    if (remote.getEscalatedFromTier() != null && !remote.getEscalatedFromTier().isBlank()) {
+                        routingQuoteKeys.add(remote.getQuoteId() + "|"
+                                + remote.getEscalatedFromTier().trim().toUpperCase(Locale.ROOT));
+                    }
                 }
             }
         } catch (BusinessException ex) {
@@ -529,6 +543,10 @@ public class ApprovalService {
             }
             result.add(toDtoFromRouting(remote));
             routingQuoteKeys.add(remote.getQuoteId() + "|" + tier.get().name());
+            if (remote.getEscalatedFromTier() != null && !remote.getEscalatedFromTier().isBlank()) {
+                routingQuoteKeys.add(remote.getQuoteId() + "|"
+                        + remote.getEscalatedFromTier().trim().toUpperCase(Locale.ROOT));
+            }
         }
         if (legacyLocalReadEnabled) {
             for (ApprovalRequest local : approvalRepository.findByStatusForTenant(
@@ -558,12 +576,71 @@ public class ApprovalService {
         return remote != null && "CONTRACT_MODIFICATION".equals(remote.getApprovalType());
     }
 
-    private void applyQuoteDecision(String quoteIdRaw, QuoteStatus status, ApprovalState state) {
-        Long quoteId = parseQuoteId(quoteIdRaw);
+    private void applyQuoteDecision(RoutingApprovalDto remote, QuoteStatus status, ApprovalState state) {
+        Long quoteId = parseQuoteId(remote.getQuoteId());
         Quote quote = requireQuote(quoteId);
         quote.setStatus(status);
         quote.setApprovalState(state);
+        syncEscalatedTier(quote, remote.getApprovalTier());
         quoteRepository.save(quote);
+    }
+
+    private void syncEscalatedTierOnPendingQuote(RoutingApprovalDto decided, List<RoutingApprovalDto> openSiblings) {
+        String highestLiveTier = normalizeTier(decided.getApprovalTier());
+        boolean escalated = isEscalated(decided);
+        for (RoutingApprovalDto sibling : openSiblings) {
+            highestLiveTier = higherTier(highestLiveTier, normalizeTier(sibling.getApprovalTier()));
+            if (isEscalated(sibling)) {
+                escalated = true;
+            }
+        }
+        if (highestLiveTier == null) {
+            return;
+        }
+        Quote quote = requireQuote(parseQuoteId(decided.getQuoteId()));
+        if ((escalated || quote.getApprovalTier() != null) && syncEscalatedTier(quote, highestLiveTier)) {
+            quoteRepository.save(quote);
+        }
+    }
+
+    private static boolean isEscalated(RoutingApprovalDto row) {
+        return row != null && ((row.getEscalatedFromTier() != null && !row.getEscalatedFromTier().isBlank())
+                || row.getEscalatedAt() != null);
+    }
+
+    private static boolean syncEscalatedTier(Quote quote, String liveTierRaw) {
+        String liveTier = normalizeTier(liveTierRaw);
+        if (liveTier == null) {
+            return false;
+        }
+        String currentTier = normalizeTier(quote.getApprovalTier());
+        if (currentTier == null || tierRank(liveTier) > tierRank(currentTier)) {
+            quote.setApprovalTier(liveTier);
+            return true;
+        }
+        return false;
+    }
+
+    private static String normalizeTier(String tier) {
+        if (tier == null || tier.isBlank()) {
+            return null;
+        }
+        String normalized = tier.trim().toUpperCase(Locale.ROOT);
+        return TIER_RANK.contains(normalized) ? normalized : null;
+    }
+
+    private static int tierRank(String normalizedTier) {
+        return normalizedTier == null ? -1 : TIER_RANK.indexOf(normalizedTier);
+    }
+
+    private static String higherTier(String left, String right) {
+        if (left == null) {
+            return right;
+        }
+        if (right == null) {
+            return left;
+        }
+        return tierRank(right) > tierRank(left) ? right : left;
     }
 
     private RoutingApprovalDto currentRouting(Long approvalId) {
@@ -574,12 +651,40 @@ public class ApprovalService {
         }
     }
 
-    /** Another approval on the same quote is still undecided, so this grant alone does not approve the quote. */
-    private boolean hasOpenSibling(RoutingApprovalDto decided) {
+    /**
+     * Other quote approvals in the same active route/version scope that are still undecided, so this grant alone
+     * does not approve the quote. Excludes amendment ({@code CONTRACT_MODIFICATION}) rows and stale rows
+     * from other quote versions, matrix routes/versions, or ramp pricing snapshots.
+     */
+    private List<RoutingApprovalDto> openSiblings(RoutingApprovalDto decided) {
         return approvalRoutingClient.getByQuoteId(parseQuoteId(decided.getQuoteId())).stream()
-                .anyMatch(row -> "PENDING".equals(row.getStatus())
+                .filter(row -> row != null
+                        && "PENDING".equals(row.getStatus())
+                        && !isAmendment(row)
                         && decided.getQuoteId().equals(row.getQuoteId())
-                        && !java.util.Objects.equals(decided.getId(), row.getId()));
+                        && !java.util.Objects.equals(decided.getId(), row.getId())
+                        && sameApprovalScope(decided, row))
+                .toList();
+    }
+
+    private static boolean sameApprovalScope(RoutingApprovalDto decided, RoutingApprovalDto candidate) {
+        if (decided.getQuoteVersion() != null && candidate.getQuoteVersion() != null
+                && !decided.getQuoteVersion().equals(candidate.getQuoteVersion())) {
+            return false;
+        }
+        if (decided.getMatrixId() != null && candidate.getMatrixId() != null
+                && !decided.getMatrixId().equals(candidate.getMatrixId())) {
+            return false;
+        }
+        if (decided.getMatrixVersion() != null && candidate.getMatrixVersion() != null
+                && !decided.getMatrixVersion().equals(candidate.getMatrixVersion())) {
+            return false;
+        }
+        if (decided.getPricingFingerprint() != null && candidate.getPricingFingerprint() != null
+                && !decided.getPricingFingerprint().equals(candidate.getPricingFingerprint())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -715,6 +820,10 @@ public class ApprovalService {
                 .reason(remote.getReason())
                 .requestedAt(remote.getSubmittedAt())
                 .respondedAt(respondedAt)
+                .slaDeadline(remote.getSlaDeadline())
+                .escalatedFromTier(remote.getEscalatedFromTier())
+                .escalatedAt(remote.getEscalatedAt())
+                .escalationPath(remote.getEscalationPath())
                 .supersededBy(status == ApprovalStatus.SUPERSEDED ? remote.getSupersededBy() : null)
                 .createdAt(remote.getCreatedAt())
                 .build();

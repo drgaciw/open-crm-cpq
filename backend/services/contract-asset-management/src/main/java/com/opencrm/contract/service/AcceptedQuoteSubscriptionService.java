@@ -12,6 +12,7 @@ import com.opencrm.contract.domain.Subscription;
 import com.opencrm.contract.domain.SubscriptionModel;
 import com.opencrm.contract.domain.SubscriptionRatePeriod;
 import com.opencrm.contract.domain.SubscriptionStatus;
+import com.opencrm.contract.documents.ContractHeaderBackfill;
 import com.opencrm.contract.repository.AppliedQuoteAcceptanceRepository;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
 import com.opencrm.contract.repository.SubscriptionRepository;
@@ -35,18 +36,23 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Applies the immutable sale in the listener transaction without an external ERP call. */
 @Service
 @RequiredArgsConstructor
 @Transactional
 public class AcceptedQuoteSubscriptionService {
+    private static final Pattern CUSTOMER_UUID = Pattern.compile(
+            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+
     private final SubscriptionRepository subscriptions;
     private final SubscriptionRatePeriodRepository rates;
     private final AppliedQuoteAcceptanceRepository ledger;
     private final AcceptedRampValidator validator;
     private final ObjectMapper objectMapper;
     private final JdbcTemplate jdbc;
+    private final ContractHeaderBackfill contractHeaders;
     /** Absent when tests construct this service directly, so those tests keep the previous subscription behaviour. */
     private AssetActivation assetActivation;
 
@@ -142,6 +148,10 @@ public class AcceptedQuoteSubscriptionService {
                 .currencyCode(event.getCurrencyCode()).erpSyncStatus(ErpSyncStatus.QUEUED)
                 .tenantId(tenantId).build();
         subscriptions.save(subscription);
+        // The JDBC header function must see the new row. IDENTITY inserts on persist; flush keeps
+        // that true if the id strategy changes, without mapping contract_id onto the entity.
+        subscriptions.flush();
+        ensureHeaderAtCreation(subscription);
         List<SubscriptionRatePeriod> periods = priced == null ? List.of(SubscriptionRatePeriod.builder()
                 .acceptedLineUuid("legacy-aggregate").acceptedQuoteId(event.getQuoteId()).productName(subscription.getPlanName())
                 .sequence(1).startDate(start).billingAnchorDate(start).endDate(end).effectiveEndDate(end).netMonthly(subscription.getMrr())
@@ -254,6 +264,45 @@ public class AcceptedQuoteSubscriptionService {
         if (assetActivation != null) {
             assetActivation.onActivated(event, subscription, periods);
         }
+    }
+
+    /**
+     * DRG-585 AC-S7-3. NEW sales get their header in this transaction when the stored tenant and
+     * the V1_8 eligibility predicate make the call safe. Ineligible rows keep {@code contract_id}
+     * null for the owner-gated S7 apply; the function is never allowed to raise as a skip policy.
+     */
+    private void ensureHeaderAtCreation(Subscription subscription) {
+        if (isHeaderAtCreationEligible(subscription)) {
+            contractHeaders.ensureHeaderAtCreation(subscription.getId(), subscription.getTenantId());
+        }
+    }
+
+    /**
+     * Mirrors the {@code contract_header_at_creation} eligibility predicate: not deleted, ordered
+     * dates, canonical UUID customer, and a status V1_8 maps. The tenant is the value already
+     * stored on the new subscription, never a value invented from the event.
+     */
+    static boolean isHeaderAtCreationEligible(Subscription subscription) {
+        return subscription.getId() != null
+                && subscription.getTenantId() != null
+                && !subscription.isDeleted()
+                && subscription.getStartDate() != null
+                && subscription.getEndDate() != null
+                && !subscription.getEndDate().isBefore(subscription.getStartDate())
+                && subscription.getCustomerId() != null
+                && CUSTOMER_UUID.matcher(subscription.getCustomerId()).matches()
+                && headerStatus(subscription.getStatus()) != null;
+    }
+
+    private static String headerStatus(SubscriptionStatus status) {
+        if (status == null) {
+            return null;
+        }
+        return switch (status) {
+            case PENDING, ACTIVE, SUSPENDED -> "ACTIVE";
+            case EXPIRED -> "EXPIRED";
+            case CANCELLED -> "TERMINATED";
+        };
     }
 
     /**

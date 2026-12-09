@@ -1,5 +1,7 @@
 package com.opencrm.approval.amendment;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.approval.amendment.AmendmentApprovalDtos.AmendmentApprovalView;
 import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitRequest;
 import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitResponse;
@@ -12,23 +14,33 @@ import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.opencrm.approval.service.ActingUser;
 import com.opencrm.approval.service.ApprovalAuthority;
 import com.opencrm.approval.service.ApprovalPrincipal;
+import com.opencrm.audit.AuditTrailService;
+import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -63,18 +75,49 @@ public class AmendmentApprovalService {
     public static final String TIER_DEAL_DESK = "DEAL_DESK";
     public static final String TIER_SALES_VP = "SALES_VP";
 
+    public static final String AUDIT_AGGREGATE_TYPE = "AMENDMENT_APPROVAL";
+    public static final String AUDIT_ACTION_APPROVED = "AMENDMENT_APPROVAL_APPROVED";
+    public static final String AUDIT_ACTION_REJECTED = "AMENDMENT_APPROVAL_REJECTED";
+
     private final ApprovalRequestRepository repository;
     private final CurrentActor currentActor;
     private final AmendmentQuoteFactsSource quoteFacts;
+    private final AuditTrailService auditTrailService;
+    private final ObjectMapper objectMapper;
     private Clock clock = Clock.systemUTC();
 
     public AmendmentApprovalService(
             ApprovalRequestRepository repository,
             CurrentActor currentActor,
             AmendmentQuoteFactsSource quoteFacts) {
+        this(repository, currentActor, quoteFacts, (AuditTrailService) null, new ObjectMapper());
+    }
+
+    public AmendmentApprovalService(
+            ApprovalRequestRepository repository,
+            CurrentActor currentActor,
+            AmendmentQuoteFactsSource quoteFacts,
+            AuditTrailService auditTrailService,
+            ObjectMapper objectMapper) {
         this.repository = repository;
         this.currentActor = currentActor;
         this.quoteFacts = quoteFacts;
+        this.auditTrailService = auditTrailService;
+        this.objectMapper = objectMapper == null ? new ObjectMapper() : objectMapper;
+    }
+
+    @Autowired
+    public AmendmentApprovalService(
+            ApprovalRequestRepository repository,
+            CurrentActor currentActor,
+            AmendmentQuoteFactsSource quoteFacts,
+            ObjectProvider<AuditTrailService> auditTrailServiceProvider,
+            ObjectProvider<ObjectMapper> objectMapperProvider) {
+        this(repository,
+                currentActor,
+                quoteFacts,
+                auditTrailServiceProvider == null ? null : auditTrailServiceProvider.getIfAvailable(),
+                objectMapperProvider == null ? new ObjectMapper() : objectMapperProvider.getIfAvailable(ObjectMapper::new));
     }
 
     void setClock(Clock clock) {
@@ -202,26 +245,32 @@ public class AmendmentApprovalService {
                 .toList();
     }
 
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public AmendmentApprovalView approve(Long id, String comment) {
         return approve(id, comment, null);
     }
 
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public AmendmentApprovalView approve(Long id, String comment, String actingUserId) {
         ApprovalRequest entity = loadScopedAmendmentApproval(id);
         String deciderId = authorizeDecision(entity, actingUserId);
         if (entity.getStatus() != ApprovalStatus.PENDING) {
             throw new IllegalStateException("Can only approve PENDING amendment approval requests");
         }
+        String normalizedComment = blankToNull(comment);
         entity.approve(deciderId);
-        entity.setDecisionComment(blankToNull(comment));
+        entity.setDecisionComment(normalizedComment);
         ApprovalRequest saved = repository.save(entity);
+        recordDecisionAudit(saved, AUDIT_ACTION_APPROVED, deciderId, normalizedComment, null);
         return toView(saved);
     }
 
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public AmendmentApprovalView reject(Long id, String rejectionReason, String comment) {
         return reject(id, rejectionReason, comment, null);
     }
 
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public AmendmentApprovalView reject(Long id, String rejectionReason, String comment, String actingUserId) {
         if (isBlank(rejectionReason)) {
             throw new BusinessException("rejectionReason is required",
@@ -232,10 +281,68 @@ public class AmendmentApprovalService {
         if (entity.getStatus() != ApprovalStatus.PENDING) {
             throw new IllegalStateException("Can only reject PENDING amendment approval requests");
         }
-        entity.reject(deciderId, rejectionReason.trim());
-        entity.setDecisionComment(isBlank(comment) ? rejectionReason.trim() : comment.trim());
+        String trimmedReason = rejectionReason.trim();
+        String normalizedComment = isBlank(comment) ? trimmedReason : comment.trim();
+        entity.reject(deciderId, trimmedReason);
+        entity.setDecisionComment(normalizedComment);
         ApprovalRequest saved = repository.save(entity);
+        recordDecisionAudit(saved, AUDIT_ACTION_REJECTED, deciderId, normalizedComment, trimmedReason);
         return toView(saved);
+    }
+
+    private void recordDecisionAudit(
+            ApprovalRequest saved,
+            String action,
+            String deciderId,
+            String comment,
+            String rejectionReason) {
+        if (auditTrailService == null) {
+            return;
+        }
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("quoteId", saved.getQuoteId());
+        metadata.put("approvalTier", saved.getApprovalTier());
+        metadata.put("deciderId", deciderId);
+        metadata.put("serviceClientId", resolveServiceClientId());
+        if (comment != null) {
+            metadata.put("comment", comment);
+        }
+        if (rejectionReason != null) {
+            metadata.put("rejectionReason", rejectionReason);
+        }
+        String details;
+        try {
+            details = objectMapper.writeValueAsString(metadata);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Failed to serialize amendment approval audit details", ex);
+        }
+        auditTrailService.append(new AppendAuditEntryCommand(
+                saved.getTenantId(),
+                AUDIT_AGGREGATE_TYPE,
+                String.valueOf(saved.getId()),
+                deciderId,
+                action,
+                details,
+                clock.instant().truncatedTo(ChronoUnit.MICROS)));
+    }
+
+    private String resolveServiceClientId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth instanceof JwtAuthenticationToken token && token.isAuthenticated()) {
+            Jwt jwt = token.getToken();
+            String azp = jwt.getClaimAsString("azp");
+            if (!isBlank(azp)) {
+                return azp.trim();
+            }
+            String appid = jwt.getClaimAsString("appid");
+            if (!isBlank(appid)) {
+                return appid.trim();
+            }
+        }
+        return currentActor.caller()
+                .filter(Caller.Service.class::isInstance)
+                .map(Caller::actorId)
+                .orElse(null);
     }
 
     private AmendmentQuoteFacts quoteInTenant(String quoteId, String tenantId) {
