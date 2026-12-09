@@ -74,17 +74,17 @@ Every standing runtime hold flag across all backend services and shared librarie
 
 A repository-wide scan of `backend/services/*/src/main/resources/db/rollback/*.sql` on `42e97690` confirms **49** rollback scripts across **8** backend services:
 
-| Service | Rollback Scripts | Version Range | Non-`CASCADE` Count | `CASCADE` Findings (Pre-Existing) |
+| Service | Rollback Scripts | Version Range | Non-`CASCADE` Count | Notes (`0` Executable `CASCADE` Statements) |
 |---|---:|---|---:|---|
 | `approval-routing` | **7** | `V1_12` – `V1_18` | 7 / 7 | None |
 | `contract-asset-management` | **26** | `V1_11` – `V1_40` (excl. `V1_15`, `V1_18`, `V1_23`, `V1_24`) | 26 / 26 | None — all Loop 2–4 rollbacks (`V1_34`..`V1_40`) verified non-`CASCADE` + PG16 `.target(...)` tested |
 | `crm-service` | **5** | `V21`, `V23`, `V25` – `V27` | 5 / 5 | None |
 | `document-generation` | **2** | `V1_7` – `V1_8` | 2 / 2 | None |
-| `order-service` | **3** | `V1_1` – `V1_3` | 1 / 3 | `backend/services/order-service/src/main/resources/db/rollback/V1_1__drop_orders_schema.sql:1-10` and `backend/services/order-service/src/main/resources/db/rollback/V1_3__drop_order_tables.sql:1-9` contain `CASCADE` |
-| `pricing-service` | **4** | `V18` – `V21` | 3 / 4 | `backend/services/pricing-service/src/main/resources/db/rollback/V20__drop_rate_tier_schedules.sql:1-19` contains `CASCADE`; `V21` (`backend/services/pricing-service/src/main/resources/db/rollback/V21__revert_commercial_decision_snapshots.sql:1-17`) is non-`CASCADE` + PG16 `.target("21")` tested |
+| `order-service` | **3** | `V1_1` – `V1_3` | 3 / 3 | `backend/services/order-service/src/main/resources/db/rollback/V1_1__drop_orders_schema.sql:3-4` and `backend/services/order-service/src/main/resources/db/rollback/V1_3__drop_order_tables.sql:3` mention `"without CASCADE"` / `"never use CASCADE here"` in `--` header comments only (`0` executable `CASCADE` statements) |
+| `pricing-service` | **4** | `V18` – `V21` | 4 / 4 | `backend/services/pricing-service/src/main/resources/db/rollback/V20__drop_rate_tier_schedules.sql:4` mentions `"without CASCADE"` in a `--` header comment only (`0` executable `CASCADE`); `V21` (`backend/services/pricing-service/src/main/resources/db/rollback/V21__revert_commercial_decision_snapshots.sql:1-17`) is non-`CASCADE` + PG16 `.target("21")` tested |
 | `product-service` | **1** | `V1_16` | 1 / 1 | None (`V1_16` non-`CASCADE` + PG16 tested) |
 | `quote-service` | **1** | `V1_29` | 1 / 1 | None (`V1_29` non-`CASCADE` + PG16 tested) |
-| **Total** | **49** | — | **46 / 49** | **3 legacy scripts contain `CASCADE`; 0 recent Loop 1–5 scripts use `CASCADE`** |
+| **Total** | **49** | — | **49 / 49** | **`0` executable `CASCADE` statements across all 49 scripts (`3` scripts mention `"without CASCADE"` in `--` header comments only)** |
 
 ---
 
@@ -105,4 +105,3 @@ No ruleset, workflow, or `CODEOWNERS` edits were made by `W27.3`. Recommended fo
 2. **P0 — Add `flyway-order` and a Docker PostgreSQL `Backend Integration` Gate to Ruleset `15678208`:** `flyway-order` already executes on every PR (`.github/workflows/pr-check.yml:87-112`) and can be promoted immediately; promoting a targeted or full Docker PostgreSQL 16 `Backend Integration` check closes the gap where schema/concurrency/trigger bugs bypass PR gates.
 3. **P1 — Extend `.github/CODEOWNERS` to Runtime Hold & Security Surfaces:** Add `**/src/main/resources/application*.yml`, `**/db/rollback/`, and `/frontend/proxy.conf.json` to `.github/CODEOWNERS` so accidental runtime hold flips or rollback `CASCADE` additions always require `@drgamtd0` approval even while `required_approving_review_count` stays `0` for low-risk PRs.
 4. **P1 — Enforce `required_approving_review_count >= 1` (or Scoped Team Review) + Verify Graphite Auto-Merge Policy:** Confirm in Graphite UI that auto-merge respects `required_review_thread_resolution` and does not bypass unresolved bot findings.
-5. **P2 — Replace `CASCADE` in 3 Legacy Rollback Scripts:** Refactor `order-service` `V1_1`/`V1_3` and `pricing-service` `V20` rollback scripts to explicit dependency-ordered `DROP` statements matching the Loop 1–5 non-`CASCADE` standard.
