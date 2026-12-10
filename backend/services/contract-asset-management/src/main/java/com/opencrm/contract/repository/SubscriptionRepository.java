@@ -47,6 +47,14 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
     @Query("SELECT s FROM Subscription s WHERE s.renewalDate <= :date AND s.status = 'ACTIVE'")
     List<Subscription> findRenewalEligible(LocalDate date);
 
+    /**
+     * DRG-596 kickoff candidates: active, contract-linked terms ending after {@code asOf} and no later than
+     * {@code horizon}. The caller applies each contract's opt-in and lead window.
+     */
+    @Query("SELECT s FROM Subscription s WHERE s.status = 'ACTIVE' AND s.deleted = false "
+            + "AND s.contractId IS NOT NULL AND s.endDate > :asOf AND s.endDate <= :horizon ORDER BY s.id")
+    List<Subscription> findKickoffCandidates(@Param("asOf") LocalDate asOf, @Param("horizon") LocalDate horizon);
+
     boolean existsBySubscriptionNumber(String subscriptionNumber);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
