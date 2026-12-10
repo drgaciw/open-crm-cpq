@@ -8,7 +8,10 @@ import com.opencrm.approval.amendment.AmendmentApprovalDtos.SupersedePendingResp
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.event.EventContractRegistry;
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.test.TestCallers;
 import com.opencrm.security.test.TestTokens;
@@ -26,6 +29,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -87,6 +92,11 @@ class AmendmentApprovalIntegrationTest {
 
     @Autowired
     private AuditTrailService auditTrailService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @AfterEach
     void clearSecurity() {
@@ -286,6 +296,179 @@ class AmendmentApprovalIntegrationTest {
         } finally {
             TestCallers.clear();
         }
+    }
+
+    @Test
+    @DisplayName("DRG-1000: approve writes one GRANTED history row and exactly one ApprovalGranted outbox row carrying approver, decision, request, quote and tenant")
+    void approvePublishesExactlyOneGrantedOutboxRowWithPayloadAndHistory() throws Exception {
+        String sellerOid = TestTokens.oidOf("seller-evt-approve");
+        facts.put("Q-AMEND-EVT-APPROVE", false, true);
+        EvaluateAndSubmitResponse submitted = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-EVT-APPROVE", TENANT_A, sellerOid, "4", "USD",
+                false, false, null, null, false, "Backdating to approve"));
+        assertThat(outboxCount("Q-AMEND-EVT-APPROVE")).isZero();
+
+        AmendmentApprovalView approved = service.approve(submitted.approvalId(), "Released by deal desk");
+        assertThat(approved.status()).isEqualTo(ApprovalStatus.APPROVED);
+
+        // Exactly one outbox row for this quote, and it is the granted contract (no rejection rows).
+        assertThat(outboxCount("Q-AMEND-EVT-APPROVE")).isEqualTo(1);
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT aggregate_type, aggregate_id, topic, event_version, payload FROM outbox_events WHERE aggregate_id = ?",
+                "Q-AMEND-EVT-APPROVE");
+        assertThat(row.get("aggregate_type")).isEqualTo("ApprovalRequest");
+        assertThat(row.get("topic")).isEqualTo(EventContractRegistry.APPROVAL_GRANTED_V1.topic());
+        assertThat(row.get("event_version")).isEqualTo(EventContractRegistry.APPROVAL_GRANTED_V1.eventVersion());
+
+        JsonNode payload = JSON.readTree(String.valueOf(row.get("payload")));
+        assertThat(payload.path("approvalId").asLong()).isEqualTo(submitted.approvalId());
+        assertThat(payload.path("quoteId").asText()).isEqualTo("Q-AMEND-EVT-APPROVE");
+        assertThat(payload.path("approverId").asText()).isEqualTo(approved.approverId()).isNotBlank();
+        assertThat(payload.path("approvalTier").asText()).isEqualTo("DEAL_DESK");
+        assertThat(payload.path("comment").asText()).isEqualTo("Released by deal desk");
+        assertThat(payload.hasNonNull("decidedAt")).isTrue();
+        // Tenant: the event's approvalId resolves to this tenant's CONTRACT_MODIFICATION request.
+        assertThat(requestTenant(payload.path("approvalId").asLong())).isEqualTo(TENANT_A);
+
+        List<Map<String, Object>> history = timeline(submitted.approvalId());
+        assertThat(history).hasSize(1);
+        assertThat(history.get(0).get("entry_kind")).isEqualTo("GRANTED");
+        assertThat(history.get(0).get("actor_id")).isEqualTo(approved.approverId());
+        // The persisted quote's version ("1" in the scripted facts) wins over the request's "4".
+        assertThat(history.get(0).get("quote_version")).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("DRG-1000: reject writes one REJECTED history row and one row per rejection contract carrying approver, decision, request, quote and tenant")
+    void rejectPublishesRejectionOutboxRowsWithPayloadAndHistory() throws Exception {
+        String sellerOid = TestTokens.oidOf("seller-evt-reject");
+        facts.put("Q-AMEND-EVT-REJECT", true, false);
+        EvaluateAndSubmitResponse submitted = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-EVT-REJECT", TENANT_A, sellerOid, "2", "USD",
+                false, false, null, null, false, "Override to reject"));
+
+        AmendmentApprovalView rejected = service.reject(submitted.approvalId(), "Margin too thin", "Revise pricing");
+        assertThat(rejected.status()).isEqualTo(ApprovalStatus.REJECTED);
+
+        assertThat(outboxCount("Q-AMEND-EVT-REJECT")).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND topic = ?",
+                Integer.class, "Q-AMEND-EVT-REJECT", EventContractRegistry.APPROVAL_GRANTED_V1.topic())).isZero();
+
+        String routingPayload = jdbc.queryForObject(
+                "SELECT payload FROM outbox_events WHERE aggregate_id = ? AND topic = ?",
+                String.class, "Q-AMEND-EVT-REJECT", EventContractRegistry.APPROVAL_REJECTED_V1.topic());
+        JsonNode payload = JSON.readTree(routingPayload);
+        assertThat(payload.path("approvalId").asLong()).isEqualTo(submitted.approvalId());
+        assertThat(payload.path("quoteId").asText()).isEqualTo("Q-AMEND-EVT-REJECT");
+        assertThat(payload.path("approverId").asText()).isEqualTo(rejected.approverId()).isNotBlank();
+        assertThat(payload.path("approvalTier").asText()).isEqualTo("SALES_VP");
+        assertThat(payload.path("comment").asText()).isEqualTo("Revise pricing");
+        assertThat(payload.hasNonNull("rejectedAt")).isTrue();
+        assertThat(requestTenant(payload.path("approvalId").asLong())).isEqualTo(TENANT_A);
+
+        String quotePayload = jdbc.queryForObject(
+                "SELECT payload FROM outbox_events WHERE aggregate_id = ? AND topic = ?",
+                String.class, "Q-AMEND-EVT-REJECT", EventContractRegistry.QUOTE_APPROVAL_REJECTED_V1.topic());
+        assertThat(quotePayload).contains("Q-AMEND-EVT-REJECT").contains("Margin too thin");
+
+        List<Map<String, Object>> history = timeline(submitted.approvalId());
+        assertThat(history).hasSize(1);
+        assertThat(history.get(0).get("entry_kind")).isEqualTo("REJECTED");
+        assertThat(history.get(0).get("actor_id")).isEqualTo(rejected.approverId());
+    }
+
+    @Test
+    @DisplayName("DRG-1000: a refused decision (self-approval 403, already decided) writes no outbox or history rows")
+    void refusedDecisionsWriteNothing() {
+        String sellerOid = TestTokens.oidOf("seller-evt-self");
+        facts.put("Q-AMEND-EVT-SELF", true, false);
+        EvaluateAndSubmitResponse submitted = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-EVT-SELF", TENANT_A, sellerOid, "1", "USD",
+                false, false, null, null, false, "Self decision attempt"));
+
+        // The requester, holding a tier that could otherwise decide, may neither approve nor reject.
+        TestCallers.signInUserInTenant("seller-evt-self", TENANT_A, null, "SalesVP");
+        try {
+            assertSelfDecisionForbidden(() -> service.approve(submitted.approvalId(), "mine"));
+            assertSelfDecisionForbidden(() -> service.reject(submitted.approvalId(), "mine", null));
+        } finally {
+            TestCallers.clear();
+        }
+        assertThat(outboxCount("Q-AMEND-EVT-SELF")).isZero();
+        assertThat(timeline(submitted.approvalId())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT status FROM approval_requests WHERE id = ?",
+                String.class, submitted.approvalId())).isEqualTo("PENDING");
+
+        // A legitimate approval publishes once; deciding it again is refused and adds nothing.
+        service.approve(submitted.approvalId(), "Released");
+        assertThat(outboxCount("Q-AMEND-EVT-SELF")).isEqualTo(1);
+        assertThat(timeline(submitted.approvalId())).hasSize(1);
+
+        assertThatThrownBy(() -> service.approve(submitted.approvalId(), "again"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.reject(submitted.approvalId(), "too late", null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(outboxCount("Q-AMEND-EVT-SELF")).isEqualTo(1);
+        assertThat(timeline(submitted.approvalId())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("DRG-1000: a decision rolled back with its transaction leaves no outbox row, no history row and the request PENDING")
+    void rolledBackDecisionLeavesNoOutboxOrHistory() {
+        String sellerOid = TestTokens.oidOf("seller-evt-rollback");
+        facts.put("Q-AMEND-EVT-ROLLBACK", false, true);
+        EvaluateAndSubmitResponse submitted = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-EVT-ROLLBACK", TENANT_A, sellerOid, "1", "USD",
+                false, false, null, null, false, "Rollback approve"));
+        facts.put("Q-AMEND-EVT-ROLLBACK-R", false, true);
+        EvaluateAndSubmitResponse submittedReject = service.evaluateAndSubmit(new EvaluateAndSubmitRequest(
+                "Q-AMEND-EVT-ROLLBACK-R", TENANT_A, sellerOid, "1", "USD",
+                false, false, null, null, false, "Rollback reject"));
+
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> {
+            service.approve(submitted.approvalId(), "will roll back");
+            service.reject(submittedReject.approvalId(), "will roll back", null);
+            status.setRollbackOnly();
+        });
+
+        assertThat(outboxCount("Q-AMEND-EVT-ROLLBACK")).isZero();
+        assertThat(outboxCount("Q-AMEND-EVT-ROLLBACK-R")).isZero();
+        assertThat(timeline(submitted.approvalId())).isEmpty();
+        assertThat(timeline(submittedReject.approvalId())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT status FROM approval_requests WHERE id = ?",
+                String.class, submitted.approvalId())).isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("SELECT status FROM approval_requests WHERE id = ?",
+                String.class, submittedReject.approvalId())).isEqualTo("PENDING");
+    }
+
+    private int outboxCount(String quoteId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE aggregate_id = ?", Integer.class, quoteId);
+    }
+
+    private List<Map<String, Object>> timeline(Long approvalId) {
+        return jdbc.queryForList(
+                "SELECT entry_kind, quote_id, quote_version, actor_id, to_tier FROM approval_timeline_entries "
+                        + "WHERE approval_request_id = ? ORDER BY id",
+                approvalId);
+    }
+
+    private String requestTenant(long approvalId) {
+        return jdbc.queryForObject(
+                "SELECT tenant_id FROM approval_requests WHERE id = ? AND approval_type = 'CONTRACT_MODIFICATION'",
+                String.class, approvalId);
+    }
+
+    private static void assertSelfDecisionForbidden(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo(AmendmentApprovalService.SELF_APPROVAL_FORBIDDEN);
+                });
     }
 
     private static void assertNotFound(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
