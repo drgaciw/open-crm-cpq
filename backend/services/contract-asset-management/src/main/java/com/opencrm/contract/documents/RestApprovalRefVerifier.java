@@ -14,11 +14,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
+import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * DRG-1007 fail-closed REST client calling {@code approval-routing}
- * {@code GET /api/v1/approvals/internal/verify?ref={ref}&tenantId={tenantId}}.
+ * {@code GET /api/v1/approvals/internal/verify?ref={ref}&tenantId={tenantId}[&type={type}][&quoteId={id}...]}.
  *
  * <p>Attaches {@link OutboundAuth#serviceToken()} per ADR-016 Decision 5, enforces short connect/read
  * timeouts, and fails closed ({@link Status#VERIFIER_UNAVAILABLE}) whenever the base URL is
@@ -70,7 +73,8 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
     }
 
     @Override
-    public ApprovalRefVerificationResult verify(String approvalRef, String tenantId) {
+    public ApprovalRefVerificationResult verify(String approvalRef, String tenantId, String expectedApprovalType,
+                                                Collection<String> expectedQuoteIds) {
         if (restClient == null) {
             log.warn("ApprovalRefVerifier base URL is not configured; failing closed");
             return ApprovalRefVerificationResult.unavailable();
@@ -83,14 +87,32 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
         }
         String trimmedRef = approvalRef.trim();
         String trimmedTenant = tenantId.trim();
+        String type = expectedApprovalType == null || expectedApprovalType.isBlank() ? null : expectedApprovalType.trim();
+        List<String> quoteIds = expectedQuoteIds == null ? List.of() : expectedQuoteIds.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .distinct()
+                .toList();
+        if (expectedQuoteIds != null && !expectedQuoteIds.isEmpty() && quoteIds.isEmpty()) {
+            // The caller asked for a quote binding but has no usable identifier: never fall back to unscoped.
+            return ApprovalRefVerificationResult.quoteMismatch(null, null);
+        }
 
         try {
             ApiResponse<VerifyWireResponse> response = restClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path(VERIFY_PATH)
-                            .queryParam("ref", trimmedRef)
-                            .queryParam("tenantId", trimmedTenant)
-                            .build())
+                    .uri(uriBuilder -> {
+                        uriBuilder.path(VERIFY_PATH)
+                                .queryParam("ref", trimmedRef)
+                                .queryParam("tenantId", trimmedTenant);
+                        if (type != null) {
+                            uriBuilder.queryParam("type", type);
+                        }
+                        for (String quoteId : quoteIds) {
+                            uriBuilder.queryParam("quoteId", quoteId);
+                        }
+                        return uriBuilder.build();
+                    })
                     .retrieve()
                     .body(RESPONSE_TYPE);
 
@@ -128,6 +150,8 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
                 case NOT_APPROVED -> ApprovalRefVerificationResult.notApproved(
                         data.approvalId(), data.approvalStatus(), data.tenantId());
                 case SUPERSEDED -> ApprovalRefVerificationResult.superseded(data.approvalId(), data.tenantId());
+                case WRONG_TYPE -> ApprovalRefVerificationResult.wrongType(data.approvalId(), data.tenantId());
+                case QUOTE_MISMATCH -> ApprovalRefVerificationResult.quoteMismatch(data.approvalId(), data.tenantId());
                 case VERIFIER_UNAVAILABLE -> ApprovalRefVerificationResult.unavailable();
                 default -> ApprovalRefVerificationResult.unavailable();
             };

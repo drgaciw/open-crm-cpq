@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
  * DRG-1007 internal approval reference verification endpoint.
  * Secured strictly to {@code Internal.Invoke} callers by {@code ApprovalRoutingRoleSecurityConfiguration}.
@@ -24,10 +26,12 @@ public class InternalApprovalVerificationController {
     private final ApprovalRefVerificationService verificationService;
 
     @GetMapping("/verify")
-    @Operation(summary = "Verify an approval reference for a tenant (Internal.Invoke only)")
+    @Operation(summary = "Verify an approval reference for a tenant, optionally scoped to an approval type and quote ids (Internal.Invoke only)")
     public ApiResponse<ApprovalRefVerificationDto> verify(
             @RequestParam(name = "ref", required = false) String ref,
-            @RequestParam(name = "tenantId", required = false) String tenantId) {
-        return ApiResponse.success(verificationService.verify(ref, tenantId));
+            @RequestParam(name = "tenantId", required = false) String tenantId,
+            @RequestParam(name = "type", required = false) String type,
+            @RequestParam(name = "quoteId", required = false) List<String> quoteIds) {
+        return ApiResponse.success(verificationService.verify(ref, tenantId, type, quoteIds));
     }
 }

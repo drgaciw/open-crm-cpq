@@ -119,6 +119,45 @@ class RestApprovalRefVerifierTest {
         server403.verify();
     }
 
+    @Test
+    @DisplayName("scoped verify sends type and every quoteId candidate, and maps WRONG_TYPE / QUOTE_MISMATCH / VALID_APPROVED")
+    void scopedVerifySendsTypeAndQuoteIdsAndMapsScopeOutcomes() {
+        String quoteUuid = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+        java.util.List<String> quotes = java.util.List.of(quoteUuid, "101", "Q-00101");
+        String url = BASE + "/api/v1/approvals/internal/verify?ref=APR-7&tenantId=" + TENANT
+                + "&type=CONTRACT_MODIFICATION&quoteId=" + quoteUuid + "&quoteId=101&quoteId=Q-00101";
+
+        for (String[] wire : new String[][]{
+                {"WRONG_TYPE", "false", "WRONG_TYPE"},
+                {"QUOTE_MISMATCH", "false", "QUOTE_MISMATCH"},
+                {"VALID_APPROVED", "true", "VALID_APPROVED"}}) {
+            RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
+            MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+            server.expect(requestTo(url))
+                    .andExpect(method(HttpMethod.GET))
+                    .andRespond(withSuccess("""
+                            {
+                              "success": true,
+                              "data": {
+                                "valid": %s,
+                                "status": "%s",
+                                "approvalId": 7,
+                                "approvalStatus": "APPROVED",
+                                "tenantId": "%s"
+                              }
+                            }
+                            """.formatted(wire[1], wire[0], TENANT), MediaType.APPLICATION_JSON));
+
+            ApprovalRefVerifier.ApprovalRefVerificationResult result = RestApprovalRefVerifier
+                    .forRestClient(builder.build())
+                    .verify("APR-7", TENANT, "CONTRACT_MODIFICATION", quotes);
+
+            assertThat(result.status()).as(wire[0]).isEqualTo(ApprovalRefVerifier.Status.valueOf(wire[2]));
+            assertThat(result.isValidApproved()).as(wire[0]).isEqualTo(Boolean.parseBoolean(wire[1]));
+            server.verify();
+        }
+    }
+
     private void assertWireStatus(
             String wireStatus,
             boolean valid,

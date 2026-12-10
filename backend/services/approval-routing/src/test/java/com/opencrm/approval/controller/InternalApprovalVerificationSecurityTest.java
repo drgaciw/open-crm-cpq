@@ -105,7 +105,8 @@ class InternalApprovalVerificationSecurityTest {
                         .header(HttpHeaders.AUTHORIZATION, TestTokens.service("pricing-service", "Internal.Invoke").bearer()))
                 .andExpect(status().isForbidden());
 
-        verify(SERVICE, never()).verify(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        verify(SERVICE, never()).verify(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -113,7 +114,7 @@ class InternalApprovalVerificationSecurityTest {
     void internalInvokeServiceReceivesPinnedWireContract() throws Exception {
         String pricingService = TestTokens.service("pricing-service", "Internal.Invoke").bearer();
 
-        when(SERVICE.verify("APR-42", TestTokens.TENANT)).thenReturn(new ApprovalRefVerificationDto(
+        when(SERVICE.verify("APR-42", TestTokens.TENANT, null, null)).thenReturn(new ApprovalRefVerificationDto(
                 true, ApprovalRefVerificationStatus.VALID_APPROVED, 42L, ApprovalStatus.APPROVED, TestTokens.TENANT));
         mvc.perform(get(PATH).param("ref", "APR-42").param("tenantId", TestTokens.TENANT)
                         .header(HttpHeaders.AUTHORIZATION, pricingService))
@@ -125,7 +126,7 @@ class InternalApprovalVerificationSecurityTest {
                 .andExpect(jsonPath("$.data.approvalStatus").value("APPROVED"))
                 .andExpect(jsonPath("$.data.tenantId").value(TestTokens.TENANT));
 
-        when(SERVICE.verify("APR-999", TestTokens.TENANT)).thenReturn(ApprovalRefVerificationDto.notFound());
+        when(SERVICE.verify("APR-999", TestTokens.TENANT, null, null)).thenReturn(ApprovalRefVerificationDto.notFound());
         mvc.perform(get(PATH).param("ref", "APR-999").param("tenantId", TestTokens.TENANT)
                         .header(HttpHeaders.AUTHORIZATION, pricingService))
                 .andExpect(status().isOk())
@@ -135,7 +136,7 @@ class InternalApprovalVerificationSecurityTest {
                 .andExpect(jsonPath("$.data.approvalStatus").doesNotExist())
                 .andExpect(jsonPath("$.data.tenantId").doesNotExist());
 
-        when(SERVICE.verify("APR-77", TestTokens.TENANT)).thenReturn(ApprovalRefVerificationDto.tenantMismatch());
+        when(SERVICE.verify("APR-77", TestTokens.TENANT, null, null)).thenReturn(ApprovalRefVerificationDto.tenantMismatch());
         mvc.perform(get(PATH).param("ref", "APR-77").param("tenantId", TestTokens.TENANT)
                         .header(HttpHeaders.AUTHORIZATION, pricingService))
                 .andExpect(status().isOk())
@@ -145,7 +146,7 @@ class InternalApprovalVerificationSecurityTest {
                 .andExpect(jsonPath("$.data.approvalStatus").doesNotExist())
                 .andExpect(jsonPath("$.data.tenantId").doesNotExist());
 
-        when(SERVICE.verify("APR-55", TestTokens.TENANT)).thenReturn(new ApprovalRefVerificationDto(
+        when(SERVICE.verify("APR-55", TestTokens.TENANT, null, null)).thenReturn(new ApprovalRefVerificationDto(
                 false, ApprovalRefVerificationStatus.NOT_APPROVED, 55L, ApprovalStatus.PENDING, TestTokens.TENANT));
         mvc.perform(get(PATH).param("ref", "APR-55").param("tenantId", TestTokens.TENANT)
                         .header(HttpHeaders.AUTHORIZATION, pricingService))
@@ -155,7 +156,7 @@ class InternalApprovalVerificationSecurityTest {
                 .andExpect(jsonPath("$.data.approvalId").value(55))
                 .andExpect(jsonPath("$.data.approvalStatus").value("PENDING"));
 
-        when(SERVICE.verify("APR-81", TestTokens.TENANT)).thenReturn(new ApprovalRefVerificationDto(
+        when(SERVICE.verify("APR-81", TestTokens.TENANT, null, null)).thenReturn(new ApprovalRefVerificationDto(
                 false, ApprovalRefVerificationStatus.SUPERSEDED, 81L, ApprovalStatus.SUPERSEDED, TestTokens.TENANT));
         mvc.perform(get(PATH).param("ref", "APR-81").param("tenantId", TestTokens.TENANT)
                         .header(HttpHeaders.AUTHORIZATION, pricingService))
@@ -164,5 +165,33 @@ class InternalApprovalVerificationSecurityTest {
                 .andExpect(jsonPath("$.data.status").value("SUPERSEDED"))
                 .andExpect(jsonPath("$.data.approvalId").value(81))
                 .andExpect(jsonPath("$.data.approvalStatus").value("SUPERSEDED"));
+    }
+
+    @Test
+    @DisplayName("forwards type and repeated quoteId params and pins WRONG_TYPE / QUOTE_MISMATCH on the wire")
+    void forwardsScopeParamsAndPinsScopeOutcomes() throws Exception {
+        String camService = TestTokens.service("contract-asset-management", "Internal.Invoke").bearer();
+
+        when(SERVICE.verify("APR-61", TestTokens.TENANT, "CONTRACT_MODIFICATION", java.util.List.of("Q-1", "11")))
+                .thenReturn(new ApprovalRefVerificationDto(
+                        false, ApprovalRefVerificationStatus.WRONG_TYPE, 61L, ApprovalStatus.APPROVED, TestTokens.TENANT));
+        mvc.perform(get(PATH).param("ref", "APR-61").param("tenantId", TestTokens.TENANT)
+                        .param("type", "CONTRACT_MODIFICATION").param("quoteId", "Q-1").param("quoteId", "11")
+                        .header(HttpHeaders.AUTHORIZATION, camService))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.valid").value(false))
+                .andExpect(jsonPath("$.data.status").value("WRONG_TYPE"))
+                .andExpect(jsonPath("$.data.approvalId").value(61));
+
+        when(SERVICE.verify("APR-62", TestTokens.TENANT, "CONTRACT_MODIFICATION", java.util.List.of("Q-2")))
+                .thenReturn(new ApprovalRefVerificationDto(
+                        false, ApprovalRefVerificationStatus.QUOTE_MISMATCH, 62L, ApprovalStatus.APPROVED, TestTokens.TENANT));
+        mvc.perform(get(PATH).param("ref", "APR-62").param("tenantId", TestTokens.TENANT)
+                        .param("type", "CONTRACT_MODIFICATION").param("quoteId", "Q-2")
+                        .header(HttpHeaders.AUTHORIZATION, camService))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.valid").value(false))
+                .andExpect(jsonPath("$.data.status").value("QUOTE_MISMATCH"))
+                .andExpect(jsonPath("$.data.approvalId").value(62));
     }
 }

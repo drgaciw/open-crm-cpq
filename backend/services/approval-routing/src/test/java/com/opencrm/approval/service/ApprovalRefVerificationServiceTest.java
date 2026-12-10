@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -145,6 +146,83 @@ class ApprovalRefVerificationServiceTest {
         assertThat(r2.valid()).isFalse();
         assertThat(r2.status()).isEqualTo(ApprovalRefVerificationStatus.SUPERSEDED);
         assertThat(r2.approvalId()).isEqualTo(83L);
+    }
+
+    @Test
+    @DisplayName("scoped VALID_APPROVED: CONTRACT_MODIFICATION row on one of the expected quote identifiers is accepted")
+    void scopedValidApprovedWhenTypeAndQuoteMatch() {
+        ApprovalRequest row = request(42L, "uuid-42", TENANT_A, ApprovalStatus.APPROVED, null);
+        when(repository.findByUuidAndDeletedFalse("uuid-42")).thenReturn(Optional.of(row));
+
+        ApprovalRefVerificationDto result = service.verify(
+                "uuid-42", TENANT_A, "CONTRACT_MODIFICATION", List.of("0f0e-uuid-of-quote", "q-1"));
+
+        assertThat(result.valid()).isTrue();
+        assertThat(result.status()).isEqualTo(ApprovalRefVerificationStatus.VALID_APPROVED);
+        assertThat(result.approvalId()).isEqualTo(42L);
+    }
+
+    @Test
+    @DisplayName("WRONG_TYPE: an APPROVED row of another approval type (or an unknown expected type) is refused")
+    void wrongTypeRefused() {
+        ApprovalRequest discount = request(43L, "uuid-43", TENANT_A, ApprovalStatus.APPROVED, null);
+        discount.setApprovalType(ApprovalType.DISCOUNT);
+        when(repository.findByUuidAndDeletedFalse("uuid-43")).thenReturn(Optional.of(discount));
+
+        ApprovalRefVerificationDto result = service.verify("uuid-43", TENANT_A, "CONTRACT_MODIFICATION", List.of("Q-1"));
+        assertThat(result.valid()).isFalse();
+        assertThat(result.status()).isEqualTo(ApprovalRefVerificationStatus.WRONG_TYPE);
+        assertThat(result.approvalId()).isEqualTo(43L);
+        assertThat(result.tenantId()).isEqualTo(TENANT_A);
+
+        ApprovalRequest cm = request(44L, "uuid-44", TENANT_A, ApprovalStatus.APPROVED, null);
+        when(repository.findByUuidAndDeletedFalse("uuid-44")).thenReturn(Optional.of(cm));
+        assertThat(service.verify("uuid-44", TENANT_A, "NOT_A_TYPE", null).status())
+                .isEqualTo(ApprovalRefVerificationStatus.WRONG_TYPE);
+    }
+
+    @Test
+    @DisplayName("QUOTE_MISMATCH: an APPROVED row bound to another quote, or blank-only quote ids, is refused")
+    void quoteMismatchRefused() {
+        ApprovalRequest row = request(45L, "uuid-45", TENANT_A, ApprovalStatus.APPROVED, null);
+        when(repository.findByUuidAndDeletedFalse("uuid-45")).thenReturn(Optional.of(row));
+
+        ApprovalRefVerificationDto result = service.verify("uuid-45", TENANT_A, "CONTRACT_MODIFICATION", List.of("Q-2", "77"));
+        assertThat(result.valid()).isFalse();
+        assertThat(result.status()).isEqualTo(ApprovalRefVerificationStatus.QUOTE_MISMATCH);
+        assertThat(result.approvalId()).isEqualTo(45L);
+
+        assertThat(service.verify("uuid-45", TENANT_A, null, java.util.Arrays.asList(" ", null)).status())
+                .isEqualTo(ApprovalRefVerificationStatus.QUOTE_MISMATCH);
+    }
+
+    @Test
+    @DisplayName("scope checks never leak another tenant's row: cross-tenant ref stays TENANT_MISMATCH with null fields")
+    void scopedCrossTenantStaysTenantMismatch() {
+        ApprovalRequest other = request(46L, "uuid-46", TENANT_B, ApprovalStatus.APPROVED, null);
+        other.setApprovalType(ApprovalType.DISCOUNT);
+        when(repository.findByUuidAndDeletedFalse("uuid-46")).thenReturn(Optional.of(other));
+
+        assertThat(service.verify("uuid-46", TENANT_A, "CONTRACT_MODIFICATION", List.of("Q-9")))
+                .isEqualTo(ApprovalRefVerificationDto.tenantMismatch());
+    }
+
+    @Test
+    @DisplayName("scoped refusal order: PENDING/REJECTED/SUPERSEDED rows of the right type and quote keep their status codes")
+    void scopedStatusRefusals() {
+        ApprovalRequest pending = request(47L, "uuid-47", TENANT_A, ApprovalStatus.PENDING, null);
+        ApprovalRequest rejected = request(48L, "uuid-48", TENANT_A, ApprovalStatus.REJECTED, null);
+        ApprovalRequest superseded = request(49L, "uuid-49", TENANT_A, ApprovalStatus.SUPERSEDED, 50L);
+        when(repository.findByUuidAndDeletedFalse("uuid-47")).thenReturn(Optional.of(pending));
+        when(repository.findByUuidAndDeletedFalse("uuid-48")).thenReturn(Optional.of(rejected));
+        when(repository.findByUuidAndDeletedFalse("uuid-49")).thenReturn(Optional.of(superseded));
+
+        assertThat(service.verify("uuid-47", TENANT_A, "CONTRACT_MODIFICATION", List.of("Q-1")).status())
+                .isEqualTo(ApprovalRefVerificationStatus.NOT_APPROVED);
+        assertThat(service.verify("uuid-48", TENANT_A, "CONTRACT_MODIFICATION", List.of("Q-1")).status())
+                .isEqualTo(ApprovalRefVerificationStatus.NOT_APPROVED);
+        assertThat(service.verify("uuid-49", TENANT_A, "CONTRACT_MODIFICATION", List.of("Q-1")).status())
+                .isEqualTo(ApprovalRefVerificationStatus.SUPERSEDED);
     }
 
     private static ApprovalRequest request(Long id, String uuid, String tenantId, ApprovalStatus status, Long supersededBy) {

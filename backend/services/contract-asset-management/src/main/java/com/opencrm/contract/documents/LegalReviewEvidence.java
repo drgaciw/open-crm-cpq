@@ -1,5 +1,6 @@
 package com.opencrm.contract.documents;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,5 +27,13 @@ public interface LegalReviewEvidence {
      */
     default Set<String> headerEdits(UUID documentId, UUID contractId, UUID quoteId) {
         return Set.of();
+    }
+
+    /**
+     * DRG-1007: other identifiers of the persisted quote with this uuid (numeric row id, quote number) that an
+     * amendment approval row may carry as {@code quote_id}. The default knows none, so only the uuid itself binds.
+     */
+    default List<String> quoteIdentifiers(UUID quoteId) {
+        return List.of();
     }
 }

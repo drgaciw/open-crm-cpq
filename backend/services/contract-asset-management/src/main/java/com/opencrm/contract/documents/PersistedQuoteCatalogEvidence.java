@@ -3,6 +3,7 @@ package com.opencrm.contract.documents;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +47,28 @@ class PersistedQuoteCatalogEvidence implements LegalReviewEvidence {
             }
         }
         return new LegalReviewClassifier.QuoteMembership(true, Set.copyOf(skus));
+    }
+
+    @Override
+    public List<String> quoteIdentifiers(UUID quoteId) {
+        if (quoteId == null) {
+            return List.of();
+        }
+        List<?> rows = entityManager.createNativeQuery(
+                        "select q.id, q.quote_number from quote.quotes q where q.uuid = :uuid and q.is_deleted = false")
+                .setParameter("uuid", quoteId.toString())
+                .getResultList();
+        if (rows.size() != 1 || !(rows.get(0) instanceof Object[] row) || row.length < 2) {
+            return List.of();
+        }
+        List<String> identifiers = new ArrayList<>(2);
+        if (row[0] instanceof Number rowId) {
+            identifiers.add(String.valueOf(rowId.longValue()));
+        }
+        if (row[1] != null && !row[1].toString().isBlank()) {
+            identifiers.add(row[1].toString().trim());
+        }
+        return List.copyOf(identifiers);
     }
 
     @Override
