@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * DRG-902 AC5 / P02 / AM05 / AM09. Postgres 16: Hibernate validate, dedupe, SKIP LOCKED,
- * check constraints, and an empty-schema migrate to the latest version (V1_40).
+ * check constraints, and an empty-schema migrate to the latest version (V1_43).
  */
 @Tag("integration")
 @Testcontainers
