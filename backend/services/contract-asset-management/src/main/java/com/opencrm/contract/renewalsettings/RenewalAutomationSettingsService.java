@@ -27,7 +27,8 @@ import java.util.UUID;
  *
  * <p>Safe defaults are strictly OFF ({@code autoRenewEnabled=false}, {@code autoKickoffEnabled=false},
  * {@code autoKickoffLeadDays=90}, {@code noticePeriodDays=null} falling back to global policy notice days).
- * Contains strictly ZERO {@code @Scheduled} jobs and ZERO {@code @KafkaListener} consumers.
+ * Contains strictly ZERO {@code @Scheduled} jobs and ZERO {@code @KafkaListener} consumers; the nightly
+ * {@code RenewalScheduler} reads the settings and reuses {@link #kickoffStatus}.
  */
 @Service
 public class RenewalAutomationSettingsService {
@@ -219,22 +220,9 @@ public class RenewalAutomationSettingsService {
                     HttpStatus.BAD_REQUEST, VALIDATION_ERROR);
         }
         LocalDate windowOpenDate = renewalDate.minusDays(settings.autoKickoffLeadDays());
-
-        KickoffEligibilityStatus status;
-        boolean eligible;
-        if (!settings.autoKickoffEnabled()) {
-            status = KickoffEligibilityStatus.OPT_IN_DISABLED;
-            eligible = false;
-        } else if (asOfDate.isBefore(windowOpenDate) || !asOfDate.isBefore(renewalDate)) {
-            status = KickoffEligibilityStatus.OUTSIDE_LEAD_WINDOW;
-            eligible = false;
-        } else if (hasOpenRenewalDraft) {
-            status = KickoffEligibilityStatus.DUPLICATE_OPEN_RENEWAL_NOOP;
-            eligible = false;
-        } else {
-            status = KickoffEligibilityStatus.ELIGIBLE_FOR_DRAFT;
-            eligible = true;
-        }
+        KickoffEligibilityStatus status = kickoffStatus(settings.autoKickoffEnabled(),
+                settings.autoKickoffLeadDays(), renewalDate, asOfDate, hasOpenRenewalDraft);
+        boolean eligible = status == KickoffEligibilityStatus.ELIGIBLE_FOR_DRAFT;
 
         return new KickoffEligibilityResponse(
                 settings.contractId(),
@@ -246,6 +234,30 @@ public class RenewalAutomationSettingsService {
                 settings.autoKickoffLeadDays(),
                 settings.effectiveNoticePeriodDays()
         );
+    }
+
+    /**
+     * The single kickoff decision matrix, shared by the evaluation API and the nightly
+     * {@code RenewalScheduler} (DRG-596). The lead window is {@code [anchor - leadDays, anchor)}; the
+     * scheduler anchors on the subscription term end date.
+     */
+    public static KickoffEligibilityStatus kickoffStatus(
+            boolean autoKickoffEnabled,
+            int autoKickoffLeadDays,
+            LocalDate anchor,
+            LocalDate asOfDate,
+            boolean hasOpenRenewalDraft) {
+        if (!autoKickoffEnabled) {
+            return KickoffEligibilityStatus.OPT_IN_DISABLED;
+        }
+        LocalDate windowOpenDate = anchor.minusDays(autoKickoffLeadDays);
+        if (asOfDate.isBefore(windowOpenDate) || !asOfDate.isBefore(anchor)) {
+            return KickoffEligibilityStatus.OUTSIDE_LEAD_WINDOW;
+        }
+        if (hasOpenRenewalDraft) {
+            return KickoffEligibilityStatus.DUPLICATE_OPEN_RENEWAL_NOOP;
+        }
+        return KickoffEligibilityStatus.ELIGIBLE_FOR_DRAFT;
     }
 
     private ContractHeader requireContract(UUID tenantId, UUID contractId) {
