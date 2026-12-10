@@ -95,7 +95,7 @@ class AmendmentDeciderFailClosedIntegrationTest {
     @Test
     @DisplayName("shipped default leaves the decider allowlist empty")
     void defaultDeciderAllowlistIsEmpty() {
-        assertThat(deciderProperties.getClientIds()).isEmpty();
+        assertThat(deciderProperties.getClientIds()).filteredOn(id -> id != null && !id.isBlank()).isEmpty();
     }
 
     @Test

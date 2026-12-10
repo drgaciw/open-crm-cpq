@@ -66,6 +66,10 @@ opencrm:
     # DRG-980 (G05, owner sets per environment): client ids allowed to call the submit routes. Empty means nobody.
     submitters:
       client-ids: ${OPENCRM_APPROVALS_SUBMITTERS_CLIENT_IDS:}
+    # DRG-1036 (C-4, owner sets per environment after Security re-verifies): the one client id allowed to
+    # approve or reject amendment approvals, pinned to the quote-service BFF. Empty means nobody.
+    deciders:
+      client-ids: ${OPENCRM_APPROVALS_DECIDERS_CLIENT_IDS:}
     escalation:
       sweep-enabled: ${APPROVAL_ESCALATION_SWEEP_ENABLED:true}
       sweep-delay-ms: ${APPROVAL_ESCALATION_SWEEP_DELAY_MS:60000}
