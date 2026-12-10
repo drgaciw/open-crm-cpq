@@ -252,10 +252,11 @@ class AmendmentApprovalDecisionHttpTest {
     @Test
     @DisplayName("an approval id that is not on this quote is 404 and no decision is sent")
     void unknownApprovalIdIs404() throws Exception {
+        // MockRestServiceServer takes no expectations after the first request: register both list calls up front.
+        expectList("DEAL_DESK");
         expectList("DEAL_DESK");
         mvc.perform(decide(APPROVE, 999_999L, user("desk", "DealDesk"), "{\"comment\":\"ok\"}"))
                 .andExpect(status().isNotFound());
-        expectList("DEAL_DESK");
         mvc.perform(decide(REJECT, 999_999L, user("desk", "DealDesk"), "{\"reason\":\"no\"}"))
                 .andExpect(status().isNotFound());
     }
