@@ -20,7 +20,8 @@ public class ApprovalDeciderProperties {
     /**
      * Application (client) ids allowed to call the amendment approval decision/read routes, matched against
      * the {@code azp} claim (else {@code appid}) of the verified token. Empty by default, which denies every
-     * caller. Env: {@code OPENCRM_APPROVALS_DECIDERS_CLIENT_IDS} (comma separated).
+     * caller. At most one id: the list is pinned to the quote-service BFF, and a second id refuses to start.
+     * Env: {@code OPENCRM_APPROVALS_DECIDERS_CLIENT_IDS} (bound through {@code application.yml}).
      */
     private List<String> clientIds = new ArrayList<>();
 }
