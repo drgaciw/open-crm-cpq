@@ -52,6 +52,8 @@ public class ApprovalRoutingClient {
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<ApiResponse<AmendmentRoutingView>> AMENDMENT =
             new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<ApiResponse<AmendmentEvaluateAndSubmitResponse>> AMENDMENT_EVALUATE =
+            new ParameterizedTypeReference<>() {};
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern AMENDMENT_QUOTE_ID_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
 
@@ -567,6 +569,61 @@ public class ApprovalRoutingClient {
                     HttpStatus.BAD_GATEWAY,
                     "APPROVAL_ROUTING_UNAVAILABLE"
             );
+        }
+    }
+
+    /**
+     * DRG-560 H2: evaluate OQ17 triggers and create a {@code CONTRACT_MODIFICATION} row when they
+     * fire. Uses quote-service's own token. The acting user and tenant come from the signed-in
+     * person, never from a client-supplied tier or trigger.
+     */
+    public AmendmentEvaluateAndSubmitResponse evaluateAndSubmitAmendment(
+            AmendmentEvaluateAndSubmitRequest request) {
+        if (request == null || request.getQuoteId() == null
+                || !AMENDMENT_QUOTE_ID_PATTERN.matcher(request.getQuoteId()).matches()) {
+            throw new BusinessException(
+                    "quoteId must match ^[A-Za-z0-9_-]{1,64}$",
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_AMENDMENT_APPROVAL_REQUEST");
+        }
+        request.setActingUserId(actingUserId());
+        request.setQuoteTenantId(QuoteTenantResolver.currentTenantId());
+        try {
+            ApiResponse<AmendmentEvaluateAndSubmitResponse> response = approvalRoutingSubmitRestClient.post()
+                    .uri("/api/v1/amendment-approvals/evaluate-and-submit")
+                    .body(request)
+                    .retrieve()
+                    .onStatus(status -> status.value() == 503, (req, res) -> {
+                        throw new BusinessException(
+                                "approval-routing is unavailable",
+                                HttpStatus.SERVICE_UNAVAILABLE,
+                                "APPROVAL_ROUTING_UNAVAILABLE");
+                    })
+                    .onStatus(ApprovalRoutingClient::passThrough, (req, res) -> {
+                        throw refusal(res, "APPROVAL_ROUTING_AMENDMENT_FAILED");
+                    })
+                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                        throw new BusinessException(
+                                "approval-routing evaluate-and-submit failed with HTTP "
+                                        + res.getStatusCode().value(),
+                                HttpStatus.BAD_GATEWAY,
+                                "APPROVAL_ROUTING_AMENDMENT_FAILED");
+                    })
+                    .body(AMENDMENT_EVALUATE);
+            if (response == null || !response.isSuccess() || response.getData() == null) {
+                throw new BusinessException(
+                        "approval-routing evaluate-and-submit returned an empty response",
+                        HttpStatus.BAD_GATEWAY,
+                        "APPROVAL_ROUTING_AMENDMENT_FAILED");
+            }
+            return response.getData();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (RestClientException ex) {
+            throw new BusinessException(
+                    "Failed to call approval-routing evaluate-and-submit: " + ex.getMessage(),
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "APPROVAL_ROUTING_UNAVAILABLE");
         }
     }
 

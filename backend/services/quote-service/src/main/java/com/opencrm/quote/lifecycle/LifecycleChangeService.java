@@ -39,11 +39,10 @@ import java.util.UUID;
  * Quote DealType AMENDMENT stays on the excluded continuation facade.
  *
  * <p>Submit needs a canonical approval-routing row through the quote-service BFF before the change
- * can become {@code IN_APPROVAL}; the client never supplies a tier. The current lifecycle route is
- * fail-closed: DRG-443's matrix has no lifecycle routing facts and OQ-560-5 (quote_id on
- * LifecycleChange) is unresolved, so submit leaves the change {@code PRICED} rather than inventing
- * a quote id or tier. There is no local approval row, no outbox row and no event. Rejections go to
- * {@code lifecycle_change_audit}, not {@code commercial_decision_audit}.
+ * can become {@code IN_APPROVAL}; the client never supplies a tier. Routing is fail-closed: if
+ * approval-routing is unavailable the change stays {@code PRICED}. There is no local approval row,
+ * no outbox row and no event. Rejections go to {@code lifecycle_change_audit}, not
+ * {@code commercial_decision_audit}.
  */
 @Slf4j
 @Service
@@ -604,6 +603,8 @@ public class LifecycleChangeService {
                 .currencyCode(change.getCurrencyCode())
                 .outputMode(change.getOutputMode())
                 .createdBy(change.getCreatedBy())
+                .approvalRef(change.getApprovalRef())
+                .approvalTier(change.getApprovalTier())
                 .lines(lines)
                 .build();
     }

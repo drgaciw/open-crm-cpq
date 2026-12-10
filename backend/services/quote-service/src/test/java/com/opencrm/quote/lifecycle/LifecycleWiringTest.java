@@ -1,6 +1,7 @@
 package com.opencrm.quote.lifecycle;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.PricingServiceClient;
 import com.opencrm.quote.client.SubscriptionScheduleClient;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +41,20 @@ class LifecycleWiringTest {
             assertThat(loaded).hasSingleBean(SubscriptionTargetReader.class);
             assertThat(loaded).hasSingleBean(LifecycleApprovalRouting.class);
             assertThat(loaded).hasSingleBean(UnavailableLifecycleApprovalRouting.class);
+            assertThat(loaded).doesNotHaveBean(BffLifecycleApprovalRouting.class);
         });
+    }
+
+    @Test
+    @DisplayName("approval-routing client binds the BFF adapter and drops the unavailable fallback")
+    void bffBindingReplacesUnavailable() {
+        context.withBean(ApprovalRoutingClient.class, () -> mock(ApprovalRoutingClient.class))
+                .run(loaded -> {
+                    assertThat(loaded).hasNotFailed();
+                    assertThat(loaded).hasSingleBean(LifecycleApprovalRouting.class);
+                    assertThat(loaded).hasSingleBean(BffLifecycleApprovalRouting.class);
+                    assertThat(loaded).doesNotHaveBean(UnavailableLifecycleApprovalRouting.class);
+                });
     }
 
     @Test

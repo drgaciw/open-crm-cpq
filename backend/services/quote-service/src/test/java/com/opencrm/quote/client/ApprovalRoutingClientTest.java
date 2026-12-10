@@ -397,4 +397,39 @@ class ApprovalRoutingClientTest {
                     });
         }
     }
+
+    @Test
+    @DisplayName("DRG-560 H2: evaluate-and-submit uses the service-token client and names the signed-in person")
+    void evaluateAndSubmitAmendmentNamesTheActingUser() {
+        submitServer.expect(requestTo("http://routing.test/api/v1/amendment-approvals/evaluate-and-submit"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("{\"quoteId\":\"cq-abc\",\"actingUserId\":\"" + alice
+                        + "\",\"quoteTenantId\":\"tenant-1\"}"))
+                .andRespond(withSuccess("{\"success\":true,\"data\":{\"approvalRequired\":true,"
+                        + "\"approvalRef\":\"APR-42\",\"approvalId\":42,\"approvalTier\":\"DEAL_DESK\","
+                        + "\"status\":\"PENDING\",\"breachTypes\":[\"BACKDATING\"],\"supersededCount\":0}}",
+                        MediaType.APPLICATION_JSON));
+
+        AmendmentEvaluateAndSubmitResponse result = client.evaluateAndSubmitAmendment(
+                AmendmentEvaluateAndSubmitRequest.builder().quoteId("cq-abc").currencyCode("USD").build());
+
+        assertThat(result.getApprovalRef()).isEqualTo("APR-42");
+        assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
+        assertThat(result.isApprovalRequired()).isTrue();
+    }
+
+    @Test
+    @DisplayName("DRG-560 H2: evaluate-and-submit maps 503 to SERVICE_UNAVAILABLE")
+    void evaluateAndSubmitAmendmentFailsClosedOn503() {
+        submitServer.expect(requestTo("http://routing.test/api/v1/amendment-approvals/evaluate-and-submit"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertThatThrownBy(() -> client.evaluateAndSubmitAmendment(
+                AmendmentEvaluateAndSubmitRequest.builder().quoteId("cq-abc").build()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(ex.getErrorCode()).isEqualTo("APPROVAL_ROUTING_UNAVAILABLE");
+                });
+    }
 }
