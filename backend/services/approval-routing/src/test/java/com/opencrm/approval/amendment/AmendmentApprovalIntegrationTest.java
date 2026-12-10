@@ -334,7 +334,8 @@ class AmendmentApprovalIntegrationTest {
         assertThat(history).hasSize(1);
         assertThat(history.get(0).get("entry_kind")).isEqualTo("GRANTED");
         assertThat(history.get(0).get("actor_id")).isEqualTo(approved.approverId());
-        assertThat(history.get(0).get("quote_version")).isEqualTo(4L);
+        // The persisted quote's version ("1" in the scripted facts) wins over the request's "4".
+        assertThat(history.get(0).get("quote_version")).isEqualTo(1L);
     }
 
     @Test
