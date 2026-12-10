@@ -718,6 +718,36 @@ class AmendmentDocumentWorkflowIntegrationTest {
         assertThat(approved.approvalRef()).isEqualTo("APR-VALID-42");
     }
 
+    @Test
+    void drg1007_recordApprovalBindsContractModificationTypeAndContinuationQuote() {
+        Fixture fixture = fixture(SignaturePolicy.CLICK_THROUGH);
+        seedExistingSaasSeat(fixture);
+        String quoteNumber = "Q-1007-" + fixture.targetQuoteId.toString().substring(0, 8);
+        jdbc.update("update quote.quotes set quote_number = ? where uuid = ?", quoteNumber, fixture.targetQuoteId.toString());
+        Long quoteRowId = jdbc.queryForObject("select id from quote.quotes where uuid = ?", Long.class,
+                fixture.targetQuoteId.toString());
+        AmendmentView draft = documents.create(fixture.contract.getId(), create(fixture), context(fixture, "drg1007b-create"));
+        AmendmentView priced = revisions.installPricing(draft.id(), 1, pricing(fixture, draft), context(fixture, "drg1007b-price"));
+        AmendmentView submitted = documents.submit(priced.id(), priced.version(), context(fixture, "drg1007b-submit"));
+
+        approvalRefVerifier.stub("APR-WRONG-TYPE", ApprovalRefVerifier.ApprovalRefVerificationResult.wrongType(
+                61L, fixture.tenant.toString()));
+        approvalRefVerifier.stub("APR-WRONG-QUOTE", ApprovalRefVerifier.ApprovalRefVerificationResult.quoteMismatch(
+                62L, fixture.tenant.toString()));
+        assertApprovalRefRefused(fixture, submitted, "APR-WRONG-TYPE", AmendmentWorkflow.APPROVAL_REF_WRONG_TYPE);
+        assertApprovalRefRefused(fixture, submitted, "APR-WRONG-QUOTE", AmendmentWorkflow.APPROVAL_REF_QUOTE_MISMATCH);
+
+        AmendmentView approved = documents.recordApproval(
+                submitted.id(), submitted.version(), "APR-BOUND-1", context(fixture, "drg1007b-approve"));
+        assertThat(approved.status()).isEqualTo(AmendmentDocumentStatus.APPROVED);
+        ScriptedApprovalRefVerifier.Call call = approvalRefVerifier.lastCall();
+        assertThat(call.approvalRef()).isEqualTo("APR-BOUND-1");
+        assertThat(call.tenantId()).isEqualTo(fixture.tenant.toString());
+        assertThat(call.approvalType()).isEqualTo("CONTRACT_MODIFICATION");
+        assertThat(call.quoteIds()).containsExactlyInAnyOrder(
+                fixture.targetQuoteId.toString(), String.valueOf(quoteRowId), quoteNumber);
+    }
+
     private void assertApprovalRefRefused(Fixture fixture, AmendmentView submitted, String ref, String expectedCode) {
         AmendmentCommandException refused = catchCommand(() -> documents.recordApproval(
                 submitted.id(), submitted.version(), ref, context(fixture, "drg1007-" + ref)));
@@ -862,6 +892,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
                 create table if not exists quote.quotes (
                     id bigserial primary key,
                     uuid varchar(36) not null unique,
+                    quote_number varchar(50),
                     is_deleted boolean not null default false)
                 """);
         jdbc.execute("""
@@ -1033,12 +1064,25 @@ class AmendmentDocumentWorkflowIntegrationTest {
             overrides.put(ref, result);
         }
 
+        private volatile Call lastCall;
+
+        record Call(String approvalRef, String tenantId, String approvalType, java.util.List<String> quoteIds) {
+        }
+
         void reset() {
             overrides.clear();
+            lastCall = null;
+        }
+
+        Call lastCall() {
+            return lastCall;
         }
 
         @Override
-        public ApprovalRefVerificationResult verify(String approvalRef, String tenantId) {
+        public ApprovalRefVerificationResult verify(String approvalRef, String tenantId, String expectedApprovalType,
+                                                    java.util.Collection<String> expectedQuoteIds) {
+            lastCall = new Call(approvalRef, tenantId, expectedApprovalType,
+                    expectedQuoteIds == null ? java.util.List.of() : java.util.List.copyOf(expectedQuoteIds));
             ApprovalRefVerificationResult scripted = overrides.get(approvalRef);
             if (scripted != null) {
                 return scripted;

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.contract.documents.events.AmendmentEventWriter;
 import com.opencrm.contract.domain.documents.ActorType;
 import com.opencrm.contract.domain.documents.AmendmentDocument;
+import com.opencrm.contract.domain.documents.AmendmentDocumentRevision;
 import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import com.opencrm.contract.domain.documents.SignaturePolicy;
 import com.opencrm.contract.repository.documents.AmendmentCommercialEnvelopeRepository;
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -43,10 +45,15 @@ class AmendmentApprovalRefVerificationTest {
     private static final UUID CONTRACT_ID = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
     private static final UUID DOC_ID = UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
     private static final UUID LIFECYCLE_ID = UUID.fromString("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+    private static final UUID QUOTE_ID = UUID.fromString("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+    private static final String CONTRACT_MODIFICATION = "CONTRACT_MODIFICATION";
+    /** OQ-560-5 G5-A: the approval row names the continuation quote by uuid, numeric id or quote number. */
+    private static final List<String> QUOTE_CANDIDATES = List.of(QUOTE_ID.toString(), "101", "Q-00101");
 
     private EntityManager entityManager;
     private AmendmentEventWriter events;
     private ApprovalRefVerifier verifier;
+    private LegalReviewEvidence evidence;
     private AmendmentWorkflow workflow;
     private AmendmentDocument document;
 
@@ -55,6 +62,7 @@ class AmendmentApprovalRefVerificationTest {
         entityManager = mock(EntityManager.class);
         events = mock(AmendmentEventWriter.class);
         verifier = mock(ApprovalRefVerifier.class);
+        evidence = mock(LegalReviewEvidence.class);
 
         PlatformTransactionManager noOpTx = new PlatformTransactionManager() {
             @Override
@@ -78,7 +86,7 @@ class AmendmentApprovalRefVerificationTest {
                 mock(AmendmentOperationReceiptRepository.class),
                 events,
                 new ObjectMapper(),
-                mock(LegalReviewEvidence.class),
+                evidence,
                 verifier,
                 noOpTx);
 
@@ -109,6 +117,15 @@ class AmendmentApprovalRefVerificationTest {
                 .thenReturn(sigPolicyQuery);
         when(entityManager.find(AmendmentDocument.class, DOC_ID, LockModeType.PESSIMISTIC_WRITE))
                 .thenReturn(document);
+
+        AmendmentDocumentRevision revision = AmendmentDocumentRevision.builder()
+                .documentId(DOC_ID)
+                .revisionNo(1)
+                .lifecycleChangeRevision(1)
+                .targetQuoteId(QUOTE_ID)
+                .build();
+        when(entityManager.find(eq(AmendmentDocumentRevision.class), any())).thenReturn(revision);
+        when(evidence.quoteIdentifiers(QUOTE_ID)).thenReturn(List.of("101", "Q-00101"));
     }
 
     @Test
@@ -128,10 +145,36 @@ class AmendmentApprovalRefVerificationTest {
     }
 
     @Test
+    @DisplayName("refuses an APPROVED ref of the wrong approval type or bound to another quote with HTTP 422")
+    void refusesWrongTypeAndWrongQuote() {
+        assertRefused("APR-DISCOUNT", ApprovalRefVerifier.ApprovalRefVerificationResult.wrongType(61L, TENANT.toString()),
+                AmendmentWorkflow.APPROVAL_REF_WRONG_TYPE);
+        assertRefused("APR-OTHER-QUOTE", ApprovalRefVerifier.ApprovalRefVerificationResult.quoteMismatch(62L, TENANT.toString()),
+                AmendmentWorkflow.APPROVAL_REF_QUOTE_MISMATCH);
+    }
+
+    @Test
+    @DisplayName("fails closed with APPROVAL_REF_QUOTE_MISMATCH when the current revision has no target quote to bind")
+    void refusesWhenNoTargetQuoteToBind() {
+        when(entityManager.find(eq(AmendmentDocumentRevision.class), any())).thenReturn(null);
+
+        assertThatThrownBy(() -> workflow.recordApproval(DOC_ID, 1, "APR-42", context()))
+                .isInstanceOf(AmendmentCommandException.class)
+                .satisfies(ex -> {
+                    AmendmentCommandException ace = (AmendmentCommandException) ex;
+                    assertThat(ace.getStatus().value()).isEqualTo(422);
+                    assertThat(ace.getErrorCode()).isEqualTo(AmendmentWorkflow.APPROVAL_REF_QUOTE_MISMATCH);
+                });
+        verify(verifier, never()).verify(any(), any(), any(), any());
+        assertThat(document.getStatus()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
+        assertThat(document.getApprovalRef()).isNull();
+    }
+
+    @Test
     @DisplayName("VALID_APPROVED sets approvalRef and transitions IN_REVIEW -> APPROVED")
     @SuppressWarnings("unchecked")
     void validApprovedTransitionsDocumentToApproved() {
-        when(verifier.verify("APR-42", TENANT.toString()))
+        when(verifier.verify(eq("APR-42"), eq(TENANT.toString()), eq(CONTRACT_MODIFICATION), argThat(AmendmentApprovalRefVerificationTest::isQuoteCandidates)))
                 .thenReturn(ApprovalRefVerifier.ApprovalRefVerificationResult.validApproved(42L, TENANT.toString()));
 
         TypedQuery revQuery = mock(TypedQuery.class);
@@ -145,13 +188,16 @@ class AmendmentApprovalRefVerificationTest {
         assertThat(view.approvalRef()).isEqualTo("APR-42");
         assertThat(document.getStatus()).isEqualTo(AmendmentDocumentStatus.APPROVED);
         assertThat(document.getApprovalRef()).isEqualTo("APR-42");
+        verify(verifier).verify(eq("APR-42"), eq(TENANT.toString()), eq(CONTRACT_MODIFICATION),
+                argThat(AmendmentApprovalRefVerificationTest::isQuoteCandidates));
     }
 
     private void assertRefused(
             String ref,
             ApprovalRefVerifier.ApprovalRefVerificationResult result,
             String expectedCode) {
-        when(verifier.verify(ref, TENANT.toString())).thenReturn(result);
+        when(verifier.verify(eq(ref), eq(TENANT.toString()), eq(CONTRACT_MODIFICATION),
+                argThat(AmendmentApprovalRefVerificationTest::isQuoteCandidates))).thenReturn(result);
 
         assertThatThrownBy(() -> workflow.recordApproval(DOC_ID, 1, ref, context()))
                 .isInstanceOf(AmendmentCommandException.class)
@@ -164,6 +210,10 @@ class AmendmentApprovalRefVerificationTest {
         assertThat(document.getStatus()).isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
         assertThat(document.getApprovalRef()).isNull();
         verify(entityManager, never()).flush();
+    }
+
+    private static boolean isQuoteCandidates(java.util.Collection<String> quoteIds) {
+        return quoteIds != null && quoteIds.size() == QUOTE_CANDIDATES.size() && quoteIds.containsAll(QUOTE_CANDIDATES);
     }
 
     private static CommandContext context() {
