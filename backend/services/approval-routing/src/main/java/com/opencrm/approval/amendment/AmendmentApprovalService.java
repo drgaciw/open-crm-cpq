@@ -45,6 +45,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -127,6 +128,11 @@ public class AmendmentApprovalService {
         this.historyRecorder = historyRecorder == null ? ApprovalHistoryRecorder.noop() : historyRecorder;
     }
 
+    /**
+     * Spring wiring. DRG-1000 (DRG-560 F-4): the decision outbox publisher and the approval history recorder are
+     * required, so the application cannot start in a shape where an amendment approve or reject commits without
+     * its outbox event and history row (fail closed). The plain constructors above stay for unit tests.
+     */
     @Autowired
     public AmendmentApprovalService(
             ApprovalRequestRepository repository,
@@ -134,15 +140,15 @@ public class AmendmentApprovalService {
             AmendmentQuoteFactsSource quoteFacts,
             ObjectProvider<AuditTrailService> auditTrailServiceProvider,
             ObjectProvider<ObjectMapper> objectMapperProvider,
-            ObjectProvider<ApprovalDecisionEventPublisher> decisionEventPublisherProvider,
-            ObjectProvider<ApprovalHistoryRecorder> historyRecorderProvider) {
+            ApprovalDecisionEventPublisher decisionEventPublisher,
+            ApprovalHistoryRecorder historyRecorder) {
         this(repository,
                 currentActor,
                 quoteFacts,
                 auditTrailServiceProvider == null ? null : auditTrailServiceProvider.getIfAvailable(),
                 objectMapperProvider == null ? new ObjectMapper() : objectMapperProvider.getIfAvailable(ObjectMapper::new),
-                decisionEventPublisherProvider == null ? null : decisionEventPublisherProvider.getIfAvailable(),
-                historyRecorderProvider == null ? null : historyRecorderProvider.getIfAvailable());
+                Objects.requireNonNull(decisionEventPublisher, "decisionEventPublisher"),
+                Objects.requireNonNull(historyRecorder, "historyRecorder"));
     }
 
     public static String requireValidQuoteId(String quoteId) {
