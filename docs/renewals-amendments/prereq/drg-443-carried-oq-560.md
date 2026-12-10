@@ -12,7 +12,7 @@ Source table: [story-drg-560-approvals-revisions-decision-brief.md](story-drg-56
 | OQ-560-2 | Carried into DRG-443 (still Proposed, not closed) |
 | OQ-560-3 | Carried into DRG-443 (still Proposed, not closed) |
 | OQ-560-4 | Carried into DRG-443 (still Proposed, not closed) |
-| OQ-560-5 | Carried into DRG-443 (still Proposed, not closed) |
+| OQ-560-5 | Carried into DRG-443; later Decided: G5-A (Jev, accepted by drg 2026-12-10) |
 | OQ-560-6 | Carried into DRG-443 (still Proposed, not closed) |
 | OQ-560-7 | Carried into DRG-443 (still Proposed, not closed) |
 | OQ-560-8 | Carried into DRG-443 (still Proposed, not closed) |
