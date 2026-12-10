@@ -32,5 +32,9 @@ public class LifecycleChangeResponse {
     private String currencyCode;
     private String outputMode;
     private String createdBy;
+    /** G5-A: approval request id when a routing row exists; present and null when none fired. */
+    private String approvalRef;
+    /** Server-derived tier from approval-routing; never supplied by the client. */
+    private String approvalTier;
     private List<ChangeLineResponse> lines;
 }
