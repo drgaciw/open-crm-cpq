@@ -159,6 +159,8 @@ class ApprovalRefVerificationIntegrationTest {
                     .approvalTier("SALES_VP")
                     .submittedAt(T0)
                     .supersededBy(supersededBy)
+                    // chk_approval_superseded: SUPERSEDED <=> superseded_by and superseded_at are both set
+                    .supersededAt(supersededBy == null ? null : T0)
                     .reason("DRG-1007")
                     .build();
             request.setCreatedAt(T0);
