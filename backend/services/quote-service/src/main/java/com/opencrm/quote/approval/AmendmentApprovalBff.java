@@ -63,6 +63,14 @@ public class AmendmentApprovalBff {
         }
     }
 
+    /** DRG-1006: a non-positive approval id is refused before the quote read and the approval-routing list call. */
+    static void requirePositiveApprovalId(Long approvalId) {
+        if (approvalId == null || approvalId <= 0L) {
+            throw new BusinessException("approvalId must be a positive numeric identifier",
+                    HttpStatus.BAD_REQUEST, INVALID_REQUEST_CODE);
+        }
+    }
+
     private static BusinessException invalidQuoteId() {
         return new BusinessException(
                 "quoteId must be a positive numeric identifier matching ^[A-Za-z0-9_-]{1,64}$",
@@ -82,6 +90,7 @@ public class AmendmentApprovalBff {
 
     public AmendmentRoutingView approve(Long quoteId, Long approvalId, String comment) {
         requirePositiveQuoteId(quoteId);
+        requirePositiveApprovalId(approvalId);
         AmendmentRoutingView row = requireRow(quoteId, approvalId);
         requireMayDecide(row.getApprovalTier());
         return routing.approveAmendment(approvalId, comment, actingUserId());
@@ -89,8 +98,9 @@ public class AmendmentApprovalBff {
 
     public AmendmentRoutingView reject(Long quoteId, Long approvalId, String reason, String comment) {
         requirePositiveQuoteId(quoteId);
+        requirePositiveApprovalId(approvalId);
         if (reason == null || reason.isBlank()) {
-            throw new BusinessException("rejectionReason is required",
+            throw new BusinessException("reason is required",
                     HttpStatus.BAD_REQUEST, INVALID_REQUEST_CODE);
         }
         AmendmentRoutingView row = requireRow(quoteId, approvalId);
