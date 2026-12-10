@@ -59,6 +59,10 @@ class AmendmentWorkflow {
     static final String APPROVAL_REF_TENANT_MISMATCH = "APPROVAL_REF_TENANT_MISMATCH";
     static final String APPROVAL_REF_NOT_APPROVED = "APPROVAL_REF_NOT_APPROVED";
     static final String APPROVAL_REF_SUPERSEDED = "APPROVAL_REF_SUPERSEDED";
+    static final String APPROVAL_REF_WRONG_TYPE = "APPROVAL_REF_WRONG_TYPE";
+    static final String APPROVAL_REF_QUOTE_MISMATCH = "APPROVAL_REF_QUOTE_MISMATCH";
+    /** OQ-560-5 G5-A: amendment approvals are approval-routing CONTRACT_MODIFICATION rows on the continuation quote. */
+    static final String AMENDMENT_APPROVAL_TYPE = "CONTRACT_MODIFICATION";
     static final String APPROVAL_VERIFIER_UNAVAILABLE = "APPROVAL_VERIFIER_UNAVAILABLE";
 
     private static final String CREATE = "CREATE";
@@ -472,9 +476,16 @@ class AmendmentWorkflow {
             throw AmendmentCommandException.approvalRefRefused(
                     document.getId(), APPROVAL_REF_TENANT_MISMATCH, "tenantId is required to verify approvalRef", context);
         }
+        List<String> quoteIds = continuationQuoteIds(document);
+        if (quoteIds.isEmpty()) {
+            throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_QUOTE_MISMATCH,
+                    "Amendment revision has no target quote to bind the approval reference to", context);
+        }
         ApprovalRefVerifier.ApprovalRefVerificationResult result = approvalRefVerifier == null
                 ? ApprovalRefVerifier.ApprovalRefVerificationResult.unavailable()
-                : approvalRefVerifier.verify(approvalRef.trim(), context.tenantId().toString());
+                : approvalRefVerifier.verify(approvalRef.trim(), context.tenantId().toString(),
+                        AMENDMENT_APPROVAL_TYPE, quoteIds);
         if (result == null) {
             result = ApprovalRefVerifier.ApprovalRefVerificationResult.unavailable();
         }
@@ -498,10 +509,33 @@ class AmendmentWorkflow {
             case SUPERSEDED -> throw AmendmentCommandException.approvalRefRefused(
                     document.getId(), APPROVAL_REF_SUPERSEDED,
                     "Approval reference has been superseded", context);
+            case WRONG_TYPE -> throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_WRONG_TYPE,
+                    "Approval reference is not a " + AMENDMENT_APPROVAL_TYPE + " approval", context);
+            case QUOTE_MISMATCH -> throw AmendmentCommandException.approvalRefRefused(
+                    document.getId(), APPROVAL_REF_QUOTE_MISMATCH,
+                    "Approval reference does not belong to this amendment's quote", context);
             default -> throw AmendmentCommandException.approvalRefRefused(
                     document.getId(), APPROVAL_VERIFIER_UNAVAILABLE,
                     "Approval reference verification service is unavailable", context);
         }
+    }
+
+    /** The current revision's target (continuation) quote uuid, then its numeric id and quote number when known. */
+    private List<String> continuationQuoteIds(AmendmentDocument document) {
+        AmendmentDocumentRevision current = document.getCurrentRevisionNo() == null
+                ? null : revision(document.getId(), document.getCurrentRevisionNo());
+        UUID quoteId = current == null ? null : current.getTargetQuoteId();
+        if (quoteId == null) {
+            return List.of();
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        ids.add(quoteId.toString());
+        List<String> aliases = legalReviewEvidence == null ? null : legalReviewEvidence.quoteIdentifiers(quoteId);
+        if (aliases != null) {
+            aliases.stream().filter(alias -> alias != null && !alias.isBlank()).map(String::trim).forEach(ids::add);
+        }
+        return List.copyOf(ids);
     }
 
     private AmendmentOutcome acceptTx(UUID id, int version, CommandContext context) {

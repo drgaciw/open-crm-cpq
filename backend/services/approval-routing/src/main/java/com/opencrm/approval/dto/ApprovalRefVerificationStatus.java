@@ -8,5 +8,9 @@ public enum ApprovalRefVerificationStatus {
     NOT_FOUND,
     TENANT_MISMATCH,
     NOT_APPROVED,
-    SUPERSEDED
+    SUPERSEDED,
+    /** Same-tenant row whose {@code approval_type} is not the type the caller expects (or the expected type is unknown). */
+    WRONG_TYPE,
+    /** Same-tenant row whose {@code quote_id} matches none of the caller's quote identifiers. */
+    QUOTE_MISMATCH
 }

@@ -2,6 +2,7 @@ package com.opencrm.approval.service;
 
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
+import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.dto.ApprovalRefVerificationDto;
 import com.opencrm.approval.dto.ApprovalRefVerificationStatus;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
@@ -9,6 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -27,6 +31,19 @@ public class ApprovalRefVerificationService {
 
     @Transactional(readOnly = true)
     public ApprovalRefVerificationDto verify(String ref, String tenantId) {
+        return verify(ref, tenantId, null, null);
+    }
+
+    /**
+     * Scoped verification. When {@code expectedType} is given, the row's {@code approval_type} must equal it
+     * ({@link ApprovalRefVerificationStatus#WRONG_TYPE} otherwise, including an unknown type name). When
+     * {@code expectedQuoteIds} is given, the row's {@code quote_id} must equal one of them, ignoring case
+     * ({@link ApprovalRefVerificationStatus#QUOTE_MISMATCH} otherwise, including a list of blanks only). Both scope
+     * checks run after the tenant check, so a cross-tenant row still answers TENANT_MISMATCH without metadata.
+     */
+    @Transactional(readOnly = true)
+    public ApprovalRefVerificationDto verify(String ref, String tenantId, String expectedType,
+                                             Collection<String> expectedQuoteIds) {
         String rawRef = trimToNull(ref);
         if (rawRef == null) {
             return ApprovalRefVerificationDto.notFound();
@@ -48,6 +65,25 @@ public class ApprovalRefVerificationService {
         }
         if (scope.enforced() && !scope.tenantId().equals(entityTenant)) {
             return ApprovalRefVerificationDto.tenantMismatch();
+        }
+
+        String typeName = trimToNull(expectedType);
+        if (typeName != null && !typeMatches(entity.getApprovalType(), typeName)) {
+            return new ApprovalRefVerificationDto(
+                    false,
+                    ApprovalRefVerificationStatus.WRONG_TYPE,
+                    entity.getId(),
+                    entity.getStatus(),
+                    entityTenant);
+        }
+        if (expectedQuoteIds != null && !expectedQuoteIds.isEmpty()
+                && !quoteMatches(entity.getQuoteId(), expectedQuoteIds)) {
+            return new ApprovalRefVerificationDto(
+                    false,
+                    ApprovalRefVerificationStatus.QUOTE_MISMATCH,
+                    entity.getId(),
+                    entity.getStatus(),
+                    entityTenant);
         }
 
         if (entity.getStatus() == ApprovalStatus.SUPERSEDED || entity.getSupersededBy() != null) {
@@ -94,6 +130,26 @@ public class ApprovalRefVerificationService {
         } catch (NumberFormatException ex) {
             return Optional.empty();
         }
+    }
+
+    private static boolean typeMatches(ApprovalType actual, String expectedName) {
+        try {
+            return actual == ApprovalType.valueOf(expectedName.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private static boolean quoteMatches(String actualQuoteId, Collection<String> expectedQuoteIds) {
+        String actual = trimToNull(actualQuoteId);
+        if (actual == null) {
+            return false;
+        }
+        return expectedQuoteIds.stream()
+                .filter(Objects::nonNull)
+                .map(ApprovalRefVerificationService::trimToNull)
+                .filter(Objects::nonNull)
+                .anyMatch(actual::equalsIgnoreCase);
     }
 
     private static boolean isAllAsciiDigits(String value) {
