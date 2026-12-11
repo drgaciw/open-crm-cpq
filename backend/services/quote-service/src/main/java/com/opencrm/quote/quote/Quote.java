@@ -145,6 +145,11 @@ public class Quote extends BaseEntity {
     @Builder.Default
     private boolean rampScheduleStale = false;
 
+    /** DRG-996: general stale-pricing flag covering both flat and ramp quotes. */
+    @Column(name = "price_stale", nullable = false)
+    @Builder.Default
+    private boolean priceStale = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_state", length = 30)
     @Builder.Default

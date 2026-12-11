@@ -99,6 +99,7 @@ final class AssetRenewalDrafts {
                 .endDate(plan.endDate())
                 .continuationRequestJson(write(stored))
                 .rampScheduleStale(true)
+                .priceStale(true)
                 .build();
         quote = quotes.save(quote);
         int sort = 0;

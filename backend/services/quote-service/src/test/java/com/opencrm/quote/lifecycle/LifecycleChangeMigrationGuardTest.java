@@ -44,7 +44,8 @@ class LifecycleChangeMigrationGuardTest {
             "V1_24__quote_line_margin_fraction.sql",
             "V1_27__quote_versions.sql",
             "V1_28__quote_deal_room.sql",
-            "V1_29__widen_lifecycle_change_intents.sql");
+            "V1_29__widen_lifecycle_change_intents.sql",
+            "V1_30__quote_price_stale.sql");
 
     @Test
     @DisplayName("quote-service has exactly these versions, including lifecycle validation evidence")

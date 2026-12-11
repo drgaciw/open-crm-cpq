@@ -313,6 +313,7 @@ public class QuoteLineItemService {
         quote.setSubtotal(subtotal);
         quote.setTotalDiscount(totalDiscount);
         quote.setTotalAmount(subtotal.subtract(totalDiscount));
+        quote.setPriceStale(true);
         if (items.stream().anyMatch(RampScheduleViews::hasSteps)
                 || com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote) != null) {
             quote.setRampScheduleStale(true);
@@ -363,6 +364,7 @@ public class QuoteLineItemService {
             rampScheduleGuard.invalidateOnEdit(quote, previousAuthoring);
             // Every line is checked against the new term before calculate/submit can proceed.
             quote.setRampScheduleStale(true);
+            quote.setPriceStale(true);
             Quote saved = quoteRepository.saveAndFlush(quote);
             // DRG-716 P04: one commercial decision row in this transaction, after the version check and flush.
             // A failed insert rolls the whole save back; a 409 loser never reaches this line.

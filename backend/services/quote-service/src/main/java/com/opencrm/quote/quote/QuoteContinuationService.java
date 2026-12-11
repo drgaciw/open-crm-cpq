@@ -151,7 +151,7 @@ public class QuoteContinuationService {
                 .targetSubscriptionNumber(target.getSubscriptionNumber())
                 .observedRevision(target.getCommercialRevision()).subscriptionEffectiveDate(effective)
                 .durationInMonths(plan.termMonths()).startDate(plan.startDate()).endDate(plan.endDate())
-                .continuationRequestJson(write(request)).rampScheduleStale(true).build();
+                .continuationRequestJson(write(request)).rampScheduleStale(true).priceStale(true).build();
         quote=quotes.save(quote);
         BigDecimal initial=plan.initialProration() == null ? plan.periods().getFirst().unitPrice() : plan.initialProration().getNetUnitPrice();
         // DRG-448: the continuation quote is new and has exactly this one line, so it is line 1.
@@ -202,6 +202,7 @@ public class QuoteContinuationService {
                 .endDate(multiPlan.endDate())
                 .continuationRequestJson(write(request))
                 .rampScheduleStale(true)
+                .priceStale(true)
                 .build();
         quote = quotes.save(quote);
         for (QuoteContinuationPolicy.PlannedLine planned : multiPlan.lines()) {
@@ -771,6 +772,7 @@ public class QuoteContinuationService {
                 .endDate(plan.endDate())
                 .continuationRequestJson(write(request))
                 .rampScheduleStale(true)
+                .priceStale(true)
                 .build();
         quote = quotes.save(quote);
         recordStartFromScratchRenewalDecision(quote, request, target, plan, effective);
