@@ -33,6 +33,13 @@ export const appRoutes: Route[] = [
           import('@frontend/crm-deals').then((m) => m.DEAL_ROUTES),
       },
       {
+        path: 'crm-wizard',
+        loadComponent: () =>
+          import('./crm-wizard/crm-lifecycle-wizard.component').then(
+            (m) => m.CrmLifecycleWizardComponent,
+          ),
+      },
+      {
         path: 'catalog',
         loadChildren: () =>
           import('@frontend/cpq-catalog').then((m) => m.CATALOG_ROUTES),
