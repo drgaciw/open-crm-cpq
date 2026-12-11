@@ -382,6 +382,8 @@ export interface QuoteDto {
   exitArr?: number;
   /** Authoring changed since pricing. Submit/send/accept require successful recalculation. */
   rampScheduleStale?: boolean;
+  /** DRG-996: General stale-pricing flag covering both flat and ramp quotes. */
+  priceStale?: boolean;
   /** Worst-period policy explanation; absent on flat quotes and older payloads. */
   rampGovernance?: RampGovernance;
   approvalState?: QuoteApprovalState;
