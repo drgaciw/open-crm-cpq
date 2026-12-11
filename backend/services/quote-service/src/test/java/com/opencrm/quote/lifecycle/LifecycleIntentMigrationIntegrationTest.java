@@ -41,7 +41,7 @@ class LifecycleIntentMigrationIntegrationTest {
 
     @Test
     void v129AcceptsAllNineCanonicalIntentsRejectsLegacyAndSupportsRollbackAndRemigrate() throws Exception {
-        migrations(null).migrate();
+        migrations("1.29").migrate();
 
         try (Connection connection = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
@@ -82,7 +82,7 @@ class LifecycleIntentMigrationIntegrationTest {
                     .isEqualTo("23514");
 
             // Re-migrate cleanly and verify V1_29 restored
-            migrations(null).migrate();
+            migrations("1.29").migrate();
             try (Statement st = connection.createStatement();
                  var rs = st.executeQuery("SELECT count(*) FROM quote.flyway_schema_history WHERE version = '1.29' AND success = true")) {
                 assertThat(rs.next()).isTrue();
