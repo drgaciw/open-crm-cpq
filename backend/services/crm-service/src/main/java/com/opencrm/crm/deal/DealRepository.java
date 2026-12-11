@@ -52,6 +52,13 @@ public interface DealRepository extends JpaRepository<Deal, Long> {
     Page<Deal> findByOwnerIdAndDeletedFalse(String ownerId, Pageable pageable);
 
     /**
+     * Find all non-deleted deals (unpaginated, for read-only analytics such as DRG-503 win/loss and forecast).
+     * Archiving sets {@code is_deleted = true}, so archived deals are excluded automatically.
+     */
+    @EntityGraph(attributePaths = {"organization"})
+    List<Deal> findAllByDeletedFalse();
+
+    /**
      * Find all non-deleted deals.
      */
     @EntityGraph(attributePaths = {"organization", "primaryContact"})
