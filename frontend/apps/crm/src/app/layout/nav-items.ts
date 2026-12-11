@@ -63,6 +63,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['deals', 'pipeline'],
   },
   {
+    id: 'nav-crm-wizard',
+    group: 'CRM',
+    label: 'CRM Wizard',
+    route: '/crm-wizard',
+    icon: 'auto_awesome',
+    keywords: ['wizard', 'lifecycle', 'suspect', 'prospect', 'lead', 'opportunity'],
+  },
+  {
     id: 'nav-catalog',
     group: 'CPQ',
     label: 'Catalog',

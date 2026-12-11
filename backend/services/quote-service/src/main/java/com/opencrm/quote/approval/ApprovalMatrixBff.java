@@ -56,6 +56,10 @@ public class ApprovalMatrixBff {
             throw new BusinessException("Quote must be in DRAFT or IN_REVIEW to submit for approval",
                     "INVALID_STATUS_TRANSITION");
         }
+        if (quote.isPriceStale() && !quote.isRampScheduleStale()) {
+            throw new BusinessException("Quote pricing is stale; recalculate before continuing",
+                    HttpStatus.CONFLICT, "STALE_PRICE");
+        }
         QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
         if (!verdict.configured()) {
             throw new BusinessException("Commercial policy evaluation is not available",

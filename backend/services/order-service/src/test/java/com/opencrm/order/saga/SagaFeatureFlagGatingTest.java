@@ -3,6 +3,8 @@ package com.opencrm.order.saga;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.audit.AuditTrailService;
 import com.opencrm.common.event.OutboxEventRepository;
+import com.opencrm.order.audit.DeliveryAuditConfiguration;
+import com.opencrm.order.audit.DeliveryAuditController;
 import com.opencrm.order.event.OrderCommandKafkaListener;
 import com.opencrm.order.saga.config.OrderOutboxAutoConfiguration;
 import com.opencrm.order.saga.config.SagaConfiguration;
@@ -52,7 +54,9 @@ class SagaFeatureFlagGatingTest {
                     OrderReplySagaListener.class,
                     ScheduledSagaDeadlineSweeper.class,
                     SagaObservabilityService.class,
-                    SagaObservabilityController.class
+                    SagaObservabilityController.class,
+                    DeliveryAuditConfiguration.class,
+                    DeliveryAuditController.class
             );
 
     private final ApplicationContextRunner nonJpaRunner = new ApplicationContextRunner()
@@ -78,6 +82,7 @@ class SagaFeatureFlagGatingTest {
             assertThat(context).doesNotHaveBean(OrderReplySagaListener.class);
             assertThat(context).doesNotHaveBean(ScheduledSagaDeadlineSweeper.class);
             assertThat(context).doesNotHaveBean(SagaObservabilityController.class);
+            assertThat(context).doesNotHaveBean(DeliveryAuditController.class);
             assertThat(context.getBean(SagaCommandPort.class)).isInstanceOf(OutboxSagaCommandPort.class);
         });
     }
@@ -94,6 +99,7 @@ class SagaFeatureFlagGatingTest {
                     assertThat(context).hasSingleBean(OrderReplySagaListener.class);
                     assertThat(context).hasSingleBean(ScheduledSagaDeadlineSweeper.class);
                     assertThat(context).hasSingleBean(SagaObservabilityController.class);
+                    assertThat(context).hasSingleBean(DeliveryAuditController.class);
                     assertThat(context.getBean(SagaCommandPort.class)).isInstanceOf(OutboxSagaCommandPort.class);
                 });
     }

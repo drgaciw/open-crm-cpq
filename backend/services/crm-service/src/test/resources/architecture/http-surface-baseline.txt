@@ -20,6 +20,8 @@ GET /api/v1/contacts/{subjectId}/facts/proposals -> RECORDS:FactController
 GET /api/v1/deal-registrations -> PIPELINE:DealRegistrationController
 GET /api/v1/deal-registrations/{id} -> PIPELINE:DealRegistrationController
 GET /api/v1/deals -> PIPELINE:DealController
+GET /api/v1/deals/analytics/forecast -> PIPELINE:WinLossForecastController
+GET /api/v1/deals/analytics/win-loss -> PIPELINE:WinLossForecastController
 GET /api/v1/deals/pipeline -> PIPELINE:DealController
 GET /api/v1/deals/search -> PIPELINE:DealController
 GET /api/v1/deals/{dealId}/buying-roles -> PIPELINE:DealBuyingRoleController
