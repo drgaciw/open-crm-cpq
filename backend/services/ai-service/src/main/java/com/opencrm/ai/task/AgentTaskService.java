@@ -2,11 +2,14 @@ package com.opencrm.ai.task;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.ai.ledger.AgentSpendMeteringService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -25,6 +28,12 @@ public class AgentTaskService {
     private final Clock clock;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactions;
+    private AgentSpendMeteringService spendMeteringService;
+
+    @Autowired(required = false)
+    public void setSpendMeteringService(AgentSpendMeteringService spendMeteringService) {
+        this.spendMeteringService = spendMeteringService;
+    }
 
     @Autowired
     public AgentTaskService(AgentTaskRepository repository, AgentTaskProperties properties,
@@ -53,6 +62,71 @@ public class AgentTaskService {
             }
             return winner;
         }
+    }
+
+    /**
+     * DRG-511 (A7.2): Schedules enqueue strictly after the surrounding business transaction commits so a
+     * rolled-back business transaction schedules NOTHING. Non-transactional callers enqueue immediately.
+     */
+    public AgentTaskEnqueueOutcome enqueueAfterCommit(AgentTaskEnqueue request) {
+        validate(request);
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    enqueueWithSaturationGuard(request);
+                }
+            });
+            return AgentTaskEnqueueOutcome.deferredAfterCommit();
+        }
+        return enqueueWithSaturationGuard(request);
+    }
+
+    /**
+     * DRG-511 (A7.1, A7.2): Deduplicates active retries and degrades non-throwing to
+     * {@code DROPPED_SATURATION} when the tenant's pending queue depth reaches the configured cap.
+     */
+    public AgentTaskEnqueueOutcome enqueueWithSaturationGuard(AgentTaskEnqueue request) {
+        return enqueueWithSaturationGuard(request, properties.getMaxPendingPerTenant());
+    }
+
+    public AgentTaskEnqueueOutcome enqueueWithSaturationGuard(AgentTaskEnqueue request, int maxPendingPerTenant) {
+        validate(request);
+        Optional<AgentTask> existing = transactions.execute(status -> findUnfinished(request));
+        if (existing != null && existing.isPresent()) {
+            return AgentTaskEnqueueOutcome.deduplicated(existing.get());
+        }
+        if (maxPendingPerTenant > 0) {
+            long pending = repository.countUnfinishedByTenant(request.tenantId());
+            if (pending >= maxPendingPerTenant) {
+                UUID auditId = recordSaturationAudit(request);
+                return AgentTaskEnqueueOutcome.droppedSaturation(auditId, "QUEUE_DEPTH_SATURATED");
+            }
+        }
+        AgentTask saved = enqueue(request);
+        return AgentTaskEnqueueOutcome.enqueued(saved);
+    }
+
+    /**
+     * DRG-511 (A7.2): Strictly tenant-scoped task lookup returning empty for foreign tenants.
+     */
+    public Optional<AgentTask> findForTenant(String tenantId, UUID id) {
+        if (tenantId == null || id == null) {
+            return Optional.empty();
+        }
+        return repository.findByIdAndTenantId(id, tenantId);
+    }
+
+    private UUID recordSaturationAudit(AgentTaskEnqueue request) {
+        if (spendMeteringService == null) {
+            return UUID.randomUUID();
+        }
+        String taskKey = request.kind() + ":" + request.subjectType() + ":" + request.subjectId();
+        String idemKey = "saturation:" + taskKey + ":" + now();
+        return spendMeteringService.recordSaturationDrop(
+                request.tenantId(), taskKey, idemKey, "agent-task-queue", "QUEUE",
+                "INTERNAL_SENSITIVE", "QUEUE_DEPTH_SATURATED");
     }
 
     public List<AgentTask> claim(String leaseOwner, int limit) {
