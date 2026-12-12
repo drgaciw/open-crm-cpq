@@ -66,6 +66,7 @@ public class ApprovalMatrixService {
 
     private static final Set<String> DEFINERS = Set.of(DEAL_DESK, SALES_VP, CFO, ADMIN);
     private static final Set<ApprovalStatus> OPEN = EnumSet.of(ApprovalStatus.PENDING);
+    private static final Set<ApprovalStatus> APPROVED = EnumSet.of(ApprovalStatus.APPROVED);
 
     private final ApprovalMatrixRepository approvalMatrixRepository;
     private final ApprovalRequestRepository approvalRequestRepository;
@@ -150,6 +151,12 @@ public class ApprovalMatrixService {
             throw new BusinessException("Unsupported verdict", "INVALID_VERDICT");
         }
 
+        String quoteAccountId = blankToNull(request.getQuoteAccountId());
+        String policyVersion = blankToNull(request.getPolicyVersion());
+        String lifecycleRevision = blankToNull(request.getLifecycleRevision());
+        String calculationDigest = blankToNull(request.getCalculationDigest());
+        String evaluatedPeriodsJson = blankToNull(request.getEvaluatedPeriodsJson());
+
         List<ApprovalRequest> open = approvalRequestRepository
                 .findByQuoteIdAndDeletedFalseAndStatusIn(quoteId, OPEN).stream()
                 .filter(row -> tenantId.equals(row.getTenantId()))
@@ -157,12 +164,28 @@ public class ApprovalMatrixService {
                 .filter(row -> !cancelIfRouteRejected(row))
                 .toList();
         if (!open.isEmpty()) {
-            boolean sameVersion = open.stream().allMatch(row -> quoteVersion.equals(row.getQuoteVersion()));
-            if (!sameVersion) {
+            boolean sameVersionAndBinding = open.stream().allMatch(row ->
+                    quoteVersion.equals(row.getQuoteVersion())
+                    && bindingMatches(row, policyVersion, lifecycleRevision, calculationDigest));
+            if (!sameVersionAndBinding) {
                 throw new BusinessException("An approval route is already open for this quote",
                         HttpStatus.CONFLICT, "APPROVAL_ALREADY_OPEN");
             }
             return approvalRequestMapper.toDtoList(open);
+        }
+
+        if (calculationDigest != null) {
+            List<ApprovalRequest> matchingApproved = approvalRequestRepository
+                    .findByQuoteIdAndDeletedFalseAndStatusIn(quoteId, APPROVED).stream()
+                    .filter(row -> tenantId.equals(row.getTenantId()))
+                    .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
+                    .filter(row -> quoteVersion.equals(row.getQuoteVersion()))
+                    .filter(row -> quoteAccountId == null || quoteAccountId.equals(row.getAccountId()))
+                    .filter(row -> bindingMatches(row, policyVersion, lifecycleRevision, calculationDigest))
+                    .toList();
+            if (!matchingApproved.isEmpty()) {
+                return approvalRequestMapper.toDtoList(matchingApproved);
+            }
         }
 
         ApprovalMatrixResolver.ResolvedRoute route = ApprovalMatrixResolver.resolve(
@@ -175,7 +198,6 @@ public class ApprovalMatrixService {
         Instant submittedAt = Instant.now();
         int firstStep = route.steps().get(0).order();
         Instant firstDeadline = submittedAt.plus(Duration.parse(slaWindowText.trim()));
-        String quoteAccountId = blankToNull(request.getQuoteAccountId());
         for (ApprovalMatrixResolver.ResolvedStep step : route.steps()) {
             String breaches = String.join(",", step.breachTypes());
             for (QuoteApprovalTier role : step.roles()) {
@@ -187,6 +209,10 @@ public class ApprovalMatrixService {
                         .status(ApprovalStatus.PENDING)
                         .tenantId(tenantId)
                         .accountId(quoteAccountId)
+                        .policyVersion(policyVersion)
+                        .lifecycleRevision(lifecycleRevision)
+                        .calculationDigest(calculationDigest)
+                        .evaluatedPeriodsJson(evaluatedPeriodsJson)
                         .matrixId(matrix.getId())
                         .matrixVersion(matrix.getMatrixVersion())
                         .routingStep(step.order())
@@ -560,6 +586,13 @@ public class ApprovalMatrixService {
             return left == null && right == null;
         }
         return left.compareTo(right) == 0;
+    }
+
+    private static boolean bindingMatches(ApprovalRequest row, String policyVersion,
+                                          String lifecycleRevision, String calculationDigest) {
+        return java.util.Objects.equals(blankToNull(row.getPolicyVersion()), policyVersion)
+                && java.util.Objects.equals(blankToNull(row.getLifecycleRevision()), lifecycleRevision)
+                && java.util.Objects.equals(blankToNull(row.getCalculationDigest()), calculationDigest);
     }
 
     private static String blankToNull(String value) {
