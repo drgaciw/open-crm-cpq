@@ -365,6 +365,8 @@ export interface QuoteDto {
   endDate?: string;
   /** ValidityPeriod: the date through which this quote is valid (ISO date string). */
   validUntil?: string;
+  /** DRG-996 (A7): inclusive date through which a SENT offer's pricing stays guaranteed. Distinct from validUntil. */
+  priceGuaranteeEndDate?: string | null;
   /** Continuation target subscription number when this quote is a typed continuation. */
   targetSubscriptionNumber?: string;
   observedRevision?: number;
@@ -384,6 +386,8 @@ export interface QuoteDto {
   rampScheduleStale?: boolean;
   /** DRG-996: General stale-pricing flag covering both flat and ramp quotes. */
   priceStale?: boolean;
+  /** DRG-996 (A3) / DRG-1025: server-computed SHA-256 commercial dependency digest. */
+  commercialDependencyDigest?: string | null;
   /** Worst-period policy explanation; absent on flat quotes and older payloads. */
   rampGovernance?: RampGovernance;
   approvalState?: QuoteApprovalState;
@@ -415,6 +419,8 @@ export interface QuoteCreateRequest {
   endDate?: string;
   /** ValidityPeriod: the date through which this quote is valid. Defaults server-side when omitted. */
   validUntil?: string;
+  /** DRG-996 (A7): inclusive date through which a SENT offer's pricing stays guaranteed. Distinct from validUntil. */
+  priceGuaranteeEndDate?: string | null;
   notes?: string;
 }
 
@@ -436,6 +442,8 @@ export interface QuoteUpdateRequest {
   clearStartDate?: boolean;
   clearEndDate?: boolean;
   validUntil?: string;
+  /** DRG-996 (A7): inclusive date through which a SENT offer's pricing stays guaranteed. Distinct from validUntil. */
+  priceGuaranteeEndDate?: string | null;
   notes?: string;
 }
 
