@@ -62,7 +62,10 @@ class CatalogRoleRulesFitnessTest {
     }
 
     /** Read-only POSTs that must stay open to any authenticated caller. */
-    private static final java.util.Set<String> READ_ONLY_POSTS = java.util.Set.of("/api/v1/configuration/validate");
+    private static final java.util.Set<String> READ_ONLY_POSTS = java.util.Set.of(
+            "/api/v1/configuration/validate",
+            "/api/v1/products/eligibility/evaluate",
+            "/api/v1/products/eligibility/re-evaluate");
 
     /**
      * DRG-599: commercial dispute-open POSTs permitted for commercial roles (CPQ.User/DealDesk/SalesVP/CFO/Admin)
