@@ -30,10 +30,10 @@ public class CommitmentController {
 
     @PostMapping("/close")
     @Operation(summary = "Admin: close or correct a recorded minimum-spend period",
-            description = "CAM resolves terms, grants and billed tiers by tenant, agreement ID, version, "
-                    + "period start and billed evidence reference. Unknown records return 404. "
-                    + "Revision 1 has no parent. Corrections name the prior settlement and replacement evidence. "
-                    + "Duplicate inputs replay the stored result; conflicting closes return 409.")
+            description = "CAM selects the latest recorded agreement version and billed statement for the "
+                    + "tenant, agreement ID and period start. Unknown versions or periods return 404. "
+                    + "A stale version or mismatched optional revision, supersedes or billedEvidenceRef "
+                    + "assertion returns 409. Retries replay the settlement; new statements create linked corrections.")
     public ApiResponse<Settlement> close(@RequestBody ClosePeriod request) {
         var user = SecurityUtils.getCurrentUser().orElseThrow(CommitmentController::forbidden);
         return ApiResponse.success(service.close(tenant(user), user.getUserId(), request));

@@ -22,36 +22,32 @@ public class MinimumSpendService {
     @Transactional
     public Settlement close(UUID tenant, String actor, ClosePeriod request) {
         checkAccess(tenant);
-        require(key(actor) && request != null && request.revision() > 0 && key(request.agreementId())
-                        && request.agreementVersion() > 0 && request.periodStart() != null
-                        && key(request.billedEvidenceRef()),
-                "Actor, agreement ID and version, period start, revision and billed evidence reference required");
+        require(key(actor) && request != null && key(request.agreementId())
+                        && request.agreementVersion() > 0 && request.periodStart() != null,
+                "Actor, agreement ID and version, and period start required");
         // Serialize even the first close. Version is evidence, not part of the period's identity.
         ledger.lock(tenant, request.agreementId());
         var recorded = ledger.recorded(tenant, request.agreementId(), request.agreementVersion(), request.periodStart())
-                .orElseThrow(() -> new BusinessException("Agreement period not found", HttpStatus.NOT_FOUND,
-                        "COMMITMENT_AGREEMENT_NOT_FOUND"));
+                .orElseThrow(MinimumSpendService::notFound);
         var a = recorded.agreement();
         if (!a.id().equals(request.agreementId()) || a.version() != request.agreementVersion()
                 || !a.start().equals(request.periodStart())) throw conflict();
-        var charges = recorded.billedEvidence().get(request.billedEvidenceRef());
-        if (charges == null) {
-            throw new BusinessException("Billed evidence not found", HttpStatus.NOT_FOUND,
-                    "COMMITMENT_EVIDENCE_NOT_FOUND");
-        }
-        var input = new Settlement.Input(a, request.revision(), request.supersedes(), charges,
-                recorded.newCredits(), request.billedEvidenceRef());
-        var existing = ledger.find(tenant, a.id(), a.start(), input.revision());
-        if (existing.isPresent()) {
-            if (!existing.get().input().equals(input)) throw conflict();
-            return existing.get();
-        }
-
+        String ref = recorded.latestStatement().orElseThrow(MinimumSpendService::notFound);
         var latest = ledger.latest(tenant, a.id());
+        boolean frozen = latest.isPresent() && latest.get().input().agreement().start().isAfter(a.start());
+        var current = frozen ? ledger.latestForPeriod(tenant, a.id(), a.start())
+                : latest.filter(row -> row.input().agreement().start().equals(a.start()));
+        var input = resolveInput(recorded, ref, current.orElse(null));
+        if ((request.revision() != null && request.revision() != input.revision())
+                || (request.supersedes() != null && !request.supersedes().equals(input.supersedes()))
+                || (request.billedEvidenceRef() != null && !request.billedEvidenceRef().equals(ref))) throw conflict();
+        if (current.isPresent() && current.get().input().equals(input)) return current.get();
+        // A closed period can still replay, but changing its carry would invalidate downstream debits.
+        if (frozen) throw conflict();
+
         var opening = new ArrayList<Credit>();
         Result previous = null;
-        if (input.revision() == 1) {
-            if (input.supersedes() != null) throw conflict();
+        if (current.isEmpty()) {
             if (latest.isPresent()) {
                 var prior = latest.get();
                 if (!a.start().isAfter(prior.input().agreement().end())) throw conflict();
@@ -60,13 +56,7 @@ public class MinimumSpendService {
             opening.addAll(input.newCredits());
         } else {
             // A correction replays the original opening balances, not the already drawn balances.
-            // Rewriting an older period after its carry was used would invalidate downstream debits.
-            var parent = latest.orElseThrow(MinimumSpendService::conflict);
-            if (!parent.id().equals(input.supersedes()) || input.revision() != parent.input().revision() + 1
-                    || !parent.input().agreement().equals(a) || !parent.input().newCredits().equals(input.newCredits())) {
-                throw conflict();
-            }
-            previous = parent.result();
+            previous = current.get().result();
             previous.drawdowns().forEach(draw -> opening.add(draw.credit()));
         }
         var result = calculate(a, input.charges(), opening);
@@ -79,6 +69,28 @@ public class MinimumSpendService {
         var row = new Settlement(id, tenant, actor, input, result, event);
         ledger.append(row);
         return row;
+    }
+
+    private static Settlement.Input resolveInput(RecordedAgreement recorded, String ref, Settlement current) {
+        var charges = recorded.billedEvidence().get(ref);
+        if (current == null) {
+            return new Settlement.Input(recorded.agreement(), 1, null, charges, recorded.newCredits(), ref);
+        }
+        var prior = current.input();
+        if (!prior.agreement().equals(recorded.agreement()) || !prior.newCredits().equals(recorded.newCredits())) {
+            throw conflict();
+        }
+        if (prior.billedEvidenceRef().equals(ref)) {
+            if (!prior.charges().equals(charges)) throw conflict();
+            return prior;
+        }
+        return new Settlement.Input(recorded.agreement(), prior.revision() + 1, current.id(),
+                charges, recorded.newCredits(), ref);
+    }
+
+    private static BusinessException notFound() {
+        return new BusinessException("Agreement period not found", HttpStatus.NOT_FOUND,
+                "COMMITMENT_AGREEMENT_NOT_FOUND");
     }
 
     @Transactional(readOnly = true)

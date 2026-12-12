@@ -7,6 +7,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,21 +22,27 @@ class MinimumSpendServiceTest {
     static final UUID TENANT = UUID.randomUUID();
     static final RecordedAgreement RECORDED = new RecordedAgreement(TERMS,
             List.of(credit("grant", 1, 9000, END.plusYears(2), Treatment.PAYMENT)),
-            Map.of("invoice-1", List.of(usage("8700")), "invoice-2", List.of(usage("11200")),
-                    "invoice-3", List.of(usage("11000"))));
+            Map.of("invoice-1", List.of(usage("8700"))));
     private final Map<UUID, List<RecordedAgreement>> agreements = new HashMap<>(Map.of(TENANT, List.of(RECORDED)));
     private final List<Settlement> rows = new ArrayList<>();
     private final CommitmentLedger ledger = new CommitmentLedger() {
         public void lock(UUID tenant, String agreement) {}
         public Optional<RecordedAgreement> recorded(UUID tenant, String id, int version, LocalDate start) {
-            return agreements.getOrDefault(tenant, List.of()).stream().filter(record -> {
+            var period = agreements.getOrDefault(tenant, List.of()).stream().filter(record -> {
                 var terms = record.agreement();
-                return terms.id().equals(id) && terms.version() == version && terms.start().equals(start);
-            }).findFirst();
+                return terms.id().equals(id) && terms.start().equals(start);
+            }).toList();
+            if (period.stream().noneMatch(r -> r.agreement().version() == version)) return Optional.empty();
+            return period.stream().max(Comparator.comparingInt(r -> r.agreement().version()));
         }
         public Optional<Settlement> latest(UUID tenant, String agreement) {
             return rows.reversed().stream().filter(s -> s.tenant().equals(tenant)
                     && s.input().agreement().id().equals(agreement)).findFirst();
+        }
+        public Optional<Settlement> latestForPeriod(UUID tenant, String agreement, LocalDate start) {
+            return rows.reversed().stream().filter(s -> s.tenant().equals(tenant)
+                    && s.input().agreement().id().equals(agreement)
+                    && s.input().agreement().start().equals(start)).findFirst();
         }
         public Optional<Settlement> find(UUID tenant, String agreement, LocalDate start, int revision) {
             return rows.stream().filter(s -> s.tenant().equals(tenant) && s.input().agreement().id().equals(agreement)
@@ -44,6 +51,88 @@ class MinimumSpendServiceTest {
         public void append(Settlement row) { rows.add(row); }
     };
     private final MinimumSpendService service = new MinimumSpendService(ledger, new CommitmentProperties(true));
+
+    private static ClosePeriod withoutAssertions() {
+        return JsonMapper.builder().build().readValue("""
+                {"agreementId":"A","agreementVersion":4,"periodStart":"2026-01-01"}
+                """, ClosePeriod.class);
+    }
+
+    private void recordTwoStatements() {
+        var json = JsonMapper.builder().build();
+        var snapshot = Map.of("agreement", TERMS, "newCredits", RECORDED.newCredits(),
+                "billedEvidence", Map.of("z-old", List.of(usage("11200")), "a-current", List.of(usage("8700"))),
+                "statementOrder", List.of("z-old", "a-current"));
+        agreements.put(TENANT, List.of(json.readValue(json.writeValueAsString(snapshot), RecordedAgreement.class)));
+    }
+
+    private void assertConflict(ClosePeriod request) {
+        assertThatThrownBy(() -> service.close(TENANT, "actor", request))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test
+    void camSettlesLatestRecordedStatementWithoutCallerSelection() {
+        recordTwoStatements();
+        var first = service.close(TENANT, "actor", withoutAssertions());
+        assertThat(first.input().billedEvidenceRef()).isEqualTo("a-current");
+        assertThat(first.input().revision()).isOne();
+        assertThat(first.input().supersedes()).isNull();
+        assertThat(first.result().due()).isEqualByComparingTo("1300");
+        assertThat(service.close(TENANT, "actor", input("a-current", 1, null))).isEqualTo(first);
+        assertThat(rows).containsExactly(first);
+    }
+
+    @Test
+    void olderStatementOrIncorrectCloseAssertionsConflictWithoutPosting() {
+        recordTwoStatements();
+        assertConflict(input("z-old", 1, null));
+        assertConflict(input("missing", 1, null));
+        assertConflict(input("a-current", 2, null));
+        assertConflict(input("a-current", 1, UUID.randomUUID()));
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void recordedButSupersededAgreementCannotBeClosed() {
+        var newer = new Agreement("A", 5, START, END, "USD", TERMS.rounding(), TERMS.minimum(),
+                Billing.PREPAID, Carry.EXPIRE, TERMS.eligibleSkus(), TERMS.excludedFees());
+        agreements.put(TENANT, List.of(new RecordedAgreement(newer, List.of(),
+                Map.of("invoice-1", List.of(usage("8700")))), RECORDED));
+        assertConflict(input("invoice-1", 1, null));
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void aNewStatementCreatesOneServerLinkedCorrectionAndOldAssertionsBecomeStale() {
+        agreements.put(TENANT, List.of(new RecordedAgreement(TERMS, RECORDED.newCredits(),
+                Map.of("z-old", List.of(usage("11200"))))));
+        var first = service.close(TENANT, "actor", input("z-old", 1, null));
+        assertConflict(input("z-old", 2, first.id()));
+        recordTwoStatements();
+        assertConflict(input("a-current", 1, null));
+        assertConflict(input("a-current", 2, UUID.randomUUID()));
+        var correction = service.close(TENANT, "actor", withoutAssertions());
+        assertThat(correction.input().revision()).isEqualTo(2);
+        assertThat(correction.input().supersedes()).isEqualTo(first.id());
+        assertThat(correction.event().supersedes()).isEqualTo(first.id());
+        assertThat(service.close(TENANT, "retry", withoutAssertions())).isEqualTo(correction);
+        assertConflict(input("z-old", 1, null));
+        assertThat(rows).containsExactly(first, correction);
+    }
+
+    @Test
+    void unorderedOrIncompleteStatementHistoryCannotBeSelectedByAssertion() {
+        var statements = Map.of("first", List.of(usage("8700")), "second", List.of(usage("11200")));
+        for (var order : List.of(List.<String>of(), List.of("first"), List.of("first", "first"))) {
+            agreements.put(TENANT, List.of(new RecordedAgreement(TERMS, List.of(), statements, order)));
+            assertThatThrownBy(() -> service.close(TENANT, "actor", input("first", 1, null)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+        assertThat(rows).isEmpty();
+    }
 
     @Test
     void closeResolvesRecordedTermsGrantsAndTierAmountsFromIdentifiersAlone() {
@@ -81,11 +170,13 @@ class MinimumSpendServiceTest {
     void unknownTenantAgreementVersionPeriodOrEvidenceCannotCreateASettlement() {
         for (var request : List.of(new ClosePeriod("X", 4, START, 1, null, "invoice-1"),
                 new ClosePeriod("A", 5, START, 1, null, "invoice-1"),
-                new ClosePeriod("A", 4, START.plusMonths(1), 1, null, "invoice-1"),
-                input("missing", 1, null))) {
+                new ClosePeriod("A", 3, START, null, null, null),
+                new ClosePeriod("A", 4, START.plusMonths(1), null, null, null))) {
             assertThatThrownBy(() -> service.close(TENANT, "actor", request))
-                    .isInstanceOfSatisfying(BusinessException.class,
-                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+                    .isInstanceOfSatisfying(BusinessException.class, e -> {
+                        assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                        assertThat(e.getErrorCode()).isEqualTo("COMMITMENT_AGREEMENT_NOT_FOUND");
+                    });
         }
         assertThatThrownBy(() -> service.close(UUID.randomUUID(), "actor", input("invoice-1", 1, null)))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -107,6 +198,7 @@ class MinimumSpendServiceTest {
         assertThat(first.event().agreementVersion()).isEqualTo(4);
         assertThat(first.result().drawdowns().getFirst().remaining()).isEqualByComparingTo("300");
         assertThat(first.result().lines().getFirst().charge()).isEqualTo(usage("8700"));
+        agreements.put(TENANT, List.of(correctedStatement()));
         assertThatThrownBy(() -> service.close(TENANT, "actor", input("invoice-2", 1, null)))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.close(TENANT, "actor", input("invoice-2", 2, UUID.randomUUID())))
@@ -118,8 +210,14 @@ class MinimumSpendServiceTest {
         assertThat(revised.event().paymentDelta()).isEqualByComparingTo("300");
         assertThat(revised.result().due()).isZero();
         assertThat(service.close(TENANT, "retry", correction)).isEqualTo(revised);
-        assertThat(service.close(TENANT, "retry", request)).isEqualTo(first);
+        assertConflict(request);
         assertThat(rows).hasSize(2);
+    }
+
+    static RecordedAgreement correctedStatement() {
+        return new RecordedAgreement(TERMS, RECORDED.newCredits(),
+                Map.of("invoice-1", List.of(usage("8700")), "invoice-2", List.of(usage("11200"))),
+                List.of("invoice-1", "invoice-2"));
     }
 
     @Test
@@ -167,7 +265,8 @@ class MinimumSpendServiceTest {
         agreements.put(TENANT, List.of(RECORDED, new RecordedAgreement(next, List.of(), Map.of("next", List.of(line)))));
         var request = new ClosePeriod(next.id(), next.version(), next.start(), 1, null, "next");
         assertThat(service.close(TENANT, "actor", request).result().payment()).isEqualByComparingTo("300");
-        assertThatThrownBy(() -> service.close(TENANT, "actor", input("invoice-2", 2, first.id())))
-                .isInstanceOf(BusinessException.class);
+        assertThat(service.close(TENANT, "retry", withoutAssertions())).isEqualTo(first);
+        agreements.put(TENANT, List.of(correctedStatement()));
+        assertConflict(input("invoice-2", 2, first.id()));
     }
 }

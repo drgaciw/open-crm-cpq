@@ -21,20 +21,14 @@ class JdbcCommitmentLedger implements CommitmentLedger {
                 "minimum-spend:" + tenant + ":" + agreement);
     }
 
-    /** Trusted CAM import only. Close has no write path to the agreement store. */
-    void recordAgreement(UUID tenant, RecordedAgreement recorded) {
-        var terms = recorded.agreement();
-        jdbc.update("""
-                INSERT INTO commitment_agreements (tenant_id, agreement_id, agreement_version, period_start, snapshot)
-                VALUES (?, ?, ?, ?, CAST(? AS json))
-                """, tenant, terms.id(), terms.version(), terms.start(), JSON.writeValueAsString(recorded));
-    }
-
     @Override
     public Optional<RecordedAgreement> recorded(UUID tenant, String agreement, int version, LocalDate start) {
         return jdbc.query("""
-                SELECT snapshot FROM commitment_agreements
-                WHERE tenant_id = ? AND agreement_id = ? AND agreement_version = ? AND period_start = ?
+                SELECT candidate.snapshot FROM commitment_agreements requested
+                JOIN commitment_agreements candidate USING (tenant_id, agreement_id, period_start)
+                WHERE requested.tenant_id = ? AND requested.agreement_id = ?
+                  AND requested.agreement_version = ? AND requested.period_start = ?
+                ORDER BY candidate.agreement_version DESC LIMIT 1
                 """, (rs, row) -> JSON.readValue(rs.getString(1), RecordedAgreement.class),
                 tenant, agreement, version, start).stream().findFirst();
     }
@@ -46,6 +40,15 @@ class JdbcCommitmentLedger implements CommitmentLedger {
                 WHERE tenant_id = ? AND agreement_id = ?
                 ORDER BY period_start DESC, revision DESC LIMIT 1
                 """, tenant, agreement);
+    }
+
+    @Override
+    public Optional<Settlement> latestForPeriod(UUID tenant, String agreement, LocalDate start) {
+        return load("""
+                SELECT evidence FROM commitment_settlements
+                WHERE tenant_id = ? AND agreement_id = ? AND period_start = ?
+                ORDER BY revision DESC LIMIT 1
+                """, tenant, agreement, start);
     }
 
     @Override

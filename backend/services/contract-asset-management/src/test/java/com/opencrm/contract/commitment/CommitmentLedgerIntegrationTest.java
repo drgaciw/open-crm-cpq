@@ -1,8 +1,10 @@
 package com.opencrm.contract.commitment;
 
+import com.opencrm.common.exception.BusinessException;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -10,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +32,17 @@ import static org.assertj.core.api.Assertions.*;
 class CommitmentLedgerIntegrationTest {
     @Container
     static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    private static void seed(JdbcTemplate jdbc, UUID tenant, RecordedAgreement recorded) {
+        var terms = recorded.agreement();
+        jdbc.update("""
+                INSERT INTO commitment_agreements (tenant_id, agreement_id, agreement_version, period_start, snapshot)
+                VALUES (?, ?, ?, ?, CAST(? AS json))
+                ON CONFLICT (tenant_id, agreement_id, agreement_version, period_start)
+                DO UPDATE SET snapshot = EXCLUDED.snapshot
+                """, tenant, terms.id(), terms.version(), terms.start(),
+                JsonMapper.builder().build().writeValueAsString(recorded));
+    }
 
     @Test
     void concurrentClosePersistsOneEventAndRejectsReissuedCreditAcrossPeriods() throws Exception {
@@ -53,7 +67,11 @@ class CommitmentLedgerIntegrationTest {
 
         var tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
         var ledger = new JdbcCommitmentLedger(jdbc);
-        ledger.recordAgreement(TENANT, RECORDED);
+        seed(jdbc, TENANT, RECORDED);
+        var newerTerms = new MinimumSpend.Agreement("A", 5, START, END, "USD", TERMS.rounding(),
+                TERMS.minimum(), TERMS.billing(), TERMS.carry(), TERMS.eligibleSkus(), List.of());
+        var newer = new RecordedAgreement(newerTerms, List.of(), RECORDED.billedEvidence());
+        seed(jdbc, UUID.randomUUID(), newer);
         try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
             assertThatThrownBy(() -> statement.execute(revertAgreements))
                     .isInstanceOf(SQLException.class).hasMessageContaining("Refusing rollback");
@@ -63,23 +81,33 @@ class CommitmentLedgerIntegrationTest {
         assertThat(ledger.recorded(TENANT, "A", 5, START)).isEmpty();
         assertThat(ledger.recorded(TENANT, "A", 4, START.plusDays(1))).isEmpty();
         var service = new MinimumSpendService(ledger, new CommitmentProperties(true));
-        var request = input("invoice-2", 1, null);
+        var request = input("invoice-1", 1, null);
         Callable<Settlement> close = () -> tx.execute(status -> service.close(TENANT, "actor", request));
         try (var pool = Executors.newFixedThreadPool(2)) {
             var attempts = pool.invokeAll(List.of(close, close));
             var original = attempts.getFirst().get();
             assertThat(attempts.getLast().get()).isEqualTo(original);
             assertThat(service.get(TENANT, "A", START, 1)).isEqualTo(original);
-            var correction = input("invoice-3", 2, original.id());
-            tx.execute(status -> service.close(TENANT, "actor", correction));
+            seed(jdbc, TENANT, correctedStatement());
+            var correction = new ClosePeriod("A", 4, START, null, null, null);
+            var revised = tx.execute(status -> service.close(TENANT, "actor", correction));
+            assertThat(revised.input().supersedes()).isEqualTo(original.id());
+            assertThat(revised.input().billedEvidenceRef()).isEqualTo("invoice-2");
         }
         var next = new MinimumSpend.Agreement("A", 5, START.plusYears(1), END.plusYears(1), "USD",
                 TERMS.rounding(), TERMS.minimum(), TERMS.billing(), TERMS.carry(), TERMS.eligibleSkus(), List.of());
-        ledger.recordAgreement(TENANT, new RecordedAgreement(next, RECORDED.newCredits(), Map.of("empty", List.of())));
+        seed(jdbc, TENANT, new RecordedAgreement(next, RECORDED.newCredits(), Map.of("empty", List.of())));
         var reuse = new ClosePeriod(next.id(), next.version(), next.start(), 1, null, "empty");
         assertThatThrownBy(() -> tx.execute(status -> service.close(TENANT, "actor", reuse)))
-                .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class,
+                .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo("MINIMUM_SPEND_CONFLICT"));
+        seed(jdbc, TENANT, newer);
+        assertThat(ledger.recorded(TENANT, "A", 4, START)).contains(newer);
+        assertThat(ledger.recorded(TENANT, "A", 3, START)).isEmpty();
+        assertThatThrownBy(() -> tx.execute(status -> service.close(TENANT, "actor",
+                new ClosePeriod("A", 4, START, null, null, null))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commitment_settlements", Integer.class)).isEqualTo(2);
         try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
             assertThatThrownBy(() -> statement.execute(rollback))
