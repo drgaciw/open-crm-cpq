@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -63,21 +64,29 @@ public class FactLedgerService {
         assertProposalNotSuppressed(tenant, subjectType, proposal.fieldKey(), proposal.value());
         recordFields.requireSubject(subjectType, subjectId, tenant);
         String subject = Long.toString(subjectId);
-        boolean humanOwns = humanOwns(tenant, subjectType, subject, proposal.fieldKey());
+        List<CrmFact> currentFacts = factRepository.findCurrent(tenant, subjectType, subject, proposal.fieldKey());
+        Optional<ColumnState> currentColumn = recordFields.read(subjectType, subjectId, proposal.fieldKey(), tenant);
+        boolean humanOwns = humanOwns(currentFacts, currentColumn);
+        boolean ownershipConflict = conflictsWithVerifiedOrHumanOwnership(
+                proposal.fieldKey(), proposal.value(), currentFacts, currentColumn);
+        boolean effectiveContradicting = proposal.contradicting() || ownershipConflict;
+        Prepared effectiveProposal = effectiveContradicting == proposal.contradicting()
+                ? proposal
+                : proposal.withContradicting(true);
         FactPrincipalKind principal = principal();
         FactDisposition disposition = FactDispositionDecider.decide(
-                proposal.score(),
-                proposal.primary(),
-                proposal.sensitive(),
-                proposal.contradicting(),
+                effectiveProposal.score(),
+                effectiveProposal.primary(),
+                effectiveProposal.sensitive(),
+                effectiveProposal.contradicting(),
                 principal,
                 humanOwns);
         if (!disposition.stored()) {
-            return preview(tenant, subjectType, subject, proposal, disposition);
+            return preview(tenant, subjectType, subject, effectiveProposal, disposition);
         }
         Instant now = clock.instant();
-        supersedeOpen(factRepository.findCurrent(tenant, subjectType, subject, proposal.fieldKey()), disposition.status(), now);
-        CrmFact fact = newFact(tenant, subjectType, subject, proposal, disposition, principal, now);
+        supersedeOpen(currentFacts, disposition.status(), now);
+        CrmFact fact = newFact(tenant, subjectType, subject, effectiveProposal, disposition, principal, now);
         if (disposition.status() == FactStatus.APPLIED) {
             fact.setDecidedBy(actorId);
             fact.setDecidedAt(now);
@@ -86,7 +95,7 @@ public class FactLedgerService {
         boolean appliedToRecord = false;
         if (disposition.writeRecord()) {
             appliedToRecord = recordFields.write(
-                    subjectType, subjectId, proposal.fieldKey(), proposal.value(), tenant);
+                    subjectType, subjectId, effectiveProposal.fieldKey(), effectiveProposal.value(), tenant);
         }
         if (saved.getStatus() == FactStatus.APPLIED) {
             audit(saved, actorId, now);
@@ -176,15 +185,44 @@ public class FactLedgerService {
         }
     }
 
-    private boolean humanOwns(String tenant, FactSubjectType subjectType, String subjectId, String fieldKey) {
-        for (CrmFact current : factRepository.findCurrent(tenant, subjectType, subjectId, fieldKey)) {
+    private boolean humanOwns(List<CrmFact> currentFacts, Optional<ColumnState> currentColumn) {
+        for (CrmFact current : currentFacts) {
             if (current.getStatus() == FactStatus.APPLIED && current.getWriterKind() == WriterKind.HUMAN) {
                 return true;
             }
         }
-        return recordFields.read(subjectType, Long.parseLong(subjectId), fieldKey, tenant)
+        return currentColumn
                 .filter(column -> column.value() != null && !column.value().isBlank())
                 .map(column -> !serviceActor(column.lastWriter()))
+                .orElse(false);
+    }
+
+    /**
+     * DRG-513 A4.2: any proposal on a verified ownership or identity-link field whose value conflicts with
+     * an existing verified-applied fact or human-entered record column enters steward hold ({@code UNRESOLVED})
+     * without auto-apply, auto-merge, or leaking the existing human-entered PII value in responses.
+     */
+    private boolean conflictsWithVerifiedOrHumanOwnership(
+            String fieldKey,
+            String incomingValue,
+            List<CrmFact> currentFacts,
+            Optional<ColumnState> currentColumn) {
+        if (!StandardFactFields.ownershipOrIdentity(fieldKey)) {
+            return false;
+        }
+        String normalizedIncoming = incomingValue.trim();
+        for (CrmFact current : currentFacts) {
+            if (current.getStatus() == FactStatus.APPLIED
+                    && current.getFactValue() != null
+                    && !current.getFactValue().isBlank()
+                    && !current.getFactValue().trim().equalsIgnoreCase(normalizedIncoming)) {
+                return true;
+            }
+        }
+        return currentColumn
+                .filter(column -> column.value() != null && !column.value().isBlank())
+                .filter(column -> !serviceActor(column.lastWriter()))
+                .map(column -> !column.value().trim().equalsIgnoreCase(normalizedIncoming))
                 .orElse(false);
     }
 
@@ -273,9 +311,12 @@ public class FactLedgerService {
                     weights.weight(item.getKind()),
                     url,
                     item.getObservedAt(),
-                    asserted));
+                    asserted,
+                    blankToNull(item.getPrimaryObservationKey())));
         }
-        BigDecimal score = FactScoreCalculator.score(evidence.stream().map(ScoredEvidence::weight).toList());
+        BigDecimal score = FactScoreCalculator.scoreDeduplicated(evidence.stream()
+                .map(item -> new FactScoreCalculator.WeightedObservation(item.primaryObservationKey(), item.weight()))
+                .toList());
         Instant observedAt = evidence.stream()
                 .map(ScoredEvidence::observedAt)
                 .filter(instant -> instant != null)
@@ -355,6 +396,7 @@ public class FactLedgerService {
                 .weightCatalogVersion(weights.version())
                 .sensitive(proposal.sensitive())
                 .contradicting(proposal.contradicting())
+                .stewardHold(disposition.status() == FactStatus.UNRESOLVED)
                 .observedAt(proposal.observedAt())
                 .evidence(proposal.evidence().stream().map(FactLedgerService::toEvidence).toList())
                 .build();
@@ -402,6 +444,7 @@ public class FactLedgerService {
                 .writerKind(fact.getWriterKind())
                 .sensitive(fact.isSensitive())
                 .contradicting(fact.isContradicting())
+                .stewardHold(fact.getStatus() == FactStatus.UNRESOLVED)
                 .decidedBy(fact.getDecidedBy())
                 .decidedAt(fact.getDecidedAt())
                 .observedAt(fact.getObservedAt())
@@ -484,6 +527,9 @@ public class FactLedgerService {
             boolean contradicting,
             Instant observedAt
     ) {
+        Prepared withContradicting(boolean value) {
+            return new Prepared(fieldKey, this.value, method, evidence, score, primary, sensitive, value, observedAt);
+        }
     }
 
     private record ScoredEvidence(
@@ -491,7 +537,8 @@ public class FactLedgerService {
             BigDecimal weight,
             String url,
             Instant observedAt,
-            String assertedValue
+            String assertedValue,
+            String primaryObservationKey
     ) {
     }
 }
