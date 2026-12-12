@@ -41,6 +41,9 @@ public class ApprovalMatrixBff {
     private final QuoteRepository quoteRepository;
     private final ApprovalRoutingClient approvalRoutingClient;
     private final QuotePolicyEvaluation policyEvaluation;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.opencrm.quote.quote.QuotePoolPricing poolPricing;
+
 
     /**
      * The verdict and breaches come from EvaluateQuote on the server (DRG-960 AC-4). The body's own verdict and
@@ -60,6 +63,12 @@ public class ApprovalMatrixBff {
         if (quote.isPriceStale() && !quote.isRampScheduleStale()) {
             throw new BusinessException("Quote pricing is stale; recalculate before continuing",
                     HttpStatus.CONFLICT, "STALE_PRICE");
+        }
+        if (quote.getPoolVersion() != null) {
+            poolPricing.verifySubmission(quote);
+            if (quote.getApprovalTier() != null) {
+                throw new BusinessException("Submit pooled quote for tiered approval", HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
+            }
         }
         QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
         if (!verdict.configured()) {

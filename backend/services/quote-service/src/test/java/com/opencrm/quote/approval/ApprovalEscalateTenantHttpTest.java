@@ -8,6 +8,7 @@ import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.config.GlobalExceptionHandler;
 import com.opencrm.quote.quote.Quote;
+import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
 import com.opencrm.quote.ramp.RampScheduleGuard;
@@ -69,6 +70,7 @@ class ApprovalEscalateTenantHttpTest {
     @ImportAutoConfiguration({OpenCrmSecurityAutoConfiguration.class, OpenCrmActorAutoConfiguration.class})
     @Import({TestJwtDecoderConfiguration.class, ApprovalController.class, GlobalExceptionHandler.class})
     static class App implements WebMvcConfigurer {
+        @Bean QuotePoolPricing poolPricing() { return Mockito.mock(QuotePoolPricing.class); }
         @Bean QuoteRepository quoteRepository() { return Mockito.mock(QuoteRepository.class); }
         @Bean ApprovalRoutingClient approvalRoutingClient() { return Mockito.mock(ApprovalRoutingClient.class); }
         @Bean ApprovalRequestRepository approvalRequestRepository() {

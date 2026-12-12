@@ -3,6 +3,7 @@ package com.opencrm.pricing.lines;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.audit.AuditTrailService;
 import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.common.dto.PooledQuote;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.contracted.ContractedPriceDto;
@@ -71,9 +72,10 @@ class QuantityPoolingTest {
     @BeforeEach
     void setup() {
         tenant("tenant-a");
+        properties.setQuoteClientId("quote-app");
         CustomerRepository customers = mock(CustomerRepository.class);
         when(customers.findByExternalIdAndDeletedFalse("AC")).thenReturn(Optional.of(Customer.builder()
-                .externalId("AC").name("AC").build()));
+                .externalId("AC").name("AC").region(com.opencrm.pricing.customer.CustomerRegion.NA).build()));
         PricingProductRepository catalog = mock(PricingProductRepository.class);
         when(catalog.findByExternalIdInAndDeletedFalse(any())).thenAnswer(call -> List.copyOf(products.values()));
         when(books.resolveBatch(any(), any())).thenReturn(ResolveBatchResponse.builder()
@@ -93,6 +95,123 @@ class QuantityPoolingTest {
                 .procedureKey("standard").procedureVersion(3).unit("SEAT")
                 .qualifiers(Set.of(ProductCategory.SUBSCRIPTION)).recipients(Set.of(ProductCategory.SUBSCRIPTION))
                 .tiers(List.of(new VolumeTier("T100", 100, decimal(".10"))));
+    }
+
+    private static void assertMiss(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
+        assertThatThrownBy(action).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getStatus().value()).isEqualTo(404);
+            assertThat(ex.getErrorCode()).isEqualTo("RESOURCE_NOT_FOUND");
+            assertThat(ex.getMessage()).isEqualTo("Quote not found");
+        });
+    }
+
+    @Test
+    void customerSelectsChannelAndRegionEvenWhenCheaperSchedulesExist() {
+        var a = line("1", "A", 120);
+        var request = context(a);
+        var direct = schedule.build();
+        var partner = schedule.channel("PARTNER").tiers(List.of(new VolumeTier("cheap", 100, decimal(".50")))).build();
+        var emea = schedule.channel("DIRECT").region("EMEA").build();
+        properties.setSchedules(List.of(direct, partner, emea));
+        a.setPool(new PoolLine("1", "seats-v1", "PARTNER", "b", "g", "SEAT", JAN, MAR));
+        assertMiss(() -> execution.execute(request));
+        a.setPool(new PoolLine("1", "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, MAR));
+        request.setRegion("EMEA");
+        assertMiss(() -> execution.execute(request));
+        request.setRegion("NA");
+        request.setCustomerExternalId("missing");
+        assertMiss(() -> execution.execute(request));
+        verifyNoInteractions(audits, books);
+    }
+
+    @Test
+    void publicRoutesRefuseEvenOnePoolBeforeDispatch() {
+        var jwt = Jwt.withTokenValue("fixture").header("alg", "none").subject("seller").claim("tid", "tenant-a").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CPQ_USER"))));
+        var service = mock(PricingExecutionService.class);
+        var api = new PricingExecutionController(service, mock(PriceOverridePolicy.class), mock(PricingAuditViews.class));
+        var lines = mock(PriceLinesService.class);
+        var item = line("1", "A", 1);
+        var pooled = context(item);
+        var bulk = BulkPricingSimulationRequest.builder().contexts(List.of(context(), pooled)).build();
+        var body = new PriceLinesRequest("a".repeat(64), "AC", "USD", 12, JAN, "Q", "NA", JAN, null,
+                List.of(new PriceLinesRequest.Line("A", 1, null, null, null, item.getPool())));
+        org.junit.jupiter.api.Assertions.assertAll(
+                () -> forbidden(() -> api.execute(pooled)),
+                () -> forbidden(() -> api.simulate(pooled)),
+                () -> forbidden(() -> api.simulateBulk(bulk)),
+                () -> forbidden(() -> new PriceLinesController(lines).priceLines(body)),
+                () -> forbidden(() -> execution.execute(pooled)));
+        verifyNoInteractions(service, lines, audits);
+    }
+
+    private static void forbidden(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getStatus().value()).isEqualTo(403));
+    }
+
+    @Test
+    void windowsAndBoundsFailBeforeAudit() {
+        var a = line("1", "A", 1);
+        org.junit.jupiter.api.Assertions.assertAll(
+                () -> assertMiss(() -> execution.execute(context(line("x".repeat(129), "A", 1)))),
+                () -> assertMiss(() -> execution.execute(context(line("x\n", "A", 1)))),
+                () -> assertMiss(() -> execution.execute(context(line("1", "A", Integer.MAX_VALUE)))),
+                () -> assertMiss(() -> execution.execute(context(java.util.stream.IntStream.range(0, 501)
+                        .mapToObj(i -> line("L" + i, "A", 1)).toArray(PricingLineRequest[]::new)))),
+                () -> {
+                    a.setPool(new PoolLine("1", "seats-v1", "DIRECT", "b", "g", "SEAT", JAN.minusDays(1), FEB));
+                    assertMiss(() -> execution.execute(context(a)));
+                },
+                () -> {
+                    a.setPool(new PoolLine("1", "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, JAN.plusMonths(13)));
+                    assertMiss(() -> execution.execute(context(a)));
+                });
+        verifyNoInteractions(audits);
+    }
+
+    @Test
+    void separateCallsNeverAccumulateQuantities() {
+        assertThat(total(price(line("1", "A", 60)))).isEqualByComparingTo("600");
+        assertThat(total(price(line("2", "B", 50)))).isEqualByComparingTo("500");
+    }
+
+    @Test
+    void rejectsExtraCommercialInputsOnTheServiceWire() throws Exception {
+        var json = new tools.jackson.databind.ObjectMapper();
+        var body = json.writeValueAsString(snapshot("tenant-a", "SEAT"));
+        for (String extra : List.of("channel", "unitPrice", "listPriceOverride", "pool")) {
+            String header = body.replace("\"tenantId\":", "\"" + extra + "\":\"unexpected\",\"tenantId\":");
+            assertThatThrownBy(() -> json.readValue(header, PooledQuote.class)).isInstanceOf(RuntimeException.class);
+            String tampered = body.replace("\"lineId\":", "\"" + extra + "\":\"unexpected\",\"lineId\":");
+            assertThatThrownBy(() -> json.readValue(tampered, PooledQuote.class)).isInstanceOf(RuntimeException.class);
+        }
+    }
+
+    @Test
+    void onlyQuoteAppMayPriceThePersistedSnapshotForItsOwnTenantAndUnit() {
+        properties.setSchedules(List.of(schedule.build()));
+        var api = new PoolExecutionController(execution, properties);
+        var quote = snapshot("tenant-a", "SEAT");
+        assertThat(total(api.execute(quote).getData())).isEqualByComparingTo("1080");
+        clearInvocations(audits);
+        assertMiss(() -> api.execute(snapshot("tenant-a", "PACK")));
+        assertMiss(() -> api.execute(snapshot("tenant-b", "SEAT")));
+        properties.setQuoteClientId("different-app");
+        forbidden(() -> api.execute(quote));
+        properties.setQuoteClientId("quote-app");
+        var delegated = Jwt.withTokenValue("fixture").header("alg", "none").subject("seller")
+                .claim("tid", "tenant-a").claim("azp", "quote-app").claim("scp", "user").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(delegated, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_INTERNAL_INVOKE"))));
+        forbidden(() -> api.execute(quote));
+        verifyNoInteractions(audits);
+    }
+
+    private static PooledQuote snapshot(String tenant, String unit) {
+        return new PooledQuote(tenant, "Q", "AC", "NA", "USD", JAN, 12, "seats-v1", null, "NEW",
+                List.of(new PooledQuote.Line("1", "A", 120, unit, null, "b", "g", JAN, MAR)));
     }
 
     @AfterEach
@@ -116,11 +235,13 @@ class QuantityPoolingTest {
     void n2Ac2_onlyConcurrentCompatibleMembers_countEachIdOnce() {
         var a = line("1", "A", 60);
         var b = line("2", "B", 50);
-        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", MAR, MAR.plusMonths(1)));
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", "SEAT", MAR, MAR.plusMonths(1)));
         assertThat(total(price(a, b))).isEqualByComparingTo("1100");
-        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", FEB, MAR.plusMonths(1)));
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", "SEAT", FEB, MAR.plusMonths(1)));
         assertThat(total(price(a, b))).isEqualByComparingTo("990");
         product("B", "PACK", "10");
+        assertMiss(() -> price(a, b));
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", "PACK", FEB, MAR.plusMonths(1)));
         assertThat(total(price(a, b))).isEqualByComparingTo("1100");
         schedule.conversions(Map.of("PACK", decimal("2")));
         b.setQuantity(20);
@@ -131,9 +252,9 @@ class QuantityPoolingTest {
     @Test
     void n2Ac2_noTransitiveOverlapAcrossDisjointPeriodsOfSameSku() {
         var early = line("early", "A", 35);
-        early.setPool(new PoolLine("early", "seats-v1", "DIRECT", "b", "g", JAN, FEB));
+        early.setPool(new PoolLine("early", "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, FEB));
         var late = line("late", "A", 35);
-        late.setPool(new PoolLine("late", "seats-v1", "DIRECT", "b", "g", FEB, MAR));
+        late.setPool(new PoolLine("late", "seats-v1", "DIRECT", "b", "g", "SEAT", FEB, MAR));
         var result = price(late, line("bridge", "B", 40), early);
         assertThat(total(result)).isEqualByComparingTo("1100");
         assertThat(result.getLineResults().get(1).getPool().normalizedQuantity()).isEqualByComparingTo("75");
@@ -208,9 +329,15 @@ class QuantityPoolingTest {
     void t25_bundleAndGroupScopesAndSeparateQualifyingFamilies() {
         var a = line("1", "A", 60);
         var b = line("2", "B", 50);
-        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "other", "g", JAN, MAR));
         schedule.scope(Scope.BUNDLE);
-        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        assertThat(total(price(a, b))).isEqualByComparingTo("990");
+        var controller = new PricingExecutionController(execution, mock(PriceOverridePolicy.class), mock(PricingAuditViews.class));
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "other", "g", "SEAT", JAN, MAR));
+        assertThatThrownBy(() -> controller.execute(context(a, b))).isInstanceOf(BusinessException.class);
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "other", "SEAT", JAN, MAR));
+        assertThatThrownBy(() -> controller.simulate(context(a, b))).isInstanceOf(BusinessException.class);
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, MAR));
+        verifyNoInteractions(audits);
         schedule.scope(Scope.QUOTE_GROUP);
         assertThat(total(price(a, b))).isEqualByComparingTo("990");
         products.get("A").setCategory(ProductCategory.LICENSE);
@@ -228,9 +355,17 @@ class QuantityPoolingTest {
         assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class);
         properties.setEnabled(true);
         tenant("tenant-b");
-        a.setMetadata(Map.of("tenantId", "tenant-a"));
-        assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class);
+        assertMiss(() -> price(a));
+        var request = context(a);
+        var tenantA = schedule.build();
+        var tenantB = schedule.tenantId("tenant-b").tiers(List.of(new VolumeTier("B", 100, decimal(".20")))).build();
+        properties.setSchedules(List.of(tenantA, tenantB));
+        assertThat(total(execution.simulate(request))).isEqualByComparingTo("960");
         tenant("tenant-a");
+        assertThat(total(execution.simulate(request))).isEqualByComparingTo("1080");
+        properties.setSchedules(List.of(tenantB));
+        assertMiss(() -> execution.simulate(request));
+        schedule.tenantId("tenant-a");
         entries.clear();
         assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class);
         product("A", "SEAT", "10");
@@ -317,7 +452,9 @@ class QuantityPoolingTest {
         product("A", "SEAT", "73.33");
         product("B", "SEAT", "200");
         schedule.minimumMargin(decimal(".25"));
-        assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class).hasMessageContaining("cost");
+        var missing = price(a);
+        assertThat(missing.getApprovalState()).isEqualTo("PENDING");
+        assertThat(missing.getApprovalTier()).isEqualTo("DEAL_DESK");
         when(costs.find(any(), any(), any())).thenAnswer(call -> Optional.of(new UnitCost(call.getArgument(0),
                 "SEAT", decimal("55"), "USD", JAN, 1, Map.of())));
         assertThatThrownBy(() -> price(b, a)).isInstanceOf(BusinessException.class).hasMessageContaining("floor");
@@ -379,15 +516,28 @@ class QuantityPoolingTest {
         when(costs.find("A", JAN, JAN)).thenReturn(Optional.of(new UnitCost(
                 "A", "SEAT", decimal("55"), "USD", JAN, 1, Map.of())));
         String s = "opencrm.pricing.pooling.schedules[0].";
-        new ApplicationContextRunner().withUserConfiguration(BindPolicy.class)
+        var runner = new ApplicationContextRunner().withUserConfiguration(BindPolicy.class)
+                .withBean(QuantityPooling.class)
+                .withBean(PricingProcedureService.class, () -> procedures)
+                .withBean(ContractedPriceLookup.class, () -> contracts)
+                .withBean(WaterfallExecutor.class, WaterfallExecutor::new)
                 .withPropertyValues("opencrm.pricing.pooling.enabled=true", s + "tenant-id=tenant-a",
                         s + "account=AC", s + "region=NA", s + "channel=DIRECT", s + "currency=USD",
                         s + "version=seats-v1", s + "procedure-key=standard", s + "procedure-version=3",
                         s + "unit=SEAT", s + "qualifiers=SUBSCRIPTION", s + "recipients=SUBSCRIPTION",
                         s + "terms[id-A].agreement=deal", s + "terms[id-A].mode=FINAL",
                         s + "tiers[0].tier-id=T100", s + "tiers[0].from-quantity=100",
-                        s + "tiers[0].discount-rate=0.1", s + "guidance-margin=0.25")
-                .run(app -> {
+                        s + "tiers[0].discount-rate=0.1", s + "guidance-margin=0.25",
+                        "opencrm.pricing.pooling.quote-client-id=quote-app");
+        String basis = "opencrm.pricing.margin.source=cost-basis";
+        runner.withBean(CostBasisLookup.class, () -> costs)
+                .withPropertyValues(basis, s + "ceiling=0.4", s + "minimum-margin=0.1")
+                .run(app -> assertThat(app).hasFailed());
+        runner = runner.withBean(CostBasisLookup.class, () -> mock(com.opencrm.pricing.cost.JpaCostBasisLookup.class));
+        runner.withPropertyValues(basis, s + "ceiling=0.4").run(app -> assertThat(app).hasFailed());
+        runner.withPropertyValues(basis, s + "minimum-margin=0.1").run(app -> assertThat(app).hasFailed());
+        runner.withPropertyValues(s + "ceiling=0.4", s + "minimum-margin=0.1").run(app -> assertThat(app).hasFailed());
+        runner.withPropertyValues(basis, s + "ceiling=0.4", s + "minimum-margin=0.1").run(app -> {
                     var bound = app.getBean(PoolingProperties.class);
                     assertThat(bound.isEnabled()).isTrue();
                     var request = context(line("first", "A", 120));
@@ -402,12 +552,13 @@ class QuantityPoolingTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(PoolingProperties.class)
+    @EnableConfigurationProperties({PoolingProperties.class, com.opencrm.pricing.execution.margin.MarginProperties.class})
     static class BindPolicy {}
 
     private static void tenant(String id) {
-        Jwt jwt = Jwt.withTokenValue("fixture").header("alg", "none").subject("seller").claim("tid", id).build();
-        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
+        Jwt jwt = Jwt.withTokenValue("fixture").header("alg", "none").subject("app").claim("azp", "quote-app").claim("tid", id).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_INTERNAL_INVOKE"))));
     }
 
     private void product(String sku, String unit, String list) {
@@ -424,7 +575,7 @@ class QuantityPoolingTest {
 
     private static PricingLineRequest line(String id, String sku, int count) {
         return PricingLineRequest.builder().productExternalId(sku).quantity(count)
-                .pool(new PoolLine(id, "seats-v1", "DIRECT", "b", "g", JAN, MAR)).build();
+                .pool(new PoolLine(id, "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, MAR)).build();
     }
 
     private PricingContext context(PricingLineRequest... lines) {

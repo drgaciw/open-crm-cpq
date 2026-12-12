@@ -1,6 +1,7 @@
 package com.opencrm.pricing.lines;
 
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.pricing.pooling.PoolAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ public class PriceLinesController {
     @Operation(summary = "PriceLines",
             description = "Prices the lines, records the pricing audit and BC-20 entry, and emits LinesPriced")
     public ApiResponse<PriceLinesResponse> priceLines(@Valid @RequestBody PriceLinesRequest request) {
+        if (request.lines().stream().anyMatch(line -> line.pool() != null)) throw PoolAccess.forbidden();
         return ApiResponse.success(service.priceLines(request), "Lines priced successfully");
     }
 
