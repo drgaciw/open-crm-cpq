@@ -277,6 +277,10 @@ class UsageRatingSecurityTest {
         verify(trueUpRepo, never()).saveAndFlush(any());
         verify(auditTrailService, never()).append(any());
 
+        mvc.perform(post(BASE + "/true-up/snapshots/" + java.util.UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, adminA))
+                .andExpect(status().isNotFound());
+
         // Admin writes -> 201 pinned to JWT tid (ignoring body tenantId)
         mvc.perform(post(BASE + "/rate").header(HttpHeaders.AUTHORIZATION, adminA)
                         .contentType(MediaType.APPLICATION_JSON).content(RATE_BODY))
