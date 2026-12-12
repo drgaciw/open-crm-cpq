@@ -42,7 +42,20 @@ jobs:
         with:
           java-version: "25"
           distribution: temurin
-          cache: maven
+      # Same key as Backend Unit in pr-check.yml. Restore only: that job saves after
+      # a green run, so the two jobs cannot both reserve the key. The warm step still
+      # resolves the provider when the restored entry does not contain it.
+      - name: Restore Maven repository cache
+        id: m2-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: maven-m2-${{ runner.os }}-x64-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties', '**/.mvn/extensions.xml') }}-surefire-provider-1
+          restore-keys: |
+            maven-m2-${{ runner.os }}-x64-
+            setup-java-${{ runner.os }}-x64-maven-
+      - name: Warm Surefire JUnit Platform provider
+        run: bash scripts/ci/warm-surefire-provider.sh
       - name: Full Docker-backed verification
         run: bash scripts/ci/run-core.sh backend-integration
       - name: Name failing tests

@@ -228,13 +228,30 @@ public class PricingExecutionService {
         Run run = Run.replay(Clock.fixed(trace.pricedAt(), zone), trace.priceBook());
         PricingResult result = executeInternal(trace.context(), false, null,
                 trace.contractedPrices() == null ? Map.of() : trace.contractedPrices(), run);
-        if (QuantityPooling.requested(trace.context())) {
-            var original = trace.result().getLineResults().getFirst().getPool();
-            if (original == null || !result.getLineResults().getFirst().getPool().inputHash().equals(original.inputHash())) {
-                throw new BusinessException("Recorded pool inputs have changed", "POOL_REPLAY_MISMATCH");
-            }
+        if (QuantityPooling.requested(trace.context()) && !poolHashes(trace.result()).equals(poolHashes(result))) {
+            throw poolReplayMismatch();
         }
         return new ReplayedCalculation(result, TraceVersions.procedureVersion(run.ruleSet, run.rules));
+    }
+
+    /** Replay may reorder lines, but each stable ID must have exactly one input hash on both sides. */
+    private static Map<String, String> poolHashes(PricingResult result) {
+        var lines = result.getLineResults();
+        if (lines == null || lines.isEmpty()) throw poolReplayMismatch();
+        Map<String, String> hashes = new HashMap<>();
+        for (PricingLineResult line : lines) {
+            var evidence = line == null ? null : line.getPool();
+            if (evidence == null || evidence.lineId() == null || evidence.lineId().isBlank()
+                    || evidence.inputHash() == null || evidence.inputHash().isBlank()) {
+                throw poolReplayMismatch();
+            }
+            if (hashes.put(evidence.lineId(), evidence.inputHash()) != null) throw poolReplayMismatch();
+        }
+        return hashes;
+    }
+
+    private static BusinessException poolReplayMismatch() {
+        return new BusinessException("Recorded pool inputs have changed", "POOL_REPLAY_MISMATCH");
     }
 
     /** A replayed result and the procedure version (today's active rules) it ran under. */

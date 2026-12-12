@@ -1,15 +1,25 @@
 package com.opencrm.contract.usage.persistence;
 
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeAll;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.contract.ContractAssetManagementApplication;
+import com.opencrm.security.test.TestJwtDecoderConfiguration;
+import com.opencrm.security.test.TestTokens;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.transaction.support.TransactionTemplate;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -25,17 +35,25 @@ import static org.assertj.core.api.Assertions.*;
 
 @Tag("integration")
 @Testcontainers
+@Import(TestJwtDecoderConfiguration.class)
+@SpringBootTest(classes = ContractAssetManagementApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"spring.profiles.active=test", "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
+                "spring.kafka.listener.auto-startup=false", "opencrm.erp-sync.enabled=false",
+                "opencrm.subscription-ramp.enabled=false", "opencrm.outbox.relay.enabled=false",
+                "opencrm.usage.verified-trueup.enabled=true"})
 class VerifiedTrueUpIntegrationTest {
     @Container static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16-alpine");
-    static JdbcTemplate db;
-    static TransactionTemplate tx;
+    @Autowired JdbcTemplate db;
+    @LocalServerPort int port;
+    static final HttpClient HTTP = HttpClient.newHttpClient();
+    static final ObjectMapper JSON = new ObjectMapper();
     final UUID tenant = UUID.randomUUID(), contract = UUID.randomUUID(), policy = UUID.randomUUID();
 
-    @BeforeAll static void migrate() {
-        var ds = new DriverManagerDataSource(PG.getJdbcUrl() + (PG.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=contract", PG.getUsername(), PG.getPassword());
-        Flyway.configure().dataSource(ds).schemas("contract").defaultSchema("contract").load().migrate();
-        db = new JdbcTemplate(ds);
-        tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+    @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> PG.getJdbcUrl()
+                + (PG.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=contract");
+        registry.add("spring.datasource.username", PG::getUsername);
+        registry.add("spring.datasource.password", PG::getPassword);
     }
 
     @BeforeEach void meter() {
@@ -68,18 +86,60 @@ class VerifiedTrueUpIntegrationTest {
     }
 
     void verify(Evidence e, String mode, UUID prior) {
+        verify(e, mode, prior, "b".repeat(64));
+    }
+
+    void verify(Evidence e, String mode, UUID prior, String hash) {
         db.update("""
                 INSERT INTO verified_trueup_terms(snapshot_id,tenant_id,snapshot_hash,policy_id,policy_version,source_ref,metric_unit,
                     currency,entitlement,tolerance_pct,pack_size,unit_rate,whole_units,pricing_mode,signed_exception_ref,
                     field_sources,prior_id,correction_approval)
-                VALUES (?,?,repeat('b',64),?,1,'agreement','cores','USD',100,5,8,40,true,?,?,
+                VALUES (?,?,?,?,1,'agreement','cores','USD',100,5,8,40,true,?,?,
                     '{"entitlement":"a","tolerance_pct":"a","pack_size":"a","unit_rate":"a","whole_units":"a",
                       "pricing_mode":"a","currency":"a","metric_unit":"a"}',?,?)
-                """,e.snapshot,tenant,policy,mode,"CLIFF".equals(mode) ? "signed" : null,prior,prior == null ? null : "approved");
+                """,e.snapshot,tenant,hash,policy,mode,"CLIFF".equals(mode) ? "signed" : null,prior,prior == null ? null : "approved");
     }
 
     VerifiedTrueUpService.Assessment assess(Evidence e) {
-        return tx.execute(status -> new VerifiedTrueUpService(db).assess(tenant,e.snapshot,"tester"));
+        try {
+            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + UsageRatingController.BASE_PATH
+                            + "/true-up/snapshots/" + e.snapshot))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Authorization", TestTokens.user("tester", "Admin").tenant(tenant.toString()).bearer())
+                    .POST(HttpRequest.BodyPublishers.noBody()).build();
+            var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            return JSON.treeToValue(JSON.readTree(response.body()).required("data"), VerifiedTrueUpService.Assessment.class);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(ex);
+        } catch (java.io.IOException ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
+    @Test void mismatchedEvidenceRequiresReviewWithoutACharge() {
+        var evidence = evidence(113,false,null);
+        verify(evidence,"CLIFF",null,"c".repeat(64));
+        var result = assess(evidence);
+        assertThat(result.state()).isEqualTo(REVIEW);
+        assertThat(result.amount()).isNull();
+        assertThat(db.queryForObject("SELECT count(*) FROM verified_trueup_ledger WHERE tenant_id=?",Integer.class,tenant)).isZero();
+    }
+
+    @Test void rejectsClientPricingBeforeWritingAndUsesStoredTermsOnRetry() throws Exception {
+        var evidence = evidence(113,false,null);
+        verify(evidence,"EXCESS_ONLY",null);
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + UsageRatingController.BASE_PATH
+                        + "/true-up/snapshots/" + evidence.snapshot))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", TestTokens.user("tester", "Admin").tenant(tenant.toString()).bearer())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"unitRate\":0,\"pricingMode\":\"CLIFF\"}")).build();
+        assertThat(HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(400);
+        assertThat(db.queryForObject("SELECT count(*) FROM verified_trueup_ledger WHERE tenant_id=?",Integer.class,tenant)).isZero();
+        assertThat(assess(evidence).amount()).isEqualByComparingTo("320");
+        assertThat(db.queryForObject("SELECT assessed_by FROM verified_trueup_ledger WHERE tenant_id=?",String.class,tenant)).isEqualTo("tester");
     }
 
     @Test void concurrentCliffReplayAndCorrection() throws Exception {
