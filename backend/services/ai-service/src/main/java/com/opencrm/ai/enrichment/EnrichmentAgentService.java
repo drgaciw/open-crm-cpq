@@ -19,15 +19,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Contact and organization enrichment agent running inside {@code ai-service} (DRG-513).
@@ -42,6 +50,11 @@ import java.util.Set;
 public class EnrichmentAgentService {
 
     static final String AGENT_ID = "crm-enrichment-agent";
+    private static final Pattern EMAIL_PII_PATTERN = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+    private static final Pattern PHONE_PII_PATTERN = Pattern.compile("(?:\\+?\\d[\\d\\s().-]{7,}\\d)");
+    private static final Set<String> TRACKING_QUERY_PARAMS = Set.of(
+            "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+            "fbclid", "gclid", "mc_cid", "mc_eid", "ref");
     private static final String EXTRACTION_INSTRUCTIONS = """
             You are a CRM enrichment extractor. Given fetched public web text for a contact or organization,
             extract ONLY factual attributes directly supported by the text.
@@ -175,17 +188,33 @@ public class EnrichmentAgentService {
         int factsProposed = 0;
         int terminalRejections = 0;
         int transientFailures = 0;
+        int deduplicatedObservations = 0;
         List<String> transientErrors = new ArrayList<>();
+        Set<String> seenRunClaimKeys = new LinkedHashSet<>();
+        Set<String> seenObservationKeys = new LinkedHashSet<>();
+        Map<String, Double> auditOnlyModelConfidence = new LinkedHashMap<>();
 
         for (FetchResult page : fetchedPages) {
             if (!budget.tryConsumeLlmCall()) {
                 stoppedOnBudget = true;
                 break;
             }
-            String userPrompt = buildExtractionPrompt(subjectType, payload, page, task.getSellingProfileContext());
+            String userPrompt = buildExtractionPrompt(subjectType, subjectId, payload, page, task.getSellingProfileContext());
             String rawJson = llmAdapter.generate(EXTRACTION_INSTRUCTIONS, userPrompt);
-            List<FactProposalBody> proposals = parseProposals(rawJson, page);
-            for (FactProposalBody proposal : proposals) {
+            List<ParsedCandidate> candidates = parseCandidates(rawJson, subjectType, subjectId, page);
+            for (ParsedCandidate candidate : candidates) {
+                FactProposalBody proposal = candidate.proposal();
+                if (candidate.auditModelConfidence() != null) {
+                    auditOnlyModelConfidence.putIfAbsent(proposal.fieldKey(), candidate.auditModelConfidence());
+                }
+                // DRG-513 A4: deduplicate repeated web observations within a single run so repeated fetches /
+                // syndications are never auto-asserted as independent corroboration.
+                boolean newClaim = seenRunClaimKeys.add(candidate.runClaimKey());
+                boolean newObservation = seenObservationKeys.add(candidate.primaryObservationKey());
+                if (!newClaim || !newObservation) {
+                    deduplicatedObservations++;
+                    continue;
+                }
                 FactWriteOutcome outcome = factLedgerClient.proposeFact(subjectType, subjectId, proposal);
                 if (outcome.accepted()) {
                     factsProposed++;
@@ -207,7 +236,8 @@ public class EnrichmentAgentService {
                     stoppedOnBudget ? StopReason.BUDGET_EXHAUSTED : StopReason.COMPLETED, detail,
                     budget.fetchesUsed(), budget.llmCallsUsed(), budget.charsConsumed(),
                     factsProposed, proposedFields, clock.instant());
-            recordAudit(sessionId, failedResult, transientFailures, terminalRejections);
+            recordAudit(sessionId, failedResult, transientFailures, terminalRejections,
+                    deduplicatedObservations, auditOnlyModelConfidence);
             throw new RetryableFactWriteException(detail, transientFailures, terminalRejections, factsProposed);
         }
 
@@ -220,11 +250,32 @@ public class EnrichmentAgentService {
                 finalReason, detail,
                 budget.fetchesUsed(), budget.llmCallsUsed(), budget.charsConsumed(),
                 factsProposed, proposedFields, clock.instant());
-        recordAudit(sessionId, result, transientFailures, terminalRejections);
+        recordAudit(sessionId, result, transientFailures, terminalRejections,
+                deduplicatedObservations, auditOnlyModelConfidence);
         return result;
     }
 
-    private List<FactProposalBody> parseProposals(String rawJson, FetchResult page) {
+    /**
+     * Computes a deterministic canonical {@code primaryObservationKey} ({@code <= 256} chars) for a web observation
+     * so repeated fetches or URL tracking-parameter/fragment variants deduplicate consistently both within a single
+     * run and across runs in crm-service's {@code FactScoreCalculator.scoreDeduplicated(...)}.
+     */
+    public static String computePrimaryObservationKey(
+            SubjectType subjectType,
+            long subjectId,
+            String fieldKey,
+            String value,
+            String sourceUrl) {
+        String normalizedField = normalizeToken(fieldKey);
+        String normalizedValue = normalizeToken(value);
+        String canonicalSource = canonicalizeSourceUrl(sourceUrl);
+        String material = "web-obs:v1|" + subjectType.name() + "|" + subjectId + "|"
+                + normalizedField + "|" + normalizedValue + "|" + canonicalSource;
+        return "obs:" + sha256Hex(material).substring(0, 32);
+    }
+
+    private List<ParsedCandidate> parseCandidates(
+            String rawJson, SubjectType subjectType, long subjectId, FetchResult page) {
         if (rawJson == null || rawJson.isBlank()) {
             return List.of();
         }
@@ -239,7 +290,7 @@ public class EnrichmentAgentService {
         if (!root.isArray()) {
             return List.of();
         }
-        List<FactProposalBody> results = new ArrayList<>();
+        List<ParsedCandidate> results = new ArrayList<>();
         for (JsonNode item : root) {
             String fieldKey = text(item, "fieldKey");
             String value = text(item, "value");
@@ -253,24 +304,38 @@ public class EnrichmentAgentService {
                     ? page.finalUrl()
                     : text(item, "sourceUrl");
             Instant observedAt = page != null && page.fetchedAt() != null ? page.fetchedAt() : clock.instant();
-            FactEvidenceBody evidence = new FactEvidenceBody(evidenceKind, verifiedUrl, observedAt, value);
-            results.add(new FactProposalBody(fieldKey, value, EnrichmentModels.ENRICHMENT_METHOD, List.of(evidence)));
+            String primaryObservationKey = computePrimaryObservationKey(
+                    subjectType, subjectId, fieldKey, value, verifiedUrl);
+            String runClaimKey = normalizeToken(fieldKey) + "|" + normalizeToken(value);
+            // Any model extraction confidence stays strictly audit-only inside ai-service and is NEVER sent to CRM.
+            Double auditModelConfidence = optionalConfidence(item);
+            FactEvidenceBody evidence = new FactEvidenceBody(
+                    evidenceKind, verifiedUrl, observedAt, value, primaryObservationKey);
+            FactProposalBody proposal = new FactProposalBody(
+                    fieldKey, value, EnrichmentModels.ENRICHMENT_METHOD, List.of(evidence));
+            results.add(new ParsedCandidate(proposal, runClaimKey, primaryObservationKey, auditModelConfidence));
         }
         return results;
     }
 
-    private String buildExtractionPrompt(SubjectType subjectType, EnrichmentPayload payload,
-                                         FetchResult page, String sellingProfileContext) {
+    private String buildExtractionPrompt(
+            SubjectType subjectType,
+            long subjectId,
+            EnrichmentPayload payload,
+            FetchResult page,
+            String sellingProfileContext) {
         StringBuilder sb = new StringBuilder();
         sb.append("Subject type: ").append(subjectType.name()).append('\n');
+        sb.append("Subject ref: ").append(subjectType.name()).append(':').append(subjectId).append('\n');
         if (payload.subjectName() != null && !payload.subjectName().isBlank()) {
-            sb.append("Subject name: ").append(payload.subjectName()).append('\n');
+            sb.append("Subject name: ").append(redactDirectPii(payload.subjectName())).append('\n');
         }
         if (payload.domain() != null && !payload.domain().isBlank()) {
-            sb.append("Domain: ").append(payload.domain()).append('\n');
+            sb.append("Domain: ").append(payload.domain().trim()).append('\n');
         }
         if (payload.email() != null && !payload.email().isBlank()) {
-            sb.append("Email: ").append(payload.email()).append('\n');
+            // Never expose raw contact email PII in outbound model prompts; pass opaque reference only.
+            sb.append("Email ref: email-").append(sha256Hex(payload.email().trim().toLowerCase(Locale.ROOT)).substring(0, 12)).append('\n');
         }
         sb.append("Source URL: ").append(page.finalUrl()).append('\n');
         if (sellingProfileContext != null && !sellingProfileContext.isBlank()) {
@@ -310,14 +375,16 @@ public class EnrichmentAgentService {
     }
 
     private void recordAudit(String sessionId, EnrichmentRunResult result) {
-        recordAudit(sessionId, result, 0, 0);
+        recordAudit(sessionId, result, 0, 0, 0, Map.of());
     }
 
     private void recordAudit(
             String sessionId,
             EnrichmentRunResult result,
             int transientFailures,
-            int terminalRejections) {
+            int terminalRejections,
+            int deduplicatedObservations,
+            Map<String, Double> auditOnlyModelConfidence) {
         if (auditLogger == null) {
             return;
         }
@@ -332,12 +399,17 @@ public class EnrichmentAgentService {
             summary.put("llmCallsUsed", result.llmCallsUsed());
             summary.put("charsConsumed", result.charsConsumed());
             summary.put("factsProposed", result.factsProposed());
+            summary.put("deduplicatedObservations", deduplicatedObservations);
             summary.put("transientFailures", transientFailures);
             summary.put("terminalRejections", terminalRejections);
+            if (auditOnlyModelConfidence != null && !auditOnlyModelConfidence.isEmpty()) {
+                summary.put("auditOnlyModelConfidence", Map.copyOf(auditOnlyModelConfidence));
+            }
             auditLogger.logInvocation(AGENT_ID, sessionId, summary);
             auditLogger.logResponse(AGENT_ID, sessionId,
                     result.stopReason().name() + ": " + result.detail()
                             + " (factsProposed=" + result.factsProposed()
+                            + ", deduplicatedObservations=" + deduplicatedObservations
                             + ", transientFailures=" + transientFailures
                             + ", terminalRejections=" + terminalRejections + ")");
         } catch (RuntimeException ex) {
@@ -380,5 +452,79 @@ public class EnrichmentAgentService {
         }
         String value = node.get(field).asText();
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static Double optionalConfidence(JsonNode node) {
+        for (String key : List.of("modelConfidence", "confidence")) {
+            if (node != null && node.hasNonNull(key) && node.get(key).isNumber()) {
+                double val = node.get(key).asDouble();
+                if (val >= 0.0 && val <= 1.0) {
+                    return val;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String normalizeToken(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    private static String canonicalizeSourceUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return "";
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme() == null ? "https" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            int port = uri.getPort();
+            String portPart = (port > 0 && !((scheme.equals("https") && port == 443) || (scheme.equals("http") && port == 80)))
+                    ? ":" + port : "";
+            String path = uri.getPath() == null ? "" : uri.getPath().replaceAll("/+$", "");
+            String query = canonicalizeQuery(uri.getRawQuery());
+            return scheme + "://" + host + portPart + path + (query.isEmpty() ? "" : "?" + query);
+        } catch (IllegalArgumentException ex) {
+            return rawUrl.trim().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private static String canonicalizeQuery(String rawQuery) {
+        if (rawQuery == null || rawQuery.isBlank()) {
+            return "";
+        }
+        return Arrays.stream(rawQuery.split("&"))
+                .filter(p -> !p.isBlank())
+                .filter(p -> {
+                    int eq = p.indexOf('=');
+                    String name = (eq >= 0 ? p.substring(0, eq) : p).toLowerCase(Locale.ROOT);
+                    return !TRACKING_QUERY_PARAMS.contains(name);
+                })
+                .sorted()
+                .collect(Collectors.joining("&"));
+    }
+
+    private static String redactDirectPii(String value) {
+        String redacted = EMAIL_PII_PATTERN.matcher(value).replaceAll("[redacted-email]");
+        return PHONE_PII_PATTERN.matcher(redacted).replaceAll("[redacted-phone]");
+    }
+
+    private static String sha256Hex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(input.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private record ParsedCandidate(
+            FactProposalBody proposal,
+            String runClaimKey,
+            String primaryObservationKey,
+            Double auditModelConfidence) {
     }
 }

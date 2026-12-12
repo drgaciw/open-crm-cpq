@@ -149,4 +149,48 @@ class EnrichmentFactLedgerClientTest {
         assertThat(outcome.httpStatus()).isEqualTo(503);
         server.verify();
     }
+
+    @Test
+    void forwardsPrimaryObservationKeyAndNeverSendsModelConfidenceToFactLedger() {
+        String obsKey = "obs:0123456789abcdef0123456789abcdef";
+        server.expect(requestTo("http://gateway.local/api/v1/contacts/42/facts"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.evidence[0].kind").value("CITED_WEB_ANSWER"))
+                .andExpect(jsonPath("$.evidence[0].primaryObservationKey").value(obsKey))
+                .andExpect(jsonPath("$.confidence").doesNotExist())
+                .andExpect(jsonPath("$.modelConfidence").doesNotExist())
+                .andExpect(jsonPath("$.evidence[0].confidence").doesNotExist())
+                .andExpect(jsonPath("$.evidence[0].modelConfidence").doesNotExist())
+                .andExpect(jsonPath("$.score").doesNotExist())
+                .andExpect(jsonPath("$.weight").doesNotExist())
+                .andRespond(withSuccess(
+                        "{\"success\":true,\"data\":{\"stored\":true,\"status\":\"PROPOSED\",\"band\":\"POSSIBLE\"}}",
+                        MediaType.APPLICATION_JSON));
+
+        FactProposalBody body = new FactProposalBody(
+                "title",
+                "VP of Engineering",
+                EnrichmentModels.ENRICHMENT_METHOD,
+                List.of(new FactEvidenceBody("CITED_WEB_ANSWER", "https://acme.example/team",
+                        Instant.parse("2026-12-09T18:00:00Z"), "VP of Engineering", obsKey)));
+
+        FactWriteOutcome outcome = client.proposeFact(SubjectType.CONTACT, 42L, body);
+        assertThat(outcome.accepted()).isTrue();
+        server.verify();
+    }
+
+    @Test
+    void rejectsOversizedPrimaryObservationKeyBeforeHttpCall() {
+        String oversized = "obs:" + "a".repeat(260);
+        FactProposalBody bad = new FactProposalBody(
+                "title",
+                "CTO",
+                EnrichmentModels.ENRICHMENT_METHOD,
+                List.of(new FactEvidenceBody("CITED_WEB_ANSWER", "https://acme.example",
+                        Instant.now(), "CTO", oversized)));
+
+        assertThatThrownBy(() -> client.proposeFact(SubjectType.CONTACT, 42L, bad))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("primaryObservationKey");
+    }
 }
