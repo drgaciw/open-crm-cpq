@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -46,6 +47,7 @@ public class UsageRatingController {
     public static final String BASE_PATH = "/api/v1/contracts/usage-rating";
 
     private final UsageRatingPersistenceService service;
+    private final ObjectProvider<VerifiedTrueUpService> verifiedTrueUps;
 
     @PostMapping("/rate")
     @ResponseStatus(HttpStatus.CREATED)
@@ -65,6 +67,23 @@ public class UsageRatingController {
         CallerContext caller = requireCaller();
         return ApiResponse.success(service.evaluateTrueUp(caller.tenantId(), caller.actor(), request),
                 "Capacity true-up evaluated successfully");
+    }
+
+    @PostMapping("/true-up/snapshots/{snapshotId}")
+    @Operation(summary = "Assess a frozen snapshot using verified contract terms",
+            description = "Admin only. Retries return the saved result. REVIEW and CLOSED do not issue a charge; PROPOSED does not issue a credit.")
+    public ResponseEntity<ApiResponse<VerifiedTrueUpService.Assessment>> assessSnapshot(
+            @PathVariable UUID snapshotId, @RequestBody(required = false) byte[] body) {
+        CallerContext caller = requireCaller();
+        VerifiedTrueUpService ledger = verifiedTrueUps.getIfAvailable();
+        if (ledger == null) {
+            return ResponseEntity.notFound().build();
+        }
+        if (body != null && body.length != 0) {
+            return ResponseEntity.badRequest().build();
+        }
+        var assessment = ledger.assess(caller.tenantId(), snapshotId, caller.actor());
+        return ResponseEntity.ok(ApiResponse.success(assessment, assessment.state().name()));
     }
 
     @PostMapping("/true-up/preview")
