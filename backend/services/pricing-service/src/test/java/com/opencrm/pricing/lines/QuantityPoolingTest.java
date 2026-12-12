@@ -449,6 +449,158 @@ class QuantityPoolingTest {
                 });
     }
 
+    // ---- DRG-1081 unit-test lane (Unit test bot). "pin" = passes before and after the DRG-1081 fix. ----
+
+    /** Contract A at 80, qty 10 (below the T100 tier). Schedule permits every discount id given. */
+    private void b1Scenario(ContractedPriceApplicationMode mode, List<String> contractAllowed, Discount... discounts) {
+        execution.setContractedPriceLookup(contracts);
+        product("A", "SEAT", "100");
+        Set<String> ids = new TreeSet<>();
+        for (Discount discount : discounts) ids.add(discount.id());
+        schedule.terms(Map.of("id-A", new Terms("deal", mode == ContractedPriceApplicationMode.FINAL ? Mode.FINAL
+                        : Mode.BASE, mode == ContractedPriceApplicationMode.FINAL ? Set.of() : ids)))
+                .discounts(List.of(discounts));
+        when(contracts.find("AC", "A", "USD", JAN)).thenReturn(Optional.of(new ContractedPriceDto(
+                "id-A", "AC", "A", "USD", decimal("80"), JAN, null, "deal", null, mode, contractAllowed)));
+    }
+
+    private static List<String> adjustmentRuleIds(PricingResult result) {
+        return result.getLineResults().getFirst().getPool().elements().stream()
+                .filter(element -> element.stage() == ADJUSTMENTS).map(PriceElement::ruleId).toList();
+    }
+
+    private CalculationTrace recordedTrace(PricingLineRequest... lines) {
+        execution.execute(context(lines));
+        var capture = ArgumentCaptor.forClass(PricingAuditLog.class);
+        verify(audits).save(capture.capture());
+        return new CalculationTraceCodec(JSON).decode(capture.getValue().getCalculationTrace());
+    }
+
+    /** Pin: FINAL contract takes no adjustments, whatever the schedule lists. */
+    @Test
+    void ut_pin_finalContractTakesNoAdjustments_priceUnchanged() {
+        b1Scenario(ContractedPriceApplicationMode.FINAL, List.of(),
+                new Discount("disc-a", 2, "promo", decimal(".20")), new Discount("disc-b", 1, "promo", decimal(".10")));
+        var result = price(line("1", "A", 10));
+        assertThat(result.getLineResults().getFirst().getPool().reasons()).contains("FINAL");
+        assertThat(adjustmentRuleIds(result)).isEmpty();
+        assertThat(total(result)).isEqualByComparingTo("800");
+    }
+
+    /** Pin: BASE with an empty allowed set permits nothing (80 x 10). */
+    @Test
+    void ut_pin_baseWithEmptyAllowedSet_appliesNoAdjustments() {
+        b1Scenario(ContractedPriceApplicationMode.BASE, List.of(),
+                new Discount("disc-a", 2, "promo", decimal(".20")), new Discount("disc-b", 1, "promo", decimal(".10")));
+        var result = price(line("1", "A", 10));
+        assertThat(adjustmentRuleIds(result)).isEmpty();
+        assertThat(total(result)).isEqualByComparingTo("800");
+    }
+
+    /** Pin: a blanket ADJUSTMENTS or PERCENT_DISCOUNT allow lets the group's top-priority winner apply: 80 x 0.80 x 10. */
+    @Test
+    void ut_pin_blanketAllow_winnerOfTheGroupApplies() {
+        for (String blanket : List.of("ADJUSTMENTS", "PERCENT_DISCOUNT")) {
+            b1Scenario(ContractedPriceApplicationMode.BASE, List.of(blanket),
+                    new Discount("disc-a", 2, "promo", decimal(".20")), new Discount("disc-b", 1, "promo", decimal(".10")));
+            var result = price(line("1", "A", 10));
+            assertThat(adjustmentRuleIds(result)).as(blanket).containsExactly("disc-a");
+            assertThat(total(result)).as(blanket).isEqualByComparingTo("640");
+        }
+    }
+
+    /** Allowed ids are trimmed and upper-cased; the sibling " pct-10 " must be allowed for discount id "PCT-10". */
+    @Test
+    void ut_paddedMixedCaseAllowedId_matchesDiscountAndSurvivesCollapse() {
+        b1Scenario(ContractedPriceApplicationMode.BASE, List.of(" pct-10 "),
+                new Discount("disc-a", 2, "promo", decimal(".20")), new Discount("PCT-10", 1, "promo", decimal(".10")));
+        var result = price(line("1", "A", 10));
+        assertThat(adjustmentRuleIds(result)).containsExactly("PCT-10");
+        assertThat(total(result)).isEqualByComparingTo("720");
+    }
+
+    /** Pin of current behavior: only the allowed list is trimmed, so a discount id with padding never matches. */
+    @Test
+    void ut_pin_discountIdWithWhitespaceIsNotMatchedByTrimmedAllowedId() {
+        b1Scenario(ContractedPriceApplicationMode.BASE, List.of(" pct-10 "),
+                new Discount("disc-a", 2, "promo", decimal(".20")), new Discount(" PCT-10", 1, "promo", decimal(".10")));
+        var result = price(line("1", "A", 10));
+        assertThat(adjustmentRuleIds(result)).isEmpty();
+        assertThat(total(result)).isEqualByComparingTo("800");
+    }
+
+    /** B1 through the audit trace: the recorded BASE mode and allowed list replay to the same sibling price and hash. */
+    @Test
+    void ut_b1Replay_recordedModeAndAllowedList_applySiblingWithMatchingHash() {
+        b1Scenario(ContractedPriceApplicationMode.BASE, List.of("disc-b"),
+                new Discount("disc-a", 2, "promo", decimal(".20")), new Discount("disc-b", 1, "promo", decimal(".10")));
+        var live = execution.execute(context(line("1", "A", 10)));
+        var capture = ArgumentCaptor.forClass(PricingAuditLog.class);
+        verify(audits).save(capture.capture());
+        var trace = new CalculationTraceCodec(JSON).decode(capture.getValue().getCalculationTrace());
+        assertThat(trace.contractedPrices().get("A").applicationMode()).isEqualTo(ContractedPriceApplicationMode.BASE);
+        assertThat(trace.contractedPrices().get("A").allowedAdjustments()).containsExactly("disc-b");
+        clearInvocations(contracts);
+        var replay = execution.replay(trace).result();
+        verifyNoInteractions(contracts);
+        assertThat(adjustmentRuleIds(replay)).containsExactly("disc-b");
+        assertThat(total(replay)).isEqualByComparingTo("720");
+        assertThat(total(live)).isEqualByComparingTo("720");
+        assertThat(replay.getLineResults().getFirst().getPool().inputHash())
+                .isEqualTo(live.getLineResults().getFirst().getPool().inputHash());
+    }
+
+    /** Live side: the replayed first line has no pool evidence. The real resolve runs; only apply() drops it. */
+    @Test
+    void ut_replayGuard_missingFirstLineEvidenceOnLiveSide_isPoolReplayMismatch() {
+        var trace = recordedTrace(line("1", "A", 60), line("2", "B", 50));
+        var pooling = spy(new QuantityPooling(properties, procedures, contracts, costs, new WaterfallExecutor()));
+        doAnswer(call -> {
+            PoolPlan plan = (PoolPlan) call.callRealMethod();
+            PoolPlan dropping = spy(plan);
+            doAnswer(applied -> {
+                applied.callRealMethod();
+                List<PricingLineResult> lines = applied.getArgument(0);
+                lines.getFirst().setPool(null);
+                return null;
+            }).when(dropping).apply(any());
+            return dropping;
+        }).when(pooling).resolve(any(), any(), any(), any(), any(), any());
+        execution.setQuantityPooling(pooling);
+        assertThatThrownBy(() -> execution.replay(trace)).isNotInstanceOf(NullPointerException.class)
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+    }
+
+    /** Pin: the recorded first line has no evidence. */
+    @Test
+    void ut_pin_replayGuard_missingFirstLineEvidenceOnRecordedSide_isPoolReplayMismatch() {
+        var trace = recordedTrace(line("1", "A", 60), line("2", "B", 50));
+        trace.result().getLineResults().getFirst().setPool(null);
+        assertThatThrownBy(() -> execution.replay(trace)).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+    }
+
+    /** Recorded evidence carrying the same lineId twice cannot be a faithful record. */
+    @Test
+    void ut_replayGuard_duplicateRecordedLineId_isPoolReplayMismatch() {
+        var trace = recordedTrace(line("1", "A", 60), line("2", "B", 50));
+        var lines = trace.result().getLineResults();
+        lines.getLast().setPool(lines.getFirst().getPool());
+        assertThatThrownBy(() -> execution.replay(trace)).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+    }
+
+    /** Hash drift on the middle of three lines (neither first nor last) must be caught. */
+    @Test
+    void ut_replayGuard_driftOnNonLastNonFirstLine_isPoolReplayMismatch() {
+        var trace = recordedTrace(line("1", "A", 40), line("2", "B", 30), line("3", "A", 30));
+        var drifted = price(line("1", "A", 40), line("2", "B", 31), line("3", "A", 30));
+        trace.result().getLineResults().get(1).setPool(drifted.getLineResults().get(1).getPool());
+        assertThatThrownBy(() -> execution.replay(trace)).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+    }
+
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(PoolingProperties.class)
     static class BindPolicy {}
