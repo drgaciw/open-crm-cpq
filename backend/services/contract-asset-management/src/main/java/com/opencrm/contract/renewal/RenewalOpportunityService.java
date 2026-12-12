@@ -424,12 +424,20 @@ public class RenewalOpportunityService {
                     aggUnitScale4,
                     firstDecision.upliftMode(),
                     firstDecision.upliftPercentPoints(),
-                    RenewalUpliftCalculator.BASIS_CONTRACTED_NET,
+                    firstDecision.upliftBasis(),
                     firstDecision.upliftPrecedenceLevel(),
                     anyCapApplied,
                     anyFloorApplied,
                     firstDecision.renewalPolicyId(),
-                    firstDecision.renewalPolicyVersion());
+                    firstDecision.renewalPolicyVersion(),
+                    firstDecision.priceAsOf(),
+                    firstDecision.modeSource(),
+                    firstDecision.upliftPctSource(),
+                    firstDecision.capSource(),
+                    firstDecision.floorSource(),
+                    firstDecision.normalizedCap(),
+                    firstDecision.normalizedFloor(),
+                    firstDecision.startFromScratch());
             return new AggregatedContractUplift(aggregatedDecision, resolvedCurrency, customerExternalId);
         }
 
