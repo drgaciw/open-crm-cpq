@@ -565,8 +565,8 @@ class QuantityPoolingTest {
         when(costs.find("A", JAN, JAN)).thenReturn(Optional.of(new UnitCost(
                 "A", "SEAT", decimal("55"), "USD", JAN, 1, Map.of())));
         String s = "opencrm.pricing.pooling.schedules[0].";
-        var runner = new ApplicationContextRunner().withUserConfiguration(BindPolicy.class)
-                .withBean(QuantityPooling.class)
+        var runner = new ApplicationContextRunner()
+                .withUserConfiguration(BindPolicy.class, QuantityPoolingConfiguration.class)
                 .withBean(PricingProcedureService.class, () -> procedures)
                 .withBean(ContractedPriceLookup.class, () -> contracts)
                 .withBean(WaterfallExecutor.class, WaterfallExecutor::new)
@@ -716,7 +716,7 @@ class QuantityPoolingTest {
                 return null;
             }).when(dropping).apply(any());
             return dropping;
-        }).when(pooling).resolve(any(), any(), any(), any(), any(), any());
+        }).when(pooling).resolve(any(), any(), any(), any(), any(), any(), any());
         execution.setQuantityPooling(pooling);
         assertThatThrownBy(() -> execution.replay(trace)).isNotInstanceOf(NullPointerException.class)
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -753,7 +753,7 @@ class QuantityPoolingTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties({PoolingProperties.class, com.opencrm.pricing.execution.margin.MarginProperties.class})
+    @EnableConfigurationProperties(com.opencrm.pricing.execution.margin.MarginProperties.class)
     static class BindPolicy {}
 
     private static void tenant(String id) {
