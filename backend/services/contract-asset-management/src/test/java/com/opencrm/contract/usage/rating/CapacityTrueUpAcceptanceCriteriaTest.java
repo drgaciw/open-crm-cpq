@@ -277,6 +277,32 @@ class CapacityTrueUpAcceptanceCriteriaTest {
         verifyNoInteractions(trueUpRepo, auditTrail, ratedRepo, outbox);
     }
 
+    @Test
+    void newTermsChargeOnlyAboveToleranceAndKeepTheLegacyTraceDistinct() {
+        TrueUpPolicyRule policy = rule(
+                TrueUpPolicyScope.AGREEMENT, 1, MeasurementAggregation.PEAK,
+                "5", "8", RATE_40, BackdatingRule.NONE, TrueDownRule.NEVER, null, Boolean.TRUE);
+        for (String peak : List.of("105", "113")) {
+            CapacityTrueUpInput input = new CapacityTrueUpInput(
+                    TENANT, "SUB-TU-AC", "CTR-TU-AC", "CORE", "USD", ENTITLEMENT_100,
+                    ASSESSMENT_DATE, List.of(monthlyObs(11, peak)), List.of(policy), false);
+            CapacityTrueUpResult result = CapacityTrueUpPolicyCalculator.evaluateNewTerms(input);
+            CapacityTrueUpResult legacy = CapacityTrueUpPolicyCalculator.evaluate(input);
+            assertThat(result.toleranceThreshold()).isEqualByComparingTo("105");
+            assertThat(result.traceDigest()).isNotEqualTo(legacy.traceDigest());
+            assertThat(result.traceDigest()).isEqualTo(CapacityTrueUpPolicyCalculator.evaluateNewTerms(input).traceDigest());
+            if (peak.equals("105")) {
+                assertThat(result.rawExceedance()).isZero();
+                assertThat(result.trueUpAmount()).isZero();
+            } else {
+                assertThat(result.rawExceedance()).isEqualByComparingTo("8");
+                assertThat(result.roundedOverageUnits()).isEqualByComparingTo("8");
+                assertThat(result.trueUpAmount()).isEqualByComparingTo("320");
+                assertThat(legacy.trueUpAmount()).isEqualByComparingTo("640");
+            }
+        }
+    }
+
     private static CapacityTrueUpResult evaluate(
             List<UsageObservation> observations,
             List<TrueUpPolicyRule> policies,
