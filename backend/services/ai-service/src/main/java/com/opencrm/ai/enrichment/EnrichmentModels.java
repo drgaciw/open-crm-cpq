@@ -1,5 +1,7 @@
 package com.opencrm.ai.enrichment;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +17,8 @@ public final class EnrichmentModels {
     public static final String ENRICHMENT_METHOD = "ai-enrichment";
     /** Acquisition-derived evidence kind for public web pages fetched via {@link EnrichmentSafeFetcher}. */
     public static final String WEB_EVIDENCE_KIND = "CITED_WEB_ANSWER";
+    /** Matches crm-service {@code EvidenceRequest.primaryObservationKey} max length. */
+    public static final int MAX_PRIMARY_OBSERVATION_KEY_LENGTH = 256;
 
     /** Closed set of ADR-028 evidence kinds accepted by crm-service's fact ledger. */
     public static final Set<String> VALID_EVIDENCE_KINDS = Set.of(
@@ -129,11 +133,17 @@ public final class EnrichmentModels {
 
     /**
      * Evidence item matching crm-service {@code EvidenceRequest}.
+     * Deliberately carries NO score, weight, or model confidence (ADR-028 D-02 / DRG-513 A4).
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record FactEvidenceBody(
             String kind,
             String url,
             Instant observedAt,
-            String assertedValue) {
+            String assertedValue,
+            String primaryObservationKey) {
+        public FactEvidenceBody(String kind, String url, Instant observedAt, String assertedValue) {
+            this(kind, url, observedAt, assertedValue, null);
+        }
     }
 }

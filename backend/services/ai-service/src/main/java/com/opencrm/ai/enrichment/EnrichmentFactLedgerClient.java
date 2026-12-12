@@ -134,6 +134,10 @@ public class EnrichmentFactLedgerClient {
             if (ev == null || ev.kind() == null || !EnrichmentModels.VALID_EVIDENCE_KINDS.contains(ev.kind())) {
                 throw new IllegalArgumentException("unsupported ADR-028 evidence kind: " + (ev == null ? null : ev.kind()));
             }
+            if (ev.primaryObservationKey() != null && ev.primaryObservationKey().length() > EnrichmentModels.MAX_PRIMARY_OBSERVATION_KEY_LENGTH) {
+                throw new IllegalArgumentException(
+                        "primaryObservationKey exceeds max length " + EnrichmentModels.MAX_PRIMARY_OBSERVATION_KEY_LENGTH);
+            }
         }
     }
 
