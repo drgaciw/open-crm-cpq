@@ -6,6 +6,7 @@ import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingMatrixSubmitRequest;
 import com.opencrm.quote.quote.ApprovalState;
+import com.opencrm.quote.quote.CommercialDependencyDigest;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -71,12 +72,18 @@ public class ApprovalMatrixBff {
         List<RoutingMatrixSubmitRequest.Breach> breaches = verdict.breaches().stream()
                 .map(ApprovalMatrixBff::toRoutingBreach)
                 .toList();
+        String calculationDigest = quote.getCommercialDependencyDigest() != null
+                && !quote.getCommercialDependencyDigest().isBlank()
+                ? quote.getCommercialDependencyDigest()
+                : CommercialDependencyDigest.compute(quote, quote.getLineItems());
         List<RoutingApprovalDto> created = approvalRoutingClient.submitMatrix(RoutingMatrixSubmitRequest.builder()
                 .quoteId(String.valueOf(quoteId))
                 .quoteVersion(String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion()))
                 .verdict(verdict.verdict())
                 .quoteTenantId(quote.getTenantId())
                 .quoteAccountId(quote.getCustomerExternalId())
+                .calculationDigest(calculationDigest)
+                .policyVersion(verdict.resolvedPolicyVersion())
                 .matrixId(request.getMatrixId())
                 .breaches(breaches)
                 .build());
@@ -96,10 +103,7 @@ public class ApprovalMatrixBff {
 
     @Transactional
     public List<RoutingApprovalDto> listPendingApprovals(String tier) {
-        String tenantId = QuoteTenantResolver.currentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
-        }
+        String tenantId = currentTenant();
         enforceRequestedTierRole(tier);
         List<RoutingApprovalDto> rows = approvalRoutingClient.listInbox(tier).stream()
                 .filter(row -> row == null || !"CONTRACT_MODIFICATION".equals(row.getApprovalType()))
@@ -215,10 +219,11 @@ public class ApprovalMatrixBff {
         }
     }
 
+    /** DRG-998: authenticated tokens without a tenant claim are refused with 403 TENANT_REQUIRED (parity with DRG-993). */
     private static String currentTenant() {
         String tenantId = QuoteTenantResolver.currentTenantId();
         if (tenantId == null || tenantId.isBlank()) {
-            throw new BusinessException("A tenant claim is required", HttpStatus.UNAUTHORIZED, "TENANT_REQUIRED");
+            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
         }
         return tenantId;
     }

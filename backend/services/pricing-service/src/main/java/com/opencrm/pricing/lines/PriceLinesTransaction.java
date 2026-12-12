@@ -11,6 +11,7 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.pricing.contracted.ContractedPriceLookup;
 import com.opencrm.pricing.currency.CurrencyRounding;
 import com.opencrm.pricing.execution.PricingExecutionService;
+import com.opencrm.pricing.pooling.QuantityPooling;
 import com.opencrm.pricing.waterfall.ContractedUnitPrice;
 import com.opencrm.pricing.waterfall.PricingContext;
 import com.opencrm.pricing.waterfall.PricingLineRequest;
@@ -55,10 +56,11 @@ class PriceLinesTransaction {
 
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public PriceLinesResponse price(PriceLinesRequest request) {
-        PricingResult result = pricingExecutionService.execute(context(request), PriceLinesCurrencyCheck.requiring(
+        PricingContext context = context(request);
+        PricingResult result = pricingExecutionService.execute(context, PriceLinesCurrencyCheck.requiring(
                 request.currency(),
                 request.lines().stream().map(PriceLinesRequest.Line::productExternalId).toList()),
-                contractedPrices(request), request.configurationHash());
+                QuantityPooling.requested(context) ? Map.of() : contractedPrices(request), request.configurationHash());
         PriceLinesResponse response = response(request, result);
 
         outboxEventPublisher.publish(AGGREGATE_TYPE, response.pricingId(), EventContractRegistry.LINES_PRICED_V1,
@@ -83,7 +85,11 @@ class PriceLinesTransaction {
                 contractedPriceLookup.find(request.customerExternalId(), line.productExternalId(),
                                 request.currency(), request.pricingDate())
                         .ifPresent(price -> prices.put(line.productExternalId(),
-                                new ContractedUnitPrice(price.unitPrice(), price.id())));
+                                new ContractedUnitPrice(
+                                        price.unitPrice(),
+                                        price.id(),
+                                        price.applicationMode(),
+                                        price.allowedAdjustments())));
             }
         }
         return prices;
@@ -106,6 +112,7 @@ class PriceLinesTransaction {
                                 .lineItemType(line.lineItemType())
                                 .billingFrequency(line.billingFrequency())
                                 .schedule(line.schedule())
+                                .pool(line.pool())
                                 .build())
                         .toList())
                 .build();
@@ -120,7 +127,7 @@ class PriceLinesTransaction {
             total = total.add(amount);
             lines.add(new PriceLinesResponse.Line(index, line.getProductExternalId(), line.getQuantity(),
                     LineWaterfall.steps(index, line, result.getWaterfall().getSteps()),
-                    new PriceLinesResponse.Money(amount, request.currency()), line.getPricedPeriods()));
+                    new PriceLinesResponse.Money(amount, request.currency()), line.getPricedPeriods(), line.getPool()));
         }
         Instant pricedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         return new PriceLinesResponse(UUID.randomUUID().toString(), request.configurationHash(),

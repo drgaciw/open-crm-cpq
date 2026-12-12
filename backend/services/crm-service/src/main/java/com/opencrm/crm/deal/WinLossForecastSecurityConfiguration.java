@@ -25,7 +25,8 @@ class WinLossForecastSecurityConfiguration {
         return rules -> rules
                 .requestMatchers(HttpMethod.GET,
                         WinLossForecastController.BASE_PATH + "/win-loss",
-                        WinLossForecastController.BASE_PATH + "/forecast")
+                        WinLossForecastController.BASE_PATH + "/forecast",
+                        WinLossForecastController.BASE_PATH + "/readiness")
                 .hasAnyAuthority(commercial);
     }
 }

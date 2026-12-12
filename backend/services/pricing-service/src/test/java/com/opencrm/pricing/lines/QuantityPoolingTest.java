@@ -1,0 +1,447 @@
+package com.opencrm.pricing.lines;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.audit.AuditTrailService;
+import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
+import com.opencrm.pricing.contracted.ContractedPriceDto;
+import com.opencrm.pricing.contracted.ContractedPriceLookup;
+import com.opencrm.pricing.cost.CostBasisLookup;
+import com.opencrm.pricing.cost.UnitCost;
+import com.opencrm.pricing.currency.CurrencyRounding;
+import com.opencrm.pricing.customer.Customer;
+import com.opencrm.pricing.customer.CustomerRepository;
+import com.opencrm.pricing.execution.*;
+import com.opencrm.pricing.execution.trace.CalculationTraceCodec;
+import com.opencrm.pricing.integration.pricebook.*;
+import com.opencrm.pricing.pooling.*;
+import com.opencrm.pricing.pooling.PoolSchedule.*;
+import com.opencrm.pricing.procedure.*;
+import com.opencrm.pricing.procedure.LineInputs.VolumeTier;
+import com.opencrm.pricing.product.*;
+import com.opencrm.pricing.rule.Rule;
+import com.opencrm.pricing.rule.RuleRepository;
+import com.opencrm.pricing.ruleset.RuleSet;
+import com.opencrm.pricing.ruleset.RuleSetRepository;
+import com.opencrm.pricing.waterfall.*;
+import com.opencrm.rules.drools.DroolsRuleCompiler;
+import com.opencrm.rules.drools.DroolsRulesEngine;
+import com.opencrm.rules.drools.DroolsSessionFactory;
+import com.opencrm.security.CurrentActor;
+import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.*;
+
+import static com.opencrm.pricing.procedure.ProcedureStageType.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@Tag("unit")
+class QuantityPoolingTest {
+    private static final LocalDate JAN = LocalDate.of(2026, 1, 1);
+    private static final LocalDate FEB = JAN.plusMonths(1);
+    private static final LocalDate MAR = FEB.plusMonths(1);
+    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+    private final PoolingProperties properties = new PoolingProperties();
+    private final ContractedPriceLookup contracts = mock(ContractedPriceLookup.class);
+    private final CostBasisLookup costs = mock(CostBasisLookup.class);
+    private final PricingProcedureService procedures = mock(PricingProcedureService.class);
+    private final PricingAuditLogRepository audits = mock(PricingAuditLogRepository.class);
+    private final PriceBookResolutionClient books = mock(PriceBookResolutionClient.class);
+    private final RuleSetRepository sets = mock(RuleSetRepository.class);
+    private final RuleRepository rules = mock(RuleRepository.class);
+    private final Map<String, ProductEntryResolveDto> entries = new HashMap<>();
+    private final Map<String, PricingProduct> products = new HashMap<>();
+    private PricingExecutionService execution;
+    private PoolSchedule.PoolScheduleBuilder schedule;
+
+    @BeforeEach
+    void setup() {
+        tenant("tenant-a");
+        CustomerRepository customers = mock(CustomerRepository.class);
+        when(customers.findByExternalIdAndDeletedFalse("AC")).thenReturn(Optional.of(Customer.builder()
+                .externalId("AC").name("AC").build()));
+        PricingProductRepository catalog = mock(PricingProductRepository.class);
+        when(catalog.findByExternalIdInAndDeletedFalse(any())).thenAnswer(call -> List.copyOf(products.values()));
+        when(books.resolveBatch(any(), any())).thenReturn(ResolveBatchResponse.builder()
+                .priceBookId(7L).priceBookCurrency("USD").entries(entries).build());
+        product("A", "SEAT", "10");
+        product("B", "SEAT", "10");
+        when(procedures.get("standard", 3)).thenReturn(new PricingProcedureDto(1L, "uuid", "standard", 3,
+                "standard", List.of(LIST_PRICE, CONTRACTED_PRICE, TIER_VOLUME, ADJUSTMENTS, MARGIN_GUIDANCE),
+                ProcedureStatus.RELEASED, JAN.atStartOfDay().toInstant(java.time.ZoneOffset.UTC)));
+        execution = new PricingExecutionService(customers, catalog, sets, rules, books, audits,
+                new PricingContextValidator(), new MetricsCalculator(), JSON,
+                new DroolsRulesEngine(new DroolsSessionFactory(new DroolsRuleCompiler())));
+        execution.setQuantityPooling(new QuantityPooling(properties, procedures, contracts, costs, new WaterfallExecutor()));
+        properties.setEnabled(true);
+        schedule = PoolSchedule.builder().tenantId("tenant-a").account("AC").channel("DIRECT")
+                .currency("USD").region("NA").version("seats-v1").scope(Scope.QUOTE)
+                .procedureKey("standard").procedureVersion(3).unit("SEAT")
+                .qualifiers(Set.of(ProductCategory.SUBSCRIPTION)).recipients(Set.of(ProductCategory.SUBSCRIPTION))
+                .tiers(List.of(new VolumeTier("T100", 100, decimal(".10"))));
+    }
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void n2Ac1_sixtyPlusFiftyAtTen_pool990_line1100_splitAndReorderInvariant() {
+        var a = line("1", "A", 60);
+        var b = line("2", "B", 50);
+        assertThat(total(price(a, b))).isEqualByComparingTo("990");
+        assertThat(total(price(b, line("3", "A", 25), line("1", "A", 35)))).isEqualByComparingTo("990");
+        schedule.scope(null);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        schedule.scope(Scope.LINE);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+    }
+
+    @Test
+    void n2Ac2_onlyConcurrentCompatibleMembers_countEachIdOnce() {
+        var a = line("1", "A", 60);
+        var b = line("2", "B", 50);
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", MAR, MAR.plusMonths(1)));
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "b", "g", FEB, MAR.plusMonths(1)));
+        assertThat(total(price(a, b))).isEqualByComparingTo("990");
+        product("B", "PACK", "10");
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        schedule.conversions(Map.of("PACK", decimal("2")));
+        b.setQuantity(20);
+        assertThat(total(price(a, b))).isEqualByComparingTo("720");
+        assertThatThrownBy(() -> price(a, a)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void n2Ac2_noTransitiveOverlapAcrossDisjointPeriodsOfSameSku() {
+        var early = line("early", "A", 35);
+        early.setPool(new PoolLine("early", "seats-v1", "DIRECT", "b", "g", JAN, FEB));
+        var late = line("late", "A", 35);
+        late.setPool(new PoolLine("late", "seats-v1", "DIRECT", "b", "g", FEB, MAR));
+        var result = price(late, line("bridge", "B", 40), early);
+        assertThat(total(result)).isEqualByComparingTo("1100");
+        assertThat(result.getLineResults().get(1).getPool().normalizedQuantity()).isEqualByComparingTo("75");
+    }
+
+    @Test
+    void n2Ac2_unrelatedAgreementsNeverPool_finalNeedsPermissionAndNeverReceives() {
+        contract("A", "deal1", "10");
+        contract("B", "deal2", "10");
+        var a = line("1", "A", 60);
+        var b = line("2", "B", 50);
+        var base = new Terms("deal2", Mode.BASE, Set.of("T100"));
+        schedule.countFinal(true).terms(Map.of("id-A", new Terms("deal1", Mode.FINAL, Set.of()), "id-B", base));
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        contract("A", "deal2", "10");
+        schedule.countFinal(false).terms(Map.of("id-A", new Terms("deal2", Mode.FINAL, Set.of()), "id-B", base));
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        schedule.countFinal(true);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1050");
+    }
+
+    @Test
+    void n2Ac2_poolCannotWidenExplicitContractPermissionsOrResolveTwice() {
+        execution.setContractedPriceLookup(contracts);
+        var terms = new Terms("deal", Mode.BASE, Set.of("T100", "promo"));
+        schedule.terms(Map.of("id-A", terms, "id-B", terms))
+                .discounts(List.of(new Discount("promo", 1, null, decimal(".20"))));
+        when(contracts.find("AC", "A", "USD", JAN)).thenReturn(Optional.of(new ContractedPriceDto(
+                "id-A", "AC", "A", "USD", decimal("10"), JAN, null, "deal", null,
+                ContractedPriceApplicationMode.FINAL, List.of())));
+        when(contracts.find("AC", "B", "USD", JAN)).thenReturn(Optional.of(new ContractedPriceDto(
+                "id-B", "AC", "B", "USD", decimal("10"), JAN, null, "deal", null,
+                ContractedPriceApplicationMode.BASE, List.of("TIER_VOLUME"))));
+        var a = line("1", "A", 60);
+        var b = line("2", "B", 50);
+        var result = price(a, b);
+        verify(contracts).find("AC", "A", "USD", JAN);
+        verify(contracts).find("AC", "B", "USD", JAN);
+        assertThat(result.getLineResults().getFirst().getPool().reasons()).contains("FINAL");
+        assertThat(result.getLineResults().getLast().getPool().members()).containsExactly("2");
+        assertThat(total(result)).isEqualByComparingTo("1100");
+        schedule.countFinal(true);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1050");
+    }
+
+    @Test
+    void n2Ac3_t25_stableMemberEvidenceAndReplayByLineIdWithoutNewLookups() {
+        var a = line("z", "A", 60);
+        var b = line("a", "B", 50);
+        var live = execution.execute(context(a, b));
+        var capture = ArgumentCaptor.forClass(PricingAuditLog.class);
+        verify(audits).save(capture.capture());
+        var trace = new CalculationTraceCodec(JSON).decode(capture.getValue().getCalculationTrace());
+        trace.context().setLineItems(List.of(b, a));
+        clearInvocations(books, contracts);
+        var replay = execution.replay(trace).result();
+        verifyNoInteractions(books, contracts);
+        assertThat(replay.getLineResults()).containsExactlyElementsOf(live.getLineResults().reversed());
+        var evidence = replay.getLineResults().getFirst().getPool();
+        assertThat(evidence.lineId()).isEqualTo("a");
+        assertThat(evidence.members()).containsExactly("a", "z");
+        assertThat(evidence.normalizedQuantity()).isEqualByComparingTo("110");
+        assertThat(evidence.version()).isEqualTo("seats-v1");
+        assertThat(evidence.tierId()).isEqualTo("T100");
+        assertThat(evidence.adjustment()).isEqualByComparingTo("-50");
+        assertThat(replay.getLineResults().getLast().getPool().adjustment()).isEqualByComparingTo("-60");
+        assertThat(replay.getWaterfall().getListPrice()).isEqualByComparingTo("1100");
+        assertThat(JSON.valueToTree(evidence).toString()).doesNotContain("tenant-a", "unitCost", "agreementReference");
+    }
+
+    @Test
+    void t25_bundleAndGroupScopesAndSeparateQualifyingFamilies() {
+        var a = line("1", "A", 60);
+        var b = line("2", "B", 50);
+        b.setPool(new PoolLine("2", "seats-v1", "DIRECT", "other", "g", JAN, MAR));
+        schedule.scope(Scope.BUNDLE);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        schedule.scope(Scope.QUOTE_GROUP);
+        assertThat(total(price(a, b))).isEqualByComparingTo("990");
+        products.get("A").setCategory(ProductCategory.LICENSE);
+        schedule.qualifiers(Set.of(ProductCategory.LICENSE));
+        a.setQuantity(100);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1450");
+        a.setQuantity(60);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+    }
+
+    @Test
+    void t25_disabledWrongTenantMissingListAndUnreleasedProcedureFailClosed() {
+        var a = line("1", "A", 120);
+        properties.setEnabled(new PoolingProperties().isEnabled());
+        assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class);
+        properties.setEnabled(true);
+        tenant("tenant-b");
+        a.setMetadata(Map.of("tenantId", "tenant-a"));
+        assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class);
+        tenant("tenant-a");
+        entries.clear();
+        assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class);
+        product("A", "SEAT", "10");
+        when(procedures.get("standard", 3)).thenReturn(new PricingProcedureDto(1L, "uuid", "standard", 3,
+                "standard", List.of(LIST_PRICE, TIER_VOLUME), ProcedureStatus.DRAFT, null));
+        assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(audits);
+    }
+
+    @Test
+    void a1_t01_t02_final9600_base8832_releasedProcedureResistsResetOnAllPricingPaths() {
+        product("A", "SEAT", "100");
+        contract("A", "deal", "80");
+        when(sets.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), any()))
+                .thenReturn(List.of(RuleSet.builder().id(1L).name("rules").build()));
+        when(rules.findByRuleSetIdAndStatusAndDeletedFalseOrderByPriorityDesc(any(), any()))
+                .thenReturn(List.of(Rule.builder().id(1L).name("reset").priority(1).content("""
+                        package pooling;
+                        import com.opencrm.pricing.waterfall.PricingLineResult;
+                        rule "reset to list" when
+                          $l : PricingLineResult()
+                        then
+                          $l.setFinalPrice($l.getListPrice().multiply(java.math.BigDecimal.valueOf(120)));
+                          $l.setUnitPrice($l.getListPrice());
+                          $l.getMetadata().put("resetAttempted", true);
+                        end
+                        """).build()));
+        schedule.tiers(List.of(new VolumeTier("T100", 100, decimal(".08"))));
+        for (Mode mode : Mode.values()) {
+            schedule.terms(Map.of("id-A", new Terms("deal", mode, Set.of("T100"))));
+            String expected = mode == Mode.FINAL ? "9600" : "8832";
+            var a = line("period1", "A", 120);
+            clearInvocations(audits);
+            var simulated = price(a);
+            assertThat(total(simulated)).isEqualByComparingTo(expected);
+            assertThat(simulated.getLineResults().getFirst().getMetadata()).containsEntry("resetAttempted", true);
+            assertThat(total(execution.simulateBulk(List.of(context(a))).getResults().getFirst()))
+                    .isEqualByComparingTo(expected);
+            verifyNoInteractions(audits);
+            assertThat(total(execution.execute(context(a)))).isEqualByComparingTo(expected);
+            var tx = new PriceLinesTransaction(execution, new CurrencyRounding(RoundingMode.HALF_UP),
+                    mock(OutboxEventPublisher.class), mock(AuditTrailService.class),
+                    new CurrentActor("service:pricing-service", true), JSON, Clock.systemUTC(), contracts);
+            var response = tx.price(new PriceLinesRequest("a".repeat(64), "AC", "USD", 12, JAN, "Q", "NA",
+                    JAN, null, List.of(new PriceLinesRequest.Line("A", 120, null, null, null, a.getPool()))));
+            assertThat(response.total().amount()).isEqualByComparingTo(expected);
+            assertThat(response.lines().getFirst().pool()).isEqualTo(simulated.getLineResults().getFirst().getPool());
+        }
+    }
+
+    @Test
+    void a1_t03_compound8_10_5_deterministicExclusiveWinner_and20PercentCeiling() {
+        product("A", "SEAT", "100");
+        schedule.tiers(List.of(new VolumeTier("T100", 100, decimal(".08"))))
+                .discounts(List.of(new Discount("z", 5, "promo", decimal(".50")),
+                        new Discount("a", 5, "promo", decimal(".10")),
+                        new Discount("loyalty", 1, null, decimal(".05"))))
+                .ceiling(decimal(".20"));
+        var result = price(line("1", "A", 120));
+        assertThat(total(result)).isEqualByComparingTo("9439.20");
+        var line = result.getLineResults().getFirst();
+        assertThat(line.getUnitPrice()).isEqualByComparingTo("78.66");
+        assertThat(line.getPool().erosion()).isEqualByComparingTo(".2134");
+        assertThat(line.getPool().reasons()).contains("DISCOUNT_CEILING");
+        assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
+    }
+
+    @Test
+    void a8_t18_agreementSeparates28PercentErosionFrom10Discretionary() {
+        product("A", "SEAT", "100");
+        contract("A", "deal", "80");
+        schedule.terms(Map.of("id-A", new Terms("deal", Mode.BASE, Set.of("T100"))))
+                .discounts(List.of(new Discount("not-permitted", 1, null, decimal(".50"))));
+        var line = price(line("1", "A", 100)).getLineResults().getFirst();
+        assertThat(line.getUnitPrice()).isEqualByComparingTo("72");
+        assertThat(line.getPool().erosion()).isEqualByComparingTo(".28");
+        assertThat(line.getPool().discretionary()).isEqualByComparingTo(".10");
+    }
+
+    @Test
+    void a8_t19_unrounded25PercentFloorOn55Cost_blocks7333_accepts7334_missingCostCannotPass() {
+        var a = line("1", "A", 1);
+        var b = line("2", "B", 1);
+        product("A", "SEAT", "73.33");
+        product("B", "SEAT", "200");
+        schedule.minimumMargin(decimal(".25"));
+        assertThatThrownBy(() -> price(a)).isInstanceOf(BusinessException.class).hasMessageContaining("cost");
+        when(costs.find(any(), any(), any())).thenAnswer(call -> Optional.of(new UnitCost(call.getArgument(0),
+                "SEAT", decimal("55"), "USD", JAN, 1, Map.of())));
+        assertThatThrownBy(() -> price(b, a)).isInstanceOf(BusinessException.class).hasMessageContaining("floor");
+        product("A", "SEAT", "73.34");
+        assertThat(total(price(a))).isEqualByComparingTo("73.34");
+    }
+
+    @Test
+    void t25_waterfallNamesTrueThresholdAndExtendsEachAdjustmentByBilledUnits() {
+        var result = price(line("z", "A", 60), line("a", "B", 50));
+        var first = result.getLineResults().getFirst();
+        assertThat(first.getPool().elements().getLast().description()).contains("100");
+        var steps = LineWaterfall.steps(0, first, List.of());
+        assertThat(steps.get(1).getRuleId()).isEqualTo("T100");
+        assertThat(steps.get(1).getAmount()).isEqualByComparingTo("-60");
+        assertThat(steps.getLast().getRunningTotal()).isEqualByComparingTo("540");
+    }
+
+    @Test
+    void t25_recordedInputsRejectChangedCostVersionAndCrossTenantReplay() {
+        when(costs.find(any(), any(), any())).thenReturn(
+                Optional.of(new UnitCost("A", "SEAT", decimal("5"), "USD", JAN, 1, Map.of())),
+                Optional.of(new UnitCost("A", "SEAT", decimal("6"), "USD", JAN, 2, Map.of())));
+        execution.execute(context(line("a", "A", 100)));
+        var capture = ArgumentCaptor.forClass(PricingAuditLog.class);
+        verify(audits).save(capture.capture());
+        var trace = new CalculationTraceCodec(JSON).decode(capture.getValue().getCalculationTrace());
+        assertThatThrownBy(() -> execution.replay(trace)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("changed");
+        tenant("tenant-b");
+        properties.setSchedules(List.of(schedule.tenantId("tenant-b").build()));
+        assertThatThrownBy(() -> execution.replay(trace)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void a8_priceBookFloorCannotBeUndercutEvenByAPermittedTier() {
+        entries.get("A").setFloorPrice(decimal("9.01"));
+        assertThatThrownBy(() -> price(line("1", "A", 100))).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("floor");
+    }
+
+    @Test
+    void a8_ambiguousAgreementRequiresReviewAndZeroDenominatorsAreNotApplicable() {
+        product("A", "SEAT", "0");
+        contract("A", "unmapped", "0");
+        var result = price(line("zero", "A", 120));
+        var evidence = result.getLineResults().getFirst().getPool();
+        assertThat(evidence.reasons()).contains("AGREEMENT_REVIEW", "EROSION_NOT_APPLICABLE",
+                "DISCRETIONARY_NOT_APPLICABLE");
+        assertThat(evidence.erosion()).isNull();
+        assertThat(evidence.discretionary()).isNull();
+        assertThat(result.getApprovalState()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void a8_t19_configuredGuidanceRoutesFinalPriceToDealDeskWithoutAnAbsoluteBlock() {
+        product("A", "SEAT", "100");
+        contract("A", "deal", "73.33");
+        when(costs.find("A", JAN, JAN)).thenReturn(Optional.of(new UnitCost(
+                "A", "SEAT", decimal("55"), "USD", JAN, 1, Map.of())));
+        String s = "opencrm.pricing.pooling.schedules[0].";
+        new ApplicationContextRunner().withUserConfiguration(BindPolicy.class)
+                .withPropertyValues("opencrm.pricing.pooling.enabled=true", s + "tenant-id=tenant-a",
+                        s + "account=AC", s + "region=NA", s + "channel=DIRECT", s + "currency=USD",
+                        s + "version=seats-v1", s + "procedure-key=standard", s + "procedure-version=3",
+                        s + "unit=SEAT", s + "qualifiers=SUBSCRIPTION", s + "recipients=SUBSCRIPTION",
+                        s + "terms[id-A].agreement=deal", s + "terms[id-A].mode=FINAL",
+                        s + "tiers[0].tier-id=T100", s + "tiers[0].from-quantity=100",
+                        s + "tiers[0].discount-rate=0.1", s + "guidance-margin=0.25")
+                .run(app -> {
+                    var bound = app.getBean(PoolingProperties.class);
+                    assertThat(bound.isEnabled()).isTrue();
+                    var request = context(line("first", "A", 120));
+                    properties.setSchedules(bound.getSchedules());
+                    var result = execution.simulate(request);
+                    var evidence = result.getLineResults().getFirst().getPool();
+                    assertThat(evidence.scope()).isEqualTo(Scope.LINE);
+                    assertThat(evidence.reasons()).contains("FINAL", "MARGIN_GUIDANCE_BREACH");
+                    assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
+                    assertThat(total(result)).isEqualByComparingTo("8799.60");
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableConfigurationProperties(PoolingProperties.class)
+    static class BindPolicy {}
+
+    private static void tenant(String id) {
+        Jwt jwt = Jwt.withTokenValue("fixture").header("alg", "none").subject("seller").claim("tid", id).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
+    }
+
+    private void product(String sku, String unit, String list) {
+        entries.put(sku, ProductEntryResolveDto.builder().entryMatched(true).currency("USD")
+                .listPrice(decimal(list)).build());
+        products.put(sku, PricingProduct.builder().externalId(sku).category(ProductCategory.SUBSCRIPTION)
+                .unitOfMeasure(unit).build());
+    }
+
+    private void contract(String sku, String agreement, String price) {
+        when(contracts.find("AC", sku, "USD", JAN)).thenReturn(Optional.of(new ContractedPriceDto(
+                "id-" + sku, "AC", sku, "USD", decimal(price), JAN, null, agreement, null)));
+    }
+
+    private static PricingLineRequest line(String id, String sku, int count) {
+        return PricingLineRequest.builder().productExternalId(sku).quantity(count)
+                .pool(new PoolLine(id, "seats-v1", "DIRECT", "b", "g", JAN, MAR)).build();
+    }
+
+    private PricingContext context(PricingLineRequest... lines) {
+        properties.setSchedules(List.of(schedule.build()));
+        return PricingContext.builder().customerExternalId("AC").region("NA").currency("USD").quoteExternalId("Q")
+                .durationInMonths(12).pricingDate(JAN).termStartDate(JAN).lineItems(List.of(lines)).build();
+    }
+
+    private PricingResult price(PricingLineRequest... lines) {
+        return execution.simulate(context(lines));
+    }
+
+    private static BigDecimal total(PricingResult result) {
+        return result.getWaterfall().getNetPrice();
+    }
+
+    private static BigDecimal decimal(String number) {
+        return new BigDecimal(number);
+    }
+}

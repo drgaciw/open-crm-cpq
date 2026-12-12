@@ -19,6 +19,8 @@ public class QuotePolicyVerdictDto {
     private String quoteId;
     private Long quoteVersion;
     private String verdict;
+    /** Optional top-level commercial policy version returned by approval-routing EvaluateQuote (DRG-1025). */
+    private Integer policyVersion;
     private List<Breach> breaches;
     private Boolean requiresSecondApprover;
     private List<Breach> waivedBreaches;

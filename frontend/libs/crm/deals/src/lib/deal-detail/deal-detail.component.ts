@@ -11,6 +11,7 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { DealDto, DealStage } from '@frontend/shared-models';
 import { DealService } from '../deal.service';
 import { DealLoseReasonDialogComponent } from '../lose-reason-dialog/lose-reason-dialog.component';
+import { SellerReadinessPanelComponent } from '../seller-readiness-panel/seller-readiness-panel.component';
 import { dealActionErrorMessage } from '../deal-action-error';
 import { AdvisoryChipComponent, AgentPanelComponent, PageHeaderComponent, StagePathComponent, StagePathItem, StagePathState } from '@frontend/shared-ui';
 import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealStageLabel } from '../deal-stage';
@@ -22,6 +23,7 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
     RouterLink, MatCardModule, MatButtonModule, MatIconModule, MatChipsModule,
     MatProgressSpinnerModule, MatDividerModule, CurrencyPipe, DatePipe,
     AdvisoryChipComponent, AgentPanelComponent, StagePathComponent, PageHeaderComponent,
+    SellerReadinessPanelComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -175,6 +177,8 @@ import { DEAL_STAGE_ORDER, canAdvanceDeal, canCloseDeal, dealStageColor, dealSta
             </div>
           </mat-card-content>
         </mat-card>
+
+        <app-seller-readiness-panel class="full-width" [dealId]="deal.id" />
 
         @if (deal.lostReason) {
           <mat-card class="full-width lost-card">

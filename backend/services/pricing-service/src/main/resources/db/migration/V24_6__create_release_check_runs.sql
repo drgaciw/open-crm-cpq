@@ -1,4 +1,4 @@
--- Rollback: db/rollback/V22_6__drop_release_check_runs.sql
+-- Rollback: db/rollback/V24_6__drop_release_check_runs.sql
 -- Manual only, after disabling release checks and confirming the table is empty.
 -- DRG-1057: tenant-scoped offline release evidence and independent verdicts.
 SET search_path TO pricing;

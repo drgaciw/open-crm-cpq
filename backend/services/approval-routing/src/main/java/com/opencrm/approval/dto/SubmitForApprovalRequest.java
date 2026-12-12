@@ -41,6 +41,18 @@ public class SubmitForApprovalRequest {
     /** Optional server-derived account id of the quote (populated by quote-service from customerExternalId). */
     private String quoteAccountId;
 
+    /** DRG-1025 (A3): Optional commercial policy version bound to the submission. */
+    private String policyVersion;
+
+    /** DRG-1025 (A3): Optional lifecycle revision bound to the submission. */
+    private String lifecycleRevision;
+
+    /** DRG-1025 (A3): Optional server-derived commercial calculation digest bound to the submission. */
+    private String calculationDigest;
+
+    /** DRG-1025 (A8): Optional serialized per-period breach snapshot for auditability. */
+    private String evaluatedPeriodsJson;
+
     /** Active matrix to bind. When null, the tenant's single active matrix is used. */
     private Long matrixId;
 

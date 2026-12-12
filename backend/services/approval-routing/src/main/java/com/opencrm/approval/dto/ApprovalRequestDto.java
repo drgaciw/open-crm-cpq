@@ -35,6 +35,10 @@ public class ApprovalRequestDto {
     private BigDecimal marginDelta;
     private String currencyCode;
     private String pricingFingerprint;
+    private String policyVersion;
+    private String lifecycleRevision;
+    private String calculationDigest;
+    private String evaluatedPeriodsJson;
     private Integer governingPeriod;
     private String tenantId;
     private Long matrixId;

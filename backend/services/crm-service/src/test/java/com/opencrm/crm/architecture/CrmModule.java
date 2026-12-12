@@ -8,7 +8,7 @@ import java.util.Set;
 /** Package ownership for architecture tests. The legacy outbox bridge has no module. */
 enum CrmModule {
     KERNEL("config", "api"),
-    ACCOUNTS("organization", "contact", "merge", "territory", "duplicate"),
+    ACCOUNTS("organization", "contact", "merge", "territory", "duplicate", "partner"),
     PIPELINE("lead", "deal", "buyingrole", "event", "fx", "reforecast"),
     ENGAGEMENT("activity"),
     GUIDANCE("playbook", "guided", "recommendation"),

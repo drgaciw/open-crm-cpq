@@ -27,6 +27,7 @@ public class FactResponse {
     WriterKind writerKind;
     boolean sensitive;
     boolean contradicting;
+    boolean stewardHold;
     String decidedBy;
     Instant decidedAt;
     Instant observedAt;

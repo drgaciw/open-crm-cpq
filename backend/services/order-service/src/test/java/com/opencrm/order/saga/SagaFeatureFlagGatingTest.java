@@ -6,6 +6,8 @@ import com.opencrm.common.event.OutboxEventRepository;
 import com.opencrm.order.audit.DeliveryAuditConfiguration;
 import com.opencrm.order.audit.DeliveryAuditController;
 import com.opencrm.order.event.OrderCommandKafkaListener;
+import com.opencrm.order.licence.LicenceDeterminationConfiguration;
+import com.opencrm.order.licence.LicenceDeterminationController;
 import com.opencrm.order.saga.config.OrderOutboxAutoConfiguration;
 import com.opencrm.order.saga.config.SagaConfiguration;
 import com.opencrm.order.saga.config.SagaProperties;
@@ -56,7 +58,9 @@ class SagaFeatureFlagGatingTest {
                     SagaObservabilityService.class,
                     SagaObservabilityController.class,
                     DeliveryAuditConfiguration.class,
-                    DeliveryAuditController.class
+                    DeliveryAuditController.class,
+                    LicenceDeterminationConfiguration.class,
+                    LicenceDeterminationController.class
             );
 
     private final ApplicationContextRunner nonJpaRunner = new ApplicationContextRunner()
@@ -83,6 +87,7 @@ class SagaFeatureFlagGatingTest {
             assertThat(context).doesNotHaveBean(ScheduledSagaDeadlineSweeper.class);
             assertThat(context).doesNotHaveBean(SagaObservabilityController.class);
             assertThat(context).doesNotHaveBean(DeliveryAuditController.class);
+            assertThat(context).doesNotHaveBean(LicenceDeterminationController.class);
             assertThat(context.getBean(SagaCommandPort.class)).isInstanceOf(OutboxSagaCommandPort.class);
         });
     }
@@ -100,6 +105,7 @@ class SagaFeatureFlagGatingTest {
                     assertThat(context).hasSingleBean(ScheduledSagaDeadlineSweeper.class);
                     assertThat(context).hasSingleBean(SagaObservabilityController.class);
                     assertThat(context).hasSingleBean(DeliveryAuditController.class);
+                    assertThat(context).hasSingleBean(LicenceDeterminationController.class);
                     assertThat(context.getBean(SagaCommandPort.class)).isInstanceOf(OutboxSagaCommandPort.class);
                 });
     }

@@ -60,7 +60,8 @@ class ReleaseCheckTest {
         service = new ReleaseCheckService(new ReleaseCheckProperties(true, "t", true), bulk, json, store);
         // Exercise Pricing's real ordered batch and failure isolation, with no live catalog or rules.
         doCallRealMethod().when(bulk).simulateBulk(anyList());
-        when(bulk.simulate(any(PricingContext.class))).thenAnswer(call -> {
+        doCallRealMethod().when(bulk).simulateBulk(anyList(), isNull(), eq(Map.of()));
+        when(bulk.simulate(any(PricingContext.class), isNull(), eq(Map.of()))).thenAnswer(call -> {
             PricingContext context = call.getArgument(0);
             submitted.add(context);
             if (failFirst && submitted.size() == 1) throw new BusinessException("Fixture failure", "FAILED");
@@ -207,7 +208,8 @@ class ReleaseCheckTest {
         assertThat(r.currencies().get("EUR").getFirst().change()).isEqualByComparingTo("5");
         assertThat(submitted).isNotEmpty().allMatch(c -> c.getPricingDate().equals(DATE));
         verify(bulk).simulateBulk(anyList());
-        verify(bulk, times(submitted.size())).simulate(any(PricingContext.class));
+        verify(bulk).simulateBulk(anyList(), isNull(), eq(Map.of()));
+        verify(bulk, times(submitted.size())).simulate(any(PricingContext.class), isNull(), eq(Map.of()));
         verifyNoMoreInteractions(bulk);
     }
 

@@ -1,4 +1,4 @@
--- Rollback: V22_6__create_release_check_runs.sql (DRG-1057)
+-- Rollback: V24_6__create_release_check_runs.sql (DRG-1057)
 -- Manual only. Disable release checks and stop submitting runs before applying.
 -- Guard: refuse to discard any recorded, superseded or unfinished run.
 -- Removes the empty table, its indexes and only the matching pricing history entry.
@@ -15,6 +15,6 @@ BEGIN
 END $$;
 
 DROP TABLE pricing.release_check_runs;
-DELETE FROM pricing.flyway_schema_history WHERE version = '22.6';
+DELETE FROM pricing.flyway_schema_history WHERE version = '24.6';
 
 COMMIT;

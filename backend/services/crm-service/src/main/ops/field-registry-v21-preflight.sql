@@ -71,7 +71,10 @@ BEGIN
                                               AND script = 'V29__crm_archive_purge_suppression.sql')
                                      -- V30 (mailbox_sync_and_autocapture, DRG-521/DRG-522) does not touch the registry.
                                      AND NOT (version = '30' AND type = 'SQL'
-                                              AND script = 'V30__mailbox_sync_and_autocapture.sql'))))
+                                              AND script = 'V30__mailbox_sync_and_autocapture.sql')
+                                     -- V31 (partner_onboarding, DRG-496) does not touch the registry.
+                                     AND NOT (version = '31' AND type = 'SQL'
+                                              AND script = 'V31__partner_onboarding.sql'))))
       INTO v20_rows, valid_v20_rows, v21_rows, valid_v21_rows, retired_v21_rows,
            v22_rows, valid_v22_rows, unexpected_history_rows
       FROM crm.flyway_schema_history;

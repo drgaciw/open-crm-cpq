@@ -27,9 +27,9 @@ class ReleaseRunStoreIntegrationTest {
     void ac3_migrationRollsBackOnlyWhenEmptyAndVerdictsSurviveRestartAndSupersession() throws Exception {
         var ds = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         var flyway = Flyway.configure().dataSource(ds).schemas("pricing").defaultSchema("pricing")
-                .locations("classpath:db/migration").target("22.6").load();
+                .locations("classpath:db/migration").target("24.6").load();
         flyway.migrate();
-        var rollback = new ClassPathResource("db/rollback/V22_6__drop_release_check_runs.sql")
+        var rollback = new ClassPathResource("db/rollback/V24_6__drop_release_check_runs.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
             statement.execute(rollback);

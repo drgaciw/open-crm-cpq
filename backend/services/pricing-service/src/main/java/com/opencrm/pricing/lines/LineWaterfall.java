@@ -30,6 +30,18 @@ public final class LineWaterfall {
             return List.of();
         }
         List<PricingWaterfallStep> steps = new ArrayList<>();
+        if (line.getPool() != null) {
+            BigDecimal units = BigDecimal.valueOf(line.getQuantity());
+            for (var element : line.getPool().elements()) {
+                var applied = step(lineIndex, line, element.stepType(), element.description(),
+                        element.amount().multiply(units), element.runningUnitPrice().multiply(units));
+                applied.setRuleId(element.ruleId());
+                steps.add(applied);
+            }
+            steps.add(step(lineIndex, line, WaterfallStepType.NET_PRICE, "Net price",
+                    line.getFinalPrice(), line.getFinalPrice()));
+            return List.copyOf(steps);
+        }
         BigDecimal running = line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity()));
         steps.add(step(lineIndex, line, WaterfallStepType.LIST_PRICE, "List price x quantity", running, running));
         ContractedUnitPrice contracted = line.getContractedPrice();

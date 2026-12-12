@@ -66,6 +66,7 @@ public class ApprovalMatrixService {
 
     private static final Set<String> DEFINERS = Set.of(DEAL_DESK, SALES_VP, CFO, ADMIN);
     private static final Set<ApprovalStatus> OPEN = EnumSet.of(ApprovalStatus.PENDING);
+    private static final Set<ApprovalStatus> APPROVED = EnumSet.of(ApprovalStatus.APPROVED);
 
     private final ApprovalMatrixRepository approvalMatrixRepository;
     private final ApprovalRequestRepository approvalRequestRepository;
@@ -130,11 +131,12 @@ public class ApprovalMatrixService {
     public List<ApprovalRequestDto> submitForApproval(SubmitForApprovalRequest request) {
         // DRG-980: the caller is the allowlisted service (the chain checks Internal.Invoke and the client id). The
         // requester is the person it names; a tenant that is not the token's tenant is a quote we do not have.
+        Optional<Caller> caller = requireSubmittingCaller();
         String tenantId = requireTenant();
         if (!tenantId.equals(request.getQuoteTenantId().trim())) {
             throw crossTenant();
         }
-        String requesterId = requireSubmittingService(request.getActingUserId());
+        String requesterId = requireActingUser(caller, request.getActingUserId());
         String quoteId = request.getQuoteId().trim();
         String quoteVersion = request.getQuoteVersion().trim();
         ApprovalMatrix matrix = selectMatrix(tenantId, request.getMatrixId(), request.getMatrixVersion());
@@ -149,6 +151,12 @@ public class ApprovalMatrixService {
             throw new BusinessException("Unsupported verdict", "INVALID_VERDICT");
         }
 
+        String quoteAccountId = blankToNull(request.getQuoteAccountId());
+        String policyVersion = blankToNull(request.getPolicyVersion());
+        String lifecycleRevision = blankToNull(request.getLifecycleRevision());
+        String calculationDigest = blankToNull(request.getCalculationDigest());
+        String evaluatedPeriodsJson = blankToNull(request.getEvaluatedPeriodsJson());
+
         List<ApprovalRequest> open = approvalRequestRepository
                 .findByQuoteIdAndDeletedFalseAndStatusIn(quoteId, OPEN).stream()
                 .filter(row -> tenantId.equals(row.getTenantId()))
@@ -156,12 +164,28 @@ public class ApprovalMatrixService {
                 .filter(row -> !cancelIfRouteRejected(row))
                 .toList();
         if (!open.isEmpty()) {
-            boolean sameVersion = open.stream().allMatch(row -> quoteVersion.equals(row.getQuoteVersion()));
-            if (!sameVersion) {
+            boolean sameVersionAndBinding = open.stream().allMatch(row ->
+                    quoteVersion.equals(row.getQuoteVersion())
+                    && bindingMatches(row, policyVersion, lifecycleRevision, calculationDigest));
+            if (!sameVersionAndBinding) {
                 throw new BusinessException("An approval route is already open for this quote",
                         HttpStatus.CONFLICT, "APPROVAL_ALREADY_OPEN");
             }
             return approvalRequestMapper.toDtoList(open);
+        }
+
+        if (calculationDigest != null) {
+            List<ApprovalRequest> matchingApproved = approvalRequestRepository
+                    .findByQuoteIdAndDeletedFalseAndStatusIn(quoteId, APPROVED).stream()
+                    .filter(row -> tenantId.equals(row.getTenantId()))
+                    .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
+                    .filter(row -> quoteVersion.equals(row.getQuoteVersion()))
+                    .filter(row -> quoteAccountId == null || quoteAccountId.equals(row.getAccountId()))
+                    .filter(row -> bindingMatches(row, policyVersion, lifecycleRevision, calculationDigest))
+                    .toList();
+            if (!matchingApproved.isEmpty()) {
+                return approvalRequestMapper.toDtoList(matchingApproved);
+            }
         }
 
         ApprovalMatrixResolver.ResolvedRoute route = ApprovalMatrixResolver.resolve(
@@ -174,7 +198,6 @@ public class ApprovalMatrixService {
         Instant submittedAt = Instant.now();
         int firstStep = route.steps().get(0).order();
         Instant firstDeadline = submittedAt.plus(Duration.parse(slaWindowText.trim()));
-        String quoteAccountId = blankToNull(request.getQuoteAccountId());
         for (ApprovalMatrixResolver.ResolvedStep step : route.steps()) {
             String breaches = String.join(",", step.breachTypes());
             for (QuoteApprovalTier role : step.roles()) {
@@ -186,6 +209,10 @@ public class ApprovalMatrixService {
                         .status(ApprovalStatus.PENDING)
                         .tenantId(tenantId)
                         .accountId(quoteAccountId)
+                        .policyVersion(policyVersion)
+                        .lifecycleRevision(lifecycleRevision)
+                        .calculationDigest(calculationDigest)
+                        .evaluatedPeriodsJson(evaluatedPeriodsJson)
                         .matrixId(matrix.getId())
                         .matrixVersion(matrix.getMatrixVersion())
                         .routingStep(step.order())
@@ -240,7 +267,7 @@ public class ApprovalMatrixService {
     @Transactional(readOnly = true)
     public List<ApprovalRequestDto> listPendingApprovals(String tier, String requestedTenantId) {
         Caller.User user = requireUser("Listing pending approvals");
-        String tenantId = requireTenantOrForbidden();
+        String tenantId = requireTenant();
         if (requestedTenantId != null && !requestedTenantId.isBlank() && !tenantId.equals(requestedTenantId.trim())) {
             // quote-service never sends this parameter, so the 404 convention applies here (hub, 2026-12-06).
             throw new ResourceNotFoundException("ApprovalRequest", "inbox of another tenant");
@@ -380,16 +407,8 @@ public class ApprovalMatrixService {
         }
     }
 
+    /** DRG-998 / D14 parity: an authenticated token lacking {@code tid} is refused with 403 {@code TENANT_REQUIRED}. */
     private static String requireTenant() {
-        String tenantId = ApprovalTenancy.currentTenantId();
-        if (tenantId == null) {
-            throw new BusinessException("A tenant claim is required", HttpStatus.UNAUTHORIZED, "TENANT_REQUIRED");
-        }
-        return tenantId;
-    }
-
-    /** The inbox answers a token with no tenant as 403 {@code TENANT_REQUIRED}, like the other approval endpoints. */
-    private static String requireTenantOrForbidden() {
         String tenantId = ApprovalTenancy.currentTenantId();
         if (tenantId == null) {
             throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
@@ -406,8 +425,8 @@ public class ApprovalMatrixService {
         return new ResourceNotFoundException("Quote", "of another tenant");
     }
 
-    /** DRG-980: a service submits for a named person (an {@code oid}, never a service actor). */
-    private String requireSubmittingService(String actingUserId) {
+    /** DRG-980 / DRG-998: verify caller authentication and service caller type before tenant checks. */
+    private Optional<Caller> requireSubmittingCaller() {
         Optional<Caller> caller = currentActor.caller();
         if (caller.isEmpty() && !currentActor.unverifiedCallersAllowed()) {
             throw new BusinessException("An authenticated service is required to submit approvals",
@@ -417,8 +436,13 @@ public class ApprovalMatrixService {
             throw new BusinessException("Approvals are submitted by the quote service, not directly",
                     HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED");
         }
+        return caller;
+    }
+
+    /** DRG-980: a service submits for a named person (an {@code oid}, never a service actor). */
+    private String requireActingUser(Optional<Caller> caller, String actingUserId) {
         String person = ActingUser.require(actingUserId);
-        log.info("Matrix submit by {} on behalf of {}", caller.map(c -> c.actorId()).orElse("dev"), person);
+        log.info("Matrix submit by {} on behalf of {}", caller.map(Caller::actorId).orElse("dev"), person);
         return person;
     }
 
@@ -562,6 +586,13 @@ public class ApprovalMatrixService {
             return left == null && right == null;
         }
         return left.compareTo(right) == 0;
+    }
+
+    private static boolean bindingMatches(ApprovalRequest row, String policyVersion,
+                                          String lifecycleRevision, String calculationDigest) {
+        return java.util.Objects.equals(blankToNull(row.getPolicyVersion()), policyVersion)
+                && java.util.Objects.equals(blankToNull(row.getLifecycleRevision()), lifecycleRevision)
+                && java.util.Objects.equals(blankToNull(row.getCalculationDigest()), calculationDigest);
     }
 
     private static String blankToNull(String value) {

@@ -8,6 +8,8 @@ import {
   type AssetDto,
   type AssetHistoryEntryDto,
   type InstalledAssetDto,
+  type SupersedeChainDto,
+  type SupersedeHopDto,
   type UpcomingRenewalsReport,
   isAssetChurnKind,
   isAssetStatus,
@@ -19,7 +21,13 @@ import {
   type QuoteContinuationRequest,
   type QuoteDto,
 } from './quote.model';
-import type { DealCreateRequest, DealDto } from './deal.model';
+import type {
+  ContributingFactDto,
+  DealCreateRequest,
+  DealDto,
+  SellerReadinessAssessmentDto,
+  SellerReadinessResponseDto,
+} from './deal.model';
 import {
   SUBSCRIPTION_STATUSES,
   type SubscriptionDto,
@@ -65,6 +73,17 @@ function javaRecordFields(relativePath: string): string[] {
   const src = readFileSync(resolve(REPO, relativePath), 'utf8');
   const declaration = src.match(/\bpublic\s+record\s+\w+\s*\(([\s\S]*?)\)\s*\{/);
   if (!declaration) throw new Error(`${relativePath}: record header could not be extracted`);
+  return declaration[1].split(',').map((component) => {
+    const match = component.trim().match(/^[\w.]+(?:<\s*[\w.]+\s*>)?\s+(\w+)$/);
+    if (!match) throw new Error(`${relativePath}: unsupported record component ${component.trim()}`);
+    return match[1];
+  });
+}
+
+function javaNamedRecordFields(relativePath: string, recordName: string): string[] {
+  const src = readFileSync(resolve(REPO, relativePath), 'utf8');
+  const declaration = src.match(new RegExp(`\\bpublic\\s+record\\s+${recordName}\\s*\\(([\\s\\S]*?)\\)\\s*\\{`));
+  if (!declaration) throw new Error(`${relativePath}: record ${recordName} header could not be extracted`);
   return declaration[1].split(',').map((component) => {
     const match = component.trim().match(/^[\w.]+(?:<\s*[\w.]+\s*>)?\s+(\w+)$/);
     if (!match) throw new Error(`${relativePath}: unsupported record component ${component.trim()}`);
@@ -142,6 +161,22 @@ describe('Java source field-name checks (ALM surfaces)', () => {
     );
 
     expectFeCoversBackend(
+      'SupersedeHopDto',
+      javaFields(
+        'backend/services/contract-asset-management/src/main/java/com/opencrm/contract/asset/SupersedeHopDto.java',
+      ),
+      ['assetId', 'effectiveDate', 'distance'] satisfies (keyof SupersedeHopDto)[],
+    );
+
+    expectFeCoversBackend(
+      'SupersedeChainDto',
+      javaFields(
+        'backend/services/contract-asset-management/src/main/java/com/opencrm/contract/asset/SupersedeChainDto.java',
+      ),
+      ['assetId', 'direction', 'predecessors', 'successors'] satisfies (keyof SupersedeChainDto)[],
+    );
+
+    expectFeCoversBackend(
       'UpcomingRenewalsReport',
       javaFields(
         'backend/services/contract-asset-management/src/main/java/com/opencrm/contract/asset/UpcomingRenewalsReport.java',
@@ -208,6 +243,7 @@ describe('Java source field-name checks (ALM surfaces)', () => {
       'startDate',
       'endDate',
       'validUntil',
+      'priceGuaranteeEndDate',
       'targetSubscriptionNumber',
       'observedRevision',
       'subscriptionEffectiveDate',
@@ -222,6 +258,7 @@ describe('Java source field-name checks (ALM surfaces)', () => {
       'exitArr',
       'rampScheduleStale',
       'priceStale',
+      'commercialDependencyDigest',
       'rampGovernance',
       'approvalState',
       'approvalTier',
@@ -470,6 +507,58 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'lines',
         'intent',
       ] satisfies (keyof CreateAmendment)[],
+    );
+  });
+
+  it('SellerReadiness DTOs cover crm-service SellerReadinessDtos records (DRG-503 / DRG-684)', () => {
+    const path = 'backend/services/crm-service/src/main/java/com/opencrm/crm/deal/SellerReadinessDtos.java';
+
+    expectFeCoversBackend(
+      'ContributingFact',
+      javaNamedRecordFields(path, 'ContributingFact'),
+      ['code', 'summary', 'pointsAwarded', 'observedAt'] satisfies (keyof ContributingFactDto)[],
+    );
+
+    expectFeCoversBackend(
+      'SellerReadinessAssessment',
+      javaNamedRecordFields(path, 'SellerReadinessAssessment'),
+      [
+        'targetType',
+        'targetId',
+        'targetName',
+        'horizon',
+        'readinessScore',
+        'readinessLabel',
+        'calibratedOutcomeModelApproved',
+        'forecastProbabilityUnchanged',
+        'closeWonGuard',
+        'acceptedQuoteLinked',
+        'evidenceAgeDays',
+        'contributingFacts',
+        'missingItems',
+        'nextPlaybookQuestion',
+      ] satisfies (keyof SellerReadinessAssessmentDto)[],
+    );
+
+    expectFeCoversBackend(
+      'SellerReadinessResponse',
+      javaNamedRecordFields(path, 'SellerReadinessResponse'),
+      [
+        'tenantId',
+        'targetType',
+        'horizon',
+        'readinessLabel',
+        'calibratedOutcomeModelApproved',
+        'forecastProbabilityUnchanged',
+        'readinessScore',
+        'evidenceAgeDays',
+        'contributingFacts',
+        'missingItems',
+        'nextPlaybookQuestion',
+        'closeWonGuard',
+        'assessments',
+        'evaluatedAt',
+      ] satisfies (keyof SellerReadinessResponseDto)[],
     );
   });
 });

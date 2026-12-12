@@ -8,34 +8,46 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
- * Pure deterministic BC-09 renewal uplift calculator (DRG-462 / Accepted
+ * Pure deterministic BC-09 renewal uplift calculator (DRG-462 / DRG-1033 A2 / Accepted
  * {@code adr-renewal-uplift-basis-and-precedence.md} D-01, D-02, D-04, D-05 &amp; {@code DEC-006 OD-W03-2}).
  *
- * <p>Precedence is {@code LINE -> AGREEMENT -> ACCOUNT -> DEFAULT}. When no active {@link RenewalPolicyRecord}
- * applies, defaults to {@code mode = SAME}, {@code upliftPercentPoints = 0.0000}, {@code upliftBasis = CONTRACTED_NET},
- * {@code upliftPrecedenceLevel = DEFAULT}, {@code upliftedArr = priorArr} (scale 2 HALF_UP).
+ * <p>Supports full 5-rung per-field precedence via {@link #resolveFiveRung}:
+ * {@code CLAUSE > LINE > AGREEMENT > ACCOUNT > RULES} where {@code RULES} may supply uplift percentage
+ * ONLY (never a missing {@code mode}, basis, cap, floor, or price-as-of date). Missing mode fails closed
+ * with HTTP 422 {@code UNRESOLVED_RENEWAL_MODE}; missing percentage for {@code UPLIFT_PCT} fails closed
+ * with HTTP 422 {@code UNRESOLVED_UPLIFT}; contradictory bounds or out-of-bounds overrides fail closed
+ * with HTTP 422 {@code PRICE_PROTECTION_CONFLICT}.
  *
- * <p>Caps are normalized down to scale 4 ({@link RoundingMode#FLOOR}) and floors are normalized up to scale 4
- * ({@link RoundingMode#CEILING}) so no post-clamp rounding can move the resolved unit outside its constraints.
- * Contradictory bounds fail closed with HTTP 422 {@code PRICE_PROTECTION_CONFLICT}.
+ * <p>Preserves all legacy 3-rung signatures ({@link #calculateForArr}, {@link #calculateForUnit},
+ * {@link #selectEffectivePolicy}) for backward compatibility with existing callers.
  */
 @Component
 public class RenewalUpliftCalculator {
 
     public static final String MODE_SAME = "SAME";
     public static final String MODE_UPLIFT_PCT = "UPLIFT_PCT";
-    public static final String BASIS_CONTRACTED_NET = "CONTRACTED_NET";
+    public static final String MODE_START_FROM_SCRATCH = "START_FROM_SCRATCH";
 
+    public static final String BASIS_CONTRACTED_NET = "CONTRACTED_NET";
+    public static final String BASIS_EXIT_NET = "EXIT_NET";
+    public static final String BASIS_CURRENT_LIST = "CURRENT_LIST";
+    public static final String PRICE_AS_OF_EFFECTIVE_DATE = "EFFECTIVE_DATE";
+
+    public static final String PRECEDENCE_CLAUSE = "CLAUSE";
     public static final String PRECEDENCE_LINE = "LINE";
     public static final String PRECEDENCE_AGREEMENT = "AGREEMENT";
     public static final String PRECEDENCE_ACCOUNT = "ACCOUNT";
+    public static final String PRECEDENCE_RULES = "RULES";
     public static final String PRECEDENCE_DEFAULT = "DEFAULT";
 
     private static final int UNIT_SCALE = 4;
@@ -57,6 +69,8 @@ public class RenewalUpliftCalculator {
 
     /**
      * Computes renewal uplift directly against an aggregate exit-period ARR basis ({@code ContractedNet}).
+     * Preserves legacy 3-rung signature and {@code OD-W03-2} default-to-{@code SAME} behavior when all
+     * three policy records are {@code null}.
      */
     public RenewalUpliftDecision calculateForArr(
             BigDecimal priorArr,
@@ -70,6 +84,7 @@ public class RenewalUpliftCalculator {
     /**
      * Computes renewal uplift on a unit-price exit basis ({@code exitNetUnit}) scaled by
      * {@code quantity * billingPeriodsPerYear} into scale-2 {@code priorArr} and {@code upliftedArr}.
+     * Preserves legacy 3-rung signature while returning full per-field winning sources.
      */
     public RenewalUpliftDecision calculateForUnit(
             BigDecimal exitNetUnit,
@@ -78,18 +93,13 @@ public class RenewalUpliftCalculator {
             RenewalPolicyRecord linePolicy,
             RenewalPolicyRecord agreementPolicy,
             RenewalPolicyRecord accountPolicy) {
-        if (exitNetUnit == null || exitNetUnit.signum() < 0) {
-            throw new BusinessException("Exit net amount must be non-negative", HttpStatus.BAD_REQUEST, "VALIDATION_REJECTED");
-        }
-        if (quantity == null || quantity.signum() < 0 || billingPeriodsPerYear < 1) {
-            throw new BusinessException("Quantity and billing periods must be positive", HttpStatus.BAD_REQUEST, "VALIDATION_REJECTED");
-        }
+        validateUnitInputs(exitNetUnit, quantity, billingPeriodsPerYear);
 
         BigDecimal multiplier = quantity.multiply(BigDecimal.valueOf(billingPeriodsPerYear));
         BigDecimal priorArr = exitNetUnit.multiply(multiplier).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
         BigDecimal exitUnitScale4 = exitNetUnit.setScale(UNIT_SCALE, RoundingMode.HALF_UP);
 
-        // OD-W03-2 Option A: when no RenewalPolicyRecord exists at LINE, AGREEMENT, or ACCOUNT, default to SAME 0.0000%.
+        // Legacy OD-W03-2 Option A: when all three legacy policy records are null, default to SAME 0.0000%.
         if (linePolicy == null && agreementPolicy == null && accountPolicy == null) {
             return new RenewalUpliftDecision(
                     priorArr,
@@ -102,40 +112,186 @@ public class RenewalUpliftCalculator {
                     false,
                     false,
                     null,
-                    null);
+                    null,
+                    PRICE_AS_OF_EFFECTIVE_DATE,
+                    PRECEDENCE_DEFAULT,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false);
         }
 
-        List<Rung> rungs = nonNullRungs(linePolicy, agreementPolicy, accountPolicy);
-        Rung primary = rungs.getFirst();
-        String mode = primary.policy().getMode();
+        return resolveFiveRung(
+                exitNetUnit,
+                quantity,
+                billingPeriodsPerYear,
+                null,
+                null,
+                RenewalPolicyRung.fromRecord(PRECEDENCE_LINE, linePolicy),
+                RenewalPolicyRung.fromRecord(PRECEDENCE_AGREEMENT, agreementPolicy),
+                RenewalPolicyRung.fromRecord(PRECEDENCE_ACCOUNT, accountPolicy),
+                null,
+                false);
+    }
+
+    /**
+     * Convenience overload for {@link #resolveFiveRung} with {@code upliftAlreadyApplied = false}.
+     */
+    public RenewalUpliftDecision resolveFiveRung(
+            BigDecimal exitNetUnit,
+            BigDecimal quantity,
+            int billingPeriodsPerYear,
+            LocalDate effectiveOn,
+            RenewalPolicyRung clauseRung,
+            RenewalPolicyRung lineRung,
+            RenewalPolicyRung agreementRung,
+            RenewalPolicyRung accountRung,
+            RenewalPolicyRung rulesRung) {
+        return resolveFiveRung(
+                exitNetUnit,
+                quantity,
+                billingPeriodsPerYear,
+                effectiveOn,
+                clauseRung,
+                lineRung,
+                agreementRung,
+                accountRung,
+                rulesRung,
+                false);
+    }
+
+    /**
+     * Full Accepted ADR D-04 5-rung per-field precedence resolver:
+     * {@code CLAUSE > LINE > AGREEMENT > ACCOUNT > RULES}.
+     *
+     * <ul>
+     *   <li>{@code RULES} may supply {@code upliftPercentPoints} ONLY — never {@code mode}, {@code basis},
+     *       {@code priceAsOf}, caps, floors, overrides, or price locks.</li>
+     *   <li>When no non-RULES rung supplies {@code mode}, fails closed with HTTP 422 {@code UNRESOLVED_RENEWAL_MODE}
+     *       (no silent {@code SAME} fallback).</li>
+     *   <li>{@code START_FROM_SCRATCH} stays strictly distinct ({@code startFromScratch = true},
+     *       {@code resolvedUnitPrice = null}) from contract-term-inheriting renewals.</li>
+     *   <li>Price lock ending on date D holds price fixed for {@code effectiveOn <= D} and allows change on
+     *       {@code D + 1}; {@code upliftAlreadyApplied = true} prevents double-uplift on re-evaluation (T06).</li>
+     * </ul>
+     */
+    public RenewalUpliftDecision resolveFiveRung(
+            BigDecimal exitNetUnit,
+            BigDecimal quantity,
+            int billingPeriodsPerYear,
+            LocalDate effectiveOn,
+            RenewalPolicyRung clauseRung,
+            RenewalPolicyRung lineRung,
+            RenewalPolicyRung agreementRung,
+            RenewalPolicyRung accountRung,
+            RenewalPolicyRung rulesRung,
+            boolean upliftAlreadyApplied) {
+        validateUnitInputs(exitNetUnit, quantity, billingPeriodsPerYear);
+
+        BigDecimal multiplier = quantity.multiply(BigDecimal.valueOf(billingPeriodsPerYear));
+        BigDecimal priorArr = exitNetUnit.multiply(multiplier).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
+        BigDecimal exitUnitScale4 = exitNetUnit.setScale(UNIT_SCALE, RoundingMode.HALF_UP);
+
+        List<RenewalPolicyRung> policyRungs = effectiveRungs(
+                effectiveOn, clauseRung, lineRung, agreementRung, accountRung);
+        List<RenewalPolicyRung> allRungs = new ArrayList<>(policyRungs);
+        if (rulesRung != null && rulesRung.isEffectiveOn(effectiveOn)) {
+            allRungs.add(rulesRung);
+        }
+
+        // ADR D-04: mode is resolved strictly from CLAUSE > LINE > AGREEMENT > ACCOUNT (RULES never supplies mode).
+        FieldWin<String> modeWin = firstNonBlank(policyRungs, RenewalPolicyRung::mode);
+        if (modeWin == null) {
+            throw new BusinessException(
+                    "Renewal mode is unresolved across CLAUSE, LINE, AGREEMENT, and ACCOUNT rungs",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNRESOLVED_RENEWAL_MODE");
+        }
+        String mode = modeWin.value().trim().toUpperCase(Locale.ROOT);
+        String modeSource = modeWin.level();
+        UUID primaryPolicyId = modeWin.rung().sourceId();
+        Integer primaryPolicyVersion = modeWin.rung().policyVersion();
+
+        // Keep genuine START_FROM_SCRATCH renewals (DRG-593 / DRG-1016) strictly distinct from term-inheriting renewals.
+        if (MODE_START_FROM_SCRATCH.equals(mode)) {
+            FieldWin<String> basisWin = firstNonBlank(policyRungs, RenewalPolicyRung::basis);
+            FieldWin<String> priceAsOfWin = firstNonBlank(policyRungs, RenewalPolicyRung::priceAsOf);
+            String scratchBasis = basisWin != null ? basisWin.value().trim().toUpperCase(Locale.ROOT) : BASIS_CURRENT_LIST;
+            String priceAsOf = priceAsOfWin != null
+                    ? priceAsOfWin.value().trim().toUpperCase(Locale.ROOT)
+                    : PRICE_AS_OF_EFFECTIVE_DATE;
+            return new RenewalUpliftDecision(
+                    priorArr,
+                    priorArr,
+                    null,
+                    MODE_START_FROM_SCRATCH,
+                    ZERO_PCT,
+                    scratchBasis,
+                    modeSource,
+                    false,
+                    false,
+                    primaryPolicyId,
+                    primaryPolicyVersion,
+                    priceAsOf,
+                    modeSource,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    true);
+        }
+
         if (!MODE_SAME.equals(mode) && !MODE_UPLIFT_PCT.equals(mode)) {
             throw new BusinessException("Unsupported renewal uplift mode: " + mode,
                     HttpStatus.UNPROCESSABLE_CONTENT, "MODE_OUT_OF_SLICE");
         }
 
-        BigDecimal maxIncreasePct = firstNonNull(rungs, RenewalPolicyRecord::getMaxIncreasePct);
-        BigDecimal minIncreasePct = firstNonNull(rungs, RenewalPolicyRecord::getMinIncreasePct);
-        BigDecimal minUnitAmount = firstNonNull(rungs, RenewalPolicyRecord::getMinUnitAmount);
-        Boolean notBelowExitNetFlag = firstNonNull(rungs, RenewalPolicyRecord::getNotBelowExitNet);
-        boolean notBelowExitNet = notBelowExitNetFlag == null || notBelowExitNetFlag;
+        FieldWin<String> basisWin = firstNonBlank(policyRungs, RenewalPolicyRung::basis);
+        String resolvedBasis = basisWin != null
+                ? normalizeBasis(basisWin.value())
+                : BASIS_CONTRACTED_NET;
+
+        FieldWin<String> priceAsOfWin = firstNonBlank(policyRungs, RenewalPolicyRung::priceAsOf);
+        String resolvedPriceAsOf = priceAsOfWin != null
+                ? priceAsOfWin.value().trim().toUpperCase(Locale.ROOT)
+                : PRICE_AS_OF_EFFECTIVE_DATE;
+
+        // Protection bounds resolved strictly from CLAUSE > LINE > AGREEMENT > ACCOUNT (never RULES).
+        FieldWin<BigDecimal> maxIncreaseWin = firstNonNull(policyRungs, RenewalPolicyRung::maxIncreasePct);
+        FieldWin<BigDecimal> minIncreaseWin = firstNonNull(policyRungs, RenewalPolicyRung::minIncreasePct);
+        FieldWin<BigDecimal> minUnitWin = firstNonNull(policyRungs, RenewalPolicyRung::minUnitAmount);
+        FieldWin<Boolean> notBelowExitNetWin = firstNonNull(policyRungs, RenewalPolicyRung::notBelowExitNet);
+        boolean notBelowExitNet = notBelowExitNetWin == null || Boolean.TRUE.equals(notBelowExitNetWin.value());
 
         // D-02 step 2: directionally normalize caps (FLOOR) and floors (CEILING) at scale 4.
-        BigDecimal normalizedCap = maxIncreasePct == null
+        BigDecimal normalizedCap = maxIncreaseWin == null
                 ? null
-                : exitNetUnit.multiply(percentFactor(maxIncreasePct)).setScale(UNIT_SCALE, RoundingMode.FLOOR);
+                : exitNetUnit.multiply(percentFactor(maxIncreaseWin.value())).setScale(UNIT_SCALE, RoundingMode.FLOOR);
+        String capSource = maxIncreaseWin == null ? null : maxIncreaseWin.level();
 
         BigDecimal normalizedFloor = null;
+        String floorSource = null;
         if (notBelowExitNet) {
-            normalizedFloor = maxOf(normalizedFloor, exitNetUnit.setScale(UNIT_SCALE, RoundingMode.CEILING));
+            normalizedFloor = exitNetUnit.setScale(UNIT_SCALE, RoundingMode.CEILING);
+            floorSource = notBelowExitNetWin != null ? notBelowExitNetWin.level() : PRECEDENCE_DEFAULT;
         }
-        if (minIncreasePct != null) {
-            BigDecimal pctFloor = exitNetUnit.multiply(percentFactor(minIncreasePct))
+        if (minIncreaseWin != null) {
+            BigDecimal pctFloor = exitNetUnit.multiply(percentFactor(minIncreaseWin.value()))
                     .setScale(UNIT_SCALE, RoundingMode.CEILING);
-            normalizedFloor = maxOf(normalizedFloor, pctFloor);
+            if (normalizedFloor == null || pctFloor.compareTo(normalizedFloor) > 0) {
+                normalizedFloor = pctFloor;
+                floorSource = minIncreaseWin.level();
+            }
         }
-        if (minUnitAmount != null) {
-            BigDecimal absFloor = minUnitAmount.setScale(UNIT_SCALE, RoundingMode.CEILING);
-            normalizedFloor = maxOf(normalizedFloor, absFloor);
+        if (minUnitWin != null) {
+            BigDecimal absFloor = minUnitWin.value().setScale(UNIT_SCALE, RoundingMode.CEILING);
+            if (normalizedFloor == null || absFloor.compareTo(normalizedFloor) > 0) {
+                normalizedFloor = absFloor;
+                floorSource = minUnitWin.level();
+            }
         }
 
         // D-02 step 3: contradictory bounds fail closed before selecting any price, for every mode.
@@ -147,13 +303,63 @@ public class RenewalUpliftCalculator {
                     "PRICE_PROTECTION_CONFLICT");
         }
 
+        // T05: explicit override outside protection bounds fails closed with PRICE_PROTECTION_CONFLICT.
+        FieldWin<BigDecimal> overrideWin = firstNonNull(policyRungs, RenewalPolicyRung::overrideUnitAmount);
+        if (overrideWin != null) {
+            BigDecimal overrideUnit = overrideWin.value().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
+            if ((normalizedCap != null && overrideUnit.compareTo(normalizedCap) > 0)
+                    || (normalizedFloor != null && overrideUnit.compareTo(normalizedFloor) < 0)) {
+                throw new BusinessException(
+                        "Renewal override unit " + overrideUnit + " violates price protection bounds ["
+                                + normalizedFloor + ", " + normalizedCap + "]",
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "PRICE_PROTECTION_CONFLICT");
+            }
+        }
+
+        // T06: inclusive price lock until date D holds price fixed while effectiveOn <= D; allows change on D + 1.
+        FieldWin<LocalDate> lockWin = firstNonNull(policyRungs, RenewalPolicyRung::priceLockUntil);
+        boolean priceLocked = lockWin != null && effectiveOn != null && !effectiveOn.isAfter(lockWin.value());
+
+        // T06: idempotency guard ensures first renewal uplift is applied exactly once (never double-uplifted).
+        if (priceLocked || upliftAlreadyApplied) {
+            return new RenewalUpliftDecision(
+                    priorArr,
+                    priorArr,
+                    exitUnitScale4,
+                    mode,
+                    ZERO_PCT,
+                    resolvedBasis,
+                    modeSource,
+                    false,
+                    false,
+                    primaryPolicyId,
+                    primaryPolicyVersion,
+                    resolvedPriceAsOf,
+                    modeSource,
+                    null,
+                    capSource,
+                    floorSource,
+                    normalizedCap,
+                    normalizedFloor,
+                    false);
+        }
+
         BigDecimal resolvedUnit;
         BigDecimal appliedPercentPoints;
+        String upliftPctSource = null;
         boolean capApplied = false;
         boolean floorApplied = false;
 
-        if (MODE_SAME.equals(mode)) {
-            // D-02 step 5: SAME stays on stored scale-4 exit net; outside bounds is PRICE_PROTECTION_CONFLICT.
+        if (overrideWin != null) {
+            resolvedUnit = overrideWin.value().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
+            appliedPercentPoints = exitNetUnit.signum() > 0
+                    ? resolvedUnit.subtract(exitNetUnit)
+                            .multiply(BigDecimal.valueOf(100))
+                            .divide(exitNetUnit, UNIT_SCALE, RoundingMode.HALF_UP)
+                    : ZERO_PCT;
+            upliftPctSource = overrideWin.level();
+        } else if (MODE_SAME.equals(mode)) {
             resolvedUnit = exitUnitScale4;
             if ((normalizedCap != null && resolvedUnit.compareTo(normalizedCap) > 0)
                     || (normalizedFloor != null && resolvedUnit.compareTo(normalizedFloor) < 0)) {
@@ -164,14 +370,18 @@ public class RenewalUpliftCalculator {
             }
             appliedPercentPoints = ZERO_PCT;
         } else {
-            BigDecimal rawPct = firstNonNull(rungs, RenewalPolicyRecord::getUpliftPercentPoints);
-            if (rawPct == null) {
+            // UPLIFT_PCT: percentage may come from CLAUSE > LINE > AGREEMENT > ACCOUNT > RULES.
+            FieldWin<BigDecimal> pctWin = firstNonNull(allRungs, RenewalPolicyRung::upliftPercentPoints);
+            if (pctWin == null) {
                 throw new BusinessException(
                         "Renewal uplift percent is missing for UPLIFT_PCT mode",
                         HttpStatus.UNPROCESSABLE_CONTENT,
                         "UNRESOLVED_UPLIFT");
             }
+            upliftPctSource = pctWin.level();
+            BigDecimal rawPct = pctWin.value();
             appliedPercentPoints = rawPct.setScale(UNIT_SCALE, RoundingMode.HALF_UP);
+
             // D-01 & D-05: compute exact candidate, round HALF_UP to scale 4, then clamp to normalized bounds.
             BigDecimal candidate = exitNetUnit.multiply(percentFactor(rawPct))
                     .setScale(UNIT_SCALE, RoundingMode.HALF_UP);
@@ -187,8 +397,6 @@ public class RenewalUpliftCalculator {
         }
 
         BigDecimal upliftedArr = resolvedUnit.multiply(multiplier).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
-        UUID policyId = primary.policy().getId();
-        Integer policyVersion = primary.policy().getPolicyVersion();
 
         return new RenewalUpliftDecision(
                 priorArr,
@@ -196,23 +404,38 @@ public class RenewalUpliftCalculator {
                 resolvedUnit,
                 mode,
                 appliedPercentPoints,
-                BASIS_CONTRACTED_NET,
-                primary.precedenceLevel(),
+                resolvedBasis,
+                modeSource,
                 capApplied,
                 floorApplied,
-                policyId,
-                policyVersion);
+                primaryPolicyId,
+                primaryPolicyVersion,
+                resolvedPriceAsOf,
+                modeSource,
+                upliftPctSource,
+                capSource,
+                floorSource,
+                normalizedCap,
+                normalizedFloor,
+                false);
+    }
+
+    private static void validateUnitInputs(BigDecimal exitNetUnit, BigDecimal quantity, int billingPeriodsPerYear) {
+        if (exitNetUnit == null || exitNetUnit.signum() < 0) {
+            throw new BusinessException("Exit net amount must be non-negative", HttpStatus.BAD_REQUEST, "VALIDATION_REJECTED");
+        }
+        if (quantity == null || quantity.signum() < 0 || billingPeriodsPerYear < 1) {
+            throw new BusinessException("Quantity and billing periods must be positive", HttpStatus.BAD_REQUEST, "VALIDATION_REJECTED");
+        }
+    }
+
+    private static String normalizeBasis(String rawBasis) {
+        String normalized = rawBasis.trim().toUpperCase(Locale.ROOT);
+        return BASIS_EXIT_NET.equals(normalized) ? BASIS_CONTRACTED_NET : normalized;
     }
 
     private static BigDecimal percentFactor(BigDecimal percentPoints) {
         return BigDecimal.ONE.add(percentPoints.movePointLeft(2));
-    }
-
-    private static BigDecimal maxOf(BigDecimal current, BigDecimal candidate) {
-        if (current == null) {
-            return candidate;
-        }
-        return candidate.compareTo(current) > 0 ? candidate : current;
     }
 
     private static boolean isEffective(RenewalPolicyRecord row, LocalDate on) {
@@ -228,33 +451,40 @@ public class RenewalUpliftCalculator {
         return row.getEffectiveTo() == null || !on.isAfter(row.getEffectiveTo());
     }
 
-    private static List<Rung> nonNullRungs(
-            RenewalPolicyRecord linePolicy,
-            RenewalPolicyRecord agreementPolicy,
-            RenewalPolicyRecord accountPolicy) {
-        java.util.ArrayList<Rung> rungs = new java.util.ArrayList<>(3);
-        if (linePolicy != null) {
-            rungs.add(new Rung(PRECEDENCE_LINE, linePolicy));
+    private static List<RenewalPolicyRung> effectiveRungs(LocalDate effectiveOn, RenewalPolicyRung... candidates) {
+        List<RenewalPolicyRung> result = new ArrayList<>(candidates.length);
+        for (RenewalPolicyRung candidate : candidates) {
+            if (candidate != null && candidate.isEffectiveOn(effectiveOn)) {
+                result.add(candidate);
+            }
         }
-        if (agreementPolicy != null) {
-            rungs.add(new Rung(PRECEDENCE_AGREEMENT, agreementPolicy));
-        }
-        if (accountPolicy != null) {
-            rungs.add(new Rung(PRECEDENCE_ACCOUNT, accountPolicy));
-        }
-        return rungs;
+        return result;
     }
 
-    private static <T> T firstNonNull(List<Rung> rungs, java.util.function.Function<RenewalPolicyRecord, T> getter) {
-        for (Rung rung : rungs) {
-            T value = getter.apply(rung.policy());
-            if (value != null) {
-                return value;
+    private static FieldWin<String> firstNonBlank(
+            List<RenewalPolicyRung> rungs,
+            Function<RenewalPolicyRung, String> getter) {
+        for (RenewalPolicyRung rung : rungs) {
+            String value = getter.apply(rung);
+            if (value != null && !value.isBlank()) {
+                return new FieldWin<>(value, rung.level(), rung);
             }
         }
         return null;
     }
 
-    private record Rung(String precedenceLevel, RenewalPolicyRecord policy) {
+    private static <T> FieldWin<T> firstNonNull(
+            List<RenewalPolicyRung> rungs,
+            Function<RenewalPolicyRung, T> getter) {
+        for (RenewalPolicyRung rung : rungs) {
+            T value = getter.apply(rung);
+            if (value != null) {
+                return new FieldWin<>(value, rung.level(), rung);
+            }
+        }
+        return null;
+    }
+
+    private record FieldWin<T>(T value, String level, RenewalPolicyRung rung) {
     }
 }

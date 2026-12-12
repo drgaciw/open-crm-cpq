@@ -2,21 +2,74 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
+import { MatDialog } from '@angular/material/dialog';
 import { Observable, of, throwError } from 'rxjs';
-import { AssetDto } from '@frontend/shared-models';
+import { AssetDto, SubscriptionDto } from '@frontend/shared-models';
 import { AssetListComponent } from './asset-list.component';
 import { ContractService } from '../contract.service';
-import { MOCK_ASSETS } from '../contracts.mock';
+import { MOCK_ASSETS, MOCK_CONTRACTS } from '../contracts.mock';
 
 describe('AssetListComponent', () => {
   let fixture: ComponentFixture<AssetListComponent>;
   let assets: ReturnType<typeof vi.fn>;
+  let get: ReturnType<typeof vi.fn>;
+  let activate: ReturnType<typeof vi.fn>;
+  let suspend: ReturnType<typeof vi.fn>;
+  let cancel: ReturnType<typeof vi.fn>;
+  let assetHistory: ReturnType<typeof vi.fn>;
+  let assetSupersedeChain: ReturnType<typeof vi.fn>;
+  let dialogOpen: ReturnType<typeof vi.fn>;
 
-  async function render(answer: Observable<AssetDto[]> = of(MOCK_ASSETS)) {
+  async function render(
+    answer: Observable<AssetDto[]> = of(MOCK_ASSETS),
+    options?: {
+      subscription?: SubscriptionDto;
+      dialogConfirmed?: boolean;
+    },
+  ) {
+    const linkedSub: SubscriptionDto = options?.subscription ?? {
+      ...MOCK_CONTRACTS[0],
+      contractId: '22222222-2222-4222-8222-222222222222',
+    };
     assets = vi.fn().mockReturnValue(answer);
+    get = vi.fn().mockReturnValue(of(linkedSub));
+    activate = vi.fn().mockReturnValue(of({ ...linkedSub, status: 'ACTIVE' }));
+    suspend = vi.fn().mockReturnValue(of({ ...linkedSub, status: 'SUSPENDED' }));
+    cancel = vi.fn().mockReturnValue(of({ ...linkedSub, status: 'CANCELLED' }));
+    assetHistory = vi.fn().mockReturnValue(
+      of([
+        {
+          assetId: 'a-31',
+          accountId: 'ACME-001',
+          eventType: 'CREATED',
+          effectiveDate: '2026-12-01',
+          quantity: 25,
+        },
+      ]),
+    );
+    assetSupersedeChain = vi.fn().mockReturnValue(
+      of({
+        assetId: 'a-31',
+        direction: 'both',
+        predecessors: [{ assetId: 'a-30', effectiveDate: '2025-12-01', distance: 1 }],
+        successors: [],
+      }),
+    );
+    dialogOpen = vi
+      .fn()
+      .mockReturnValue({ afterClosed: () => of(options?.dialogConfirmed ?? true) });
+
     await TestBed.configureTestingModule({
       imports: [AssetListComponent],
-      providers: [provideRouter([]), provideNoopAnimations(), { provide: ContractService, useValue: { assets } }],
+      providers: [
+        provideRouter([]),
+        provideNoopAnimations(),
+        {
+          provide: ContractService,
+          useValue: { assets, get, activate, suspend, cancel, assetHistory, assetSupersedeChain },
+        },
+        { provide: MatDialog, useValue: { open: dialogOpen } },
+      ],
     }).compileComponents();
     fixture = TestBed.createComponent(AssetListComponent);
     fixture.detectChanges();
@@ -57,6 +110,112 @@ describe('AssetListComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/contracts', 7]);
   });
 
+  it('links directly to contract amendments when the linked subscription has a valid CAM contractId UUID', async () => {
+    await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const btn = el().querySelector('[data-testid="asset-amendments-btn"]') as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    expect(btn.getAttribute('aria-label')).toContain('ANALYTICS-PRO');
+    btn.click();
+    expect(navigate).toHaveBeenCalledWith([
+      '/contracts',
+      '22222222-2222-4222-8222-222222222222',
+      'amendments',
+    ]);
+  });
+
+  it('disables Amendments when the linked subscription has no CAM contractId UUID', async () => {
+    await render(of(MOCK_ASSETS), { subscription: { ...MOCK_CONTRACTS[0], contractId: null } });
+    const btn = el().querySelector('[data-testid="asset-amendments-btn"]') as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toContain('UUID');
+  });
+
+  it('activates a PENDING linked subscription after confirmation and surfaces feedback', async () => {
+    await render(of(MOCK_ASSETS), { subscription: { ...MOCK_CONTRACTS[0], status: 'PENDING' } });
+    const activateBtn = el().querySelector('[data-testid="asset-action-activate"]') as HTMLButtonElement;
+    const suspendBtn = el().querySelector('[data-testid="asset-action-suspend"]') as HTMLButtonElement;
+    expect(activateBtn.disabled).toBe(false);
+    expect(suspendBtn.disabled).toBe(true);
+
+    activateBtn.click();
+    fixture.detectChanges();
+    expect(dialogOpen).toHaveBeenCalledTimes(1);
+    expect(activate).toHaveBeenCalledWith(7);
+    expect(el().querySelector('[data-testid="asset-lifecycle-feedback"]')?.textContent).toContain('activated');
+  });
+
+  it('suspends and terminates an ACTIVE linked subscription after confirmation', async () => {
+    await render(of(MOCK_ASSETS), { subscription: { ...MOCK_CONTRACTS[0], status: 'ACTIVE' } });
+    const suspendBtn = el().querySelector('[data-testid="asset-action-suspend"]') as HTMLButtonElement;
+    const cancelBtn = el().querySelector('[data-testid="asset-action-cancel"]') as HTMLButtonElement;
+    expect(suspendBtn.disabled).toBe(false);
+    expect(suspendBtn.title).toContain('DRG-903');
+    expect(cancelBtn.disabled).toBe(false);
+
+    suspendBtn.click();
+    fixture.detectChanges();
+    expect(suspend).toHaveBeenCalledWith(7);
+    expect(el().querySelector('[data-testid="asset-lifecycle-feedback"]')?.textContent).toContain('suspended');
+
+    cancelBtn.click();
+    fixture.detectChanges();
+    expect(cancel).toHaveBeenCalledWith(7);
+    expect(el().querySelector('[data-testid="asset-lifecycle-feedback"]')?.textContent).toContain('terminated');
+  });
+
+  it('skips lifecycle mutation when confirmation dialog is cancelled', async () => {
+    await render(of(MOCK_ASSETS), {
+      subscription: { ...MOCK_CONTRACTS[0], status: 'PENDING' },
+      dialogConfirmed: false,
+    });
+    const activateBtn = el().querySelector('[data-testid="asset-action-activate"]') as HTMLButtonElement;
+    activateBtn.click();
+    fixture.detectChanges();
+    expect(dialogOpen).toHaveBeenCalledTimes(1);
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('surfaces 403 and 409 lifecycle errors in an accessible alert banner', async () => {
+    await render(of(MOCK_ASSETS), { subscription: { ...MOCK_CONTRACTS[0], status: 'PENDING' } });
+    activate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+    (el().querySelector('[data-testid="asset-action-activate"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="asset-lifecycle-error"]')?.getAttribute('role')).toBe('alert');
+    expect(el().querySelector('[data-testid="asset-lifecycle-error"]')?.textContent).toContain('403');
+
+    activate.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'Already active' } })),
+    );
+    (el().querySelector('[data-testid="asset-action-activate"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="asset-lifecycle-error"]')?.textContent).toContain('409');
+    expect(el().querySelector('[data-testid="asset-lifecycle-error"]')?.textContent).toContain('Already active');
+  });
+
+  it('disables lifecycle actions with DRG-903 note when an asset has no linked subscription', async () => {
+    await render(of([{ ...MOCK_ASSETS[0], subscriptionId: undefined }]));
+    const suspendBtn = el().querySelector('[data-testid="asset-action-suspend"]') as HTMLButtonElement;
+    expect(suspendBtn.disabled).toBe(true);
+    expect(suspendBtn.title).toContain('DRG-903');
+  });
+
+  it('opens and closes the read-only Asset History & Supersede-Chain drawer', async () => {
+    await render();
+    const historyBtn = el().querySelector('[data-testid="asset-history-btn"]') as HTMLButtonElement;
+    historyBtn.click();
+    fixture.detectChanges();
+
+    expect(el().querySelector('[data-testid="asset-history-drawer"]')).toBeTruthy();
+    expect(assetHistory).toHaveBeenCalledWith('a-31');
+    expect(assetSupersedeChain).toHaveBeenCalledWith('a-31', 'both');
+    expect(el().querySelector('[data-testid="supersede-chain-content"]')?.textContent).toContain('a-30');
+
+    (el().querySelector('[data-testid="close-asset-history-drawer"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="asset-history-drawer"]')).toBeNull();
+  });
+
   it('explains the access requirement when the API refuses the read', async () => {
     await render(throwError(() => new HttpErrorResponse({ status: 403 })));
     const notice = el().querySelector('[role="status"]');
@@ -89,7 +248,7 @@ describe('AssetListComponent', () => {
     );
   });
 
-  it('keeps the asset rows non-clickable: only the contract button navigates', async () => {
+  it('keeps the asset rows non-clickable: only action buttons navigate', async () => {
     await render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     (el().querySelector('tbody tr') as HTMLElement).click();

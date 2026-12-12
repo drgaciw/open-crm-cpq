@@ -91,7 +91,9 @@ class ServiceSchemaIsolationIntegrationTest {
             "trueup_meter_snapshot_readings",
             "trueup_meter_snapshots",
             // V1_30 usage records.
-            "usage_records");
+            "usage_records",
+            "verified_trueup_ledger",
+            "verified_trueup_terms");
 
     /** Counts are the versioned scripts in each module's {@code db/migration} folder. */
     private static final List<Service> SERVICES = List.of(

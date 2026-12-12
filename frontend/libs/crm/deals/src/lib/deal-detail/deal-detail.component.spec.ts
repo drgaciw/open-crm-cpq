@@ -297,8 +297,26 @@ describe('DealDetailComponent stale-record regression (C1)', () => {
       deal({ id: 4, name: 'Loaded Alpha', stage: 'PROPOSAL', organizationName: 'Northwind' }),
     );
     fixture.detectChanges();
+    httpMock
+      .expectOne((r) => r.url === '/api/v1/deals/analytics/readiness' && r.params.get('dealId') === '4')
+      .flush({
+        targetType: 'DEAL',
+        horizon: 'CURRENT_QUARTER',
+        readinessLabel: 'Qualification Readiness',
+        calibratedOutcomeModelApproved: false,
+        forecastProbabilityUnchanged: true,
+        readinessScore: 80,
+        evidenceAgeDays: 1,
+        contributingFacts: [],
+        missingItems: ['Purchase authority / buyer role not confirmed'],
+        nextPlaybookQuestion: 'Confirm the economic buyer role.',
+        closeWonGuard: 'OPPORTUNITY_WON_REQUIRES_ACCEPTED_QUOTE',
+        assessments: [],
+      });
+    fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     expect(host.textContent).toContain('Loaded Alpha');
+    expect(host.querySelector('app-seller-readiness-panel')).toBeTruthy();
 
     fixture.componentRef.setInput('id', '999');
     fixture.detectChanges();

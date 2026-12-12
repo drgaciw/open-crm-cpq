@@ -28,6 +28,13 @@ public class EvidenceRequest {
     @Size(max = 4000)
     private String assertedValue;
 
+    /**
+     * DRG-513 A4.1: optional canonical primary-observation key so repeated syndications of one original source
+     * are counted once before {@code 1 − Π(1 − wᵢ)} scoring.
+     */
+    @Size(max = 256)
+    private String primaryObservationKey;
+
     @JsonAnySetter
     public void rejectClientSuppliedProperty(String name, Object ignored) {
         throw new IllegalArgumentException(
