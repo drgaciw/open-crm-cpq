@@ -1,3 +1,4 @@
+-- Rollback: db/rollback/V1_44_3__revert_minimum_spend.sql
 -- DRG-1060. One immutable evidence envelope per close, including consumption,
 -- drawdowns and the SettlementReadyV1 contract. No Billing relay is enabled.
 CREATE TABLE commitment_settlements (
