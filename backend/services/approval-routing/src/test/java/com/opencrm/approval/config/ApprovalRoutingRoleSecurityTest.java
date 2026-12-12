@@ -96,6 +96,11 @@ class ApprovalRoutingRoleSecurityTest {
     private static final List<Route> INTERNAL_VERIFY = List.of(
             r(HttpMethod.GET, "/api/v1/approvals/internal/verify"));
 
+    /** DRG-501 & DRG-504: read-only approval analytics for tiers (DealDesk/SalesVP/CFO) and Admin. */
+    private static final List<Route> ANALYTICS_READS = List.of(
+            r(HttpMethod.GET, "/api/v1/approvals/analytics/sla-metrics"),
+            r(HttpMethod.GET, "/api/v1/approvals/analytics/policy-compliance"));
+
     /** History, comments, decisions, inbox and policy exceptions: the deal-desk deciders only. */
     private static final List<Route> DECIDERS = List.of(
             r(HttpMethod.GET, "/api/v1/approvals/quote/Q-1/history"),
@@ -149,7 +154,8 @@ class ApprovalRoutingRoleSecurityTest {
     }
 
     private static List<Route> all() {
-        return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, INTERNAL_VERIFY, MATRIX_ADMIN, DECIDERS)
+        return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, INTERNAL_VERIFY,
+                        MATRIX_ADMIN, ANALYTICS_READS, DECIDERS)
                 .flatMap(List::stream).toList();
     }
 
@@ -257,6 +263,18 @@ class ApprovalRoutingRoleSecurityTest {
         expect(INTERNAL_VERIFY, TestTokens.service("contract-asset-management", "Internal.Invoke").bearer(), 200, "cam");
         assertEquals(403, call(r(HttpMethod.POST, "/api/v1/approvals/internal/verify"),
                 TestTokens.service("pricing-service", "Internal.Invoke").bearer()));
+    }
+
+    @Test
+    @DisplayName("DRG-501 & DRG-504 analytics reads: tiers and Admin pass; CPQ.User, service tokens, and writes do not")
+    void analyticsReads() throws Exception {
+        expect(ANALYTICS_READS, user("CPQ.User"), 403, "CPQ.User");
+        expect(ANALYTICS_READS, service(), 403, "service");
+        for (String role : new String[]{"DealDesk", "SalesVP", "CFO", "Admin"}) {
+            expect(ANALYTICS_READS, user(role), 200, role);
+        }
+        assertEquals(403, call(r(HttpMethod.POST, "/api/v1/approvals/analytics/sla-metrics"), user("Admin")));
+        assertEquals(403, call(r(HttpMethod.DELETE, "/api/v1/approvals/analytics/policy-compliance"), user("CFO")));
     }
 
     @Test

@@ -80,6 +80,8 @@ public interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest
 
     List<ApprovalRequest> findByQuoteIdAndQuoteVersionAndDeletedFalse(String quoteId, String quoteVersion);
 
+    List<ApprovalRequest> findByTenantIdAndDeletedFalse(String tenantId);
+
     List<ApprovalRequest> findByQuoteIdAndDeletedFalseAndStatusIn(String quoteId, Collection<ApprovalStatus> statuses);
 
     /**

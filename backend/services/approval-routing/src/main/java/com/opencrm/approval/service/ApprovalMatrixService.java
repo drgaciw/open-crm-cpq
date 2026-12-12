@@ -130,11 +130,12 @@ public class ApprovalMatrixService {
     public List<ApprovalRequestDto> submitForApproval(SubmitForApprovalRequest request) {
         // DRG-980: the caller is the allowlisted service (the chain checks Internal.Invoke and the client id). The
         // requester is the person it names; a tenant that is not the token's tenant is a quote we do not have.
+        Optional<Caller> caller = requireSubmittingCaller();
         String tenantId = requireTenant();
         if (!tenantId.equals(request.getQuoteTenantId().trim())) {
             throw crossTenant();
         }
-        String requesterId = requireSubmittingService(request.getActingUserId());
+        String requesterId = requireActingUser(caller, request.getActingUserId());
         String quoteId = request.getQuoteId().trim();
         String quoteVersion = request.getQuoteVersion().trim();
         ApprovalMatrix matrix = selectMatrix(tenantId, request.getMatrixId(), request.getMatrixVersion());
@@ -240,7 +241,7 @@ public class ApprovalMatrixService {
     @Transactional(readOnly = true)
     public List<ApprovalRequestDto> listPendingApprovals(String tier, String requestedTenantId) {
         Caller.User user = requireUser("Listing pending approvals");
-        String tenantId = requireTenantOrForbidden();
+        String tenantId = requireTenant();
         if (requestedTenantId != null && !requestedTenantId.isBlank() && !tenantId.equals(requestedTenantId.trim())) {
             // quote-service never sends this parameter, so the 404 convention applies here (hub, 2026-12-06).
             throw new ResourceNotFoundException("ApprovalRequest", "inbox of another tenant");
@@ -380,16 +381,8 @@ public class ApprovalMatrixService {
         }
     }
 
+    /** DRG-998 / D14 parity: an authenticated token lacking {@code tid} is refused with 403 {@code TENANT_REQUIRED}. */
     private static String requireTenant() {
-        String tenantId = ApprovalTenancy.currentTenantId();
-        if (tenantId == null) {
-            throw new BusinessException("A tenant claim is required", HttpStatus.UNAUTHORIZED, "TENANT_REQUIRED");
-        }
-        return tenantId;
-    }
-
-    /** The inbox answers a token with no tenant as 403 {@code TENANT_REQUIRED}, like the other approval endpoints. */
-    private static String requireTenantOrForbidden() {
         String tenantId = ApprovalTenancy.currentTenantId();
         if (tenantId == null) {
             throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
@@ -406,8 +399,8 @@ public class ApprovalMatrixService {
         return new ResourceNotFoundException("Quote", "of another tenant");
     }
 
-    /** DRG-980: a service submits for a named person (an {@code oid}, never a service actor). */
-    private String requireSubmittingService(String actingUserId) {
+    /** DRG-980 / DRG-998: verify caller authentication and service caller type before tenant checks. */
+    private Optional<Caller> requireSubmittingCaller() {
         Optional<Caller> caller = currentActor.caller();
         if (caller.isEmpty() && !currentActor.unverifiedCallersAllowed()) {
             throw new BusinessException("An authenticated service is required to submit approvals",
@@ -417,8 +410,13 @@ public class ApprovalMatrixService {
             throw new BusinessException("Approvals are submitted by the quote service, not directly",
                     HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED");
         }
+        return caller;
+    }
+
+    /** DRG-980: a service submits for a named person (an {@code oid}, never a service actor). */
+    private String requireActingUser(Optional<Caller> caller, String actingUserId) {
         String person = ActingUser.require(actingUserId);
-        log.info("Matrix submit by {} on behalf of {}", caller.map(c -> c.actorId()).orElse("dev"), person);
+        log.info("Matrix submit by {} on behalf of {}", caller.map(Caller::actorId).orElse("dev"), person);
         return person;
     }
 
