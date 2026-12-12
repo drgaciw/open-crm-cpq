@@ -3,8 +3,11 @@ package com.opencrm.pricing.contracted;
 import com.opencrm.common.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
@@ -50,4 +53,12 @@ public class ContractedPrice extends BaseEntity {
 
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private Instant recordedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "application_mode", nullable = false, updatable = false, length = 16)
+    @Builder.Default
+    private ContractedPriceApplicationMode applicationMode = ContractedPriceApplicationMode.FINAL;
+
+    @Column(name = "allowed_adjustments", updatable = false)
+    private String allowedAdjustments;
 }

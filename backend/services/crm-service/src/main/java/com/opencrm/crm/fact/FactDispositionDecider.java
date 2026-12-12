@@ -30,7 +30,7 @@ public final class FactDispositionDecider {
         }
         FactBand raw = rawBand(score, primarySource);
         if (contradicting) {
-            return new FactDisposition(true, FactStatus.UNRESOLVED, raw, false, false);
+            return new FactDisposition(true, FactStatus.UNRESOLVED, raw, false, humanOwnsField);
         }
         FactBand effective = sensitive ? demote(raw) : raw;
         if (effective == null) {

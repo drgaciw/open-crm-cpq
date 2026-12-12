@@ -20,6 +20,8 @@ public interface QuoteRepository extends JpaRepository<Quote, Long>, JpaSpecific
 
     List<Quote> findByIdInAndTenantIdAndDeletedFalse(Collection<Long> ids, String tenantId);
 
+    List<Quote> findByTenantIdAndDeletedFalseOrderByCreatedAtAsc(String tenantId);
+
     java.util.List<Quote> findByTenantIdAndDealExternalIdAndDeletedFalseOrderByIdAsc(
             String tenantId, String dealExternalId);
 

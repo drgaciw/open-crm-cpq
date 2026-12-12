@@ -8,6 +8,7 @@ import {
   DealStage,
   PipelineSummaryDto,
   PaginationMeta,
+  SellerReadinessResponseDto,
   SpringPageResponse,
 } from '@frontend/shared-models';
 import { dealActionErrorMessage } from './deal-action-error';
@@ -171,5 +172,28 @@ export class DealService {
         this.error.set(dealActionErrorMessage(err, 'An error occurred'));
       },
     });
+  }
+
+  /**
+   * DRG-503 / DRG-684 (A5.1 / A5.2): loads actionable seller qualification readiness from
+   * GET /api/v1/deals/analytics/readiness. Strictly separate from opportunity forecast
+   * probability and weighted pipeline totals.
+   */
+  getSellerReadiness(options?: {
+    dealId?: number | null;
+    leadId?: number | null;
+    horizon?: string | null;
+  }): Observable<SellerReadinessResponseDto> {
+    let params = new HttpParams();
+    if (options?.dealId != null && Number.isFinite(options.dealId)) {
+      params = params.set('dealId', String(options.dealId));
+    }
+    if (options?.leadId != null && Number.isFinite(options.leadId)) {
+      params = params.set('leadId', String(options.leadId));
+    }
+    if (options?.horizon && options.horizon.trim().length > 0) {
+      params = params.set('horizon', options.horizon.trim());
+    }
+    return this.http.get<SellerReadinessResponseDto>(`${this.basePath}/analytics/readiness`, { params });
   }
 }

@@ -37,6 +37,8 @@ public class QuoteDto {
     private LocalDate endDate;
     /** ValidityPeriod: the date through which this quote is valid. */
     private LocalDate validUntil;
+    /** DRG-996 (A7): inclusive date through which a SENT offer's pricing stays guaranteed. Distinct from validUntil. */
+    private LocalDate priceGuaranteeEndDate;
     private String targetSubscriptionNumber;
     private Long observedRevision;
     private LocalDate subscriptionEffectiveDate;
@@ -52,6 +54,8 @@ public class QuoteDto {
     private BigDecimal exitArr;
     private boolean rampScheduleStale;
     private boolean priceStale;
+    /** DRG-996 (A3) / DRG-1025: server-computed SHA-256 commercial dependency digest. */
+    private String commercialDependencyDigest;
     private com.opencrm.quote.ramp.RampGovernanceDto rampGovernance;
     private ApprovalState approvalState;
     private String approvalTier;

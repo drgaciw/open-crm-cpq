@@ -4,6 +4,7 @@ import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import com.opencrm.approval.dto.ApprovalRefVerificationDto;
+import com.opencrm.approval.dto.ApprovalRefVerificationScope;
 import com.opencrm.approval.dto.ApprovalRefVerificationStatus;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,19 @@ public class ApprovalRefVerificationService {
     @Transactional(readOnly = true)
     public ApprovalRefVerificationDto verify(String ref, String tenantId, String expectedType,
                                              Collection<String> expectedQuoteIds) {
+        return verify(ref, tenantId, expectedType, expectedQuoteIds, null);
+    }
+
+    /**
+     * DRG-1025 (A3) digest- and scope-bound verification. Runs after tenant, type, and quote checks:
+     * any non-blank field in {@code bindingScope} ({@code accountId}, {@code quoteVersion},
+     * {@code lifecycleRevision}, {@code policyVersion}, {@code calculationDigest}) must match the stored
+     * approval row; missing or drifted values fail closed with {@link ApprovalRefVerificationStatus#BINDING_MISMATCH}.
+     */
+    @Transactional(readOnly = true)
+    public ApprovalRefVerificationDto verify(String ref, String tenantId, String expectedType,
+                                             Collection<String> expectedQuoteIds,
+                                             ApprovalRefVerificationScope bindingScope) {
         String rawRef = trimToNull(ref);
         if (rawRef == null) {
             return ApprovalRefVerificationDto.notFound();
@@ -85,6 +99,14 @@ public class ApprovalRefVerificationService {
                     entity.getStatus(),
                     entityTenant);
         }
+        if (bindingScope != null && !bindingScope.isEmpty() && !bindingMatches(entity, bindingScope)) {
+            return new ApprovalRefVerificationDto(
+                    false,
+                    ApprovalRefVerificationStatus.BINDING_MISMATCH,
+                    entity.getId(),
+                    entity.getStatus(),
+                    entityTenant);
+        }
 
         if (entity.getStatus() == ApprovalStatus.SUPERSEDED || entity.getSupersededBy() != null) {
             return new ApprovalRefVerificationDto(
@@ -108,6 +130,35 @@ public class ApprovalRefVerificationService {
                 entity.getId(),
                 entity.getStatus(),
                 entityTenant);
+    }
+
+    private static boolean bindingMatches(ApprovalRequest entity, ApprovalRefVerificationScope scope) {
+        if (!matchesWhenRequested(scope.accountId(), entity.getAccountId())) {
+            return false;
+        }
+        if (!matchesWhenRequested(scope.quoteVersion(), entity.getQuoteVersion())) {
+            return false;
+        }
+        if (!matchesWhenRequested(scope.lifecycleRevision(), entity.getLifecycleRevision())) {
+            return false;
+        }
+        if (!matchesWhenRequested(scope.policyVersion(), entity.getPolicyVersion())) {
+            return false;
+        }
+        String storedDigest = trimToNull(entity.getCalculationDigest());
+        if (storedDigest == null) {
+            storedDigest = trimToNull(entity.getPricingFingerprint());
+        }
+        return matchesWhenRequested(scope.calculationDigest(), storedDigest);
+    }
+
+    private static boolean matchesWhenRequested(String expectedRaw, String actualRaw) {
+        String expected = trimToNull(expectedRaw);
+        if (expected == null) {
+            return true;
+        }
+        String actual = trimToNull(actualRaw);
+        return actual != null && expected.equals(actual);
     }
 
     private Optional<ApprovalRequest> lookupByRef(String rawRef) {

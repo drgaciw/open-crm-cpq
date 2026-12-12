@@ -203,6 +203,175 @@ class RenewalUpliftCalculatorTest {
                 .isEqualTo(2);
     }
 
+    @Test
+    void t04FiveRungPrecedenceResolvesPerFieldSourcesClauseModeLinePercentAgreementCapOverAccountSame() {
+        // T04: CLAUSE mode UPLIFT_PCT, LINE uplift 7%, AGREEMENT cap 5%, ACCOUNT SAME on $100.0000 -> $105.0000
+        RenewalPolicyRung clause = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_CLAUSE)
+                .sourceId(UUID.randomUUID()).policyVersion(1)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .build();
+        RenewalPolicyRung line = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_LINE)
+                .sourceId(UUID.randomUUID()).policyVersion(1)
+                .upliftPercentPoints(new BigDecimal("7.0000"))
+                .build();
+        RenewalPolicyRung agreement = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_AGREEMENT)
+                .sourceId(UUID.randomUUID()).policyVersion(1)
+                .maxIncreasePct(new BigDecimal("5.0000"))
+                .build();
+        RenewalPolicyRung account = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_ACCOUNT)
+                .sourceId(UUID.randomUUID()).policyVersion(1)
+                .mode(RenewalUpliftCalculator.MODE_SAME)
+                .build();
+
+        RenewalUpliftDecision decision = calculator.resolveFiveRung(
+                new BigDecimal("100.0000"),
+                BigDecimal.ONE,
+                1,
+                LocalDate.of(2027, 4, 1),
+                clause, line, agreement, account, null);
+
+        assertThat(decision.resolvedUnitPrice()).isEqualByComparingTo("105.0000");
+        assertThat(decision.upliftedArr()).isEqualByComparingTo("105.00");
+        assertThat(decision.upliftMode()).isEqualTo("UPLIFT_PCT");
+        assertThat(decision.upliftBasis()).isEqualTo("CONTRACTED_NET");
+        assertThat(decision.priceAsOf()).isEqualTo("EFFECTIVE_DATE");
+        assertThat(decision.capApplied()).isTrue();
+        assertThat(decision.floorApplied()).isFalse();
+        assertThat(decision.modeSource()).isEqualTo("CLAUSE");
+        assertThat(decision.upliftPctSource()).isEqualTo("LINE");
+        assertThat(decision.capSource()).isEqualTo("AGREEMENT");
+        assertThat(decision.normalizedCap()).isEqualByComparingTo("105.0000");
+        assertThat(decision.startFromScratch()).isFalse();
+    }
+
+    @Test
+    void t04RulesRungSuppliesUpliftPercentOnlyAndNeverModeOrBounds() {
+        RenewalPolicyRung agreement = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_AGREEMENT)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .build();
+        RenewalPolicyRung rules = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_RULES)
+                .mode(RenewalUpliftCalculator.MODE_SAME) // MUST be ignored
+                .upliftPercentPoints(new BigDecimal("6.0000"))
+                .maxIncreasePct(new BigDecimal("2.0000")) // MUST be ignored
+                .build();
+
+        RenewalUpliftDecision decision = calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                null, null, agreement, null, rules);
+
+        assertThat(decision.resolvedUnitPrice()).isEqualByComparingTo("106.0000");
+        assertThat(decision.modeSource()).isEqualTo("AGREEMENT");
+        assertThat(decision.upliftPctSource()).isEqualTo("RULES");
+        assertThat(decision.capSource()).isNull();
+        assertThat(decision.capApplied()).isFalse();
+    }
+
+    @Test
+    void t05MissingModeOrMissingPercentFailsClosedExplicitSameValidAndOutOfBoundsOverrideFails() {
+        // 1. Missing mode across CLAUSE/LINE/AGREEMENT/ACCOUNT fails UNRESOLVED_RENEWAL_MODE even if RULES has mode & pct
+        RenewalPolicyRung rulesOnly = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_RULES)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .upliftPercentPoints(new BigDecimal("5.0000"))
+                .build();
+        assertThatThrownBy(() -> calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                null, null, null, null, rulesOnly))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_RENEWAL_MODE");
+                });
+
+        // 2. Missing required percentage for UPLIFT_PCT fails UNRESOLVED_UPLIFT
+        RenewalPolicyRung modeOnly = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_CLAUSE)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .build();
+        assertThatThrownBy(() -> calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                modeOnly, null, null, null, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_UPLIFT");
+                });
+
+        // 3. Explicit SAME is valid
+        RenewalPolicyRung explicitSame = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_ACCOUNT)
+                .mode(RenewalUpliftCalculator.MODE_SAME)
+                .build();
+        RenewalUpliftDecision sameDecision = calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                null, null, null, explicitSame, null);
+        assertThat(sameDecision.resolvedUnitPrice()).isEqualByComparingTo("100.0000");
+        assertThat(sameDecision.upliftMode()).isEqualTo("SAME");
+        assertThat(sameDecision.modeSource()).isEqualTo("ACCOUNT");
+
+        // 4. Override outside protection bounds fails cleanly with PRICE_PROTECTION_CONFLICT
+        RenewalPolicyRung overrideAboveCap = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_LINE)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .overrideUnitAmount(new BigDecimal("112.0000"))
+                .build();
+        RenewalPolicyRung agreementCap = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_AGREEMENT)
+                .maxIncreasePct(new BigDecimal("5.0000"))
+                .build();
+        assertThatThrownBy(() -> calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                null, overrideAboveCap, agreementCap, null, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("PRICE_PROTECTION_CONFLICT");
+                });
+    }
+
+    @Test
+    void t06PriceLockEndingMarch31AllowsChangeOnApril1AndAppliesFirstRenewalUpliftExactlyOnce() {
+        RenewalPolicyRung clauseLock = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_CLAUSE)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .upliftPercentPoints(new BigDecimal("5.0000"))
+                .priceLockUntil(LocalDate.of(2027, 3, 31))
+                .build();
+
+        // On March 31 (inclusive lock end), price remains locked at $100.0000
+        RenewalUpliftDecision onMarch31 = calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 3, 31),
+                clauseLock, null, null, null, null, false);
+        assertThat(onMarch31.resolvedUnitPrice()).isEqualByComparingTo("100.0000");
+        assertThat(onMarch31.upliftPercentPoints()).isEqualByComparingTo("0.0000");
+
+        // On April 1 (day after lock ends), 5% uplift applies -> $105.0000
+        RenewalUpliftDecision onApril1First = calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                clauseLock, null, null, null, null, false);
+        assertThat(onApril1First.resolvedUnitPrice()).isEqualByComparingTo("105.0000");
+        assertThat(onApril1First.upliftPercentPoints()).isEqualByComparingTo("5.0000");
+
+        // Re-evaluating after first renewal uplift is already applied MUST NOT double-uplift ($105.0000 stays $105.0000)
+        RenewalUpliftDecision onApril1Reeval = calculator.resolveFiveRung(
+                onApril1First.resolvedUnitPrice(), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                clauseLock, null, null, null, null, true);
+        assertThat(onApril1Reeval.resolvedUnitPrice()).isEqualByComparingTo("105.0000");
+        assertThat(onApril1Reeval.upliftPercentPoints()).isEqualByComparingTo("0.0000");
+    }
+
+    @Test
+    void startFromScratchRemainsStrictlyDistinctFromTermInheritingRenewals() {
+        RenewalPolicyRung scratchClause = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_CLAUSE)
+                .mode(RenewalUpliftCalculator.MODE_START_FROM_SCRATCH)
+                .build();
+        RenewalPolicyRung accountUplift = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_ACCOUNT)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .upliftPercentPoints(new BigDecimal("8.0000"))
+                .build();
+
+        RenewalUpliftDecision decision = calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, LocalDate.of(2027, 4, 1),
+                scratchClause, null, null, accountUplift, null);
+
+        assertThat(decision.startFromScratch()).isTrue();
+        assertThat(decision.upliftMode()).isEqualTo("START_FROM_SCRATCH");
+        assertThat(decision.modeSource()).isEqualTo("CLAUSE");
+        assertThat(decision.resolvedUnitPrice()).isNull();
+        assertThat(decision.upliftBasis()).isEqualTo("CURRENT_LIST");
+    }
+
     private static RenewalPolicyRecord policy(
             UUID id,
             RenewalPolicyScopeKind kind,

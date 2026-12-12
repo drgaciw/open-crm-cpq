@@ -1,5 +1,6 @@
 package com.opencrm.approval.dto;
 
+import com.opencrm.approval.domain.PeriodPolicyFacts;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -36,4 +37,6 @@ public class QuoteEvaluationRequest {
     private Integer termMonths;
     private List<String> clauseCodes;
     private LocalDate asOf;
+    /** DRG-1025 (A8): Optional per-period commercial facts evaluated independently so no period masks another. */
+    private List<PeriodPolicyFacts> periods;
 }

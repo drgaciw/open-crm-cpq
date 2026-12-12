@@ -88,6 +88,7 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/deals/1/win"),
             r(HttpMethod.GET, "/api/v1/deals/analytics/win-loss"),
             r(HttpMethod.GET, "/api/v1/deals/analytics/forecast"),
+            r(HttpMethod.GET, "/api/v1/deals/analytics/readiness"),
             r(HttpMethod.GET, "/api/v1/deals/pipeline"),
             r(HttpMethod.GET, "/api/v1/deals/1/recommended-products"),
             r(HttpMethod.DELETE, "/api/v1/deals/1/buying-roles/2"),
@@ -106,6 +107,10 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/organizations/1/facts/2/dismiss"),
             r(HttpMethod.GET, "/api/v1/organizations/1/duplicate-candidates"),
             r(HttpMethod.POST, "/api/v1/organizations/merge"),
+            r(HttpMethod.GET, "/api/v1/organizations/partners"),
+            r(HttpMethod.GET, "/api/v1/organizations/partners/1"),
+            r(HttpMethod.GET, "/api/v1/organizations/partners/1/scopes"),
+            r(HttpMethod.GET, "/api/v1/organizations/partners/1/access-check"),
             r(HttpMethod.GET, "/api/v1/activities/1"),
             r(HttpMethod.POST, "/api/v1/activities/1/complete"),
             r(HttpMethod.GET, "/api/v1/mailbox/connections"),
@@ -139,6 +144,9 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/organizations/territory-rules"),
             r(HttpMethod.GET, "/api/v1/organizations/territory-rules"),
             r(HttpMethod.POST, "/api/v1/organizations/1/territory-assignment"),
+            r(HttpMethod.POST, "/api/v1/organizations/partners"),
+            r(HttpMethod.POST, "/api/v1/organizations/partners/1/scopes"),
+            r(HttpMethod.PUT, "/api/v1/organizations/partners/1/status"),
             r(HttpMethod.PUT, "/api/v1/field-definitions/1"),
             r(HttpMethod.POST, "/api/v1/field-definitions"),
             r(HttpMethod.POST, "/api/v1/field-definitions/1/archive"),
@@ -289,6 +297,9 @@ class CrmRouteAuthorizationSecurityTest {
         if (p.equals("/api/v1/organizations/merge")
                 || p.matches("/api/v1/(organizations|contacts)/[^/]+/duplicate-candidates")) {
             return Access.SALES_OPS_HELD;
+        }
+        if (p.startsWith("/api/v1/organizations/partners")) {
+            return get ? Access.COMMERCIAL : Access.ADMIN;
         }
         if (p.startsWith("/api/v1/playbooks")) {
             return get ? Access.COMMERCIAL : Access.ADMIN;

@@ -22,4 +22,6 @@ public class PolicyBreachDto {
     private String limit;
     /** Machine-readable Blocked cause, such as {@code MARGIN_UNKNOWN} or {@code MARGIN_BELOW_FLOOR}. */
     private String reasonCode;
+    /** DRG-1025 (A8): Period identifier when the breach occurred on a multi-period quote evaluation. */
+    private String periodId;
 }
