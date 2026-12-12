@@ -20,11 +20,9 @@ import com.opencrm.pricing.procedure.WaterfallExecution;
 import com.opencrm.pricing.procedure.WaterfallExecutor;
 import com.opencrm.pricing.product.PricingProduct;
 import com.opencrm.pricing.waterfall.*;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -35,15 +33,54 @@ import java.util.*;
 
 import static com.opencrm.pricing.procedure.ProcedureStageType.*;
 
-/** Resolves one server policy for the entire request. No quote state is kept on the singleton. */
-@Component
-@RequiredArgsConstructor
+/**
+ * Resolves one server policy for the entire request. No quote state is kept on the singleton.
+ * Registered by {@code QuantityPoolingConfiguration}: the flag-off bean is inert and does not
+ * take procedure, contract, or cost collaborators.
+ */
 public class QuantityPooling {
     private final PoolingProperties properties;
     private final PricingProcedureService procedures;
     private final ContractedPriceLookup contracts;
     private final CostBasisLookup costs;
     private final WaterfallExecutor executor;
+    /** Flag-off bean. Resolve fails closed before any collaborator or schedule is touched. */
+    private final boolean inert;
+
+    public QuantityPooling(PoolingProperties properties, PricingProcedureService procedures,
+                           ContractedPriceLookup contracts, CostBasisLookup costs, WaterfallExecutor executor) {
+        this.properties = Objects.requireNonNull(properties, "properties");
+        this.procedures = Objects.requireNonNull(procedures, "procedures");
+        this.contracts = Objects.requireNonNull(contracts, "contracts");
+        this.costs = Objects.requireNonNull(costs, "costs");
+        this.executor = Objects.requireNonNull(executor, "executor");
+        this.inert = false;
+    }
+
+    /**
+     * Present for injection when {@code opencrm.pricing.pooling.enabled} is false.
+     * Does not load schedules and does not call procedure, contract, or cost lookups.
+     */
+    public static QuantityPooling inert(PoolingProperties properties) {
+        if (properties == null || properties.isEnabled()) {
+            throw new IllegalStateException(
+                    "Inert QuantityPooling requires opencrm.pricing.pooling.enabled=false");
+        }
+        return new QuantityPooling(properties);
+    }
+
+    private QuantityPooling(PoolingProperties properties) {
+        this.properties = properties;
+        this.procedures = null;
+        this.contracts = null;
+        this.costs = null;
+        this.executor = null;
+        this.inert = true;
+    }
+
+    public boolean isInert() {
+        return inert;
+    }
 
     private record Bucket(String scopeId, String agreement) {}
     private record CostKey(String sku, LocalDate effectiveOn) {}
@@ -57,6 +94,9 @@ public class QuantityPooling {
 
     public PoolPlan resolve(PricingContext context, Map<String, PricingProduct> catalog, ResolveBatchResponse book,
                             String rulesVersion, Map<String, ContractedUnitPrice> recorded, ObjectMapper mapper) {
+        if (inert) {
+            throw invalid("Quantity pooling is disabled");
+        }
         PoolSchedule policy = policy(context);
         ProcedureDefinition procedure = released(policy);
         String bookVersion = TraceVersions.priceBookVersion(book);
