@@ -4,6 +4,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.crm.contact.Contact;
 import com.opencrm.crm.contact.ContactRepository;
 import com.opencrm.crm.contact.ContactStatus;
+import com.opencrm.crm.duplicate.DuplicateStewardDecision.DuplicateStewardStatus;
 import com.opencrm.crm.organization.Organization;
 import com.opencrm.crm.organization.OrganizationRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,8 +14,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Read-only duplicate suggestions. This service does not save, delete, merge, or publish events.
@@ -94,6 +97,72 @@ public class DuplicateCandidateService {
             return List.of();
         }
         return nameMatches(id, organizationId, name);
+    }
+
+    /**
+     * DRG-517 (A4.2): builds strictly minimized, PII-free duplicate-pair features for two authorized organizations
+     * using opaque {@code org:<id>} references and hashed non-freemail domain tokens. Pure read-only projection;
+     * never mutates accounts or exposes raw emails, phone numbers, names, or owner IDs.
+     */
+    public MinimizedDuplicatePairFeatures buildMinimizedOrganizationPairFeatures(
+            Organization source,
+            Organization candidate,
+            boolean humanEnteredDataConflict) {
+        return MinimizedDuplicatePairFeatures.forOrganizationPair(source, candidate, humanEnteredDataConflict);
+    }
+
+    /**
+     * DRG-517 (A4.2): builds strictly minimized, PII-free duplicate-pair features for two authorized contacts
+     * using opaque {@code contact:<id>} references, hashed corporate email-domain tokens, and boolean match flags
+     * (never exposing raw emails, phone numbers, or names). Pure read-only projection; never mutates contacts.
+     */
+    public MinimizedDuplicatePairFeatures buildMinimizedContactPairFeatures(
+            Contact source,
+            Contact candidate,
+            boolean ownershipVerifiedConflict,
+            boolean humanEnteredDataConflict) {
+        return MinimizedDuplicatePairFeatures.forContactPair(
+                source, candidate, ownershipVerifiedConflict, humanEnteredDataConflict);
+    }
+
+    /**
+     * DRG-517 (A4.2): evaluates an advisory same-entity signal without ever mutating accounts, auto-merging,
+     * or raising a verification band. Any conflict with verified ownership or human-entered data — even at
+     * {@code 0.99} model confidence — is held in {@link DuplicateStewardStatus#STEWARD_CONFLICT_HOLD}.
+     */
+    public DuplicateStewardDecision evaluateAdvisoryDuplicateSignal(AdvisoryDuplicateSignal signal) {
+        Objects.requireNonNull(signal, "signal is required");
+        BigDecimal confidence = signal.modelSameEntityConfidence();
+        if (confidence == null
+                || confidence.compareTo(BigDecimal.ZERO) < 0
+                || confidence.compareTo(BigDecimal.ONE) > 0) {
+            throw new IllegalArgumentException("modelSameEntityConfidence must be between 0.00 and 1.00");
+        }
+
+        DuplicateStewardStatus status;
+        String holdReason;
+        if (signal.conflictsWithVerifiedOwnership()) {
+            status = DuplicateStewardStatus.STEWARD_CONFLICT_HOLD;
+            holdReason = DuplicateStewardDecision.REASON_CONFLICTS_WITH_VERIFIED_OWNERSHIP;
+        } else if (signal.conflictsWithHumanEnteredData()) {
+            status = DuplicateStewardStatus.STEWARD_CONFLICT_HOLD;
+            holdReason = DuplicateStewardDecision.REASON_CONFLICTS_WITH_HUMAN_DATA;
+        } else {
+            status = DuplicateStewardStatus.STEWARD_REVIEW_SUGGESTED;
+            holdReason = null;
+        }
+
+        // Model confidence NEVER raises the verification band and NEVER authorizes auto-merge.
+        return new DuplicateStewardDecision(
+                signal.sourceEntityRef(),
+                signal.candidateEntityRef(),
+                status,
+                holdReason,
+                signal.baselineVerificationBand(),
+                confidence,
+                false,
+                false,
+                DuplicateStewardDecision.REQUIRED_MERGE_WORKFLOW);
     }
 
     /**
