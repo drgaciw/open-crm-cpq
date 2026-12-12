@@ -92,6 +92,15 @@ public final class CapacityTrueUpPolicyCalculator {
 
     /** Deterministically evaluates capacity true-up entitlement, exceedance, pack rounding, arrears, and charge. */
     public static CapacityTrueUpResult evaluate(CapacityTrueUpInput input) {
+        return evaluate(input, false);
+    }
+
+    /** For new terms without a signed cliff exception. Never infer the mode from the usage quantity. */
+    public static CapacityTrueUpResult evaluateNewTerms(CapacityTrueUpInput input) {
+        return evaluate(input, true);
+    }
+
+    private static CapacityTrueUpResult evaluate(CapacityTrueUpInput input, boolean excessOnly) {
         if (input == null) {
             throw UsageRatingException.invalidInput("CapacityTrueUpInput is required");
         }
@@ -163,12 +172,13 @@ public final class CapacityTrueUpPolicyCalculator {
             }
         } else if (measuredUsage.compareTo(toleranceThreshold) <= 0) {
             outcome = TrueUpOutcome.WITHIN_TOLERANCE;
-            rawExceedance = measuredUsage.subtract(entitlement).setScale(QUANTITY_SCALE, ROUNDING);
+            rawExceedance = excessOnly ? ZERO_QTY : measuredUsage.subtract(entitlement).setScale(QUANTITY_SCALE, ROUNDING);
             roundedOverageUnits = ZERO_QTY;
             licenceAmount = ZERO_AMOUNT;
         } else {
             outcome = TrueUpOutcome.TRUE_UP_REQUIRED;
-            rawExceedance = measuredUsage.subtract(entitlement).setScale(QUANTITY_SCALE, ROUNDING);
+            BigDecimal basis = excessOnly ? toleranceThreshold : entitlement;
+            rawExceedance = measuredUsage.subtract(basis).setScale(QUANTITY_SCALE, ROUNDING);
             BigDecimal packs = rawExceedance.divide(packSize, 0, RoundingMode.CEILING);
             roundedOverageUnits = packs.multiply(packSize).setScale(QUANTITY_SCALE, ROUNDING);
             licenceAmount = roundedOverageUnits.multiply(effectiveOverageUnitRate).setScale(AMOUNT_SCALE, ROUNDING);
@@ -178,7 +188,7 @@ public final class CapacityTrueUpPolicyCalculator {
                     && normalizedAnnualMaintenanceRate != null
                     && normalizedAnnualMaintenanceRate.compareTo(BigDecimal.ZERO) > 0) {
                 excessCoreMonths = computeExcessCoreMonths(
-                        winner.backdatingRule(), included, entitlement, toleranceThreshold);
+                        winner.backdatingRule(), included, basis, toleranceThreshold);
                 backdatingAmount = excessCoreMonths
                         .multiply(normalizedAnnualMaintenanceRate)
                         .divide(TWELVE, AMOUNT_SCALE, ROUNDING);
@@ -193,7 +203,7 @@ public final class CapacityTrueUpPolicyCalculator {
                 rateMode, resolvedMultiplier, effectiveOverageUnitRate,
                 normalizedAnnualMaintenanceRate, wholeUnitRounding,
                 licenceAmount, excessCoreMonths, backdatingAmount,
-                carryForwardShortfall, trueUpAmount, outcome);
+                carryForwardShortfall, trueUpAmount, outcome, excessOnly);
 
         return new CapacityTrueUpResult(
                 outcome,
@@ -400,9 +410,10 @@ public final class CapacityTrueUpPolicyCalculator {
             BigDecimal backdatingAmount,
             BigDecimal carryForwardShortfall,
             BigDecimal trueUpAmount,
-            TrueUpOutcome outcome) {
+            TrueUpOutcome outcome,
+            boolean excessOnly) {
         StringBuilder canonical = new StringBuilder(640);
-        canonical.append("drg569-v2|")
+        canonical.append(excessOnly ? "drg1019-excess-v1|" : "drg569-v2|")
                 .append(uuidOrEmpty(input.tenantId())).append('|')
                 .append(nullSafe(input.subscriptionId())).append('|')
                 .append(nullSafe(input.contractId())).append('|')
