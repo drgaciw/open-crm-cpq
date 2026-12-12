@@ -19,7 +19,9 @@ import com.opencrm.pricing.integration.pricebook.*;
 import com.opencrm.pricing.pooling.*;
 import com.opencrm.pricing.procedure.*;
 import com.opencrm.pricing.product.*;
+import com.opencrm.pricing.rule.Rule;
 import com.opencrm.pricing.rule.RuleRepository;
+import com.opencrm.pricing.ruleset.RuleSet;
 import com.opencrm.pricing.ruleset.RuleSetRepository;
 import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
@@ -53,6 +55,8 @@ class DealAllocationTest {
     private final PoolingProperties pooling = new PoolingProperties();
     private final CostBasisLookup costs = mock(CostBasisLookup.class);
     private final ContractedPriceLookup contracts = mock(ContractedPriceLookup.class);
+    private final RuleSetRepository ruleSets = mock(RuleSetRepository.class);
+    private final RuleRepository rules = mock(RuleRepository.class);
     private final PricingAuditLogRepository audits = mock(PricingAuditLogRepository.class);
     private final DealAllocationLedger ledger = mock(DealAllocationLedger.class);
     private final Map<String, ProductEntryResolveDto> entries = new HashMap<>();
@@ -81,9 +85,8 @@ class DealAllocationTest {
                 "standard", List.of(LIST_PRICE, CONTRACTED_PRICE, TIER_VOLUME, ADJUSTMENTS, MARGIN_GUIDANCE),
                 ProcedureStatus.RELEASED, JAN.atStartOfDay().toInstant(java.time.ZoneOffset.UTC)));
         var engine = new DroolsRulesEngine(new DroolsSessionFactory(new DroolsRuleCompiler()));
-        var execution = new PricingExecutionService(customers, catalog, mock(RuleSetRepository.class),
-                mock(RuleRepository.class), books, audits, new PricingContextValidator(), new MetricsCalculator(),
-                JSON, engine);
+        var execution = new PricingExecutionService(customers, catalog, ruleSets, rules, books, audits,
+                new PricingContextValidator(), new MetricsCalculator(), JSON, engine);
         execution.setQuantityPooling(new QuantityPooling(pooling, procedures, contracts, costs, new WaterfallExecutor()));
         pooling.setEnabled(true);
         config.setEnabled(true);
@@ -269,6 +272,38 @@ class DealAllocationTest {
                 new Request("Q", "v1", null, d("101")))) {
             assertThatThrownBy(() -> service.preview(invalid)).isInstanceOf(BusinessException.class);
         }
+    }
+
+    @Test
+    void t26_allocationSurvivesSecondPoolApplyAfterRuleResetsPricesToList() {
+        schedule.scope(PoolSchedule.Scope.QUOTE);
+        quote(item("A", JAN, 60, ELIGIBLE), item("B", JAN, 50, ELIGIBLE));
+        when(ruleSets.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), any()))
+                .thenReturn(List.of(RuleSet.builder().id(1L).name("rules").build()));
+        when(rules.findByRuleSetIdAndStatusAndDeletedFalseOrderByPriorityDesc(any(), any()))
+                .thenReturn(List.of(Rule.builder().id(1L).name("reset").priority(1).content("""
+                        package allocation;
+                        import com.opencrm.pricing.waterfall.PricingLineResult;
+                        rule "reset to list" when
+                          $line : PricingLineResult()
+                        then
+                          $line.setUnitPrice($line.getListPrice());
+                          $line.setFinalPrice($line.getListPrice().multiply(java.math.BigDecimal.valueOf($line.getQuantity())));
+                        end
+                        """).build()));
+
+        // Only the combined 110 seats earn T100. The second pool pass restores $5,400 + $4,500.
+        var request = fixed("11");
+        var preview = service.preview(request);
+        assertThat(preview.shares()).allSatisfy(share -> {
+            assertThat(share.before().tierId()).isEqualTo("T100");
+            assertThat(share.before().normalizedQuantity()).isEqualByComparingTo("110");
+        });
+        assertThat(preview.shares()).extracting(Share::discount).containsExactly(d("6.00"), d("5.00"));
+        assertThat(preview.shares()).extracting(Share::net).containsExactly(d("5394.00"), d("4495.00"));
+        var accepted = service.accept(new Acceptance(request, preview.digest()));
+        assertThat(accepted.shares()).isEqualTo(preview.shares());
+        verify(ledger).insert("T", "desk", preview);
     }
 
     @Test
