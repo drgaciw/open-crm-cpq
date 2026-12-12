@@ -192,7 +192,8 @@ public class QuantityPooling {
         BigDecimal base = contract == null ? member.list() : contract;
         String sku = member.product().getExternalId();
         WaterfallExecution result = executor.execute(procedure, new LineInputs(sku, selector, member.list(),
-                contract, apply ? List.of(tier) : List.of(), recipient ? policy.adjustments(terms) : List.of(), null, null,
+                contract, apply ? List.of(tier) : List.of(),
+                recipient ? policy.adjustments(terms, member.contract()) : List.of(), null, null,
                 member.contract() == null ? null : member.contract().applicationMode(),
                 member.contract() == null ? List.of() : member.contract().allowedAdjustments()));
         BigDecimal net = result.netUnitPrice();
