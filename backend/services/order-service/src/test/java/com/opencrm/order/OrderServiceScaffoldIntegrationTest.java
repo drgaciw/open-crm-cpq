@@ -92,7 +92,10 @@ class OrderServiceScaffoldIntegrationTest {
         assertThat(schemas).isEqualTo(1);
         assertThat(tables).containsExactly(
                 "audit_entries",
+                "delivery_audit_entries",
                 "flyway_schema_history",
+                "fulfillment_requests",
+                "fulfillment_step_log",
                 "order_cancellation_fences",
                 "order_lines",
                 "orders",

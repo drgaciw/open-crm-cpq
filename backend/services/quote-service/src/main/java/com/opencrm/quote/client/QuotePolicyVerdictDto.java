@@ -20,6 +20,12 @@ public class QuotePolicyVerdictDto {
     private Long quoteVersion;
     private String verdict;
     private List<Breach> breaches;
+    private Boolean requiresSecondApprover;
+    private List<Breach> waivedBreaches;
+
+    public boolean isRequiresSecondApprover() {
+        return Boolean.TRUE.equals(requiresSecondApprover);
+    }
 
     @Data
     @Builder

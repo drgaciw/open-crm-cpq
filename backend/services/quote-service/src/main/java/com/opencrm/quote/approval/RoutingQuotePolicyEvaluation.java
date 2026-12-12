@@ -39,6 +39,9 @@ public class RoutingQuotePolicyEvaluation implements QuotePolicyEvaluation {
                                 breach.getLimit(),
                                 breach.getReasonCode()))
                         .toList();
-        return new QuotePolicyVerdict(true, verdict.getVerdict(), verdict.getQuoteVersion(), breaches);
+        boolean requiresSecondApprover = verdict.isRequiresSecondApprover()
+                || (verdict.getWaivedBreaches() != null && !verdict.getWaivedBreaches().isEmpty());
+        return new QuotePolicyVerdict(
+                true, verdict.getVerdict(), verdict.getQuoteVersion(), breaches, requiresSecondApprover);
     }
 }

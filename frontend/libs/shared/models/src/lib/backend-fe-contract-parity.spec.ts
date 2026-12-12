@@ -221,6 +221,7 @@ describe('Java source field-name checks (ALM surfaces)', () => {
       'acv',
       'exitArr',
       'rampScheduleStale',
+      'priceStale',
       'rampGovernance',
       'approvalState',
       'approvalTier',

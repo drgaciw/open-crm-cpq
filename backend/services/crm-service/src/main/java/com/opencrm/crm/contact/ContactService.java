@@ -1,5 +1,6 @@
 package com.opencrm.crm.contact;
 
+import com.opencrm.crm.api.ContactSuppressionPort;
 import com.opencrm.crm.config.RecordOwner;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
@@ -8,12 +9,16 @@ import com.opencrm.crm.organization.Organization;
 import com.opencrm.crm.organization.OrganizationAccountIds;
 import com.opencrm.crm.organization.OrganizationRepository;
 import com.opencrm.crm.outbox.CrmDomainEvents;
+import com.opencrm.security.SecurityUtils;
+import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +35,12 @@ public class ContactService {
     private final OrganizationRepository organizationRepository;
     private final ContactMapper contactMapper;
     private final CrmDomainEvents domainEvents;
+    private ContactSuppressionPort suppressionPort;
+
+    @Autowired(required = false)
+    void attachSuppressionPort(ContactSuppressionPort suppressionPort) {
+        this.suppressionPort = suppressionPort;
+    }
 
     /**
      * Create a new contact.
@@ -37,8 +48,9 @@ public class ContactService {
     public ContactDto create(ContactCreateRequest request) {
         log.debug("Creating new contact: {}", request.getEmail());
 
-        // Validate email uniqueness if provided
+        // Validate email suppression and uniqueness if provided
         if (request.getEmail() != null && !request.getEmail().isEmpty()) {
+            assertNotSuppressed(request.getEmail());
             if (contactRepository.existsByEmailIgnoreCaseAndDeletedFalse(request.getEmail())) {
                 throw new BusinessException(
                     "Contact with email '" + request.getEmail() + "' already exists",
@@ -113,8 +125,9 @@ public class ContactService {
             throw new ResourceNotFoundException("Contact", id);
         }
 
-        // Validate email uniqueness if being updated
+        // Validate email suppression and uniqueness if being updated
         if (request.getEmail() != null && !request.getEmail().isEmpty()) {
+            assertNotSuppressed(request.getEmail());
             if (!request.getEmail().equalsIgnoreCase(contact.getEmail())) {
                 if (contactRepository.existsByEmailIgnoreCaseAndDeletedFalse(request.getEmail())) {
                     throw new BusinessException(
@@ -209,6 +222,24 @@ public class ContactService {
 
         Page<Contact> contacts = contactRepository.findByOrganizationIdAndDeletedFalse(organizationId, pageable);
         return contacts.map(contactMapper::toDto);
+    }
+
+    private void assertNotSuppressed(String email) {
+        if (suppressionPort == null || email == null || email.isBlank()) {
+            return;
+        }
+        SecurityUtils.getCurrentUser()
+                .map(UserContext::getTenantId)
+                .filter(tid -> tid != null && !tid.isBlank())
+                .ifPresent(tenantId -> {
+                    if (suppressionPort.isEmailSuppressed(tenantId, email)) {
+                        throw new BusinessException(
+                                "Contact email or domain is on the tenant suppression list",
+                                HttpStatus.CONFLICT,
+                                "IDENTITY_SUPPRESSED"
+                        );
+                    }
+                });
     }
 
     private Organization requireActiveOrganization(AccountId accountId) {

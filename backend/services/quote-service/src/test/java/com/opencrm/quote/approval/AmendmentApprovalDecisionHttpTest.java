@@ -149,7 +149,7 @@ class AmendmentApprovalDecisionHttpTest {
     }
 
     @Test
-    @DisplayName("DealDesk approves a DEAL_DESK row: forwarded with the token's oid as approver, not the body's")
+    @DisplayName("DealDesk approves a DEAL_DESK row: forwarded with the token's oid as actingUserId")
     void dealDeskApproveIsForwardedWithVerifiedIdentity() throws Exception {
         String desk = TestTokens.oidOf("desk");
         expectList("DEAL_DESK");
@@ -162,12 +162,22 @@ class AmendmentApprovalDecisionHttpTest {
                         + "\"approvalTier\":\"DEAL_DESK\",\"approverId\":\"" + desk + "\"}}", MediaType.APPLICATION_JSON));
 
         mvc.perform(decide(APPROVE, APPROVAL_ID, user("desk", "DealDesk"),
-                        "{\"comment\":\"within guardrails\",\"approverId\":\"someone-else\"}"))
+                        "{\"comment\":\"within guardrails\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.id").value(APPROVAL_ID))
                 .andExpect(jsonPath("$.data.status").value("APPROVED"))
                 .andExpect(jsonPath("$.data.approverId").value(desk));
+    }
+
+    @Test
+    @DisplayName("DRG-1002: unknown JSON field approverId returns HTTP 400 UNKNOWN_REQUEST_FIELD and never calls approval-routing")
+    void unknownApproverIdFieldReturns400AndNeverCallsRouting() throws Exception {
+        mvc.perform(decide(APPROVE, APPROVAL_ID, user("desk", "DealDesk"),
+                        "{\"comment\":\"within guardrails\",\"approverId\":\"someone-else\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("UNKNOWN_REQUEST_FIELD"));
+        verify(QUOTES, never()).findByIdAndTenantIdAndDeletedFalse(any(), any());
     }
 
     @Test

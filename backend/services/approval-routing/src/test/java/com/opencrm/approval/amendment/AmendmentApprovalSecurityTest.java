@@ -269,4 +269,82 @@ class AmendmentApprovalSecurityTest {
         verify(SERVICE, never()).supersedePendingOnRevision(any(AmendmentApprovalDtos.SupersedePendingRequest.class));
         verify(SERVICE, never()).listByQuoteId(any());
     }
+
+    @Test
+    @DisplayName("DRG-1002: unknown JSON fields (tier, approverId, unknownField) return 400 across all amendment endpoints while known legacy fields stay 200")
+    void unknownJsonFieldsReturn400WhileLegacyKnownFieldsPass() throws Exception {
+        String allowlistedSubmitter = TestTokens.service("quote-submitter", "Internal.Invoke").bearer();
+        String deciderBff = TestTokens.service("quote-decider", "Internal.Invoke").bearer();
+
+        // Known legacy fields on EvaluateAndSubmitRequest still deserialize cleanly as 200
+        String legacyKnownBody = """
+                {
+                  "quoteId": "Q-500",
+                  "quoteTenantId": "00000000-0000-4000-8000-00000000c0de",
+                  "actingUserId": "oid-seller",
+                  "quoteVersion": "2",
+                  "currencyCode": "USD",
+                  "overrideTriggered": true,
+                  "backdatingTriggered": false,
+                  "arrDelta": 5000,
+                  "financeThresholdAmount": 1000,
+                  "arrDeltaCheckRequested": true,
+                  "reason": "Legacy payload"
+                }
+                """;
+        mvc.perform(post(BASE + "/evaluate-and-submit")
+                        .header(HttpHeaders.AUTHORIZATION, allowlistedSubmitter)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(legacyKnownBody))
+                .andExpect(status().isOk());
+        reset(SERVICE);
+
+        // Unknown fields on evaluate-and-submit -> 400
+        for (String extra : List.of("\"tier\":\"CFO\"", "\"approverId\":\"mallory\"", "\"unknownField\":true")) {
+            String body = """
+                    {
+                      "quoteId": "Q-500",
+                      "quoteTenantId": "00000000-0000-4000-8000-00000000c0de",
+                      "actingUserId": "oid-seller",
+                      %s
+                    }
+                    """.formatted(extra);
+            mvc.perform(post(BASE + "/evaluate-and-submit")
+                            .header(HttpHeaders.AUTHORIZATION, allowlistedSubmitter)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+
+        // Unknown fields on supersede-pending -> 400
+        mvc.perform(post(BASE + "/supersede-pending")
+                        .header(HttpHeaders.AUTHORIZATION, allowlistedSubmitter)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "quoteId": "Q-500",
+                                  "quoteTenantId": "00000000-0000-4000-8000-00000000c0de",
+                                  "newRevisionRef": "rev-2",
+                                  "tier": "CFO"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+
+        // Unknown fields on approve & reject DecisionRequest -> 400
+        mvc.perform(post(BASE + "/10/approve")
+                        .header(HttpHeaders.AUTHORIZATION, deciderBff)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"ok\",\"approverId\":\"mallory\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(BASE + "/10/reject")
+                        .header(HttpHeaders.AUTHORIZATION, deciderBff)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"bad\",\"tier\":\"DEAL_DESK\"}"))
+                .andExpect(status().isBadRequest());
+
+        verify(SERVICE, never()).evaluateAndSubmit(any());
+        verify(SERVICE, never()).supersedePendingOnRevision(any(AmendmentApprovalDtos.SupersedePendingRequest.class));
+        verify(SERVICE, never()).approve(any(), any(), any());
+        verify(SERVICE, never()).reject(any(), any(), any(), any());
+    }
 }

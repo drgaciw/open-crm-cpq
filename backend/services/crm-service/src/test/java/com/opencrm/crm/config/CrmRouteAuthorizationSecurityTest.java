@@ -86,6 +86,8 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.GET, "/api/v1/deals/1"),
             r(HttpMethod.POST, "/api/v1/deals"),
             r(HttpMethod.POST, "/api/v1/deals/1/win"),
+            r(HttpMethod.GET, "/api/v1/deals/analytics/win-loss"),
+            r(HttpMethod.GET, "/api/v1/deals/analytics/forecast"),
             r(HttpMethod.GET, "/api/v1/deals/pipeline"),
             r(HttpMethod.GET, "/api/v1/deals/1/recommended-products"),
             r(HttpMethod.DELETE, "/api/v1/deals/1/buying-roles/2"),
@@ -106,6 +108,15 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/organizations/merge"),
             r(HttpMethod.GET, "/api/v1/activities/1"),
             r(HttpMethod.POST, "/api/v1/activities/1/complete"),
+            r(HttpMethod.GET, "/api/v1/mailbox/connections"),
+            r(HttpMethod.POST, "/api/v1/mailbox/connections"),
+            r(HttpMethod.PUT, "/api/v1/mailbox/connections/1/auto-capture"),
+            r(HttpMethod.DELETE, "/api/v1/mailbox/connections/1"),
+            r(HttpMethod.POST, "/api/v1/mailbox/connections/1/sync"),
+            r(HttpMethod.POST, "/api/v1/mailbox/activities/1/share"),
+            r(HttpMethod.GET, "/api/v1/mailbox/connections/1/suggestions"),
+            r(HttpMethod.POST, "/api/v1/mailbox/suggestions/1/approve"),
+            r(HttpMethod.POST, "/api/v1/mailbox/suggestions/1/dismiss"),
             r(HttpMethod.GET, "/api/v1/guided-sessions/questions"),
             r(HttpMethod.POST, "/api/v1/guided-sessions/1/answers"),
             r(HttpMethod.POST, "/api/v1/guided-sessions/1/derive"),
@@ -134,9 +145,16 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/field-definitions/1/options"),
             r(HttpMethod.PUT, "/api/v1/field-definitions/1/options/2"),
             r(HttpMethod.POST, "/api/v1/field-definitions/1/options/2/archive"),
-            // existing Admin rule (DRG-313): must stay Admin-only and unshadowed
+            // existing Admin rule (DRG-313) & DRG-516 archive/purge/suppression: must stay Admin-only and unshadowed
             r(HttpMethod.GET, "/api/v1/retention/policies"),
-            r(HttpMethod.POST, "/api/v1/retention/legal-holds"));
+            r(HttpMethod.POST, "/api/v1/retention/legal-holds"),
+            r(HttpMethod.POST, "/api/v1/retention/records/CONTACT/1/archive"),
+            r(HttpMethod.POST, "/api/v1/retention/records/CONTACT/1/restore"),
+            r(HttpMethod.POST, "/api/v1/retention/records/CONTACT/1/purge"),
+            r(HttpMethod.GET, "/api/v1/retention/suppressions/contacts"),
+            r(HttpMethod.POST, "/api/v1/retention/suppressions/contacts"),
+            r(HttpMethod.GET, "/api/v1/retention/suppressions/domains"),
+            r(HttpMethod.POST, "/api/v1/retention/suppressions/domains"));
 
     private static final String[] COMMERCIAL = {"CPQ.User", "DealDesk", "SalesVP", "CFO", "Admin"};
     private static final String[] NON_ADMIN = {"CPQ.User", "DealDesk", "SalesVP", "CFO"};
@@ -285,7 +303,7 @@ class CrmRouteAuthorizationSecurityTest {
                     && (p.matches("/api/v1/deal-registrations/[^/]+/(approve|reject)")))
                     ? Access.APPROVER : Access.COMMERCIAL;
         }
-        if (p.matches("/api/v1/(leads|deals|contacts|organizations|activities|guided-sessions|saved-views)(/.*)?")) {
+        if (p.matches("/api/v1/(leads|deals|contacts|organizations|activities|mailbox|guided-sessions|saved-views)(/.*)?")) {
             return Access.COMMERCIAL;
         }
         throw new AssertionError("route has no entry in the role table: " + route);

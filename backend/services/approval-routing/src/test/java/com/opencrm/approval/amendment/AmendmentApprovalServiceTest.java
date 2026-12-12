@@ -390,6 +390,11 @@ class AmendmentApprovalServiceTest {
         when(repository.findScopedById(55L, TENANT, "acct-b")).thenReturn(Optional.empty());
         assertNotFound(() -> service.approve(55L, "ok"));
         assertNotFound(() -> service.reject(55L, "no", null));
+
+        // DRG-1001: an amendment row without accountId (legacy/null) answers identical 404 to an account-scoped caller
+        when(repository.findScopedById(56L, TENANT, "acct-b")).thenReturn(Optional.empty());
+        assertNotFound(() -> service.approve(56L, "ok"));
+        assertNotFound(() -> service.reject(56L, "no", null));
         verify(repository, never()).save(any());
     }
 

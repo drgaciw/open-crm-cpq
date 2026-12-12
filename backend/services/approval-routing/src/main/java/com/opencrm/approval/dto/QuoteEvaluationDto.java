@@ -21,4 +21,7 @@ public class QuoteEvaluationDto {
     private Long quoteVersion;
     private PolicyVerdict verdict;
     private List<PolicyBreachDto> breaches;
+    private boolean requiresSecondApprover;
+    @Builder.Default
+    private List<PolicyBreachDto> waivedBreaches = List.of();
 }

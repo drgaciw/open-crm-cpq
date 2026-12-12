@@ -21,6 +21,8 @@ public class RoutingApprovalDto {
     private Long id;
     private String uuid;
     private String quoteId;
+    private String accountId;
+    private String lineId;
     private String approvalType;
     private String status;
     private String requesterId;

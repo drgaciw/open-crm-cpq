@@ -5,6 +5,7 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.ConsentRecordedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.crm.api.ContactConsentPort;
 import com.opencrm.crm.contact.Contact;
 import com.opencrm.crm.contact.ContactRepository;
 import com.opencrm.crm.fact.FactTenantResolver;
@@ -31,7 +32,7 @@ import java.util.UUID;
  */
 @Service
 @RequiredArgsConstructor
-public class ContactConsentService {
+public class ContactConsentService implements ContactConsentPort {
 
     private final ContactRepository contactRepository;
     private final ContactConsentRepository consentRepository;

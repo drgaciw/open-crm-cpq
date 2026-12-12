@@ -228,6 +228,7 @@ public class QuoteService {
         rampScheduleGuard.markIfContextChanged(quote, previousDuration, previousCurrency, previousRegion);
         if (!Objects.equals(previousStart, quote.getStartDate()) || !Objects.equals(previousEnd, quote.getEndDate())
                 || !Objects.equals(previousSubscriptionType, quote.getSubscriptionType())) {
+            quote.setPriceStale(true);
             List<QuoteLineItem> lines = quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id);
             if (lines.stream().anyMatch(RampScheduleViews::hasSteps)) quote.setRampScheduleStale(true);
         }
@@ -384,6 +385,13 @@ public class QuoteService {
         if (!"PASS".equals(verdict.verdict())) {
             throw new BusinessException(
                     "Quote " + quote.getQuoteNumber() + " needs a tiered approval; submit it for approval instead",
+                    HttpStatus.CONFLICT,
+                    "APPROVAL_REQUIRED");
+        }
+        if (verdict.requiresSecondApprover()) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber()
+                            + " has a policy exception covering a breach that still requires tiered approval by a second person; submit it for approval instead",
                     HttpStatus.CONFLICT,
                     "APPROVAL_REQUIRED");
         }
@@ -639,6 +647,7 @@ public class QuoteService {
                 .tenantId(QuoteTenantResolver.currentTenantId())
                 .notes(original.getNotes())
                 .rampScheduleStale(original.isRampScheduleStale())
+                .priceStale(original.isPriceStale() || original.isRampScheduleStale())
                 .build();
 
         Quote saved = quoteRepository.save(cloned);
@@ -698,7 +707,10 @@ public class QuoteService {
         saved.setSubtotal(subtotal);
         saved.setTotalDiscount(totalDiscount);
         saved.setTotalAmount(subtotal.subtract(totalDiscount));
-        if (clonedLines.stream().anyMatch(RampScheduleViews::hasSteps) || saved.getTargetSubscriptionNumber() != null) saved.setRampScheduleStale(true);
+        if (clonedLines.stream().anyMatch(RampScheduleViews::hasSteps) || saved.getTargetSubscriptionNumber() != null) {
+            saved.setRampScheduleStale(true);
+            saved.setPriceStale(true);
+        }
         saved = quoteRepository.save(saved);
 
         saved.getLineItems().addAll(clonedLines);
@@ -734,6 +746,7 @@ public class QuoteService {
         if (continuation != null && !ordinaryContinuationPricing && continuation.periods().isEmpty()) {
             applyPartialOnly(quote,lineItems.getFirst(),continuation,partialPolicy);
             quote.setRampScheduleStale(false);
+            quote.setPriceStale(false);
             bindRampSnapshot(quote,lineItems,previousFingerprint,previousApproval,previouslyRequired);
             quoteLineItemRepository.saveAll(lineItems);
             // Flush the calculated root before mapping so the returned optimistic version is current.
@@ -761,6 +774,7 @@ public class QuoteService {
         updateQuoteFromPricingData(quote, pricingData);
         if (partialPolicy != null) applyInitialInterval(quote,lineItems,continuation,partialPolicy);
         quote.setRampScheduleStale(false);
+        quote.setPriceStale(false);
         bindRampSnapshot(quote, lineItems, previousFingerprint, previousApproval, previouslyRequired);
 
         // The response feeds subsequent version-checked extension; map the flushed version.

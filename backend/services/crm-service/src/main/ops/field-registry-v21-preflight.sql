@@ -65,7 +65,13 @@ BEGIN
                                               AND script = 'V27__deal_renewal_source_contract.sql')
                                      -- V28 (deal_registrations, DRG-498) does not touch the registry.
                                      AND NOT (version = '28' AND type = 'SQL'
-                                              AND script = 'V28__deal_registrations.sql'))))
+                                              AND script = 'V28__deal_registrations.sql')
+                                     -- V29 (crm_archive_purge_suppression, DRG-516) does not touch the registry.
+                                     AND NOT (version = '29' AND type = 'SQL'
+                                              AND script = 'V29__crm_archive_purge_suppression.sql')
+                                     -- V30 (mailbox_sync_and_autocapture, DRG-521/DRG-522) does not touch the registry.
+                                     AND NOT (version = '30' AND type = 'SQL'
+                                              AND script = 'V30__mailbox_sync_and_autocapture.sql'))))
       INTO v20_rows, valid_v20_rows, v21_rows, valid_v21_rows, retired_v21_rows,
            v22_rows, valid_v22_rows, unexpected_history_rows
       FROM crm.flyway_schema_history;

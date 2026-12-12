@@ -31,6 +31,7 @@ public class RampScheduleGuard {
         if (RampPricingSnapshot.fingerprint(quote) == null
                 || previousAuthoringFingerprint.equals(RampPricingSnapshot.authoringFingerprint(quote, lines))) return;
         quote.setRampScheduleStale(true);
+        quote.setPriceStale(true);
         if (quote.getStatus() == com.opencrm.quote.quote.QuoteStatus.PENDING_APPROVAL) quote.setStatus(com.opencrm.quote.quote.QuoteStatus.DRAFT);
         com.opencrm.common.event.dto.DiscountApprovalRequiredEvent retired = new com.opencrm.common.event.dto.DiscountApprovalRequiredEvent(
                 String.valueOf(quote.getId()), lines.isEmpty() ? null : String.valueOf(lines.getFirst().getId()),
@@ -79,6 +80,7 @@ public class RampScheduleGuard {
         if (!changed) {
             return;
         }
+        quote.setPriceStale(true);
         if (hasAnySteps(quote.getId())) {
             quote.setRampScheduleStale(true);
         }
@@ -87,33 +89,46 @@ public class RampScheduleGuard {
     /**
      * No-op when the quote is not stale. A term that no longer matches the stored
      * periods throws {@code RAMP_SCHEDULE_INVALID} with {@code RAMP_TERM_MISMATCH}.
-     * A still-valid schedule throws {@code RAMP_SCHEDULE_STALE} until it is re-priced.
+     * A still-valid ramp schedule throws {@code RAMP_SCHEDULE_STALE} until it is re-priced.
+     * Any non-ramp quote with {@code priceStale=true} throws {@code 409 STALE_PRICE} (DRG-996).
      */
     public void refuseIfStale(Quote quote) {
-        if (!quote.isRampScheduleStale()) {
-            return;
-        }
-        List<QuoteLineItem> lines = lineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(quote.getId());
-        boolean any = false;
-        for (QuoteLineItem line : lines) {
-            List<QuoteRampStep> steps = activeSteps(line);
-            if (steps.isEmpty()) {
-                continue;
+        if (quote.isRampScheduleStale()) {
+            List<QuoteLineItem> lines = lineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(quote.getId());
+            boolean any = false;
+            for (QuoteLineItem line : lines) {
+                List<QuoteRampStep> steps = activeSteps(line);
+                if (steps.isEmpty()) {
+                    continue;
+                }
+                any = true;
+                validator.validate(
+                        steps.stream().map(RampScheduleViews::toDto).toList(),
+                        quote.getDurationInMonths(),
+                        line.getBillingFrequency(),
+                        line.getLineItemType(),
+                        properties.getMaxPeriods());
             }
-            any = true;
-            validator.validate(
-                    steps.stream().map(RampScheduleViews::toDto).toList(),
-                    quote.getDurationInMonths(),
-                    line.getBillingFrequency(),
-                    line.getLineItemType(),
-                    properties.getMaxPeriods());
+            if (!any) {
+                if (RampPricingSnapshot.fingerprint(quote) != null) throw RampScheduleException.stale();
+                quote.setRampScheduleStale(false);
+                if (quote.isPriceStale()) {
+                    throw stalePrice();
+                }
+                return;
+            }
+            throw RampScheduleException.stale();
         }
-        if (!any) {
-            if (RampPricingSnapshot.fingerprint(quote) != null) throw RampScheduleException.stale();
-            quote.setRampScheduleStale(false);
-            return;
+        if (quote.isPriceStale()) {
+            throw stalePrice();
         }
-        throw RampScheduleException.stale();
+    }
+
+    private static com.opencrm.common.exception.BusinessException stalePrice() {
+        return new com.opencrm.common.exception.BusinessException(
+                "Quote pricing is stale; recalculate before continuing",
+                org.springframework.http.HttpStatus.CONFLICT,
+                "STALE_PRICE");
     }
 
     private boolean hasAnySteps(Long quoteId) {

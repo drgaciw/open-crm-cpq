@@ -2,6 +2,8 @@ package com.opencrm.approval.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.approval.amendment.AmendmentQuoteFacts;
+import com.opencrm.approval.amendment.AmendmentQuoteFactsSource;
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
@@ -12,14 +14,18 @@ import com.opencrm.common.event.KafkaTopics;
 import com.opencrm.common.event.NonRetryableEventException;
 import com.opencrm.common.event.dto.DiscountApprovalRequiredEvent;
 import com.opencrm.security.CurrentActor;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -61,6 +67,32 @@ public class DiscountApprovalEventConsumer {
     private final KafkaInbox inbox;
     private final CurrentActor currentActor;
 
+    /** ISO-8601 SLA window matching {@link com.opencrm.approval.service.ApprovalService}. Never client-supplied. */
+    @Value("${opencrm.approvals.sla-window:PT24H}")
+    private String slaWindowText = "PT24H";
+
+    private Duration slaWindow = Duration.ofHours(24);
+
+    private AmendmentQuoteFactsSource quoteFactsSource;
+
+    @Autowired(required = false)
+    void attachQuoteFactsSource(AmendmentQuoteFactsSource quoteFactsSource) {
+        this.quoteFactsSource = quoteFactsSource;
+    }
+
+    void setSlaWindow(Duration slaWindow) {
+        if (slaWindow != null && !slaWindow.isZero() && !slaWindow.isNegative()) {
+            this.slaWindow = slaWindow;
+        }
+    }
+
+    @PostConstruct
+    void parseSlaWindow() {
+        if (slaWindowText != null && !slaWindowText.isBlank()) {
+            slaWindow = Duration.parse(slaWindowText.trim());
+        }
+    }
+
     @KafkaListener(topics = {KafkaTopics.DISCOUNT_APPROVAL_REQUIRED, KafkaTopics.RAMP_APPROVAL_BINDING_CHANGED}, groupId = CONSUMER_GROUP)
     @Transactional
     public void handleDiscountApprovalRequired(ConsumerRecord<String, String> record) {
@@ -90,6 +122,9 @@ public class DiscountApprovalEventConsumer {
 
         String ruleTier = event.getPricingFingerprint() == null
                 ? determineApprovalTier(event.getMarginDelta()) : event.getApprovalTier();
+        Instant submittedAt = Instant.now();
+        String tenantId = blankToNull(event.getTenantId());
+        String accountId = resolveAccountId(event.getQuoteId(), tenantId);
         ApprovalRequest request = ApprovalRequest.builder()
                 .quoteId(event.getQuoteId())
                 .lineId(event.getLineId())
@@ -102,12 +137,14 @@ public class DiscountApprovalEventConsumer {
                 .governingPeriod(event.getGoverningPeriod())
                 // The consumer acts as this service (ADR-016 decision 6); the event carries no verified user.
                 .requesterId(currentActor.self())
-                .submittedAt(Instant.now())
+                .submittedAt(submittedAt)
+                .slaDeadline(submittedAt.plus(slaWindow))
                 .approvalTier(ruleTier)
                 .reason(event.getPricingFingerprint() == null
                         ? "Discount exceeds standard threshold" : event.getReason())
-                // Security H4: the quote's tenant, stamped by the quote-owned producer. The event carries no account.
-                .tenantId(blankToNull(event.getTenantId()))
+                // Security H4: the quote's tenant, stamped by the quote-owned producer; accountId resolved server-side.
+                .tenantId(tenantId)
+                .accountId(accountId)
                 .build();
         if (request.getTenantId() == null) {
             // Stored, not dead-lettered: an event from a pre-H4 producer may still be in the outbox. With no tenant,
@@ -198,14 +235,32 @@ public class DiscountApprovalEventConsumer {
         return a == null ? b == null : b != null && a.compareTo(b) == 0;
     }
 
+    private String resolveAccountId(String quoteId, String tenantId) {
+        if (quoteFactsSource == null || tenantId == null || quoteId == null || quoteId.isBlank()) {
+            return null;
+        }
+        try {
+            return quoteFactsSource.find(quoteId)
+                    .filter(facts -> facts.tenantId() == null || facts.tenantId().isBlank()
+                            || tenantId.equals(facts.tenantId().strip()))
+                    .map(AmendmentQuoteFacts::accountId)
+                    .map(DiscountApprovalEventConsumer::blankToNull)
+                    .orElse(null);
+        } catch (RuntimeException ex) {
+            log.warn("Optional quote account lookup failed for quote {}; proceeding without accountId: {}",
+                    quoteId, ex.getMessage());
+            return null;
+        }
+    }
+
     private String determineApprovalTier(BigDecimal marginDelta) {
-        // Simple tier logic - in production, this would be more sophisticated
+        // DRG-1010: canonical deal-desk queue tiers (never legacy MANAGER/DIRECTOR/VP_SALES).
         if (marginDelta.compareTo(BigDecimal.valueOf(30)) > 0) {
-            return "VP_SALES";
+            return "CFO";
         } else if (marginDelta.compareTo(BigDecimal.valueOf(20)) > 0) {
-            return "DIRECTOR";
+            return "SALES_VP";
         } else {
-            return "MANAGER";
+            return "DEAL_DESK";
         }
     }
 }

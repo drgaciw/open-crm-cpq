@@ -1,5 +1,7 @@
 package com.opencrm.approval.amendment;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
 import jakarta.validation.constraints.NotBlank;
@@ -26,6 +28,7 @@ public final class AmendmentApprovalDtos {
      * {@code financeThresholdAmount} and {@code arrDeltaCheckRequested} are ignored. The service
      * recomputes them from the persisted quote and policy. They remain so older callers still bind.</p>
      */
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record EvaluateAndSubmitRequest(
             @NotBlank String quoteId,
             @NotBlank String quoteTenantId,
@@ -39,6 +42,10 @@ public final class AmendmentApprovalDtos {
             Boolean arrDeltaCheckRequested,
             String reason
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property '" + name + "' is not allowed");
+        }
     }
 
     /** Result of evaluating OQ17 triggers and optionally creating a CONTRACT_MODIFICATION row. */
@@ -54,11 +61,16 @@ public final class AmendmentApprovalDtos {
     }
 
     /** Request to supersede all open PENDING CONTRACT_MODIFICATION approvals on amendment revision. */
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record SupersedePendingRequest(
             @NotBlank String quoteId,
             @NotBlank String quoteTenantId,
             @NotBlank String newRevisionRef
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property '" + name + "' is not allowed");
+        }
     }
 
     /** Result of superseding open PENDING CONTRACT_MODIFICATION rows on revision. */
@@ -71,10 +83,15 @@ public final class AmendmentApprovalDtos {
     }
 
     /** Decision body for approving or rejecting an amendment approval row. */
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record DecisionRequest(
             String comment,
             String reason
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property '" + name + "' is not allowed");
+        }
     }
 
     /** DTO projection of a CONTRACT_MODIFICATION row in {@code approval_requests}. */
