@@ -92,7 +92,14 @@ class SspResolverTest {
         assertThat(later.resolve("A", amendment)).isEqualTo(revised);
         hold(later, new SspRequest("C2", 1, "USD", current, original, null), "FINANCE_SSP_BASIS_MISMATCH");
         hold(later, new SspRequest("C1", 0, "USD", current, null, accepted.basisId()), "FINANCE_SSP_BASIS_MISMATCH");
-        hold(later, new SspRequest("C1", 1, "USD", current, null, null), "FINANCE_SSP_BASIS_MISMATCH");
+    }
+
+    @Test
+    void revisionWithoutOriginalIsInvalidBeforeAnyCatalogueLookup() {
+        var request = new SspRequest("C1", 1, "USD", INITIAL, null, null);
+        var error = assertThrows(BusinessException.class, () -> catalogue().resolve("A", request));
+        assertThat(error.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(error.getErrorCode()).isEqualTo("SSP_INVALID_REVISION");
     }
 
     @Test

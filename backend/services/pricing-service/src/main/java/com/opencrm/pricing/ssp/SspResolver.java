@@ -28,7 +28,8 @@ class SspResolver {
 
     SspBasis resolve(String tenantId, SspRequest request) {
         if ((request.revision() == 0) != (request.original() == null)) {
-            throw mismatch();
+            throw new BusinessException("Omit original for revision zero and supply it for later revisions",
+                    HttpStatus.UNPROCESSABLE_CONTENT, "SSP_INVALID_REVISION");
         }
         String originalId = null;
         if (request.original() != null) {

@@ -76,10 +76,25 @@ class SspSecurityTest {
     @Test
     void disabledByDefault() {
         new ApplicationContextRunner().withUserConfiguration(SspSecurityConfiguration.class,
-                SspResolver.class, SspController.class).run(ctx -> {
-                    assertThat(ctx).hasNotFailed().doesNotHaveBean(SspController.class);
-                    assertThat(ctx.getBean(SspProperties.class).enabled()).isFalse();
-                });
+                SspResolver.class, SspController.class).run(ctx -> assertThat(ctx).hasNotFailed()
+                .doesNotHaveBean(SspController.class).doesNotHaveBean(SspResolver.class)
+                .doesNotHaveBean(SspProperties.class).doesNotHaveBean("sspSecurityRules"));
+    }
+
+    @Test
+    void invalidCatalogueOnlyPreventsStartupWhenEnabled() {
+        var runner = new ApplicationContextRunner()
+                .withUserConfiguration(SspSecurityConfiguration.class, SspResolver.class, SspController.class)
+                .withPropertyValues("opencrm.pricing.ssp.releases[0].tenant-id=" + A,
+                        "opencrm.pricing.ssp.releases[0].version=v1",
+                        "opencrm.pricing.ssp.releases[0].finance-approved=true"); // missing approval reference
+        runner.withPropertyValues("opencrm.pricing.ssp.enabled=false")
+                .run(ctx -> assertThat(ctx).hasNotFailed().doesNotHaveBean(SspProperties.class));
+        runner.withPropertyValues("opencrm.pricing.ssp.enabled=true").run(ctx -> {
+            assertThat(ctx).hasFailed();
+            assertThat(ctx.getStartupFailure()).hasRootCauseInstanceOf(IllegalArgumentException.class)
+                    .hasStackTraceContaining("evidence of approval");
+        });
     }
 
     @Test
@@ -112,6 +127,23 @@ class SspSecurityTest {
                         .param("tenantId", A).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("FINANCE_SSP_MISSING"))
                 .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
+    void inconsistentRevisionAndOriginalReturn422NotAFinanceHold() throws Exception {
+        String token = TestTokens.user("u", "CFO").tenant(A).bearer();
+        String original = """
+                "original":{"basisId":"%s","inputs":{"version":"v1","asOfDate":"2026-03-01",
+                  "obligations":[{"obligationId":"o1","productExternalId":"license","unit":"seat"}]}},
+                """.formatted("0".repeat(64));
+        for (String body : new String[]{BODY.replace("\"revision\":0", "\"revision\":1"),
+                BODY.replace("\"inputs\":", original + "\"inputs\":")}) {
+            mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, token)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.errorCode").value("SSP_INVALID_REVISION"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
     }
 
     @Test
