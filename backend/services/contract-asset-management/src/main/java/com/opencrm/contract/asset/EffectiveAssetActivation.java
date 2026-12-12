@@ -1,6 +1,7 @@
 package com.opencrm.contract.asset;
 
 import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -12,6 +13,8 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,22 +46,33 @@ public class EffectiveAssetActivation {
     private final JdbcTemplate jdbc;
     private final EntityManager entityManager;
     private final AssetRepository assets;
+    private final EntitlementLookup entitlements;
     private final AssetEventPublisher events;
     private final AssetAuditOutbox audit;
     private final AssetHistoryProjection history;
     private final boolean legacyWriterEnabled;
 
+    @Autowired
     public EffectiveAssetActivation(JdbcTemplate jdbc, EntityManager entityManager, AssetRepository assets,
-                                    AssetEventPublisher events, AssetAuditOutbox audit, AssetHistoryProjection history,
+                                    EntitlementLookup entitlements, AssetEventPublisher events,
+                                    AssetAuditOutbox audit, AssetHistoryProjection history,
                                     @Value("${opencrm.assets.legacy-acceptance-write-enabled:false}")
                                     boolean legacyWriterEnabled) {
         this.jdbc = jdbc;
         this.entityManager = entityManager;
         this.assets = assets;
+        this.entitlements = Objects.requireNonNull(entitlements, "entitlement lookup is required");
         this.events = events;
         this.audit = audit;
         this.history = history;
         this.legacyWriterEnabled = legacyWriterEnabled;
+    }
+
+    /** Backward-compatible overload defaulting to {@link EmptyEntitlementLookup} (never fabricates IDs). */
+    public EffectiveAssetActivation(JdbcTemplate jdbc, EntityManager entityManager, AssetRepository assets,
+                                    AssetEventPublisher events, AssetAuditOutbox audit, AssetHistoryProjection history,
+                                    boolean legacyWriterEnabled) {
+        this(jdbc, entityManager, assets, new EmptyEntitlementLookup(), events, audit, history, legacyWriterEnabled);
     }
 
     /**
@@ -129,10 +143,16 @@ public class EffectiveAssetActivation {
             return true;
         }
 
+        String entitlementId = entitlements.findEntitlementId(saved.tenantId(), saved.lineId().toString())
+                .map(String::strip)
+                .filter(value -> !value.isEmpty())
+                .orElse(null);
+
         Asset asset = assets.save(Asset.builder()
                 .accountId(saved.externalCustomerId())
                 .contractLineId(saved.lineId().toString())
                 .subscriptionId(saved.subscriptionId())
+                .entitlementId(entitlementId)
                 .productRef(saved.productRef())
                 .quantity(saved.quantity())
                 .status(AssetStatus.ACTIVE)
@@ -150,6 +170,37 @@ public class EffectiveAssetActivation {
                  where activation_id = ?
                 """, asset.getUuid(), created.eventId().toString(), receipt.activationId());
         return true;
+    }
+
+    /**
+     * Read-only, owner-gated dry-run report (never auto-executed, zero DB writes) showing how many existing
+     * non-deleted assets currently have {@code entitlement_id IS NULL} and how many would resolve through the active
+     * {@link EntitlementLookup} (DRG-700).
+     */
+    @Transactional(readOnly = true)
+    public EntitlementBackfillDryRun dryRunEntitlementLinkCoverage() {
+        List<String> missingLines = jdbc.queryForList("""
+                select contract_line_id from assets
+                 where entitlement_id is null and not is_deleted and contract_line_id is not null
+                 order by id
+                """, String.class);
+        List<String> resolvable = new ArrayList<>();
+        for (String lineId : missingLines) {
+            if (entitlements.findEntitlementId(lineId)
+                    .map(String::strip)
+                    .filter(value -> !value.isEmpty())
+                    .isPresent()) {
+                resolvable.add(lineId);
+            }
+        }
+        return new EntitlementBackfillDryRun(missingLines.size(), resolvable.size(), List.copyOf(resolvable));
+    }
+
+    /** Dry-run summary for owner-gated entitlement link backfill readiness (DRG-700). */
+    public record EntitlementBackfillDryRun(
+            long assetsMissingEntitlement,
+            long resolvableCount,
+            List<String> resolvableContractLineIds) {
     }
 
     private Optional<Receipt> findReceipt(UUID lineId, UUID activationId) {
