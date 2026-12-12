@@ -96,10 +96,7 @@ public class ApprovalMatrixBff {
 
     @Transactional
     public List<RoutingApprovalDto> listPendingApprovals(String tier) {
-        String tenantId = QuoteTenantResolver.currentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
-        }
+        String tenantId = currentTenant();
         enforceRequestedTierRole(tier);
         List<RoutingApprovalDto> rows = approvalRoutingClient.listInbox(tier).stream()
                 .filter(row -> row == null || !"CONTRACT_MODIFICATION".equals(row.getApprovalType()))
@@ -215,10 +212,11 @@ public class ApprovalMatrixBff {
         }
     }
 
+    /** DRG-998: authenticated tokens without a tenant claim are refused with 403 TENANT_REQUIRED (parity with DRG-993). */
     private static String currentTenant() {
         String tenantId = QuoteTenantResolver.currentTenantId();
         if (tenantId == null || tenantId.isBlank()) {
-            throw new BusinessException("A tenant claim is required", HttpStatus.UNAUTHORIZED, "TENANT_REQUIRED");
+            throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
         }
         return tenantId;
     }
