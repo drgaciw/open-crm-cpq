@@ -14,12 +14,16 @@ import com.opencrm.pricing.rebate.RebateDtos.ProgramBalanceSummary;
 import com.opencrm.pricing.rebate.RebateDtos.RebateAccrualDto;
 import com.opencrm.pricing.rebate.RebateDtos.RebateProgramDto;
 import com.opencrm.pricing.rebate.RebateDtos.RebateTier;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -69,6 +73,7 @@ public class RebateService {
     private final CurrencyRounding currencyRounding;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final ObjectProvider<PlatformTransactionManager> transactionManagerProvider;
     private final ObjectMapper objectMapper;
 
     @Autowired
@@ -77,13 +82,24 @@ public class RebateService {
             RebateAccrualRepository accrualRepository,
             CurrencyRounding currencyRounding,
             ApplicationEventPublisher eventPublisher,
-            Clock clock) {
+            Clock clock,
+            ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
         this.programRepository = programRepository;
         this.accrualRepository = accrualRepository;
         this.currencyRounding = currencyRounding;
         this.eventPublisher = eventPublisher;
         this.clock = clock != null ? clock : Clock.systemUTC();
+        this.transactionManagerProvider = transactionManagerProvider;
         this.objectMapper = new ObjectMapper();
+    }
+
+    public RebateService(
+            RebateProgramRepository programRepository,
+            RebateAccrualRepository accrualRepository,
+            CurrencyRounding currencyRounding,
+            ApplicationEventPublisher eventPublisher,
+            Clock clock) {
+        this(programRepository, accrualRepository, currencyRounding, eventPublisher, clock, null);
     }
 
     @Transactional
@@ -203,7 +219,14 @@ public class RebateService {
         return toProgramDto(program, deserializeTiers(program.getTiersJson()));
     }
 
-    @Transactional
+    /**
+     * Accrues a partner rebate idempotently per {@code (tenantId, programId, idempotencyKey)}.
+     *
+     * <p>The accrual insert runs in an isolated {@code PROPAGATION_REQUIRES_NEW} transaction so a
+     * concurrent duplicate-key {@link DataIntegrityViolationException} rolls back only the inner
+     * attempt (avoiding PostgreSQL {@code 25P02} aborted-transaction state and preserving any outer
+     * transaction) before re-reading the winning persisted accrual in a fresh read-only transaction.</p>
+     */
     public RebateAccrualDto accrueRebate(String tenantId, String actorId, AccrueRebateRequest request) {
         String normalizedTenant = requireTenant(tenantId);
         String normalizedActor = requireActor(actorId);
@@ -218,11 +241,11 @@ public class RebateService {
             throw unprocessable("eligibleAmount must be non-negative", VALIDATION_ERROR);
         }
 
-        RebateProgram program = programRepository.findByIdAndTenantId(request.programId(), normalizedTenant)
+        RebateProgram program = findProgramInFreshReadOnlyTx(request.programId(), normalizedTenant)
                 .orElseThrow(() -> new ResourceNotFoundException("RebateProgram", request.programId().toString()));
 
-        Optional<RebateAccrual> existing = accrualRepository
-                .findByTenantIdAndProgramIdAndIdempotencyKey(normalizedTenant, program.getId(), idempotencyKey);
+        Optional<RebateAccrual> existing = findExistingAccrualInFreshReadOnlyTx(
+                normalizedTenant, program.getId(), idempotencyKey);
         if (existing.isPresent()) {
             return toAccrualDto(existing.get(), true);
         }
@@ -266,10 +289,10 @@ public class RebateService {
 
         RebateAccrual saved;
         try {
-            saved = accrualRepository.saveAndFlush(accrual);
+            saved = saveAccrualInNewTx(accrual);
         } catch (DataIntegrityViolationException ex) {
-            Optional<RebateAccrual> concurrent = accrualRepository
-                    .findByTenantIdAndProgramIdAndIdempotencyKey(normalizedTenant, program.getId(), idempotencyKey);
+            Optional<RebateAccrual> concurrent = findExistingAccrualInFreshReadOnlyTx(
+                    normalizedTenant, program.getId(), idempotencyKey);
             if (concurrent.isPresent()) {
                 return toAccrualDto(concurrent.get(), true);
             }
@@ -291,6 +314,50 @@ public class RebateService {
                     saved.getAccruedAt()));
         }
         return toAccrualDto(saved, false);
+    }
+
+    private RebateAccrual saveAccrualInNewTx(RebateAccrual accrual) {
+        PlatformTransactionManager txManager = transactionManagerProvider == null
+                ? null
+                : transactionManagerProvider.getIfAvailable();
+        if (txManager == null) {
+            return accrualRepository.saveAndFlush(accrual);
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> accrualRepository.saveAndFlush(accrual));
+    }
+
+    private Optional<RebateProgram> findProgramInFreshReadOnlyTx(UUID programId, String tenantId) {
+        PlatformTransactionManager txManager = transactionManagerProvider == null
+                ? null
+                : transactionManagerProvider.getIfAvailable();
+        if (txManager == null) {
+            return programRepository.findByIdAndTenantId(programId, tenantId);
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setReadOnly(true);
+        Optional<RebateProgram> found = template.execute(status -> programRepository.findByIdAndTenantId(programId, tenantId));
+        return found != null ? found : Optional.empty();
+    }
+
+    private Optional<RebateAccrual> findExistingAccrualInFreshReadOnlyTx(
+            String tenantId,
+            UUID programId,
+            String idempotencyKey) {
+        PlatformTransactionManager txManager = transactionManagerProvider == null
+                ? null
+                : transactionManagerProvider.getIfAvailable();
+        if (txManager == null) {
+            return accrualRepository.findByTenantIdAndProgramIdAndIdempotencyKey(tenantId, programId, idempotencyKey);
+        }
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setReadOnly(true);
+        Optional<RebateAccrual> found = template.execute(status ->
+                accrualRepository.findByTenantIdAndProgramIdAndIdempotencyKey(tenantId, programId, idempotencyKey));
+        return found != null ? found : Optional.empty();
     }
 
     @Transactional(readOnly = true)
