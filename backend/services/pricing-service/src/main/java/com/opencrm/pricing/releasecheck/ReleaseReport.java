@@ -16,21 +16,21 @@ public record ReleaseReport(UUID runId, String book, String baselineVersion, Str
     public record Row(String caseId, String lineId, String period, String population, String kind,
                       LocalDate date, BigDecimal quantity, Price baseline, Price candidate,
                       BigDecimal change, boolean approvalsChanged, Drop drop) {
-        @JsonProperty
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         @JsonInclude(JsonInclude.Include.NON_NULL)
         public BigDecimal marginChange() {
             return baseline.margin() == null || candidate.margin() == null ? null
                     : candidate.margin().amount().subtract(baseline.margin().amount());
         }
 
-        @JsonProperty
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         public String risk() {
             if (!candidate.permitted()) return "BLOCKED";
             return needsReview() ? "REVIEW" : "UNCHANGED_OR_HIGHER";
         }
 
         boolean needsReview() {
-            return change.signum() < 0 || drop != null || approvalsChanged;
+            return change.signum() < 0 || drop != null || approvalsChanged || candidate.approvals().contains("PENDING");
         }
     }
 

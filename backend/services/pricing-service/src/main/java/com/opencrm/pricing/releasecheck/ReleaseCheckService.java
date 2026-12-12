@@ -19,22 +19,17 @@ import java.util.stream.Stream;
 
 import static com.opencrm.pricing.releasecheck.ReleasePricing.*;
 
-/** Bounded offline notebook. Eviction or restart loses evidence and cannot produce a pass. */
+/** Offline release checks. Only serialized evidence and the independent verdict cross runs. */
 @Service
 @RequiredArgsConstructor
 class ReleaseCheckService {
     private final ReleaseCheckProperties properties;
     private final PricingExecutionService bulk;
     private final ObjectMapper json;
-    private final Map<UUID, Run> runs = new LinkedHashMap<>();
-    private static final int MAX_RUNS = 32;
+    private final ReleaseRunStore store;
 
     private record Run(UUID id, String author, ReleasePlan plan, Evidence evidence, String digest,
                        boolean current, String reviewer, String reason) {
-        Run superseded() {
-            return new Run(id, author, plan, evidence, digest, false, reviewer, reason);
-        }
-
         boolean blocked() {
             return !current || !evidence.failed().isEmpty() || evidence.currencies().isEmpty()
                     || rows().anyMatch(row -> !row.candidate().permitted());
@@ -49,38 +44,39 @@ class ReleaseCheckService {
         }
     }
 
-    synchronized ReleaseReport run(Authentication caller, ReleasePlan plan) {
+    ReleaseReport run(Authentication caller, ReleasePlan plan) {
         String author = authorize(caller, "Admin");
         require(plan != null && named(plan.book()), "INVALID_RELEASE");
-        // Invalidate the previous decision even if the new simulation cannot complete.
-        runs.replaceAll((id, run) -> run.current() && plan.book().equals(run.plan().book()) ? run.superseded() : run);
-        var snapshot = json.readValue(json.writeValueAsBytes(plan), ReleasePlan.class);
+        UUID id = UUID.randomUUID();
+        String planJson = json.writeValueAsString(plan);
+        // Commit invalidation before bulk simulation: a failed or slower run must not restore an old pass.
+        store.begin(properties.tenantId(), id, plan.book(), author, planJson);
+        var snapshot = json.readValue(planJson, ReleasePlan.class);
         var evidence = new ReleaseSimulation(properties.tenantId()).simulate(snapshot, bulk, null);
-        var run = new Run(UUID.randomUUID(), author, snapshot, evidence, digest(snapshot, evidence), true, null, null);
-        if (runs.size() == MAX_RUNS) runs.remove(runs.keySet().iterator().next());
-        runs.put(run.id(), run);
+        var run = new Run(id, author, snapshot, evidence, digest(snapshot, evidence), true, null, null);
+        require(store.complete(properties.tenantId(), id, json.writeValueAsString(evidence), run.digest(), run.hold()),
+                "RELEASE_SUPERSEDED");
         return report(run, caller);
     }
 
-    synchronized ReleaseReport review(Authentication caller, UUID id, Review review) {
+    ReleaseReport review(Authentication caller, UUID id, Review review) {
         String subject = authorize(caller, "CFO", "Admin");
         Run run = recorded(id);
         require(!subject.equals(run.author()), "INDEPENDENT_REVIEW_REQUIRED");
         require(review != null && named(review.reason()) && review.reason().length() <= 500
                 && run.digest().equals(review.digest()), "INVALID_REVIEW");
         require(run.hold() && !run.blocked() && run.reviewer() == null, "NOT_REVIEWABLE");
-        var reviewed = new Run(id, run.author(), run.plan(), run.evidence(), run.digest(), true,
-                subject, review.reason().trim());
-        runs.put(id, reviewed);
-        return report(reviewed, caller);
+        require(store.review(properties.tenantId(), id, run.digest(), subject, review.reason().trim()),
+                "NOT_REVIEWABLE");
+        return report(recorded(id), caller);
     }
 
-    synchronized ReleaseReport read(Authentication caller, UUID id) {
+    ReleaseReport read(Authentication caller, UUID id) {
         authorizeReader(caller);
         return report(recorded(id), caller);
     }
 
-    synchronized ReleaseReport replay(Authentication caller, UUID id) {
+    ReleaseReport replay(Authentication caller, UUID id) {
         authorizeReader(caller);
         Run run = recorded(id);
         var evidence = new ReleaseSimulation(properties.tenantId())
@@ -90,7 +86,7 @@ class ReleaseCheckService {
     }
 
     /** Recorded selection only. No free-form provider amounts, recommendations or state changes. */
-    synchronized Optional<Draft> draft(Authentication caller, UUID id, Fixture fixture) {
+    Optional<Draft> draft(Authentication caller, UUID id, Fixture fixture) {
         authorizeReader(caller);
         var run = recorded(id);
         if (!properties.recordedAdviceEnabled() || fixture == null || fixture.outcome() != Outcome.SELECTED
@@ -102,9 +98,14 @@ class ReleaseCheckService {
     }
 
     private Run recorded(UUID id) {
-        Run run = runs.get(id);
-        if (run == null) throw new BusinessException("Release evidence unavailable", HttpStatus.NOT_FOUND,
-                "INCOMPLETE_EVIDENCE");
+        var entry = store.find(properties.tenantId(), id).filter(e -> e.evidenceJson() != null)
+                .orElseThrow(() -> new BusinessException("Release evidence unavailable", HttpStatus.NOT_FOUND,
+                        "INCOMPLETE_EVIDENCE"));
+        var plan = json.readValue(entry.planJson(), ReleasePlan.class);
+        var evidence = json.readValue(entry.evidenceJson(), Evidence.class);
+        var run = new Run(id, entry.author(), plan, evidence, entry.digest(), entry.current(),
+                entry.reviewer(), entry.reason());
+        require(run.hold() == entry.hold() && digest(plan, evidence).equals(entry.digest()), "INCOMPLETE_EVIDENCE");
         return run;
     }
 
@@ -126,7 +127,7 @@ class ReleaseCheckService {
                         r.approvalsChanged(), r.drop())).toList()));
         return new ReleaseReport(run.id(), run.plan().book(), run.plan().baselineVersion(), run.plan().candidateVersion(),
                 run.digest(), Collections.unmodifiableMap(groups), run.evidence().failed(), run.evidence().skipped(),
-                run.hold(), detailed ? run.reviewer() : null, detailed ? run.reason() : null);
+                run.hold(), run.reviewer(), run.reason());
     }
 
     private static Price visible(Price p, boolean detailed) {

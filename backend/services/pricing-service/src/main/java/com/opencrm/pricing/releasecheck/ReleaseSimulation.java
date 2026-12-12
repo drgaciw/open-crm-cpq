@@ -43,10 +43,10 @@ final class ReleaseSimulation {
         for (Line line : plan.lines()) {
             require(line != null && identities.add(new Identity(line.lineId(), line.period())), "INVALID_LINE_ID");
             var request = new Probe(line, "REQUEST", line.date(), line.quantity(), false);
-            if (!plan.promotionsEnabled()) skipped.add(request.problem("PROMOTIONS_DISABLED"));
+            skipped.add(request.problem("PROMOTIONS_DISABLED"));
             List<Probe> probes;
             try {
-                probes = ReleaseBoundaries.generate(line, plan.promotionsEnabled());
+                probes = ReleaseBoundaries.generate(line);
             } catch (BusinessException e) {
                 failed.add(request.problem(e.getErrorCode()));
                 continue;
@@ -127,8 +127,8 @@ final class ReleaseSimulation {
                 return;
             }
             require(!beforeOld && !beforeNew, "NO_EFFECTIVE_PRICE");
-            Price before = price(tenant, line, line.baseline(), date, probe.quantity(), plan.promotionsEnabled());
-            Price after = price(tenant, line, line.candidate(), date, probe.quantity(), plan.promotionsEnabled());
+            Price before = price(tenant, line, line.baseline(), date, probe.quantity());
+            Price after = price(tenant, line, line.candidate(), date, probe.quantity());
             pairs.add(new Pair(probe, before, after));
             contexts.add(context(probe, before, plan.baselineVersion()));
             contexts.add(context(probe, after, plan.candidateVersion()));
@@ -205,6 +205,7 @@ final class ReleaseSimulation {
         if (named(result.approvalTier())) approvals.add(result.approvalTier());
         return new Price(price.unit(), price.net(), price.tier(), price.rounding(), price.source(), price.applied(),
                 price.rejected(), List.copyOf(approvals), price.erosionPct(), price.discretionaryPct(),
-                price.permitted() && "APPROVED".equals(result.state()), price.margin());
+                price.permitted() && ("APPROVED".equals(result.state()) || "PENDING".equals(result.state())),
+                price.margin());
     }
 }

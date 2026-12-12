@@ -38,7 +38,7 @@ final class ReleasePricing {
         return positive(original) ? original.subtract(net).movePointRight(2).divide(original, 6, HALF_UP) : null;
     }
 
-    static Price price(String tenant, Line line, Terms terms, LocalDate date, BigDecimal usage, boolean promotions) {
+    static Price price(String tenant, Line line, Terms terms, LocalDate date, BigDecimal usage) {
         require(terms != null && named(terms.procedure()) && named(terms.rulesVersion()) && terms.rules() != null,
                 "INCOMPLETE_EVIDENCE");
         int scale = switch (line.currency()) {
@@ -55,7 +55,7 @@ final class ReleasePricing {
         List<String> rejected = new ArrayList<>();
         List<String> applied = new ArrayList<>();
         var selected = select(tenant, line, terms, date, quantity, scale, rejected);
-        var adjusted = adjust(terms, date, promotions, selected, applied, rejected);
+        var adjusted = adjust(terms, selected, applied, rejected);
         var net = adjusted.setScale(scale, HALF_UP);
         var checks = check(terms.policy(), quantity, selected.list(), net, scale);
         return new Price(positive(quantity) ? net.divide(quantity, 6, HALF_UP) : null, net, selected.tier(),
@@ -120,14 +120,11 @@ final class ReleasePricing {
         return new Selection(list, base, source, tier, locked);
     }
 
-    private static BigDecimal adjust(Terms terms, LocalDate date, boolean promotions, Selection selected,
+    private static BigDecimal adjust(Terms terms, Selection selected,
                                      List<String> applied, List<String> rejected) {
         var agreement = terms.agreement();
         boolean locked = selected.locked();
         var rules = new ArrayList<>(terms.rules());
-        if (promotions && terms.promotion() != null && date.isBefore(terms.promotion().expiry())) {
-            rules.add(new Adjustment("PROMOTION", Integer.MIN_VALUE, null, "DISCOUNT", terms.promotion().percent()));
-        }
         var ids = new HashSet<String>();
         for (var rule : rules) {
             require(rule != null && named(rule.id()) && ids.add(rule.id()), "INVALID_RULE");

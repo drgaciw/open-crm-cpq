@@ -11,6 +11,11 @@ import java.util.List;
 /** Offline snapshot. Both books share one set of customer, product and period facts per line. */
 public record ReleasePlan(String book, String baselineVersion, String candidateVersion,
                           boolean promotionsEnabled, List<Line> lines) {
+    // DRG-1022: keep old request payloads readable, but never accept a client opt-in.
+    public ReleasePlan {
+        promotionsEnabled = false;
+    }
+
     @Builder(toBuilder = true)
     public record Line(String lineId, String period, String sku, String billingUnit, String account,
                        String segment, String channel, String region, String currency, LocalDate date,

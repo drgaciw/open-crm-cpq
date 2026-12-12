@@ -20,7 +20,7 @@ final class ReleaseBoundaries {
         }
     }
 
-    static List<Probe> generate(Line line, boolean promotions) {
+    static List<Probe> generate(Line line) {
         require(named(line.lineId()) && named(line.period()) && named(line.sku()) && named(line.account())
                 && named(line.channel()) && named(line.segment()) && named(line.region()) && named(line.currency())
                 && named(line.billingUnit()) && line.date() != null && line.baseline() != null
@@ -44,7 +44,6 @@ final class ReleaseBoundaries {
             if (t.packSize() != null) quantities(probes, line, "PACK", t.packSize());
             if (t.effectiveFrom() != null) dates(probes, line, "EFFECTIVE", t.effectiveFrom());
             if (t.lock() != null) dates(probes, line, "LOCK_EXPIRY", t.lock().expiry());
-            if (promotions && t.promotion() != null) dates(probes, line, "PROMOTION_EXPIRY", t.promotion().expiry());
         }
         return probes.stream().distinct().toList();
     }

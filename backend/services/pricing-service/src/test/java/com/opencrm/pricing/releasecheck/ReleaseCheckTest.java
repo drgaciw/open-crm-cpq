@@ -1,16 +1,28 @@
 package com.opencrm.pricing.releasecheck;
 
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.pricing.execution.PricingExecutionService;
+import com.opencrm.pricing.cost.CostBasisLookup;
+import com.opencrm.pricing.customer.Customer;
+import com.opencrm.pricing.customer.CustomerRepository;
+import com.opencrm.pricing.execution.*;
+import com.opencrm.pricing.execution.margin.CostBasisMarginEvaluator;
+import com.opencrm.pricing.execution.margin.MarginSource;
+import com.opencrm.pricing.integration.pricebook.PriceBookResolutionClient;
+import com.opencrm.pricing.integration.pricebook.ResolveBatchResponse;
+import com.opencrm.pricing.product.PricingProductRepository;
 import com.opencrm.pricing.ratetier.RateTierEvaluator.TierSpec;
 import com.opencrm.pricing.ratetier.RateTierModel;
 import com.opencrm.pricing.releasecheck.ReleasePlan.*;
 import com.opencrm.pricing.releasecheck.ReleaseReport.*;
+import com.opencrm.pricing.rule.RuleRepository;
+import com.opencrm.pricing.ruleset.RuleSetRepository;
 import com.opencrm.pricing.waterfall.PricingContext;
 import com.opencrm.pricing.waterfall.PricingLineResult;
 import com.opencrm.pricing.waterfall.PricingResult;
+import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -20,7 +32,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -33,6 +48,7 @@ class ReleaseCheckTest {
     private static final JwtAuthenticationToken SALES = token("t", "seller", "CPQ.User");
     private final PricingExecutionService bulk = mock(PricingExecutionService.class);
     private final JsonMapper json = JsonMapper.builder().build();
+    private final ReleaseRunStore store = new FixtureStore();
     private final List<PricingContext> submitted = new ArrayList<>();
     private ReleaseCheckService service;
     private boolean failFirst;
@@ -41,7 +57,7 @@ class ReleaseCheckTest {
 
     @BeforeEach
     void setup() {
-        service = new ReleaseCheckService(new ReleaseCheckProperties(true, "t", true), bulk, json);
+        service = new ReleaseCheckService(new ReleaseCheckProperties(true, "t", true), bulk, json, store);
         // Exercise Pricing's real ordered batch and failure isolation, with no live catalog or rules.
         doCallRealMethod().when(bulk).simulateBulk(anyList());
         when(bulk.simulate(any(PricingContext.class))).thenAnswer(call -> {
@@ -106,6 +122,67 @@ class ReleaseCheckTest {
     }
 
     @Test
+    void pendingFromRealBulkMarginGovernanceRequiresReviewEvenWhenBothSidesArePending() {
+        var customers = mock(CustomerRepository.class);
+        when(customers.findByExternalIdAndDeletedFalse("account"))
+                .thenReturn(Optional.of(Customer.builder().externalId("account").build()));
+        var books = mock(PriceBookResolutionClient.class);
+        when(books.resolveBatch(eq("US"), anyList())).thenReturn(ResolveBatchResponse.builder().entries(Map.of()).build());
+        var pricing = new PricingExecutionService(customers, mock(PricingProductRepository.class),
+                mock(RuleSetRepository.class), mock(RuleRepository.class), books, mock(PricingAuditLogRepository.class),
+                new PricingContextValidator(), new MetricsCalculator(), new com.fasterxml.jackson.databind.ObjectMapper(),
+                mock(DroolsRulesEngine.class));
+        // An absent active cost routes to Deal Desk through MarginStage, without stubbing approval state.
+        pricing.setMarginConfiguration(MarginSource.COST_BASIS, new CostBasisMarginEvaluator(mock(CostBasisLookup.class)));
+        service = new ReleaseCheckService(new ReleaseCheckProperties(true, "t", true), pricing, json, store);
+        var result = run(line(flat("100"), flat("100")));
+        assertThat(result.failed()).isEmpty();
+        assertThat(primary(result).candidate().approvals()).contains("PENDING", "DEAL_DESK");
+        assertThat(primary(result).approvalsChanged()).isFalse();
+        assertThat(result.hold()).isTrue();
+        assertThat(primary(result).risk()).isEqualTo("REVIEW");
+        var reviewed = service.review(REVIEWER, result.runId(), new Review(result.digest(), "Routing verified"));
+        assertThat(reviewed.hold()).isFalse();
+        assertThat(primary(reviewed).candidate().approvals()).contains("PENDING", "DEAL_DESK");
+        assertThat(service.draft(ADMIN, result.runId(), new Fixture(result.runId(), result.digest(), "v2",
+                primary(result).caseId(), Outcome.SELECTED))).isEmpty();
+        var floor = run(line(flat("100"), flat("1")));
+        assertThat(primary(floor).risk()).isEqualTo("BLOCKED");
+        assertThatThrownBy(() -> service.review(REVIEWER, floor.runId(), new Review(floor.digest(), "override")))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(bulk); // Neither run used the APPROVED fixture.
+    }
+
+    @Test
+    void reviewAttributionVisibleToEveryReaderButCostsRemainRestricted() {
+        var result = run(line(flat("100"), flat("90")));
+        service.review(REVIEWER, result.runId(), new Review(result.digest(), "Intentional repricing"));
+        for (var role : List.of("CPQ.User", "SalesVP", "DealDesk", "CFO", "Admin")) {
+            var reader = token("t", "reader", role);
+            for (var report : List.of(service.read(reader, result.runId()), service.replay(reader, result.runId()))) {
+                assertThat(report.reviewer()).isEqualTo("finance");
+                assertThat(report.reason()).isEqualTo("Intentional repricing");
+                assertThat(primary(report).marginChange() != null).isEqualTo(List.of("CFO", "Admin").contains(role));
+            }
+        }
+    }
+
+    @Test
+    void ac3_evidenceAndVerdictSurviveMoreThan32RunsAndServiceRestart() {
+        var result = run(line(flat("100"), flat("90")));
+        var verdict = service.review(REVIEWER, result.runId(), new Review(result.digest(), "Reviewed"));
+        for (int i = 0; i < 33; i++) {
+            service.run(ADMIN, new ReleasePlan("other", "old", "new", false, List.of(line(flat("80"), flat("80")))));
+        }
+        assertThat(service.read(ADMIN, result.runId())).isEqualTo(verdict);
+        var restarted = new ReleaseCheckService(new ReleaseCheckProperties(true, "t", true), bulk, json, store);
+        clearInvocations(bulk);
+        assertThat(restarted.read(ADMIN, result.runId())).isEqualTo(verdict);
+        assertThat(restarted.replay(ADMIN, result.runId())).isEqualTo(verdict);
+        verifyNoInteractions(bulk);
+    }
+
+    @Test
     void n1ac2_failedSkippedAndMissingAreDistinctAndNeverWaivedByReview() {
         failFirst = true;
         var missing = line(flat("1"), flat("1").toBuilder().list(null).build()).toBuilder().period("p2").build();
@@ -135,20 +212,32 @@ class ReleaseCheckTest {
     }
 
     @Test
+    @DisplayName("T24: probe step and day neighbours, excluding promotion expiry under DRG-1022")
     void t24_neighboursUseSupportedStepAndDayAndPromotionsAreConditional() {
         var terms = tier(RateTierModel.GRADUATED).toBuilder().packSize(d("5"))
                 .effectiveFrom(DATE.minusDays(10)).lock(new Lock(DATE.plusDays(10), d("10")))
                 .promotion(new Promotion(DATE.plusDays(20), d("5"))).build();
         var input = line(terms, terms).toBuilder().step(d("0.25")).build();
-        var rows = run(input).currencies().get("USD");
+        var report = run(input);
+        var rows = report.currencies().get("USD");
         assertThat(rows).extracting(Row::quantity).map(BigDecimal::doubleValue)
                 .contains(0.0, 4.75, 5.0, 5.25, 999.75, 1000.0, 1000.25);
         assertThat(rows).extracting(Row::date).contains(DATE.minusDays(10), DATE.minusDays(9),
                 DATE.plusDays(9), DATE.plusDays(10), DATE.plusDays(11)).doesNotContain(DATE.plusDays(20));
-        var enabled = service.run(ADMIN, new ReleasePlan("book", "v1", "v2", true, List.of(input)));
-        assertThat(enabled.currencies().get("USD")).extracting(Row::date)
-                .contains(DATE.plusDays(19), DATE.plusDays(20), DATE.plusDays(21));
-        assertThat(enabled.skipped()).anyMatch(p -> p.date().equals(DATE.minusDays(11)));
+        assertThat(report.skipped()).anyMatch(p -> p.date().equals(DATE.minusDays(11)));
+    }
+
+    @Test
+    void drg1022_requestCannotEnablePromotionPricingOrExpiryProbes() {
+        var promo = flat("100").toBuilder().promotion(new Promotion(DATE.plusDays(20), d("50"))).build();
+        var input = line(flat("100"), promo);
+        var off = run(input);
+        var requested = service.run(ADMIN, new ReleasePlan("book", "v1", "v2", true, List.of(input)));
+        assertThat(primary(requested).candidate().net()).isEqualByComparingTo("100");
+        assertThat(requested.currencies()).isEqualTo(off.currencies());
+        assertThat(requested.digest()).isEqualTo(off.digest());
+        assertThat(requested.skipped()).extracting(Problem::code).contains("PROMOTIONS_DISABLED");
+        assertThat(service.replay(ADMIN, requested.runId())).isEqualTo(requested);
     }
 
     @Test
@@ -318,7 +407,7 @@ class ReleaseCheckTest {
     @Test
     void disabledByDefaultTenantIsolationAndNoPlaceholderCostPass() {
         var plan = new ReleasePlan("book", "v1", "v2", false, List.of(line(flat("2"), flat("1"))));
-        var disabled = new ReleaseCheckService(new ReleaseCheckProperties(false, null, false), bulk, json);
+        var disabled = new ReleaseCheckService(new ReleaseCheckProperties(false, null, false), bulk, json, store);
         assertThatThrownBy(() -> disabled.run(ADMIN, plan)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.run(token("other", "author", "Admin"), plan)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.run(SALES, plan)).isInstanceOf(BusinessException.class);
@@ -380,5 +469,34 @@ class ReleaseCheckTest {
     private static JwtAuthenticationToken token(String tenant, String subject, String role) {
         var jwt = Jwt.withTokenValue("fixture").header("alg", "none").claim("tid", tenant).subject(subject).build();
         return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority(EntraRoleAuthorities.authorityFor(role))));
+    }
+
+    /** Only serialized data crosses service instances. Database transitions have a separate PostgreSQL test. */
+    private static final class FixtureStore implements ReleaseRunStore {
+        private final Map<UUID, Entry> rows = new HashMap<>();
+        private final Map<String, UUID> latest = new HashMap<>();
+
+        public void begin(String tenant, UUID id, String book, String author, String plan) {
+            UUID prior = latest.put(book, id);
+            rows.computeIfPresent(prior, (key, e) -> new Entry(e.author(), e.planJson(), e.evidenceJson(),
+                    e.digest(), false, true, e.reviewer(), e.reason()));
+            rows.put(id, new Entry(author, plan, null, null, true, true, null, null));
+        }
+
+        public boolean complete(String tenant, UUID id, String evidence, String digest, boolean hold) {
+            Entry e = rows.get(id);
+            rows.put(id, new Entry(e.author(), e.planJson(), evidence, digest, true, hold, null, null));
+            return true;
+        }
+
+        public boolean review(String tenant, UUID id, String digest, String reviewer, String reason) {
+            Entry e = rows.get(id);
+            rows.put(id, new Entry(e.author(), e.planJson(), e.evidenceJson(), digest, true, false, reviewer, reason));
+            return true;
+        }
+
+        public Optional<Entry> find(String tenant, UUID id) {
+            return Optional.ofNullable(rows.get(id));
+        }
     }
 }

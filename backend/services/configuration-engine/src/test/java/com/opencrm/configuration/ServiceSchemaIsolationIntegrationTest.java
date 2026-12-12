@@ -28,7 +28,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Exercises the four real service configurations and immutable migrations in one isolated database. */
+/** Exercises the four configurable schemas and pricing's fixed schema in one isolated database. */
 @Tag("integration")
 @Testcontainers
 class ServiceSchemaIsolationIntegrationTest {
@@ -102,6 +102,11 @@ class ServiceSchemaIsolationIntegrationTest {
 
     @Test
     void defaultSchemasKeepTablesOutboxesAndHistoriesSeparate() throws Exception {
+        // Pricing fixes its search path, so it cannot join the legacy public-schema override matrix.
+        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas("pricing").defaultSchema("pricing")
+                .locations("filesystem:" + resources("pricing-service").resolve("db/migration").toAbsolutePath())
+                .load().migrate();
         for (Service service : SERVICES) {
             StandardEnvironment config = configuration(service, Map.of());
             assertThat(config.getProperty("spring.datasource.url"))
@@ -136,6 +141,13 @@ class ServiceSchemaIsolationIntegrationTest {
             }
         }
         try (Connection connection = POSTGRES.createConnection(""); var statement = connection.createStatement()) {
+            // DRG-1057: the release evidence table belongs to pricing, never CONTRACT_TABLES.
+            try (var result = statement.executeQuery("SELECT table_schema FROM information_schema.tables "
+                    + "WHERE table_type = 'BASE TABLE' AND table_name = 'release_check_runs'")) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString(1)).isEqualTo("pricing");
+                assertThat(result.next()).isFalse();
+            }
             try (var result = statement.executeQuery("SELECT count(*) FROM information_schema.tables "
                     + "WHERE table_schema = 'public' AND table_name IN ('outbox_events', 'flyway_schema_history')")) {
                 assertThat(result.next()).isTrue();
