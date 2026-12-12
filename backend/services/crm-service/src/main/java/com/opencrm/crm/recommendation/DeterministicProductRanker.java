@@ -37,6 +37,22 @@ public class DeterministicProductRanker {
     private static final Pattern TOKEN = Pattern.compile("[a-z0-9]{3,}");
 
     public List<RecommendedProductDto> rank(Deal deal, Organization organization, List<Deal> accountHistory, List<Deal> peerWins) {
+        return rankEligible(deal, organization, accountHistory, peerWins, null);
+    }
+
+    /**
+     * DRG-488 (A1.1): ranks ONLY verified eligible products so ineligible or omitted offers are
+     * excluded BEFORE scoring, ranking, general companion fallback, counts, and explanations.
+     */
+    public List<RecommendedProductDto> rankEligible(
+            Deal deal,
+            Organization organization,
+            List<Deal> accountHistory,
+            List<Deal> peerWins,
+            Set<String> eligibleProductIds) {
+        if (eligibleProductIds != null && eligibleProductIds.isEmpty()) {
+            return List.of();
+        }
         DealType dealType = deal.getType();
         String industry = normalizedIndustry(organization);
         Set<String> tokens = tokens(deal.getName(), deal.getDescription());
@@ -46,6 +62,9 @@ public class DeterministicProductRanker {
         List<RecommendedProductDto> ranked = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (AdvisoryProductCatalog.Product product : AdvisoryProductCatalog.PRODUCTS) {
+            if (eligibleProductIds != null && !eligibleProductIds.contains(product.productId())) {
+                continue;
+            }
             if (!seen.add(product.productId())) {
                 continue;
             }
@@ -57,6 +76,9 @@ public class DeterministicProductRanker {
         }
         if (ranked.isEmpty()) {
             for (String productId : AdvisoryProductCatalog.GENERAL_COMPANION_IDS) {
+                if (eligibleProductIds != null && !eligibleProductIds.contains(productId)) {
+                    continue;
+                }
                 AdvisoryProductCatalog.Product product = AdvisoryProductCatalog.require(productId);
                 Score score = new Score(BASE, false, false, null, 0, 0);
                 ranked.add(new RecommendedProductDto(
