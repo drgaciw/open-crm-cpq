@@ -100,7 +100,8 @@ class PriceOptimizationApiIntegrationTest {
     @EnableAutoConfiguration
     @EnableJpaAuditing
     @EnableConfigurationProperties({MigrationWindowProperties.class, RampPricingProperties.class})
-    // The real execution, cost and guidance packages, without the test configurations that share them.
+    // execution (not pooling) is what this slice scans. QuantityPoolingConfiguration lives there
+    // so the required QuantityPooling bean is registered with pooling left off.
     @ComponentScan(basePackages = {"com.opencrm.pricing.execution", "com.opencrm.pricing.cost",
             "com.opencrm.pricing.guidance"},
             excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*Test.*"))
