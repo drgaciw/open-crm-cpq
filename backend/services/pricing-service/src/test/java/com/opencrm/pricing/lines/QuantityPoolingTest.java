@@ -14,6 +14,7 @@ import com.opencrm.pricing.currency.CurrencyRounding;
 import com.opencrm.pricing.customer.Customer;
 import com.opencrm.pricing.customer.CustomerRepository;
 import com.opencrm.pricing.execution.*;
+import com.opencrm.pricing.execution.trace.CalculationTrace;
 import com.opencrm.pricing.execution.trace.CalculationTraceCodec;
 import com.opencrm.pricing.integration.pricebook.*;
 import com.opencrm.pricing.pooling.*;
@@ -298,6 +299,54 @@ class QuantityPoolingTest {
         assertThat(total(result)).isEqualByComparingTo("1100");
         schedule.countFinal(true);
         assertThat(total(price(a, b))).isEqualByComparingTo("1050");
+    }
+
+    @Test
+    void drg1081_disallowedWinnerDoesNotCrowdOutAllowedSibling() {
+        when(contracts.find("AC", "A", "USD", JAN)).thenReturn(Optional.of(new ContractedPriceDto(
+                "id-A", "AC", "A", "USD", decimal("10"), JAN, null, "deal", null,
+                ContractedPriceApplicationMode.BASE, List.of(" SIBLING "))));
+        schedule.terms(Map.of("id-A", new Terms("deal", Mode.BASE, Set.of("winner", "sibling"))))
+                .discounts(List.of(new Discount("winner", 2, "promo", decimal(".20")),
+                        new Discount("sibling", 1, "promo", decimal(".10"))));
+
+        var result = price(line("1", "A", 50));
+        assertThat(total(result)).isEqualByComparingTo("450");
+        assertThat(result.getLineResults().getFirst().getPool().elements())
+                .filteredOn(element -> element.stage() == ADJUSTMENTS)
+                .extracting(PriceElement::ruleId).containsExactly("sibling");
+    }
+
+    @Test
+    void drg1081_missingFirstReplayedPoolEvidenceReportsMismatchInsteadOfNullPointer() {
+        var trace = recordedPoolTrace();
+        var pooling = mock(QuantityPooling.class);
+        when(pooling.policy(any(), any())).thenReturn(schedule.build());
+        when(pooling.resolve(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new PoolPlan(Map.of(), List.of()));
+        execution.setQuantityPooling(pooling);
+
+        assertThatThrownBy(() -> execution.replay(trace))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+    }
+
+    @Test
+    void drg1081_replayChecksTheSecondRecordedLineHashEvenWhenTheFirstMatches() {
+        var trace = recordedPoolTrace();
+        var other = price(line("1", "A", 60), line("2", "B", 51));
+        trace.result().getLineResults().getLast().setPool(other.getLineResults().getLast().getPool());
+
+        assertThatThrownBy(() -> execution.replay(trace))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+    }
+
+    private CalculationTrace recordedPoolTrace() {
+        execution.execute(context(line("1", "A", 60), line("2", "B", 50)));
+        var capture = ArgumentCaptor.forClass(PricingAuditLog.class);
+        verify(audits).save(capture.capture());
+        return new CalculationTraceCodec(JSON).decode(capture.getValue().getCalculationTrace());
     }
 
     @Test

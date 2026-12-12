@@ -1,8 +1,10 @@
 package com.opencrm.pricing.pooling;
 
+import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.procedure.LineInputs.Adjustment;
 import com.opencrm.pricing.procedure.LineInputs.VolumeTier;
 import com.opencrm.pricing.product.ProductCategory;
+import com.opencrm.pricing.waterfall.ContractedUnitPrice;
 import lombok.Builder;
 
 import java.math.BigDecimal;
@@ -65,11 +67,21 @@ public record PoolSchedule(String tenantId, String account, String channel, Stri
         return rate == null || rate.signum() < 0 || rate.compareTo(BigDecimal.ONE) > 0;
     }
 
-    List<Adjustment> adjustments(Terms agreement) {
+    List<Adjustment> adjustments(Terms agreement, ContractedUnitPrice contract) {
+        // Match the procedure's BASE permissions before a discount claims its exclusive group.
+        Set<String> allowed = new HashSet<>();
+        boolean restricted = contract != null && contract.applicationMode() == ContractedPriceApplicationMode.BASE;
+        if (restricted) {
+            for (String id : contract.allowedAdjustments()) {
+                allowed.add(id.trim().toUpperCase(Locale.ROOT));
+            }
+            restricted = !allowed.contains("ADJUSTMENTS") && !allowed.contains(Adjustment.Kind.PERCENT_DISCOUNT.name());
+        }
         Set<String> taken = new HashSet<>();
         List<Adjustment> winners = new ArrayList<>();
         for (Discount discount : discounts) {
             if (agreement != null && !agreement.allowed().contains(discount.id())) continue;
+            if (restricted && !allowed.contains(discount.id().toUpperCase(Locale.ROOT))) continue;
             String group = discount.exclusiveGroup();
             if (group == null || group.isBlank() || taken.add(group)) {
                 winners.add(new Adjustment(discount.id(), null, Adjustment.Kind.PERCENT_DISCOUNT,
