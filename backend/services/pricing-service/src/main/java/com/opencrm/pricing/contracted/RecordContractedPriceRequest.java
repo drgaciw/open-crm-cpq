@@ -16,11 +16,13 @@ import tools.jackson.databind.deser.std.StdScalarDeserializer;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 
 /**
- * RecordContractedPrice (DRG-436 / BC-03-06): the negotiated unit price of one SKU for one account over an inclusive
- * validity window. Dates are ISO {@code yyyy-MM-dd} strings; an omitted or null {@code validTo}
- * leaves the window open. Duplicate fields are rejected by {@link RecordContractedPriceWebConfiguration}.
+ * RecordContractedPrice (DRG-436 / DRG-1027 / BC-03-06): the negotiated unit price of one SKU for one account over an
+ * inclusive validity window. Dates are ISO {@code yyyy-MM-dd} strings; an omitted or null {@code validTo} leaves the
+ * window open. {@code applicationMode} defaults to {@link ContractedPriceApplicationMode#FINAL}. Duplicate fields are
+ * rejected by {@link RecordContractedPriceWebConfiguration}.
  */
 public record RecordContractedPriceRequest(
         @NotBlank @Size(max = 255) String customerExternalId,
@@ -29,7 +31,27 @@ public record RecordContractedPriceRequest(
         @NotNull @DecimalMin("0") @Digits(integer = 13, fraction = 6) BigDecimal unitPrice,
         @NotNull @JsonDeserialize(using = RecordContractedPriceRequest.IsoDate.class) LocalDate validFrom,
         @JsonDeserialize(using = RecordContractedPriceRequest.IsoDate.class) LocalDate validTo,
-        @Size(max = 255) String agreementReference) {
+        @Size(max = 255) String agreementReference,
+        ContractedPriceApplicationMode applicationMode,
+        List<String> allowedAdjustments) {
+
+    public RecordContractedPriceRequest {
+        applicationMode = applicationMode == null ? ContractedPriceApplicationMode.FINAL : applicationMode;
+        allowedAdjustments = allowedAdjustments == null ? List.of() : List.copyOf(allowedAdjustments);
+    }
+
+    /** Backward-compatible 7-arg constructor defaulting to FINAL mode with no downstream adjustments. */
+    public RecordContractedPriceRequest(
+            String customerExternalId,
+            String productExternalId,
+            String currency,
+            BigDecimal unitPrice,
+            LocalDate validFrom,
+            LocalDate validTo,
+            String agreementReference) {
+        this(customerExternalId, productExternalId, currency, unitPrice, validFrom, validTo, agreementReference,
+                ContractedPriceApplicationMode.FINAL, List.of());
+    }
 
     /** A misspelled {@code validTo} must not silently record an open-ended price that cannot be taken back. */
     @JsonAnySetter
