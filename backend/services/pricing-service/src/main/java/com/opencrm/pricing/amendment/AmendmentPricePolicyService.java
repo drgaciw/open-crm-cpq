@@ -23,6 +23,8 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.List;
@@ -54,6 +56,7 @@ public class AmendmentPricePolicyService {
     public static final String APPROVAL_REF_TENANT_MISMATCH = "APPROVAL_REF_TENANT_MISMATCH";
     public static final String APPROVAL_REF_NOT_APPROVED = "APPROVAL_REF_NOT_APPROVED";
     public static final String APPROVAL_REF_SUPERSEDED = "APPROVAL_REF_SUPERSEDED";
+    public static final String APPROVAL_REF_BINDING_MISMATCH = "APPROVAL_REF_BINDING_MISMATCH";
     public static final String APPROVAL_VERIFIER_UNAVAILABLE = "APPROVAL_VERIFIER_UNAVAILABLE";
 
     private static final BigDecimal FULL_PRORATION = BigDecimal.ONE.setScale(6, RoundingMode.HALF_UP);
@@ -231,7 +234,12 @@ public class AmendmentPricePolicyService {
                     }
                     throw unprocessable("overrideValue must be >= 0", OVERRIDE_V14_FIELDS_REQUIRED);
                 }
-                verifyApprovalReferenceFailClosed(request.approvalRef().trim(), tenantId);
+                verifyApprovalReferenceFailClosed(
+                        request.approvalRef().trim(),
+                        tenantId,
+                        blankToNull(request.quoteId()),
+                        request.revision(),
+                        blankToNull(request.pricingDigest()));
                 effectiveUnitPrice = unitScale(request.overrideValue());
                 overrideEvidence = new OverrideEvidence(
                         request.overrideActor().trim(),
@@ -242,15 +250,79 @@ public class AmendmentPricePolicyService {
             default -> throw unprocessable("Unsupported price mode", INVALID_AMENDMENT_PRICE_INPUT);
         }
 
-        // Accepted day-stub proration inputs (never reviving rule-007)
+        // Accepted day-stub proration & DRG-1031 A5 inclusive-day opening stub (single calculation, no 6-place rounding drift)
+        BigDecimal zeroMoney = money(BigDecimal.ZERO, currencyCode);
         Integer remainingDays = request.remainingDays();
         Integer billingPeriodDays = request.billingPeriodDays();
-        BigDecimal prorationFactor = computeProrationFactor(remainingDays, billingPeriodDays);
+        BigDecimal prorationFactor;
+        BigDecimal rawExtended;
+        Integer openingStubDays = null;
+        BigDecimal openingStubAmount = null;
+        BigDecimal followingPeriodsAmount = null;
 
-        BigDecimal zeroMoney = money(BigDecimal.ZERO, currencyCode);
-        BigDecimal rawExtended = money(effectiveUnitPrice
-                .multiply(quantity, MathContext.DECIMAL128)
-                .multiply(prorationFactor, MathContext.DECIMAL128), currencyCode);
+        if (request.billingPeriodStartDate() != null || request.billingPeriodEndDate() != null) {
+            if (request.billingPeriodStartDate() == null
+                    || request.billingPeriodEndDate() == null
+                    || request.effectiveDate() == null) {
+                throw unprocessable(
+                        "effectiveDate, billingPeriodStartDate, and billingPeriodEndDate are all required for opening stub calculation",
+                        INVALID_AMENDMENT_PRICE_INPUT);
+            }
+            LocalDate periodStart = request.billingPeriodStartDate();
+            LocalDate periodEnd = request.billingPeriodEndDate();
+            LocalDate effDate = request.effectiveDate();
+            if (periodEnd.isBefore(periodStart) || effDate.isBefore(periodStart) || effDate.isAfter(periodEnd)) {
+                throw unprocessable(
+                        "effectiveDate must fall within inclusive [billingPeriodStartDate, billingPeriodEndDate]",
+                        INVALID_AMENDMENT_PRICE_INPUT);
+            }
+            int fullPeriodDays = Math.toIntExact(ChronoUnit.DAYS.between(periodStart, periodEnd) + 1);
+            int followingPeriods = request.fullFollowingPeriods() == null ? 0 : request.fullFollowingPeriods();
+            if (followingPeriods < 0) {
+                throw unprocessable("fullFollowingPeriods must be >= 0", INVALID_AMENDMENT_PRICE_INPUT);
+            }
+            BigDecimal periodFullAmount = effectiveUnitPrice.multiply(quantity, MathContext.DECIMAL128);
+            if (effDate.equals(periodStart)) {
+                openingStubDays = 0;
+                openingStubAmount = zeroMoney;
+                remainingDays = fullPeriodDays;
+                billingPeriodDays = fullPeriodDays;
+                prorationFactor = FULL_PRORATION;
+                BigDecimal currentPeriodMoney = money(periodFullAmount, currencyCode);
+                followingPeriodsAmount = money(
+                        periodFullAmount.multiply(BigDecimal.valueOf(followingPeriods), MathContext.DECIMAL128),
+                        currencyCode);
+                rawExtended = money(currentPeriodMoney.add(followingPeriodsAmount), currencyCode);
+            } else {
+                int inclusiveStubDays = Math.toIntExact(ChronoUnit.DAYS.between(effDate, periodEnd) + 1);
+                openingStubDays = inclusiveStubDays;
+                remainingDays = inclusiveStubDays;
+                billingPeriodDays = fullPeriodDays;
+                prorationFactor = computeProrationFactor(inclusiveStubDays, fullPeriodDays);
+                // Single high-precision calculation: (monthly * inclusiveStubDays) / fullPeriodDays, rounded once!
+                openingStubAmount = money(
+                        periodFullAmount
+                                .multiply(BigDecimal.valueOf(inclusiveStubDays), MathContext.DECIMAL128)
+                                .divide(BigDecimal.valueOf(fullPeriodDays), MathContext.DECIMAL128),
+                        currencyCode);
+                followingPeriodsAmount = money(
+                        periodFullAmount.multiply(BigDecimal.valueOf(followingPeriods), MathContext.DECIMAL128),
+                        currencyCode);
+                rawExtended = money(openingStubAmount.add(followingPeriodsAmount), currencyCode);
+            }
+        } else {
+            prorationFactor = computeProrationFactor(remainingDays, billingPeriodDays);
+            BigDecimal fullPeriodAmount = effectiveUnitPrice.multiply(quantity, MathContext.DECIMAL128);
+            if (remainingDays != null && billingPeriodDays != null) {
+                rawExtended = money(
+                        fullPeriodAmount
+                                .multiply(BigDecimal.valueOf(remainingDays), MathContext.DECIMAL128)
+                                .divide(BigDecimal.valueOf(billingPeriodDays), MathContext.DECIMAL128),
+                        currencyCode);
+            } else {
+                rawExtended = money(fullPeriodAmount, currencyCode);
+            }
+        }
 
         if (chargeType == ChargeType.ONE_TIME && rawExtended.signum() < 0) {
             throw unprocessable("Negative ONE_TIME charge amount is forbidden (OQ-550-12)",
@@ -278,6 +350,9 @@ public class AmendmentPricePolicyService {
             netAmount = money(grossAmount.add(terminationFeeAmount), currencyCode);
         }
 
+        BigDecimal recurringRunRate = resolveRecurringRunRate(
+                chargeType, request.postAmendmentQuantity(), quantity, effectiveUnitPrice, currencyCode, zeroMoney);
+
         String traceDigest = computeDigest(
                 currencyCode, mode, chargeType, creditPolicy, terminationFeePolicy,
                 quantity, effectiveUnitPrice, resolvedPriceBookVersionId, resolvedListUnitPrice,
@@ -302,7 +377,13 @@ public class AmendmentPricePolicyService {
                 terminationFeeAmount,
                 netAmount,
                 overrideEvidence,
-                traceDigest
+                traceDigest,
+                recurringRunRate,
+                creditAmount,
+                netAmount,
+                openingStubDays,
+                openingStubAmount,
+                followingPeriodsAmount
         );
     }
 
@@ -322,7 +403,34 @@ public class AmendmentPricePolicyService {
                 .divide(BigDecimal.valueOf(billingPeriodDays), 6, RoundingMode.HALF_UP);
     }
 
-    private void verifyApprovalReferenceFailClosed(String approvalRef, String tenantId) {
+    private BigDecimal resolveRecurringRunRate(
+            ChargeType chargeType,
+            BigDecimal postAmendmentQuantity,
+            BigDecimal deltaQuantity,
+            BigDecimal effectiveUnitPrice,
+            String currencyCode,
+            BigDecimal zeroMoney) {
+        if (chargeType != ChargeType.RECURRING) {
+            return zeroMoney;
+        }
+        if (postAmendmentQuantity != null) {
+            if (postAmendmentQuantity.signum() < 0) {
+                throw unprocessable("postAmendmentQuantity must be >= 0", INVALID_AMENDMENT_PRICE_INPUT);
+            }
+            return money(effectiveUnitPrice.multiply(postAmendmentQuantity, MathContext.DECIMAL128), currencyCode);
+        }
+        if (deltaQuantity.signum() >= 0) {
+            return money(effectiveUnitPrice.multiply(deltaQuantity, MathContext.DECIMAL128), currencyCode);
+        }
+        return zeroMoney;
+    }
+
+    private void verifyApprovalReferenceFailClosed(
+            String approvalRef,
+            String tenantId,
+            String quoteId,
+            Integer revision,
+            String pricingDigest) {
         ApprovalRefVerifier verifier = approvalRefVerifier == null ? null : approvalRefVerifier.getIfAvailable();
         if (verifier == null) {
             throw unprocessable(
@@ -335,9 +443,12 @@ public class AmendmentPricePolicyService {
                     OVERRIDE_APPROVAL_TENANT_REQUIRED);
         }
         String normalizedTenant = tenantId.trim();
+        boolean hasBinding = quoteId != null || revision != null || pricingDigest != null;
         ApprovalRefVerificationResult result;
         try {
-            result = verifier.verify(approvalRef, normalizedTenant);
+            result = hasBinding
+                    ? verifier.verify(approvalRef, normalizedTenant, quoteId, revision, pricingDigest)
+                    : verifier.verify(approvalRef, normalizedTenant);
         } catch (RuntimeException ex) {
             throw unprocessable(
                     "Approval reference verification failed; refusing OVERRIDE fail-closed",
@@ -360,6 +471,14 @@ public class AmendmentPricePolicyService {
                             "Approval reference belongs to a different tenant",
                             APPROVAL_REF_TENANT_MISMATCH);
                 }
+                if ((quoteId != null && result.quoteId() != null && !quoteId.equals(result.quoteId().trim()))
+                        || (revision != null && result.revision() != null && !revision.equals(result.revision()))
+                        || (pricingDigest != null && result.pricingDigest() != null
+                                && !pricingDigest.equals(result.pricingDigest().trim()))) {
+                    throw unprocessable(
+                            "Approval reference '" + approvalRef + "' does not match quote/revision/pricingDigest binding",
+                            APPROVAL_REF_BINDING_MISMATCH);
+                }
             }
             case NOT_FOUND -> throw unprocessable(
                     "Approval reference '" + approvalRef + "' was not found",
@@ -373,6 +492,9 @@ public class AmendmentPricePolicyService {
             case SUPERSEDED -> throw unprocessable(
                     "Approval reference '" + approvalRef + "' has been superseded",
                     APPROVAL_REF_SUPERSEDED);
+            case BINDING_MISMATCH -> throw unprocessable(
+                    "Approval reference '" + approvalRef + "' does not match quote/revision/pricingDigest binding",
+                    APPROVAL_REF_BINDING_MISMATCH);
             case VERIFIER_UNAVAILABLE -> throw unprocessable(
                     "Approval reference verifier is unavailable; refusing OVERRIDE fail-closed",
                     APPROVAL_VERIFIER_UNAVAILABLE);

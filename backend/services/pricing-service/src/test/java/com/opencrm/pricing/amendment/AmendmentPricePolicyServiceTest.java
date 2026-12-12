@@ -340,6 +340,117 @@ class AmendmentPricePolicyServiceTest {
         assertThat(d1).startsWith("sha256:").hasSize(71).isEqualTo(d2);
     }
 
+    @Test
+    @DisplayName("DRG-1031 T13 (A5): inclusive-day opening stub Feb 20-29, 2028 (10/29 of $29,000 = $10,000.00 single calculation) + March $29,000 = $39,000.00; boundary start has 0 stub")
+    void drg1031T13InclusiveDayOpeningStubAndBoundaryZeroStub() {
+        AmendmentPricePolicyService service = AmendmentPricePolicyService.withoutPriceBookClient();
+
+        // Leap year Feb 2028: Feb 20..29 inclusive = 10 days out of 29 at $29,000/month -> $10,000.00 exact (NOT $10,000.01) + March $29,000 = $39,000.00
+        AmendmentPricePolicyRequest midMonth = new AmendmentPricePolicyRequest(
+                "USD", AmendmentPriceMode.RETAIN_CONTRACTED, ChargeType.RECURRING, BigDecimal.ONE,
+                new BigDecimal("29000.0000"), LocalDate.of(2028, 2, 20), "SKU-ENT", null, null, null,
+                null, null, null, null, null,
+                null, null, CreditPolicy.NO_CREDIT, TerminationFeePolicy.NO_FEE, null,
+                BigDecimal.ONE, LocalDate.of(2028, 2, 1), LocalDate.of(2028, 2, 29), 1,
+                null, null, null);
+
+        AmendmentPricePolicyResponse resp = service.evaluate(midMonth);
+        assertThat(resp.openingStubDays()).isEqualTo(10);
+        assertThat(resp.openingStubAmount()).isEqualByComparingTo("10000.00");
+        assertThat(resp.followingPeriodsAmount()).isEqualByComparingTo("29000.00");
+        assertThat(resp.grossAmount()).isEqualByComparingTo("39000.00");
+        assertThat(resp.amountDueNow()).isEqualByComparingTo("39000.00");
+        assertThat(resp.recurringRunRate()).isEqualByComparingTo("29000.00");
+
+        // Boundary start (Mar 1..Mar 31 starting Mar 1) -> 0 opening stub
+        AmendmentPricePolicyRequest boundary = new AmendmentPricePolicyRequest(
+                "USD", AmendmentPriceMode.RETAIN_CONTRACTED, ChargeType.RECURRING, BigDecimal.ONE,
+                new BigDecimal("29000.0000"), LocalDate.of(2028, 3, 1), "SKU-ENT", null, null, null,
+                null, null, null, null, null,
+                null, null, CreditPolicy.NO_CREDIT, TerminationFeePolicy.NO_FEE, null,
+                BigDecimal.ONE, LocalDate.of(2028, 3, 1), LocalDate.of(2028, 3, 31), 0,
+                null, null, null);
+        AmendmentPricePolicyResponse boundaryResp = service.evaluate(boundary);
+        assertThat(boundaryResp.openingStubDays()).isZero();
+        assertThat(boundaryResp.openingStubAmount()).isEqualByComparingTo("0.00");
+        assertThat(boundaryResp.grossAmount()).isEqualByComparingTo("29000.00");
+    }
+
+    @Test
+    @DisplayName("DRG-1031 T14 (A5): separated recurringRunRate (100->80 @ $10 = $800.00) vs one-time settlement ($120 * -4 * 92/365 = $120.99 credit + $50 fee = -$70.99; NO_CREDIT = $50.00)")
+    void drg1031T14SeparatedRecurringRunRateAndSettlement() {
+        AmendmentPricePolicyService service = AmendmentPricePolicyService.withoutPriceBookClient();
+
+        // Seat reduction 100 -> 80 seats at $10 -> recurringRunRate = $800.00 regardless of settlement
+        AmendmentPricePolicyRequest seatReduction = new AmendmentPricePolicyRequest(
+                "USD", AmendmentPriceMode.RETAIN_CONTRACTED, ChargeType.RECURRING, new BigDecimal("-20"),
+                new BigDecimal("10.0000"), EFFECTIVE, "SKU-SEAT", null, null, null,
+                null, null, null, null, null,
+                15, 30, CreditPolicy.PRORATED_CREDIT, TerminationFeePolicy.EXPLICIT_FEE, new BigDecimal("25.00"),
+                new BigDecimal("80"), null, null, null,
+                null, null, null);
+        AmendmentPricePolicyResponse seatResp = service.evaluate(seatReduction);
+        assertThat(seatResp.recurringRunRate()).isEqualByComparingTo("800.00");
+        assertThat(seatResp.unusedServiceCredit()).isEqualByComparingTo("100.00");
+        assertThat(seatResp.terminationFeeAmount()).isEqualByComparingTo("25.00");
+        assertThat(seatResp.amountDueNow()).isEqualByComparingTo("-75.00");
+
+        // $120 rate, -4 units, 92/365 remaining -> $120.99 prorated credit + $50.00 fee = -$70.99
+        AmendmentPricePolicyRequest withCredit = new AmendmentPricePolicyRequest(
+                "USD", AmendmentPriceMode.RETAIN_CONTRACTED, ChargeType.RECURRING, new BigDecimal("-4"),
+                new BigDecimal("120.0000"), EFFECTIVE, "SKU-PRO", null, null, null,
+                null, null, null, null, null,
+                92, 365, CreditPolicy.PRORATED_CREDIT, TerminationFeePolicy.EXPLICIT_FEE, new BigDecimal("50.00"),
+                new BigDecimal("6"), null, null, null,
+                null, null, null);
+        AmendmentPricePolicyResponse withCreditResp = service.evaluate(withCredit);
+        assertThat(withCreditResp.unusedServiceCredit()).isEqualByComparingTo("120.99");
+        assertThat(withCreditResp.terminationFeeAmount()).isEqualByComparingTo("50.00");
+        assertThat(withCreditResp.amountDueNow()).isEqualByComparingTo("-70.99");
+        assertThat(withCreditResp.recurringRunRate()).isEqualByComparingTo("720.00");
+
+        // Same reduction with NO_CREDIT -> $0.00 credit + $50.00 fee = $50.00 due now
+        AmendmentPricePolicyRequest noCredit = new AmendmentPricePolicyRequest(
+                "USD", AmendmentPriceMode.RETAIN_CONTRACTED, ChargeType.RECURRING, new BigDecimal("-4"),
+                new BigDecimal("120.0000"), EFFECTIVE, "SKU-PRO", null, null, null,
+                null, null, null, null, null,
+                92, 365, CreditPolicy.NO_CREDIT, TerminationFeePolicy.EXPLICIT_FEE, new BigDecimal("50.00"),
+                new BigDecimal("6"), null, null, null,
+                null, null, null);
+        AmendmentPricePolicyResponse noCreditResp = service.evaluate(noCredit);
+        assertThat(noCreditResp.unusedServiceCredit()).isEqualByComparingTo("0.00");
+        assertThat(noCreditResp.terminationFeeAmount()).isEqualByComparingTo("50.00");
+        assertThat(noCreditResp.amountDueNow()).isEqualByComparingTo("50.00");
+        assertThat(noCreditResp.recurringRunRate()).isEqualByComparingTo("720.00");
+    }
+
+    @Test
+    @DisplayName("DRG-1031 AC-AM-5: OVERRIDE binds optional quoteId, revision, and pricingDigest and refuses mismatch fail-closed")
+    void drg1031AcAm5DigestBoundOverrideVerification() {
+        ApprovalRefVerifier verifier = mock(ApprovalRefVerifier.class);
+        AmendmentPricePolicyService service = AmendmentPricePolicyService.withApprovalRefVerifier(verifier);
+
+        AmendmentPricePolicyRequest bound = new AmendmentPricePolicyRequest(
+                "USD", AmendmentPriceMode.OVERRIDE, ChargeType.RECURRING, new BigDecimal("10"), null,
+                EFFECTIVE, "SKU-PRO", null, null, null,
+                true, "vp-alice", "STRATEGIC_DEAL", new BigDecimal("35.0000"), "APR-77",
+                null, null, null, null, null,
+                null, null, null, null,
+                "Q-77", 3, "sha256:abc123");
+
+        when(verifier.verify("APR-77", "tenant-1", "Q-77", 3, "sha256:abc123"))
+                .thenReturn(ApprovalRefVerificationResult.validApproved(77L, "tenant-1", "Q-77", 3, "sha256:abc123"));
+        AmendmentPricePolicyResponse ok = service.evaluate(bound, "tenant-1");
+        assertThat(ok.effectiveUnitPrice()).isEqualByComparingTo("35.0000");
+        verify(verifier).verify("APR-77", "tenant-1", "Q-77", 3, "sha256:abc123");
+
+        // Mismatched pricingDigest -> 422 APPROVAL_REF_BINDING_MISMATCH
+        when(verifier.verify("APR-77", "tenant-1", "Q-77", 3, "sha256:abc123"))
+                .thenReturn(ApprovalRefVerificationResult.bindingMismatch(77L, "tenant-1"));
+        assertUnprocessable(() -> service.evaluate(bound, "tenant-1"),
+                AmendmentPricePolicyService.APPROVAL_REF_BINDING_MISMATCH);
+    }
+
     private static void assertUnprocessable(Runnable call, String expectedErrorCode) {
         assertThatThrownBy(call::run)
                 .isInstanceOf(BusinessException.class)
