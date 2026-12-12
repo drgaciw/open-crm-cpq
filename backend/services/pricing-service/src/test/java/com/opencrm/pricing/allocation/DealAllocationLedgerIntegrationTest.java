@@ -14,6 +14,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -34,7 +35,15 @@ class DealAllocationLedgerIntegrationTest {
         var flyway = Flyway.configure().dataSource(ds).schemas("pricing").defaultSchema("pricing")
                 .locations("classpath:db/migration").target("24.5").load();
         flyway.migrate();
-        var ledger = new JdbcDealAllocationLedger(new JdbcTemplate(ds), new ObjectMapper().findAndRegisterModules());
+        var sql = new ClassPathResource("db/rollback/V24_5__drop_deal_allocations.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+
+        var jdbc = new JdbcTemplate(ds);
+        var ledger = new JdbcDealAllocationLedger(jdbc, new ObjectMapper().findAndRegisterModules());
         var plan = proposal("a");
         ledger.insert("T", "desk", plan);
         assertThatThrownBy(() -> ledger.insert("T", "desk", proposal("b"))).isInstanceOf(BusinessException.class);
@@ -55,12 +64,12 @@ class DealAllocationLedgerIntegrationTest {
         assertThatThrownBy(() -> ledger.insert("T", "desk", plan)).isInstanceOf(BusinessException.class);
         ledger.insert("T", "desk", proposal("b"));
 
-        var sql = new ClassPathResource("db/rollback/V24_5__drop_deal_allocations.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
         try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
-            statement.execute(sql);
+            assertThatThrownBy(() -> statement.execute(sql))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("deal_allocations is not empty");
         }
-        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+        flyway.validate();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM pricing.deal_allocations", Long.class)).isEqualTo(3L);
     }
 
     private static DealAllocation proposal(String id) {
