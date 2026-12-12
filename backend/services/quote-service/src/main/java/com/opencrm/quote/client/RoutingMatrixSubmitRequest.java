@@ -26,6 +26,12 @@ public class RoutingMatrixSubmitRequest {
     /** DRG-1009: server-derived account id copied by the quote BFF from {@code quote.getCustomerExternalId()}. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String quoteAccountId;
+    /** DRG-1025: server-derived commercial dependency digest forwarded by the quote BFF. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String calculationDigest;
+    /** DRG-1025: server-derived commercial policy version forwarded by the quote BFF. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer policyVersion;
     /** DRG-980: set by {@code ApprovalRoutingClient} from the signed-in person. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String actingUserId;

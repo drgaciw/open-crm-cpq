@@ -18,7 +18,10 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /** RecordContractedPrice and GetContractedPrice (DRG-436). Contracted prices are append-only. */
 @Slf4j
@@ -46,6 +49,13 @@ public class ContractedPriceService implements ContractedPriceLookup {
         if (request.unitPrice().stripTrailingZeros().scale() > PRICE_SCALE) {
             throw invalid("unitPrice must have at most " + PRICE_SCALE + " decimal places");
         }
+        ContractedPriceApplicationMode mode = request.applicationMode() == null
+                ? ContractedPriceApplicationMode.FINAL
+                : request.applicationMode();
+        List<String> normalizedAdjustments = normalizeAdjustments(request.allowedAdjustments());
+        if (mode == ContractedPriceApplicationMode.FINAL && !normalizedAdjustments.isEmpty()) {
+            throw invalid("allowedAdjustments must be empty when applicationMode is FINAL");
+        }
         customerRepository.findByExternalIdAndDeletedFalse(request.customerExternalId())
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", request.customerExternalId()));
         boolean overlapping = repository
@@ -64,6 +74,8 @@ public class ContractedPriceService implements ContractedPriceLookup {
                 .validTo(request.validTo())
                 .agreementReference(request.agreementReference())
                 .recordedAt(clock.instant().truncatedTo(ChronoUnit.MICROS))
+                .applicationMode(mode)
+                .allowedAdjustments(serializeAdjustments(normalizedAdjustments))
                 .build();
         ContractedPrice saved;
         try {
@@ -124,9 +136,39 @@ public class ContractedPriceService implements ContractedPriceLookup {
     }
 
     private static ContractedPriceDto toDto(ContractedPrice price) {
+        ContractedPriceApplicationMode mode = price.getApplicationMode() == null
+                ? ContractedPriceApplicationMode.FINAL
+                : price.getApplicationMode();
         return new ContractedPriceDto(price.getUuid(), price.getCustomerExternalId(), price.getProductExternalId(),
                 price.getCurrencyCode(), price.getUnitPrice(), price.getValidFrom(), price.getValidTo(),
-                price.getAgreementReference(), price.getRecordedAt());
+                price.getAgreementReference(), price.getRecordedAt(), mode,
+                parseAdjustments(price.getAllowedAdjustments()));
+    }
+
+    private static List<String> normalizeAdjustments(List<String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        return raw.stream()
+                .filter(item -> item != null && !item.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+    }
+
+    private static String serializeAdjustments(List<String> normalized) {
+        return normalized.isEmpty() ? null : String.join(",", normalized);
+    }
+
+    private static List<String> parseAdjustments(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .collect(Collectors.toList());
     }
 
     private static BusinessException invalid(String message) {

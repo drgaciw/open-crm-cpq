@@ -88,6 +88,7 @@ class CrmRouteAuthorizationSecurityTest {
             r(HttpMethod.POST, "/api/v1/deals/1/win"),
             r(HttpMethod.GET, "/api/v1/deals/analytics/win-loss"),
             r(HttpMethod.GET, "/api/v1/deals/analytics/forecast"),
+            r(HttpMethod.GET, "/api/v1/deals/analytics/readiness"),
             r(HttpMethod.GET, "/api/v1/deals/pipeline"),
             r(HttpMethod.GET, "/api/v1/deals/1/recommended-products"),
             r(HttpMethod.DELETE, "/api/v1/deals/1/buying-roles/2"),

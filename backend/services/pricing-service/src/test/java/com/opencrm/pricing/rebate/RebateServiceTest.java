@@ -19,8 +19,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -28,9 +37,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -336,6 +354,202 @@ class RebateServiceTest {
                 .extracting(ProgramBalanceSummary::programCode, ProgramBalanceSummary::accruedTotal,
                         ProgramBalanceSummary::accrualCount)
                 .containsExactly(tuple("USD-Q4", new BigDecimal("150.00"), 2L));
+    }
+
+    @Test
+    @DisplayName("W51.1: AccrueRebate isolates unique-constraint DataIntegrityViolationException in REQUIRES_NEW so outer transaction stays committable and returns winning accrual without duplicate event")
+    void accrueRebateIsolatesDuplicateKeyCollisionInRequiresNewWithoutTaintingOuterTx() throws Exception {
+        assertThat(RebateService.class
+                .getMethod("accrueRebate", String.class, String.class, AccrueRebateRequest.class)
+                .isAnnotationPresent(Transactional.class))
+                .as("accrueRebate must not wrap the collision catch in a single outer @Transactional")
+                .isFalse();
+
+        RecordingTransactionManager txManager = new RecordingTransactionManager();
+        RebateService txService = new RebateService(
+                programRepository,
+                accrualRepository,
+                new CurrencyRounding(RoundingMode.HALF_UP),
+                eventPublisher,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                singleProvider((PlatformTransactionManager) txManager));
+
+        UUID progId = UUID.randomUUID();
+        UUID winnerId = UUID.randomUUID();
+        RebateProgram usdProg = activeProgram(progId, TENANT_A, "partner-1", "USD-RACE", "USD",
+                RebateType.PERCENT_OF_NET, new BigDecimal("5.0000"), null);
+        RebateAccrual winner = RebateAccrual.builder()
+                .id(winnerId).tenantId(TENANT_A).programId(progId).partnerId("partner-1")
+                .contractId("c-race").idempotencyKey("race-key-1")
+                .eligibleAmount(new BigDecimal("1000.00")).accruedAmount(new BigDecimal("50.00"))
+                .currency("USD").appliedRatePct(new BigDecimal("5.0000"))
+                .accruedAt(NOW).recordedBy(ACTOR).build();
+
+        when(programRepository.findByIdAndTenantId(progId, TENANT_A)).thenReturn(Optional.of(usdProg));
+        when(accrualRepository.findByTenantIdAndProgramIdAndIdempotencyKey(TENANT_A, progId, "race-key-1"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(winner));
+        when(accrualRepository.saveAndFlush(any(RebateAccrual.class)))
+                .thenThrow(new DataIntegrityViolationException("uq_rebate_accrual_idempotency"));
+
+        AtomicBoolean outerRollbackOnlyObserved = new AtomicBoolean(true);
+        TransactionTemplate outerTx = new TransactionTemplate(txManager);
+        RebateAccrualDto recovered = outerTx.execute(outerStatus -> {
+            RebateAccrualDto dto = txService.accrueRebate(TENANT_A, ACTOR, new AccrueRebateRequest(
+                    progId, "partner-1", "c-race", "race-key-1",
+                    new BigDecimal("1000.00"), "USD", LocalDate.of(2026, 10, 15)));
+            outerRollbackOnlyObserved.set(outerStatus.isRollbackOnly());
+            return dto;
+        });
+
+        assertThat(recovered).isNotNull();
+        assertThat(recovered.id()).isEqualTo(winnerId);
+        assertThat(recovered.idempotentReplay()).isTrue();
+        assertThat(recovered.accruedAmount()).isEqualByComparingTo("50.00");
+        assertThat(outerRollbackOnlyObserved.get()).isFalse();
+        assertThat(txManager.outerCommitted.get()).isEqualTo(1);
+        assertThat(txManager.requiresNewWriteRollbacks.get()).isEqualTo(1);
+        assertThat(txManager.requiresNewReadOnlyCommits.get()).isGreaterThanOrEqualTo(2);
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("W51.1: Simultaneous multi-thread accrueRebate race produces one persisted accrual, one RebateAccruedEvent, and clean REQUIRES_NEW replay for the loser")
+    void accrueRebateConcurrentRaceProducesSingleAccrualAndSingleEvent() throws Exception {
+        RecordingTransactionManager txManager = new RecordingTransactionManager();
+        RebateService txService = new RebateService(
+                programRepository,
+                accrualRepository,
+                new CurrencyRounding(RoundingMode.HALF_UP),
+                eventPublisher,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                singleProvider((PlatformTransactionManager) txManager));
+
+        UUID progId = UUID.randomUUID();
+        RebateProgram usdProg = activeProgram(progId, TENANT_A, "partner-1", "USD-CONC", "USD",
+                RebateType.PERCENT_OF_NET, new BigDecimal("10.0000"), null);
+        ConcurrentHashMap<String, RebateAccrual> db = new ConcurrentHashMap<>();
+        CountDownLatch bothPassedPreCheck = new CountDownLatch(2);
+
+        when(programRepository.findByIdAndTenantId(progId, TENANT_A)).thenReturn(Optional.of(usdProg));
+        when(accrualRepository.findByTenantIdAndProgramIdAndIdempotencyKey(TENANT_A, progId, "concurrent-key"))
+                .thenAnswer(inv -> Optional.ofNullable(db.get("concurrent-key")));
+        when(accrualRepository.saveAndFlush(any(RebateAccrual.class))).thenAnswer(inv -> {
+            bothPassedPreCheck.countDown();
+            bothPassedPreCheck.await(3, TimeUnit.SECONDS);
+            RebateAccrual candidate = inv.getArgument(0);
+            RebateAccrual previous = db.putIfAbsent(candidate.getIdempotencyKey(), candidate);
+            if (previous != null) {
+                throw new DataIntegrityViolationException("duplicate key violates unique constraint");
+            }
+            return candidate;
+        });
+
+        AccrueRebateRequest req = new AccrueRebateRequest(
+                progId, "partner-1", "c-conc", "concurrent-key",
+                new BigDecimal("2000.00"), "USD", LocalDate.of(2026, 10, 15));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<RebateAccrualDto> f1 = pool.submit(() -> txService.accrueRebate(TENANT_A, ACTOR, req));
+            Future<RebateAccrualDto> f2 = pool.submit(() -> txService.accrueRebate(TENANT_A, ACTOR, req));
+            RebateAccrualDto r1 = f1.get(5, TimeUnit.SECONDS);
+            RebateAccrualDto r2 = f2.get(5, TimeUnit.SECONDS);
+
+            assertThat(db).hasSize(1);
+            assertThat(r1.id()).isEqualTo(r2.id());
+            assertThat(r1.accruedAmount()).isEqualByComparingTo("200.00");
+            assertThat(r2.accruedAmount()).isEqualByComparingTo("200.00");
+            assertThat(List.of(r1.idempotentReplay(), r2.idempotentReplay()))
+                    .containsExactlyInAnyOrder(false, true);
+            assertThat(txManager.requiresNewWriteRollbacks.get()).isEqualTo(1);
+            verify(eventPublisher, times(1)).publishEvent(any(RebateAccruedEvent.class));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static <T> ObjectProvider<T> singleProvider(T instance) {
+        return new ObjectProvider<>() {
+            @Override
+            public T getObject(Object... args) throws BeansException {
+                return instance;
+            }
+
+            @Override
+            public T getIfAvailable() throws BeansException {
+                return instance;
+            }
+
+            @Override
+            public T getIfUnique() throws BeansException {
+                return instance;
+            }
+
+            @Override
+            public T getObject() throws BeansException {
+                return instance;
+            }
+        };
+    }
+
+    private static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
+
+        private final ThreadLocal<List<TxHandle>> stack = ThreadLocal.withInitial(ArrayList::new);
+        private final AtomicInteger outerCommitted = new AtomicInteger();
+        private final AtomicInteger requiresNewWriteRollbacks = new AtomicInteger();
+        private final AtomicInteger requiresNewReadOnlyCommits = new AtomicInteger();
+
+        @Override
+        protected Object doGetTransaction() {
+            List<TxHandle> active = stack.get();
+            return active.isEmpty() ? new TxHandle(false, -1, false) : active.getLast();
+        }
+
+        @Override
+        protected boolean isExistingTransaction(Object transaction) {
+            return ((TxHandle) transaction).active;
+        }
+
+        @Override
+        protected Object doSuspend(Object transaction) {
+            List<TxHandle> active = stack.get();
+            return active.isEmpty() ? null : active.removeLast();
+        }
+
+        @Override
+        protected void doResume(Object transaction, Object suspendedResources) {
+            if (suspendedResources instanceof TxHandle suspended) {
+                stack.get().add(suspended);
+            }
+        }
+
+        @Override
+        protected void doBegin(Object transaction, TransactionDefinition definition) {
+            TxHandle started = new TxHandle(true, definition.getPropagationBehavior(), definition.isReadOnly());
+            stack.get().add(started);
+        }
+
+        @Override
+        protected void doCommit(DefaultTransactionStatus status) {
+            TxHandle handle = stack.get().removeLast();
+            if (handle.propagation == TransactionDefinition.PROPAGATION_REQUIRED) {
+                outerCommitted.incrementAndGet();
+            } else if (handle.propagation == TransactionDefinition.PROPAGATION_REQUIRES_NEW && handle.readOnly) {
+                requiresNewReadOnlyCommits.incrementAndGet();
+            }
+        }
+
+        @Override
+        protected void doRollback(DefaultTransactionStatus status) {
+            TxHandle handle = stack.get().removeLast();
+            if (handle.propagation == TransactionDefinition.PROPAGATION_REQUIRES_NEW && !handle.readOnly) {
+                requiresNewWriteRollbacks.incrementAndGet();
+            }
+        }
+
+        private record TxHandle(boolean active, int propagation, boolean readOnly) {
+        }
     }
 
     private static RebateProgram activeProgram(UUID id, String tenantId, String partnerId, String code,

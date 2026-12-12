@@ -38,6 +38,8 @@ public final class QuotePolicyEvaluator {
         List<PolicyBreach> waivedBreaches = new ArrayList<>();
         List<Long> applied = new ArrayList<>();
         List<CommercialPolicy> applicable = policies == null ? List.of() : policies;
+        List<PeriodPolicyFacts> periods = quoteVersion == null ? List.of() : quoteVersion.periods();
+        boolean perPeriod = !periods.isEmpty();
         for (CommercialPolicy policy : applicable) {
             if (!applies(policy, quoteVersion)) {
                 continue;
@@ -46,17 +48,58 @@ public final class QuotePolicyEvaluator {
                 applied.add(policy.getId());
             }
             List<PolicyThreshold> thresholds = policy.getThresholds() == null ? List.of() : policy.getThresholds();
-            for (PolicyThreshold threshold : thresholds) {
-                if (threshold == null || threshold.isDeleted() || threshold.getThresholdType() == null) {
+            if (perPeriod) {
+                for (PeriodPolicyFacts period : periods) {
+                    if (period == null) {
+                        continue;
+                    }
+                    for (PolicyThreshold threshold : thresholds) {
+                        if (threshold == null || threshold.isDeleted() || threshold.getThresholdType() == null) {
+                            continue;
+                        }
+                        PolicyBreach breach = breachForPeriod(policy, threshold, period);
+                        if (breach != null) {
+                            if (honored(quoteVersion, breach, exceptions, now)) {
+                                waivedBreaches.add(breach);
+                            } else {
+                                breaches.add(breach);
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (PolicyThreshold threshold : thresholds) {
+                    if (threshold == null || threshold.isDeleted() || threshold.getThresholdType() == null) {
+                        continue;
+                    }
+                    PolicyBreach breach = breach(policy, threshold, quoteVersion);
+                    if (breach != null) {
+                        if (honored(quoteVersion, breach, exceptions, now)) {
+                            waivedBreaches.add(breach);
+                        } else {
+                            breaches.add(breach);
+                        }
+                    }
+                }
+            }
+        }
+        if (perPeriod) {
+            for (PeriodPolicyFacts period : periods) {
+                if (period == null) {
                     continue;
                 }
-                PolicyBreach breach = breach(policy, threshold, quoteVersion);
-                if (breach != null) {
-                    if (honored(quoteVersion, breach, exceptions, now)) {
-                        waivedBreaches.add(breach);
-                    } else {
-                        breaches.add(breach);
-                    }
+                if (period.absoluteFloorPrice() != null
+                        && period.netUnitPrice() != null
+                        && period.netUnitPrice().compareTo(period.absoluteFloorPrice()) < 0) {
+                    breaches.add(new PolicyBreach(
+                            null,
+                            null,
+                            ThresholdType.MARGIN_FLOOR,
+                            plain(period.netUnitPrice()),
+                            plain(period.absoluteFloorPrice()),
+                            BreachEffect.BLOCKED,
+                            "ABSOLUTE_FLOOR_BREACHED",
+                            period.periodId()));
                 }
             }
         }
@@ -151,19 +194,49 @@ public final class QuotePolicyEvaluator {
     }
 
     private static PolicyBreach breach(CommercialPolicy policy, PolicyThreshold threshold, QuoteVersionFacts facts) {
+        return evaluateThreshold(
+                policy,
+                threshold,
+                facts.discountPercent(),
+                facts.termMonths(),
+                facts.marginPercent(),
+                facts.clauseCodes(),
+                null);
+    }
+
+    private static PolicyBreach breachForPeriod(CommercialPolicy policy, PolicyThreshold threshold, PeriodPolicyFacts period) {
+        return evaluateThreshold(
+                policy,
+                threshold,
+                period.discountPercent(),
+                period.termMonths(),
+                period.marginPercent(),
+                period.clauseCodes(),
+                period.periodId());
+    }
+
+    private static PolicyBreach evaluateThreshold(
+            CommercialPolicy policy,
+            PolicyThreshold threshold,
+            BigDecimal discountPercent,
+            Integer termMonths,
+            BigDecimal marginPercent,
+            List<String> clauseCodes,
+            String periodId) {
         ThresholdType type = threshold.getThresholdType();
         return switch (type) {
             case DISCOUNT_PERCENT -> numeric(
-                    policy, threshold, facts.discountPercent(), true, BreachEffect.REQUIRES_APPROVAL);
+                    policy, threshold, discountPercent, true, BreachEffect.REQUIRES_APPROVAL, periodId);
             case TERM_MONTHS -> numeric(
                     policy,
                     threshold,
-                    facts.termMonths() == null ? null : BigDecimal.valueOf(facts.termMonths()),
+                    termMonths == null ? null : BigDecimal.valueOf(termMonths),
                     true,
-                    BreachEffect.REQUIRES_APPROVAL);
+                    BreachEffect.REQUIRES_APPROVAL,
+                    periodId);
             case MARGIN_FLOOR -> numeric(
-                    policy, threshold, facts.marginPercent(), false, BreachEffect.BLOCKED);
-            case NON_STANDARD_CLAUSE -> clause(policy, threshold, facts);
+                    policy, threshold, marginPercent, false, BreachEffect.BLOCKED, periodId);
+            case NON_STANDARD_CLAUSE -> clause(policy, threshold, clauseCodes, periodId);
         };
     }
 
@@ -175,28 +248,33 @@ public final class QuotePolicyEvaluator {
             PolicyThreshold threshold,
             BigDecimal actual,
             boolean overLimit,
-            BreachEffect whenBreached) {
+            BreachEffect whenBreached,
+            String periodId) {
         BigDecimal limit = threshold.getLimitValue();
         if (actual == null || limit == null) {
             String code = actual == null ? unknownCode(threshold.getThresholdType()) : "THRESHOLD_LIMIT_UNKNOWN";
             return breach(policy, threshold, actual == null ? "unmeasured" : plain(actual),
-                    limit == null ? "unmeasured" : plain(limit), BreachEffect.BLOCKED, code);
+                    limit == null ? "unmeasured" : plain(limit), BreachEffect.BLOCKED, code, periodId);
         }
         boolean breached = overLimit ? actual.compareTo(limit) > 0 : actual.compareTo(limit) < 0;
         if (!breached) {
             return null;
         }
         String code = whenBreached == BreachEffect.BLOCKED ? blockCode(threshold.getThresholdType()) : null;
-        return breach(policy, threshold, plain(actual), plain(limit), whenBreached, code);
+        return breach(policy, threshold, plain(actual), plain(limit), whenBreached, code, periodId);
     }
 
-    private static PolicyBreach clause(CommercialPolicy policy, PolicyThreshold threshold, QuoteVersionFacts facts) {
+    private static PolicyBreach clause(
+            CommercialPolicy policy,
+            PolicyThreshold threshold,
+            List<String> clauseCodes,
+            String periodId) {
         String restricted = threshold.getClauseCode();
         if (restricted == null || restricted.isBlank()) {
-            return breach(policy, threshold, "unmeasured", "unmeasured", BreachEffect.BLOCKED, "CLAUSE_UNKNOWN");
+            return breach(policy, threshold, "unmeasured", "unmeasured", BreachEffect.BLOCKED, "CLAUSE_UNKNOWN", periodId);
         }
         String present = null;
-        for (String code : facts.clauseCodes()) {
+        for (String code : clauseCodes == null ? List.<String>of() : clauseCodes) {
             if (code != null && code.trim().equalsIgnoreCase(restricted.trim())) {
                 present = code.trim();
                 break;
@@ -205,7 +283,7 @@ public final class QuotePolicyEvaluator {
         if (present == null) {
             return null;
         }
-        return breach(policy, threshold, present, restricted.trim(), BreachEffect.REQUIRES_APPROVAL, null);
+        return breach(policy, threshold, present, restricted.trim(), BreachEffect.REQUIRES_APPROVAL, null, periodId);
     }
 
     /** A missing measurement. Margin uses the owner-confirmed code {@code MARGIN_UNKNOWN}. */
@@ -234,7 +312,8 @@ public final class QuotePolicyEvaluator {
             String actual,
             String limit,
             BreachEffect effect,
-            String reasonCode) {
+            String reasonCode,
+            String periodId) {
         return new PolicyBreach(
                 policy.getId(),
                 policy.getPolicyVersion(),
@@ -242,7 +321,8 @@ public final class QuotePolicyEvaluator {
                 actual,
                 limit,
                 effect,
-                reasonCode);
+                reasonCode,
+                periodId);
     }
 
     private static String plain(BigDecimal value) {

@@ -198,12 +198,10 @@ final class AssetRenewalDrafts {
             String cacheKey = String.valueOf(policyAccount) + "|" + policyAgreement + "|" + lineKey;
             List<RenewalPolicyView> rungs = rungsByLine.computeIfAbsent(cacheKey,
                     ignored -> policies.fetchRungs(policyAccount, policyAgreement, lineKey, asOf));
-            RenewalPolicyView policy = selectPolicy(rungs);
-            if (policy == null) {
-                throw unresolved("Renewal policy did not resolve a mode");
-            }
-            BigDecimal uplift = upliftOf(policy);
-            requireLocalPolicySupport(policy, rungs);
+            RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy resolvedPolicy =
+                    RenewalPolicyFiveRungResolver.resolve(rungs);
+            BigDecimal uplift = RenewalPolicyFiveRungResolver.upliftFor(resolvedPolicy);
+            requireLocalPolicySupport(resolvedPolicy);
             int quantity = wholeQuantity(asset);
             QuoteContinuationRequest lineRequest = QuoteContinuationRequest.builder()
                     .operation(QuoteContinuationRequest.Operation.RENEWAL)
@@ -218,7 +216,7 @@ final class AssetRenewalDrafts {
                     .upliftPercent(uplift)
                     .build();
             QuoteContinuationPolicy.Plan linePlan = QuoteContinuationPolicy.plan(lineRequest, schedule);
-            pricedLines.add(new PricedLine(asset, source, quantity, linePlan, policy));
+            pricedLines.add(new PricedLine(asset, source, quantity, linePlan, resolvedPolicy));
             periods.add(linePlan.periods().getFirst());
             tcv = tcv.add(linePlan.tcv());
         }
@@ -318,72 +316,21 @@ final class AssetRenewalDrafts {
         return "ACTIVE".equals(status) || "AMENDED".equals(status);
     }
 
-    private static RenewalPolicyView selectPolicy(List<RenewalPolicyView> rungs) {
-        RenewalPolicyView best = null;
-        int bestRank = Integer.MAX_VALUE;
-        if (rungs == null) {
-            return null;
+    // DRG-1033 (A2): 5-rung per-field precedence is resolved by RenewalPolicyFiveRungResolver
+    // (CLAUSE > LINE > AGREEMENT > ACCOUNT > RULES). Monetary caps/floors and non-exit bases
+    // resolved from any rung still require the pricing resolver with a trusted as-of price-book version.
+    private static void requireLocalPolicySupport(RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy resolved) {
+        boolean upliftUsesBasis = "UPLIFT_PCT".equals(resolved.mode());
+        if (resolved.maxDecreasePct() != null) {
+            throw unresolvedBasis("Maximum decrease has no accepted renewal pricing contract");
         }
-        for (RenewalPolicyView rung : rungs) {
-            if (rung == null || rung.scopeKind() == null) {
-                continue;
-            }
-            int rank = switch (rung.scopeKind()) {
-                case "LINE" -> 0;
-                case "AGREEMENT" -> 1;
-                case "ACCOUNT" -> 2;
-                default -> 9;
-            };
-            if (rank > 2) {
-                continue;
-            }
-            if (best == null || rank < bestRank || (rank == bestRank && rung.policyVersion() > best.policyVersion())) {
-                best = rung;
-                bestRank = rank;
-            }
+        if (Boolean.TRUE.equals(resolved.notAboveList())
+                || (upliftUsesBasis && resolved.basis() != null && !"CONTRACTED_NET".equals(resolved.basis()))) {
+            throw unresolvedBasis("Renewal policy requires a validated basis, list unit and as-of price-book version");
         }
-        return best;
-    }
-
-    private static BigDecimal upliftOf(RenewalPolicyView policy) {
-        if (policy.mode() == null) {
-            throw unresolved("Renewal policy mode is missing");
-        }
-        return switch (policy.mode()) {
-            case "SAME" -> BigDecimal.ZERO;
-            case "UPLIFT_PCT" -> {
-                if (policy.upliftPercentPoints() == null) {
-                    throw unresolved("Renewal policy uplift percent is missing");
-                }
-                yield policy.upliftPercentPoints();
-            }
-            default -> throw new BusinessException(
-                    "Mode " + policy.mode() + " is outside this slice",
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "MODE_OUT_OF_SLICE");
-        };
-    }
-
-    // The accepted price resolver owns field-by-field precedence and monetary bounds.
-    // The continuation schedule carries exit rates but no authoritative price-book pin.
-    // SAME and nonnegative exit-net uplift already respect notBelowExitNet.
-    private static void requireLocalPolicySupport(RenewalPolicyView selected, List<RenewalPolicyView> rungs) {
-        boolean upliftUsesBasis = "UPLIFT_PCT".equals(selected.mode());
-        for (RenewalPolicyView rung : rungs) {
-            if (rung == null) {
-                continue;
-            }
-            if (rung.maxDecreasePct() != null) {
-                throw unresolvedBasis("Maximum decrease has no accepted renewal pricing contract");
-            }
-            if (Boolean.TRUE.equals(rung.notAboveList())
-                    || (upliftUsesBasis && rung.basis() != null && !"CONTRACTED_NET".equals(rung.basis()))) {
-                throw unresolvedBasis("Renewal policy requires a validated basis, list unit and as-of price-book version");
-            }
-            if (rung.maxIncreasePct() != null || rung.minIncreasePct() != null || rung.minUnitAmount() != null
-                    || (rung.priceAsOf() != null && !"EFFECTIVE_DATE".equals(rung.priceAsOf()))) {
-                throw unresolvedBasis("Renewal price controls require the pricing resolver and a trusted as-of price-book version");
-            }
+        if (resolved.maxIncreasePct() != null || resolved.minIncreasePct() != null || resolved.minUnitAmount() != null
+                || (resolved.priceAsOf() != null && !"EFFECTIVE_DATE".equals(resolved.priceAsOf()))) {
+            throw unresolvedBasis("Renewal price controls require the pricing resolver and a trusted as-of price-book version");
         }
     }
 
@@ -506,16 +453,30 @@ final class AssetRenewalDrafts {
         List<Map<String, Object>> lineFacts = new ArrayList<>();
         List<String> policyIds = new ArrayList<>();
         for (PricedLine line : priced.lines()) {
-            String policyId = line.policy().id() == null ? null : line.policy().id().toString();
-            if (policyId != null && !policyIds.contains(policyId)) {
-                policyIds.add(policyId);
+            RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy resolved = line.policy();
+            UUID primaryPolicyId = resolved.primaryPolicyId();
+            String policyId = primaryPolicyId == null ? null : primaryPolicyId.toString();
+            for (UUID contributingId : resolved.contributingPolicyIds()) {
+                String idStr = contributingId.toString();
+                if (!policyIds.contains(idStr)) {
+                    policyIds.add(idStr);
+                }
+            }
+            Map<String, Object> fieldSourcesAudit = new LinkedHashMap<>();
+            for (Map.Entry<String, RenewalPolicyFiveRungResolver.FieldSource> entry : resolved.fieldSources().entrySet()) {
+                Map<String, Object> sourceMap = new LinkedHashMap<>();
+                sourceMap.put("scopeKind", entry.getValue().scopeKind());
+                sourceMap.put("policyId", entry.getValue().policyId() == null ? null : entry.getValue().policyId().toString());
+                sourceMap.put("policyVersion", entry.getValue().policyVersion());
+                fieldSourcesAudit.put(entry.getKey(), sourceMap);
             }
             Map<String, Object> fact = new LinkedHashMap<>();
             fact.put("assetId", line.asset().assetId());
             fact.put("contractLineId", line.asset().contractLineId());
             fact.put("quantity", line.quantity());
             fact.put("policyId", policyId);
-            fact.put("mode", line.policy().mode());
+            fact.put("mode", resolved.mode());
+            fact.put("fieldSources", fieldSourcesAudit);
             fact.put("unitPrice", line.plan().periods().getFirst().unitPrice().toPlainString());
             lineFacts.add(fact);
         }
@@ -571,12 +532,9 @@ final class AssetRenewalDrafts {
         return new BusinessException(message, HttpStatus.CONFLICT, "SUBSCRIPTION_CONTINUATION_INVALID");
     }
 
-    private static BusinessException unresolved(String message) {
-        return new BusinessException(message, HttpStatus.UNPROCESSABLE_CONTENT, "UNRESOLVED_RENEWAL_MODE");
-    }
-
     private record PricedLine(InstalledAssetView asset, SubscriptionScheduleView.Line source, int quantity,
-                              QuoteContinuationPolicy.Plan plan, RenewalPolicyView policy) {
+                              QuoteContinuationPolicy.Plan plan,
+                              RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy policy) {
     }
 
     private record Priced(SubscriptionScheduleView schedule, LocalDate asOf, UUID policyAccountId,

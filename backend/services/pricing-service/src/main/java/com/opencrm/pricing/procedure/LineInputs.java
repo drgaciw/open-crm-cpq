@@ -1,5 +1,7 @@
 package com.opencrm.pricing.procedure;
 
+import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
+
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
@@ -8,9 +10,11 @@ import java.util.Objects;
  * Everything the stages may read for one line, resolved before execution. Immutable: stages never look anything
  * up, so the same inputs always produce the same result.
  *
- * @param contractedUnitPrice negotiated price, null when the account has none (DRG-436 supplies it)
- * @param unitCost            cost basis per unit, null when unknown
- * @param guidance            guidance band for the line, null when none applies
+ * @param contractedUnitPrice       negotiated price, null when the account has none (DRG-436 supplies it)
+ * @param unitCost                  cost basis per unit, null when unknown
+ * @param guidance                  guidance band for the line, null when none applies
+ * @param contractedApplicationMode DRG-1027 FINAL vs explicit BASE (null preserves legacy stackable callers)
+ * @param allowedAdjustments        DRG-1027 enumerated adjustment rule IDs / stage names allowed under BASE
  */
 public record LineInputs(
         String productExternalId,
@@ -20,7 +24,9 @@ public record LineInputs(
         List<VolumeTier> volumeTiers,
         List<Adjustment> adjustments,
         BigDecimal unitCost,
-        Guidance guidance) {
+        Guidance guidance,
+        ContractedPriceApplicationMode contractedApplicationMode,
+        List<String> allowedAdjustments) {
 
     public LineInputs {
         Objects.requireNonNull(listUnitPrice, "listUnitPrice");
@@ -32,12 +38,27 @@ public record LineInputs(
         requireNonNegative(unitCost, "unitCost");
         volumeTiers = volumeTiers == null ? List.of() : List.copyOf(volumeTiers);
         adjustments = adjustments == null ? List.of() : List.copyOf(adjustments);
+        allowedAdjustments = allowedAdjustments == null ? List.of() : List.copyOf(allowedAdjustments);
         if (volumeTiers.stream().map(VolumeTier::fromQuantity).distinct().count() != volumeTiers.size()) {
             throw new IllegalArgumentException("volume tiers must have distinct fromQuantity values");
         }
         if (adjustments.stream().map(Adjustment::ruleId).distinct().count() != adjustments.size()) {
             throw new IllegalArgumentException("adjustments must have distinct ruleId values");
         }
+    }
+
+    /** Backward-compatible 8-arg constructor preserving legacy callers without explicit FINAL/BASE mode. */
+    public LineInputs(
+            String productExternalId,
+            int quantity,
+            BigDecimal listUnitPrice,
+            BigDecimal contractedUnitPrice,
+            List<VolumeTier> volumeTiers,
+            List<Adjustment> adjustments,
+            BigDecimal unitCost,
+            Guidance guidance) {
+        this(productExternalId, quantity, listUnitPrice, contractedUnitPrice, volumeTiers, adjustments,
+                unitCost, guidance, null, List.of());
     }
 
     private static void requireNonNegative(BigDecimal value, String name) {
@@ -57,9 +78,19 @@ public record LineInputs(
         }
     }
 
-    /** A discount or surcharge. Percent values are fractions (0.10 = 10%); amounts are per unit. */
-    public record Adjustment(String ruleId, String ruleName, Kind kind, BigDecimal value, int priority) {
-        public enum Kind { PERCENT_DISCOUNT, AMOUNT_DISCOUNT, PERCENT_SURCHARGE, AMOUNT_SURCHARGE }
+    /**
+     * A discount, surcharge, or list-reset adjustment. Percent values are fractions (0.10 = 10%); amounts are per unit.
+     * Optional {@code exclusivityGroup} enforces A8 single-winner selection (best commercial price, tie broken by lexical ruleId).
+     */
+    public record Adjustment(
+            String ruleId,
+            String ruleName,
+            Kind kind,
+            BigDecimal value,
+            int priority,
+            String exclusivityGroup) {
+
+        public enum Kind { PERCENT_DISCOUNT, AMOUNT_DISCOUNT, PERCENT_SURCHARGE, AMOUNT_SURCHARGE, RESET_TO_LIST }
 
         public Adjustment {
             Objects.requireNonNull(ruleId, "ruleId");
@@ -68,6 +99,12 @@ public record LineInputs(
             if (value.signum() < 0 || (kind == Kind.PERCENT_DISCOUNT && value.compareTo(BigDecimal.ONE) > 0)) {
                 throw new IllegalArgumentException("adjustment value out of range for " + kind);
             }
+            exclusivityGroup = (exclusivityGroup == null || exclusivityGroup.isBlank()) ? null : exclusivityGroup.trim();
+        }
+
+        /** Backward-compatible 5-arg constructor without exclusivityGroup. */
+        public Adjustment(String ruleId, String ruleName, Kind kind, BigDecimal value, int priority) {
+            this(ruleId, ruleName, kind, value, priority, null);
         }
     }
 

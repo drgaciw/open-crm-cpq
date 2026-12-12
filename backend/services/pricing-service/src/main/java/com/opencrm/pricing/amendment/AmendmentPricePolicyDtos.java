@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * DRG-550 deterministic amendment price policy request and response DTOs.
+ * DRG-550 / DRG-1031 deterministic amendment price policy request and response DTOs.
  */
 public final class AmendmentPricePolicyDtos {
 
@@ -69,8 +69,43 @@ public final class AmendmentPricePolicyDtos {
             Integer billingPeriodDays,
             CreditPolicy creditPolicy,
             TerminationFeePolicy terminationFeePolicy,
-            BigDecimal explicitTerminationFee
+            BigDecimal explicitTerminationFee,
+            BigDecimal postAmendmentQuantity,
+            LocalDate billingPeriodStartDate,
+            LocalDate billingPeriodEndDate,
+            Integer fullFollowingPeriods,
+            String quoteId,
+            Integer revision,
+            String pricingDigest
     ) {
+        /** Backward-compatible 20-arg constructor preserving existing DRG-550/1007 callers and tests. */
+        public AmendmentPricePolicyRequest(
+                String currencyCode,
+                AmendmentPriceMode priceMode,
+                ChargeType chargeType,
+                BigDecimal quantity,
+                BigDecimal contractedUnitPrice,
+                LocalDate effectiveDate,
+                String productExternalId,
+                String region,
+                String unitOfMeasure,
+                Long priceBookId,
+                Boolean legalOverridePermitted,
+                String overrideActor,
+                String overrideReasonCode,
+                BigDecimal overrideValue,
+                String approvalRef,
+                Integer remainingDays,
+                Integer billingPeriodDays,
+                CreditPolicy creditPolicy,
+                TerminationFeePolicy terminationFeePolicy,
+                BigDecimal explicitTerminationFee) {
+            this(currencyCode, priceMode, chargeType, quantity, contractedUnitPrice, effectiveDate,
+                    productExternalId, region, unitOfMeasure, priceBookId, legalOverridePermitted,
+                    overrideActor, overrideReasonCode, overrideValue, approvalRef, remainingDays,
+                    billingPeriodDays, creditPolicy, terminationFeePolicy, explicitTerminationFee,
+                    null, null, null, null, null, null, null);
+        }
     }
 
     /** V14 override evidence echoed when {@link AmendmentPriceMode#OVERRIDE} is evaluated. */
@@ -82,7 +117,7 @@ public final class AmendmentPricePolicyDtos {
     ) {
     }
 
-    /** Deterministic amendment price policy response with SHA-256 traceDigest. */
+    /** Deterministic amendment price policy response with separated A5 settlement fields and SHA-256 traceDigest. */
     public record AmendmentPricePolicyResponse(
             String currencyCode,
             AmendmentPriceMode priceMode,
@@ -101,7 +136,38 @@ public final class AmendmentPricePolicyDtos {
             BigDecimal terminationFeeAmount,
             BigDecimal netAmount,
             OverrideEvidence overrideEvidence,
-            String traceDigest
+            String traceDigest,
+            BigDecimal recurringRunRate,
+            BigDecimal unusedServiceCredit,
+            BigDecimal amountDueNow,
+            Integer openingStubDays,
+            BigDecimal openingStubAmount,
+            BigDecimal followingPeriodsAmount
     ) {
+        /** Backward-compatible 18-arg constructor preserving legacy callers. */
+        public AmendmentPricePolicyResponse(
+                String currencyCode,
+                AmendmentPriceMode priceMode,
+                ChargeType chargeType,
+                CreditPolicy creditPolicy,
+                TerminationFeePolicy terminationFeePolicy,
+                BigDecimal quantity,
+                BigDecimal effectiveUnitPrice,
+                String resolvedPriceBookVersionId,
+                BigDecimal resolvedListUnitPrice,
+                Integer remainingDays,
+                Integer billingPeriodDays,
+                BigDecimal prorationFactor,
+                BigDecimal grossAmount,
+                BigDecimal creditAmount,
+                BigDecimal terminationFeeAmount,
+                BigDecimal netAmount,
+                OverrideEvidence overrideEvidence,
+                String traceDigest) {
+            this(currencyCode, priceMode, chargeType, creditPolicy, terminationFeePolicy, quantity,
+                    effectiveUnitPrice, resolvedPriceBookVersionId, resolvedListUnitPrice, remainingDays,
+                    billingPeriodDays, prorationFactor, grossAmount, creditAmount, terminationFeeAmount,
+                    netAmount, overrideEvidence, traceDigest, null, creditAmount, netAmount, null, null, null);
+        }
     }
 }

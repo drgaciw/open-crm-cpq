@@ -8,6 +8,7 @@ import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalHistoryEntry;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
 import com.opencrm.quote.quote.ApprovalState;
+import com.opencrm.quote.quote.CommercialDependencyDigest;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteAccountResolver;
 import com.opencrm.quote.quote.QuoteRepository;
@@ -181,6 +182,10 @@ public class ApprovalService {
         }
 
         Long submissionVersion = quote.getVersion();
+        String calculationDigest = quote.getCommercialDependencyDigest() != null
+                && !quote.getCommercialDependencyDigest().isBlank()
+                ? quote.getCommercialDependencyDigest()
+                : CommercialDependencyDigest.compute(quote, quote.getLineItems());
         RoutingApprovalDto remote = approvalRoutingClient.submit(RoutingApprovalSubmitRequest.builder()
                 .idempotencyKey("quote-submit:" + quote.getId() + ":" + quote.getUuid() + ":" + submissionVersion)
                 .quoteId(String.valueOf(quoteId))
@@ -189,6 +194,9 @@ public class ApprovalService {
                 .reason("Quote approval submitted via BFF")
                 .pricingFingerprint(fingerprint)
                 .governingPeriod(fingerprint == null ? null : 1)
+                .quoteVersion(String.valueOf(submissionVersion == null ? 0L : submissionVersion))
+                .calculationDigest(calculationDigest)
+                .policyVersion(policyVerdict.resolvedPolicyVersion())
                 .build());
 
         if (!String.valueOf(quoteId).equals(remote.getQuoteId()) || remote.getId() == null

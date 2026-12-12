@@ -217,8 +217,9 @@ public class QuoteService {
         int previousDuration = quote.getDurationInMonths();
         String previousCurrency = quote.getCurrency();
         String previousRegion = quote.getRegion();
-        String previousAuthoring = com.opencrm.quote.ramp.RampPricingSnapshot.authoringFingerprint(quote,
-                quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id));
+        List<QuoteLineItem> currentLines = quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id);
+        String previousAuthoring = com.opencrm.quote.ramp.RampPricingSnapshot.authoringFingerprint(quote, currentLines);
+        String previousCommercialDigest = CommercialDependencyDigest.compute(quote, currentLines);
         String previousSubscriptionType = quote.getSubscriptionType();
         java.time.LocalDate previousStart = quote.getStartDate();
         java.time.LocalDate previousEnd = quote.getEndDate();
@@ -226,11 +227,15 @@ public class QuoteService {
         if (clearStartDate) quote.setStartDate(null);
         if (clearEndDate) quote.setEndDate(null);
         rampScheduleGuard.markIfContextChanged(quote, previousDuration, previousCurrency, previousRegion);
-        if (!Objects.equals(previousStart, quote.getStartDate()) || !Objects.equals(previousEnd, quote.getEndDate())
+        String updatedCommercialDigest = CommercialDependencyDigest.compute(quote, currentLines);
+        boolean commercialDigestChanged = !previousCommercialDigest.equals(updatedCommercialDigest);
+        if (commercialDigestChanged
+                || !Objects.equals(previousStart, quote.getStartDate())
+                || !Objects.equals(previousEnd, quote.getEndDate())
                 || !Objects.equals(previousSubscriptionType, quote.getSubscriptionType())) {
             quote.setPriceStale(true);
-            List<QuoteLineItem> lines = quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id);
-            if (lines.stream().anyMatch(RampScheduleViews::hasSteps)) quote.setRampScheduleStale(true);
+            invalidatePriorApprovalIfApproved(quote);
+            if (currentLines.stream().anyMatch(RampScheduleViews::hasSteps)) quote.setRampScheduleStale(true);
         }
         rampScheduleGuard.invalidateOnEdit(quote, previousAuthoring);
         Quote updated = quoteRepository.save(quote);
@@ -489,6 +494,7 @@ public class QuoteService {
             throw new BusinessException("Only sent quotes can be accepted", "INVALID_STATUS_TRANSITION");
         }
         refuseIfPastValidity(quote);
+        refuseIfPastPriceGuarantee(quote);
 
         rampScheduleGuard.requireApproved(quote);
         List<QuoteLineItem> lineItems = quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id);
@@ -597,6 +603,90 @@ public class QuoteService {
                     HttpStatus.CONFLICT,
                     "QUOTE_VALIDITY_EXPIRED"
             );
+        }
+    }
+
+    /**
+     * DRG-996 (A7 / T17). {@code priceGuaranteeEndDate} is distinct from {@code validUntil}: once elapsed on a
+     * SENT offer, acceptance is refused with {@code 409 PRICE_GUARANTEE_EXPIRED} so a fresh revision/recalculation
+     * is required.
+     */
+    private void refuseIfPastPriceGuarantee(Quote quote) {
+        LocalDate today = LocalDate.now(clock);
+        if (QuotePriceGuaranteePolicy.isPastPriceGuarantee(quote, today)) {
+            throw new BusinessException(
+                    "Quote " + quote.getQuoteNumber() + " price guarantee ended on "
+                            + quote.getPriceGuaranteeEndDate() + "; create a fresh revision or recalculate",
+                    HttpStatus.CONFLICT,
+                    QuotePriceGuaranteePolicy.PRICE_GUARANTEE_EXPIRED
+            );
+        }
+    }
+
+    /**
+     * DRG-996 (A7 / T17). Evaluates price-guarantee pinning vs external dependency drift for a quote as of
+     * {@code asOf} (defaults to UTC today). Persists {@code priceStale = true} and invalidates prior approval
+     * only when the guarantee has expired or an open/unpinned quote drifted.
+     */
+    public QuotePriceGuaranteePolicy.Evaluation evaluatePriceGuarantee(
+            Long id, LocalDate asOf, String currentExternalDependencyDigest) {
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, id);
+        LocalDate effectiveDate = asOf == null ? LocalDate.now(clock) : asOf;
+        QuotePriceGuaranteePolicy.Evaluation evaluation =
+                QuotePriceGuaranteePolicy.evaluate(quote, effectiveDate, currentExternalDependencyDigest);
+        if (evaluation.requiresFreshRevision()) {
+            quote.setPriceStale(true);
+            if (evaluation.approvalInvalidated()) {
+                invalidatePriorApprovalIfApproved(quote);
+            }
+            quoteRepository.save(quote);
+        }
+        return evaluation;
+    }
+
+    private static void invalidatePriorApprovalIfApproved(Quote quote) {
+        if (quote.getApprovalState() == ApprovalState.APPROVED || quote.getStatus() == QuoteStatus.APPROVED) {
+            quote.setApprovalState(ApprovalState.NONE);
+            quote.setApprovalSubmissionId(null);
+            quote.setApprovalSubmissionVersion(null);
+            if (quote.getStatus() == QuoteStatus.APPROVED) {
+                quote.setStatus(QuoteStatus.DRAFT);
+            }
+        }
+    }
+
+    /**
+     * DRG-996 (A3 / T07-T08): digest-bound approval invalidation.
+     * A changed commercial dependency digest invalidates any prior APPROVED state; an identical repeat
+     * calculation with an unchanged digest preserves APPROVED state.
+     */
+    private static void reconcileApprovalWithDigest(
+            Quote quote,
+            String previousDigest,
+            String newDigest,
+            ApprovalState previousApproval,
+            QuoteStatus previousStatus) {
+        if (previousDigest == null) {
+            return;
+        }
+        if (previousDigest.equals(newDigest)) {
+            if (previousApproval == ApprovalState.APPROVED) {
+                quote.setApprovalState(ApprovalState.APPROVED);
+                if (previousStatus == QuoteStatus.APPROVED) {
+                    quote.setStatus(QuoteStatus.APPROVED);
+                }
+            }
+            return;
+        }
+        if (previousApproval == ApprovalState.APPROVED || previousStatus == QuoteStatus.APPROVED) {
+            if (quote.getApprovalState() == ApprovalState.APPROVED) {
+                quote.setApprovalState(ApprovalState.NONE);
+            }
+            quote.setApprovalSubmissionId(null);
+            quote.setApprovalSubmissionVersion(null);
+            if (quote.getStatus() == QuoteStatus.APPROVED) {
+                quote.setStatus(QuoteStatus.DRAFT);
+            }
         }
     }
 
@@ -733,6 +823,8 @@ public class QuoteService {
         String previousFingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote);
         boolean previouslyRequired = com.opencrm.quote.ramp.RampPricingSnapshot.read(quote.getPricingWaterfallJson()).hasNonNull("rampGovernance");
         ApprovalState previousApproval = quote.getApprovalState();
+        QuoteStatus previousStatus = quote.getStatus();
+        String previousDigest = quote.getCommercialDependencyDigest();
         List<QuoteLineItem> lineItems = quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(id);
         if (lineItems.isEmpty()) {
             throw new BusinessException("Quote must have at least one line item", "QUOTE_NO_LINE_ITEMS");
@@ -747,6 +839,9 @@ public class QuoteService {
             applyPartialOnly(quote,lineItems.getFirst(),continuation,partialPolicy);
             quote.setRampScheduleStale(false);
             quote.setPriceStale(false);
+            String newDigest = CommercialDependencyDigest.compute(quote, lineItems, partialPolicy);
+            quote.setCommercialDependencyDigest(newDigest);
+            reconcileApprovalWithDigest(quote, previousDigest, newDigest, previousApproval, previousStatus);
             bindRampSnapshot(quote,lineItems,previousFingerprint,previousApproval,previouslyRequired);
             quoteLineItemRepository.saveAll(lineItems);
             // Flush the calculated root before mapping so the returned optimistic version is current.
@@ -775,6 +870,9 @@ public class QuoteService {
         if (partialPolicy != null) applyInitialInterval(quote,lineItems,continuation,partialPolicy);
         quote.setRampScheduleStale(false);
         quote.setPriceStale(false);
+        String newDigest = CommercialDependencyDigest.compute(quote, lineItems, pricingData);
+        quote.setCommercialDependencyDigest(newDigest);
+        reconcileApprovalWithDigest(quote, previousDigest, newDigest, previousApproval, previousStatus);
         bindRampSnapshot(quote, lineItems, previousFingerprint, previousApproval, previouslyRequired);
 
         // The response feeds subsequent version-checked extension; map the flushed version.

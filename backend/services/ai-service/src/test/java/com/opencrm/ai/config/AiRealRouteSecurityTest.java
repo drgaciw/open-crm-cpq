@@ -1,6 +1,9 @@
 package com.opencrm.ai.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.ai.decision.DecisionController;
+import com.opencrm.ai.decision.DecisionEvaluationService;
+import com.opencrm.ai.decision.DecisionRubricService;
 import com.opencrm.ai.enrichment.EnrichmentController;
 import com.opencrm.ai.enrichment.EnrichmentEventTrigger;
 import com.opencrm.ai.enrichment.EnrichmentProperties;
@@ -118,7 +121,14 @@ class AiRealRouteSecurityTest {
             "POST /api/v1/ai/enrichment/contacts/1/re-enrich",
             "POST /api/v1/ai/enrichment/organizations/1/re-enrich",
             "POST /api/v1/ai/enrichment/internal/events/contact-created",
-            "POST /api/v1/ai/enrichment/internal/events/organization-created");
+            "POST /api/v1/ai/enrichment/internal/events/organization-created",
+            "POST /api/v1/ai/decisions/rubrics",
+            "GET /api/v1/ai/decisions/rubrics/1",
+            "POST /api/v1/ai/decisions/rubrics/1/test",
+            "POST /api/v1/ai/decisions/rubrics/1/approve",
+            "POST /api/v1/ai/decisions/rubrics/1/activate",
+            "POST /api/v1/ai/decisions/rubrics/1/rollback",
+            "POST /api/v1/ai/decisions/evaluate");
 
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
@@ -170,6 +180,14 @@ class AiRealRouteSecurityTest {
             EnrichmentEventTrigger trigger = new EnrichmentEventTrigger(
                     mock(AgentTaskService.class), props, new ObjectMapper());
             return new EnrichmentController(trigger, props);
+        }
+
+        @Bean
+        DecisionController decisionController() {
+            return new DecisionController(
+                    mock(DecisionRubricService.class),
+                    mock(DecisionEvaluationService.class),
+                    false);
         }
     }
 
@@ -231,7 +249,7 @@ class AiRealRouteSecurityTest {
         Set<String> declared = new TreeSet<>(DECLARED_OPEN);
         declared.addAll(DECLARED_GATED);
         assertEquals(declared, discoveredRoutes());
-        assertEquals(22, declared.size(), "declared route count");
+        assertEquals(29, declared.size(), "declared route count");
         assertEquals(0, context.getBeansOfType(RouterFunction.class).size(),
                 "functional routes cannot be enumerated here; add them to the inventory first");
     }
@@ -314,5 +332,15 @@ class AiRealRouteSecurityTest {
                 .andReturn();
         assertEquals(403, orgResult.getResponse().getStatus());
         assertTrue(orgResult.getResponse().getContentAsString().contains(EnrichmentController.ENRICHMENT_DISABLED_CODE));
+    }
+
+    @Test
+    @DisplayName("DRG-1069..1071 decision service fails closed 403 DECISION_SERVICE_DISABLED when flag is off by default")
+    void decisionServiceFailsClosedByDefault() throws Exception {
+        var result = mvc.perform(MockMvcRequestBuilders.get("/api/v1/ai/decisions/rubrics/deal-priority")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "Admin").tenant(TENANT_A).bearer()))
+                .andReturn();
+        assertEquals(403, result.getResponse().getStatus());
+        assertTrue(result.getResponse().getContentAsString().contains(DecisionController.DECISION_SERVICE_DISABLED));
     }
 }

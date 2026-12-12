@@ -17,8 +17,9 @@ import java.time.Duration;
 import java.util.Locale;
 
 /**
- * DRG-1007 fail-closed REST client calling {@code approval-routing}
- * {@code GET /api/v1/approvals/internal/verify?ref={ref}&tenantId={tenantId}}.
+ * DRG-1007 / DRG-1031 fail-closed REST client calling {@code approval-routing}
+ * {@code GET /api/v1/approvals/internal/verify?ref={ref}&tenantId={tenantId}} (plus optional
+ * {@code quoteId}, {@code revision}, and {@code pricingDigest} binding query parameters).
  *
  * <p>Attaches {@link OutboundAuth#serviceToken()} per ADR-016 Decision 5, enforces short connect/read
  * timeouts, and fails closed ({@link Status#VERIFIER_UNAVAILABLE}) whenever the base URL is
@@ -71,6 +72,16 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
 
     @Override
     public ApprovalRefVerificationResult verify(String approvalRef, String tenantId) {
+        return verify(approvalRef, tenantId, null, null, null);
+    }
+
+    @Override
+    public ApprovalRefVerificationResult verify(
+            String approvalRef,
+            String tenantId,
+            String quoteId,
+            Integer revision,
+            String pricingDigest) {
         if (restClient == null) {
             log.warn("ApprovalRefVerifier base URL is not configured; failing closed");
             return ApprovalRefVerificationResult.unavailable();
@@ -83,14 +94,27 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
         }
         String trimmedRef = approvalRef.trim();
         String trimmedTenant = tenantId.trim();
+        String trimmedQuoteId = (quoteId == null || quoteId.isBlank()) ? null : quoteId.trim();
+        String trimmedDigest = (pricingDigest == null || pricingDigest.isBlank()) ? null : pricingDigest.trim();
 
         try {
             ApiResponse<VerifyWireResponse> response = restClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path(VERIFY_PATH)
-                            .queryParam("ref", trimmedRef)
-                            .queryParam("tenantId", trimmedTenant)
-                            .build())
+                    .uri(uriBuilder -> {
+                        var builder = uriBuilder
+                                .path(VERIFY_PATH)
+                                .queryParam("ref", trimmedRef)
+                                .queryParam("tenantId", trimmedTenant);
+                        if (trimmedQuoteId != null) {
+                            builder.queryParam("quoteId", trimmedQuoteId);
+                        }
+                        if (revision != null) {
+                            builder.queryParam("revision", revision);
+                        }
+                        if (trimmedDigest != null) {
+                            builder.queryParam("pricingDigest", trimmedDigest);
+                        }
+                        return builder.build();
+                    })
                     .retrieve()
                     .body(RESPONSE_TYPE);
 
@@ -119,7 +143,13 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
                     return ApprovalRefVerificationResult.notApproved(
                             data.approvalId(), data.approvalStatus().trim(), data.tenantId().trim());
                 }
-                return ApprovalRefVerificationResult.validApproved(data.approvalId(), data.tenantId().trim());
+                if (!bindingMatches(trimmedQuoteId, data.quoteId())
+                        || !revisionMatches(revision, data.revision())
+                        || !bindingMatches(trimmedDigest, data.pricingDigest())) {
+                    return ApprovalRefVerificationResult.bindingMismatch(data.approvalId(), data.tenantId().trim());
+                }
+                return ApprovalRefVerificationResult.validApproved(
+                        data.approvalId(), data.tenantId().trim(), data.quoteId(), data.revision(), data.pricingDigest());
             }
 
             return switch (parsedStatus) {
@@ -128,6 +158,7 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
                 case NOT_APPROVED -> ApprovalRefVerificationResult.notApproved(
                         data.approvalId(), data.approvalStatus(), data.tenantId());
                 case SUPERSEDED -> ApprovalRefVerificationResult.superseded(data.approvalId(), data.tenantId());
+                case BINDING_MISMATCH -> ApprovalRefVerificationResult.bindingMismatch(data.approvalId(), data.tenantId());
                 case VERIFIER_UNAVAILABLE -> ApprovalRefVerificationResult.unavailable();
                 default -> ApprovalRefVerificationResult.unavailable();
             };
@@ -136,6 +167,20 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
                     trimmedRef, trimmedTenant, ex.getMessage());
             return ApprovalRefVerificationResult.unavailable();
         }
+    }
+
+    private static boolean bindingMatches(String requested, String returned) {
+        if (requested == null || returned == null || returned.isBlank()) {
+            return true;
+        }
+        return requested.equals(returned.trim());
+    }
+
+    private static boolean revisionMatches(Integer requested, Integer returned) {
+        if (requested == null || returned == null) {
+            return true;
+        }
+        return requested.equals(returned);
     }
 
     private static Status parseStatus(String rawStatus) {
@@ -155,7 +200,10 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
             String status,
             Long approvalId,
             String approvalStatus,
-            String tenantId
+            String tenantId,
+            String quoteId,
+            Integer revision,
+            String pricingDigest
     ) {
     }
 }
