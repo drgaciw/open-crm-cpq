@@ -20,14 +20,27 @@ public class MinimumSpendService {
     private final CommitmentProperties properties;
 
     @Transactional
-    public Settlement close(UUID tenant, String actor, ClosePeriod input) {
+    public Settlement close(UUID tenant, String actor, ClosePeriod request) {
         checkAccess(tenant);
-        require(key(actor) && input != null && input.revision() > 0 && input.newCredits() != null,
-                "Actor, revision and credit sources required");
-        Agreement a = input.agreement();
-        validate(a);
+        require(key(actor) && request != null && request.revision() > 0 && key(request.agreementId())
+                        && request.agreementVersion() > 0 && request.periodStart() != null
+                        && key(request.billedEvidenceRef()),
+                "Actor, agreement ID and version, period start, revision and billed evidence reference required");
         // Serialize even the first close. Version is evidence, not part of the period's identity.
-        ledger.lock(tenant, a.id());
+        ledger.lock(tenant, request.agreementId());
+        var recorded = ledger.recorded(tenant, request.agreementId(), request.agreementVersion(), request.periodStart())
+                .orElseThrow(() -> new BusinessException("Agreement period not found", HttpStatus.NOT_FOUND,
+                        "COMMITMENT_AGREEMENT_NOT_FOUND"));
+        var a = recorded.agreement();
+        if (!a.id().equals(request.agreementId()) || a.version() != request.agreementVersion()
+                || !a.start().equals(request.periodStart())) throw conflict();
+        var charges = recorded.billedEvidence().get(request.billedEvidenceRef());
+        if (charges == null) {
+            throw new BusinessException("Billed evidence not found", HttpStatus.NOT_FOUND,
+                    "COMMITMENT_EVIDENCE_NOT_FOUND");
+        }
+        var input = new Settlement.Input(a, request.revision(), request.supersedes(), charges,
+                recorded.newCredits(), request.billedEvidenceRef());
         var existing = ledger.find(tenant, a.id(), a.start(), input.revision());
         if (existing.isPresent()) {
             if (!existing.get().input().equals(input)) throw conflict();

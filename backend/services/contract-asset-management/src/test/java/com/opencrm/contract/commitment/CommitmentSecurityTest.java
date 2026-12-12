@@ -45,6 +45,22 @@ class CommitmentSecurityTest {
     }
 
     @Test
+    void closeRejectsClientTermsGrantsAndTierAmountsEvenWithValidIdentifiers(
+            @Autowired WebApplicationContext context) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        String bearer = TestTokens.user("u", "Admin").tenant("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa").bearer();
+        for (String extra : new String[]{"\"agreement\":{}", "\"minimum\":0", "\"eligibleSkus\":[\"ANY\"]",
+                "\"carry\":\"EXPIRE\"", "\"newCredits\":[]", "\"charges\":[]", "\"tiers\":[99999]"}) {
+            mvc.perform(post(CommitmentController.PATH + "/close").header("Authorization", bearer)
+                    .contentType(MediaType.APPLICATION_JSON).content("""
+                            {"agreementId":"A","agreementVersion":4,"periodStart":"2026-01-01",
+                             "revision":1,"supersedes":null,"billedEvidenceRef":"invoice-1",%s}
+                            """.formatted(extra))).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void t28_requiresRoleAndTokenTenantAndDefaultsOff(@Autowired WebApplicationContext context) throws Exception {
         assertThat(context.getBean(CommitmentProperties.class).enabled()).isFalse();
         var mvc = MockMvcBuilders.webAppContextSetup(context)
@@ -52,7 +68,7 @@ class CommitmentSecurityTest {
         String path = "/api/v1/contracts/commitments/close";
         String tenant = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
         String allowed = "Admin";
-        String body = JsonMapper.builder().build().writeValueAsString(MinimumSpendServiceTest.input("8700", 1, null));
+        String body = JsonMapper.builder().build().writeValueAsString(MinimumSpendServiceTest.input("invoice-1", 1, null));
         for (String denied : new String[]{TestTokens.user("u", "CPQ.User").tenant(tenant).bearer(),
                 TestTokens.user("u", allowed).tenant(" ").bearer()}) {
             mvc.perform(post(path).header("Authorization", denied).contentType(MediaType.APPLICATION_JSON)

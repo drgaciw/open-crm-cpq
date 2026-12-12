@@ -21,6 +21,24 @@ class JdbcCommitmentLedger implements CommitmentLedger {
                 "minimum-spend:" + tenant + ":" + agreement);
     }
 
+    /** Trusted CAM import only. Close has no write path to the agreement store. */
+    void recordAgreement(UUID tenant, RecordedAgreement recorded) {
+        var terms = recorded.agreement();
+        jdbc.update("""
+                INSERT INTO commitment_agreements (tenant_id, agreement_id, agreement_version, period_start, snapshot)
+                VALUES (?, ?, ?, ?, CAST(? AS json))
+                """, tenant, terms.id(), terms.version(), terms.start(), JSON.writeValueAsString(recorded));
+    }
+
+    @Override
+    public Optional<RecordedAgreement> recorded(UUID tenant, String agreement, int version, LocalDate start) {
+        return jdbc.query("""
+                SELECT snapshot FROM commitment_agreements
+                WHERE tenant_id = ? AND agreement_id = ? AND agreement_version = ? AND period_start = ?
+                """, (rs, row) -> JSON.readValue(rs.getString(1), RecordedAgreement.class),
+                tenant, agreement, version, start).stream().findFirst();
+    }
+
     @Override
     public Optional<Settlement> latest(UUID tenant, String agreement) {
         return load("""

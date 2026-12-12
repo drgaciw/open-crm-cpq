@@ -29,8 +29,10 @@ public class CommitmentController {
     private final MinimumSpendService service;
 
     @PostMapping("/close")
-    @Operation(summary = "Admin: close or correct one period from billed charge and new credit evidence",
-            description = "Revision 1 has no parent. Corrections replace charges and name the prior settlement. "
+    @Operation(summary = "Admin: close or correct a recorded minimum-spend period",
+            description = "CAM resolves terms, grants and billed tiers by tenant, agreement ID, version, "
+                    + "period start and billed evidence reference. Unknown records return 404. "
+                    + "Revision 1 has no parent. Corrections name the prior settlement and replacement evidence. "
                     + "Duplicate inputs replay the stored result; conflicting closes return 409.")
     public ApiResponse<Settlement> close(@RequestBody ClosePeriod request) {
         var user = SecurityUtils.getCurrentUser().orElseThrow(CommitmentController::forbidden);

@@ -1,15 +1,15 @@
 package com.opencrm.contract.commitment;
 
-import java.util.List;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
+
+import java.time.LocalDate;
 import java.util.UUID;
 
-import static com.opencrm.contract.commitment.MinimumSpend.*;
-
-/** Complete replacement of a period's billed lines. A correction names the preceding settlement. */
-public record ClosePeriod(Agreement agreement, int revision, UUID supersedes,
-                          List<Charge> charges, List<Credit> newCredits) {
-    public ClosePeriod {
-        if (charges != null) charges = List.copyOf(charges);
-        if (newCredits != null) newCredits = List.copyOf(newCredits);
+/** Select a recorded period and a complete billed statement, never caller-defined amounts. */
+public record ClosePeriod(String agreementId, int agreementVersion, LocalDate periodStart,
+                          int revision, UUID supersedes, String billedEvidenceRef) {
+    @JsonAnySetter
+    void unknownField(String name, Object value) {
+        throw new IllegalArgumentException("Unknown close field: " + name);
     }
 }
