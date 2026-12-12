@@ -3,14 +3,16 @@ package com.opencrm.pricing.pooling;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/** Server-managed schedules. Neither the switch nor the policy can be set through pricing metadata. */
+/**
+ * Server-managed schedules. Neither the switch nor the policy can be set through pricing metadata.
+ * Not a component: {@code QuantityPoolingConfiguration} registers the single bean so slices that
+ * do not scan this package still see it. {@code enabled} defaults to false.
+ */
 @Getter
 @Setter
-@Component
 @ConfigurationProperties(prefix = "opencrm.pricing.pooling")
 public class PoolingProperties {
     private boolean enabled;
