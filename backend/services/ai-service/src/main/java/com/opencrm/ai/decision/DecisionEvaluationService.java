@@ -34,8 +34,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * DRG-1070 (BC-00-09, N2.1..N2.4) &amp; DRG-1071 orchestration service:
@@ -59,6 +61,7 @@ public class DecisionEvaluationService {
     public static final String EVALUATOR_UNAVAILABLE = "EVALUATOR_UNAVAILABLE";
     public static final String CROSS_SCOPE_BATCH_FORBIDDEN = "CROSS_SCOPE_BATCH_FORBIDDEN";
     public static final String BATCH_BUDGET_EXCEEDED = "BATCH_BUDGET_EXCEEDED";
+    public static final String RELEASE_IDENTITY_MISMATCH = "RELEASE_IDENTITY_MISMATCH";
 
     private static final BigDecimal PROBABILITY_TOLERANCE = new BigDecimal("0.0001");
     private static final BigDecimal SCORE_TOLERANCE = new BigDecimal("0.05");
@@ -68,6 +71,7 @@ public class DecisionEvaluationService {
     private final Map<ProviderKind, DecisionEvaluatorAdapter> adapters;
     private final Clock clock;
     private final ObjectMapper objectMapper;
+    private final ConcurrentHashMap<String, DecisionEvaluationResult> evaluationCache = new ConcurrentHashMap<>();
 
     @Autowired
     public DecisionEvaluationService(
@@ -147,6 +151,10 @@ public class DecisionEvaluationService {
         List<String> criteriaOrder = rubric.definition().questions().stream()
                 .map(RubricQuestion::questionId).toList();
 
+        String approvedReleaseId = selectedProvider == null || rubric.capabilityProfile().approvedReleaseIds() == null
+                ? null
+                : blankToNull(rubric.capabilityProfile().approvedReleaseIds().get(selectedProvider));
+
         if (raw == null) {
             DecisionEvaluationResult unavailable = new DecisionEvaluationResult(
                     runId, tenant, rubric.id(), selectedProvider,
@@ -155,9 +163,33 @@ public class DecisionEvaluationService {
                     null, List.of(), List.of(), List.of(),
                     false, List.of(), ConfidenceSemantics.NONE,
                     List.copyOf(failureDiagnostics),
-                    request.correlationId(), null, totalCost, attempts, now);
+                    request.correlationId(), null, totalCost, attempts, now,
+                    requestedModel == null ? "NONE" : requestedModel, null,
+                    approvedReleaseId, null, false, null);
             recordAuditRun(unavailable, criteriaOrder, null, null, null, null);
             return unavailable;
+        }
+
+        // A3.4: Only record a directly observed release ID; NEVER label an inferred release as observed.
+        String observedReleaseId = raw.releaseObservedDirectly() ? blankToNull(raw.observedReleaseId()) : null;
+        String requestedModelId = requestedModel;
+        String returnedModelId = raw.observedModel();
+
+        // A3.4: Release-identity drift quarantine when selector matches (e.g. typesafe/jev) but release drifted.
+        if (approvedReleaseId != null && observedReleaseId != null && !approvedReleaseId.equals(observedReleaseId)) {
+            invalidateCacheForRubric(tenant, rubric.id());
+            DecisionEvaluationResult quarantined = new DecisionEvaluationResult(
+                    runId, tenant, rubric.id(), raw.provider(),
+                    requestedModel, raw.observedModel(),
+                    EvaluationStatus.INVALID, RELEASE_IDENTITY_MISMATCH,
+                    null, List.of(), List.of(), List.of(),
+                    false, List.of(), ConfidenceSemantics.NONE,
+                    List.of(RELEASE_IDENTITY_MISMATCH + ":approved=" + approvedReleaseId + ",observed=" + observedReleaseId),
+                    request.correlationId(), raw.providerResponseId(), totalCost, attempts, now,
+                    requestedModelId, returnedModelId, approvedReleaseId, observedReleaseId,
+                    true, RELEASE_IDENTITY_MISMATCH);
+            recordAuditRun(quarantined, criteriaOrder, raw, null, null, null);
+            return quarantined;
         }
 
         // N2.1 & N2.2: strict signed-package & payload validation (zero silent repair, zero PII echo)
@@ -175,7 +207,9 @@ public class DecisionEvaluationService {
                     null, List.of(), List.of(), List.of(),
                     false, List.of(), ConfidenceSemantics.NONE,
                     List.copyOf(invalidDiagnostics),
-                    request.correlationId(), raw.providerResponseId(), totalCost, attempts, now);
+                    request.correlationId(), raw.providerResponseId(), totalCost, attempts, now,
+                    requestedModelId, returnedModelId, approvedReleaseId, observedReleaseId,
+                    false, null);
             recordAuditRun(invalid, criteriaOrder, null, null, null, null);
             return invalid;
         }
@@ -201,13 +235,48 @@ public class DecisionEvaluationService {
                 scored.failedMandatoryControls(),
                 scored.confidenceSemantics(),
                 List.of(),
-                request.correlationId(), raw.providerResponseId(), totalCost, attempts, now);
+                request.correlationId(), raw.providerResponseId(), totalCost, attempts, now,
+                requestedModelId, returnedModelId, approvedReleaseId, observedReleaseId,
+                false, null);
 
         BigDecimal pYes = scored.noulAssessments().isEmpty() ? null : scored.noulAssessments().get(0).probabilityOfYes();
         BigDecimal provConf = scored.noulAssessments().isEmpty() ? null : scored.noulAssessments().get(0).providerConfidence();
         BigDecimal derivedCert = scored.noulAssessments().isEmpty() ? null : scored.noulAssessments().get(0).derivedCertainty();
         recordAuditRun(result, criteriaOrder, raw, pYes, provConf, derivedCert);
+        if (result.cacheReusable() && request.scopeId() != null && !request.scopeId().isBlank()) {
+            evaluationCache.put(cacheKey(tenant, rubric.id(), request.scopeId()), result);
+        }
         return result;
+    }
+
+    /**
+     * A3.4: Returns a tenant-scoped cached evaluation result only when reusable (never quarantined).
+     */
+    public Optional<DecisionEvaluationResult> getCachedReusableResult(
+            String tenantId, UUID rubricVersionId, String scopeId) {
+        if (tenantId == null || tenantId.isBlank() || rubricVersionId == null
+                || scopeId == null || scopeId.isBlank()) {
+            return Optional.empty();
+        }
+        DecisionEvaluationResult cached = evaluationCache.get(cacheKey(tenantId.strip(), rubricVersionId, scopeId));
+        return cached != null && cached.cacheReusable() ? Optional.of(cached) : Optional.empty();
+    }
+
+    private void invalidateCacheForRubric(String tenantId, UUID rubricVersionId) {
+        String prefix = tenantId + "|" + rubricVersionId + "|";
+        evaluationCache.keySet().removeIf(k -> k.startsWith(prefix));
+    }
+
+    private static String cacheKey(String tenantId, UUID rubricVersionId, String scopeId) {
+        return tenantId + "|" + rubricVersionId + "|" + scopeId.strip();
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private void validateBatchScopeAndBudget(RubricVersionRecord rubric, DecisionEvaluationRequest request) {
@@ -393,7 +462,13 @@ public class DecisionEvaluationService {
                 result.providerResponseId(),
                 result.costUnits(),
                 result.attemptCount(),
-                result.createdAt()));
+                result.createdAt(),
+                result.requestedModelId(),
+                result.returnedModelId(),
+                result.approvedReleaseId(),
+                result.observedReleaseId(),
+                result.releaseQuarantined(),
+                result.quarantineReason()));
     }
 
     private String toJson(Object value) {

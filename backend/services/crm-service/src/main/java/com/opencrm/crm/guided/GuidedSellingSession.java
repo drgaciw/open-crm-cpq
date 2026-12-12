@@ -10,6 +10,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -65,6 +66,14 @@ public class GuidedSellingSession extends BaseEntity {
 
     @Column(name = "derived_at")
     private Instant derivedAt;
+
+    /** DRG-487 (A1.2): transient eligibility revision captured when offers were opened in this session. */
+    @Transient
+    private String openedEligibilityRevision;
+
+    /** DRG-487 (A1.2): transient eligibility revision verified on latest line entry or submission. */
+    @Transient
+    private String verifiedEligibilityRevision;
 
     @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @SQLRestriction("is_deleted = false")

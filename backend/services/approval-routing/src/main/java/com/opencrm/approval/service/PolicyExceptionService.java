@@ -153,6 +153,32 @@ public class PolicyExceptionService {
         return expiresAt;
     }
 
+    /**
+     * DRG-445 (A2.2): returns true only when the exception expiry is strictly after {@code asOf}.
+     * Expired exceptions remain stored for audit and are never deleted.
+     */
+    public boolean isActiveAt(PolicyException exception, Instant asOf) {
+        return exception != null
+                && exception.getExpiresAt() != null
+                && asOf != null
+                && exception.getExpiresAt().isAfter(asOf);
+    }
+
+    /**
+     * DRG-445 (A2.2): retrieves all stored exceptions (active and expired) for audit retention.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<PolicyExceptionDto> findAllForAudit(String quoteId, Long quoteVersion, String tenantId) {
+        if (quoteId == null || quoteId.isBlank() || quoteVersion == null || tenantId == null || tenantId.isBlank()) {
+            return java.util.List.of();
+        }
+        return policyExceptionRepository
+                .findByQuoteIdAndQuoteVersionAndTenantIdAndDeletedFalse(quoteId.trim(), quoteVersion, tenantId.strip())
+                .stream()
+                .map(PolicyExceptionService::toDto)
+                .toList();
+    }
+
     private static PolicyExceptionDto toDto(PolicyException saved) {
         return PolicyExceptionDto.builder()
                 .id(saved.getId())

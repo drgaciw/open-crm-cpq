@@ -15,8 +15,10 @@ import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.thymeleaf.TemplateEngine;
@@ -24,6 +26,7 @@ import org.thymeleaf.context.Context;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -31,6 +34,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * GetEvidenceChain(quoteId) (DRG-312 / BC-20-04): one ordered view of a quote's configuration, calculation,
@@ -54,9 +59,9 @@ import java.util.Objects;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class EvidenceChainService {
 
+    public static final String INVALID_EVIDENCE_REVISION = "INVALID_EVIDENCE_REVISION";
     private static final Comparator<Instant> NULLS_LAST = Comparator.nullsLast(Comparator.naturalOrder());
 
     /** Upper bound on calculation links in one chain (and so on the PDF); the latest ones are kept. */
@@ -68,10 +73,160 @@ public class EvidenceChainService {
     private final ApprovalService approvalService;
     private final QuoteDocumentRepository documentRepository;
     private final TemplateEngine templateEngine;
+    private final QuoteAdvisoryEvidenceRepository advisoryEvidenceRepository;
+
+    @Autowired
+    public EvidenceChainService(
+            QuoteRepository quoteRepository,
+            QuoteLineItemRepository lineItemRepository,
+            PricingServiceClient pricingServiceClient,
+            ApprovalService approvalService,
+            QuoteDocumentRepository documentRepository,
+            TemplateEngine templateEngine,
+            ObjectProvider<QuoteAdvisoryEvidenceRepository> advisoryEvidenceRepositoryProvider) {
+        this(quoteRepository, lineItemRepository, pricingServiceClient, approvalService,
+                documentRepository, templateEngine,
+                advisoryEvidenceRepositoryProvider == null ? null : advisoryEvidenceRepositoryProvider.getIfAvailable());
+    }
+
+    /** Preserves 100% backward compatibility for callers constructing EvidenceChainService with 6 dependencies. */
+    public EvidenceChainService(
+            QuoteRepository quoteRepository,
+            QuoteLineItemRepository lineItemRepository,
+            PricingServiceClient pricingServiceClient,
+            ApprovalService approvalService,
+            QuoteDocumentRepository documentRepository,
+            TemplateEngine templateEngine) {
+        this(quoteRepository, lineItemRepository, pricingServiceClient, approvalService,
+                documentRepository, templateEngine, (QuoteAdvisoryEvidenceRepository) null);
+    }
+
+    public EvidenceChainService(
+            QuoteRepository quoteRepository,
+            QuoteLineItemRepository lineItemRepository,
+            PricingServiceClient pricingServiceClient,
+            ApprovalService approvalService,
+            QuoteDocumentRepository documentRepository,
+            TemplateEngine templateEngine,
+            QuoteAdvisoryEvidenceRepository advisoryEvidenceRepository) {
+        this.quoteRepository = quoteRepository;
+        this.lineItemRepository = lineItemRepository;
+        this.pricingServiceClient = pricingServiceClient;
+        this.approvalService = approvalService;
+        this.documentRepository = documentRepository;
+        this.templateEngine = templateEngine;
+        this.advisoryEvidenceRepository = advisoryEvidenceRepository;
+    }
 
     public EvidenceChainDto getEvidenceChain(Long quoteId) {
         Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
 
+        List<EvidenceLink> links = buildOrderedLinks(quote);
+        boolean complete = links.stream().noneMatch(l ->
+                l.status() == EvidenceStatus.MISSING || l.status() == EvidenceStatus.UNAVAILABLE);
+        return new EvidenceChainDto(quoteId, quote.getQuoteNumber(), Instant.now(), complete, List.copyOf(links));
+    }
+
+    /**
+     * DRG-312 (A3.1..A3.3): Read-only revision-bound evidence chain lookup by canonical quote UUID.
+     * Returns ALL persisted advisory records for {@code (tenantId, quoteUuid, quoteVersion)} including
+     * {@code STALE}, {@code SUPERSEDED}, and {@code QUARANTINED}, traces persisted immutable IDs even when
+     * models are offline, explicitly lists missing evidence, and NEVER invokes any live AI/evaluator client.
+     */
+    public EvidenceChainDto getEvidenceChainForRevision(UUID quoteUuid, int quoteVersion) {
+        requireValidVersion(quoteVersion);
+        Quote quote = QuoteVisibility.requireVisibleByUuid(quoteRepository, quoteUuid);
+        return buildRevisionEvidenceChain(quote, quoteUuid, quoteVersion);
+    }
+
+    /**
+     * DRG-312 (A3.1..A3.3): Read-only revision-bound evidence chain lookup by numeric quote ID and revision.
+     */
+    public EvidenceChainDto getEvidenceChainForRevision(Long quoteId, int quoteVersion) {
+        requireValidVersion(quoteVersion);
+        Quote quote = QuoteVisibility.requireVisible(quoteRepository, quoteId);
+        return buildRevisionEvidenceChain(quote, resolveQuoteUuid(quote), quoteVersion);
+    }
+
+    /**
+     * DRG-312 (A3.1): Strict exact-binding advisory lookup enforcing zero cross-subject, cross-version,
+     * cross-rubric, or cross-tenant reuse even when feature hashes are identical.
+     */
+    public Optional<QuoteAdvisoryEvidenceRecord> findReusableAdvisoryEvidence(
+            String tenantId,
+            UUID quoteUuid,
+            int quoteVersion,
+            String rubricVersion,
+            String rubricDigest,
+            String featureHash,
+            String evaluatorVersion,
+            String calibrationVersion) {
+        if (advisoryEvidenceRepository == null
+                || tenantId == null || tenantId.isBlank()
+                || quoteUuid == null || quoteVersion < 1
+                || rubricVersion == null || rubricVersion.isBlank()
+                || rubricDigest == null || rubricDigest.isBlank()
+                || featureHash == null || featureHash.isBlank()
+                || evaluatorVersion == null || evaluatorVersion.isBlank()) {
+            return Optional.empty();
+        }
+        String normalizedTenant = tenantId.strip();
+        return advisoryEvidenceRepository.findReusableExactMatch(
+                        normalizedTenant, quoteUuid, quoteVersion, rubricVersion.strip(),
+                        rubricDigest.strip(), featureHash.strip(), evaluatorVersion.strip(),
+                        calibrationVersion == null ? null : calibrationVersion.strip())
+                .filter(record -> record.isReusableFor(
+                        normalizedTenant, quoteUuid, quoteVersion, rubricVersion.strip(),
+                        rubricDigest.strip(), featureHash.strip(), evaluatorVersion.strip(),
+                        calibrationVersion == null ? null : calibrationVersion.strip()));
+    }
+
+    private EvidenceChainDto buildRevisionEvidenceChain(Quote quote, UUID quoteUuid, int quoteVersion) {
+        List<EvidenceLink> links = buildOrderedLinks(quote);
+        String tenantId = quote.getTenantId();
+        List<QuoteAdvisoryEvidenceRecord> advisoryRows = (advisoryEvidenceRepository == null
+                || tenantId == null || tenantId.isBlank())
+                ? List.of()
+                : List.copyOf(advisoryEvidenceRepository.findByRevision(tenantId, quoteUuid, quoteVersion));
+
+        List<String> missingEvidence = new ArrayList<>();
+        for (EvidenceLink link : links) {
+            if (link.status() == EvidenceStatus.MISSING || link.status() == EvidenceStatus.UNAVAILABLE) {
+                missingEvidence.add(link.stage() + ":" + link.status() + ":" + link.detail());
+            }
+        }
+        if (advisoryRows.isEmpty()) {
+            missingEvidence.add("ADVISORY:MISSING:no advisory evidence recorded for quote revision " + quoteVersion);
+        } else {
+            for (QuoteAdvisoryEvidenceRecord row : advisoryRows) {
+                if (isBlank(row.pricingCalculationId())) {
+                    missingEvidence.add("ADVISORY:MISSING:pricingCalculationId absent on " + row.advisoryEvaluationId());
+                }
+                if (isBlank(row.policyVerdictId())) {
+                    missingEvidence.add("ADVISORY:MISSING:policyVerdictId absent on " + row.advisoryEvaluationId());
+                }
+                if (isBlank(row.authorizedActionId())) {
+                    missingEvidence.add("ADVISORY:MISSING:authorizedActionId absent on " + row.advisoryEvaluationId());
+                }
+            }
+        }
+
+        boolean complete = missingEvidence.isEmpty();
+        return new EvidenceChainDto(
+                quote.getId(),
+                quote.getQuoteNumber(),
+                Instant.now(),
+                complete,
+                List.copyOf(links),
+                quoteVersion,
+                quoteUuid,
+                advisoryRows,
+                List.copyOf(missingEvidence),
+                Boolean.FALSE);
+    }
+
+    private List<EvidenceLink> buildOrderedLinks(Quote quote) {
+        Long quoteId = quote.getId();
         List<Draft> drafts = new ArrayList<>();
         drafts.addAll(configuration(quoteId));
         drafts.addAll(calculation(quote.getQuoteNumber()));
@@ -83,9 +238,29 @@ public class EvidenceChainService {
             Draft d = drafts.get(i);
             links.add(new EvidenceLink(i + 1, d.stage, d.status, d.reference, d.occurredAt, d.detail, d.links));
         }
-        boolean complete = links.stream().noneMatch(l ->
-                l.status() == EvidenceStatus.MISSING || l.status() == EvidenceStatus.UNAVAILABLE);
-        return new EvidenceChainDto(quoteId, quote.getQuoteNumber(), Instant.now(), complete, List.copyOf(links));
+        return links;
+    }
+
+    private static void requireValidVersion(int quoteVersion) {
+        if (quoteVersion < 1) {
+            throw new BusinessException("Quote revision version must be >= 1",
+                    HttpStatus.UNPROCESSABLE_CONTENT, INVALID_EVIDENCE_REVISION);
+        }
+    }
+
+    private static UUID resolveQuoteUuid(Quote quote) {
+        if (quote.getUuid() != null && !quote.getUuid().isBlank()) {
+            try {
+                return UUID.fromString(quote.getUuid().strip());
+            } catch (IllegalArgumentException ignored) {
+                // Fall through to deterministic UUIDv3 derivation for non-UUID synthetic test fixtures.
+            }
+        }
+        return UUID.nameUUIDFromBytes(("quote:" + quote.getId()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     /** Renders a chain as a PDF (AC3); the JSON export is the {@link EvidenceChainDto} itself. */

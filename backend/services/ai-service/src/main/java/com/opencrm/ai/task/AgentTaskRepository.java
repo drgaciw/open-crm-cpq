@@ -49,4 +49,10 @@ public interface AgentTaskRepository extends JpaRepository<AgentTask, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from AgentTask t where t.id = :id")
     Optional<AgentTask> lockById(@Param("id") UUID id);
+
+    @Query("select count(t) from AgentTask t where t.tenantId = :tenantId and t.finishedAt is null")
+    long countUnfinishedByTenant(@Param("tenantId") String tenantId);
+
+    @Query("select t from AgentTask t where t.id = :id and t.tenantId = :tenantId")
+    Optional<AgentTask> findByIdAndTenantId(@Param("id") UUID id, @Param("tenantId") String tenantId);
 }

@@ -37,11 +37,21 @@ public class EvidenceChainController {
                 .enable(SerializationFeature.INDENT_OUTPUT);
     }
 
+    /** Backward-compatible 1-arg Java entrypoint delegating to default unversioned chain. */
+    public ApiResponse<EvidenceChainDto> get(Long quoteId) {
+        return get(quoteId, null);
+    }
+
     @GetMapping
     @Operation(summary = "GetEvidenceChain",
             description = "Ordered configuration -> calculation -> decision -> document evidence with links to "
-                    + "traces and decisions; absent evidence is an explicit MISSING or UNAVAILABLE link")
-    public ApiResponse<EvidenceChainDto> get(@PathVariable Long quoteId) {
+                    + "traces and decisions; optional ?version= returns revision-bound advisory evidence without invoking any evaluator")
+    public ApiResponse<EvidenceChainDto> get(
+            @PathVariable Long quoteId,
+            @RequestParam(name = "version", required = false) Integer version) {
+        if (version != null) {
+            return ApiResponse.success(evidenceChainService.getEvidenceChainForRevision(quoteId, version));
+        }
         return ApiResponse.success(evidenceChainService.getEvidenceChain(quoteId));
     }
 

@@ -2,7 +2,6 @@ package com.opencrm.crm.recommendation;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -10,10 +9,10 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Default {@link EligibilityGate}. When no {@link CatalogEligibilityClient} bean is configured, every
- * candidate stays eligible. When a client is present, only ids that client marks are rejected — nothing extra.
+ * Legacy non-default {@link EligibilityGate} retained only for backward compatibility with explicit
+ * legacy unit tests. {@link FailClosedEligibilityGate} is the default Spring bean (DRG-488 A1.1).
  */
-@Component
+@Deprecated
 @RequiredArgsConstructor
 public class PermissiveEligibilityGate implements EligibilityGate {
 

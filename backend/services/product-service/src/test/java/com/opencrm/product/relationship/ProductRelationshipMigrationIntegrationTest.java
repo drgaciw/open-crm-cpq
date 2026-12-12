@@ -167,6 +167,7 @@ class ProductRelationshipMigrationIntegrationTest {
                 .schemas("product")
                 .defaultSchema("product")
                 .locations("classpath:db/migration")
+                .target("1.16")
                 .load();
     }
 

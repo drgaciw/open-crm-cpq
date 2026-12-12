@@ -9,8 +9,18 @@ public class AgentTaskProperties {
 
     private int defaultMaxAttempts = 5;
     private int defaultPriority = 0;
+    /** Optional per-tenant unfinished queue depth cap (0 = unlimited). */
+    private int maxPendingPerTenant = 0;
     private final Dispatcher dispatcher = new Dispatcher();
     private final Retry retry = new Retry();
+
+    public int getMaxPendingPerTenant() {
+        return maxPendingPerTenant;
+    }
+
+    public void setMaxPendingPerTenant(int maxPendingPerTenant) {
+        this.maxPendingPerTenant = maxPendingPerTenant;
+    }
 
     public int getDefaultMaxAttempts() {
         return defaultMaxAttempts;
