@@ -42,6 +42,7 @@ public class RoutingQuotePolicyEvaluation implements QuotePolicyEvaluation {
         boolean requiresSecondApprover = verdict.isRequiresSecondApprover()
                 || (verdict.getWaivedBreaches() != null && !verdict.getWaivedBreaches().isEmpty());
         return new QuotePolicyVerdict(
-                true, verdict.getVerdict(), verdict.getQuoteVersion(), breaches, requiresSecondApprover);
+                true, verdict.getVerdict(), verdict.getQuoteVersion(), breaches,
+                requiresSecondApprover, verdict.getPolicyVersion());
     }
 }

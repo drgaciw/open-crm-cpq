@@ -73,7 +73,8 @@ public class QuotePolicyEvaluationService {
                 request.getMarginPercent(),
                 request.getTermMonths(),
                 request.getClauseCodes(),
-                request.getAsOf() != null ? request.getAsOf() : LocalDate.now(ZoneOffset.UTC));
+                request.getAsOf() != null ? request.getAsOf() : LocalDate.now(ZoneOffset.UTC),
+                request.getPeriods());
 
         List<PolicyException> stored = actor.tenantId() == null
                 ? List.of()
@@ -175,6 +176,9 @@ public class QuotePolicyEvaluationService {
             row.put("actual", breach.actual());
             row.put("limit", breach.limit());
             row.put("reasonCode", breach.reasonCode());
+            if (breach.periodId() != null) {
+                row.put("periodId", breach.periodId());
+            }
             return row;
         }).toList());
         try {
@@ -202,6 +206,7 @@ public class QuotePolicyEvaluationService {
                 .actual(breach.actual())
                 .limit(breach.limit())
                 .reasonCode(breach.reasonCode())
+                .periodId(breach.periodId())
                 .build();
     }
 

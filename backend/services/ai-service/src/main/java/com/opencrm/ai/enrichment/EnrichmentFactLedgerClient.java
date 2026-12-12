@@ -14,6 +14,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -30,13 +31,28 @@ import java.time.Duration;
 @Component
 public class EnrichmentFactLedgerClient {
 
-    public record FactWriteOutcome(boolean accepted, boolean stored, String status, String band, String error) {
+    public record FactWriteOutcome(
+            boolean accepted,
+            boolean stored,
+            String status,
+            String band,
+            String error,
+            boolean retryable,
+            Integer httpStatus) {
         public static FactWriteOutcome ok(boolean stored, String status, String band) {
-            return new FactWriteOutcome(true, stored, status, band, null);
+            return new FactWriteOutcome(true, stored, status, band, null, false, 200);
         }
 
         public static FactWriteOutcome failed(String error) {
-            return new FactWriteOutcome(false, false, null, null, error);
+            return new FactWriteOutcome(false, false, null, null, error, true, null);
+        }
+
+        public static FactWriteOutcome terminalRejection(int httpStatus, String error) {
+            return new FactWriteOutcome(false, false, null, null, error, false, httpStatus);
+        }
+
+        public static FactWriteOutcome transientFailure(Integer httpStatus, String error) {
+            return new FactWriteOutcome(false, false, null, null, error, true, httpStatus);
         }
     }
 
@@ -74,16 +90,27 @@ public class EnrichmentFactLedgerClient {
             JsonNode envelope = objectMapper.readTree(raw);
             if (!envelope.path("success").asBoolean(true)) {
                 String msg = envelope.path("message").asText("Fact ledger rejected proposal");
-                return FactWriteOutcome.failed(msg);
+                return FactWriteOutcome.terminalRejection(200, msg);
             }
             JsonNode data = envelope.path("data");
             boolean stored = data.path("stored").asBoolean(true);
             String status = data.hasNonNull("status") ? data.get("status").asText() : null;
             String band = data.hasNonNull("band") ? data.get("band").asText() : null;
             return FactWriteOutcome.ok(stored, status, band);
+        } catch (RestClientResponseException ex) {
+            int statusCode = ex.getStatusCode().value();
+            boolean transientStatus = statusCode == 408 || statusCode == 429 || statusCode >= 500;
+            if (transientStatus) {
+                log.warn("Transient fact ledger write failure (HTTP {}) for {} {}: {}",
+                        statusCode, subjectType, subjectId, ex.getMessage());
+                return FactWriteOutcome.transientFailure(statusCode, ex.getMessage());
+            }
+            log.info("Terminal fact ledger rejection (HTTP {}) for {} {}: {}",
+                    statusCode, subjectType, subjectId, ex.getMessage());
+            return FactWriteOutcome.terminalRejection(statusCode, ex.getMessage());
         } catch (RestClientException | IOException ex) {
-            log.warn("Fact ledger write failed for {} {}: {}", subjectType, subjectId, ex.getMessage());
-            return FactWriteOutcome.failed(ex.getMessage());
+            log.warn("Transient fact ledger write failure for {} {}: {}", subjectType, subjectId, ex.getMessage());
+            return FactWriteOutcome.transientFailure(null, ex.getMessage());
         }
     }
 
@@ -106,6 +133,10 @@ public class EnrichmentFactLedgerClient {
         for (FactEvidenceBody ev : proposal.evidence()) {
             if (ev == null || ev.kind() == null || !EnrichmentModels.VALID_EVIDENCE_KINDS.contains(ev.kind())) {
                 throw new IllegalArgumentException("unsupported ADR-028 evidence kind: " + (ev == null ? null : ev.kind()));
+            }
+            if (ev.primaryObservationKey() != null && ev.primaryObservationKey().length() > EnrichmentModels.MAX_PRIMARY_OBSERVATION_KEY_LENGTH) {
+                throw new IllegalArgumentException(
+                        "primaryObservationKey exceeds max length " + EnrichmentModels.MAX_PRIMARY_OBSERVATION_KEY_LENGTH);
             }
         }
     }

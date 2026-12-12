@@ -11,5 +11,18 @@ public record PolicyBreach(
         String actual,
         String limit,
         BreachEffect effect,
-        String reasonCode) {
+        String reasonCode,
+        String periodId) {
+
+    /** Backward-compatible 7-argument constructor for quote-level breaches without a period identifier. */
+    public PolicyBreach(
+            Long policyId,
+            Integer policyVersion,
+            ThresholdType thresholdType,
+            String actual,
+            String limit,
+            BreachEffect effect,
+            String reasonCode) {
+        this(policyId, policyVersion, thresholdType, actual, limit, effect, reasonCode, null);
+    }
 }

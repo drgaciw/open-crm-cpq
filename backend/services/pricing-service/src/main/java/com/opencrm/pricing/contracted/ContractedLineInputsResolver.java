@@ -48,6 +48,7 @@ public class ContractedLineInputsResolver {
             throw new IllegalStateException("Contracted price " + price.id() + " has no unit price");
         }
         return new LineInputs(base.productExternalId(), base.quantity(), base.listUnitPrice(), price.unitPrice(),
-                base.volumeTiers(), base.adjustments(), base.unitCost(), base.guidance());
+                base.volumeTiers(), base.adjustments(), base.unitCost(), base.guidance(),
+                price.applicationMode(), price.allowedAdjustments());
     }
 }

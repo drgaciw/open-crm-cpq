@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.audit.AuditTrailService;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.contracted.ContractedPriceDto;
 import com.opencrm.pricing.contracted.ContractedPriceLookup;
 import com.opencrm.pricing.cost.CostBasisLookup;
@@ -150,6 +151,30 @@ class QuantityPoolingTest {
         contract("A", "deal2", "10");
         schedule.countFinal(false).terms(Map.of("id-A", new Terms("deal2", Mode.FINAL, Set.of()), "id-B", base));
         assertThat(total(price(a, b))).isEqualByComparingTo("1100");
+        schedule.countFinal(true);
+        assertThat(total(price(a, b))).isEqualByComparingTo("1050");
+    }
+
+    @Test
+    void n2Ac2_poolCannotWidenExplicitContractPermissionsOrResolveTwice() {
+        execution.setContractedPriceLookup(contracts);
+        var terms = new Terms("deal", Mode.BASE, Set.of("T100", "promo"));
+        schedule.terms(Map.of("id-A", terms, "id-B", terms))
+                .discounts(List.of(new Discount("promo", 1, null, decimal(".20"))));
+        when(contracts.find("AC", "A", "USD", JAN)).thenReturn(Optional.of(new ContractedPriceDto(
+                "id-A", "AC", "A", "USD", decimal("10"), JAN, null, "deal", null,
+                ContractedPriceApplicationMode.FINAL, List.of())));
+        when(contracts.find("AC", "B", "USD", JAN)).thenReturn(Optional.of(new ContractedPriceDto(
+                "id-B", "AC", "B", "USD", decimal("10"), JAN, null, "deal", null,
+                ContractedPriceApplicationMode.BASE, List.of("TIER_VOLUME"))));
+        var a = line("1", "A", 60);
+        var b = line("2", "B", 50);
+        var result = price(a, b);
+        verify(contracts).find("AC", "A", "USD", JAN);
+        verify(contracts).find("AC", "B", "USD", JAN);
+        assertThat(result.getLineResults().getFirst().getPool().reasons()).contains("FINAL");
+        assertThat(result.getLineResults().getLast().getPool().members()).containsExactly("2");
+        assertThat(total(result)).isEqualByComparingTo("1100");
         schedule.countFinal(true);
         assertThat(total(price(a, b))).isEqualByComparingTo("1050");
     }

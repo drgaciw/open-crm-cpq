@@ -8,6 +8,7 @@ import com.opencrm.ai.task.AgentTaskEnqueue;
 import com.opencrm.ai.task.AgentTaskService;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.security.test.TestTokens;
+import com.opencrm.security.web.EntraRoleAuthorities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -151,6 +152,68 @@ class EnrichmentTriggerAndControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().getErrorCode()).isEqualTo(EnrichmentController.INVALID_SUBJECT_CODE);
         verifyNoInteractions(taskService);
+    }
+
+    @Test
+    void internalEventIntakeEnqueuesWhenEnabledAndFailsClosedWhenDisabled() {
+        signInService("crm-service", EntraRoleAuthorities.authorityFor("Internal.Invoke"));
+        String contactEvent = "{\"tenantId\":\"" + TENANT_A + "\",\"contactId\":42,\"name\":\"Ada\",\"domain\":\"acme.example\"}";
+        String orgEvent = "{\"tenantId\":\"" + TENANT_A + "\",\"organizationId\":99,\"name\":\"Acme\",\"website\":\"https://acme.example\"}";
+
+        // Disabled by default -> fail closed 403 ENRICHMENT_DISABLED
+        ResponseEntity<ApiResponse<ReEnrichResponse>> disabledResp = controller.ingestContactCreatedEvent(contactEvent);
+        assertThat(disabledResp.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(disabledResp.getBody().getErrorCode()).isEqualTo(EnrichmentController.ENRICHMENT_DISABLED_CODE);
+        verifyNoInteractions(taskService);
+
+        // Enabled for TENANT_A -> 202 ACCEPTED and durable task enqueued
+        properties.setEnabled(true);
+        properties.setEnabledTenants(Set.of(TENANT_A));
+
+        ResponseEntity<ApiResponse<ReEnrichResponse>> contactResp = controller.ingestContactCreatedEvent(contactEvent);
+        assertThat(contactResp.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(contactResp.getBody().getData().kind()).isEqualTo("enrichment.contact");
+        assertThat(contactResp.getBody().getData().subjectId()).isEqualTo("42");
+
+        ResponseEntity<ApiResponse<ReEnrichResponse>> orgResp = controller.ingestOrganizationCreatedEvent(orgEvent);
+        assertThat(orgResp.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(orgResp.getBody().getData().kind()).isEqualTo("enrichment.organization");
+        assertThat(orgResp.getBody().getData().subjectId()).isEqualTo("99");
+    }
+
+    @Test
+    void internalEventIntakeRejectsAnonymousNonInternalCallerAndMalformedJson() {
+        String contactEvent = "{\"tenantId\":\"" + TENANT_A + "\",\"contactId\":42}";
+
+        // Anonymous -> 401
+        SecurityContextHolder.clearContext();
+        assertThat(controller.ingestContactCreatedEvent(contactEvent).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        // Regular user without Internal.Invoke -> 403
+        signIn(TENANT_A);
+        assertThat(controller.ingestContactCreatedEvent(contactEvent).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        // Internal.Invoke with invalid payload -> 400
+        signInService("crm-service", EntraRoleAuthorities.authorityFor("Internal.Invoke"));
+        assertThat(controller.ingestContactCreatedEvent("{\"tenantId\":\"" + TENANT_A + "\"}").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        verifyNoInteractions(taskService);
+    }
+
+    private static void signInService(String clientId, String authority) {
+        Jwt jwt = Jwt.withTokenValue("service-token")
+                .header("alg", "none")
+                .issuer(TestTokens.ISSUER)
+                .subject(clientId)
+                .claim("idtyp", "app")
+                .claim("azp", clientId)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(300))
+                .build();
+        JwtAuthenticationToken auth = new JwtAuthenticationToken(jwt, List.of(() -> authority));
+        SecurityContextHolder.getContext().setAuthentication(auth);
     }
 
     private static void signIn(String tenantId) {

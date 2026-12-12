@@ -209,6 +209,24 @@ class ApprovalMatrixBffTest {
     }
 
     @Test
+    @DisplayName("DRG-998: submit without a tenant claim is 403 TENANT_REQUIRED (parity with inbox/DRG-993)")
+    void submitWithoutTenantIsForbidden() {
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn(null);
+            assertThatThrownBy(() -> bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder()
+                    .verdict("REQUIRES_APPROVAL")
+                    .build()))
+                    .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo("TENANT_REQUIRED");
+                        assertThat(ex.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+                    });
+        }
+        verify(quotes, never()).findByIdAndTenantIdAndDeletedFalse(any(), any());
+        verify(policyEvaluation, never()).evaluate(any());
+        verify(routing, never()).submitMatrix(any());
+    }
+
+    @Test
     @DisplayName("the inbox without a tenant claim is 403 TENANT_REQUIRED and routing is not called")
     void inboxWithoutTenantIsForbidden() {
         try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {

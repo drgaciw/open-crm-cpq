@@ -6,6 +6,7 @@ import com.opencrm.common.event.dto.QuoteLineAddedEvent;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.approval.QuoteVisibility;
+import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -263,6 +264,7 @@ public class QuoteLineItemService {
         RampScheduleAttacher.PreparedRampSchedule prepared = rampScheduleAttacher.prepare(quote, request);
         advanceQuoteVersion(quote);
         String previousAuthoring = authoringFingerprint(quote);
+        String previousLineCommercial = lineCommercialKey(item);
 
         item.setProductExternalId(request.getProductExternalId());
         item.setProductName(request.getProductName());
@@ -280,7 +282,8 @@ public class QuoteLineItemService {
 
         boolean unchangedBoundAuthoring = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote) != null
                 && previousAuthoring.equals(authoringFingerprint(quote));
-        if (!unchangedBoundAuthoring) {
+        boolean commercialChanged = !previousLineCommercial.equals(lineCommercialKey(item));
+        if (!unchangedBoundAuthoring && commercialChanged) {
             item.setUnitPrice(request.getListPrice());
             item.setNetPrice(request.getListPrice());
             item.setExtendedAmount(request.getListPrice().multiply(BigDecimal.valueOf(request.getQuantity())));
@@ -290,7 +293,7 @@ public class QuoteLineItemService {
         }
 
         QuoteLineItem saved = lineItemRepository.save(item);
-        if (!unchangedBoundAuthoring) {
+        if (!unchangedBoundAuthoring && commercialChanged) {
             rampScheduleGuard.invalidateOnEdit(quote, previousAuthoring);
             recalculateQuoteTotals(quote);
         }
@@ -314,6 +317,11 @@ public class QuoteLineItemService {
         quote.setTotalDiscount(totalDiscount);
         quote.setTotalAmount(subtotal.subtract(totalDiscount));
         quote.setPriceStale(true);
+        if (quote.getApprovalState() == ApprovalState.APPROVED) {
+            quote.setApprovalState(ApprovalState.NONE);
+            quote.setApprovalSubmissionId(null);
+            quote.setApprovalSubmissionVersion(null);
+        }
         if (items.stream().anyMatch(RampScheduleViews::hasSteps)
                 || com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote) != null) {
             quote.setRampScheduleStale(true);
@@ -385,6 +393,30 @@ public class QuoteLineItemService {
     private String authoringFingerprint(Quote quote) {
         return com.opencrm.quote.ramp.RampPricingSnapshot.authoringFingerprint(quote,
                 lineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(quote.getId()));
+    }
+
+    private static String lineCommercialKey(QuoteLineItem item) {
+        StringBuilder sb = new StringBuilder(128);
+        sb.append(Objects.toString(item.getProductExternalId(), "")).append('\u001f')
+                .append(Objects.toString(item.getProductType(), "")).append('\u001f')
+                .append(Objects.toString(item.getLineItemType(), "")).append('\u001f')
+                .append(item.getQuantity()).append('\u001f')
+                .append(Objects.toString(item.getUnitOfMeasure(), "")).append('\u001f')
+                .append(item.getListPrice() == null ? "null" : item.getListPrice().stripTrailingZeros().toPlainString()).append('\u001f')
+                .append(Objects.toString(item.getBillingFrequency(), "")).append('\u001f')
+                .append(Objects.toString(item.getSourceSubscriptionLineUuid(), "")).append('\u001f')
+                .append(Objects.toString(item.getHybridMigrationJson(), "")).append('\u001f');
+        for (com.opencrm.quote.ramp.QuoteRampStep step : RampScheduleViews.activeSteps(item)) {
+            sb.append(step.getSequence()).append(':')
+                    .append(step.getStartMonth()).append(':')
+                    .append(step.getMonths()).append(':')
+                    .append(step.getQuantity()).append(':')
+                    .append(Objects.toString(step.getPriceBasis(), "")).append(':')
+                    .append(step.getUnitPrice() == null ? "null" : step.getUnitPrice().stripTrailingZeros().toPlainString()).append(':')
+                    .append(step.getDiscountFraction() == null ? "null" : step.getDiscountFraction().stripTrailingZeros().toPlainString())
+                    .append(';');
+        }
+        return sb.toString();
     }
 
     private QuoteLineItemDto toDto(QuoteLineItem item) {

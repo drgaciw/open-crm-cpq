@@ -3,6 +3,7 @@ package com.opencrm.pricing.pooling;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.contracted.ContractedPriceLookup;
 import com.opencrm.pricing.cost.CostBasisLookup;
 import com.opencrm.pricing.cost.UnitCost;
@@ -84,6 +85,10 @@ public class QuantityPooling {
             }
             ContractedUnitPrice price = prices.get(sku);
             Terms terms = price == null ? null : policy.terms().get(price.contractedPriceId());
+            // A schedule can restrict a contract, but cannot make a FINAL line qualify as BASE.
+            if (terms != null && price.applicationMode() == ContractedPriceApplicationMode.FINAL) {
+                terms = new Terms(terms.agreement(), Mode.FINAL, Set.of());
+            }
             String scope = switch (policy.scope()) {
                 case LINE -> line.lineId();
                 case BUNDLE -> line.bundleId();
@@ -164,7 +169,8 @@ public class QuantityPooling {
                             || (terms != null && !terms.agreement().equals(price.agreementReference()))) {
                         throw invalid("Contract inputs do not match the pool schedule");
                     }
-                    prices.put(sku, new ContractedUnitPrice(price.unitPrice(), price.id()));
+                    prices.put(sku, new ContractedUnitPrice(price.unitPrice(), price.id(),
+                            price.applicationMode(), price.allowedAdjustments()));
                 }));
         return prices;
     }
@@ -186,7 +192,9 @@ public class QuantityPooling {
         BigDecimal base = contract == null ? member.list() : contract;
         String sku = member.product().getExternalId();
         WaterfallExecution result = executor.execute(procedure, new LineInputs(sku, selector, member.list(),
-                contract, apply ? List.of(tier) : List.of(), recipient ? policy.adjustments(terms) : List.of(), null, null));
+                contract, apply ? List.of(tier) : List.of(), recipient ? policy.adjustments(terms) : List.of(), null, null,
+                member.contract() == null ? null : member.contract().applicationMode(),
+                member.contract() == null ? List.of() : member.contract().allowedAdjustments()));
         BigDecimal net = result.netUnitPrice();
         List<String> reasons = new ArrayList<>();
         reasons.add(contract == null ? "NO_CONTRACT" : "CONTRACT_SUPERSEDES_LIST");
@@ -198,7 +206,7 @@ public class QuantityPooling {
         else if (terms != null && terms.mode() == Mode.FINAL) reasons.add("FINAL");
         else if (!recipient) reasons.add("QUALIFIER_ONLY");
         else if (tier == null) reasons.add("BELOW_TIER");
-        else if (!apply) reasons.add("TIER_NOT_PERMITTED");
+        else if (result.elements().stream().noneMatch(e -> e.stage() == TIER_VOLUME)) reasons.add("TIER_NOT_PERMITTED");
         if (policy.ceiling() != null && member.list().signum() > 0
                 && member.list().subtract(net).compareTo(member.list().multiply(policy.ceiling())) > 0) {
             reasons.add("DISCOUNT_CEILING");

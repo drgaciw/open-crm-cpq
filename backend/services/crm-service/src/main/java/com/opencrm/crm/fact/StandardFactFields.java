@@ -26,6 +26,17 @@ public final class StandardFactFields {
         };
     }
 
+    /**
+     * DRG-513 A4.2: verified ownership and identity-link fields where any conflict against existing human-entered
+     * or verified-applied data enters steward hold ({@code UNRESOLVED}) instead of auto-apply or auto-merge.
+     */
+    public static boolean ownershipOrIdentity(String fieldKey) {
+        return switch (canonical(fieldKey)) {
+            case "email", "phone", "organizationid", "parentorganizationid", "ownerid", "accountid" -> true;
+            default -> false;
+        };
+    }
+
     public static boolean reparent(FactSubjectType subjectType, String fieldKey) {
         return subjectType == FactSubjectType.ORGANIZATION
                 && "parentorganizationid".equals(canonical(fieldKey));

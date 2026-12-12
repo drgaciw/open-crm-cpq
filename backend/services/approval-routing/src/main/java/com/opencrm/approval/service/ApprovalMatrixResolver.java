@@ -41,6 +41,21 @@ public final class ApprovalMatrixResolver {
     }
 
     public record ResolvedRoute(long matrixId, int matrixVersion, List<ResolvedStep> steps) {
+
+        /**
+         * DRG-1025 (A8): Ordered distinct union of every approver tier required across all resolved steps.
+         */
+        public List<QuoteApprovalTier> requiredTiers() {
+            Set<QuoteApprovalTier> tiers = new LinkedHashSet<>();
+            if (steps != null) {
+                for (ResolvedStep step : steps) {
+                    if (step != null && step.roles() != null) {
+                        tiers.addAll(step.roles());
+                    }
+                }
+            }
+            return List.copyOf(tiers);
+        }
     }
 
     /** The breach facts the matrix uses. Amount selects the band. The approver role is not an input. */

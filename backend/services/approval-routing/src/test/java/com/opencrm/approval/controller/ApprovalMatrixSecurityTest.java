@@ -146,6 +146,65 @@ class ApprovalMatrixSecurityTest {
                 .andExpect(jsonPath("$.errorCode").value("REQUESTER_MUST_BE_A_USER"));
     }
 
+    @Test
+    @DisplayName("DRG-998: authenticated missing-tenant returns 403 TENANT_REQUIRED across define, getById, and submit; anonymous stays 401; role runs first")
+    void missingTenantReturns403ParityAcrossMatrixRoutes() throws Exception {
+        String defineBody = """
+                {"name":"route","rules":[{"breachType":"DISCOUNT_PERCENT","stepOrder":1,"stepMode":"SERIAL","approverRole":"DEAL_DESK"}]}
+                """;
+        // Anonymous stays 401
+        mvc.perform(post("/api/v1/approvals/matrices").contentType(MediaType.APPLICATION_JSON).content(defineBody))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/approvals/matrices/1"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/approvals/matrix-submissions").contentType(MediaType.APPLICATION_JSON).content(body(null)))
+                .andExpect(status().isUnauthorized());
+
+        // Role check runs before missing-tenant check
+        String repNoTid = TestTokens.user("rep-no-tid", "CPQ.User").tenant("").bearer();
+        mvc.perform(post("/api/v1/approvals/matrices")
+                        .header(HttpHeaders.AUTHORIZATION, repNoTid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(defineBody))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("MATRIX_ROLE_REQUIRED"));
+        mvc.perform(get("/api/v1/approvals/matrices/1")
+                        .header(HttpHeaders.AUTHORIZATION, repNoTid))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("MATRIX_ROLE_REQUIRED"));
+        mvc.perform(post("/api/v1/approvals/matrix-submissions")
+                        .header(HttpHeaders.AUTHORIZATION, repNoTid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(null)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("SERVICE_CALLER_REQUIRED"));
+
+        // Authorized caller without tid gets 403 TENANT_REQUIRED with exact inbox error shape
+        String deskNoTid = TestTokens.user("desk-no-tid", "DealDesk").tenant("").bearer();
+        mvc.perform(post("/api/v1/approvals/matrices")
+                        .header(HttpHeaders.AUTHORIZATION, deskNoTid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(defineBody))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("A tenant claim is required"));
+        mvc.perform(get("/api/v1/approvals/matrices/1")
+                        .header(HttpHeaders.AUTHORIZATION, deskNoTid))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("A tenant claim is required"));
+
+        String svcNoTid = TestTokens.service("quote-service", "Internal.Invoke").tenant("").bearer();
+        mvc.perform(post("/api/v1/approvals/matrix-submissions")
+                        .header(HttpHeaders.AUTHORIZATION, svcNoTid)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(null)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("A tenant claim is required"));
+        verify(requests, never()).save(any());
+    }
+
     private static String body(String tenantOverride) {
         String tenant = tenantOverride == null ? "00000000-0000-4000-8000-00000000c0de" : tenantOverride;
         return """

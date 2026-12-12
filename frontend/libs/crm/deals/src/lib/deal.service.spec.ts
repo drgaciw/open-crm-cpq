@@ -252,4 +252,39 @@ describe('DealService', () => {
     expect(service.loading()).toBe(false);
     expect(service.error()).toContain('Invalid opportunity identifier');
   });
+
+  it('getSellerReadiness calls GET /api/v1/deals/analytics/readiness with dealId and horizon params (DRG-684)', async () => {
+    const promise = firstValueFrom(
+      service.getSellerReadiness({ dealId: 42, horizon: 'CURRENT_QUARTER' }),
+    );
+    const req = httpMock.expectOne(
+      (r) =>
+        r.url === '/api/v1/deals/analytics/readiness' &&
+        r.params.get('dealId') === '42' &&
+        r.params.get('horizon') === 'CURRENT_QUARTER' &&
+        !r.params.has('leadId'),
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      targetType: 'DEAL',
+      horizon: 'CURRENT_QUARTER',
+      readinessLabel: 'Qualification Readiness',
+      calibratedOutcomeModelApproved: false,
+      forecastProbabilityUnchanged: true,
+      readinessScore: 80,
+      evidenceAgeDays: 1,
+      contributingFacts: [],
+      missingItems: ['Purchase authority / buyer role not confirmed'],
+      nextPlaybookQuestion: 'Confirm buyer role.',
+      closeWonGuard: 'OPPORTUNITY_WON_REQUIRES_ACCEPTED_QUOTE',
+      assessments: [],
+    });
+
+    await expect(promise).resolves.toMatchObject({
+      readinessScore: 80,
+      readinessLabel: 'Qualification Readiness',
+      calibratedOutcomeModelApproved: false,
+      forecastProbabilityUnchanged: true,
+    });
+  });
 });

@@ -2,7 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Observable, of, throwError } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { AssetDto, SubscriptionDto } from '@frontend/shared-models';
 import { ContractDetailComponent } from './contract-detail.component';
 import { ContractService } from '../contract.service';
@@ -12,19 +13,39 @@ describe('ContractDetailComponent', () => {
   let fixture: ComponentFixture<ContractDetailComponent>;
   let get: ReturnType<typeof vi.fn>;
   let assets: ReturnType<typeof vi.fn>;
+  let activate: ReturnType<typeof vi.fn>;
+  let suspend: ReturnType<typeof vi.fn>;
+  let cancel: ReturnType<typeof vi.fn>;
+  let assetHistory: ReturnType<typeof vi.fn>;
+  let assetSupersedeChain: ReturnType<typeof vi.fn>;
+  let dialogOpen: ReturnType<typeof vi.fn>;
 
   async function render(
     contract: Observable<SubscriptionDto> = of(MOCK_CONTRACTS[0]),
     assetAnswer: Observable<AssetDto[]> = of(MOCK_ASSETS),
+    dialogResult: Observable<boolean | undefined> = of(true),
   ) {
     get = vi.fn().mockReturnValue(contract);
     assets = vi.fn().mockReturnValue(assetAnswer);
+    activate = vi.fn().mockReturnValue(of({ ...MOCK_CONTRACTS[0], status: 'ACTIVE' }));
+    suspend = vi.fn().mockReturnValue(of({ ...MOCK_CONTRACTS[0], status: 'SUSPENDED' }));
+    cancel = vi.fn().mockReturnValue(of({ ...MOCK_CONTRACTS[0], status: 'CANCELLED' }));
+    assetHistory = vi.fn().mockReturnValue(of([]));
+    assetSupersedeChain = vi
+      .fn()
+      .mockReturnValue(of({ assetId: 'a-31', direction: 'both', predecessors: [], successors: [] }));
+    dialogOpen = vi.fn().mockReturnValue({ afterClosed: () => dialogResult });
+
     await TestBed.configureTestingModule({
       imports: [ContractDetailComponent],
       providers: [
         provideRouter([]),
         provideNoopAnimations(),
-        { provide: ContractService, useValue: { get, assets } },
+        {
+          provide: ContractService,
+          useValue: { get, assets, activate, suspend, cancel, assetHistory, assetSupersedeChain },
+        },
+        { provide: MatDialog, useValue: { open: dialogOpen } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '7' }) } } },
       ],
     }).compileComponents();
@@ -37,8 +58,10 @@ describe('ContractDetailComponent', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const text = () => el().textContent?.replace(/\s+/g, ' ') ?? '';
   const field = (label: string) =>
-    Array.from(el().querySelectorAll('dt')).find((dt) => dt.textContent?.trim() === label)
-      ?.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim();
+    Array.from(el().querySelectorAll('dt'))
+      .find((dt) => dt.textContent?.trim() === label)
+      ?.nextElementSibling?.textContent?.replace(/\s+/g, ' ')
+      .trim();
 
   it('loads the contract named in the route and its assets', async () => {
     await render();
@@ -100,20 +123,18 @@ describe('ContractDetailComponent', () => {
   it('goes back to the contract list', async () => {
     await render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const back = Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.includes('Back to contracts')) as HTMLButtonElement;
+    const back = Array.from(el().querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Back to contracts'),
+    ) as HTMLButtonElement;
     back.click();
     expect(navigate).toHaveBeenCalledWith(['/contracts']);
   });
 
   it('navigates to the contract amendments list using the CAM contractId UUID when linked', async () => {
     const camContractId = '22222222-2222-4222-8222-222222222222';
-    await render(
-      of({ ...MOCK_CONTRACTS[0], contractId: camContractId } as SubscriptionDto),
-    );
+    await render(of({ ...MOCK_CONTRACTS[0], contractId: camContractId } as SubscriptionDto));
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const amendmentsBtn = el().querySelector(
-      '[data-testid="open-contract-amendments"]',
-    ) as HTMLButtonElement;
+    const amendmentsBtn = el().querySelector('[data-testid="open-contract-amendments"]') as HTMLButtonElement;
     expect(amendmentsBtn).toBeTruthy();
     expect(amendmentsBtn.disabled).toBe(false);
     expect(el().querySelector('[data-testid="amendment-contract-id-missing"]')).toBeNull();
@@ -124,9 +145,7 @@ describe('ContractDetailComponent', () => {
   it('disables Amendments and surfaces a notice when the subscription has no CAM contractId UUID', async () => {
     await render(of(MOCK_CONTRACTS[0]));
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const amendmentsBtn = el().querySelector(
-      '[data-testid="open-contract-amendments"]',
-    ) as HTMLButtonElement;
+    const amendmentsBtn = el().querySelector('[data-testid="open-contract-amendments"]') as HTMLButtonElement;
     expect(amendmentsBtn).toBeTruthy();
     expect(amendmentsBtn.disabled).toBe(true);
     expect(el().querySelector('[data-testid="amendment-contract-id-missing"]')?.textContent).toContain(
@@ -139,18 +158,110 @@ describe('ContractDetailComponent', () => {
   it('refuses to forward a non-UUID contractId (such as numeric subscription id) to amendment routes', async () => {
     await render(of({ ...MOCK_CONTRACTS[0], contractId: '7' } as SubscriptionDto));
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    const amendmentsBtn = el().querySelector(
-      '[data-testid="open-contract-amendments"]',
-    ) as HTMLButtonElement;
+    const amendmentsBtn = el().querySelector('[data-testid="open-contract-amendments"]') as HTMLButtonElement;
     expect(amendmentsBtn.disabled).toBe(true);
     expect(el().querySelector('[data-testid="amendment-contract-id-missing"]')).toBeTruthy();
     fixture.componentInstance.openAmendments();
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('is read-only: it offers no lifecycle action', async () => {
+  it('activates a PENDING contract after confirmation, updates status, and refreshes assets', async () => {
+    await render(of(MOCK_CONTRACTS[0]));
+    const activateBtn = el().querySelector('[data-testid="contract-action-activate"]') as HTMLButtonElement;
+    const suspendBtn = el().querySelector('[data-testid="contract-action-suspend"]') as HTMLButtonElement;
+    expect(activateBtn.disabled).toBe(false);
+    expect(suspendBtn.disabled).toBe(true);
+
+    activateBtn.click();
+    fixture.detectChanges();
+    expect(dialogOpen).toHaveBeenCalledTimes(1);
+    expect(activate).toHaveBeenCalledWith(7);
+    expect(field('Status')).toBe('Active');
+    expect(el().querySelector('[data-testid="lifecycle-feedback"]')?.textContent).toContain('activated');
+    expect(assets).toHaveBeenCalledTimes(2);
+  });
+
+  it('suspends and terminates an ACTIVE contract after confirmation', async () => {
+    await render(of({ ...MOCK_CONTRACTS[1], id: 7 }));
+    const suspendBtn = el().querySelector('[data-testid="contract-action-suspend"]') as HTMLButtonElement;
+    const cancelBtn = el().querySelector('[data-testid="contract-action-cancel"]') as HTMLButtonElement;
+    expect(suspendBtn.disabled).toBe(false);
+    expect(cancelBtn.disabled).toBe(false);
+
+    suspendBtn.click();
+    fixture.detectChanges();
+    expect(suspend).toHaveBeenCalledWith(7);
+    expect(field('Status')).toBe('Suspended');
+
+    cancelBtn.click();
+    fixture.detectChanges();
+    expect(cancel).toHaveBeenCalledWith(7);
+    expect(field('Status')).toBe('Cancelled');
+  });
+
+  it('does not call the API when the confirmation dialog is cancelled', async () => {
+    await render(of(MOCK_CONTRACTS[0]), of(MOCK_ASSETS), of(false));
+    const activateBtn = el().querySelector('[data-testid="contract-action-activate"]') as HTMLButtonElement;
+    activateBtn.click();
+    fixture.detectChanges();
+    expect(dialogOpen).toHaveBeenCalledTimes(1);
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('sets aria-busy and disables actions while a lifecycle mutation is in flight', async () => {
+    await render(of(MOCK_CONTRACTS[0]));
+    const pending$ = new Subject<SubscriptionDto>();
+    activate.mockReturnValue(pending$);
+
+    const activateBtn = el().querySelector('[data-testid="contract-action-activate"]') as HTMLButtonElement;
+    activateBtn.click();
+    fixture.detectChanges();
+
+    expect(el().querySelector('.header-actions')?.getAttribute('aria-busy')).toBe('true');
+    expect(activateBtn.disabled).toBe(true);
+    expect(activateBtn.textContent).toContain('Activating…');
+
+    pending$.next({ ...MOCK_CONTRACTS[0], status: 'ACTIVE' });
+    pending$.complete();
+    fixture.detectChanges();
+    expect(el().querySelector('.header-actions')?.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('displays clear alert banners on 403 permission denied and 409 state conflict', async () => {
+    await render(of(MOCK_CONTRACTS[0]));
+    activate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+    (el().querySelector('[data-testid="contract-action-activate"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="lifecycle-error"]')?.getAttribute('role')).toBe('alert');
+    expect(el().querySelector('[data-testid="lifecycle-error"]')?.textContent).toContain('403');
+
+    activate.mockReturnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 409, error: { message: 'Can only activate PENDING subscriptions' } }),
+      ),
+    );
+    (el().querySelector('[data-testid="contract-action-activate"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="lifecycle-error"]')?.textContent).toContain('409');
+    expect(el().querySelector('[data-testid="lifecycle-error"]')?.textContent).toContain(
+      'Can only activate PENDING subscriptions',
+    );
+  });
+
+  it('opens the read-only Asset History & Supersede-Chain drawer from the contract assets table', async () => {
+    await render();
+    const historyBtn = el().querySelector('[data-testid="open-asset-history"]') as HTMLButtonElement;
+    expect(historyBtn.getAttribute('aria-label')).toContain('ANALYTICS-PRO');
+    historyBtn.click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="asset-history-drawer"]')).toBeTruthy();
+    expect(assetHistory).toHaveBeenCalledWith('a-31');
+    expect(assetSupersedeChain).toHaveBeenCalledWith('a-31', 'both');
+  });
+
+  it('keeps retired/held actions (renew, edit, delete) strictly absent', async () => {
     await render();
     const buttons = Array.from(el().querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
-    expect(buttons.filter((b) => /activate|suspend|cancel|renew|edit|delete/i.test(b))).toEqual([]);
+    expect(buttons.filter((b) => /renew|edit|delete/i.test(b))).toEqual([]);
   });
 });

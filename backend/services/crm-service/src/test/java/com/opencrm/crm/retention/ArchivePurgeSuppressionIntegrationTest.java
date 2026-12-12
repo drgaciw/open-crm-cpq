@@ -435,6 +435,77 @@ class ArchivePurgeSuppressionIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM contacts WHERE id = ?", Integer.class, child.getId())).isEqualTo(0);
     }
 
+    @Test
+    @DisplayName("PR #1385 Codex #2: purging CONTACT and ORGANIZATION cleans up V30 contact_capture_suggestions without FK violation")
+    void purgeCleansUpContactCaptureSuggestionsWithoutForeignKeyViolation() throws Exception {
+        signIn(FixtureTenants.A, "oid-admin-1");
+
+        Organization org = organizationRepository.saveAndFlush(Organization.builder()
+                .name("Capture Cleanup Corp")
+                .websiteDomain("capture-cleanup.example")
+                .build());
+        ContactDto contact = contactService.create(ContactCreateRequest.builder()
+                .firstName("Dana")
+                .lastName("Capture")
+                .email("dana@capture-cleanup.example")
+                .organizationId(org.getId())
+                .build());
+
+        Long connId = jdbc.queryForObject(
+                """
+                INSERT INTO mailbox_connections
+                    (tenant_id, user_id, provider, mailbox_email, oauth_scopes, status)
+                VALUES (?, 'oid-admin-1', 'GOOGLE', 'rep@capture-cleanup.example', 'gmail.readonly', 'CONNECTED')
+                RETURNING id
+                """,
+                Long.class,
+                FixtureTenants.A);
+
+        jdbc.update(
+                """
+                INSERT INTO contact_capture_suggestions
+                    (tenant_id, mailbox_connection_id, email, display_name, inferred_domain,
+                     inferred_organization_id, source_type, source_ref, status, created_contact_id)
+                VALUES (?, ?, 'dana@capture-cleanup.example', 'Dana Capture', 'capture-cleanup.example',
+                        ?, 'EMAIL', 'msg-1', 'APPROVED', ?)
+                """,
+                FixtureTenants.A, connId, org.getId(), contact.getId());
+        jdbc.update(
+                """
+                INSERT INTO contact_capture_suggestions
+                    (tenant_id, mailbox_connection_id, email, display_name, inferred_domain,
+                     inferred_organization_id, source_type, source_ref, status)
+                VALUES (?, ?, 'other@capture-cleanup.example', 'Other Person', 'capture-cleanup.example',
+                        ?, 'EMAIL', 'msg-2', 'PENDING')
+                """,
+                FixtureTenants.A, connId, org.getId());
+
+        // Purge contact -> deletes matching contact_capture_suggestions row (clears created_contact_id FK and PII)
+        mockMvc.perform(post("/api/v1/retention/records/CONTACT/{id}/purge", contact.getUuid())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"onDemand\":true,\"reason\":\"DSAR erasure with capture suggestion\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM contacts WHERE id = ?", Integer.class, contact.getId())).isEqualTo(0);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM contact_capture_suggestions WHERE created_contact_id = ? OR LOWER(email) = LOWER(?)",
+                Integer.class, contact.getId(), "dana@capture-cleanup.example")).isEqualTo(0);
+
+        // Purge organization -> nulls inferred_organization_id on remaining suggestion row without FK violation
+        mockMvc.perform(post("/api/v1/retention/records/ORGANIZATION/{id}/purge", org.getUuid())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"onDemand\":true,\"reason\":\"Org erasure with capture suggestion\"}"))
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM organizations WHERE id = ?", Integer.class, org.getId())).isEqualTo(0);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM contact_capture_suggestions WHERE inferred_organization_id = ?",
+                Integer.class, org.getId())).isEqualTo(0);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM contact_capture_suggestions WHERE email = 'other@capture-cleanup.example' AND inferred_organization_id IS NULL",
+                Integer.class)).isEqualTo(1);
+    }
+
     private static boolean tableExists(Connection conn, String tableName) throws Exception {
         try (PreparedStatement ps = conn.prepareStatement("""
                 SELECT count(*) FROM information_schema.tables

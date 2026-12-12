@@ -95,6 +95,27 @@ export interface AssetHistoryEntryDto {
 }
 
 /**
+ * Mirrors: com.opencrm.contract.asset.SupersedeHopDto
+ * One step along a supersede chain. Distance 1 is the adjacent asset.
+ */
+export interface SupersedeHopDto {
+  assetId: string;
+  effectiveDate?: string | null;
+  distance: number;
+}
+
+/**
+ * Mirrors: com.opencrm.contract.asset.SupersedeChainDto
+ * Returned by GET /api/v1/assets/:id/supersede-chain?direction=both
+ */
+export interface SupersedeChainDto {
+  assetId: string;
+  direction: string;
+  predecessors: SupersedeHopDto[];
+  successors: SupersedeHopDto[];
+}
+
+/**
  * Mirrors: com.opencrm.contract.asset.UpcomingRenewalsReport
  * GET /api/v1/assets/reports/upcoming-renewals
  */

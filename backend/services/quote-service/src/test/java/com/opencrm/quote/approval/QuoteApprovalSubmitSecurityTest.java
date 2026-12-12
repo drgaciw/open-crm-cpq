@@ -37,6 +37,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -236,5 +237,32 @@ class QuoteApprovalSubmitSecurityTest {
             org.junit.jupiter.api.Assertions.assertEquals(404,
                     call(MATRIX, TestTokens.user("bob", role).tenant(OTHER_TENANT).bearer(), "{}"), role);
         }
+    }
+
+    @Test
+    @DisplayName("DRG-998: authenticated seller without tid gets 403 TENANT_REQUIRED; anonymous stays 401; role check runs first")
+    void missingTenantReturns403TenantRequiredWhileAnonymousIs401AndRoleRunsFirst() throws Exception {
+        mvc.perform(post(MATRIX).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+
+        // Role check runs before tenant check: Admin without tid is stopped in filter chain (no TENANT_REQUIRED body)
+        mvc.perform(post(MATRIX)
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("admin", "Admin").tenant("").bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        // Allowed seller role without tid reaches BFF and gets 403 TENANT_REQUIRED (parity with DRG-993)
+        for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO"}) {
+            mvc.perform(post(MATRIX)
+                            .header(HttpHeaders.AUTHORIZATION, TestTokens.user("bob", role).tenant("").bearer())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.errorCode").value("TENANT_REQUIRED"))
+                    .andExpect(jsonPath("$.message").value("A tenant claim is required"));
+        }
+        verify(QUOTES, never()).findByIdAndTenantIdAndDeletedFalse(any(), any());
     }
 }

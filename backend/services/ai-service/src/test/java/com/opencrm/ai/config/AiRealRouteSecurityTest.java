@@ -1,8 +1,13 @@
 package com.opencrm.ai.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.ai.decision.DecisionController;
+import com.opencrm.ai.decision.DecisionEvaluationService;
+import com.opencrm.ai.decision.DecisionRubricService;
 import com.opencrm.ai.enrichment.EnrichmentController;
 import com.opencrm.ai.enrichment.EnrichmentEventTrigger;
 import com.opencrm.ai.enrichment.EnrichmentProperties;
+import com.opencrm.ai.task.AgentTaskService;
 import com.opencrm.ai.ledger.AgentLedgerRepository;
 import com.opencrm.ai.ledger.AgentLedgerService;
 import com.opencrm.ai.ledger.LedgerTypes.Run;
@@ -114,7 +119,16 @@ class AiRealRouteSecurityTest {
             "PUT /api/v1/ai/selling-profile",
             "POST /api/v1/ai/selling-profile/ingest-url",
             "POST /api/v1/ai/enrichment/contacts/1/re-enrich",
-            "POST /api/v1/ai/enrichment/organizations/1/re-enrich");
+            "POST /api/v1/ai/enrichment/organizations/1/re-enrich",
+            "POST /api/v1/ai/enrichment/internal/events/contact-created",
+            "POST /api/v1/ai/enrichment/internal/events/organization-created",
+            "POST /api/v1/ai/decisions/rubrics",
+            "GET /api/v1/ai/decisions/rubrics/1",
+            "POST /api/v1/ai/decisions/rubrics/1/test",
+            "POST /api/v1/ai/decisions/rubrics/1/approve",
+            "POST /api/v1/ai/decisions/rubrics/1/activate",
+            "POST /api/v1/ai/decisions/rubrics/1/rollback",
+            "POST /api/v1/ai/decisions/evaluate");
 
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
@@ -162,7 +176,18 @@ class AiRealRouteSecurityTest {
 
         @Bean
         EnrichmentController enrichmentController() {
-            return new EnrichmentController(mock(EnrichmentEventTrigger.class), new EnrichmentProperties());
+            EnrichmentProperties props = new EnrichmentProperties();
+            EnrichmentEventTrigger trigger = new EnrichmentEventTrigger(
+                    mock(AgentTaskService.class), props, new ObjectMapper());
+            return new EnrichmentController(trigger, props);
+        }
+
+        @Bean
+        DecisionController decisionController() {
+            return new DecisionController(
+                    mock(DecisionRubricService.class),
+                    mock(DecisionEvaluationService.class),
+                    false);
         }
     }
 
@@ -224,7 +249,7 @@ class AiRealRouteSecurityTest {
         Set<String> declared = new TreeSet<>(DECLARED_OPEN);
         declared.addAll(DECLARED_GATED);
         assertEquals(declared, discoveredRoutes());
-        assertEquals(20, declared.size(), "declared route count");
+        assertEquals(29, declared.size(), "declared route count");
         assertEquals(0, context.getBeansOfType(RouterFunction.class).size(),
                 "functional routes cannot be enumerated here; add them to the inventory first");
     }
@@ -275,5 +300,47 @@ class AiRealRouteSecurityTest {
             assertEquals(404, status(route, other), "other tenant on " + route);
         }
         assertEquals(200, status("GET /api/v1/ai/runs/1", owner));
+    }
+
+    @Test
+    @DisplayName("enrichment internal event intake: Internal.Invoke reaches controller (400 invalid / 403 disabled), commercial roles rejected 403 by chain")
+    void enrichmentInternalEventIntakeSecurityThroughRealController() throws Exception {
+        String contactRoute = "POST /api/v1/ai/enrichment/internal/events/contact-created";
+        String orgRoute = "POST /api/v1/ai/enrichment/internal/events/organization-created";
+        String internalBearer = TestTokens.service("crm-service", "Internal.Invoke").bearer();
+        for (String route : List.of(contactRoute, orgRoute)) {
+            assertEquals(401, status(route, null), "anonymous on " + route);
+            assertEquals(403, status(route, TestTokens.user("bob", "CPQ.User").bearer()), "CPQ.User on " + route);
+            assertEquals(403, status(route, TestTokens.user("alice", "Admin").bearer()), "Admin on " + route);
+            // Internal.Invoke passes the security filter chain and reaches controller validation (400 on "{}")
+            assertEquals(400, status(route, internalBearer),
+                    "Internal.Invoke reaches controller validation on " + route);
+        }
+        // Valid payload with default opencrm.ai.enrichment.enabled=false -> fail-closed 403 ENRICHMENT_DISABLED
+        var contactResult = mvc.perform(MockMvcRequestBuilders.post("/api/v1/ai/enrichment/internal/events/contact-created")
+                .header(HttpHeaders.AUTHORIZATION, internalBearer)
+                .contentType("application/json")
+                .content("{\"tenantId\":\"" + TENANT_A + "\",\"contactId\":42}"))
+                .andReturn();
+        assertEquals(403, contactResult.getResponse().getStatus());
+        assertTrue(contactResult.getResponse().getContentAsString().contains(EnrichmentController.ENRICHMENT_DISABLED_CODE));
+
+        var orgResult = mvc.perform(MockMvcRequestBuilders.post("/api/v1/ai/enrichment/internal/events/organization-created")
+                .header(HttpHeaders.AUTHORIZATION, internalBearer)
+                .contentType("application/json")
+                .content("{\"tenantId\":\"" + TENANT_A + "\",\"organizationId\":99}"))
+                .andReturn();
+        assertEquals(403, orgResult.getResponse().getStatus());
+        assertTrue(orgResult.getResponse().getContentAsString().contains(EnrichmentController.ENRICHMENT_DISABLED_CODE));
+    }
+
+    @Test
+    @DisplayName("DRG-1069..1071 decision service fails closed 403 DECISION_SERVICE_DISABLED when flag is off by default")
+    void decisionServiceFailsClosedByDefault() throws Exception {
+        var result = mvc.perform(MockMvcRequestBuilders.get("/api/v1/ai/decisions/rubrics/deal-priority")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "Admin").tenant(TENANT_A).bearer()))
+                .andReturn();
+        assertEquals(403, result.getResponse().getStatus());
+        assertTrue(result.getResponse().getContentAsString().contains(DecisionController.DECISION_SERVICE_DISABLED));
     }
 }

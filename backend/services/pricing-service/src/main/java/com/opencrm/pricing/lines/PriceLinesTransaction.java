@@ -85,7 +85,11 @@ class PriceLinesTransaction {
                 contractedPriceLookup.find(request.customerExternalId(), line.productExternalId(),
                                 request.currency(), request.pricingDate())
                         .ifPresent(price -> prices.put(line.productExternalId(),
-                                new ContractedUnitPrice(price.unitPrice(), price.id())));
+                                new ContractedUnitPrice(
+                                        price.unitPrice(),
+                                        price.id(),
+                                        price.applicationMode(),
+                                        price.allowedAdjustments())));
             }
         }
         return prices;

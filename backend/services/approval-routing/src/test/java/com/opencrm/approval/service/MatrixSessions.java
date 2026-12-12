@@ -27,12 +27,14 @@ final class MatrixSessions {
                 .header("alg", "none")
                 .subject(name)
                 .claim("oid", TestTokens.oidOf(name))
-                .claim("tid", tenantId)
                 .claim("azp", TestTokens.USER_CLIENT_ID)
                 .claim("scp", TestTokens.USER_SCOPE)
                 .claim("roles", List.of(roles))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(600));
+        if (tenantId != null) {
+            builder.claim("tid", tenantId);
+        }
         if (accountId != null) {
             builder.claim(ApprovalPrincipal.ACCOUNT_CLAIM, accountId);
         }
@@ -43,17 +45,23 @@ final class MatrixSessions {
     }
 
     static void service(String clientId) {
-        Jwt jwt = Jwt.withTokenValue("matrix-test")
+        serviceWithTenant(clientId, TENANT_A);
+    }
+
+    static void serviceWithTenant(String clientId, String tenantId) {
+        Jwt.Builder builder = Jwt.withTokenValue("matrix-test")
                 .header("alg", "none")
                 .subject(clientId)
                 .claim("oid", TestTokens.oidOf("service:" + clientId))
-                .claim("tid", TENANT_A)
                 .claim("azp", clientId)
                 .claim("idtyp", "app")
                 .claim("roles", List.of("Internal.Invoke"))
                 .issuedAt(Instant.now())
-                .expiresAt(Instant.now().plusSeconds(600))
-                .build();
+                .expiresAt(Instant.now().plusSeconds(600));
+        if (tenantId != null) {
+            builder.claim("tid", tenantId);
+        }
+        Jwt jwt = builder.build();
         SecurityContextHolder.getContext().setAuthentication(
                 new JwtAuthenticationToken(jwt, new EntraRoleAuthorities("roles").convert(jwt)));
     }

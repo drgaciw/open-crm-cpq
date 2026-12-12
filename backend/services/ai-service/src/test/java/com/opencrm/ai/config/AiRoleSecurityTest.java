@@ -86,6 +86,11 @@ class AiRoleSecurityTest {
             r(HttpMethod.POST, "/api/v1/ai/enrichment/contacts/42/re-enrich"),
             r(HttpMethod.POST, "/api/v1/ai/enrichment/organizations/42/re-enrich"));
 
+    /** Enrichment internal creation-event intake: Internal.Invoke only. */
+    private static final List<Route> ENRICHMENT_INTERNAL = List.of(
+            r(HttpMethod.POST, "/api/v1/ai/enrichment/internal/events/contact-created"),
+            r(HttpMethod.POST, "/api/v1/ai/enrichment/internal/events/organization-created"));
+
     /** Selling-profile read: commercial roles (the profile feeds the agents' context). */
     private static final List<Route> PROFILE_READ = List.of(r(HttpMethod.GET, "/api/v1/ai/selling-profile"));
 
@@ -93,6 +98,22 @@ class AiRoleSecurityTest {
     private static final List<Route> PROFILE_WRITE = List.of(
             r(HttpMethod.PUT, "/api/v1/ai/selling-profile"),
             r(HttpMethod.POST, "/api/v1/ai/selling-profile/ingest-url"));
+
+    /** Decision service reads & evaluate (DRG-1069..1071): commercial roles. */
+    private static final List<Route> DECISION_READ_AND_EVAL = List.of(
+            r(HttpMethod.GET, "/api/v1/ai/decisions/rubrics/deal-priority"),
+            r(HttpMethod.POST, "/api/v1/ai/decisions/evaluate"));
+
+    /** Decision rubric authoring/lifecycle (DRG-1069): Admin and DealDesk. */
+    private static final List<Route> DECISION_AUTHOR = List.of(
+            r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics"),
+            r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/00000000-0000-4000-8000-000000000001/test"),
+            r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/00000000-0000-4000-8000-000000000001/activate"),
+            r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/deal-priority/rollback"));
+
+    /** Decision rubric independent approval (DRG-1069): DealDesk, SalesVP, CFO, Admin. */
+    private static final List<Route> DECISION_APPROVE = List.of(
+            r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/00000000-0000-4000-8000-000000000001/approve"));
 
     /** Deliberately left authenticated-only: the agent and workflow listings. */
     private static final List<Route> OPEN = List.of(
@@ -142,7 +163,9 @@ class AiRoleSecurityTest {
     }
 
     private static List<Route> gated() {
-        return Stream.of(LEDGER, USAGE, INVOKE, PROFILE_READ, PROFILE_WRITE).flatMap(List::stream).toList();
+        return Stream.of(LEDGER, USAGE, INVOKE, ENRICHMENT_INTERNAL, PROFILE_READ, PROFILE_WRITE,
+                        DECISION_READ_AND_EVAL, DECISION_AUTHOR, DECISION_APPROVE)
+                .flatMap(List::stream).toList();
     }
 
     @Test
@@ -203,6 +226,36 @@ class AiRoleSecurityTest {
     @DisplayName("Internal.Invoke is deliberately refused on invoke and stream")
     void internalRefusedOnInvoke() throws Exception {
         expect(INVOKE, TestTokens.service("quote-service", "Internal.Invoke").bearer(), 403, "service");
+    }
+
+    @Test
+    @DisplayName("enrichment internal event intake: Internal.Invoke passes; every commercial role is refused")
+    void enrichmentInternalRequiresInternalInvokeOnly() throws Exception {
+        expect(ENRICHMENT_INTERNAL, TestTokens.service("crm-service", "Internal.Invoke").bearer(), 200, "Internal.Invoke");
+        for (String role : COMMERCIAL) {
+            expect(ENRICHMENT_INTERNAL, TestTokens.user("alice", role).bearer(), 403, role);
+        }
+    }
+
+    @Test
+    @DisplayName("DRG-1069..1071 decision service routes enforce commercial read/eval, approver, and author roles")
+    void decisionServiceRoles() throws Exception {
+        for (String role : COMMERCIAL) {
+            expect(DECISION_READ_AND_EVAL, TestTokens.user("bob", role).bearer(), 200, role);
+        }
+        expect(DECISION_READ_AND_EVAL, TestTokens.service("quote-service", "Internal.Invoke").bearer(), 403, "service");
+
+        for (String role : new String[]{"CPQ.User", "SalesVP", "CFO"}) {
+            expect(DECISION_AUTHOR, TestTokens.user("bob", role).bearer(), 403, role);
+        }
+        for (String role : new String[]{"DealDesk", "Admin"}) {
+            expect(DECISION_AUTHOR, TestTokens.user("alice", role).bearer(), 200, role);
+        }
+
+        expect(DECISION_APPROVE, TestTokens.user("bob", "CPQ.User").bearer(), 403, "CPQ.User");
+        for (String role : USAGE_ROLES) {
+            expect(DECISION_APPROVE, TestTokens.user("approver", role).bearer(), 200, role);
+        }
     }
 
     @Test
