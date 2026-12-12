@@ -47,7 +47,8 @@ class LifecycleChangeMigrationGuardTest {
             "V1_29__widen_lifecycle_change_intents.sql",
             "V1_30__quote_price_stale.sql",
             "V1_31__quote_commercial_digest_and_price_guarantee.sql",
-            "V1_32__quote_revision_advisory_evidence.sql");
+            "V1_32__quote_revision_advisory_evidence.sql",
+            "V1_33__release_binding_and_continuation_relationship_disputes.sql");
 
     @Test
     @DisplayName("quote-service has exactly these versions, including lifecycle validation evidence")
