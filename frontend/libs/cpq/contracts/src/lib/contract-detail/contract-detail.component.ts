@@ -2,15 +2,27 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { CurrencyFormatPipe, PageHeaderComponent } from '@frontend/shared-ui';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+  CurrencyFormatPipe,
+  PageHeaderComponent,
+} from '@frontend/shared-ui';
 import {
   ASSET_STATUS_LABELS,
   AssetDto,
   SUBSCRIPTION_STATUS_LABELS,
   SubscriptionDto,
 } from '@frontend/shared-models';
-import { ContractService, isAccessDenied } from '../contract.service';
+import {
+  ContractService,
+  SubscriptionLifecycleAction,
+  extractLifecycleError,
+  isAccessDenied,
+} from '../contract.service';
+import { AssetHistoryDrawerComponent } from '../asset-history-drawer/asset-history-drawer.component';
 
 /** ERP sync states of SubscriptionDto.erpSyncStatus, by label. */
 const ERP_SYNC_LABELS: Record<string, string> = {
@@ -23,16 +35,96 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | null };
 
-/** Read-only contract detail with the contract's assets (DRG-761). Lifecycle actions stay held. */
+interface LifecycleActionMeta {
+  verb: string;
+  busyLabel: string;
+  successLabel: string;
+  confirmTitle: string;
+  confirmMessage: string;
+  confirmText: string;
+  confirmColor: 'primary' | 'warn';
+}
+
+const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleActionMeta> = {
+  activate: {
+    verb: 'activate',
+    busyLabel: 'Activating…',
+    successLabel: 'Subscription activated.',
+    confirmTitle: 'Activate subscription',
+    confirmMessage: 'Activate this pending subscription? Billing and installed-base assets will become active.',
+    confirmText: 'Activate',
+    confirmColor: 'primary',
+  },
+  suspend: {
+    verb: 'suspend',
+    busyLabel: 'Suspending…',
+    successLabel: 'Subscription suspended.',
+    confirmTitle: 'Suspend subscription',
+    confirmMessage:
+      'Suspend this active subscription? This applies at the subscription level (per-asset suspend awaits DRG-903).',
+    confirmText: 'Suspend',
+    confirmColor: 'warn',
+  },
+  cancel: {
+    verb: 'terminate',
+    busyLabel: 'Terminating…',
+    successLabel: 'Subscription terminated.',
+    confirmTitle: 'Terminate subscription',
+    confirmMessage: 'Cancel and terminate this subscription? This lifecycle transition cannot be undone.',
+    confirmText: 'Terminate',
+    confirmColor: 'warn',
+  },
+};
+
+/**
+ * Contract detail with subscription lifecycle actions (`activate`, `suspend`, `cancel` — DRG-904),
+ * direct Amendments navigation, and read-only Asset History & Supersede-Chain drawer.
+ */
 @Component({
   selector: 'cpq-contract-detail',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, PageHeaderComponent],
+  imports: [MatButtonModule, MatIconModule, PageHeaderComponent, AssetHistoryDrawerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (contract(); as c) {
       <app-page-header [title]="c.subscriptionNumber ?? 'Contract ' + c.id" subtitle="Contract">
-        <div actions>
+        <div actions class="header-actions" [attr.aria-busy]="pendingAction() !== null ? 'true' : null">
+          <button
+            mat-stroked-button
+            color="primary"
+            type="button"
+            data-testid="contract-action-activate"
+            aria-label="Activate subscription"
+            [disabled]="!canActivate()"
+            (click)="requestLifecycleAction('activate')"
+          >
+            <mat-icon aria-hidden="true">play_arrow</mat-icon>
+            {{ pendingAction() === 'activate' ? 'Activating…' : 'Activate' }}
+          </button>
+          <button
+            mat-stroked-button
+            type="button"
+            data-testid="contract-action-suspend"
+            aria-label="Suspend subscription"
+            title="Suspends this subscription (per-asset suspend awaits DRG-903)"
+            [disabled]="!canSuspend()"
+            (click)="requestLifecycleAction('suspend')"
+          >
+            <mat-icon aria-hidden="true">pause</mat-icon>
+            {{ pendingAction() === 'suspend' ? 'Suspending…' : 'Suspend' }}
+          </button>
+          <button
+            mat-stroked-button
+            color="warn"
+            type="button"
+            data-testid="contract-action-cancel"
+            aria-label="Terminate subscription"
+            [disabled]="!canCancel()"
+            (click)="requestLifecycleAction('cancel')"
+          >
+            <mat-icon aria-hidden="true">cancel</mat-icon>
+            {{ pendingAction() === 'cancel' ? 'Terminating…' : 'Terminate' }}
+          </button>
           <button
             mat-flat-button
             color="primary"
@@ -50,6 +142,20 @@ type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | 
           </button>
         </div>
       </app-page-header>
+
+      @if (lifecycleFeedback(); as feedback) {
+        <div class="status-banner" role="status" data-testid="lifecycle-feedback">
+          <mat-icon aria-hidden="true">check_circle</mat-icon>
+          <span>{{ feedback }}</span>
+        </div>
+      }
+
+      @if (lifecycleError(); as errMessage) {
+        <div class="error-banner" role="alert" data-testid="lifecycle-error">
+          <mat-icon aria-hidden="true">error_outline</mat-icon>
+          <span>{{ errMessage }}</span>
+        </div>
+      }
 
       @if (!amendmentContractId()) {
         <p class="amendment-notice" role="status" data-testid="amendment-contract-id-missing">
@@ -94,6 +200,7 @@ type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | 
                       <th scope="col">Status</th>
                       <th scope="col">Start</th>
                       <th scope="col">End</th>
+                      <th scope="col">History</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -104,6 +211,17 @@ type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | 
                         <td>{{ assetStatus(a) }}</td>
                         <td>{{ a.effectiveStart ?? '—' }}</td>
                         <td>{{ a.effectiveEnd ?? '—' }}</td>
+                        <td>
+                          <button
+                            mat-button
+                            type="button"
+                            data-testid="open-asset-history"
+                            [attr.aria-label]="'View history and supersede chain for ' + (a.productRef ?? a.uuid)"
+                            (click)="openHistory(a)"
+                          >
+                            History
+                          </button>
+                        </td>
                       </tr>
                     }
                   </tbody>
@@ -113,6 +231,8 @@ type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | 
           }
         }
       </section>
+
+      <cpq-asset-history-drawer [asset]="selectedAsset()" (closed)="closeHistory()" />
     } @else if (error(); as message) {
       <app-page-header title="Contract" />
       <div class="error-banner" role="alert">
@@ -126,6 +246,12 @@ type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | 
   `,
   styles: [
     `
+      .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
       .card {
         margin: 0 32px 16px;
         padding: 16px 24px;
@@ -158,6 +284,16 @@ type SubscriptionWithContractHeader = SubscriptionDto & { contractId?: string | 
         padding: 8px;
         border-bottom: 1px solid var(--mat-sys-outline-variant, #ddd);
       }
+      .status-banner {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 32px 16px;
+        padding: 12px 16px;
+        border-radius: 8px;
+        background: #e8f5e9;
+        color: #1b5e20;
+      }
       .error-banner {
         display: flex;
         align-items: center;
@@ -186,16 +322,37 @@ export class ContractDetailComponent implements OnInit {
   private readonly service = inject(ContractService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
   private readonly money = new CurrencyFormatPipe();
 
   readonly contract = signal<SubscriptionWithContractHeader | null>(null);
   readonly error = signal<string | null>(null);
   readonly assets = signal<AssetDto[]>([]);
   readonly assetState = signal<'loading' | 'ready' | 'denied' | 'failed'>('loading');
+  readonly pendingAction = signal<SubscriptionLifecycleAction | null>(null);
+  readonly lifecycleFeedback = signal<string | null>(null);
+  readonly lifecycleError = signal<string | null>(null);
+  readonly selectedAsset = signal<AssetDto | null>(null);
 
   readonly amendmentContractId = computed<string | null>(() => {
     const raw = this.contract()?.contractId?.trim() ?? '';
     return UUID_PATTERN.test(raw) ? raw : null;
+  });
+
+  readonly canActivate = computed(
+    () => this.pendingAction() === null && this.contract()?.status === 'PENDING',
+  );
+
+  readonly canSuspend = computed(
+    () => this.pendingAction() === null && this.contract()?.status === 'ACTIVE',
+  );
+
+  readonly canCancel = computed(() => {
+    const status = this.contract()?.status;
+    return (
+      this.pendingAction() === null &&
+      (status === 'PENDING' || status === 'ACTIVE' || status === 'SUSPENDED')
+    );
   });
 
   readonly terms = computed(() => {
@@ -230,17 +387,43 @@ export class ContractDetailComponent implements OnInit {
         this.error.set(notFound ? 'Contract not found.' : 'The contract could not be loaded.');
       },
     });
-    this.service.assets({ subscriptionId: id }).subscribe({
-      next: (rows) => {
-        this.assets.set(rows ?? []);
-        this.assetState.set('ready');
-      },
-      error: (err: unknown) => this.assetState.set(isAccessDenied(err) ? 'denied' : 'failed'),
+    this.loadAssets(id);
+  }
+
+  requestLifecycleAction(action: SubscriptionLifecycleAction): void {
+    const current = this.contract();
+    if (!current || this.pendingAction() !== null) {
+      return;
+    }
+    const meta = LIFECYCLE_ACTION_META[action];
+    const dialogData: ConfirmDialogData = {
+      title: meta.confirmTitle,
+      message: meta.confirmMessage,
+      confirmText: meta.confirmText,
+      cancelText: 'Cancel',
+      confirmColor: meta.confirmColor,
+    };
+    const dialogRef = this.dialog.open(ConfirmDialogComponent, {
+      width: '420px',
+      data: dialogData,
+    });
+    dialogRef.afterClosed().subscribe((confirmed) => {
+      if (confirmed === true) {
+        this.executeLifecycleAction(current.id, action);
+      }
     });
   }
 
   assetStatus(a: AssetDto): string {
     return ASSET_STATUS_LABELS[a.status] ?? a.status;
+  }
+
+  openHistory(asset: AssetDto): void {
+    this.selectedAsset.set(asset);
+  }
+
+  closeHistory(): void {
+    this.selectedAsset.set(null);
   }
 
   openAmendments(): void {
@@ -253,5 +436,43 @@ export class ContractDetailComponent implements OnInit {
 
   back(): void {
     void this.router.navigate(['/contracts']);
+  }
+
+  private executeLifecycleAction(id: number, action: SubscriptionLifecycleAction): void {
+    const meta = LIFECYCLE_ACTION_META[action];
+    this.pendingAction.set(action);
+    this.lifecycleFeedback.set(null);
+    this.lifecycleError.set(null);
+
+    const request$ =
+      action === 'activate'
+        ? this.service.activate(id)
+        : action === 'suspend'
+          ? this.service.suspend(id)
+          : this.service.cancel(id);
+
+    request$.subscribe({
+      next: (updated) => {
+        this.contract.set(updated);
+        this.pendingAction.set(null);
+        this.lifecycleFeedback.set(meta.successLabel);
+        this.loadAssets(id);
+      },
+      error: (err: unknown) => {
+        this.pendingAction.set(null);
+        this.lifecycleError.set(extractLifecycleError(err, meta.verb));
+      },
+    });
+  }
+
+  private loadAssets(subscriptionId: number): void {
+    this.assetState.set('loading');
+    this.service.assets({ subscriptionId }).subscribe({
+      next: (rows) => {
+        this.assets.set(rows ?? []);
+        this.assetState.set('ready');
+      },
+      error: (err: unknown) => this.assetState.set(isAccessDenied(err) ? 'denied' : 'failed'),
+    });
   }
 }
