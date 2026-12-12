@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -75,6 +76,58 @@ public class DecisionRecord extends BaseEntity {
 
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private Instant recordedAt;
+
+    /** DRG-310 (A3.1): distinct evaluator/advisory ID (never conflated with authority/action IDs). */
+    @Column(name = "advisory_evaluation_id", length = 128, updatable = false)
+    private String advisoryEvaluationId;
+
+    @Column(name = "pricing_calculation_id", length = 128, updatable = false)
+    private String pricingCalculationId;
+
+    @Column(name = "policy_verdict_id", length = 128, updatable = false)
+    private String policyVerdictId;
+
+    @Column(name = "authorized_action_id", length = 128, updatable = false)
+    private String authorizedActionId;
+
+    /** DRG-442..445 (A2.1 / A2.3): strictly separated advisory vs binding policy/route/disposition fields. */
+    @Column(name = "advisory_tier", length = 64, updatable = false)
+    private String advisoryTier;
+
+    @Column(name = "advisory_vocabulary", length = 32, updatable = false)
+    private String advisoryVocabulary;
+
+    @Column(name = "minimum_policy_tier", length = 64, updatable = false)
+    private String minimumPolicyTier;
+
+    @Column(name = "actual_route_tiers", length = 255, updatable = false)
+    private String actualRouteTiers;
+
+    @Column(name = "human_disposition", length = 64, updatable = false)
+    private String humanDisposition;
+
+    /** DRG-310 (A3.4): release-identity provenance and drift quarantine fields. */
+    @Column(name = "capability_profile_version", length = 64, updatable = false)
+    private String capabilityProfileVersion;
+
+    @Column(name = "requested_model_id", length = 128, updatable = false)
+    private String requestedModelId;
+
+    @Column(name = "returned_model_id", length = 128, updatable = false)
+    private String returnedModelId;
+
+    @Column(name = "approved_release_id", length = 128, updatable = false)
+    private String approvedReleaseId;
+
+    @Column(name = "observed_release_id", length = 128, updatable = false)
+    private String observedReleaseId;
+
+    @Column(name = "release_quarantined", nullable = false, updatable = false)
+    @Builder.Default
+    private boolean releaseQuarantined = false;
+
+    @Column(name = "canonical_evidence_digest", length = 128, updatable = false)
+    private String canonicalEvidenceDigest;
 
     /** The decision id: this row's {@code uuid}. */
     public String getDecisionId() {
