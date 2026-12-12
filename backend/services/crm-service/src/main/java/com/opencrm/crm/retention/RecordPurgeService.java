@@ -124,7 +124,7 @@ public class RecordPurgeService {
 
         boolean suppressionRecorded = recordSuppression(cleanTenant, type, subject, cleanReason, actor);
 
-        deleteDependents(type, subject);
+        deleteDependents(cleanTenant, type, subject);
 
         int deleted = deleteSubjectWithHoldGuard(cleanTenant, type, subject);
         if (deleted == 0) {
@@ -193,11 +193,17 @@ public class RecordPurgeService {
         return false;
     }
 
-    private void deleteDependents(RetentionRecordType type, PurgeSubject subject) {
+    private void deleteDependents(String tenantId, RetentionRecordType type, PurgeSubject subject) {
         String numericId = Long.toString(subject.id());
         switch (type) {
             case CONTACT -> {
                 deleteFacts("CONTACT", numericId, subject.uuid());
+                jdbcTemplate.update("DELETE FROM contact_capture_suggestions WHERE created_contact_id = ?", subject.id());
+                if (subject.email() != null && !subject.email().isBlank()) {
+                    jdbcTemplate.update(
+                            "DELETE FROM contact_capture_suggestions WHERE tenant_id = ? AND LOWER(email) = LOWER(?)",
+                            tenantId, subject.email().strip());
+                }
                 jdbcTemplate.update("DELETE FROM activities WHERE contact_id = ?", subject.id());
                 jdbcTemplate.update("DELETE FROM field_value WHERE contact_id = ?", subject.id());
                 jdbcTemplate.update("DELETE FROM deal_buying_roles WHERE contact_id = ?", subject.id());
@@ -206,10 +212,17 @@ public class RecordPurgeService {
             }
             case ORGANIZATION -> {
                 deleteFacts("ORGANIZATION", numericId, subject.uuid());
+                jdbcTemplate.update(
+                        "UPDATE contact_capture_suggestions SET inferred_organization_id = NULL WHERE inferred_organization_id = ?",
+                        subject.id());
                 jdbcTemplate.update("DELETE FROM activities WHERE organization_id = ?", subject.id());
                 jdbcTemplate.update("DELETE FROM field_value WHERE organization_id = ?", subject.id());
                 jdbcTemplate.update("DELETE FROM organization_territory_assignments WHERE organization_id = ?", subject.id());
                 jdbcTemplate.update("DELETE FROM deal_registrations WHERE account_id = ?", subject.id());
+                jdbcTemplate.update(
+                        "DELETE FROM partner_account_scopes WHERE customer_organization_id = ? OR partner_account_id IN (SELECT id FROM partner_accounts WHERE organization_id = ?)",
+                        subject.id(), subject.id());
+                jdbcTemplate.update("DELETE FROM partner_accounts WHERE organization_id = ?", subject.id());
                 jdbcTemplate.update(
                         "UPDATE account_hierarchy_changes SET previous_parent_organization_id = NULL WHERE previous_parent_organization_id = ?",
                         subject.id());
