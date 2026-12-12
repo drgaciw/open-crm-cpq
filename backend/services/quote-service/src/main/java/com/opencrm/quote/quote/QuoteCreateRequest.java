@@ -57,6 +57,12 @@ public class QuoteCreateRequest {
      */
     private LocalDate validUntil;
 
+    /**
+     * DRG-996 (A7): inclusive date through which a SENT offer's pricing remains guaranteed,
+     * distinct from {@link #validUntil}. Optional.
+     */
+    private LocalDate priceGuaranteeEndDate;
+
     private String targetSubscriptionNumber;
     private Long observedRevision;
     private LocalDate subscriptionEffectiveDate;

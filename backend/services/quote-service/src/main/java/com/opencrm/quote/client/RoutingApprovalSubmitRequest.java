@@ -34,4 +34,11 @@ public class RoutingApprovalSubmitRequest {
     private String pricingFingerprint;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer governingPeriod;
+    /** DRG-1025: server-derived quote version, commercial dependency digest, and policy version. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String quoteVersion;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String calculationDigest;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer policyVersion;
 }
