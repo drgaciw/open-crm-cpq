@@ -3,6 +3,7 @@ package com.opencrm.pricing.waterfall;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.opencrm.common.pricing.RampStep;
+import com.opencrm.pricing.pooling.PoolLine;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -41,4 +42,7 @@ public class PricingLineRequest {
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String billingFrequency;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private PoolLine pool;
 }
