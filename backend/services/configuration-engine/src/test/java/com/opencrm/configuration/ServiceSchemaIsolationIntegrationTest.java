@@ -56,6 +56,9 @@ class ServiceSchemaIsolationIntegrationTest {
             "audit_entries",
             // V1_31 capacity true-up assessments.
             "capacity_trueup_assessments",
+            // V1_44_3 minimum-spend settlements and source claims (DRG-1060).
+            "commitment_settlements",
+            "commitment_source_claims",
             "contract_lines",
             // V1_26 contract obligations (DRG-463).
             "contract_obligations",
