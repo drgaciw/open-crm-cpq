@@ -49,6 +49,8 @@ class AiRoleSecurityConfiguration {
                 .hasAuthority(EntraRoleAuthorities.authorityFor(ADMIN))
                 .requestMatchers(HttpMethod.GET, "/api/v1/ai/agents", "/api/v1/ai/orchestrations")
                 .authenticated()
+                .requestMatchers("/api/v1/ai/enrichment/internal", "/api/v1/ai/enrichment/internal/**")
+                .hasAuthority(EntraRoleAuthorities.authorityFor(INTERNAL))
                 .requestMatchers("/api/v1/ai/agents", "/api/v1/ai/agents/**",
                         "/api/v1/ai/orchestrations", "/api/v1/ai/orchestrations/**",
                         "/api/v1/ai/enrichment", "/api/v1/ai/enrichment/**")

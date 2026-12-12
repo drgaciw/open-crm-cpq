@@ -13,6 +13,8 @@ public final class EnrichmentModels {
     public static final String CONTACT_TASK_KIND = "enrichment.contact";
     public static final String ORGANIZATION_TASK_KIND = "enrichment.organization";
     public static final String ENRICHMENT_METHOD = "ai-enrichment";
+    /** Acquisition-derived evidence kind for public web pages fetched via {@link EnrichmentSafeFetcher}. */
+    public static final String WEB_EVIDENCE_KIND = "CITED_WEB_ANSWER";
 
     /** Closed set of ADR-028 evidence kinds accepted by crm-service's fact ledger. */
     public static final Set<String> VALID_EVIDENCE_KINDS = Set.of(

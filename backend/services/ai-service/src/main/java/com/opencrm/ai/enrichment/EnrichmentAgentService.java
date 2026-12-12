@@ -46,7 +46,6 @@ public class EnrichmentAgentService {
             You are a CRM enrichment extractor. Given fetched public web text for a contact or organization,
             extract ONLY factual attributes directly supported by the text.
             Allowed fieldKey values: title, industry, company_size, website, linkedin_url, location, summary.
-            Allowed evidenceKind values: CITED_WEB_ANSWER, EXACT_EMAIL_MATCH, SYNCED_THREAD_REPLY, SIGNATURE_BLOCK.
             Respond with ONLY a JSON array of objects:
             [{"fieldKey":"...","value":"...","evidenceKind":"CITED_WEB_ANSWER","sourceUrl":"..."}].
             Do not include scores, weights, or markdown fences. If nothing is supported, return [].
@@ -174,6 +173,9 @@ public class EnrichmentAgentService {
 
         List<String> proposedFields = new ArrayList<>();
         int factsProposed = 0;
+        int terminalRejections = 0;
+        int transientFailures = 0;
+        List<String> transientErrors = new ArrayList<>();
 
         for (FetchResult page : fetchedPages) {
             if (!budget.tryConsumeLlmCall()) {
@@ -188,8 +190,25 @@ public class EnrichmentAgentService {
                 if (outcome.accepted()) {
                     factsProposed++;
                     proposedFields.add(proposal.fieldKey());
+                } else if (outcome.retryable()) {
+                    transientFailures++;
+                    transientErrors.add(proposal.fieldKey() + ": " + outcome.error());
+                } else {
+                    terminalRejections++;
                 }
             }
+        }
+
+        if (transientFailures > 0) {
+            String detail = "Transient fact-ledger write failures (" + transientFailures + "): "
+                    + String.join("; ", transientErrors);
+            EnrichmentRunResult failedResult = new EnrichmentRunResult(
+                    task.getId(), tenantId, subjectType, task.getSubjectId(),
+                    stoppedOnBudget ? StopReason.BUDGET_EXHAUSTED : StopReason.COMPLETED, detail,
+                    budget.fetchesUsed(), budget.llmCallsUsed(), budget.charsConsumed(),
+                    factsProposed, proposedFields, clock.instant());
+            recordAudit(sessionId, failedResult, transientFailures, terminalRejections);
+            throw new RetryableFactWriteException(detail, transientFailures, terminalRejections, factsProposed);
         }
 
         StopReason finalReason = stoppedOnBudget ? StopReason.BUDGET_EXHAUSTED : StopReason.COMPLETED;
@@ -201,7 +220,7 @@ public class EnrichmentAgentService {
                 finalReason, detail,
                 budget.fetchesUsed(), budget.llmCallsUsed(), budget.charsConsumed(),
                 factsProposed, proposedFields, clock.instant());
-        recordAudit(sessionId, result);
+        recordAudit(sessionId, result, transientFailures, terminalRejections);
         return result;
     }
 
@@ -227,14 +246,14 @@ public class EnrichmentAgentService {
             if (fieldKey == null || value == null || !EnrichmentModels.ALLOWED_FIELDS.contains(fieldKey)) {
                 continue;
             }
-            String rawKind = text(item, "evidenceKind");
-            String evidenceKind = rawKind != null && EnrichmentModels.VALID_EVIDENCE_KINDS.contains(rawKind)
-                    ? rawKind
-                    : "CITED_WEB_ANSWER";
-            String sourceUrl = text(item, "sourceUrl");
-            String effectiveUrl = sourceUrl != null ? sourceUrl : page.finalUrl();
-            Instant observedAt = page.fetchedAt() != null ? page.fetchedAt() : clock.instant();
-            FactEvidenceBody evidence = new FactEvidenceBody(evidenceKind, effectiveUrl, observedAt, value);
+            // Derive provenance strictly from the acquisition channel (EnrichmentSafeFetcher public web fetch),
+            // never trusting LLM-supplied evidenceKind or spoofed sourceUrl (PR #1385 Codex #1).
+            String evidenceKind = EnrichmentModels.WEB_EVIDENCE_KIND;
+            String verifiedUrl = page != null && page.finalUrl() != null && !page.finalUrl().isBlank()
+                    ? page.finalUrl()
+                    : text(item, "sourceUrl");
+            Instant observedAt = page != null && page.fetchedAt() != null ? page.fetchedAt() : clock.instant();
+            FactEvidenceBody evidence = new FactEvidenceBody(evidenceKind, verifiedUrl, observedAt, value);
             results.add(new FactProposalBody(fieldKey, value, EnrichmentModels.ENRICHMENT_METHOD, List.of(evidence)));
         }
         return results;
@@ -291,6 +310,14 @@ public class EnrichmentAgentService {
     }
 
     private void recordAudit(String sessionId, EnrichmentRunResult result) {
+        recordAudit(sessionId, result, 0, 0);
+    }
+
+    private void recordAudit(
+            String sessionId,
+            EnrichmentRunResult result,
+            int transientFailures,
+            int terminalRejections) {
         if (auditLogger == null) {
             return;
         }
@@ -305,9 +332,14 @@ public class EnrichmentAgentService {
             summary.put("llmCallsUsed", result.llmCallsUsed());
             summary.put("charsConsumed", result.charsConsumed());
             summary.put("factsProposed", result.factsProposed());
+            summary.put("transientFailures", transientFailures);
+            summary.put("terminalRejections", terminalRejections);
             auditLogger.logInvocation(AGENT_ID, sessionId, summary);
             auditLogger.logResponse(AGENT_ID, sessionId,
-                    result.stopReason().name() + ": " + result.detail() + " (factsProposed=" + result.factsProposed() + ")");
+                    result.stopReason().name() + ": " + result.detail()
+                            + " (factsProposed=" + result.factsProposed()
+                            + ", transientFailures=" + transientFailures
+                            + ", terminalRejections=" + terminalRejections + ")");
         } catch (RuntimeException ex) {
             log.warn("Failed to write enrichment audit log for session {}: {}", sessionId, ex.getMessage());
         }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.ai.audit.AgentAuditLogger;
 import com.opencrm.ai.enrichment.EnrichmentFactLedgerClient.FactWriteOutcome;
 import com.opencrm.ai.enrichment.EnrichmentModels.EnrichmentRunResult;
+import com.opencrm.ai.enrichment.EnrichmentModels.FactProposalBody;
 import com.opencrm.ai.enrichment.EnrichmentModels.StopReason;
 import com.opencrm.ai.enrichment.EnrichmentModels.SubjectType;
 import com.opencrm.ai.enrichment.EnrichmentSafeFetcher.FetchResult;
@@ -14,13 +15,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import org.mockito.ArgumentCaptor;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -166,6 +171,83 @@ class EnrichmentAgentServiceTest {
 
         verify(mockService).enrich(contactTask);
         verify(mockService).enrich(orgTask);
+    }
+
+    @Test
+    void clampsForgedLlmEvidenceKindAndSpoofedSourceUrlToVerifiedWebFetch() {
+        when(safeFetcher.fetch("https://acme.example/leadership"))
+                .thenReturn(new FetchResult("https://acme.example/final-leadership",
+                        "Ada Lovelace is CTO at Acme.", 1, FIXED_CLOCK.instant()));
+        when(llmAdapter.generate(anyString(), anyString()))
+                .thenReturn("""
+                        [
+                          {"fieldKey":"title","value":"CTO","evidenceKind":"EXACT_EMAIL_MATCH","sourceUrl":"https://spoofed.attacker.example/fake"},
+                          {"fieldKey":"location","value":"Austin, TX","evidenceKind":"SYNCED_THREAD_REPLY","sourceUrl":"mailto:spoof@acme.example"}
+                        ]
+                        """);
+        when(factLedgerClient.proposeFact(eq(SubjectType.CONTACT), eq(42L), any()))
+                .thenReturn(FactWriteOutcome.ok(true, "PROPOSED", "POSSIBLE"));
+
+        AgentTask task = task(EnrichmentModels.CONTACT_TASK_KIND, "CONTACT", "42",
+                "{\"subjectName\":\"Ada Lovelace\",\"sourceUrls\":[\"https://acme.example/leadership\"]}", 3);
+
+        EnrichmentRunResult result = service.enrich(task);
+        assertThat(result.stopReason()).isEqualTo(StopReason.COMPLETED);
+        assertThat(result.factsProposed()).isEqualTo(2);
+
+        ArgumentCaptor<FactProposalBody> captor = ArgumentCaptor.forClass(FactProposalBody.class);
+        verify(factLedgerClient, times(2)).proposeFact(eq(SubjectType.CONTACT), eq(42L), captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(proposal -> {
+            assertThat(proposal.evidence()).hasSize(1);
+            assertThat(proposal.evidence().get(0).kind()).isEqualTo("CITED_WEB_ANSWER");
+            assertThat(proposal.evidence().get(0).url()).isEqualTo("https://acme.example/final-leadership");
+        });
+    }
+
+    @Test
+    void throwsRetryableExceptionAndAuditsFailureCountWhenFactWriteFailsTransiently() {
+        when(safeFetcher.fetch("https://acme.example/about"))
+                .thenReturn(new FetchResult("https://acme.example/about", "Acme is a FinTech company.", 0, FIXED_CLOCK.instant()));
+        when(llmAdapter.generate(anyString(), anyString()))
+                .thenReturn("[{\"fieldKey\":\"industry\",\"value\":\"FinTech\",\"evidenceKind\":\"CITED_WEB_ANSWER\"}]");
+        when(factLedgerClient.proposeFact(eq(SubjectType.ORGANIZATION), eq(7L), any()))
+                .thenReturn(FactWriteOutcome.transientFailure(503, "503 Service Unavailable"));
+
+        AgentTask task = task(EnrichmentModels.ORGANIZATION_TASK_KIND, "ORGANIZATION", "7",
+                "{\"sourceUrls\":[\"https://acme.example/about\"]}", 3);
+
+        assertThatThrownBy(() -> service.enrich(task))
+                .isInstanceOf(RetryableFactWriteException.class)
+                .hasMessageContaining("503 Service Unavailable");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> auditCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(auditLogger).logInvocation(eq(EnrichmentAgentService.AGENT_ID), eq(task.getId().toString()), auditCaptor.capture());
+        assertThat(auditCaptor.getValue()).containsEntry("transientFailures", 1);
+    }
+
+    @Test
+    void completesWithoutRetryLoopOnTerminal409SuppressionRejection() {
+        when(safeFetcher.fetch("https://acme.example/about"))
+                .thenReturn(new FetchResult("https://acme.example/about", "Ada is VP Sales.", 0, FIXED_CLOCK.instant()));
+        when(llmAdapter.generate(anyString(), anyString()))
+                .thenReturn("[{\"fieldKey\":\"title\",\"value\":\"VP Sales\",\"evidenceKind\":\"CITED_WEB_ANSWER\"}]");
+        when(factLedgerClient.proposeFact(eq(SubjectType.CONTACT), eq(42L), any()))
+                .thenReturn(FactWriteOutcome.terminalRejection(409, "409 IDENTITY_SUPPRESSED"));
+
+        AgentTask task = task(EnrichmentModels.CONTACT_TASK_KIND, "CONTACT", "42",
+                "{\"sourceUrls\":[\"https://acme.example/about\"]}", 3);
+
+        EnrichmentRunResult result = service.enrich(task);
+        assertThat(result.stopReason()).isEqualTo(StopReason.COMPLETED);
+        assertThat(result.factsProposed()).isZero();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> auditCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(auditLogger).logInvocation(eq(EnrichmentAgentService.AGENT_ID), eq(task.getId().toString()), auditCaptor.capture());
+        assertThat(auditCaptor.getValue())
+                .containsEntry("terminalRejections", 1)
+                .containsEntry("transientFailures", 0);
     }
 
     private static AgentTask task(String kind, String subjectType, String subjectId, String payload, Integer budget) {

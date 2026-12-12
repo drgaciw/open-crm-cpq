@@ -86,6 +86,11 @@ class AiRoleSecurityTest {
             r(HttpMethod.POST, "/api/v1/ai/enrichment/contacts/42/re-enrich"),
             r(HttpMethod.POST, "/api/v1/ai/enrichment/organizations/42/re-enrich"));
 
+    /** Enrichment internal creation-event intake: Internal.Invoke only. */
+    private static final List<Route> ENRICHMENT_INTERNAL = List.of(
+            r(HttpMethod.POST, "/api/v1/ai/enrichment/internal/events/contact-created"),
+            r(HttpMethod.POST, "/api/v1/ai/enrichment/internal/events/organization-created"));
+
     /** Selling-profile read: commercial roles (the profile feeds the agents' context). */
     private static final List<Route> PROFILE_READ = List.of(r(HttpMethod.GET, "/api/v1/ai/selling-profile"));
 
@@ -142,7 +147,7 @@ class AiRoleSecurityTest {
     }
 
     private static List<Route> gated() {
-        return Stream.of(LEDGER, USAGE, INVOKE, PROFILE_READ, PROFILE_WRITE).flatMap(List::stream).toList();
+        return Stream.of(LEDGER, USAGE, INVOKE, ENRICHMENT_INTERNAL, PROFILE_READ, PROFILE_WRITE).flatMap(List::stream).toList();
     }
 
     @Test
@@ -203,6 +208,15 @@ class AiRoleSecurityTest {
     @DisplayName("Internal.Invoke is deliberately refused on invoke and stream")
     void internalRefusedOnInvoke() throws Exception {
         expect(INVOKE, TestTokens.service("quote-service", "Internal.Invoke").bearer(), 403, "service");
+    }
+
+    @Test
+    @DisplayName("enrichment internal event intake: Internal.Invoke passes; every commercial role is refused")
+    void enrichmentInternalRequiresInternalInvokeOnly() throws Exception {
+        expect(ENRICHMENT_INTERNAL, TestTokens.service("crm-service", "Internal.Invoke").bearer(), 200, "Internal.Invoke");
+        for (String role : COMMERCIAL) {
+            expect(ENRICHMENT_INTERNAL, TestTokens.user("alice", role).bearer(), 403, role);
+        }
     }
 
     @Test

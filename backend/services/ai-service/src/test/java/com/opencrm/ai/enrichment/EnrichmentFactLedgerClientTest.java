@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -24,6 +25,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 @Tag("unit")
@@ -108,5 +110,43 @@ class EnrichmentFactLedgerClientTest {
         assertThatThrownBy(() -> client.proposeFact(SubjectType.CONTACT, 42L, bad))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("unsupported ADR-028 evidence kind");
+    }
+
+    @Test
+    void classifies409IdentitySuppressedAsTerminalNonRetryableRejection() {
+        server.expect(requestTo("http://gateway.local/api/v1/contacts/42/facts"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.CONFLICT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"success\":false,\"errorCode\":\"IDENTITY_SUPPRESSED\",\"message\":\"Suppressed\"}"));
+
+        FactProposalBody body = new FactProposalBody(
+                "title", "VP Sales", EnrichmentModels.ENRICHMENT_METHOD,
+                List.of(new FactEvidenceBody("CITED_WEB_ANSWER", "https://acme.example/team",
+                        Instant.parse("2026-12-09T18:00:00Z"), "VP Sales")));
+
+        FactWriteOutcome outcome = client.proposeFact(SubjectType.CONTACT, 42L, body);
+        assertThat(outcome.accepted()).isFalse();
+        assertThat(outcome.retryable()).isFalse();
+        assertThat(outcome.httpStatus()).isEqualTo(409);
+        server.verify();
+    }
+
+    @Test
+    void classifies503And429AsTransientRetryableFailures() {
+        server.expect(requestTo("http://gateway.local/api/v1/organizations/99/facts"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+        FactProposalBody body = new FactProposalBody(
+                "industry", "SaaS", EnrichmentModels.ENRICHMENT_METHOD,
+                List.of(new FactEvidenceBody("CITED_WEB_ANSWER", "https://acme.example/about",
+                        Instant.parse("2026-12-09T18:00:00Z"), "SaaS")));
+
+        FactWriteOutcome outcome = client.proposeFact(SubjectType.ORGANIZATION, 99L, body);
+        assertThat(outcome.accepted()).isFalse();
+        assertThat(outcome.retryable()).isTrue();
+        assertThat(outcome.httpStatus()).isEqualTo(503);
+        server.verify();
     }
 }
