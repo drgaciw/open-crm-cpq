@@ -1,6 +1,8 @@
 package com.opencrm.pricing.lines;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.opencrm.pricing.pooling.PoolEvidence;
 import com.opencrm.pricing.ramp.PricedPeriod;
 import com.opencrm.pricing.waterfall.PricingWaterfallStep;
 
@@ -40,6 +42,7 @@ public record PriceLinesResponse(
             int quantity,
             List<PricingWaterfallStep> steps,
             Money finalPrice,
-            List<PricedPeriod> pricedPeriods) {
+            List<PricedPeriod> pricedPeriods,
+            @JsonInclude(JsonInclude.Include.NON_NULL) PoolEvidence pool) {
     }
 }

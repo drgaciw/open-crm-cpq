@@ -2,6 +2,8 @@ package com.opencrm.pricing.execution;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.pricing.pooling.PoolPlan;
+import com.opencrm.pricing.pooling.QuantityPooling;
 import com.opencrm.pricing.execution.margin.CostBasisMarginEvaluator;
 import com.opencrm.pricing.execution.margin.MarginAssessment;
 import com.opencrm.pricing.execution.margin.MarginProperties;
@@ -87,6 +89,12 @@ public class PricingExecutionService {
     private boolean rampEnabled;
 
     private Clock clock = Clock.systemUTC();
+    private QuantityPooling quantityPooling;
+
+    @Autowired
+    public void setQuantityPooling(QuantityPooling quantityPooling) {
+        this.quantityPooling = quantityPooling;
+    }
 
     /** Pin this to the recorded execution instant when replaying with recorded dependencies. */
     @Autowired
@@ -220,6 +228,12 @@ public class PricingExecutionService {
         Run run = Run.replay(Clock.fixed(trace.pricedAt(), zone), trace.priceBook());
         PricingResult result = executeInternal(trace.context(), false, null,
                 trace.contractedPrices() == null ? Map.of() : trace.contractedPrices(), run);
+        if (QuantityPooling.requested(trace.context())) {
+            var original = trace.result().getLineResults().getFirst().getPool();
+            if (original == null || !result.getLineResults().getFirst().getPool().inputHash().equals(original.inputHash())) {
+                throw new BusinessException("Recorded pool inputs have changed", "POOL_REPLAY_MISMATCH");
+            }
+        }
         return new ReplayedCalculation(result, TraceVersions.procedureVersion(run.ruleSet, run.rules));
     }
 
@@ -352,7 +366,6 @@ public class PricingExecutionService {
                                           Map<String, ContractedUnitPrice> contractedPrices, Run run) {
         Clock clock = run.clock;
         run.startedAt = clock.instant();
-        run.contractedPrices = contractedPrices;
         long startTime = run.startedAt.toEpochMilli();
 
         try {
@@ -372,9 +385,10 @@ public class PricingExecutionService {
 
             // 3. Find active RuleSet
             LocalDate pricingDate = context.getPricingDate() != null ? context.getPricingDate() : LocalDate.now(clock);
-            Map<String, ContractedUnitPrice> effectiveContractedPrices =
-                    resolveEffectiveContractedPrices(context, pricingDate, contractedPrices, run);
-            run.contractedPrices = effectiveContractedPrices;
+            boolean pooling = QuantityPooling.requested(context);
+            if (!pooling) {
+                run.contractedPrices = resolveEffectiveContractedPrices(context, pricingDate, contractedPrices, run);
+            }
             LocalDate periodAnchorDate = context.getTermStartDate() != null
                     ? context.getTermStartDate()
                     : pricingDate;
@@ -439,6 +453,16 @@ public class PricingExecutionService {
                 priceCheck.check(priceBookBatch, fallbackProducts);
             }
 
+            PoolPlan pool = null;
+            if (pooling) {
+                if (quantityPooling == null || (!run.replay && contractedPrices != null && !contractedPrices.isEmpty())) {
+                    throw new BusinessException("Pool pricing requires server-resolved terms", "INVALID_QUANTITY_POOL");
+                }
+                pool = quantityPooling.resolve(context, fallbackProducts, priceBookBatch,
+                        TraceVersions.procedureVersion(ruleSet, activeRules), run.replay ? contractedPrices : null, objectMapper);
+                run.contractedPrices = pool.contracts();
+            }
+
             HybridMigrationPolicy migrationPolicy = new HybridMigrationPolicy(migrationWindowMonths);
             HybridMigrationPolicy.Plan migrationPlan = migrationPolicy.prepare(context, fallbackProducts, priceBookBatch);
 
@@ -485,7 +509,7 @@ public class PricingExecutionService {
                         .metadata(serverMetadata)
                         .build();
 
-                ContractedUnitPrice contracted = effectiveContractedPrices.get(lineRequest.getProductExternalId());
+                ContractedUnitPrice contracted = run.contractedPrices.get(lineRequest.getProductExternalId());
                 if (contracted != null && !hasSchedule(lineRequest)) {
                     // Applied before rules; FINAL vs BASE enforcement runs after rules (DRG-1027).
                     lineResult.setUnitPrice(contracted.unitPrice());
@@ -508,7 +532,8 @@ public class PricingExecutionService {
                 lineResults.add(lineResult);
             }
 
-                        // 7-10. Convert to Drools facts, build RuleExecutionContext, execute rules
+            if (pool != null) pool.apply(lineResults);
+            // 7-10. Convert to Drools facts, build RuleExecutionContext, execute rules
             if (!activeRules.isEmpty()) {
                 List<RuleDefinition> ruleDefinitions = activeRules.stream()
                     .map(rule -> RuleDefinition.builder()
@@ -547,8 +572,10 @@ public class PricingExecutionService {
             if (lineFactRuleStage != null) {
                 lineFactRuleStage.apply(context, lineResults, activeRules, droolsRulesEngine);
             }
-            enforceContractedPriceModes(lineResults, effectiveContractedPrices, activeRules);
-// 11. Calculate FinancialMetrics
+            enforceContractedPriceModes(lineResults, run.contractedPrices, activeRules);
+            // Retain rule annotations, but only named released adjustments can change a pinned price.
+            if (pool != null) pool.apply(lineResults);
+            // 11. Calculate FinancialMetrics
             PricingResult result = PricingResult.builder()
                     .success(true)
                     .lineResults(lineResults)
@@ -579,6 +606,7 @@ public class PricingExecutionService {
                     : marginStage.apply(context, result, lineResults, fallbackProducts, metrics, metricsCalculator,
                     droolsRulesEngine, run.replay ? LocalDate.now(clock) : null);
             // ---- end margin hook (2/3) ----
+            if (pool != null) pool.govern(result);
 
             // Stamp after mutable rule/governance execution; caller or configured facts cannot mint authority.
             for (PricingLineResult lineResult : lineResults) {
@@ -590,7 +618,7 @@ public class PricingExecutionService {
                     metadata.put("authoritativeProductType", authoritativeProduct.getProductType().name());
                 lineResult.setMetadata(metadata);
                 lineResult.setContractedPrice(lineResult.getPricedPeriods() == null
-                        ? effectiveContractedPrices.get(lineResult.getProductExternalId()) : null);
+                        ? run.contractedPrices.get(lineResult.getProductExternalId()) : null);
             }
 
             // 12. Build PricingWaterfall
@@ -772,7 +800,8 @@ public class PricingExecutionService {
 
     private PricingWaterfall buildWaterfall(List<PricingLineResult> lineResults) {
         BigDecimal totalListPrice = lineResults.stream()
-                .map(PricingLineResult::getListPrice)
+                .map(line -> line.getPool() == null ? line.getListPrice()
+                        : line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal totalFinalPrice = lineResults.stream()

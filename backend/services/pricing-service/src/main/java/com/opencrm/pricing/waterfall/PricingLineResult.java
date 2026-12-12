@@ -2,6 +2,7 @@ package com.opencrm.pricing.waterfall;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.opencrm.pricing.pooling.PoolEvidence;
 import com.opencrm.pricing.ramp.PricedPeriod;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -42,4 +43,7 @@ public class PricingLineResult {
     /** Set by the server when the line was priced from a contracted price; omitted otherwise. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private ContractedUnitPrice contractedPrice;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private PoolEvidence pool;
 }

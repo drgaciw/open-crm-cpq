@@ -1,7 +1,9 @@
 package com.opencrm.pricing.lines;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.opencrm.common.pricing.RampStep;
+import com.opencrm.pricing.pooling.PoolLine;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -42,7 +44,12 @@ public record PriceLinesRequest(
             @NotNull @Positive @JsonDeserialize(using = PriceLinesRequest.WholeNumber.class) Integer quantity,
             String lineItemType,
             String billingFrequency,
-            List<RampStep> schedule) {
+            List<RampStep> schedule,
+            @JsonInclude(JsonInclude.Include.NON_NULL) PoolLine pool) {
+        public Line(String productExternalId, Integer quantity, String lineItemType, String billingFrequency,
+                    List<RampStep> schedule) {
+            this(productExternalId, quantity, lineItemType, billingFrequency, schedule, null);
+        }
     }
 
     /**
