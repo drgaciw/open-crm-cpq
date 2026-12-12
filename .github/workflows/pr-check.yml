@@ -33,7 +33,26 @@ jobs:
         with:
           java-version: '25'
           distribution: temurin
-          cache: maven
+      # setup-java does not re-save a Maven cache on an exact primary-key hit, so an
+      # entry saved without surefire-junit-platform stays that way (run 49021265268).
+      # The suffix rotates the key. A restore-keys hit is not an exact hit, so a green
+      # run saves the primary key with the provider in it. Bump the suffix to rotate
+      # again; GitHub cache keys are immutable. The path is setup-java's absolute
+      # local-repo path so the cache version matches that entry.
+      # pull_request saves are scoped to refs/pull/<n>/merge. Later PRs restore the
+      # default-branch setup-java entry via restore-keys, then the warm step fills
+      # the provider before tests.
+      - name: Restore Maven repository cache
+        id: m2-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: maven-m2-${{ runner.os }}-x64-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties', '**/.mvn/extensions.xml') }}-surefire-provider-1
+          restore-keys: |
+            maven-m2-${{ runner.os }}-x64-
+            setup-java-${{ runner.os }}-x64-maven-
+      - name: Warm Surefire JUnit Platform provider
+        run: bash scripts/ci/warm-surefire-provider.sh
       - name: CI contract drift check
         run: python3 .cursor/skills/ci-contract-drift-check/scripts/verify-drift.py
       - name: Fast unit verification
@@ -49,6 +68,12 @@ jobs:
           path: backend/**/target/surefire-reports/*.xml
           if-no-files-found: ignore
           retention-days: 7
+      - name: Save Maven repository cache
+        if: success() && steps.m2-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
 
   frontend:
     name: Frontend (PR gate)
