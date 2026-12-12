@@ -8,6 +8,8 @@ import {
   type AssetDto,
   type AssetHistoryEntryDto,
   type InstalledAssetDto,
+  type SupersedeChainDto,
+  type SupersedeHopDto,
   type UpcomingRenewalsReport,
   isAssetChurnKind,
   isAssetStatus,
@@ -139,6 +141,22 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'productRef',
         'quantity',
       ] satisfies (keyof AssetHistoryEntryDto)[],
+    );
+
+    expectFeCoversBackend(
+      'SupersedeHopDto',
+      javaFields(
+        'backend/services/contract-asset-management/src/main/java/com/opencrm/contract/asset/SupersedeHopDto.java',
+      ),
+      ['assetId', 'effectiveDate', 'distance'] satisfies (keyof SupersedeHopDto)[],
+    );
+
+    expectFeCoversBackend(
+      'SupersedeChainDto',
+      javaFields(
+        'backend/services/contract-asset-management/src/main/java/com/opencrm/contract/asset/SupersedeChainDto.java',
+      ),
+      ['assetId', 'direction', 'predecessors', 'successors'] satisfies (keyof SupersedeChainDto)[],
     );
 
     expectFeCoversBackend(
