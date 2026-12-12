@@ -47,6 +47,18 @@ public final class QuoteVisibility {
                 .orElseThrow(() -> new ResourceNotFoundException("Quote with number: " + quoteNumber));
     }
 
+    /** {@link #requireVisible} by quote UUID: a hidden quote and a missing one give the same 404. */
+    public static Quote requireVisibleByUuid(QuoteRepository quoteRepository, java.util.UUID uuid) {
+        ApprovalAccess.Scope scope = ApprovalAccess.current();
+        if (uuid == null) {
+            throw new ResourceNotFoundException("Quote", "null");
+        }
+        return quoteRepository.findByUuidAndDeletedFalse(uuid.toString())
+                .filter(quote -> !scope.enforced()
+                        || (scope.tenantId().equals(quote.getTenantId()) && inAccount(scope, quote)))
+                .orElseThrow(() -> new ResourceNotFoundException("Quote", uuid.toString()));
+    }
+
     /** For a read that does not otherwise load the quote: an unscoped call looks nothing up, as before. */
     public static void requireVisibleWhenScoped(QuoteRepository quoteRepository, Long id) {
         if (ApprovalAccess.current().enforced()) {
