@@ -121,14 +121,18 @@ public class DecisionRubricRepository {
                     id, tenant_id, rubric_version_id, provider, requested_model, observed_model,
                     criteria_order_json, distribution_json, probability_of_yes, provider_confidence,
                     derived_certainty, confidence_semantics, status, correlation_id,
-                    provider_response_id, cost_units, attempt_count, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    provider_response_id, cost_units, attempt_count, created_at,
+                    requested_model_id, returned_model_id, approved_release_id, observed_release_id,
+                    release_quarantined, quarantine_reason
+                ) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 row.id(), row.tenantId(), row.rubricVersionId(), row.provider(), row.requestedModel(),
                 row.observedModel(), row.criteriaOrderJson(), row.distributionJson(),
                 row.probabilityOfYes(), row.providerConfidence(), row.derivedCertainty(),
                 row.confidenceSemantics().name(), row.status().name(), row.correlationId(),
-                row.providerResponseId(), row.costUnits(), row.attemptCount(), ts(row.createdAt()));
+                row.providerResponseId(), row.costUnits(), row.attemptCount(), ts(row.createdAt()),
+                row.requestedModelId(), row.returnedModelId(), row.approvedReleaseId(),
+                row.observedReleaseId(), row.releaseQuarantined(), row.quarantineReason());
     }
 
     private String toJson(Object value) {

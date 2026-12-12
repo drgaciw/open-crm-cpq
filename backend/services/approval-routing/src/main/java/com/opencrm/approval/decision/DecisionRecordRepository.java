@@ -17,4 +17,12 @@ public interface DecisionRecordRepository extends JpaRepository<DecisionRecord, 
 
     /** Every decision on a quote, oldest first. */
     List<DecisionRecord> findByQuoteIdOrderByDecidedAtAscIdAsc(String quoteId);
+
+    /** DRG-310 (A3.1): tenant + quote + quoteVersion scoped decision lookup backed by V1_20 index. */
+    List<DecisionRecord> findByTenantIdAndQuoteIdAndQuoteVersionOrderByDecidedAtAscIdAsc(
+            String tenantId, String quoteId, String quoteVersion);
+
+    /** DRG-310 (A3.1 / A3.4): strict scoped reuse query excluding release-quarantined records. */
+    List<DecisionRecord> findByTenantIdAndCanonicalEvidenceDigestAndReleaseQuarantinedFalseOrderByRecordedAtDescIdDesc(
+            String tenantId, String canonicalEvidenceDigest);
 }

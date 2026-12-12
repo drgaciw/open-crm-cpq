@@ -1,4 +1,4 @@
--- Rollback: db/rollback/V24_5__drop_deal_allocations.sql
+-- Rollback: db/rollback/V24_7__drop_deal_allocations.sql
 -- Manual only, after disabling allocation and confirming the table is empty.
 -- DRG-1059. A reversal consumes the accepted commercial snapshot; it never recalculates it.
 CREATE TABLE pricing.deal_allocations (

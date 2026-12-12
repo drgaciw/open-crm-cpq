@@ -33,9 +33,9 @@ class DealAllocationLedgerIntegrationTest {
     void t27_oneActivePerTenantQuoteAndOneConcurrentReversal_thenRollbackAndRemigrate() throws Exception {
         var ds = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         var flyway = Flyway.configure().dataSource(ds).schemas("pricing").defaultSchema("pricing")
-                .locations("classpath:db/migration").target("24.5").load();
+                .locations("classpath:db/migration").target("24.7").load();
         flyway.migrate();
-        var sql = new ClassPathResource("db/rollback/V24_5__drop_deal_allocations.sql")
+        var sql = new ClassPathResource("db/rollback/V24_7__drop_deal_allocations.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
             statement.execute(sql);
