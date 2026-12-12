@@ -71,6 +71,22 @@ public class ApprovalRequest extends BaseEntity {
     @Column(name = "pricing_fingerprint", length = 64)
     private String pricingFingerprint;
 
+    /** DRG-1025 (A3): Commercial policy version bound to this approval request. */
+    @Column(name = "policy_version", length = 64)
+    private String policyVersion;
+
+    /** DRG-1025 (A3): Lifecycle revision (quote/amendment/renewal revision) bound to this approval request. */
+    @Column(name = "lifecycle_revision", length = 64)
+    private String lifecycleRevision;
+
+    /** DRG-1025 (A3): Server-derived commercial calculation digest bound to this approval request. */
+    @Column(name = "calculation_digest", length = 128)
+    private String calculationDigest;
+
+    /** DRG-1025 (A8): Optional JSON snapshot of per-period evaluated breaches for auditability. */
+    @Column(name = "evaluated_periods_json", columnDefinition = "TEXT")
+    private String evaluatedPeriodsJson;
+
     @Column(name = "governing_period")
     private Integer governingPeriod;
 

@@ -19,9 +19,28 @@ public record QuoteVersionFacts(
         BigDecimal marginPercent,
         Integer termMonths,
         List<String> clauseCodes,
-        LocalDate asOf) {
+        LocalDate asOf,
+        List<PeriodPolicyFacts> periods) {
 
     public QuoteVersionFacts {
         clauseCodes = clauseCodes == null ? List.of() : List.copyOf(clauseCodes);
+        periods = periods == null ? List.of() : List.copyOf(periods);
+    }
+
+    /** Backward-compatible 11-argument constructor for quote-level evaluations without period breakdown. */
+    public QuoteVersionFacts(
+            String quoteId,
+            Long quoteVersion,
+            String tenantId,
+            String segment,
+            String productFamily,
+            String region,
+            BigDecimal discountPercent,
+            BigDecimal marginPercent,
+            Integer termMonths,
+            List<String> clauseCodes,
+            LocalDate asOf) {
+        this(quoteId, quoteVersion, tenantId, segment, productFamily, region,
+                discountPercent, marginPercent, termMonths, clauseCodes, asOf, List.of());
     }
 }
