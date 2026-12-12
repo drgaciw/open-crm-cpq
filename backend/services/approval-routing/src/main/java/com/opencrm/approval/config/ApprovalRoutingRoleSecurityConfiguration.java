@@ -65,6 +65,7 @@ class ApprovalRoutingRoleSecurityConfiguration {
         String internalAuthority = EntraRoleAuthorities.authorityFor(INTERNAL);
         String[] tiers = authorities(Stream.of(TIERS));
         String[] tiersAndAdmin = authorities(Stream.concat(Stream.of(TIERS), Stream.of(ADMIN)));
+        String[] decisionInboxRoles = authorities(Stream.concat(Stream.of("CPQ.User"), Stream.of(TIERS)));
         String[] submittersAndService = authorities(Stream.concat(Stream.of("CPQ.User", INTERNAL), Stream.of(TIERS)));
         return rules -> rules
                 // commercial policies
@@ -106,6 +107,13 @@ class ApprovalRoutingRoleSecurityConfiguration {
                         "/api/v1/approvals/analytics/policy-compliance")
                 .hasAnyAuthority(tiersAndAdmin)
                 .requestMatchers("/api/v1/approvals/analytics", "/api/v1/approvals/analytics/**")
+                .denyAll()
+                // evidence-based decision inbox (DRG-1074 N6.1..N6.3): sellers (CPQ.User) and approval tiers
+                .requestMatchers(HttpMethod.GET, "/api/v1/approvals/decision-inbox", "/api/v1/approvals/decision-inbox/*")
+                .hasAnyAuthority(decisionInboxRoles)
+                .requestMatchers(HttpMethod.POST, "/api/v1/approvals/decision-inbox/*/actions")
+                .hasAnyAuthority(decisionInboxRoles)
+                .requestMatchers("/api/v1/approvals/decision-inbox", "/api/v1/approvals/decision-inbox/**")
                 .denyAll()
                 // submit and reads
                 .requestMatchers(HttpMethod.POST, "/api/v1/approvals")
