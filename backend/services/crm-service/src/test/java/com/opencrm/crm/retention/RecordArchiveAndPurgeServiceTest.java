@@ -203,6 +203,42 @@ class RecordArchiveAndPurgeServiceTest {
         assertThat(response.suppressionRecorded()).isTrue();
         assertThat(response.toString()).doesNotContain("alice@acme.example");
         verify(suppressionListService).suppressEmail("tenant-a", "alice@acme.example", "DSAR #99", "admin-oid");
+        verify(jdbcTemplate).update("DELETE FROM contact_capture_suggestions WHERE created_contact_id = ?", 10L);
+        verify(jdbcTemplate).update(
+                "DELETE FROM contact_capture_suggestions WHERE tenant_id = ? AND LOWER(email) = LOWER(?)",
+                "tenant-a", "alice@acme.example");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void organizationPurgeNullsContactCaptureSuggestionsInferredOrgAndCleansPartnerTablesBeforeDelete() throws Exception {
+        when(currentActor.id()).thenReturn("admin-oid");
+        stubPurgeSubject(ORG_UUID, null, null, "acme.example", "https://acme.example", null);
+        when(jdbcTemplate.update(contains("DELETE FROM organizations"), eq(10L), eq("tenant-a"), eq("ORGANIZATION"), eq(ORG_UUID)))
+                .thenReturn(1);
+        when(jdbcTemplate.queryForObject(
+                contains("INSERT INTO crm_purge_audit"), eq(Long.class),
+                eq("tenant-a"), eq("ORGANIZATION"), eq(ORG_UUID), eq("ON_DEMAND_ERASURE"),
+                any(Timestamp.class), eq("admin-oid"), eq("Org erasure")))
+                .thenReturn(502L);
+
+        RecordPurgeResponse response = purgeService.purge(
+                "tenant-a", "ORGANIZATION", ORG_UUID, true, "Org erasure");
+
+        assertThat(response.auditId()).isEqualTo(502L);
+        assertThat(response.recordType()).isEqualTo("ORGANIZATION");
+        var inOrder = org.mockito.Mockito.inOrder(jdbcTemplate);
+        inOrder.verify(jdbcTemplate).update(
+                "UPDATE contact_capture_suggestions SET inferred_organization_id = NULL WHERE inferred_organization_id = ?",
+                10L);
+        inOrder.verify(jdbcTemplate).update(
+                "DELETE FROM partner_account_scopes WHERE customer_organization_id = ? OR partner_account_id IN (SELECT id FROM partner_accounts WHERE organization_id = ?)",
+                10L, 10L);
+        inOrder.verify(jdbcTemplate).update(
+                "DELETE FROM partner_accounts WHERE organization_id = ?",
+                10L);
+        inOrder.verify(jdbcTemplate).update(
+                contains("DELETE FROM organizations"), eq(10L), eq("tenant-a"), eq("ORGANIZATION"), eq(ORG_UUID));
     }
 
     @Test
