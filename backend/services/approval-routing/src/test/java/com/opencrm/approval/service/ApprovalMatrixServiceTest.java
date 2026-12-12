@@ -480,6 +480,71 @@ class ApprovalMatrixServiceTest {
                 .containsExactly(11L);
     }
 
+    @Test
+    @DisplayName("DRG-998: authenticated missing-tenant returns 403 TENANT_REQUIRED across define, getById, submit, and inbox; unauthenticated stays 401; role check runs first")
+    void missingTenantReturns403WithRoleFirstAndUnauthenticated401() {
+        // Unauthenticated stays 401 across define, getById, submit, and inbox
+        MatrixSessions.clear();
+        assertThatThrownBy(() -> service.define(serialCommand()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                .containsExactly(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
+        assertThatThrownBy(() -> service.getById(1L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                .containsExactly(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
+        assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                .containsExactly(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
+
+        // Role / caller-type check still runs BEFORE missing-tenant check
+        MatrixSessions.user("rep-no-tid", null, "CPQ.User");
+        assertThatThrownBy(() -> service.define(serialCommand()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                .containsExactly(HttpStatus.FORBIDDEN, "MATRIX_ROLE_REQUIRED");
+        assertThatThrownBy(() -> service.getById(1L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                .containsExactly(HttpStatus.FORBIDDEN, "MATRIX_ROLE_REQUIRED");
+        assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(), ex -> ((BusinessException) ex).getErrorCode())
+                .containsExactly(HttpStatus.FORBIDDEN, "SERVICE_CALLER_REQUIRED");
+
+        // Authenticated authorized caller with missing tid gets 403 TENANT_REQUIRED (exact inbox parity)
+        MatrixSessions.user("desk-no-tid", null, "DealDesk");
+        assertThatThrownBy(() -> service.define(serialCommand()))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(),
+                        ex -> ((BusinessException) ex).getErrorCode(),
+                        Throwable::getMessage)
+                .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
+        assertThatThrownBy(() -> service.getById(1L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(),
+                        ex -> ((BusinessException) ex).getErrorCode(),
+                        Throwable::getMessage)
+                .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
+        assertThatThrownBy(() -> service.listPendingApprovals(null, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(),
+                        ex -> ((BusinessException) ex).getErrorCode(),
+                        Throwable::getMessage)
+                .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
+
+        MatrixSessions.serviceWithTenant("quote-service", null);
+        assertThatThrownBy(() -> service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(),
+                        ex -> ((BusinessException) ex).getErrorCode(),
+                        Throwable::getMessage)
+                .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
+        verify(matrices, never()).save(any());
+        verify(requests, never()).save(any());
+    }
+
     /** Runs the call with matrix 9 missing, then with matrix 9 owned by tenant B; both must fail identically (404). */
     private void assertNoMatrixOracle(Runnable call) {
         when(matrices.findByIdAndDeletedFalse(9L)).thenReturn(Optional.empty());

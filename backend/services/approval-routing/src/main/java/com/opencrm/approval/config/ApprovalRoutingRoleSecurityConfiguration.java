@@ -101,6 +101,12 @@ class ApprovalRoutingRoleSecurityConfiguration {
                         isInternalServiceCaller(authentication.get(), internalAuthority)))
                 .requestMatchers("/api/v1/approvals/internal", "/api/v1/approvals/internal/**")
                 .denyAll()
+                // approval analytics (DRG-501 SLA & escalation metrics, DRG-504 policy compliance reporting)
+                .requestMatchers(HttpMethod.GET, "/api/v1/approvals/analytics/sla-metrics",
+                        "/api/v1/approvals/analytics/policy-compliance")
+                .hasAnyAuthority(tiersAndAdmin)
+                .requestMatchers("/api/v1/approvals/analytics", "/api/v1/approvals/analytics/**")
+                .denyAll()
                 // submit and reads
                 .requestMatchers(HttpMethod.POST, "/api/v1/approvals")
                 .access((authentication, context) -> new AuthorizationDecision(submitters.permits(authentication.get())))

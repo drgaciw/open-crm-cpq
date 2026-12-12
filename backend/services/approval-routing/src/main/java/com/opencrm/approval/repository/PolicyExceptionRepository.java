@@ -9,4 +9,6 @@ public interface PolicyExceptionRepository extends JpaRepository<PolicyException
 
     List<PolicyException> findByQuoteIdAndQuoteVersionAndTenantIdAndDeletedFalse(
             String quoteId, Long quoteVersion, String tenantId);
+
+    List<PolicyException> findByTenantIdAndDeletedFalse(String tenantId);
 }
