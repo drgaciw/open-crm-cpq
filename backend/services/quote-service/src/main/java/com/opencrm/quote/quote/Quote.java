@@ -92,6 +92,13 @@ public class Quote extends BaseEntity {
     @Column(name = "valid_until")
     private LocalDate validUntil;
 
+    /**
+     * DRG-996 (A7): the inclusive date through which a SENT quote's offered pricing stays pinned under its
+     * price guarantee. Distinct from {@link #validUntil} (quote document expiry).
+     */
+    @Column(name = "price_guarantee_end_date")
+    private LocalDate priceGuaranteeEndDate;
+
     @Column(name = "target_subscription_number")
     private String targetSubscriptionNumber;
 
@@ -149,6 +156,13 @@ public class Quote extends BaseEntity {
     @Column(name = "price_stale", nullable = false)
     @Builder.Default
     private boolean priceStale = false;
+
+    /**
+     * DRG-996 (A3) / DRG-1025: server-computed SHA-256 digest over canonical commercial inputs
+     * (lines, quantities, unit prices, currency, agreement/price-book/policy versions).
+     */
+    @Column(name = "commercial_dependency_digest", length = 128)
+    private String commercialDependencyDigest;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "approval_state", length = 30)

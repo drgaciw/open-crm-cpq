@@ -6,6 +6,7 @@ import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingMatrixSubmitRequest;
 import com.opencrm.quote.quote.ApprovalState;
+import com.opencrm.quote.quote.CommercialDependencyDigest;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -71,12 +72,18 @@ public class ApprovalMatrixBff {
         List<RoutingMatrixSubmitRequest.Breach> breaches = verdict.breaches().stream()
                 .map(ApprovalMatrixBff::toRoutingBreach)
                 .toList();
+        String calculationDigest = quote.getCommercialDependencyDigest() != null
+                && !quote.getCommercialDependencyDigest().isBlank()
+                ? quote.getCommercialDependencyDigest()
+                : CommercialDependencyDigest.compute(quote, quote.getLineItems());
         List<RoutingApprovalDto> created = approvalRoutingClient.submitMatrix(RoutingMatrixSubmitRequest.builder()
                 .quoteId(String.valueOf(quoteId))
                 .quoteVersion(String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion()))
                 .verdict(verdict.verdict())
                 .quoteTenantId(quote.getTenantId())
                 .quoteAccountId(quote.getCustomerExternalId())
+                .calculationDigest(calculationDigest)
+                .policyVersion(verdict.resolvedPolicyVersion())
                 .matrixId(request.getMatrixId())
                 .breaches(breaches)
                 .build());

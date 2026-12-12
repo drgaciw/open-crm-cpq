@@ -715,6 +715,12 @@ public class QuoteContinuationService {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     START_FROM_SCRATCH_RENEWAL_ONLY);
         }
+        if (request.getRenewalSourceMode() == QuoteContinuationRequest.RenewalSourceMode.FROM_ACTIVE_ASSETS) {
+            throw new BusinessException(
+                    "START_FROM_SCRATCH renewal quotes cannot be combined with FROM_ACTIVE_ASSETS renewal policy pricing",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "START_FROM_SCRATCH_CONFLICTS_WITH_ASSET_RENEWAL");
+        }
         if (systemKickoffPath || Boolean.TRUE.equals(request.getSystemInitiated())) {
             throw new BusinessException(
                     "START_FROM_SCRATCH renewal creation mode is rep-only and cannot run on automated kickoff paths",

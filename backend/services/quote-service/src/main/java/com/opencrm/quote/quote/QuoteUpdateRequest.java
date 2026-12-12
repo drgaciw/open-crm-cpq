@@ -44,6 +44,12 @@ public class QuoteUpdateRequest {
     /** ValidityPeriod: the date through which this quote is valid. Editable while the quote is DRAFT/REJECTED. */
     private LocalDate validUntil;
 
+    /**
+     * DRG-996 (A7): inclusive date through which a SENT offer's pricing remains guaranteed,
+     * distinct from {@link #validUntil}. Editable while the quote is DRAFT/REJECTED.
+     */
+    private LocalDate priceGuaranteeEndDate;
+
     private String targetSubscriptionNumber;
     private Long observedRevision;
     private LocalDate subscriptionEffectiveDate;
