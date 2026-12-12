@@ -69,7 +69,20 @@ public final class DecisionModels {
             Set<ProviderKind> permittedProviders,
             Map<ProviderKind, String> pinnedModels,
             int maxBatchQuestions,
-            int maxTokenBudget) {
+            int maxTokenBudget,
+            Map<ProviderKind, String> approvedReleaseIds) {
+
+        public CapabilityProfile {
+            approvedReleaseIds = approvedReleaseIds == null ? Map.of() : Map.copyOf(approvedReleaseIds);
+        }
+
+        public CapabilityProfile(
+                Set<ProviderKind> permittedProviders,
+                Map<ProviderKind, String> pinnedModels,
+                int maxBatchQuestions,
+                int maxTokenBudget) {
+            this(permittedProviders, pinnedModels, maxBatchQuestions, maxTokenBudget, Map.of());
+        }
     }
 
     public record RubricDefinition(
@@ -164,7 +177,21 @@ public final class DecisionModels {
             BigDecimal costUnits,
             List<ChoiceResponse> choiceResponses,
             List<NoulResponse> noulResponses,
-            List<ScoreResponse> scoreResponses) {
+            List<ScoreResponse> scoreResponses,
+            String observedReleaseId,
+            boolean releaseObservedDirectly) {
+
+        public RawEvaluationPayload(
+                ProviderKind provider,
+                String observedModel,
+                String providerResponseId,
+                BigDecimal costUnits,
+                List<ChoiceResponse> choiceResponses,
+                List<NoulResponse> noulResponses,
+                List<ScoreResponse> scoreResponses) {
+            this(provider, observedModel, providerResponseId, costUnits,
+                    choiceResponses, noulResponses, scoreResponses, null, false);
+        }
     }
 
     public record CriterionContribution(
@@ -214,7 +241,51 @@ public final class DecisionModels {
             String providerResponseId,
             BigDecimal costUnits,
             int attemptCount,
-            Instant createdAt) {
+            Instant createdAt,
+            String requestedModelId,
+            String returnedModelId,
+            String approvedReleaseId,
+            String observedReleaseId,
+            boolean releaseQuarantined,
+            String quarantineReason) {
+
+        public DecisionEvaluationResult(
+                UUID runId,
+                String tenantId,
+                UUID rubricVersionId,
+                ProviderKind provider,
+                String requestedModel,
+                String observedModel,
+                EvaluationStatus status,
+                String reasonCode,
+                BigDecimal weightedPriorityIndex,
+                List<CriterionContribution> contributions,
+                List<NoulAssessment> noulAssessments,
+                List<ChoiceAssessment> choiceAssessments,
+                boolean blockedByMandatoryControl,
+                List<MandatoryControlResult> failedMandatoryControls,
+                ConfidenceSemantics confidenceSemantics,
+                List<String> sanitizedDiagnostics,
+                String correlationId,
+                String providerResponseId,
+                BigDecimal costUnits,
+                int attemptCount,
+                Instant createdAt) {
+            this(runId, tenantId, rubricVersionId, provider, requestedModel, observedModel,
+                    status, reasonCode, weightedPriorityIndex, contributions, noulAssessments,
+                    choiceAssessments, blockedByMandatoryControl, failedMandatoryControls,
+                    confidenceSemantics, sanitizedDiagnostics, correlationId, providerResponseId,
+                    costUnits, attemptCount, createdAt,
+                    requestedModel, observedModel, null, null, false, null);
+        }
+
+        public boolean requalificationRequired() {
+            return releaseQuarantined;
+        }
+
+        public boolean cacheReusable() {
+            return !releaseQuarantined && status == EvaluationStatus.EVALUATED;
+        }
     }
 
     public record EvaluationRunAuditRow(
@@ -235,7 +306,39 @@ public final class DecisionModels {
             String providerResponseId,
             BigDecimal costUnits,
             int attemptCount,
-            Instant createdAt) {
+            Instant createdAt,
+            String requestedModelId,
+            String returnedModelId,
+            String approvedReleaseId,
+            String observedReleaseId,
+            boolean releaseQuarantined,
+            String quarantineReason) {
+
+        public EvaluationRunAuditRow(
+                UUID id,
+                String tenantId,
+                UUID rubricVersionId,
+                String provider,
+                String requestedModel,
+                String observedModel,
+                String criteriaOrderJson,
+                String distributionJson,
+                BigDecimal probabilityOfYes,
+                BigDecimal providerConfidence,
+                BigDecimal derivedCertainty,
+                ConfidenceSemantics confidenceSemantics,
+                EvaluationStatus status,
+                String correlationId,
+                String providerResponseId,
+                BigDecimal costUnits,
+                int attemptCount,
+                Instant createdAt) {
+            this(id, tenantId, rubricVersionId, provider, requestedModel, observedModel,
+                    criteriaOrderJson, distributionJson, probabilityOfYes, providerConfidence,
+                    derivedCertainty, confidenceSemantics, status, correlationId, providerResponseId,
+                    costUnits, attemptCount, createdAt,
+                    requestedModel, observedModel, null, null, false, null);
+        }
     }
 
     public record CreateRubricDraftCommand(

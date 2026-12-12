@@ -237,6 +237,19 @@ public class ApprovalMatrixService {
     }
 
     /**
+     * DRG-442..444 (A2.1 / A2.3): additive helper producing an {@link com.opencrm.approval.domain.AuthorityComparisonSnapshot}
+     * from a resolved matrix route, policy decision, and optional advisory signal without altering binding routing.
+     */
+    public com.opencrm.approval.domain.AuthorityComparisonSnapshot buildAuthorityComparison(
+            com.opencrm.approval.domain.QuotePolicyDecision policyDecision,
+            ApprovalMatrixResolver.ResolvedRoute resolvedRoute,
+            CommercialAuthorityPolicyService.AdvisorySignal advisory,
+            String humanDisposition) {
+        return new CommercialAuthorityPolicyService()
+                .evaluateAuthority(policyDecision, resolvedRoute, advisory, humanDisposition);
+    }
+
+    /**
      * {@code ListPendingApprovals(approver)}. The queue is that role's pending rows only. A higher role does not
      * see another role's items. The caller is not choosing a tier for a new route.
      */

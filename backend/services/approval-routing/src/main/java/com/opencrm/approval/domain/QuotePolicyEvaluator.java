@@ -25,6 +25,32 @@ public final class QuotePolicyEvaluator {
     }
 
     /**
+     * DRG-445 (A2.2): additive evaluation returning expired exceptions alongside the fresh decision
+     * so callers can fail closed on stale authorizations while retaining expired exception evidence.
+     */
+    public record EvaluationWithEvidence(
+            QuotePolicyDecision decision,
+            List<PolicyExceptionGrant> expiredExceptions) {
+        public EvaluationWithEvidence {
+            expiredExceptions = expiredExceptions == null ? List.of() : List.copyOf(expiredExceptions);
+        }
+    }
+
+    public static EvaluationWithEvidence evaluateQuoteWithEvidence(
+            QuoteVersionFacts quoteVersion,
+            List<CommercialPolicy> policies,
+            List<PolicyExceptionGrant> exceptions,
+            Instant now) {
+        QuotePolicyDecision decision = evaluateQuote(quoteVersion, policies, exceptions, now);
+        List<PolicyExceptionGrant> expired = (exceptions == null || now == null)
+                ? List.of()
+                : exceptions.stream()
+                        .filter(grant -> grant != null && (grant.expiresAt() == null || !grant.expiresAt().isAfter(now)))
+                        .toList();
+        return new EvaluationWithEvidence(decision, expired);
+    }
+
+    /**
      * Same verdict as {@link #evaluateQuote(QuoteVersionFacts, List)}, after an active exception for this
      * quote version and policy has satisfied the breaches it covers. An expired grant, or a grant for another
      * quote version or policy, leaves the breach in place.
