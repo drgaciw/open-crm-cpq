@@ -32,12 +32,16 @@ class AiRoleSecurityConfiguration {
     private static final String[] COMMERCIAL = {"CPQ.User", "DealDesk", "SalesVP", "CFO", ADMIN};
     private static final String[] USAGE_ROLES = {"DealDesk", "SalesVP", "CFO", ADMIN, INTERNAL};
     private static final String[] LEDGER_ROLES = {ADMIN, INTERNAL};
+    private static final String[] DECISION_AUTHORS = {"DealDesk", ADMIN};
+    private static final String[] DECISION_APPROVERS = {"DealDesk", "SalesVP", "CFO", ADMIN};
 
     @Bean
     OpenCrmSecurityCustomizer aiRoleRules() {
         String[] ledger = authorities(LEDGER_ROLES);
         String[] usage = authorities(USAGE_ROLES);
         String[] commercial = authorities(COMMERCIAL);
+        String[] decisionAuthors = authorities(DECISION_AUTHORS);
+        String[] decisionApprovers = authorities(DECISION_APPROVERS);
         return rules -> rules
                 .requestMatchers("/api/v1/ai/runs", "/api/v1/ai/runs/**")
                 .hasAnyAuthority(ledger)
@@ -51,6 +55,14 @@ class AiRoleSecurityConfiguration {
                 .authenticated()
                 .requestMatchers("/api/v1/ai/enrichment/internal", "/api/v1/ai/enrichment/internal/**")
                 .hasAuthority(EntraRoleAuthorities.authorityFor(INTERNAL))
+                .requestMatchers(HttpMethod.GET, "/api/v1/ai/decisions/rubrics/*")
+                .hasAnyAuthority(commercial)
+                .requestMatchers(HttpMethod.POST, "/api/v1/ai/decisions/evaluate")
+                .hasAnyAuthority(commercial)
+                .requestMatchers(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/*/approve")
+                .hasAnyAuthority(decisionApprovers)
+                .requestMatchers("/api/v1/ai/decisions", "/api/v1/ai/decisions/**")
+                .hasAnyAuthority(decisionAuthors)
                 .requestMatchers("/api/v1/ai/agents", "/api/v1/ai/agents/**",
                         "/api/v1/ai/orchestrations", "/api/v1/ai/orchestrations/**",
                         "/api/v1/ai/enrichment", "/api/v1/ai/enrichment/**")
