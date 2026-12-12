@@ -162,3 +162,57 @@ export interface PipelineSummaryDto {
 
 /** Fallback when an older backend omits baseCurrency. */
 export const DEFAULT_BASE_CURRENCY = 'USD';
+
+/**
+ * Mirrors: com.opencrm.crm.deal.SellerReadinessDtos.ContributingFact
+ * DRG-503 / DRG-684 (A5.1): one observable qualification fact contributing to seller readiness.
+ */
+export interface ContributingFactDto {
+  code: string;
+  summary: string;
+  pointsAwarded: number;
+  observedAt?: string | null;
+}
+
+/**
+ * Mirrors: com.opencrm.crm.deal.SellerReadinessDtos.SellerReadinessAssessment
+ * DRG-503 / DRG-684 (A5.1 / A5.2): actionable seller qualification readiness for one opportunity or lead,
+ * strictly separate from forecast probability and weighted pipeline totals.
+ */
+export interface SellerReadinessAssessmentDto {
+  targetType: string;
+  targetId: number;
+  targetName: string;
+  horizon: string;
+  readinessScore: number;
+  readinessLabel: string;
+  calibratedOutcomeModelApproved: boolean;
+  forecastProbabilityUnchanged: boolean;
+  closeWonGuard: string;
+  acceptedQuoteLinked: boolean;
+  evidenceAgeDays: number;
+  contributingFacts: ContributingFactDto[];
+  missingItems: string[];
+  nextPlaybookQuestion: string;
+}
+
+/**
+ * Mirrors: com.opencrm.crm.deal.SellerReadinessDtos.SellerReadinessResponse
+ * Returned by GET /api/v1/deals/analytics/readiness
+ */
+export interface SellerReadinessResponseDto {
+  tenantId?: string | null;
+  targetType: string;
+  horizon: string;
+  readinessLabel: string;
+  calibratedOutcomeModelApproved: boolean;
+  forecastProbabilityUnchanged: boolean;
+  readinessScore?: number | null;
+  evidenceAgeDays?: number | null;
+  contributingFacts: ContributingFactDto[];
+  missingItems: string[];
+  nextPlaybookQuestion?: string | null;
+  closeWonGuard?: string | null;
+  assessments: SellerReadinessAssessmentDto[];
+  evaluatedAt?: string | null;
+}
