@@ -360,6 +360,116 @@ class FactLedgerServiceTest {
         verify(recordFields).requireSubject(FactSubjectType.CONTACT, 4L, TENANT);
     }
 
+    @Test
+    void a41RepeatedPrimaryObservationAcrossTwoUrlsDeduplicatesBeforeScoring() {
+        agent();
+        when(factRepository.findCurrent(anyString(), any(), anyString(), anyString())).thenReturn(List.of());
+        when(recordFields.read(any(), anyLong(), anyString(), anyString())).thenReturn(Optional.empty());
+        when(factRepository.save(any(CrmFact.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Two sites repeating one SIGNATURE_BLOCK primary observation (weight 0.80 each -> stays 0.8000 PROBABLE, NOT 0.9600 VERIFIED!)
+        EvidenceRequest siteA = evidence(EvidenceKind.SIGNATURE_BLOCK);
+        siteA.setUrl("https://aggregator-a.example/profile");
+        siteA.setPrimaryObservationKey("primary:filing-2026-01");
+
+        EvidenceRequest siteB = evidence(EvidenceKind.SIGNATURE_BLOCK);
+        siteB.setUrl("https://aggregator-b.example/mirror");
+        siteB.setPrimaryObservationKey("PRIMARY:FILING-2026-01");
+
+        ProposeFactRequest repeatedOnly = new ProposeFactRequest();
+        repeatedOnly.setFieldKey("industry");
+        repeatedOnly.setValue("FinTech");
+        repeatedOnly.setMethod("enrichment");
+        repeatedOnly.setEvidence(new ArrayList<>(List.of(siteA, siteB)));
+
+        FactResponse repeatedResp = service.propose(FactSubjectType.ORGANIZATION, 9L, TENANT, repeatedOnly);
+        assertThat(repeatedResp.getScore()).isEqualByComparingTo("0.8000");
+        assertThat(repeatedResp.getBand()).isEqualTo(FactBand.PROBABLE);
+        assertThat(repeatedResp.getStatus()).isEqualTo(FactStatus.PROPOSED);
+
+        // Adding an independent third source (CITED_WEB_ANSWER = 0.40) yields 1 - (1 - 0.80)*(1 - 0.40) = 0.8800
+        EvidenceRequest independent = evidence(EvidenceKind.CITED_WEB_ANSWER);
+        independent.setUrl("https://news.example/story");
+        independent.setPrimaryObservationKey("independent:news-2026-02");
+        repeatedOnly.getEvidence().add(independent);
+
+        FactResponse combinedResp = service.propose(FactSubjectType.ORGANIZATION, 9L, TENANT, repeatedOnly);
+        assertThat(combinedResp.getScore()).isEqualByComparingTo("0.8800");
+    }
+
+    @Test
+    void a42NinetyNineSignalConflictingWithVerifiedHumanOwnershipEntersStewardHoldWithoutAutoMergeOrPiiLeak() {
+        agent();
+        String existingHumanEmail = "confidential-ceo@acme.example";
+        when(factRepository.findCurrent(eq(TENANT), eq(FactSubjectType.CONTACT), eq("4"), eq("email")))
+                .thenReturn(List.of());
+        when(recordFields.read(FactSubjectType.CONTACT, 4L, "email", TENANT))
+                .thenReturn(Optional.of(new ColumnState(existingHumanEmail, "human-steward-oid")));
+        when(factRepository.save(any(CrmFact.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // 0.99 combined primary-source agent signal conflicting with existing human-entered email
+        EvidenceRequest primary1 = evidence(EvidenceKind.EXACT_EMAIL_MATCH);
+        primary1.setPrimaryObservationKey("primary-1");
+        EvidenceRequest primary2 = evidence(EvidenceKind.SYNCED_THREAD_REPLY);
+        primary2.setPrimaryObservationKey("primary-2");
+
+        ProposeFactRequest request = new ProposeFactRequest();
+        request.setFieldKey("email");
+        request.setValue("scraped-other@acme.example");
+        request.setMethod("enrichment");
+        request.setEvidence(new ArrayList<>(List.of(primary1, primary2)));
+
+        FactResponse response = service.propose(FactSubjectType.CONTACT, 4L, TENANT, request);
+
+        assertThat(response.getScore()).isEqualByComparingTo("0.9900");
+        assertThat(response.getStatus()).isEqualTo(FactStatus.UNRESOLVED);
+        assertThat(response.isContradicting()).isTrue();
+        assertThat(response.isHumanProtected()).isTrue();
+        assertThat(response.isStewardHold()).isTrue();
+        assertThat(response.isAppliedToRecord()).isFalse();
+        verify(recordFields, never()).write(any(), anyLong(), anyString(), anyString(), anyString());
+
+        // Existing human contact PII identifier MUST NEVER leak into the model/agent response
+        String serialized = response.toString();
+        assertThat(serialized).doesNotContain(existingHumanEmail);
+        assertThat(response.getValue()).doesNotContain(existingHumanEmail);
+    }
+
+    @Test
+    void a42OwnershipOrganizationConflictEntersStewardHoldEvenAtNinetyNineScore() {
+        agent();
+        CrmFact verifiedOwner = new CrmFact();
+        verifiedOwner.setStatus(FactStatus.APPLIED);
+        verifiedOwner.setWriterKind(WriterKind.HUMAN);
+        verifiedOwner.setFieldKey("organizationId");
+        verifiedOwner.setFactValue("100");
+        when(factRepository.findCurrent(eq(TENANT), eq(FactSubjectType.CONTACT), eq("4"), eq("organizationId")))
+                .thenReturn(List.of(verifiedOwner));
+        when(factRepository.save(any(CrmFact.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        EvidenceRequest primary1 = evidence(EvidenceKind.EXACT_EMAIL_MATCH);
+        primary1.setPrimaryObservationKey("obs-org-1");
+        EvidenceRequest primary2 = evidence(EvidenceKind.SYNCED_THREAD_REPLY);
+        primary2.setPrimaryObservationKey("obs-org-2");
+
+        ProposeFactRequest request = new ProposeFactRequest();
+        request.setFieldKey("organizationId");
+        request.setValue("200");
+        request.setMethod("enrichment");
+        request.setEvidence(new ArrayList<>(List.of(primary1, primary2)));
+
+        FactResponse response = service.propose(FactSubjectType.CONTACT, 4L, TENANT, request);
+
+        assertThat(response.getScore()).isEqualByComparingTo("0.9900");
+        assertThat(response.getStatus()).isEqualTo(FactStatus.UNRESOLVED);
+        assertThat(response.isContradicting()).isTrue();
+        assertThat(response.isHumanProtected()).isTrue();
+        assertThat(response.isStewardHold()).isTrue();
+        assertThat(response.isAppliedToRecord()).isFalse();
+        assertThat(verifiedOwner.getStatus()).isEqualTo(FactStatus.APPLIED);
+        verify(recordFields, never()).write(any(), anyLong(), anyString(), anyString(), anyString());
+    }
+
     private void agent() {
         signIn(TENANT, true);
         agentCaller();
