@@ -115,6 +115,40 @@ public class FactLedgerService {
                 .toList();
     }
 
+    /**
+     * DRG-512 tenant-wide proposals inbox listing with optional {@code subjectTypeFilter} and {@code statusFilter}.
+     * Strictly limited to inbox statuses ({@link FactStatus#PROPOSED} and {@link FactStatus#UNRESOLVED});
+     * {@link FactStatus#PROVENANCE} ({@code POSSIBLE}) is never surfaced in the inbox.
+     */
+    public List<FactResponse> listTenantProposals(
+            String verifiedTenant,
+            FactSubjectType subjectTypeFilter,
+            FactStatus statusFilter) {
+        if (verifiedTenant == null || verifiedTenant.isBlank()) {
+            throw new BusinessException("Verified tenant is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
+        }
+        String tenant = verifiedTenant.strip();
+        List<FactStatus> statuses;
+        if (statusFilter == null) {
+            statuses = FactStatus.inbox();
+        } else if (statusFilter.shownInInbox()) {
+            statuses = List.of(statusFilter);
+        } else {
+            throw new BusinessException(
+                    "Inbox filter only accepts PROPOSED or UNRESOLVED status",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "FACT_INBOX_STATUS_INVALID");
+        }
+        List<CrmFact> rows = subjectTypeFilter == null
+                ? factRepository.findTenantInbox(tenant, statuses)
+                : factRepository.findTenantInboxBySubjectType(tenant, subjectTypeFilter, statuses);
+        return rows.stream()
+                .sorted(Comparator.comparing(CrmFact::getObservedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(CrmFact::getId, Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(fact -> toResponse(fact, false, false))
+                .toList();
+    }
+
     public FactResponse accept(FactSubjectType subjectType, long subjectId, long factId, String tenant) {
         return decide(subjectType, subjectId, factId, tenant, true);
     }
@@ -312,7 +346,7 @@ public class FactLedgerService {
                     url,
                     item.getObservedAt(),
                     asserted,
-                    blankToNull(item.getPrimaryObservationKey())));
+                    blankToNull(item.resolvedObservationKey())));
         }
         BigDecimal score = FactScoreCalculator.scoreDeduplicated(evidence.stream()
                 .map(item -> new FactScoreCalculator.WeightedObservation(item.primaryObservationKey(), item.weight()))

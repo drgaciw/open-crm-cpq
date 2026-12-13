@@ -104,12 +104,14 @@ class AiRoleSecurityTest {
             r(HttpMethod.GET, "/api/v1/ai/decisions/rubrics/deal-priority"),
             r(HttpMethod.POST, "/api/v1/ai/decisions/evaluate"));
 
-    /** Decision rubric authoring/lifecycle (DRG-1069): Admin and DealDesk. */
+    /** Decision rubric authoring/lifecycle &amp; governance simulation/validation (DRG-1069/1072/1073): Admin and DealDesk. */
     private static final List<Route> DECISION_AUTHOR = List.of(
             r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics"),
             r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/00000000-0000-4000-8000-000000000001/test"),
             r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/00000000-0000-4000-8000-000000000001/activate"),
-            r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/deal-priority/rollback"));
+            r(HttpMethod.POST, "/api/v1/ai/decisions/rubrics/deal-priority/rollback"),
+            r(HttpMethod.POST, "/api/v1/ai/decisions/simulations"),
+            r(HttpMethod.POST, "/api/v1/ai/decisions/outcomes/validate"));
 
     /** Decision rubric independent approval (DRG-1069): DealDesk, SalesVP, CFO, Admin. */
     private static final List<Route> DECISION_APPROVE = List.of(
