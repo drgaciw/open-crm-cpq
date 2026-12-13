@@ -132,12 +132,17 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
     });
   });
 
+  function progress(el: HTMLElement) {
+    return el.querySelector('app-wizard-progress [role="progressbar"]');
+  }
+
   describe('server-authoritative resume & reload', () => {
     it('shows loading state while GET /api/v1/quotes/:id is pending, then derives stage and aria-current="step"', () => {
       const { fixture, component, http } = setupShell({ id: '42' });
       const el = fixture.nativeElement as HTMLElement;
 
       expect(el.querySelector('[data-testid="wizard-loading"]')).toBeTruthy();
+      expect(progress(el)).toBeNull();
 
       const req = http.expectOne('/api/v1/quotes/42');
       expect(req.request.method).toBe('GET');
@@ -172,7 +177,20 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       expect(component.wizard.stage()).toBe('S6');
       expect(component.canAdvance()).toBe(true);
       expect(getItemSpy).not.toHaveBeenCalled();
+      expect(progress(fixture.nativeElement)?.getAttribute('aria-valuenow')).toBe('83');
 
+      http.verify();
+    });
+
+    it.each(['REJECTED', 'CANCELLED', 'EXPIRED'] as const)('shows %s without claiming all stages completed', (status) => {
+      const { fixture, http } = setupShell({ id: '42' });
+      http.expectOne('/api/v1/quotes/42').flush(makeQuote({ status }));
+      fixture.detectChanges();
+      flushStageBackgroundReads(http);
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('app-wizard-progress')?.textContent?.toLowerCase()).toContain(status.toLowerCase());
+      expect(progress(el)).toBeNull();
+      expect(el.querySelector('.wizard-step-btn.is-complete')).toBeNull();
       http.verify();
     });
 
@@ -189,6 +207,7 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       expect(el.querySelector('[data-testid="wizard-terminal-banner"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-terminal-banner"]')?.textContent).toContain('Opportunities');
       expect(el.querySelector('[data-testid="wizard-handoff-stage"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('100');
 
       http.verify();
     });
@@ -239,6 +258,7 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       expect(el.textContent).toContain('CPQ Wizard');
       expect(el.querySelector('[role="alert"]')).toBeNull();
       expect(el.querySelector('[data-testid="wizard-start-hint"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('0');
       const create = (el.querySelector('[data-testid="wizard-s1-create-btn"]') as HTMLButtonElement);
       const name = (el.querySelector('[data-testid="wizard-s1-name-input"]') as HTMLInputElement);
       expect(create.disabled).toBe(true);
@@ -470,18 +490,21 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       fixture.detectChanges();
       flushStageBackgroundReads(http);
       expect(el.querySelector('[data-testid="wizard-configure-stage"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('17');
 
       // S3 (stale/unpriced -> Pricing)
       component.wizard.apply(makeQuote({ lineItems: [line(1)], totalAmount: undefined }));
       fixture.detectChanges();
       flushStageBackgroundReads(http);
       expect(el.querySelector('[data-testid="wizard-pricing-stage"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('33');
 
       // S4 DRAFT (priced -> Pricing)
       component.wizard.apply(makeQuote({ status: 'DRAFT', totalAmount: 12000 }));
       fixture.detectChanges();
       flushStageBackgroundReads(http);
       expect(el.querySelector('[data-testid="wizard-pricing-stage"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('50');
 
       // S4 IN_REVIEW -> Approval stage (Approve/Reject actionable)
       component.wizard.apply(makeQuote({ status: 'IN_REVIEW', approvalState: 'NONE', totalAmount: 12000 }));
@@ -493,11 +516,13 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       component.wizard.apply(makeQuote({ status: 'PENDING_APPROVAL', approvalState: 'PENDING', totalAmount: 12000 }));
       fixture.detectChanges();
       expect(el.querySelector('[data-testid="wizard-approval-stage"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('67');
 
       // S6 APPROVED / SENT -> Approval stage
       component.wizard.apply(makeQuote({ status: 'APPROVED', approvalState: 'APPROVED', totalAmount: 12000 }));
       fixture.detectChanges();
       expect(el.querySelector('[data-testid="wizard-approval-stage"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('83');
 
       // TERMINAL ACCEPTED -> Terminal banner + Handoff stage
       component.wizard.apply(makeQuote({ status: 'ACCEPTED', approvalState: 'APPROVED', totalAmount: 12000 }));
@@ -505,6 +530,7 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       flushStageBackgroundReads(http);
       expect(el.querySelector('[data-testid="wizard-terminal-banner"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-handoff-stage"]')).toBeTruthy();
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('100');
 
       http.verify();
     });
@@ -525,6 +551,8 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
 
       expect(component.wizard.stage()).toBe('S4');
       expect(component.activeViewStage()).toBe('S2');
+      expect(progress(el)?.getAttribute('aria-valuenow')).toBe('50');
+      expect(progress(el)?.getAttribute('aria-valuetext')).toContain('Step 4 of 6 — Review');
       expect(el.querySelector('[data-testid="wizard-configure-stage"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-step-S6"]')?.getAttribute('aria-disabled')).toBe('true');
 
