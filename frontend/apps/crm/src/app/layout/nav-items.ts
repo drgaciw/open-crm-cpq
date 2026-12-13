@@ -71,6 +71,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: ['wizard', 'lifecycle', 'suspect', 'prospect', 'lead', 'opportunity'],
   },
   {
+    id: 'nav-cpq-wizard',
+    group: 'CPQ',
+    label: 'CPQ Wizard',
+    route: '/cpq-wizard',
+    icon: 'auto_awesome',
+    keywords: ['wizard', 'quote', 'configure', 'price', 'approval', 'handoff'],
+  },
+  {
     id: 'nav-catalog',
     group: 'CPQ',
     label: 'Catalog',
