@@ -19,7 +19,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import type { QuoteCreateRequest, QuoteDto } from '@frontend/shared-models';
-import { PageHeaderComponent } from '@frontend/shared-ui';
+import { PageHeaderComponent, WizardProgressComponent, type WizardProgress } from '@frontend/shared-ui';
 import { QuoteService } from '../quote.service';
 import { QuoteWizardStateService } from './quote-wizard-state.service';
 import type { WizardRefusal, WizardStage } from './wizard-state';
@@ -90,6 +90,7 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
     MatIconModule,
     MatProgressSpinnerModule,
     PageHeaderComponent,
+    WizardProgressComponent,
     WizardConfigureStageComponent,
     WizardPricingStageComponent,
     WizardApprovalStageComponent,
@@ -133,6 +134,10 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
           }
         </div>
       </app-page-header>
+
+      @if (progress(); as currentProgress) {
+        <app-wizard-progress [progress]="currentProgress" />
+      }
 
       <nav class="wizard-progress" aria-label="Quote wizard progress" data-testid="wizard-progress-nav">
         <ol class="wizard-steps">
@@ -673,6 +678,40 @@ export class QuoteWizardShellComponent {
     () => this.stages[this.currentStageIndex()] ?? this.stages[0],
   );
 
+  readonly progress = computed<WizardProgress | null>(() => {
+    const quote = this.wizard.quote();
+    if (this.hasBlockingErrorState() || this.isUnavailable() ||
+        (this.activeQuoteId() !== null && this.wizard.state().quoteId !== this.activeQuoteId())) {
+      return null;
+    }
+
+    const terminal = this.wizard.stage() === 'TERMINAL';
+    if (terminal && quote && quote.status !== 'ACCEPTED') {
+      // The server doesn't report which step an unsuccessful quote reached.
+      return { closed: `Quote ${quote.status.toLowerCase()}` };
+    }
+
+    // Browsing an earlier panel must never change the quote's actual progress.
+    const { stepNumber, label } = this.currentStageMeta();
+    const total = this.stages.length;
+    return {
+      step: stepNumber,
+      total,
+      label: terminal ? 'Accepted' : label,
+      percent: terminal ? 100 : Math.round(100 * (stepNumber - 1) / total),
+      notice: terminal ? undefined : this.progressNotice(),
+    };
+  });
+
+  private progressNotice(): string | undefined {
+    if (this.wizard.readFailed() || this.stageErrorMessage()) return 'Blocked';
+    if (this.effectiveRefusal() === 'APPROVAL_PENDING') return 'Approval pending';
+    if (this.showRefusalBanner() || (!this.wizard.quote() && this.hasDraftInput() && this.draftGuidance())) {
+      return 'Action needed';
+    }
+    return undefined;
+  }
+
   readonly displayedStageMeta = computed<WizardStageMeta>(() => {
     const active = this.activeViewStage();
     if (active === 'TERMINAL') {
@@ -827,7 +866,7 @@ export class QuoteWizardShellComponent {
 
   isCompletedStage(index: number): boolean {
     if (this.wizard.stage() === 'TERMINAL') {
-      return true;
+      return this.wizard.quote()?.status === 'ACCEPTED';
     }
     return this.wizard.quote() !== null && index < this.currentStageIndex();
   }

@@ -642,6 +642,14 @@ textarea:focus-visible,
   background-color: var(--crm-color-neutral-container);
 }
 
+// Material animates elements inside the bar, beyond component-scoped styles.
+@media (prefers-reduced-motion: reduce) {
+  app-wizard-progress mat-progress-bar,
+  app-wizard-progress mat-progress-bar * {
+    transition: none !important;
+  }
+}
+
 // Utility classes
 .page-container {
   padding: var(--crm-space-lg);
