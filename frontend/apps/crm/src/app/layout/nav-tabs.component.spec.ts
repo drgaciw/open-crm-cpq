@@ -70,6 +70,7 @@ describe('NavTabsComponent', () => {
     ]);
     expect(MORE_NAV_ITEMS.map((item) => item.route)).toEqual([
       '/crm-wizard',
+      '/cpq-wizard',
       '/catalog',
       '/assets',
       '/price-books',

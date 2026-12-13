@@ -148,7 +148,8 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       expect(el.querySelector('[data-testid="wizard-loading"]')).toBeNull();
       expect(component.wizard.stage()).toBe('S4');
       expect(component.canAdvance()).toBe(true);
-      expect(el.querySelector('[data-testid="wizard-stage-title"]')?.textContent).toContain('S4 — Review');
+      expect(el.querySelector('[data-testid="wizard-stage-title"]')?.textContent).toContain('Current Stage: Review');
+      expect(el.querySelector('[data-testid="wizard-step-S3"] mat-icon')?.textContent?.trim()).toBe('check_circle');
       expect(el.querySelector('[data-testid="wizard-step-S4"]')?.getAttribute('aria-current')).toBe('step');
       expect(el.querySelector('[data-testid="wizard-step-S1"]')?.getAttribute('aria-current')).toBeNull();
       expect(el.querySelector('[data-testid="wizard-step-S6"]')?.getAttribute('aria-disabled')).toBe('true');
@@ -208,7 +209,7 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       (el.querySelector('[data-testid="wizard-step-S2"]') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(component.wizard.stage()).toBe('S1');
-      expect(el.querySelector('[data-testid="wizard-nav-notice"]')?.textContent).toContain('Cannot advance to S2');
+      expect(el.querySelector('[data-testid="wizard-nav-notice"]')?.textContent).toContain('Cannot advance to Configure');
 
       component.onAdvance();
       expect(navSpy).not.toHaveBeenCalled();
@@ -226,7 +227,7 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       http.verify();
     });
 
-    it('renders explicit empty S1 context with Opportunities recovery links and disabled advance', () => {
+    it('starts with a neutral hint, then guides draft entry and resets without a write', () => {
       const { fixture, component, http } = setupShell({}, {});
       const el = fixture.nativeElement as HTMLElement;
 
@@ -235,8 +236,53 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
       expect(el.querySelector('[data-testid="wizard-empty-context"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-s1-create-form"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="wizard-link-opportunities"]')?.textContent?.trim()).toBe('Browse Opportunities');
-      const advanceBtn = el.querySelector<HTMLButtonElement>('[data-testid="wizard-advance-btn"]');
-      expect(advanceBtn?.disabled).toBe(true);
+      expect(el.textContent).toContain('CPQ Wizard');
+      expect(el.querySelector('[role="alert"]')).toBeNull();
+      expect(el.querySelector('[data-testid="wizard-start-hint"]')).toBeTruthy();
+      const create = (el.querySelector('[data-testid="wizard-s1-create-btn"]') as HTMLButtonElement);
+      const name = (el.querySelector('[data-testid="wizard-s1-name-input"]') as HTMLInputElement);
+      expect(create.disabled).toBe(true);
+      name.value = 'Renewal';
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="wizard-guidance"]')?.textContent).toContain('customer external ID');
+      component.s1CustomerExternalId.set('ACME');
+      component.s1Currency.set('EU');
+      fixture.detectChanges();
+      expect(create.disabled).toBe(true);
+      component.s1Currency.set('EUR');
+      const duration = el.querySelector('[data-testid="wizard-s1-duration-input"]') as HTMLInputElement;
+      duration.value = '1.5';
+      duration.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(create.disabled).toBe(true);
+      expect(el.querySelector('[data-testid="wizard-guidance"]')?.textContent).toContain('whole number');
+      duration.value = '24';
+      duration.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(create.disabled).toBe(false);
+      expect(el.querySelector('[data-testid="wizard-guidance"]')).toBeNull();
+      (el.querySelector('[data-testid="wizard-reset"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(name.value).toBe('');
+      expect(component.s1Currency()).toBe('USD');
+      expect(duration.value).toBe('12');
+      expect(component.s1CustomerExternalId()).toBe('');
+      expect(create.disabled).toBe(true);
+      expect(el.querySelector('[data-testid="wizard-start-hint"]')).toBeTruthy();
+      http.verify();
+    });
+
+    it('clears the opportunity link as well as its prefilled fields on reset', () => {
+      const { fixture, router, component, http } = setupShell({}, {
+        source: 'opportunity', dealId: '3', dealUuid: 'opp-3', customerName: 'Acme',
+      });
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      fixture.nativeElement.querySelector('[data-testid="wizard-reset"]').click();
+      fixture.detectChanges();
+      expect(navigate).toHaveBeenCalledWith(['/cpq-wizard']);
+      expect(component.entryContext().hasParams).toBe(false);
+      expect(component.canCreateDraft()).toBe(false);
       http.verify();
     });
 
@@ -305,7 +351,7 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
 
       expect(component.effectiveRefusal()).toBe('VERSION_CHANGED');
       expect(component.canAdvance()).toBe(false);
-      expect(el.querySelector('[data-testid="wizard-refusal-code"]')?.textContent?.trim()).toBe('VERSION_CHANGED');
+      expect(el.querySelector('[data-testid="wizard-refusal-code"]')?.getAttribute('data-refusal-code')).toBe('VERSION_CHANGED');
 
       (el.querySelector('[data-testid="wizard-acknowledge"]') as HTMLButtonElement).click();
       fixture.detectChanges();
@@ -324,8 +370,9 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
 
       expect(component.wizard.stage()).toBe('S3');
       expect(component.effectiveRefusal()).toBe('STALE_PRICE');
+      expect(el.querySelector('[data-testid="wizard-refusal-banner"]')?.getAttribute('role')).toBe('status');
       expect(component.canAdvance()).toBe(false);
-      expect(el.querySelector('[data-testid="wizard-refusal-code"]')?.textContent?.trim()).toBe('STALE_PRICE');
+      expect(el.querySelector('[data-testid="wizard-refusal-code"]')?.getAttribute('data-refusal-code')).toBe('STALE_PRICE');
 
       component.wizard.apply(makeQuote({ status: 'PENDING_APPROVAL', approvalState: 'PENDING', rampScheduleStale: false }));
       fixture.detectChanges();
@@ -583,7 +630,7 @@ describe('QuoteWizardShellComponent (DRG-706 / DRG-685)', () => {
         .flush(makeQuote({ status: 'DRAFT', version: 4, lineItems: [line(1)], totalAmount: 15000 }));
       fixture.detectChanges();
 
-      expect(el.querySelector('[data-testid="wizard-refusal-code"]')?.textContent?.trim()).toBe('VERSION_CHANGED');
+      expect(el.querySelector('[data-testid="wizard-refusal-code"]')?.getAttribute('data-refusal-code')).toBe('VERSION_CHANGED');
       expect(el.querySelector('[data-testid="pricing-conflict-banner"]')).toBeTruthy();
       expect(el.querySelector('[data-testid="pricing-conflict-refusal"]')?.textContent?.trim()).toBe('VERSION_CHANGED');
 

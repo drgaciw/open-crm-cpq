@@ -49,6 +49,7 @@ describe('SidebarComponent', () => {
       '/leads',
       '/deals',
       '/crm-wizard',
+      '/cpq-wizard',
       '/catalog',
       '/quotes',
       '/approvals',
