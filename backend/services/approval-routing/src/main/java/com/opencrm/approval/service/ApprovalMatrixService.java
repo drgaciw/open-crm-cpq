@@ -276,9 +276,24 @@ public class ApprovalMatrixService {
     /**
      * Caller inbox. A person sees pending rows only for the approver roles they hold, in their tenant.
      * Holding a higher role does not reveal another role's queue. Asking for a role they do not hold is refused.
+     * In local {@code dev} mode with no JWT ({@link CurrentActor#unverifiedCallersAllowed()}), returns actionable
+     * pending quote approvals unscoped, matching {@link ApprovalService#getPendingApprovals()}.
      */
     @Transactional(readOnly = true)
     public List<ApprovalRequestDto> listPendingApprovals(String tier, String requestedTenantId) {
+        if (currentActor.unverifiedCallersAllowed()
+                && currentActor.caller().isEmpty()
+                && !ApprovalPrincipal.current().jwtPresent()) {
+            String requested = tier == null || tier.isBlank() ? null : tier.trim().toUpperCase(Locale.ROOT);
+            List<ApprovalRequest> rows = approvalRequestRepository.findByStatus(ApprovalStatus.PENDING);
+            List<ApprovalRequest> mine = rows.stream()
+                    .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
+                    .filter(row -> requested == null || requested.equals(row.getApprovalTier()))
+                    .sorted(Comparator.comparing(ApprovalRequest::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+            return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, mine));
+        }
         Caller.User user = requireUser("Listing pending approvals");
         String tenantId = requireTenant();
         if (requestedTenantId != null && !requestedTenantId.isBlank() && !tenantId.equals(requestedTenantId.trim())) {

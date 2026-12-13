@@ -333,4 +333,31 @@ class ApprovalMatrixBffTest {
         assertThat(sent.getValue().getQuoteTenantId()).isEqualTo("tenant-a");
         assertThat(sent.getValue().getQuoteAccountId()).isEqualTo("acct-enterprise-42");
     }
+
+    @Test
+    @DisplayName("dev mode without a JWT permits unscoped inbox read while a JWT missing tid is still refused")
+    void inboxDevModeWithoutJwtPermitsReadButJwtWithoutTidStillForbidden() {
+        ApprovalMatrixBff devBff = new ApprovalMatrixBff(
+                quotes, routing, policyEvaluation,
+                new com.opencrm.security.CurrentActor("service:quote-service", true));
+        when(routing.listInbox(null)).thenReturn(List.of(
+                RoutingApprovalDto.builder().id(11L).quoteId("42").approvalType("QUOTE").approvalTier("DEAL_DESK").build(),
+                RoutingApprovalDto.builder().id(12L).quoteId("42").approvalType("CONTRACT_MODIFICATION").approvalTier("DEAL_DESK").build()));
+
+        com.opencrm.security.test.TestCallers.clear();
+        assertThat(devBff.listPendingApprovals(null))
+                .extracting(RoutingApprovalDto::getId)
+                .containsExactly(11L);
+
+        com.opencrm.security.test.TestCallers.signInUserInTenant("desk-no-tid", null, null, "DealDesk");
+        try {
+            assertThatThrownBy(() -> devBff.listPendingApprovals(null))
+                    .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
+                        assertThat(ex.getErrorCode()).isEqualTo("TENANT_REQUIRED");
+                    });
+        } finally {
+            com.opencrm.security.test.TestCallers.clear();
+        }
+    }
 }
