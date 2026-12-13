@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,8 +22,14 @@ import {
   CRM_LIFECYCLE_STAGES,
   CRM_STAGE_LABELS,
   CrmLifecycleStage,
+  CrmWizardRefusalCode,
 } from './crm-lifecycle-wizard.model';
 import { CrmLifecycleWizardStore } from './crm-lifecycle-wizard.store';
+
+const BLOCKING_REFUSAL_CODES = new Set<CrmWizardRefusalCode>([
+  'IDENTITY_SUPPRESSED',
+  'INVALID_CONTEXT',
+]);
 
 /**
  * Standalone SLDS2 Angular Material CRM Lifecycle Wizard (`DRG-684` / `[UI-CRM-01]`).
@@ -86,19 +93,28 @@ import { CrmLifecycleWizardStore } from './crm-lifecycle-wizard.store';
         }
       </nav>
 
-      @if (state().refusals.length > 0) {
+      @if (showRefusalBanner()) {
         <section
           class="crm-refusal-banner"
-          role="alert"
+          [class.crm-refusal-banner--info]="!hasBlockingRefusal()"
+          [attr.role]="hasBlockingRefusal() ? 'alert' : 'status'"
           data-testid="crm-wizard-refusal"
         >
-          <mat-icon class="crm-refusal-banner__icon">warning</mat-icon>
+          <mat-icon class="crm-refusal-banner__icon">
+            {{ hasBlockingRefusal() ? 'warning' : 'info_outline' }}
+          </mat-icon>
           <div class="crm-refusal-banner__content">
-            <strong>Cannot advance from {{ state().stageLabel }}</strong>
+            <strong>
+              @if (hasBlockingRefusal()) {
+                Cannot advance from {{ state().stageLabel }}
+              } @else {
+                Next step to advance to {{ state().nextStageLabel }}
+              }
+            </strong>
             <ul class="crm-refusal-banner__list">
               @for (refusal of state().refusals; track refusal.code) {
                 <li [attr.data-refusal-code]="refusal.code">
-                  <code>{{ refusal.code }}</code> — {{ refusal.message }}
+                  {{ refusal.message }}
                 </li>
               }
             </ul>
@@ -112,13 +128,20 @@ import { CrmLifecycleWizardStore } from './crm-lifecycle-wizard.store';
             Current Stage: {{ state().stageLabel }}
           </mat-card-title>
           <mat-card-subtitle>
-            <mat-chip
-              disableRipple
-              data-testid="crm-wizard-stage-chip"
-              [attr.data-stage]="state().stage"
-            >
-              {{ state().stageLabel }}
-            </mat-chip>
+            <div class="crm-wizard-subtitle-row">
+              <mat-chip
+                disableRipple
+                data-testid="crm-wizard-stage-chip"
+                [attr.data-stage]="state().stage"
+              >
+                {{ state().stageLabel }}
+              </mat-chip>
+              @if (!hasContext()) {
+                <span class="crm-wizard-start-hint" data-testid="crm-wizard-start-hint">
+                  Enter an organization name (or Account ID) and a valid contact email to begin.
+                </span>
+              }
+            </div>
           </mat-card-subtitle>
         </mat-card-header>
 
@@ -294,6 +317,7 @@ import { CrmLifecycleWizardStore } from './crm-lifecycle-wizard.store';
     }
 
     .crm-path__icon {
+      flex-shrink: 0;
       font-size: 1.125rem;
       width: 1.125rem;
       height: 1.125rem;
@@ -310,9 +334,32 @@ import { CrmLifecycleWizardStore } from './crm-lifecycle-wizard.store';
       color: var(--crm-text, #181818);
     }
 
+    .crm-refusal-banner--info {
+      border-color: var(--crm-brand, #0176d3);
+      background: var(--crm-brand-subtle, #eef4ff);
+      color: var(--crm-text, #181818);
+    }
+
+    .crm-refusal-banner__icon {
+      flex-shrink: 0;
+    }
+
     .crm-refusal-banner__list {
       margin: 0.375rem 0 0;
       padding-left: 1.25rem;
+    }
+
+    .crm-wizard-subtitle-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 0.25rem;
+    }
+
+    .crm-wizard-start-hint {
+      color: var(--crm-text-muted, #5c6a7a);
+      font-size: 0.875rem;
     }
 
     .crm-wizard-grid {
@@ -354,6 +401,28 @@ export class CrmLifecycleWizardComponent implements OnInit {
   readonly stageLabels = CRM_STAGE_LABELS;
   readonly context = this.store.context;
   readonly state = this.store.state;
+
+  readonly hasContext = computed(() =>
+    Object.values(this.context()).some(
+      (value) =>
+        value !== undefined &&
+        value !== null &&
+        value !== '' &&
+        value !== false,
+    ),
+  );
+
+  readonly hasBlockingRefusal = computed(() =>
+    this.state().refusals.some((refusal) =>
+      BLOCKING_REFUSAL_CODES.has(refusal.code),
+    ),
+  );
+
+  readonly showRefusalBanner = computed(
+    () =>
+      this.state().refusals.length > 0 &&
+      (this.hasContext() || this.hasBlockingRefusal()),
+  );
 
   ngOnInit(): void {
     this.route.queryParamMap

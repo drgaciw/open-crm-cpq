@@ -12,11 +12,15 @@ import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
 import com.opencrm.quote.quote.QuoteTenantResolver;
 import com.opencrm.security.Caller;
+import com.opencrm.security.CurrentActor;
 import com.opencrm.security.SecurityUtils;
 import com.opencrm.security.web.EntraRoleAuthorities;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +37,6 @@ import java.util.Map;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ApprovalMatrixBff {
 
     private static final List<String> TIER_RANK = List.of("DEAL_DESK", "SALES_VP", "CFO");
@@ -41,6 +44,27 @@ public class ApprovalMatrixBff {
     private final QuoteRepository quoteRepository;
     private final ApprovalRoutingClient approvalRoutingClient;
     private final QuotePolicyEvaluation policyEvaluation;
+    private final CurrentActor currentActor;
+
+    @Autowired
+    public ApprovalMatrixBff(
+            QuoteRepository quoteRepository,
+            ApprovalRoutingClient approvalRoutingClient,
+            QuotePolicyEvaluation policyEvaluation,
+            CurrentActor currentActor) {
+        this.quoteRepository = quoteRepository;
+        this.approvalRoutingClient = approvalRoutingClient;
+        this.policyEvaluation = policyEvaluation;
+        this.currentActor = currentActor;
+    }
+
+    public ApprovalMatrixBff(
+            QuoteRepository quoteRepository,
+            ApprovalRoutingClient approvalRoutingClient,
+            QuotePolicyEvaluation policyEvaluation) {
+        this(quoteRepository, approvalRoutingClient, policyEvaluation,
+                new CurrentActor("service:quote-service", false));
+    }
 
     /**
      * The verdict and breaches come from EvaluateQuote on the server (DRG-960 AC-4). The body's own verdict and
@@ -103,7 +127,7 @@ public class ApprovalMatrixBff {
 
     @Transactional
     public List<RoutingApprovalDto> listPendingApprovals(String tier) {
-        String tenantId = currentTenant();
+        String tenantId = inboxTenant();
         enforceRequestedTierRole(tier);
         List<RoutingApprovalDto> rows = approvalRoutingClient.listInbox(tier).stream()
                 .filter(row -> row == null || !"CONTRACT_MODIFICATION".equals(row.getApprovalType()))
@@ -153,7 +177,10 @@ public class ApprovalMatrixBff {
             return;
         }
         for (Map.Entry<Long, String> entry : highestByQuoteId.entrySet()) {
-            quoteRepository.findByIdAndTenantIdAndDeletedFalse(entry.getKey(), tenantId).ifPresent(quote -> {
+            var quoteOpt = tenantId == null
+                    ? quoteRepository.findByIdAndDeletedFalse(entry.getKey())
+                    : quoteRepository.findByIdAndTenantIdAndDeletedFalse(entry.getKey(), tenantId);
+            quoteOpt.ifPresent(quote -> {
                 if (quote.getStatus() == QuoteStatus.PENDING_APPROVAL
                         && isTierUpgrade(quote.getApprovalTier(), entry.getValue())) {
                     quote.setApprovalTier(entry.getValue());
@@ -217,6 +244,27 @@ public class ApprovalMatrixBff {
         } catch (NumberFormatException notNumeric) {
             return null;
         }
+    }
+
+    /**
+     * Inbox reads outside dev mode require a tenant claim; authenticated tokens lacking {@code tid} are always
+     * refused with 403 {@code TENANT_REQUIRED} (DRG-993 / DRG-998). Local {@code dev} mode with no JWT permits
+     * an unscoped inbox read, matching {@link ApprovalAccess#current()}.
+     */
+    private String inboxTenant() {
+        String tenantId = QuoteTenantResolver.currentTenantId();
+        if (tenantId != null && !tenantId.isBlank()) {
+            return tenantId;
+        }
+        if (currentActor.unverifiedCallersAllowed() && !hasJwtAuthentication()) {
+            return null;
+        }
+        throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
+    }
+
+    private static boolean hasJwtAuthentication() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication instanceof JwtAuthenticationToken && authentication.isAuthenticated();
     }
 
     /** DRG-998: authenticated tokens without a tenant claim are refused with 403 TENANT_REQUIRED (parity with DRG-993). */
