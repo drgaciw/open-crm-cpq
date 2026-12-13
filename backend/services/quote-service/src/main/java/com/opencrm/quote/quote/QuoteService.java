@@ -953,7 +953,8 @@ public class QuoteService {
             quote.setArr(decimalOrFallback(financialMetrics.getArr(), quote.getArr()));
             quote.setTcv(decimalOrFallback(financialMetrics.getTcv(), quote.getTcv()));
             quote.setAcv(decimalOrFallback(financialMetrics.getAcv(), quote.getAcv()));
-            quote.setExitArr(decimalOrFallback(financialMetrics.getExitArr(), quote.getExitArr()));
+            // Scalar pricing omits exit ARR. Do not reuse the closing rate of an earlier ramp.
+            quote.setExitArr(financialMetrics.getExitArr());
         }
 
         String approvalState = pricingData.getApprovalState();

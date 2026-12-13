@@ -26,6 +26,7 @@ import com.opencrm.order.service.CancelOrderCommandHandler;
 import com.opencrm.order.service.SubmitOrderCommandHandler;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -36,6 +37,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -88,6 +90,40 @@ class SubmitOrderIntegrationTest {
         jdbc.update("DELETE FROM orders.saga_instance");
         jdbc.update("DELETE FROM orders.outbox_events");
         jdbc.update("DELETE FROM orders.processed_events");
+    }
+
+    @Test
+    void rollbackAfterReplyFlushReleasesClaimAndReplayCommitsOneOrder(
+            @Autowired TransactionTemplate transactions, @Autowired EntityManager entityManager) {
+        var command = new SubmitOrderCommand(
+                UUID.randomUUID().toString(), UUID.randomUUID().toString(), "SUBMIT_ORDER", 1,
+                null, "tenant-a", "q-rollback", "cust-1", "USD", new BigDecimal("19.99"),
+                List.of(new SubmitOrderCommand.OrderLineInput("l1", "SKU-A", "Item", 1,
+                        new BigDecimal("19.99"), new BigDecimal("19.99"))));
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(submitHandler.handle(command).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.SUBMITTED);
+            entityManager.flush();
+            assertSubmissionRows(command.commandId(), 1);
+            status.setRollbackOnly();
+        });
+        assertSubmissionRows(command.commandId(), 0);
+
+        assertThat(submitHandler.handle(command).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.SUBMITTED);
+        assertThat(submitHandler.handle(command).outcome()).isEqualTo(SubmitOrderCommandHandler.Outcome.DUPLICATE);
+        assertSubmissionRows(command.commandId(), 1);
+        assertThat(jdbc.queryForObject("SELECT sum(net_amount) FROM orders.order_lines", BigDecimal.class))
+                .isEqualByComparingTo(command.totalAmount());
+    }
+
+    private void assertSubmissionRows(String commandId, int expected) {
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM orders.processed_events WHERE consumer_group = ? AND event_id = ?",
+                Integer.class, SubmitOrderCommandHandler.INBOX_NAMESPACE, commandId)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.orders", Integer.class)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.order_lines", Integer.class)).isEqualTo(expected);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM orders.outbox_events WHERE topic = ?",
+                Integer.class, KafkaTopics.ORDER_SUBMITTED)).isEqualTo(expected);
     }
 
     @Test

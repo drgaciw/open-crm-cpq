@@ -41,3 +41,19 @@ test('permits optional additions, enum reordering and endpoint expansion', () =>
   next.components.schemas.Quote.properties.status.enum.reverse();
   assert.deepEqual(breakingChanges(original, next), []);
 });
+
+test('internal contract migrations require a Java consumer and its tests', async () => {
+  const { coordinatedConsumer } = await import('./compatibility.mjs');
+  const internal = 'backend/contracts/internal/pricebook-service.openapi.json';
+  const java = service => [
+    'backend/services/' + service + '/src/main/java/Client.java',
+    'backend/services/' + service + '/src/test/java/ClientTest.java',
+  ];
+  const ui = ['frontend/libs/shared/api.ts', 'frontend/libs/shared/api.spec.ts'];
+  assert.ok(coordinatedConsumer(internal, java('pricing-service')));
+  assert.ok(!coordinatedConsumer(internal, java('pricebook-service')));
+  assert.ok(!coordinatedConsumer(internal, [java('pricing-service')[0], java('quote-service')[1]]));
+  assert.ok(!coordinatedConsumer(internal, ui));
+  assert.ok(!coordinatedConsumer('backend/contracts/quote-service.openapi.json', java('pricing-service')));
+  assert.ok(coordinatedConsumer('backend/contracts/quote-service.openapi.json', ui));
+});

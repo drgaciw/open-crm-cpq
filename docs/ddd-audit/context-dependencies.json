@@ -1,0 +1,183 @@
+{
+  "ai-service": {
+    "http": {
+      "gateway-service": "ADR-017 pair"
+    },
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "listens": []
+  },
+  "approval-routing": {
+    "http": {
+      "contract-asset-management": "review",
+      "quote-service": "review"
+    },
+    "libraries": [
+      "audit",
+      "common",
+      "jev-decision",
+      "security"
+    ],
+    "listens": [
+      "APPROVAL_GRANTED",
+      "APPROVAL_REJECTED",
+      "DISCOUNT_APPROVAL_REQUIRED",
+      "RAMP_APPROVAL_BINDING_CHANGED"
+    ]
+  },
+  "audit": {
+    "libraries": [
+      "common"
+    ],
+    "listens": []
+  },
+  "authorization-service": {
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "listens": []
+  },
+  "common": {
+    "libraries": [],
+    "listens": []
+  },
+  "configuration-engine": {
+    "http": {
+      "product-service": "ADR-017 pair"
+    },
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "listens": [
+      "BUNDLE_STRUCTURE_CHANGED",
+      "PRODUCT_STATUS_RETIRED",
+      "PRODUCT_UPDATED"
+    ]
+  },
+  "contract-asset-management": {
+    "http": {
+      "approval-routing": "review"
+    },
+    "libraries": [
+      "audit",
+      "common",
+      "security"
+    ],
+    "listens": [
+      "QUOTE_STATUS_ACCEPTED"
+    ]
+  },
+  "crm-service": {
+    "http": {
+      "configuration-engine": "review"
+    },
+    "libraries": [
+      "audit",
+      "common",
+      "jev-decision",
+      "security"
+    ],
+    "listens": [
+      "QUOTE_STATUS_ACCEPTED",
+      "RENEWAL_OPPORTUNITY_CREATED"
+    ]
+  },
+  "document-generation": {
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "listens": [
+      "QUOTE_STATUS_ACCEPTED"
+    ]
+  },
+  "gateway-service": {
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "listens": []
+  },
+  "jev-decision": {
+    "libraries": [],
+    "listens": []
+  },
+  "order-service": {
+    "libraries": [
+      "audit",
+      "common",
+      "security"
+    ],
+    "listens": [
+      "ORDER_CANCELLATION_REJECTED",
+      "ORDER_CANCELLED",
+      "ORDER_COMMAND_CANCEL",
+      "ORDER_COMMAND_SUBMIT",
+      "ORDER_SUBMISSION_REJECTED",
+      "ORDER_SUBMITTED",
+      "QUOTE_STATUS_ACCEPTED"
+    ]
+  },
+  "pricebook-service": {
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "listens": []
+  },
+  "pricing-service": {
+    "http": {
+      "approval-routing": "review",
+      "pricebook-service": "ADR-017 pair"
+    },
+    "libraries": [
+      "audit",
+      "common",
+      "rules-engine",
+      "security"
+    ],
+    "listens": [
+      "PRODUCT_DEFINED",
+      "PRODUCT_REVISED"
+    ]
+  },
+  "product-service": {
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "listens": []
+  },
+  "quote-service": {
+    "http": {
+      "approval-routing": "ADR-017 pair",
+      "configuration-engine": "ADR-017 pair",
+      "contract-asset-management": "review",
+      "pricing-service": "ADR-017 pair"
+    },
+    "libraries": [
+      "common",
+      "jev-decision",
+      "security"
+    ],
+    "listens": [
+      "SUBSCRIPTION_RENEWAL_ELIGIBLE"
+    ]
+  },
+  "rules-engine": {
+    "libraries": [
+      "common"
+    ],
+    "listens": []
+  },
+  "security": {
+    "libraries": [
+      "common"
+    ],
+    "listens": []
+  }
+}

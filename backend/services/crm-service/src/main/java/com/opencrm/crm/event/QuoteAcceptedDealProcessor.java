@@ -18,9 +18,9 @@ import java.util.Optional;
  * Applies quote-accepted side effects to CRM deals inside a transaction.
  *
  * <p>Called by both quote-accepted listeners during the ADR-018 D8 dual run (Redis and Kafka). Deduplication happens
- * here, in the deal transaction: the quote's key is claimed in {@code processed_events} only when the deal exists,
- * and the claim commits or rolls back with the deal update. A missing deal leaves no claim, so a later redelivery
- * can still apply; a second arrival of the same acceptance, on either channel, is skipped.
+ * here in the deal transaction. Only an identified quote for an open opportunity can claim an inbox key.
+ * The claim commits or rolls back with the versioned update. A redelivery can still apply after a missing
+ * opportunity becomes available.
  */
 @Slf4j
 @Service
@@ -35,33 +35,40 @@ public class QuoteAcceptedDealProcessor {
     /**
      * Marks the deal WON from quote acceptance fields, once per quote.
      *
-     * @return {@link QuoteAcceptedOutcome#APPLIED} if this call updated the deal, {@link QuoteAcceptedOutcome#DUPLICATE}
-     *         if the acceptance was already applied, {@link QuoteAcceptedOutcome#DEAL_NOT_FOUND} if the deal is missing
-     *         (nothing claimed)
+     * @return the outcome recorded by the Redis or Kafka listener
      */
     @Transactional
     public QuoteAcceptedOutcome applyWinFromQuote(QuoteAcceptedCrmMessage event, String dealExternalId) {
-        Optional<Deal> deal = dealRepository.findByUuid(dealExternalId);
+        String quoteId = acceptedQuoteId(event);
+        if (quoteId == null) {
+            return QuoteAcceptedOutcome.INVALID_QUOTE;
+        }
+        Optional<Deal> deal = dealRepository.findByUuid(dealExternalId).filter(candidate -> !candidate.isDeleted());
         if (deal.isEmpty()) {
-            log.warn("Deal with UUID {} not found for quote {}; nothing claimed, a redelivery can still apply it",
+            log.warn("No active deal with UUID {} for quote {}, nothing claimed",
                     dealExternalId, safeQuoteLabel(event));
             return QuoteAcceptedOutcome.DEAL_NOT_FOUND;
+        }
+        Deal opportunity = deal.get();
+        // Replays may arrive on the other channel long after the original inbox entry expires.
+        if (opportunity.getStage() == DealStage.WON && quoteId.equals(opportunity.getAcceptedQuoteId())) {
+            return QuoteAcceptedOutcome.DUPLICATE;
+        }
+        if (opportunity.getStage() == DealStage.WON || opportunity.getStage() == DealStage.LOST) {
+            return QuoteAcceptedOutcome.CLOSED;
         }
         String key = QuoteAcceptedIdempotency.dedupeKey(event, dealExternalId);
         if (!inbox.claimKey(QuoteAcceptedIdempotency.CLAIM_NAMESPACE, key)) {
             log.info("Quote acceptance {} already applied to deal {}; skipping", key, dealExternalId);
             return QuoteAcceptedOutcome.DUPLICATE;
         }
-        applyToDeal(deal.get(), event);
+        applyToDeal(opportunity, event, quoteId);
         return QuoteAcceptedOutcome.APPLIED;
     }
 
-    private void applyToDeal(Deal deal, QuoteAcceptedCrmMessage event) {
+    private void applyToDeal(Deal deal, QuoteAcceptedCrmMessage event, String quoteId) {
         DealStage previousStage = deal.getStage();
-        String quoteId = acceptedQuoteId(event);
-        if (quoteId != null) {
-            deal.setAcceptedQuoteId(quoteId);
-        }
+        deal.setAcceptedQuoteId(quoteId);
         deal.markWon();
         if (event.getAcceptedAt() != null) {
             deal.setWonAt(event.getAcceptedAt());

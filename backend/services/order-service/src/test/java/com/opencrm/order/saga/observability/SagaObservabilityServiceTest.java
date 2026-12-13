@@ -31,7 +31,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -149,10 +148,10 @@ class SagaObservabilityServiceTest {
                 SagaTestFixtures.quoteAccepted("Q-PARK-1", TENANT_A, false), "evt-park-1", "cause-park-1");
         // Advance through SUBMIT_ORDER -> CREATE_BILLING_SCHEDULE (PIVOT), then fail PIVOT to park in NEEDS_ATTENTION
         engine.handleReply(SagaStepReply.succeeded(
-                saga.id(), TENANT_A, Q2rSagaStep.SUBMIT_ORDER, SagaStepDirection.FORWARD, 1, UUID.randomUUID(), "c1"));
+                saga.id(), TENANT_A, Q2rSagaStep.SUBMIT_ORDER, SagaStepDirection.FORWARD, 1, commandPort.latestCommand(saga.id()).commandId(), "c1"));
         engine.handleReply(SagaStepReply.rejected(
                 saga.id(), TENANT_A, Q2rSagaStep.CREATE_BILLING_SCHEDULE, SagaStepDirection.FORWARD, 1,
-                UUID.randomUUID(), false, "Billing outage", "c2"));
+                commandPort.latestCommand(saga.id()).commandId(), false, "Billing outage", "c2"));
 
         SagaDetailDto parked = observabilityService.getSagaDetail(TENANT_A, saga.id());
         assertThat(parked.state()).isEqualTo(SagaState.NEEDS_ATTENTION);
@@ -175,7 +174,7 @@ class SagaObservabilityServiceTest {
         SagaInstance saga = engine.startFromQuoteAccepted(
                 SagaTestFixtures.quoteAccepted("Q-COMP-1", TENANT_A, true), "evt-comp-1", "cause-comp-1");
         engine.handleReply(SagaStepReply.succeeded(
-                saga.id(), TENANT_A, Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD, 1, UUID.randomUUID(), "c1"));
+                saga.id(), TENANT_A, Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD, 1, commandPort.latestCommand(saga.id()).commandId(), "c1"));
 
         SagaDetailDto compensating = observabilityService.manualCompensate(
                 TENANT_A, saga.id(), "ops-carol-oid", "Customer rescinded order pre-billing");
@@ -196,9 +195,9 @@ class SagaObservabilityServiceTest {
         SagaInstance postPivot = engine.startFromQuoteAccepted(
                 SagaTestFixtures.quoteAccepted("Q-PIVOT-1", TENANT_A, false), "evt-pivot-1", "cause-pivot-1");
         engine.handleReply(SagaStepReply.succeeded(
-                postPivot.id(), TENANT_A, Q2rSagaStep.SUBMIT_ORDER, SagaStepDirection.FORWARD, 1, UUID.randomUUID(), "c2"));
+                postPivot.id(), TENANT_A, Q2rSagaStep.SUBMIT_ORDER, SagaStepDirection.FORWARD, 1, commandPort.latestCommand(postPivot.id()).commandId(), "c2"));
         engine.handleReply(SagaStepReply.succeeded(
-                postPivot.id(), TENANT_A, Q2rSagaStep.CREATE_BILLING_SCHEDULE, SagaStepDirection.FORWARD, 1, UUID.randomUUID(), "c3"));
+                postPivot.id(), TENANT_A, Q2rSagaStep.CREATE_BILLING_SCHEDULE, SagaStepDirection.FORWARD, 1, commandPort.latestCommand(postPivot.id()).commandId(), "c3"));
 
         assertThatThrownBy(() -> observabilityService.manualCompensate(
                 TENANT_A, postPivot.id(), "ops-carol-oid", "Attempt post-pivot undo"))

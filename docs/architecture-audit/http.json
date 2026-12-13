@@ -1,0 +1,1256 @@
+{
+  "pairs": [
+    "ai-service -> gateway-service",
+    "approval-routing -> contract-asset-management",
+    "approval-routing -> quote-service",
+    "configuration-engine -> product-service",
+    "contract-asset-management -> approval-routing",
+    "crm-service -> configuration-engine",
+    "pricing-service -> approval-routing",
+    "pricing-service -> pricebook-service",
+    "quote-service -> approval-routing",
+    "quote-service -> configuration-engine",
+    "quote-service -> contract-asset-management",
+    "quote-service -> pricing-service"
+  ],
+  "outside_adr017": [
+    "approval-routing -> contract-asset-management",
+    "approval-routing -> quote-service",
+    "contract-asset-management -> approval-routing",
+    "crm-service -> configuration-engine",
+    "pricing-service -> approval-routing",
+    "quote-service -> contract-asset-management"
+  ],
+  "default_url_cycles": [
+    [
+      "approval-routing",
+      "quote-service",
+      "approval-routing"
+    ]
+  ],
+  "all_url_cycles": [
+    [
+      "approval-routing",
+      "contract-asset-management",
+      "approval-routing"
+    ],
+    [
+      "approval-routing",
+      "quote-service",
+      "approval-routing"
+    ],
+    [
+      "approval-routing",
+      "quote-service",
+      "contract-asset-management",
+      "approval-routing"
+    ],
+    [
+      "approval-routing",
+      "quote-service",
+      "pricing-service",
+      "approval-routing"
+    ]
+  ],
+  "clients": {
+    "ai-service/EnrichmentFactLedgerClient.restClient": {
+      "caller": "ai-service",
+      "source": "ai-service/src/main/java/com/opencrm/ai/enrichment/EnrichmentFactLedgerClient.java",
+      "adr017_pair": "E6",
+      "target": "gateway-service",
+      "factory": "ai-service/src/main/java/com/opencrm/ai/enrichment/EnrichmentFactLedgerClient.java",
+      "property": "opencrm.gateway.base-url",
+      "url_default": "http://localhost:8080",
+      "shared_timeout_factory": false,
+      "base_argument": "gatewayBaseUrl",
+      "property_source": "${OPENCRM_GATEWAY_BASE_URL:http://localhost:8080}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 15,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "ai-service/CpqAgentToolClients.restClient": {
+      "caller": "ai-service",
+      "source": "ai-service/src/main/java/com/opencrm/ai/registry/CpqAgentToolClients.java",
+      "adr017_pair": "E6",
+      "target": "gateway-service",
+      "factory": "ai-service/src/main/java/com/opencrm/ai/registry/CpqAgentToolClients.java",
+      "property": "opencrm.gateway.base-url",
+      "url_default": "http://localhost:8080",
+      "shared_timeout_factory": false,
+      "base_argument": "gatewayBaseUrl",
+      "property_source": "${OPENCRM_GATEWAY_BASE_URL:http://localhost:8080}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "approval-routing/HttpAmendmentQuoteFactsSource.schedules": {
+      "caller": "approval-routing",
+      "source": "approval-routing/src/main/java/com/opencrm/approval/amendment/HttpAmendmentQuoteFactsSource.java",
+      "adr017_pair": null,
+      "target": "contract-asset-management",
+      "factory": "approval-routing/src/main/java/com/opencrm/approval/amendment/AmendmentQuoteReadConfig.java",
+      "property": "services.contract-asset-management.url",
+      "url_default": "http://localhost:8087",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "${CONTRACT_ASSET_MANAGEMENT_URL:http://localhost:8087}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "approval-routing/HttpAmendmentQuoteFactsSource.quotes": {
+      "caller": "approval-routing",
+      "source": "approval-routing/src/main/java/com/opencrm/approval/amendment/HttpAmendmentQuoteFactsSource.java",
+      "adr017_pair": null,
+      "target": "quote-service",
+      "factory": "approval-routing/src/main/java/com/opencrm/approval/amendment/AmendmentQuoteReadConfig.java",
+      "property": "services.quote.url",
+      "url_default": "http://localhost:8084",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "${QUOTE_SERVICE_URL:http://localhost:8084}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "configuration-engine/ProductConfigurationRuleClient.productServiceRestClient": {
+      "caller": "configuration-engine",
+      "source": "configuration-engine/src/main/java/com/opencrm/configuration/product/ProductConfigurationRuleClient.java",
+      "adr017_pair": "E5",
+      "target": "product-service",
+      "factory": "configuration-engine/src/main/java/com/opencrm/configuration/config/ProductServiceClientConfig.java",
+      "property": "services.product.url",
+      "url_default": "http://localhost:8083",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "${PRODUCT_SERVICE_URL:http://localhost:8083}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "configuration-engine/ProductOwnershipClient.productServiceRestClient": {
+      "caller": "configuration-engine",
+      "source": "configuration-engine/src/main/java/com/opencrm/configuration/product/ProductOwnershipClient.java",
+      "adr017_pair": "E5",
+      "target": "product-service",
+      "factory": "configuration-engine/src/main/java/com/opencrm/configuration/config/ProductServiceClientConfig.java",
+      "property": "services.product.url",
+      "url_default": "http://localhost:8083",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "${PRODUCT_SERVICE_URL:http://localhost:8083}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "contract-asset-management/RestApprovalRefVerifier.restClient": {
+      "caller": "contract-asset-management",
+      "source": "contract-asset-management/src/main/java/com/opencrm/contract/documents/RestApprovalRefVerifier.java",
+      "adr017_pair": null,
+      "target": "approval-routing",
+      "factory": "contract-asset-management/src/main/java/com/opencrm/contract/documents/RestApprovalRefVerifier.java",
+      "property": "opencrm.services.approval-routing.url",
+      "url_default": null,
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl.trim()",
+      "property_source": "opencrm.services.approval-routing.url:",
+      "auth": "serviceToken",
+      "conditional_auth": true,
+      "connect_seconds": 2,
+      "read_seconds": 3,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "crm-service/HttpConfigurationSessionStarter.restClient": {
+      "caller": "crm-service",
+      "source": "crm-service/src/main/java/com/opencrm/crm/guided/HttpConfigurationSessionStarter.java",
+      "adr017_pair": null,
+      "target": "configuration-engine",
+      "factory": "crm-service/src/main/java/com/opencrm/crm/guided/GuidedSellingConfiguration.java",
+      "property": "opencrm.configuration.base-url",
+      "url_default": null,
+      "shared_timeout_factory": true,
+      "base_argument": "root",
+      "property_source": "${CONFIGURATION_SERVICE_URL:}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "pricing-service/RestApprovalRefVerifier.restClient": {
+      "caller": "pricing-service",
+      "source": "pricing-service/src/main/java/com/opencrm/pricing/amendment/RestApprovalRefVerifier.java",
+      "adr017_pair": null,
+      "target": "approval-routing",
+      "factory": "pricing-service/src/main/java/com/opencrm/pricing/amendment/RestApprovalRefVerifier.java",
+      "property": "opencrm.services.approval-routing.url",
+      "url_default": null,
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl.trim()",
+      "property_source": "opencrm.services.approval-routing.url:",
+      "auth": "serviceToken",
+      "conditional_auth": true,
+      "connect_seconds": 2,
+      "read_seconds": 3,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "pricing-service/RestPriceBookResolutionClient.priceBookRestClient": {
+      "caller": "pricing-service",
+      "source": "pricing-service/src/main/java/com/opencrm/pricing/integration/pricebook/RestPriceBookResolutionClient.java",
+      "adr017_pair": "E4",
+      "target": "pricebook-service",
+      "factory": "pricing-service/src/main/java/com/opencrm/pricing/config/PriceBookClientConfig.java",
+      "property": "opencrm.pricebook.base-url",
+      "url_default": "http://localhost:8089",
+      "shared_timeout_factory": true,
+      "base_argument": "baseUrl",
+      "property_source": "${PRICEBOOK_SERVICE_URL:http://localhost:8089}",
+      "auth": "serviceToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "pricing-service/RestPriceBookAsOfClient.restClient": {
+      "caller": "pricing-service",
+      "source": "pricing-service/src/main/java/com/opencrm/pricing/renewal/RestPriceBookAsOfClient.java",
+      "adr017_pair": "E4",
+      "target": "pricebook-service",
+      "factory": "pricing-service/src/main/java/com/opencrm/pricing/renewal/RestPriceBookAsOfClient.java",
+      "property": "opencrm.services.pricebook.url",
+      "url_default": "http://localhost:8089",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "opencrm.services.pricebook.url:${opencrm.pricebook.base-url:http://localhost:8089}",
+      "auth": "serviceToken",
+      "conditional_auth": true,
+      "connect_seconds": 2,
+      "read_seconds": 3,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/ApprovalRoutingClient.approvalRoutingSubmitRestClient": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/ApprovalRoutingClient.java",
+      "adr017_pair": "E3",
+      "target": "approval-routing",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.approval-routing.url",
+      "url_default": "http://localhost:8085",
+      "shared_timeout_factory": false,
+      "base_argument": "approvalRoutingServiceUrl",
+      "property_source": "${APPROVAL_ROUTING_SERVICE_URL:http://localhost:8085}",
+      "auth": "serviceToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/ApprovalRoutingClient.approvalRoutingRestClient": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/ApprovalRoutingClient.java",
+      "adr017_pair": "E3",
+      "target": "approval-routing",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.approval-routing.url",
+      "url_default": "http://localhost:8085",
+      "shared_timeout_factory": false,
+      "base_argument": "approvalRoutingServiceUrl",
+      "property_source": "${APPROVAL_ROUTING_SERVICE_URL:http://localhost:8085}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/HttpAssetReadClient.client": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/HttpAssetReadClient.java",
+      "adr017_pair": null,
+      "target": "contract-asset-management",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.contract-asset-management.url",
+      "url_default": "http://localhost:8087",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "services.contract-asset-management.url:http://localhost:8087",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/HttpRenewalPolicyClient.client": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/HttpRenewalPolicyClient.java",
+      "adr017_pair": null,
+      "target": "contract-asset-management",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.contract-asset-management.url",
+      "url_default": "http://localhost:8087",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "services.contract-asset-management.url:http://localhost:8087",
+      "auth": "serviceToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/PricingServiceClient.restClient": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/PricingServiceClient.java",
+      "adr017_pair": "E1",
+      "target": "pricing-service",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.pricing.url",
+      "url_default": "http://localhost:8082",
+      "shared_timeout_factory": false,
+      "base_argument": "pricingServiceUrl",
+      "property_source": "${PRICING_SERVICE_URL:http://localhost:8082}",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/ProductServiceClient.configurationEngineRestClient": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/ProductServiceClient.java",
+      "adr017_pair": "E2",
+      "target": "configuration-engine",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.configuration-engine.url",
+      "url_default": "http://localhost:8088",
+      "shared_timeout_factory": false,
+      "base_argument": "configurationEngineUrl",
+      "property_source": "${CONFIGURATION_ENGINE_URL:http://localhost:8088}",
+      "auth": "serviceToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/SubscriptionScheduleClient.client": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/SubscriptionScheduleClient.java",
+      "adr017_pair": null,
+      "target": "contract-asset-management",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.contract-asset-management.url",
+      "url_default": "http://localhost:8087",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "services.contract-asset-management.url:http://localhost:8087",
+      "auth": "serviceToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/SubscriptionScheduleClient.ownership": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/client/SubscriptionScheduleClient.java",
+      "adr017_pair": null,
+      "target": "contract-asset-management",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.contract-asset-management.url",
+      "url_default": "http://localhost:8087",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "services.contract-asset-management.url:http://localhost:8087",
+      "auth": "relayUserToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    },
+    "quote-service/QuoteContinuationService.scheduleHttp": {
+      "caller": "quote-service",
+      "source": "quote-service/src/main/java/com/opencrm/quote/quote/QuoteContinuationService.java",
+      "adr017_pair": null,
+      "target": "contract-asset-management",
+      "factory": "quote-service/src/main/java/com/opencrm/quote/config/RestClientConfig.java",
+      "property": "services.contract-asset-management.url",
+      "url_default": "http://localhost:8087",
+      "shared_timeout_factory": false,
+      "base_argument": "baseUrl",
+      "property_source": "services.contract-asset-management.url:http://localhost:8087",
+      "auth": "serviceToken",
+      "conditional_auth": false,
+      "connect_seconds": 5,
+      "read_seconds": 30,
+      "retry_markers": [],
+      "breaker_markers": []
+    }
+  },
+  "operations": [
+    {
+      "client": "ai-service/EnrichmentFactLedgerClient.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/contacts/{subjectId}/facts",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "crm-service",
+        "source": "crm-service/src/main/java/com/opencrm/crm/fact/FactController.java",
+        "path": "/api/v1/contacts/{subjectId}/facts",
+        "operationId": "FactController_proposeContact"
+      }
+    },
+    {
+      "client": "ai-service/EnrichmentFactLedgerClient.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/organizations/{subjectId}/facts",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "crm-service",
+        "source": "crm-service/src/main/java/com/opencrm/crm/fact/FactController.java",
+        "path": "/api/v1/organizations/{subjectId}/facts",
+        "operationId": "FactController_proposeOrganization"
+      }
+    },
+    {
+      "client": "ai-service/CpqAgentToolClients.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/pricing/execute",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "pricing-service",
+        "source": "pricing-service/src/main/java/com/opencrm/pricing/execution/PricingExecutionController.java",
+        "path": "/api/v1/pricing/execute",
+        "operationId": "PricingExecutionController_execute"
+      }
+    },
+    {
+      "client": "ai-service/CpqAgentToolClients.restClient",
+      "receiver": "restClient",
+      "method": "GET",
+      "path": "/api/v1/quotes/{quoteId}/line-items",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "quote-service",
+        "source": "quote-service/src/main/java/com/opencrm/quote/lineitem/QuoteLineItemController.java",
+        "path": "/api/v1/quotes/{quoteId}/line-items",
+        "operationId": "QuoteLineItemController_list"
+      }
+    },
+    {
+      "client": "ai-service/CpqAgentToolClients.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/configuration/validate",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "configuration-engine",
+        "source": "configuration-engine/src/main/java/com/opencrm/configuration/evaluate/ConfigurationEvaluateController.java",
+        "path": "/api/v1/configurations/evaluate",
+        "operationId": "ConfigurationEvaluateController_evaluate"
+      }
+    },
+    {
+      "client": "approval-routing/HttpAmendmentQuoteFactsSource.schedules",
+      "receiver": "schedules",
+      "method": "GET",
+      "path": "/api/v1/subscriptions/by-number/{number}/ramp-schedule",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "contract-asset-management",
+        "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/RampScheduleController.java",
+        "path": "/api/v1/subscriptions/by-number/{number}/ramp-schedule",
+        "operationId": "RampScheduleController_byNumber"
+      }
+    },
+    {
+      "client": "approval-routing/HttpAmendmentQuoteFactsSource.quotes",
+      "receiver": "quotes",
+      "method": "GET",
+      "path": "/api/v1/quotes/{id}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "quote-service",
+        "source": "quote-service/src/main/java/com/opencrm/quote/quote/QuoteController.java",
+        "path": "/api/v1/quotes/{id}",
+        "operationId": "QuoteController_getById"
+      }
+    },
+    {
+      "client": "approval-routing/HttpAmendmentQuoteFactsSource.quotes",
+      "receiver": "quotes",
+      "method": "GET",
+      "path": "/api/v1/quotes/number/{quoteNumber}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "quote-service",
+        "source": "quote-service/src/main/java/com/opencrm/quote/quote/QuoteController.java",
+        "path": "/api/v1/quotes/number/{quoteNumber}",
+        "operationId": "QuoteController_getByQuoteNumber"
+      }
+    },
+    {
+      "client": "configuration-engine/ProductConfigurationRuleClient.productServiceRestClient",
+      "receiver": "productServiceRestClient",
+      "method": "GET",
+      "path": "/api/v1/configuration/rules/product/{productId}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "product-service",
+        "source": "product-service/src/main/java/com/opencrm/product/configrule/ConfigurationRuleController.java",
+        "path": "/api/v1/configuration/rules/product/{productId}",
+        "operationId": "ConfigurationRuleController_getByProduct"
+      }
+    },
+    {
+      "client": "configuration-engine/ProductOwnershipClient.productServiceRestClient",
+      "receiver": "productServiceRestClient",
+      "method": "GET",
+      "path": "/api/v1/products/{id}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "product-service",
+        "source": "product-service/src/main/java/com/opencrm/product/catalog/ProductController.java",
+        "path": "/api/v1/products/{id}",
+        "operationId": "ProductController_getById"
+      }
+    },
+    {
+      "client": "configuration-engine/ProductOwnershipClient.productServiceRestClient",
+      "receiver": "productServiceRestClient",
+      "method": "GET",
+      "path": "/api/v1/product-bundles/{id}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "product-service",
+        "source": "product-service/src/main/java/com/opencrm/product/bundle/ProductBundleController.java",
+        "path": "/api/v1/product-bundles/{id}",
+        "operationId": "ProductBundleController_getById"
+      }
+    },
+    {
+      "client": "contract-asset-management/RestApprovalRefVerifier.restClient",
+      "receiver": "restClient",
+      "method": "GET",
+      "path": "/api/v1/approvals/internal/verify",
+      "query": [
+        "quoteId",
+        "ref",
+        "tenantId",
+        "type"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/InternalApprovalVerificationController.java",
+        "path": "/api/v1/approvals/internal/verify",
+        "operationId": "InternalApprovalVerificationController_verify"
+      }
+    },
+    {
+      "client": "crm-service/HttpConfigurationSessionStarter.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/configurations",
+      "query": [
+        "productId"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "configuration-engine",
+        "source": "configuration-engine/src/main/java/com/opencrm/configuration/session/ConfigurationSessionController.java",
+        "path": "/api/v1/configurations",
+        "operationId": "ConfigurationSessionController_create"
+      }
+    },
+    {
+      "client": "crm-service/HttpConfigurationSessionStarter.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/configurations/{id}/selections",
+      "query": [
+        "optionKey",
+        "optionValue"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "configuration-engine",
+        "source": "configuration-engine/src/main/java/com/opencrm/configuration/session/ConfigurationSessionController.java",
+        "path": "/api/v1/configurations/{id}/selections",
+        "operationId": "ConfigurationSessionController_addSelection"
+      }
+    },
+    {
+      "client": "pricing-service/RestApprovalRefVerifier.restClient",
+      "receiver": "restClient",
+      "method": "GET",
+      "path": "/api/v1/approvals/internal/verify",
+      "query": [
+        "pricingDigest",
+        "quoteId",
+        "ref",
+        "revision",
+        "tenantId"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/InternalApprovalVerificationController.java",
+        "path": "/api/v1/approvals/internal/verify",
+        "operationId": "InternalApprovalVerificationController_verify"
+      }
+    },
+    {
+      "client": "pricing-service/RestPriceBookResolutionClient.priceBookRestClient",
+      "receiver": "priceBookRestClient",
+      "method": "POST",
+      "path": "/internal/v1/price-books/resolve-batch",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "pricebook-service",
+        "source": "pricebook-service/src/main/java/com/opencrm/pricebook/internal/InternalPriceBookController.java",
+        "path": "/internal/v1/price-books/resolve-batch",
+        "operationId": "InternalPriceBookController_resolveBatch"
+      }
+    },
+    {
+      "client": "pricing-service/RestPriceBookAsOfClient.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/internal/v1/price-books/resolve-as-of",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "pricebook-service",
+        "source": "pricebook-service/src/main/java/com/opencrm/pricebook/internal/InternalPriceBookController.java",
+        "path": "/internal/v1/price-books/resolve-as-of",
+        "operationId": "InternalPriceBookController_resolveAsOf"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingSubmitRestClient",
+      "receiver": "approvalRoutingSubmitRestClient",
+      "method": "POST",
+      "path": "/api/v1/approvals",
+      "query": [],
+      "idempotency_header": true,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals",
+        "operationId": "ApprovalController_submit"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "POST",
+      "path": "/api/v1/commercial-policies/evaluate",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/CommercialPolicyController.java",
+        "path": "/api/v1/commercial-policies/evaluate",
+        "operationId": "CommercialPolicyController_evaluate"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "POST",
+      "path": "/api/v1/policy-exceptions",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/PolicyExceptionController.java",
+        "path": "/api/v1/policy-exceptions",
+        "operationId": "PolicyExceptionController_record"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "GET",
+      "path": "/api/v1/approvals/{id}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/{id}",
+        "operationId": "ApprovalController_getById"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "GET",
+      "path": "/api/v1/approvals/quote/{quoteId}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/quote/{quoteId}",
+        "operationId": "ApprovalController_getByQuoteId"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "GET",
+      "path": "/api/v1/approvals/pending",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/pending",
+        "operationId": "ApprovalController_getPendingApprovals"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingSubmitRestClient",
+      "receiver": "approvalRoutingSubmitRestClient",
+      "method": "POST",
+      "path": "/api/v1/approvals/matrix-submissions",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalMatrixController.java",
+        "path": "/api/v1/approvals/matrix-submissions",
+        "operationId": "ApprovalMatrixController_submit"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "GET",
+      "path": "/api/v1/approvals/inbox",
+      "query": [
+        "tier"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalMatrixController.java",
+        "path": "/api/v1/approvals/inbox",
+        "operationId": "ApprovalMatrixController_inbox"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "POST",
+      "path": "/api/v1/approvals/{id}/approve",
+      "query": [
+        "comment",
+        "quoteVersion"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/{id}/approve",
+        "operationId": "ApprovalController_approve"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "POST",
+      "path": "/api/v1/approvals/{id}/reject",
+      "query": [
+        "quoteVersion",
+        "reason"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/{id}/reject",
+        "operationId": "ApprovalController_reject"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "POST",
+      "path": "/api/v1/approvals/{id}/escalate",
+      "query": [
+        "quoteVersion"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/{id}/escalate",
+        "operationId": "ApprovalController_escalate"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "GET",
+      "path": "/api/v1/approvals/quote/{quoteId}/history",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/quote/{quoteId}/history",
+        "operationId": "ApprovalController_getApprovalHistory"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingRestClient",
+      "receiver": "approvalRoutingRestClient",
+      "method": "POST",
+      "path": "/api/v1/approvals/{id}/comments",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/controller/ApprovalController.java",
+        "path": "/api/v1/approvals/{id}/comments",
+        "operationId": "ApprovalController_addComment"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingSubmitRestClient",
+      "receiver": "approvalRoutingSubmitRestClient",
+      "method": "POST",
+      "path": "/api/v1/amendment-approvals/evaluate-and-submit",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/amendment/AmendmentApprovalController.java",
+        "path": "/api/v1/amendment-approvals/evaluate-and-submit",
+        "operationId": "AmendmentApprovalController_evaluateAndSubmit"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingSubmitRestClient",
+      "receiver": "approvalRoutingSubmitRestClient",
+      "method": "GET",
+      "path": "/api/v1/amendment-approvals/quote/{quoteId}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/amendment/AmendmentApprovalController.java",
+        "path": "/api/v1/amendment-approvals/quote/{quoteId}",
+        "operationId": "AmendmentApprovalController_listByQuoteId"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingSubmitRestClient",
+      "receiver": "approvalRoutingSubmitRestClient",
+      "method": "POST",
+      "path": "/api/v1/amendment-approvals/{id}/approve",
+      "query": [
+        "actingUserId"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/amendment/AmendmentApprovalController.java",
+        "path": "/api/v1/amendment-approvals/{id}/approve",
+        "operationId": "AmendmentApprovalController_approve"
+      }
+    },
+    {
+      "client": "quote-service/ApprovalRoutingClient.approvalRoutingSubmitRestClient",
+      "receiver": "approvalRoutingSubmitRestClient",
+      "method": "POST",
+      "path": "/api/v1/amendment-approvals/{id}/reject",
+      "query": [
+        "actingUserId"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "approval-routing",
+        "source": "approval-routing/src/main/java/com/opencrm/approval/amendment/AmendmentApprovalController.java",
+        "path": "/api/v1/amendment-approvals/{id}/reject",
+        "operationId": "AmendmentApprovalController_reject"
+      }
+    },
+    {
+      "client": "quote-service/HttpAssetReadClient.client",
+      "receiver": "client",
+      "method": "GET",
+      "path": "/api/v1/assets",
+      "query": [
+        "accountId",
+        "asOf"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "contract-asset-management",
+        "source": "contract-asset-management/src/main/java/com/opencrm/contract/asset/AssetQueryController.java",
+        "path": "/api/v1/assets",
+        "operationId": "AssetQueryController_installedBase"
+      }
+    },
+    {
+      "client": "quote-service/HttpRenewalPolicyClient.client",
+      "receiver": "client",
+      "method": "GET",
+      "path": "/internal/v1/renewal-policies",
+      "query": [
+        "accountId",
+        "agreementId",
+        "asOf",
+        "lineId"
+      ],
+      "idempotency_header": false,
+      "provider": {
+        "service": "contract-asset-management",
+        "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/RenewalPolicyController.java",
+        "path": "/internal/v1/renewal-policies",
+        "operationId": "RenewalPolicyController_read"
+      }
+    },
+    {
+      "client": "quote-service/PricingServiceClient.restClient",
+      "receiver": "restClient",
+      "method": "GET",
+      "path": "/api/v1/pricing/audit/{quoteExternalId}",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "pricing-service",
+        "source": "pricing-service/src/main/java/com/opencrm/pricing/execution/PricingExecutionController.java",
+        "path": "/api/v1/pricing/audit/{quoteExternalId}",
+        "operationId": "PricingExecutionController_getAuditTrail"
+      }
+    },
+    {
+      "client": "quote-service/PricingServiceClient.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/pricing/execute",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "pricing-service",
+        "source": "pricing-service/src/main/java/com/opencrm/pricing/execution/PricingExecutionController.java",
+        "path": "/api/v1/pricing/execute",
+        "operationId": "PricingExecutionController_execute"
+      }
+    },
+    {
+      "client": "quote-service/PricingServiceClient.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/pricing/simulate",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "pricing-service",
+        "source": "pricing-service/src/main/java/com/opencrm/pricing/execution/PricingExecutionController.java",
+        "path": "/api/v1/pricing/simulate",
+        "operationId": "PricingExecutionController_simulate"
+      }
+    },
+    {
+      "client": "quote-service/PricingServiceClient.restClient",
+      "receiver": "restClient",
+      "method": "POST",
+      "path": "/api/v1/pricing/continuation/evaluate",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "pricing-service",
+        "source": "pricing-service/src/main/java/com/opencrm/pricing/continuation/ContinuationEvaluateController.java",
+        "path": "/api/v1/pricing/continuation/evaluate",
+        "operationId": "ContinuationEvaluateController_evaluate"
+      }
+    },
+    {
+      "client": "quote-service/ProductServiceClient.configurationEngineRestClient",
+      "receiver": "configurationEngineRestClient",
+      "method": "POST",
+      "path": "/internal/v1/configurations/evaluate",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "configuration-engine",
+        "source": "configuration-engine/src/main/java/com/opencrm/configuration/evaluate/ConfigurationEvaluateController.java",
+        "path": "/internal/v1/configurations/evaluate",
+        "operationId": "ConfigurationEvaluateController_evaluate"
+      }
+    },
+    {
+      "client": "quote-service/SubscriptionScheduleClient.client",
+      "receiver": "client",
+      "method": "GET",
+      "path": "/internal/v1/subscriptions/by-number/{number}/ramp-schedule",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "contract-asset-management",
+        "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/RampScheduleController.java",
+        "path": "/internal/v1/subscriptions/by-number/{number}/ramp-schedule",
+        "operationId": "RampScheduleController_internalByNumber"
+      }
+    },
+    {
+      "client": "quote-service/SubscriptionScheduleClient.ownership",
+      "receiver": "ownership",
+      "method": "GET",
+      "path": "/api/v1/subscriptions/by-number/{number}/ramp-schedule",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "contract-asset-management",
+        "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/RampScheduleController.java",
+        "path": "/api/v1/subscriptions/by-number/{number}/ramp-schedule",
+        "operationId": "RampScheduleController_byNumber"
+      }
+    },
+    {
+      "client": "quote-service/QuoteContinuationService.scheduleHttp",
+      "receiver": "scheduleHttp",
+      "method": "GET",
+      "path": "/api/v1/subscriptions/{id}/ramp-schedule",
+      "query": [],
+      "idempotency_header": false,
+      "provider": {
+        "service": "contract-asset-management",
+        "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/RampScheduleController.java",
+        "path": "/api/v1/subscriptions/{id}/ramp-schedule",
+        "operationId": "RampScheduleController_byId"
+      }
+    }
+  ],
+  "internal_providers": {
+    "authorization-service POST /internal/v1/authorization/role-assignments": {
+      "source": "authorization-service/src/main/java/com/opencrm/authorization/controller/AuthorizationController.java",
+      "operationId": "AuthorizationController_assignRole",
+      "parameters": [],
+      "signature": "public ApiResponse<RoleAssignmentDto> assignRole(@Valid @RequestBody AssignRoleCommand command)"
+    },
+    "authorization-service DELETE /internal/v1/authorization/role-assignments": {
+      "source": "authorization-service/src/main/java/com/opencrm/authorization/controller/AuthorizationController.java",
+      "operationId": "AuthorizationController_revokeRole",
+      "parameters": [],
+      "signature": "public ApiResponse<RoleAssignmentDto> revokeRole(@Valid @RequestBody RevokeRoleCommand command)"
+    },
+    "authorization-service POST /internal/v1/authorization/permission-grants": {
+      "source": "authorization-service/src/main/java/com/opencrm/authorization/controller/AuthorizationController.java",
+      "operationId": "AuthorizationController_grantPermission",
+      "parameters": [],
+      "signature": "public ApiResponse<PermissionDto> grantPermission(@Valid @RequestBody GrantPermissionCommand command)"
+    },
+    "authorization-service GET /internal/v1/authorization/authorize": {
+      "source": "authorization-service/src/main/java/com/opencrm/authorization/controller/AuthorizationController.java",
+      "operationId": "AuthorizationController_authorize",
+      "parameters": [
+        {
+          "name": "principalId",
+          "required": true,
+          "in": "query"
+        },
+        {
+          "name": "action",
+          "required": true,
+          "in": "query"
+        },
+        {
+          "name": "resource",
+          "required": true,
+          "in": "query"
+        }
+      ],
+      "signature": "public ApiResponse<AuthorizationDecision> authorize(@RequestParam String principalId, @RequestParam String action, @RequestParam String resource)"
+    },
+    "configuration-engine POST /internal/v1/configurations/evaluate": {
+      "source": "configuration-engine/src/main/java/com/opencrm/configuration/evaluate/ConfigurationEvaluateController.java",
+      "operationId": "ConfigurationEvaluateController_evaluate",
+      "parameters": [],
+      "signature": "public ApiResponse<ConfigurationValidationResult> evaluate(@RequestBody List<Long> selectedProductIds)"
+    },
+    "contract-asset-management POST /internal/v1/amendments/{amendmentId}:apply": {
+      "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/DocumentApplyController.java",
+      "operationId": "DocumentApplyController_apply",
+      "parameters": [],
+      "signature": "public ApiResponse<ApplyView> apply(@PathVariable UUID amendmentId, @RequestBody(required = false) ApplyPins body, HttpServletRequest request)"
+    },
+    "contract-asset-management POST /internal/v1/amendments/{amendmentId}/units/{unitNo}:recovery-dry-run": {
+      "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/DocumentBlockedUnitRecoveryController.java",
+      "operationId": "DocumentBlockedUnitRecoveryController_dryRun",
+      "parameters": [],
+      "signature": "public ApiResponse<RecoveryDryRunResult> dryRun( @PathVariable UUID amendmentId, @PathVariable int unitNo, @RequestBody(required = false) RecoveryRequest body, HttpServletRequest request)"
+    },
+    "contract-asset-management POST /internal/v1/amendments/{amendmentId}/units/{unitNo}:recover": {
+      "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/DocumentBlockedUnitRecoveryController.java",
+      "operationId": "DocumentBlockedUnitRecoveryController_recover",
+      "parameters": [],
+      "signature": "public ApiResponse<RecoveryCommitResult> recover( @PathVariable UUID amendmentId, @PathVariable int unitNo, @RequestBody(required = false) RecoveryRequest body, HttpServletRequest request)"
+    },
+    "contract-asset-management GET /internal/v1/subscriptions/by-number/{number}/ramp-schedule": {
+      "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/RampScheduleController.java",
+      "operationId": "RampScheduleController_internalByNumber",
+      "parameters": [
+        {
+          "name": "asOf",
+          "required": false,
+          "in": "query"
+        }
+      ],
+      "signature": "public ApiResponse<RampScheduleDto> internalByNumber(@PathVariable String number, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf)"
+    },
+    "contract-asset-management GET /internal/v1/renewal-policies": {
+      "source": "contract-asset-management/src/main/java/com/opencrm/contract/controller/RenewalPolicyController.java",
+      "operationId": "RenewalPolicyController_read",
+      "parameters": [
+        {
+          "name": "accountId",
+          "required": false,
+          "in": "query"
+        },
+        {
+          "name": "agreementId",
+          "required": false,
+          "in": "query"
+        },
+        {
+          "name": "lineId",
+          "required": false,
+          "in": "query"
+        },
+        {
+          "name": "asOf",
+          "required": false,
+          "in": "query"
+        }
+      ],
+      "signature": "public ApiResponse<List<RenewalPolicyRecordDto>> read( @RequestParam(required = false) UUID accountId, @RequestParam(required = false) UUID agreementId, @RequestParam(required = false) UUID lineId, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf)"
+    },
+    "pricebook-service POST /internal/v1/price-books/resolve-batch": {
+      "source": "pricebook-service/src/main/java/com/opencrm/pricebook/internal/InternalPriceBookController.java",
+      "operationId": "InternalPriceBookController_resolveBatch",
+      "parameters": [],
+      "signature": "public ApiResponse<ResolveBatchResponse> resolveBatch(@Valid @RequestBody ResolveBatchRequest request)"
+    },
+    "pricebook-service POST /internal/v1/price-books/resolve-as-of": {
+      "source": "pricebook-service/src/main/java/com/opencrm/pricebook/internal/InternalPriceBookController.java",
+      "operationId": "InternalPriceBookController_resolveAsOf",
+      "parameters": [],
+      "signature": "public ApiResponse<ResolveAsOfResponse> resolveAsOf(@Valid @RequestBody ResolveAsOfRequest request)"
+    },
+    "pricing-service POST /internal/v1/pricing/renewals/resolve": {
+      "source": "pricing-service/src/main/java/com/opencrm/pricing/renewal/RenewalResolveController.java",
+      "operationId": "RenewalResolveController_resolve",
+      "parameters": [],
+      "signature": "public ApiResponse<RenewalResolveResponse> resolve(@Valid @RequestBody RenewalResolveRequest request)"
+    },
+    "product-service POST /internal/v1/products/eligibility/evaluate": {
+      "source": "product-service/src/main/java/com/opencrm/product/eligibility/ScopedEligibilityInternalController.java",
+      "operationId": "ScopedEligibilityInternalController_evaluate",
+      "parameters": [],
+      "signature": "public ResponseEntity<ApiResponse<EvaluateEligibilityResponse>> evaluate( @RequestBody EvaluateEligibilityRequest request)"
+    },
+    "product-service POST /internal/v1/products/eligibility/re-evaluate": {
+      "source": "product-service/src/main/java/com/opencrm/product/eligibility/ScopedEligibilityInternalController.java",
+      "operationId": "ScopedEligibilityInternalController_reEvaluate",
+      "parameters": [],
+      "signature": "public ResponseEntity<ApiResponse<ReEvaluateEligibilityResponse>> reEvaluate( @RequestBody ReEvaluateEligibilityRequest request)"
+    },
+    "product-service POST /internal/v1/product-relationships/allowed-transitions": {
+      "source": "product-service/src/main/java/com/opencrm/product/relationship/ProductRelationshipInternalController.java",
+      "operationId": "ProductRelationshipInternalController_evaluateAllowedTransitions",
+      "parameters": [],
+      "signature": "public ApiResponse<AllowedTransitionResponse> evaluateAllowedTransitions( @RequestBody AllowedTransitionRequest request)"
+    },
+    "product-service GET /internal/v1/product-relationships/allowed-transitions": {
+      "source": "product-service/src/main/java/com/opencrm/product/relationship/ProductRelationshipInternalController.java",
+      "operationId": "ProductRelationshipInternalController_evaluateAllowedTransitionsGet",
+      "parameters": [
+        {
+          "name": "sourceSku",
+          "required": true,
+          "in": "query"
+        },
+        {
+          "name": "targetSku",
+          "required": true,
+          "in": "query"
+        },
+        {
+          "name": "relationshipType",
+          "required": true,
+          "in": "query"
+        },
+        {
+          "name": "lifecycleAction",
+          "required": false,
+          "in": "query"
+        },
+        {
+          "name": "effectiveDate",
+          "required": false,
+          "in": "query"
+        },
+        {
+          "name": "pinnedVersion",
+          "required": false,
+          "in": "query"
+        },
+        {
+          "name": "tenantId",
+          "required": false,
+          "in": "query"
+        }
+      ],
+      "signature": "public ApiResponse<AllowedTransitionResponse> evaluateAllowedTransitionsGet( @RequestParam String sourceSku, @RequestParam String targetSku, @RequestParam ProductRelationshipType relationshipType, @RequestParam(required = false) LifecycleAction lifecycleAction, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate effectiveDate, @RequestParam(required = false) Integer pinnedVersion, @RequestParam(required = false) String tenantId)"
+    }
+  }
+}

@@ -1,0 +1,606 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponseProductRelationshipDtosAllowedTransitionResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ProductRelationshipDtosAllowedTransitionResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseScopedEligibilityDtosEvaluateEligibilityResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ScopedEligibilityDtosEvaluateEligibilityResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseScopedEligibilityDtosReEvaluateEligibilityResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ScopedEligibilityDtosReEvaluateEligibilityResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProductRelationshipDtosAllowedTransitionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "effectiveDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "lifecycleAction" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "RENEW", "AMEND", "UPGRADE", "DOWNGRADE", "SWAP", "CANCEL", "CONVERT", null ]
+          },
+          "pinnedVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "relationshipType" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "UPGRADE", "DOWNGRADE", "SWAP", "SUCCESSOR", "ADD_ON_OF", "MAINTENANCE_FOR", "COMPOSITION", null ]
+          },
+          "sourceSku" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "targetSku" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ProductRelationshipDtosAllowedTransitionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "allowed" : {
+            "type" : "boolean"
+          },
+          "applyAllowed" : {
+            "type" : "boolean"
+          },
+          "catalogVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "disputeStatus" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ACTIVE", "CONTESTED", "RESOLVED", null ]
+          },
+          "holdState" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quantityMapping" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "refusalReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "relationshipVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          }
+        }
+      },
+      "ScopedEligibilityDtosCandidateEligibilityResult" : {
+        "type" : "object",
+        "properties" : {
+          "eligibilityRevision" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "evaluatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "matchedPolicyVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "matchedRuleId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "productId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "verdict" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ELIGIBLE", "INELIGIBLE", "UNDETERMINED", null ]
+          }
+        }
+      },
+      "ScopedEligibilityDtosEvaluateEligibilityRequest" : {
+        "type" : "object",
+        "properties" : {
+          "accountId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "intent" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "productIds" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "releaseVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "sellingChannel" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ScopedEligibilityDtosEvaluateEligibilityResponse" : {
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "evaluatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "results" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/ScopedEligibilityDtosCandidateEligibilityResult"
+            }
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ScopedEligibilityDtosPriorEligibilityAssertion" : {
+        "type" : "object",
+        "properties" : {
+          "eligibilityRevision" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "productId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          }
+        }
+      },
+      "ScopedEligibilityDtosReEvaluateEligibilityRequest" : {
+        "type" : "object",
+        "properties" : {
+          "accountId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "asOf" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "intent" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "priorAssertions" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/ScopedEligibilityDtosPriorEligibilityAssertion"
+            }
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "releaseVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "sellingChannel" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ScopedEligibilityDtosReEvaluateEligibilityResponse" : {
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "evaluatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "results" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/ScopedEligibilityDtosReEvaluatedCandidateResult"
+            }
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ScopedEligibilityDtosReEvaluatedCandidateResult" : {
+        "type" : "object",
+        "properties" : {
+          "assignmentChanged" : {
+            "type" : "boolean"
+          },
+          "currentEligibilityRevision" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "evaluatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "matchedPolicyVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "matchedRuleId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "priorEligibilityRevision" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "productId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "verdict" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ELIGIBLE", "INELIGIBLE", "UNDETERMINED", null ]
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "product-service",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/internal/v1/product-relationships/allowed-transitions" : {
+      "get" : {
+        "operationId" : "ProductRelationshipInternalController_evaluateAllowedTransitionsGet",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "sourceSku",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "targetSku",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "relationshipType",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "UPGRADE", "DOWNGRADE", "SWAP", "SUCCESSOR", "ADD_ON_OF", "MAINTENANCE_FOR", "COMPOSITION" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "lifecycleAction",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "RENEW", "AMEND", "UPGRADE", "DOWNGRADE", "SWAP", "CANCEL", "CONVERT" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "effectiveDate",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pinnedVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseProductRelationshipDtosAllowedTransitionResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "ProductRelationshipInternalController_evaluateAllowedTransitions",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProductRelationshipDtosAllowedTransitionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseProductRelationshipDtosAllowedTransitionResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/products/eligibility/evaluate" : {
+      "post" : {
+        "operationId" : "ScopedEligibilityInternalController_evaluate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ScopedEligibilityDtosEvaluateEligibilityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseScopedEligibilityDtosEvaluateEligibilityResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/products/eligibility/re-evaluate" : {
+      "post" : {
+        "operationId" : "ScopedEligibilityInternalController_reEvaluate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ScopedEligibilityDtosReEvaluateEligibilityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseScopedEligibilityDtosReEvaluateEligibilityResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

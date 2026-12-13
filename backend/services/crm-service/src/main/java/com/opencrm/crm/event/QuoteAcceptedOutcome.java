@@ -8,8 +8,12 @@ public enum QuoteAcceptedOutcome {
     APPLIED,
     /** The acceptance had already been applied, by the other channel or an earlier delivery. */
     DUPLICATE,
-    /** The deal does not exist (yet); nothing was claimed, so a redelivery can still apply it. */
+    /** The opportunity was absent or archived. No claim was recorded. */
     DEAL_NOT_FOUND,
+    /** The delivery could not identify the accepted quote. */
+    INVALID_QUOTE,
+    /** Another closure already fixed the outcome and commercial values. */
+    CLOSED,
     /** The quote has no CRM deal; nothing to do. */
     NO_DEAL,
     /** Processing threw. On Kafka the error handler retries it; on Redis it is lost. */

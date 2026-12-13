@@ -81,6 +81,22 @@ const root = resolve(import.meta.dirname, '../../..');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).trim();
 const read = name => readFileSync(resolve(root, name), 'utf8');
 
+export function coordinatedConsumer(path, files) {
+  if (path.startsWith('backend/contracts/internal/')) {
+    const provider = path.split('/').at(-1).replace(/\.openapi\.json$/, '');
+    const clients = Object.values(JSON.parse(read('docs/architecture-audit/http.json')).clients);
+    return clients.some(({ caller, target }) => {
+      if (target !== provider || caller === provider) return false;
+      const src = 'backend/services/' + caller + '/src/';
+      return files.some(file => file.startsWith(src + 'main/java/') && file.endsWith('.java')) &&
+        files.some(file => file.startsWith(src + 'test/java/') && file.endsWith('Test.java'));
+    });
+  }
+  const ui = files.filter(file => /^frontend\/(libs|apps)\//.test(file) && !file.includes('/generated/'));
+  return ui.some(file => file.endsWith('.ts') && !file.endsWith('.spec.ts')) &&
+    ui.some(file => file.endsWith('.spec.ts'));
+}
+
 function check(base) {
   const commit = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}');
   const files = git('ls-tree', '-r', '--name-only', commit, '--', 'backend').split('\n')
@@ -92,10 +108,9 @@ function check(base) {
     if (!changes.length) continue;
     const digest = createHash('sha256').update(JSON.stringify([path, changes])).digest('hex').slice(0, 16);
     const decision = 'docs/contracts/migrations/' + digest + '.md';
-    const filesChanged = git('diff', '--name-only', commit, '--', 'frontend/libs', 'frontend/apps', decision).split('\n');
-    const consumer = filesChanged.some(file => /^frontend\/(libs|apps)\//.test(file) && !file.includes('/generated/') && file.endsWith('.ts') && !file.endsWith('.spec.ts') && existsSync(resolve(root, file)));
-    const evidence = filesChanged.some(file => file.endsWith('.spec.ts') && existsSync(resolve(root, file)));
-    if (consumer && evidence && filesChanged.includes(decision) && existsSync(resolve(root, decision))
+    const filesChanged = git('diff', '--name-only', commit, '--', 'frontend/libs', 'frontend/apps',
+      'backend/services', decision).split('\n').filter(file => existsSync(resolve(root, file)));
+    if (coordinatedConsumer(path, filesChanged) && filesChanged.includes(decision)
         && ['Decision', 'Migration', 'Verification'].every(section => new RegExp('^## ' + section + '\\s+[^#\\s]', 'm').test(read(decision)))) {
       console.log('Review coordinated migration in ' + decision);
     } else {

@@ -1,0 +1,306 @@
+{
+  "ai-service": {
+    "controllers": 7,
+    "dockerfile": true,
+    "imports": [
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "operations": 31,
+    "package": "ai",
+    "path": "services/ai-service",
+    "port": 8090,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "approval-routing": {
+    "controllers": 8,
+    "dockerfile": true,
+    "imports": [
+      "audit",
+      "common",
+      "jev",
+      "security"
+    ],
+    "libraries": [
+      "audit",
+      "common",
+      "jev-decision",
+      "security"
+    ],
+    "operations": 33,
+    "package": "approval",
+    "path": "services/approval-routing",
+    "port": 8085,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "audit": {
+    "imports": [],
+    "libraries": [
+      "common"
+    ],
+    "package": "audit",
+    "path": "libs/audit",
+    "repository_access": [],
+    "unbounded": []
+  },
+  "authorization-service": {
+    "controllers": 1,
+    "dockerfile": false,
+    "imports": [
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "operations": 4,
+    "package": "authorization",
+    "path": "services/authorization-service",
+    "port": 8091,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "common": {
+    "imports": [],
+    "libraries": [],
+    "package": "common",
+    "path": "libs/common",
+    "repository_access": [],
+    "unbounded": []
+  },
+  "configuration-engine": {
+    "controllers": 2,
+    "dockerfile": true,
+    "imports": [
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "operations": 13,
+    "package": "configuration",
+    "path": "services/configuration-engine",
+    "port": 8088,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "contract-asset-management": {
+    "controllers": 32,
+    "dockerfile": true,
+    "imports": [
+      "audit",
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "audit",
+      "common",
+      "security"
+    ],
+    "operations": 92,
+    "package": "contract",
+    "path": "services/contract-asset-management",
+    "port": 8087,
+    "repository_access": [
+      [
+        "SignatureEnvelopeWebhookController",
+        "SignatureEnvelopeRepository"
+      ]
+    ],
+    "unbounded": []
+  },
+  "crm-service": {
+    "controllers": 25,
+    "dockerfile": true,
+    "imports": [
+      "audit",
+      "common",
+      "jev",
+      "security"
+    ],
+    "libraries": [
+      "audit",
+      "common",
+      "jev-decision",
+      "security"
+    ],
+    "operations": 128,
+    "package": "crm",
+    "path": "services/crm-service",
+    "port": 8081,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "document-generation": {
+    "controllers": 4,
+    "dockerfile": true,
+    "imports": [
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "operations": 16,
+    "package": "document",
+    "path": "services/document-generation",
+    "port": 8086,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "gateway-service": {
+    "controllers": 2,
+    "dockerfile": true,
+    "imports": [
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "operations": 1,
+    "package": "gateway",
+    "path": "services/gateway-service",
+    "port": 8080,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "jev-decision": {
+    "imports": [],
+    "libraries": [],
+    "package": "jev",
+    "path": "libs/jev-decision",
+    "repository_access": [],
+    "unbounded": []
+  },
+  "order-service": {
+    "controllers": 3,
+    "dockerfile": false,
+    "imports": [
+      "audit",
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "audit",
+      "common",
+      "security"
+    ],
+    "operations": 8,
+    "package": "order",
+    "path": "services/order-service",
+    "port": 8092,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "pricebook-service": {
+    "controllers": 3,
+    "dockerfile": true,
+    "imports": [
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "operations": 25,
+    "package": "pricebook",
+    "path": "services/pricebook-service",
+    "port": 8089,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "pricing-service": {
+    "controllers": 25,
+    "dockerfile": true,
+    "imports": [
+      "audit",
+      "common",
+      "rules",
+      "security"
+    ],
+    "libraries": [
+      "audit",
+      "common",
+      "rules-engine",
+      "security"
+    ],
+    "operations": 65,
+    "package": "pricing",
+    "path": "services/pricing-service",
+    "port": 8082,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "product-service": {
+    "controllers": 25,
+    "dockerfile": true,
+    "imports": [
+      "common",
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "security"
+    ],
+    "operations": 106,
+    "package": "product",
+    "path": "services/product-service",
+    "port": 8083,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "quote-service": {
+    "controllers": 17,
+    "dockerfile": true,
+    "imports": [
+      "common",
+      "jev",
+      "security"
+    ],
+    "libraries": [
+      "common",
+      "jev-decision",
+      "security"
+    ],
+    "operations": 73,
+    "package": "quote",
+    "path": "services/quote-service",
+    "port": 8084,
+    "repository_access": [],
+    "unbounded": []
+  },
+  "rules-engine": {
+    "imports": [],
+    "libraries": [
+      "common"
+    ],
+    "package": "rules",
+    "path": "libs/rules-engine",
+    "repository_access": [],
+    "unbounded": []
+  },
+  "security": {
+    "imports": [
+      "common"
+    ],
+    "libraries": [
+      "common"
+    ],
+    "package": "security",
+    "path": "libs/security",
+    "repository_access": [],
+    "unbounded": []
+  }
+}

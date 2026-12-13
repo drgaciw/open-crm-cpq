@@ -1,0 +1,745 @@
+{
+  "ai-service": {
+    "aggregates": {
+      "AgentTask": []
+    },
+    "entities": [
+      "audit.entity.AiAuditLog",
+      "task.AgentTask"
+    ],
+    "repositories": {
+      "AgentTaskRepository": "AgentTask",
+      "AiAuditLogRepository": "AiAuditLog"
+    },
+    "setter_review": [
+      "AgentTask",
+      "AiAuditLog"
+    ],
+    "transition_callers": {}
+  },
+  "approval-routing": {
+    "aggregates": {
+      "ApprovalMatrix": [
+        "ApprovalMatrixRule"
+      ],
+      "ApprovalRequest": [
+        "ApprovalTimelineEntry",
+        "ApprovalCaseComment"
+      ],
+      "CommercialPolicy": [
+        "PolicyThreshold"
+      ],
+      "DecisionRecord": []
+    },
+    "entities": [
+      "decision.DecisionRecord",
+      "domain.ApprovalCaseComment",
+      "domain.ApprovalMatrix",
+      "domain.ApprovalMatrixRule",
+      "domain.ApprovalRequest",
+      "domain.ApprovalTimelineEntry",
+      "domain.CommercialPolicy",
+      "domain.PolicyException",
+      "domain.PolicyThreshold"
+    ],
+    "repositories": {
+      "ApprovalCaseCommentRepository": "ApprovalCaseComment",
+      "ApprovalMatrixRepository": "ApprovalMatrix",
+      "ApprovalRequestRepository": "ApprovalRequest",
+      "ApprovalTimelineRepository": "ApprovalTimelineEntry",
+      "CommercialPolicyRepository": "CommercialPolicy",
+      "DecisionRecordRepository": "DecisionRecord",
+      "PolicyExceptionRepository": "PolicyException"
+    },
+    "setter_review": [
+      "ApprovalCaseComment",
+      "ApprovalMatrix",
+      "ApprovalMatrixRule",
+      "ApprovalRequest",
+      "ApprovalTimelineEntry",
+      "CommercialPolicy",
+      "DecisionRecord",
+      "PolicyException",
+      "PolicyThreshold"
+    ],
+    "transition_callers": {}
+  },
+  "audit": {
+    "aggregates": {},
+    "entities": [
+      "AuditEntry"
+    ],
+    "repositories": {},
+    "setter_review": [],
+    "transition_callers": {}
+  },
+  "authorization-service": {
+    "aggregates": {
+      "Permission": [],
+      "Role": [],
+      "RoleAssignment": []
+    },
+    "entities": [
+      "entity.Permission",
+      "entity.Role",
+      "entity.RoleAssignment"
+    ],
+    "repositories": {
+      "PermissionRepository": "Permission",
+      "RoleAssignmentRepository": "RoleAssignment",
+      "RoleRepository": "Role"
+    },
+    "setter_review": [
+      "Permission",
+      "Role",
+      "RoleAssignment"
+    ],
+    "transition_callers": {}
+  },
+  "common": {
+    "aggregates": {},
+    "entities": [
+      "event.OutboxEvent"
+    ],
+    "repositories": {
+      "OutboxEventRepository": "OutboxEvent"
+    },
+    "setter_review": [
+      "OutboxEvent"
+    ],
+    "transition_callers": {}
+  },
+  "configuration-engine": {
+    "aggregates": {
+      "ConfigurationSession": []
+    },
+    "entities": [
+      "session.ConfigurationSession"
+    ],
+    "repositories": {
+      "ConfigurationSessionRepository": "ConfigurationSession"
+    },
+    "setter_review": [
+      "ConfigurationSession"
+    ],
+    "transition_callers": {
+      "setStatus": [
+        "event.ProductRetiredEventConsumer",
+        "session.ConfigurationSessionService"
+      ]
+    }
+  },
+  "contract-asset-management": {
+    "aggregates": {
+      "AmendmentDocument": [
+        "AmendmentDocumentLine",
+        "AmendmentDocumentRevision"
+      ],
+      "Asset": [
+        "AssetHistoryEntry"
+      ],
+      "ContractHeader": [
+        "ContractLine"
+      ],
+      "MeterDefinition": [],
+      "SignatureEnvelope": [
+        "SignatureEnvelopeEvent"
+      ],
+      "Subscription": [
+        "SubscriptionRatePeriod"
+      ],
+      "UsageRecord": []
+    },
+    "entities": [
+      "asset.Asset",
+      "asset.AssetHistoryEntry",
+      "asset.AssetLifecycleChange",
+      "documents.AmendmentCommercialEnvelope",
+      "documents.AmendmentOperationReceipt",
+      "domain.AppliedQuoteAcceptance",
+      "domain.Subscription",
+      "domain.SubscriptionRatePeriod",
+      "domain.documents.AmendmentApplicationUnit",
+      "domain.documents.AmendmentDocument",
+      "domain.documents.AmendmentDocumentEvent",
+      "domain.documents.AmendmentDocumentLine",
+      "domain.documents.AmendmentDocumentRevision",
+      "domain.documents.ContractHeader",
+      "domain.documents.ContractLine",
+      "domain.documents.DocumentApplyLedgerEntry",
+      "domain.documents.RenewalPolicyRecord",
+      "fulfilment.FulfillmentRequest",
+      "obligation.Obligation",
+      "renewal.RenewalOpportunity",
+      "renewalsettings.ContractRenewalSettings",
+      "renewalsettings.ContractRenewalSettingsAudit",
+      "signature.SignatureEnvelope",
+      "signature.SignatureEnvelopeEvent",
+      "surrender.PerpetualLicenceSurrender",
+      "usage.ingestion.MeterDefinition",
+      "usage.ingestion.UsageRecord",
+      "usage.persistence.CapacityTrueUpAssessment",
+      "usage.persistence.RatedUsagePeriod",
+      "usage.provenance.MeterReadingDispute",
+      "usage.provenance.TrueUpMeterSnapshot",
+      "usage.provenance.TrueUpMeterSnapshotReading"
+    ],
+    "repositories": {
+      "AmendmentApplicationUnitRepository": "AmendmentApplicationUnit",
+      "AmendmentCommercialEnvelopeRepository": "AmendmentCommercialEnvelope",
+      "AmendmentDocumentEventRepository": "AmendmentDocumentEvent",
+      "AmendmentDocumentLineRepository": "AmendmentDocumentLine",
+      "AmendmentDocumentRepository": "AmendmentDocument",
+      "AmendmentDocumentRevisionRepository": "AmendmentDocumentRevision",
+      "AmendmentOperationReceiptRepository": "AmendmentOperationReceipt",
+      "AppliedQuoteAcceptanceRepository": "AppliedQuoteAcceptance",
+      "AssetHistoryRepository": "AssetHistoryEntry",
+      "AssetLifecycleChangeRepository": "AssetLifecycleChange",
+      "AssetRepository": "Asset",
+      "CapacityTrueUpAssessmentRepository": "CapacityTrueUpAssessment",
+      "ContractHeaderRepository": "ContractHeader",
+      "ContractLineRepository": "ContractLine",
+      "ContractRenewalSettingsAuditRepository": "ContractRenewalSettingsAudit",
+      "ContractRenewalSettingsRepository": "ContractRenewalSettings",
+      "DocumentApplyLedgerRepository": "DocumentApplyLedgerEntry",
+      "FulfillmentRequestRepository": "FulfillmentRequest",
+      "MeterDefinitionRepository": "MeterDefinition",
+      "MeterReadingDisputeRepository": "MeterReadingDispute",
+      "ObligationRepository": "Obligation",
+      "PerpetualLicenceSurrenderRepository": "PerpetualLicenceSurrender",
+      "RatedUsagePeriodRepository": "RatedUsagePeriod",
+      "RenewalOpportunityRepository": "RenewalOpportunity",
+      "RenewalPolicyRecordRepository": "RenewalPolicyRecord",
+      "SignatureEnvelopeEventRepository": "SignatureEnvelopeEvent",
+      "SignatureEnvelopeRepository": "SignatureEnvelope",
+      "SubscriptionRatePeriodRepository": "SubscriptionRatePeriod",
+      "SubscriptionRepository": "Subscription",
+      "TrueUpMeterSnapshotReadingRepository": "TrueUpMeterSnapshotReading",
+      "TrueUpMeterSnapshotRepository": "TrueUpMeterSnapshot",
+      "UsageRecordRepository": "UsageRecord"
+    },
+    "setter_review": [
+      "AmendmentApplicationUnit",
+      "AmendmentDocument",
+      "AmendmentDocumentEvent",
+      "AmendmentDocumentLine",
+      "AmendmentDocumentRevision",
+      "AppliedQuoteAcceptance",
+      "Asset",
+      "AssetHistoryEntry",
+      "AssetLifecycleChange",
+      "ContractHeader",
+      "ContractLine",
+      "ContractRenewalSettings",
+      "ContractRenewalSettingsAudit",
+      "DocumentApplyLedgerEntry",
+      "FulfillmentRequest",
+      "MeterReadingDispute",
+      "Obligation",
+      "PerpetualLicenceSurrender",
+      "RenewalOpportunity",
+      "RenewalPolicyRecord",
+      "SignatureEnvelope",
+      "SignatureEnvelopeEvent",
+      "Subscription",
+      "SubscriptionRatePeriod",
+      "TrueUpMeterSnapshot",
+      "TrueUpMeterSnapshotReading"
+    ],
+    "transition_callers": {
+      "setStatus": [
+        "asset.AssetChangeApply",
+        "documents.AmendmentWorkflow",
+        "documents.apply.DocumentApplyOrchestrator",
+        "documents.apply.DocumentBlockedUnitRecoveryService",
+        "obligation.ObligationService",
+        "signature.SignatureCoordinationService",
+        "usage.provenance.MeterProvenanceAndSnapshotService"
+      ]
+    }
+  },
+  "crm-service": {
+    "aggregates": {
+      "Activity": [],
+      "Contact": [],
+      "CrmFact": [
+        "CrmFactEvidence"
+      ],
+      "Deal": [
+        "DealBuyingRole"
+      ],
+      "GuidedSellingSession": [
+        "GuidedSellingAnswer",
+        "GuidedSellingSelection"
+      ],
+      "Lead": [],
+      "Organization": []
+    },
+    "entities": [
+      "activity.Activity",
+      "buyingrole.DealBuyingRole",
+      "consent.ContactConsent",
+      "contact.Contact",
+      "deal.Deal",
+      "deal.registration.DealRegistration",
+      "fact.CrmFact",
+      "fact.CrmFactEvidence",
+      "fx.FxRateEntity",
+      "guided.GuidedSellingAnswer",
+      "guided.GuidedSellingSelection",
+      "guided.GuidedSellingSession",
+      "lead.Lead",
+      "merge.AccountMerge",
+      "organization.AccountHierarchyChange",
+      "organization.Organization",
+      "partner.PartnerAccount",
+      "partner.PartnerAccountScope",
+      "playbook.Playbook",
+      "playbook.PlaybookQuestion",
+      "playbook.PlaybookStep",
+      "territory.OrganizationTerritoryAssignment",
+      "territory.TerritoryAssignmentRule"
+    ],
+    "repositories": {
+      "AccountHierarchyChangeRepository": "AccountHierarchyChange",
+      "AccountMergeRepository": "AccountMerge",
+      "ActivityRepository": "Activity",
+      "ContactRepository": "Contact",
+      "CrmFactRepository": "CrmFact",
+      "DealBuyingRoleRepository": "DealBuyingRole",
+      "DealRegistrationRepository": "DealRegistration",
+      "DealRepository": "Deal",
+      "FxRateRepository": "FxRateEntity",
+      "GuidedSellingSessionRepository": "GuidedSellingSession",
+      "LeadRepository": "Lead",
+      "OrganizationRepository": "Organization",
+      "OrganizationTerritoryAssignmentRepository": "OrganizationTerritoryAssignment",
+      "PartnerAccountRepository": "PartnerAccount",
+      "PartnerAccountScopeRepository": "PartnerAccountScope",
+      "PlaybookRepository": "Playbook",
+      "PlaybookStepRepository": "PlaybookStep",
+      "TerritoryAssignmentRuleRepository": "TerritoryAssignmentRule"
+    },
+    "setter_review": [
+      "AccountHierarchyChange",
+      "AccountMerge",
+      "Activity",
+      "Contact",
+      "ContactConsent",
+      "CrmFact",
+      "CrmFactEvidence",
+      "Deal",
+      "DealBuyingRole",
+      "DealRegistration",
+      "FxRateEntity",
+      "GuidedSellingAnswer",
+      "GuidedSellingSelection",
+      "GuidedSellingSession",
+      "Lead",
+      "Organization",
+      "OrganizationTerritoryAssignment",
+      "PartnerAccount",
+      "PartnerAccountScope",
+      "Playbook",
+      "PlaybookQuestion",
+      "PlaybookStep",
+      "TerritoryAssignmentRule"
+    ],
+    "transition_callers": {
+      "setStage": [
+        "playbook.PlaybookService"
+      ],
+      "setState": [
+        "territory.TerritoryOrganizationLockRepository"
+      ],
+      "setStatus": [
+        "consent.ContactConsentService",
+        "deal.registration.DealRegistrationService",
+        "fact.FactLedgerService",
+        "guided.GuidedSellingService",
+        "partner.PartnerOnboardingService"
+      ]
+    }
+  },
+  "document-generation": {
+    "aggregates": {
+      "ClauseDefinition": [
+        "ClauseVersion"
+      ],
+      "DocumentGenerationJob": [],
+      "DocumentRendition": [
+        "RenditionFile",
+        "RenditionSelectedClause"
+      ]
+    },
+    "entities": [
+      "domain.ClauseDefinition",
+      "domain.ClauseVersion",
+      "domain.DocumentGenerationJob",
+      "domain.DocumentRendition",
+      "domain.RenditionFile",
+      "domain.RenditionSelectedClause"
+    ],
+    "repositories": {
+      "ClauseDefinitionRepository": "ClauseDefinition",
+      "ClauseVersionRepository": "ClauseVersion",
+      "DocumentGenerationJobRepository": "DocumentGenerationJob",
+      "DocumentRenditionRepository": "DocumentRendition",
+      "RenditionFileRepository": "RenditionFile",
+      "RenditionSelectedClauseRepository": "RenditionSelectedClause"
+    },
+    "setter_review": [
+      "ClauseDefinition",
+      "ClauseVersion",
+      "DocumentGenerationJob",
+      "DocumentRendition",
+      "RenditionSelectedClause"
+    ],
+    "transition_callers": {
+      "setStatus": [
+        "service.ClauseLibraryService",
+        "service.DocumentGenerationService"
+      ]
+    }
+  },
+  "gateway-service": {
+    "aggregates": {},
+    "entities": [],
+    "repositories": {},
+    "setter_review": [],
+    "transition_callers": {}
+  },
+  "jev-decision": {
+    "aggregates": {},
+    "entities": [],
+    "repositories": {},
+    "setter_review": [],
+    "transition_callers": {}
+  },
+  "order-service": {
+    "aggregates": {
+      "Order": [
+        "OrderLine"
+      ],
+      "SagaInstance": [
+        "SagaStepLogEntry"
+      ]
+    },
+    "entities": [],
+    "repositories": {},
+    "setter_review": [],
+    "transition_callers": {}
+  },
+  "pricebook-service": {
+    "aggregates": {
+      "CostBook": [
+        "CostBookEntry"
+      ],
+      "PriceBook": [
+        "PriceBookEntry"
+      ]
+    },
+    "entities": [
+      "CostBook",
+      "CostBookEntry",
+      "PriceBook",
+      "PriceBookEntry"
+    ],
+    "repositories": {
+      "CostBookEntryRepository": "CostBookEntry",
+      "CostBookRepository": "CostBook",
+      "PriceBookEntryRepository": "PriceBookEntry",
+      "PriceBookRepository": "PriceBook"
+    },
+    "setter_review": [
+      "CostBook",
+      "CostBookEntry",
+      "PriceBook",
+      "PriceBookEntry"
+    ],
+    "transition_callers": {
+      "setStatus": [
+        "CostBookService",
+        "PriceBookService"
+      ]
+    }
+  },
+  "pricing-service": {
+    "aggregates": {
+      "ContractedPrice": [],
+      "PricingProcedure": [],
+      "RateTierSchedule": [
+        "RateTier"
+      ],
+      "RebateProgram": [
+        "RebateAccrual"
+      ],
+      "RuleSet": [
+        "Rule"
+      ]
+    },
+    "entities": [
+      "contracted.ContractedPrice",
+      "cost.CostBasisImport",
+      "cost.CostBasisRow",
+      "currency.CurrencyRate",
+      "customer.Customer",
+      "decision.CommercialDecisionSnapshot",
+      "execution.PricingAuditLog",
+      "guidance.GuidanceBand",
+      "procedure.PricingProcedure",
+      "product.PricingProduct",
+      "ratetier.RateTier",
+      "ratetier.RateTierSchedule",
+      "rebate.RebateAccrual",
+      "rebate.RebateProgram",
+      "rule.Rule",
+      "ruleset.RuleSet"
+    ],
+    "repositories": {
+      "CommercialDecisionSnapshotRepository": "CommercialDecisionSnapshot",
+      "ContractedPriceRepository": "ContractedPrice",
+      "CostBasisImportRepository": "CostBasisImport",
+      "CostBasisRowRepository": "CostBasisRow",
+      "CurrencyRateRepository": "CurrencyRate",
+      "CustomerRepository": "Customer",
+      "GuidanceBandRepository": "GuidanceBand",
+      "PricingAuditLogRepository": "PricingAuditLog",
+      "PricingProcedureRepository": "PricingProcedure",
+      "PricingProductRepository": "PricingProduct",
+      "RateTierScheduleRepository": "RateTierSchedule",
+      "RebateAccrualRepository": "RebateAccrual",
+      "RebateProgramRepository": "RebateProgram",
+      "RuleRepository": "Rule",
+      "RuleSetRepository": "RuleSet"
+    },
+    "setter_review": [
+      "CommercialDecisionSnapshot",
+      "CostBasisImport",
+      "CurrencyRate",
+      "Customer",
+      "GuidanceBand",
+      "PricingAuditLog",
+      "PricingProduct",
+      "RebateProgram",
+      "Rule",
+      "RuleSet"
+    ],
+    "transition_callers": {
+      "setStatus": [
+        "renewal.RenewalResolveBodyLimitFilter"
+      ]
+    }
+  },
+  "product-service": {
+    "aggregates": {
+      "CatalogVersion": [
+        "CatalogVersionProduct"
+      ],
+      "Product": [
+        "ProductAttribute",
+        "ProductOptionGroup",
+        "ProductOption"
+      ],
+      "ProductBundle": [
+        "BundleItem"
+      ],
+      "ProductFamily": []
+    },
+    "entities": [
+      "adoption.ProductAdoptionReviewProposal",
+      "attribute.ProductAttribute",
+      "attribute.ProductAttributeValue",
+      "bundle.BundleItem",
+      "bundle.ProductBundle",
+      "bundlesnapshot.BundleStructureRepairCase",
+      "bundlesnapshot.FrozenBundleSnapshot",
+      "catalog.CatalogVersion",
+      "catalog.CatalogVersionProduct",
+      "catalog.Product",
+      "categorytree.CategoryNode",
+      "categorytree.CategoryNodeAttribute",
+      "categorytree.ProductCategoryAssignment",
+      "classification.ProductClassification",
+      "configrule.ConfigurationRule",
+      "eligibility.ScopedEligibilityRule",
+      "familyoffer.ProductChannelOffer",
+      "familyoffer.ProductFamily",
+      "familyoffer.ProductSellableVariant",
+      "impact.ProductChangeImpactPreview",
+      "impact.ReleaseReadinessDiscrepancy",
+      "launchreadiness.LaunchReadinessCheckEvidence",
+      "launchreadiness.LaunchReadinessVerdict",
+      "modelversion.ModelVersion",
+      "modelversion.ModelVersionActivation",
+      "modelversion.ModelVersionTag",
+      "option.ProductOption",
+      "option.ProductOptionGroup",
+      "pilot.ProductPilotEnrollment",
+      "pilot.ProductProposal",
+      "relationship.ProductEligibility",
+      "relationship.ProductRelationship",
+      "relationship.ProductRelationshipDisputeAudit",
+      "schemaversion.AttributeSchemaRelease",
+      "sellpermission.ProductRetirementRecord",
+      "sellpermission.ProductSellPermission",
+      "supplierfeed.SupplierFeedBatch",
+      "supplierfeed.SupplierFeedStagedDraftItem"
+    ],
+    "repositories": {
+      "AttributeSchemaReleaseRepository": "AttributeSchemaRelease",
+      "BundleItemRepository": "BundleItem",
+      "BundleStructureRepairCaseRepository": "BundleStructureRepairCase",
+      "CatalogVersionProductRepository": "CatalogVersionProduct",
+      "CatalogVersionRepository": "CatalogVersion",
+      "CategoryNodeAttributeRepository": "CategoryNodeAttribute",
+      "CategoryNodeRepository": "CategoryNode",
+      "ConfigurationRuleRepository": "ConfigurationRule",
+      "FrozenBundleSnapshotRepository": "FrozenBundleSnapshot",
+      "LaunchReadinessCheckEvidenceRepository": "LaunchReadinessCheckEvidence",
+      "LaunchReadinessVerdictRepository": "LaunchReadinessVerdict",
+      "ModelVersionActivationRepository": "ModelVersionActivation",
+      "ModelVersionRepository": "ModelVersion",
+      "ModelVersionTagRepository": "ModelVersionTag",
+      "ProductAdoptionReviewProposalRepository": "ProductAdoptionReviewProposal",
+      "ProductAttributeRepository": "ProductAttribute",
+      "ProductAttributeValueRepository": "ProductAttributeValue",
+      "ProductBundleRepository": "ProductBundle",
+      "ProductCategoryAssignmentRepository": "ProductCategoryAssignment",
+      "ProductChangeImpactPreviewRepository": "ProductChangeImpactPreview",
+      "ProductChannelOfferRepository": "ProductChannelOffer",
+      "ProductClassificationRepository": "ProductClassification",
+      "ProductEligibilityRepository": "ProductEligibility",
+      "ProductFamilyRepository": "ProductFamily",
+      "ProductOptionGroupRepository": "ProductOptionGroup",
+      "ProductPilotEnrollmentRepository": "ProductPilotEnrollment",
+      "ProductProposalRepository": "ProductProposal",
+      "ProductRelationshipDisputeAuditRepository": "ProductRelationshipDisputeAudit",
+      "ProductRelationshipRepository": "ProductRelationship",
+      "ProductRepository": "Product",
+      "ProductRetirementRecordRepository": "ProductRetirementRecord",
+      "ProductSellPermissionRepository": "ProductSellPermission",
+      "ProductSellableVariantRepository": "ProductSellableVariant",
+      "ReleaseReadinessDiscrepancyRepository": "ReleaseReadinessDiscrepancy",
+      "ScopedEligibilityRuleRepository": "ScopedEligibilityRule",
+      "SupplierFeedBatchRepository": "SupplierFeedBatch",
+      "SupplierFeedStagedDraftItemRepository": "SupplierFeedStagedDraftItem"
+    },
+    "setter_review": [
+      "AttributeSchemaRelease",
+      "BundleItem",
+      "BundleStructureRepairCase",
+      "CatalogVersion",
+      "CatalogVersionProduct",
+      "CategoryNode",
+      "CategoryNodeAttribute",
+      "ConfigurationRule",
+      "FrozenBundleSnapshot",
+      "ModelVersion",
+      "ModelVersionActivation",
+      "ModelVersionTag",
+      "Product",
+      "ProductAdoptionReviewProposal",
+      "ProductAttribute",
+      "ProductAttributeValue",
+      "ProductBundle",
+      "ProductCategoryAssignment",
+      "ProductChangeImpactPreview",
+      "ProductChannelOffer",
+      "ProductClassification",
+      "ProductEligibility",
+      "ProductFamily",
+      "ProductOption",
+      "ProductOptionGroup",
+      "ProductPilotEnrollment",
+      "ProductProposal",
+      "ProductRelationship",
+      "ProductRelationshipDisputeAudit",
+      "ProductSellPermission",
+      "ProductSellableVariant",
+      "ReleaseReadinessDiscrepancy",
+      "ScopedEligibilityRule",
+      "SupplierFeedBatch",
+      "SupplierFeedStagedDraftItem"
+    ],
+    "transition_callers": {
+      "setStatus": [
+        "configrule.ConfigurationRuleService",
+        "familyoffer.FamilyVariantOfferService"
+      ]
+    }
+  },
+  "quote-service": {
+    "aggregates": {
+      "LifecycleChange": [
+        "ChangeLine"
+      ],
+      "Quote": [
+        "QuoteLineItem",
+        "QuoteVersion",
+        "QuoteRampStep"
+      ]
+    },
+    "entities": [
+      "approval.ApprovalRequest",
+      "dealroom.DealRoomActivity",
+      "dealroom.DealRoomShare",
+      "document.QuoteDocument",
+      "history.QuoteStatusHistory",
+      "lifecycle.ChangeLine",
+      "lifecycle.LifecycleChange",
+      "lineitem.QuoteLineItem",
+      "quote.Quote",
+      "ramp.QuoteRampStep",
+      "version.QuoteVersion"
+    ],
+    "repositories": {
+      "ApprovalRequestRepository": "ApprovalRequest",
+      "DealRoomActivityRepository": "DealRoomActivity",
+      "DealRoomShareRepository": "DealRoomShare",
+      "LifecycleChangeRepository": "LifecycleChange",
+      "QuoteDocumentRepository": "QuoteDocument",
+      "QuoteLineItemRepository": "QuoteLineItem",
+      "QuoteRampStepRepository": "QuoteRampStep",
+      "QuoteRepository": "Quote",
+      "QuoteStatusHistoryRepository": "QuoteStatusHistory"
+    },
+    "setter_review": [
+      "ApprovalRequest",
+      "ChangeLine",
+      "DealRoomActivity",
+      "DealRoomShare",
+      "LifecycleChange",
+      "Quote",
+      "QuoteDocument",
+      "QuoteLineItem",
+      "QuoteRampStep",
+      "QuoteStatusHistory"
+    ],
+    "transition_callers": {
+      "setStatus": [
+        "approval.ApprovalMatrixBff",
+        "approval.ApprovalService",
+        "approval.recovery.ApprovalProjectionWriter",
+        "lifecycle.LifecycleChangeService",
+        "quote.QuoteService",
+        "ramp.RampScheduleGuard",
+        "version.QuoteVersionService"
+      ]
+    }
+  },
+  "rules-engine": {
+    "aggregates": {},
+    "entities": [],
+    "repositories": {},
+    "setter_review": [],
+    "transition_callers": {}
+  },
+  "security": {
+    "aggregates": {},
+    "entities": [],
+    "repositories": {},
+    "setter_review": [],
+    "transition_callers": {}
+  }
+}

@@ -1,0 +1,559 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponseRenewalResolveResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RenewalResolveResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FieldSourceBigDecimal" : {
+        "type" : "object",
+        "properties" : {
+          "rung" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CLAUSE", "LINE", "AGREEMENT", "ACCOUNT", "RULES", null ]
+          },
+          "sourceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "value" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "FieldSourceBoolean" : {
+        "type" : "object",
+        "properties" : {
+          "rung" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CLAUSE", "LINE", "AGREEMENT", "ACCOUNT", "RULES", null ]
+          },
+          "sourceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "value" : {
+            "type" : "boolean",
+            "nullable" : true
+          }
+        }
+      },
+      "FieldSourceRenewalPriceAsOf" : {
+        "type" : "object",
+        "properties" : {
+          "rung" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CLAUSE", "LINE", "AGREEMENT", "ACCOUNT", "RULES", null ]
+          },
+          "sourceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "value" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ACTION_DATE", "EFFECTIVE_DATE", "LINE_START", null ]
+          }
+        }
+      },
+      "FieldSourceRenewalUpliftBasis" : {
+        "type" : "object",
+        "properties" : {
+          "rung" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CLAUSE", "LINE", "AGREEMENT", "ACCOUNT", "RULES", null ]
+          },
+          "sourceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "value" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CONTRACTED_NET", "CURRENT_LIST", "LIST_LESS_CONTRACTED_DISCOUNT", null ]
+          }
+        }
+      },
+      "FieldSourceRenewalUpliftMode" : {
+        "type" : "object",
+        "properties" : {
+          "rung" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CLAUSE", "LINE", "AGREEMENT", "ACCOUNT", "RULES", null ]
+          },
+          "sourceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "value" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "SAME", "LIST", "UPLIFT_PCT", "UPLIFT_AMT", "OVERRIDE", "RENEGOTIATE", null ]
+          }
+        }
+      },
+      "MonetaryBound" : {
+        "type" : "object",
+        "properties" : {
+          "exact" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "normalized" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "RenewalPriceAsOfPins" : {
+        "type" : "object",
+        "properties" : {
+          "actionDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "actionListUnit" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "actionPriceBookVersionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "effectiveDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "effectiveListUnit" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "effectivePriceBookVersionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "lineStart" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "lineStartListUnit" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "lineStartPriceBookVersionId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RenewalResolveRequest" : {
+        "required" : [ "currency", "exitNet", "pins", "quantity", "rungs", "termMonths" ],
+        "type" : "object",
+        "properties" : {
+          "currency" : {
+            "minLength" : 1,
+            "pattern" : "[A-Z]{3}",
+            "type" : "string"
+          },
+          "exitNet" : {
+            "minimum" : 0,
+            "exclusiveMinimum" : false,
+            "type" : "number"
+          },
+          "pins" : {
+            "$ref" : "#/components/schemas/RenewalPriceAsOfPins"
+          },
+          "priceBookId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "productExternalId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quantity" : {
+            "minimum" : 0,
+            "exclusiveMinimum" : false,
+            "type" : "number"
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rungs" : {
+            "maxItems" : 5,
+            "minItems" : 0,
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RenewalResolveRung"
+            }
+          },
+          "termMonths" : {
+            "maximum" : 120,
+            "minimum" : 1,
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unitOfMeasure" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RenewalResolveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "apiVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "preview" : {
+            "type" : "boolean"
+          },
+          "resolution" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/RenewalUpliftResult"
+            } ]
+          }
+        }
+      },
+      "RenewalResolveRung" : {
+        "required" : [ "kind" ],
+        "type" : "object",
+        "properties" : {
+          "basis" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CONTRACTED_NET", "CURRENT_LIST", "LIST_LESS_CONTRACTED_DISCOUNT", null ]
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "CLAUSE", "LINE", "AGREEMENT", "ACCOUNT", "RULES" ]
+          },
+          "maxIncreasePct" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "minIncreasePct" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "minUnitAmount" : {
+            "minimum" : 0,
+            "exclusiveMinimum" : false,
+            "type" : "number",
+            "nullable" : true
+          },
+          "mode" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "SAME", "LIST", "UPLIFT_PCT", "UPLIFT_AMT", "OVERRIDE", "RENEGOTIATE", null ]
+          },
+          "notAboveList" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "notBelowExitNet" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "priceAsOf" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ACTION_DATE", "EFFECTIVE_DATE", "LINE_START", null ]
+          },
+          "retentionMarker" : {
+            "maxLength" : 128,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "sourceId" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "upliftPercentPoints" : {
+            "maximum" : 100,
+            "exclusiveMaximum" : false,
+            "minimum" : 0,
+            "exclusiveMinimum" : false,
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "RenewalUpliftResult" : {
+        "type" : "object",
+        "properties" : {
+          "appliedRuleOrPolicyId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "basis" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceRenewalUpliftBasis"
+            } ]
+          },
+          "basisAmount" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "capApplied" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/MonetaryBound"
+            } ]
+          },
+          "capBound" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/MonetaryBound"
+            } ]
+          },
+          "clauseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "currency" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "exitNet" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "explanationCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "extendedAmount" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "flatPeriodCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "floorApplied" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/MonetaryBound"
+            } ]
+          },
+          "floorBound" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/MonetaryBound"
+            } ]
+          },
+          "listUnitAtPriceAsOf" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "maxIncreasePct" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceBigDecimal"
+            } ]
+          },
+          "minIncreasePct" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceBigDecimal"
+            } ]
+          },
+          "minUnitAmount" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceBigDecimal"
+            } ]
+          },
+          "mode" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceRenewalUpliftMode"
+            } ]
+          },
+          "notAboveList" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceBoolean"
+            } ]
+          },
+          "notBelowExitNet" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceBoolean"
+            } ]
+          },
+          "percentPoints" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceBigDecimal"
+            } ]
+          },
+          "priceAsOf" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/FieldSourceRenewalPriceAsOf"
+            } ]
+          },
+          "priceAsOfDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "priceBookVersionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quantity" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "resolution" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PRICED", "UNRESOLVED_BASIS", "UNRESOLVED_UPLIFT", "UNRESOLVED_RENEWAL_MODE", "PRICE_PROTECTION_CONFLICT", null ]
+          },
+          "retentionMarker" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rulesSuppliedPercent" : {
+            "type" : "boolean"
+          },
+          "termMonths" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "unitPrice" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "pricing-service",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/internal/v1/pricing/renewals/resolve" : {
+      "post" : {
+        "operationId" : "RenewalResolveController_resolve",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RenewalResolveRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRenewalResolveResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

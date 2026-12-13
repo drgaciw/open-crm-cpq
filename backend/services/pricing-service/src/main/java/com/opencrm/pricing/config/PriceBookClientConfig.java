@@ -1,6 +1,7 @@
 package com.opencrm.pricing.config;
 
 import com.opencrm.security.client.OutboundAuth;
+import com.opencrm.security.client.ServiceHttp;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,7 @@ public class PriceBookClientConfig {
             @Value("${opencrm.pricebook.base-url:http://localhost:8089}") String baseUrl, OutboundAuth outboundAuth) {
         return RestClient.builder()
                 .baseUrl(baseUrl)
+                .requestFactory(ServiceHttp.requestFactory())
                 .requestInterceptor(outboundAuth.serviceToken())
                 .build();
     }

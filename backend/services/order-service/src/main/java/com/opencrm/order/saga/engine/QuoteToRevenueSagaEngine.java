@@ -230,6 +230,13 @@ public class QuoteToRevenueSagaEngine {
                 .orElseThrow(() -> new SagaNotFoundException(reply.sagaId()));
         enforceTenantMatch(saga, reply.tenantId());
 
+        // A wrong UUID or a future attempt must never claim the legitimate reply's inbox key.
+        if (reply.commandId() == null || !repository.hasDispatch(reply, saga.tenantId())) {
+            log.warn("Ignoring uncorrelated saga reply sagaId={} step={} direction={} attempt={}",
+                    saga.id(), reply.step(), reply.direction(), reply.attempt());
+            return saga;
+        }
+
         if (saga.state() == SagaState.ON_HOLD) {
             Instant now = clock.instant();
             boolean buffered = repository.bufferHeldReply(reply, now);

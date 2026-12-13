@@ -299,6 +299,10 @@ for i in "${!SERVICES[@]}"; do
 done
 for i in "${!SERVICES[@]}"; do ready "$i"; done
 
+probe_ports=()
+for i in "${!SERVICES[@]}"; do probe_ports+=("${SERVICES[$i]}=${PORTS[$i]}"); done
+python3 -B "$REPO_ROOT/scripts/architecture/readiness.py" "${probe_ports[@]}"
+
 echo "=== frontend-uat: starting Angular dev server on :${UAT_UI_PORT} ==="
 mkdir -p "${TMP_DIR}/nx-cache/terminalOutputs" "${TMP_DIR}/nx-data"
 (

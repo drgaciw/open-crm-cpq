@@ -165,10 +165,21 @@ public class AcceptedRampValidator {
         validateMigrationPairs(event);
         require(event.getPricing() != null, "Typed rates require accepted pricing");
         equal(money(firstMrr.add(flatPublishedMonthly).multiply(TWELVE)), event.getPricing().getArr(), "Published ARR differs from accepted line facts");
-        equal(money(exitMrr.add(flatPublishedMonthly).multiply(TWELVE)), event.getPricing().getExitArr(), "Published exit ARR differs from accepted line facts");
+        // QuoteAccepted v1 carries no ACV version. Flat pricing omits exit ARR, even when Quote
+        // supplies an implicit full-term period to preserve each recurring line's rate.
+        boolean flat = event.getPricing().getExitArr() == null && anchor == null && anchorOffset == 0
+                && effectiveDate == null && targetEnd == null && hasOnlyImplicitFlatRates(event);
+        BigDecimal expectedExitArr = money(exitMrr.add(flatPublishedMonthly).multiply(TWELVE));
+        equal(expectedExitArr, flat ? event.getPricing().getArr() : event.getPricing().getExitArr(),
+                "Published exit ARR differs from accepted line facts");
         equal(money(publishedTcv), event.getPricing().getTcv(), "Published TCV differs from accepted priced facts");
-        equal(publishedTcv.multiply(TWELVE).divide(BigDecimal.valueOf(term), 2, RoundingMode.HALF_UP),
-                event.getPricing().getAcv(), "Published ACV differs from accepted TCV and term");
+        BigDecimal annualized = publishedTcv.multiply(TWELVE).divide(BigDecimal.valueOf(term), 2, RoundingMode.HALF_UP);
+        BigDecimal acv = event.getPricing().getAcv();
+        // ADR-023 D-03 permits TCV / 12 under the legacy scalar policy. Scheduled prices
+        // require term-years. In both cases verify against the independently summed periods.
+        require(acv != null && (annualized.compareTo(acv) == 0
+                        || (flat && publishedTcv.divide(TWELVE, 2, RoundingMode.HALF_UP).compareTo(acv) == 0)),
+                "Published ACV differs from accepted TCV and term");
         // Existing quote totals sum each line's earliest monthly finalPrice, independently of term TCV.
         BigDecimal scalarTotal = money(event.getLineItems().stream().map(LineItemSnapshot::getExtendedAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
@@ -177,6 +188,29 @@ public class AcceptedRampValidator {
         if (event.getPricing().getCurrencyCode() != null) require(event.getCurrencyCode().equals(event.getPricing().getCurrencyCode()), "Currency mismatch");
         return new Validated(start, end, List.copyOf(rates), money(firstMrr), money(exitMrr),
                 String.join(", ", products.stream().distinct().toList()));
+    }
+
+    /** Called after period sequence, full term coverage, monthly amounts and extensions have been verified. */
+    private static boolean hasOnlyImplicitFlatRates(QuoteAcceptedEvent event) {
+        if (event.getDeal() == null || !"NEW".equals(event.getDeal().getDealType())
+                || event.getAmendmentDocumentId() != null || event.getSubscriptionChange() != null) {
+            return false;
+        }
+        for (var line : event.getLineItems()) {
+            if (line.getInitialProration() != null || line.getHybridMigration() != null
+                    || line.getSourceSubscriptionLineUuid() != null || line.getApplicationUnitNo() != null) {
+                return false;
+            }
+            if (!recurring(line)) continue;
+            if (line.getRamp().size() != 1) return false;
+            var rate = line.getRamp().getFirst();
+            if (rate.getQuantity() <= 0 || !rate.getQuantity().equals(line.getQuantity())
+                    || line.getNetPrice() == null || rate.getNetUnitPrice().compareTo(line.getNetPrice()) != 0
+                    || rate.getExplanationCodes() != null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private SubscriptionRatePeriod proration(QuoteAcceptedEvent event, LineItemSnapshot line, LocalDate anchor,

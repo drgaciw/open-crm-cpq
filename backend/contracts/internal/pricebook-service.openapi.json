@@ -1,0 +1,302 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponseResolveAsOfResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ResolveAsOfResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseResolveBatchResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ResolveBatchResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ProductEntryResolveDto" : {
+        "type" : "object",
+        "properties" : {
+          "currency" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "entryMatched" : {
+            "type" : "boolean"
+          },
+          "floorPrice" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "listPrice" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "ResolveAsOfRequest" : {
+        "required" : [ "currency", "effectiveDate", "productExternalId" ],
+        "type" : "object",
+        "properties" : {
+          "currency" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "effectiveDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "priceBookId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "productExternalId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "unitOfMeasure" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ResolveAsOfResponse" : {
+        "type" : "object",
+        "properties" : {
+          "currency" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "effectiveDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "entryId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "floorPrice" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "listPrice" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "priceBookId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "priceBookVersionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "productExternalId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "unitOfMeasure" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ResolveBatchRequest" : {
+        "required" : [ "productExternalIds" ],
+        "type" : "object",
+        "properties" : {
+          "productExternalIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ResolveBatchResponse" : {
+        "type" : "object",
+        "properties" : {
+          "entries" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/ProductEntryResolveDto"
+            },
+            "nullable" : true
+          },
+          "priceBookCurrency" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "priceBookId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "pricebook-service",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/internal/v1/price-books/resolve-as-of" : {
+      "post" : {
+        "operationId" : "InternalPriceBookController_resolveAsOf",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResolveAsOfRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseResolveAsOfResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/price-books/resolve-batch" : {
+      "post" : {
+        "operationId" : "InternalPriceBookController_resolveBatch",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResolveBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseResolveBatchResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

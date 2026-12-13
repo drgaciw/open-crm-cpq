@@ -3,6 +3,7 @@ package com.opencrm.order.saga.persistence;
 import com.opencrm.order.saga.model.SagaInstance;
 import com.opencrm.order.saga.model.SagaState;
 import com.opencrm.order.saga.model.SagaStepLogEntry;
+import com.opencrm.order.saga.model.SagaStepOutcome;
 import com.opencrm.order.saga.model.SagaStepReply;
 
 import java.time.Instant;
@@ -78,6 +79,14 @@ public interface SagaRepository {
     List<SagaStepReply> findHeldReplies(UUID sagaId);
 
     void appendStepLog(SagaStepLogEntry entry);
+
+    /** Correlate with a durable dispatch before reserving a reply slot, even on hold. */
+    default boolean hasDispatch(SagaStepReply reply, String tenantId) {
+        return findStepLogsBySagaIdAndTenantId(reply.sagaId(), tenantId).stream().anyMatch(entry ->
+                entry.outcome() == SagaStepOutcome.DISPATCHED && entry.step() == reply.step()
+                && entry.direction() == reply.direction() && entry.attempt() == reply.attempt()
+                && entry.commandId() != null && entry.commandId().equals(reply.commandId()));
+    }
 
     List<SagaStepLogEntry> findStepLogsBySagaId(UUID sagaId);
 

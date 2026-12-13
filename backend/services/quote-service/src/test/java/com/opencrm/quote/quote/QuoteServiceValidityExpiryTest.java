@@ -87,6 +87,21 @@ class QuoteServiceValidityExpiryTest {
         when(quoteRepository.save(any(Quote.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = QuoteStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "SENT")
+    void onlySentMayBeAccepted(QuoteStatus status) {
+        Quote quote = stored(1L, status, TODAY.plusDays(1));
+
+        assertThatThrownBy(() -> quoteService.accept(1L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo("INVALID_STATUS_TRANSITION"));
+
+        assertThat(quote.getStatus()).isEqualTo(status);
+        assertThat(quote.getAcceptedAt()).isNull();
+        verify(quoteRepository, never()).save(any());
+        verifyNoInteractions(outboxEventPublisher, eventPublisher, quoteLineItemRepository);
+    }
+
     // --- SetValidity: accept refuses a quote past its validity date (AC-1) ----------------------------------------
 
     @Test

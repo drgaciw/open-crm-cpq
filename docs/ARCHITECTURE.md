@@ -13,9 +13,9 @@ Reverse-engineered from the working tree on **2026-09-19** (all claims verified 
 
 **Open CRM/CPQ** is an enterprise CRM and Configure-Price-Quote platform modernized from a Frappe-based Python/Vue 3 application (`cpq_beta/`, read-only reference) into a cloud-native microservices system:
 
-- **12 Spring Boot 4.2.0 / Java 25 services** (17 Maven modules including 5 shared libs) in a Maven reactor, behind a single **Spring Cloud Gateway** edge.
+- **13 Spring Boot 4.2.0 / Java 25 services** (18 child modules including five shared libraries) in a Maven reactor, behind a single **Spring Cloud Gateway** edge.
 - **Angular 22 Nx workspace** SPA (`frontend/apps/crm`) that talks **only** to the gateway via `frontend/proxy.conf.json` (`/api` → `:8080`).
-- **PostgreSQL 16** (single database `opencrm`, schema-per-service) + **Redis 7** (cache, rate limiting).
+- **PostgreSQL** (single database `opencrm`, schema-per-service) and Redis for caching and rate limiting. Compose selects PostgreSQL 19. The isolated Docker UAT stage uses PostgreSQL 16 and Redis 7.
 - **Kafka** for async integration (document jobs, catalog lifecycle, quote-accepted) with a **transactional outbox** in `libs/common`.
 - **Rules**: Drools 10.2 DRL on pricing-service; shared `ProductRuleEvaluationCore` on configuration-engine; OpenL Tablets present **behind a port** but not required for forge.
 - **AI**: `ai-service` AgentRouter; runtime is **Azure OpenAI `gpt-4o`**. [ADR-014](adr/ADR-014-jev-openrouter-model-selection.md) accepts Jev-driven OpenRouter model selection as the next direction; implementation is behind a disabled flag; live rollout is pending and ADR-002 is superseded.
@@ -36,7 +36,8 @@ Agents using this repo must:
 |------|------|
 | `backend/pom.xml` | Maven reactor — Spring Boot **4.2.0** parent, Java **25**, Spring Cloud **2026.0.0** |
 | `backend/libs/{common,security,rules-engine,jev-decision,audit}` | Shared Maven modules (published language — [ADR-011](adr/ADR-011-shared-maven-libs-published-language.md)) |
-| `backend/services/*` | 12 microservices (11 listed in §4 + `authorization-service`) |
+| `backend/services/*` | 13 services listed in §4 and the [executable architecture audit](architecture-audit/README.md) |
+| [Domain-driven design audit](ddd-audit/README.md) | Context map, aggregate inventory, invariant checks and evidence by service |
 | `backend/docker-compose.yml` | Local Postgres 16, Redis 7 + crm/pricebook/pricing/product/quote/gateway images |
 | `backend/scripts/init-db.sql` | Schemas `crm, cpq, pricing, product, quote, communication, ai` |
 | `frontend/` | Nx 24.0.6 workspace — Angular **22.3.0**, TypeScript **6.0.3**, Vitest 5, Tailwind 4, Playwright e2e |
@@ -69,7 +70,8 @@ Angular CRM :4200  ──(/api proxy)──▶  gateway-service :8080   Cookie C
                                          ├─ configuration-engine :8088     sessions + internal evaluate
                                          ├─ pricebook-service :8089        schema pricing (shared schema name in compose)
                                          └─ ai-service :8090               AgentRouter (Azure gpt-4o) — port collision resolved, see §16
-PostgreSQL 16 :5432 (opencrm, schema-per-service)      Redis 7 :6379      Kafka :9092 (external/Azure locally excluded)
+Internal services outside the browser route tree: authorization-service :8091, order-service :8092
+PostgreSQL :5432 (opencrm, schema-per-service)      Redis 7 :6379      Kafka :9092 (external/Azure locally excluded)
 ```
 
 - `docker-compose.yml` builds **only** postgres, redis, crm, pricebook, pricing, product, quote, gateway (+ optional pgadmin/redis-commander under `tools` profile). configuration-engine, approval-routing, document-generation, contract-asset, ai-service are run locally via `mvnw spring-boot:run` (CPQ services may be down during CRM-only UAT — list APIs empty/failing is expected).
@@ -114,6 +116,8 @@ PostgreSQL 16 :5432 (opencrm, schema-per-service)      Redis 7 :6379      Kafka 
 | configuration-engine | 8088 | configuration | Configuration sessions; `POST /internal/v1/configurations/evaluate`; `ProductRuleEvaluationCore` |
 | pricebook-service | 8089 | pricing | Price books + entries (published = immutable) |
 | ai-service | 8090 | ai | Azure baseline; Jev/OpenRouter selection and execution opt-in; agents disabled by default |
+| authorization-service | 8091 | authorization | Internal role assignments, grants and permission decisions |
+| order-service | 8092 | orders | Order processing, saga state, deadlines and compensation. Saga execution defaults off. |
 
 Per-service package convention: `com.opencrm.{service}/{config,controller,service,repository,entity,dto,mapper,event,exception,validator}`. Services run with **virtual threads enabled** (`spring.threads.virtual.enabled: true` — gateway, quote, ai verified).
 
@@ -263,7 +267,7 @@ Copy this table into planning. **Do not present the Target column as current.**
 
 | Dimension | Landed (forge, 2026-09) | Target / held |
 |-----------|-------------------------|---------------|
-| Backend | Spring Boot **4.2.0** / Spring Cloud **2026.0.0** / Java **25** reactor — 12 services (17 modules) | Azure AKS; remaining identity & comms. **Do not** downgrade Boot |
+| Backend | Spring Boot **4.2.0** / Spring Cloud **2026.0.0** / Java **25** reactor — 13 services (18 child modules) | Azure AKS; remaining identity & comms. **Do not** downgrade Boot |
 | Frontend | Angular **22** Nx `apps/crm` + libs. **Signals + HttpClient** ([ADR-007](adr/ADR-007-frontend-signals-no-state-library.md)) | NgRx 19+ **held**; customer-portal / admin-console **not** in tree |
 | Database | PostgreSQL 16 + Redis 7 (compose); **one DB `opencrm`, schemas per service** ([ADR-008](adr/ADR-008-postgres-schema-per-service.md)) | Same + production Azure. pgvector commented until needed |
 | Infrastructure | Docker Compose local; **Jenkins primary CI**; GHA `pr-check.yml`, `pr-integration.yml`, `main-verify.yml`, nightly/manual `ci.yml` — [ADR-003](adr/ADR-003-ci-llm-integration.md) | Azure AKS / Terraform / Helm |

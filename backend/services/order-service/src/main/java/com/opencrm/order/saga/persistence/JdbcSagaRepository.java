@@ -418,6 +418,19 @@ public class JdbcSagaRepository implements SagaRepository {
     }
 
     @Override
+    public boolean hasDispatch(SagaStepReply reply, String tenantId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM orders.saga_step_log
+                    WHERE saga_id = ? AND tenant_id IS NOT DISTINCT FROM ?
+                      AND step_name = ? AND direction = ? AND attempt = ?
+                      AND outcome = 'DISPATCHED' AND command_id = ?
+                )
+                """, Boolean.class, reply.sagaId(), tenantId, reply.step().name(),
+                reply.direction().name(), reply.attempt(), reply.commandId()));
+    }
+
+    @Override
     public List<SagaStepLogEntry> findStepLogsBySagaId(UUID sagaId) {
         return jdbc.query(
                 """

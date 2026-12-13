@@ -1,6 +1,7 @@
 package com.opencrm.crm.guided;
 
 import com.opencrm.security.client.OutboundAuth;
+import com.opencrm.security.client.ServiceHttp;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,7 @@ public class GuidedSellingConfiguration {
         String root = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
         RestClient client = RestClient.builder()
                 .baseUrl(root)
+                .requestFactory(ServiceHttp.requestFactory())
                 .requestInterceptor(outboundAuth.relayUserToken())
                 .build();
         return new HttpConfigurationSessionStarter(root, client);

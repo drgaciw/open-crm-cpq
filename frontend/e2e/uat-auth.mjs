@@ -150,6 +150,7 @@ async function expired({ page }) {
   assert.equal(response.status(), 401);
   assert.equal(response.headers()['x-opencrm-login'], '/oauth2/authorization/entra');
   await completeLogin(page, 'seller');
+  await page.getByRole('heading', { name: 'Quotes', exact: true }).waitFor({ state: 'visible' });
 }
 
 const scenarios = { 'UAT-04': approval, 'UAT-10': assets, 'UAT-14': expired };
@@ -177,7 +178,7 @@ async function check(id, run) {
   const screenshot = id + '.png';
   try {
     await run({ page, secondary });
-    await page.screenshot({ path: resolve(dir, screenshot) });
+    await page.screenshot({ path: resolve(dir, screenshot), animations: 'disabled', timeout: 30000 });
     report.pass(id, 'Authenticated gateway and isolated test issuer', {
       evidence: { screenshot, requests: trace, fixtures: [...fixtures].sort() },
     });

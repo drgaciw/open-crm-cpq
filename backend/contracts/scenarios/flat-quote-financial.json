@@ -1,0 +1,140 @@
+{
+  "pricingResult" : {
+    "success" : true,
+    "lineResults" : [ {
+      "productExternalId" : "SEAT",
+      "lineItemType" : "SUBSCRIPTION",
+      "quantity" : 3,
+      "listPrice" : 19.99,
+      "unitPrice" : 19.99,
+      "finalPrice" : 59.97,
+      "metadata" : {
+        "authoritativeProductType" : "SAAS_SEAT_NAMED"
+      }
+    }, {
+      "productExternalId" : "ADDON",
+      "lineItemType" : "SUBSCRIPTION",
+      "quantity" : 2,
+      "listPrice" : 12.34,
+      "unitPrice" : 12.34,
+      "finalPrice" : 24.68,
+      "metadata" : {
+        "authoritativeProductType" : "SAAS_SEAT_NAMED"
+      }
+    } ],
+    "financialMetrics" : {
+      "arr" : 1015.8,
+      "tcv" : 2031.6,
+      "acv" : 169.3,
+      "clv" : 4063.2,
+      "discountRate" : 0.0,
+      "totalDiscount" : 0,
+      "totalSurcharge" : 0,
+      "priceMultiplier" : 1.0,
+      "estimatedMarginPct" : 40.0
+    },
+    "approvalState" : "APPROVED"
+  },
+  "quoteAccepted" : {
+    "eventType" : "QuoteAccepted",
+    "eventVersion" : 1,
+    "quoteId" : "b0000000-0000-4000-8000-000000000001",
+    "acceptedAt" : "2026-12-01T00:00:00Z",
+    "customerId" : "C-100",
+    "totalAmount" : 84.65,
+    "currencyCode" : "EUR",
+    "quote" : {
+      "quoteId" : "b0000000-0000-4000-8000-000000000001",
+      "quoteNumber" : "Q-100",
+      "acceptedAt" : "2026-12-01T00:00:00Z"
+    },
+    "customer" : {
+      "customerId" : "C-100",
+      "accountName" : null
+    },
+    "pricing" : {
+      "totalAmount" : 84.65,
+      "currencyCode" : "EUR",
+      "arr" : 1015.8,
+      "tcv" : 2031.6,
+      "acv" : 169.3
+    },
+    "configuration" : {
+      "configurationId" : null,
+      "committedVersion" : "v1",
+      "attributes" : {
+        "subscriptionType" : "",
+        "region" : "EU",
+        "lineCount" : "2"
+      }
+    },
+    "terms" : {
+      "termMonths" : 24,
+      "startDate" : "2027-01-01",
+      "endDate" : "2028-12-31"
+    },
+    "correlation" : {
+      "correlationId" : "b0000000-0000-4000-8000-000000000001",
+      "causationId" : "quote-accept:Q-100",
+      "sourceService" : "quote-service"
+    },
+    "deal" : {
+      "dealExternalId" : null,
+      "dealType" : "NEW"
+    },
+    "lineItems" : [ {
+      "lineUuid" : "c0000000-0000-4000-8000-000000000001",
+      "productExternalId" : "SEAT",
+      "productName" : "SEAT",
+      "productType" : "SAAS_SEAT_NAMED",
+      "lineItemType" : "SUBSCRIPTION",
+      "quantity" : 3,
+      "unitOfMeasure" : null,
+      "listPrice" : 19.99,
+      "unitPrice" : 19.99,
+      "discountRate" : 0,
+      "discountAmount" : 0,
+      "netPrice" : 19.99,
+      "extendedAmount" : 59.97,
+      "billingFrequency" : "MONTHLY",
+      "sortOrder" : 1,
+      "ramp" : [ {
+        "sequence" : 1,
+        "startMonth" : 1,
+        "months" : 24,
+        "quantity" : 3,
+        "netUnitPrice" : 19.99,
+        "netMonthly" : 59.97,
+        "periodAmount" : 1439.28,
+        "discountRate" : 0
+      } ]
+    }, {
+      "lineUuid" : "c0000000-0000-4000-8000-000000000002",
+      "productExternalId" : "ADDON",
+      "productName" : "ADDON",
+      "productType" : "SAAS_SEAT_NAMED",
+      "lineItemType" : "SUBSCRIPTION",
+      "quantity" : 2,
+      "unitOfMeasure" : null,
+      "listPrice" : 12.34,
+      "unitPrice" : 12.34,
+      "discountRate" : 0,
+      "discountAmount" : 0,
+      "netPrice" : 12.34,
+      "extendedAmount" : 24.68,
+      "billingFrequency" : "MONTHLY",
+      "sortOrder" : 2,
+      "ramp" : [ {
+        "sequence" : 1,
+        "startMonth" : 1,
+        "months" : 24,
+        "quantity" : 2,
+        "netUnitPrice" : 12.34,
+        "netMonthly" : 24.68,
+        "periodAmount" : 592.32,
+        "discountRate" : 0
+      } ]
+    } ],
+    "tenantId" : "a0000000-0000-4000-8000-000000000001"
+  }
+}

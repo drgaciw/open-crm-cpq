@@ -57,6 +57,21 @@ class AcceptedRampValidatorTest {
                 .hasMessageContaining("ACV");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ramp-new", "hybrid-credit-new"})
+    void schedulesCannotOmitExitArrOrUseLegacyAcv(String name) throws Exception {
+        var event = fixture(name);
+        var pricing = event.getPricing();
+        var exit = pricing.getExitArr();
+        pricing.setExitArr(null);
+        assertThatThrownBy(() -> validator.validate(event, null, 0))
+                .isInstanceOf(NonRetryableEventException.class).hasMessageContaining("exit ARR");
+        pricing.setExitArr(exit);
+        pricing.setAcv(pricing.getTcv().divide(BigDecimal.valueOf(12), 2, java.math.RoundingMode.HALF_UP));
+        assertThatThrownBy(() -> validator.validate(event, null, 0))
+                .isInstanceOf(NonRetryableEventException.class).hasMessageContaining("ACV");
+    }
+
     @Test void typedNewScheduleCannotInventMissingProductClassification() throws Exception {
         var event = fixture("ramp-new");
         event.getLineItems().getFirst().setProductType(null);

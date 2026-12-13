@@ -1,0 +1,678 @@
+{
+  "ACCOUNTS_MERGED": {
+    "kind": "event",
+    "name": "AccountsMerged",
+    "owner": "crm-service",
+    "payload": "AccountsMergedEvent",
+    "status": "published",
+    "topic": "cpq.crm.account.merged",
+    "version": 1
+  },
+  "AMENDMENT_DOCUMENT_AUDIT": {
+    "kind": "event",
+    "name": "AmendmentAuditRecorded",
+    "owner": "contract-asset-management",
+    "payload": "AmendmentAuditEvent",
+    "status": "published",
+    "topic": "cpq.amendment.document.audit",
+    "version": 1
+  },
+  "APPROVAL_ESCALATED": {
+    "kind": "event",
+    "name": "ApprovalEscalated",
+    "owner": "approval-routing",
+    "payload": "ApprovalEscalatedEvent",
+    "status": "published",
+    "topic": "cpq.approval.escalated",
+    "version": 1
+  },
+  "APPROVAL_GRANTED": {
+    "kind": "event",
+    "name": "ApprovalGranted",
+    "owner": "approval-routing",
+    "payload": "ApprovalGrantedEvent",
+    "status": "published",
+    "topic": "cpq.approval.granted",
+    "version": 1
+  },
+  "APPROVAL_OUTCOME_COMPLETED": {
+    "kind": "event",
+    "name": "ApprovalOutcomeCompleted",
+    "owner": "approval-routing",
+    "payload": "null",
+    "status": "reserved",
+    "topic": "cpq.approval.outcome.completed",
+    "version": 1
+  },
+  "APPROVAL_REJECTED": {
+    "kind": "event",
+    "name": "ApprovalRejected",
+    "owner": "approval-routing",
+    "payload": "ApprovalRejected",
+    "status": "published",
+    "topic": "cpq.approval.rejected",
+    "version": 1
+  },
+  "APPROVAL_REQUESTED": {
+    "kind": "event",
+    "name": "ApprovalRequested",
+    "owner": "approval-routing",
+    "payload": "ApprovalRequestedEvent",
+    "status": "published",
+    "topic": "cpq.approval.requested",
+    "version": 1
+  },
+  "APPROVAL_STEP_DECIDED": {
+    "kind": "event",
+    "name": "ApprovalStepDecided",
+    "owner": "approval-routing",
+    "payload": "null",
+    "status": "reserved",
+    "topic": "cpq.approval.step.decided",
+    "version": 1
+  },
+  "ASSET_AMENDED": {
+    "kind": "event",
+    "name": "AssetAmended",
+    "owner": "contract-asset-management",
+    "payload": "AssetAmendedEvent",
+    "status": "published",
+    "topic": "cpq.asset.amended",
+    "version": 1
+  },
+  "ASSET_AUDIT": {
+    "kind": "event",
+    "name": "AssetAuditRecorded",
+    "owner": "contract-asset-management",
+    "payload": "AssetAuditEvent",
+    "status": "published",
+    "topic": "cpq.asset.audit",
+    "version": 1
+  },
+  "ASSET_CREATED": {
+    "kind": "event",
+    "name": "AssetCreated",
+    "owner": "contract-asset-management",
+    "payload": "AssetCreatedEvent",
+    "status": "published",
+    "topic": "cpq.asset.created",
+    "version": 1
+  },
+  "ASSET_SUPERSEDED": {
+    "kind": "event",
+    "name": "AssetSuperseded",
+    "owner": "contract-asset-management",
+    "payload": "AssetSupersededEvent",
+    "status": "published",
+    "topic": "cpq.asset.superseded",
+    "version": 1
+  },
+  "ASSET_TERMINATED": {
+    "kind": "event",
+    "name": "AssetTerminated",
+    "owner": "contract-asset-management",
+    "payload": "AssetTerminatedEvent",
+    "status": "published",
+    "topic": "cpq.asset.terminated",
+    "version": 1
+  },
+  "BUNDLE_COMPOSED": {
+    "kind": "event",
+    "name": "BundleComposed",
+    "owner": "product-service",
+    "payload": "BundleComposedEvent",
+    "status": "published",
+    "topic": "cpq.product.bundle.composed",
+    "version": 1
+  },
+  "BUNDLE_STRUCTURE_CHANGED": {
+    "kind": "event",
+    "name": "BundleStructureChanged",
+    "owner": "product-service",
+    "payload": "ProductCatalogLifecycleEvent",
+    "status": "published",
+    "topic": "cpq.product.bundle.structure.changed",
+    "version": 1
+  },
+  "CATALOG_PUBLISHED": {
+    "kind": "event",
+    "name": "CatalogPublished",
+    "owner": "product-service",
+    "payload": "CatalogPublishedEvent",
+    "status": "published",
+    "topic": "cpq.catalog.published",
+    "version": 1
+  },
+  "CONFIGURATION_COMMITTED": {
+    "kind": "event",
+    "name": "ConfigurationCommitted",
+    "owner": "configuration-engine",
+    "payload": "ConfigurationCommittedEvent",
+    "status": "published",
+    "topic": "cpq.configuration.committed",
+    "version": 1
+  },
+  "CONFIGURATION_FROZEN": {
+    "kind": "event",
+    "name": "ConfigurationFrozen",
+    "owner": "configuration-engine",
+    "payload": "ConfigurationFrozenEvent",
+    "status": "published",
+    "topic": "cpq.configuration.frozen",
+    "version": 1
+  },
+  "CONFIGURATION_OPTION_SELECTED": {
+    "kind": "event",
+    "name": "OptionSelected",
+    "owner": "configuration-engine",
+    "payload": "OptionSelectedEvent",
+    "status": "published",
+    "topic": "cpq.configuration.option.selected",
+    "version": 1
+  },
+  "CONFIGURATION_SESSION_STARTED": {
+    "kind": "event",
+    "name": "ConfigurationSessionStarted",
+    "owner": "configuration-engine",
+    "payload": "ConfigurationSessionStartedEvent",
+    "status": "published",
+    "topic": "cpq.configuration.session.started",
+    "version": 1
+  },
+  "CONSENT_RECORDED": {
+    "kind": "event",
+    "name": "ConsentRecorded",
+    "owner": "crm-service",
+    "payload": "ConsentRecordedEvent",
+    "status": "published",
+    "topic": "cpq.crm.contact.consent-recorded",
+    "version": 1
+  },
+  "CONTACT_CREATED": {
+    "kind": "event",
+    "name": "ContactCreated",
+    "owner": "crm-service",
+    "payload": "ContactCreatedEvent",
+    "status": "published",
+    "topic": "cpq.crm.contact.created",
+    "version": 1
+  },
+  "CONTRACTED_PRICE_RECORDED": {
+    "kind": "event",
+    "name": "ContractedPriceRecorded",
+    "owner": "pricing-service",
+    "payload": "ContractedPriceRecordedEvent",
+    "status": "published",
+    "topic": "cpq.pricing.contracted-price.recorded",
+    "version": 1
+  },
+  "CONTRACT_EXECUTED": {
+    "kind": "event",
+    "name": "ContractExecuted",
+    "owner": "contract-asset-management",
+    "payload": "ContractExecutedEvent",
+    "status": "reserved",
+    "topic": "cpq.contract.executed",
+    "version": 1
+  },
+  "DEAL_CLOSED": {
+    "kind": "event",
+    "name": "DealClosed",
+    "owner": "crm-service",
+    "payload": "DealClosedEvent",
+    "status": "published",
+    "topic": "cpq.crm.deal.closed",
+    "version": 1
+  },
+  "DEAL_CREATED": {
+    "kind": "event",
+    "name": "DealCreated",
+    "owner": "crm-service",
+    "payload": "DealCreatedEvent",
+    "status": "published",
+    "topic": "cpq.crm.deal.created",
+    "version": 1
+  },
+  "DEAL_REGISTERED": {
+    "kind": "event",
+    "name": "DealRegistered",
+    "owner": "crm-service",
+    "payload": "DealRegisteredEvent",
+    "status": "published",
+    "topic": "cpq.crm.deal.registered",
+    "version": 1
+  },
+  "DEAL_STAGE_CHANGED": {
+    "kind": "event",
+    "name": "DealStageChanged",
+    "owner": "crm-service",
+    "payload": "DealStageChangedEvent",
+    "status": "published",
+    "topic": "cpq.crm.deal.stage.changed",
+    "version": 1
+  },
+  "DECISION_RECORDED": {
+    "kind": "event",
+    "name": "DecisionRecorded",
+    "owner": "approval-routing",
+    "payload": "DecisionRecordedEvent",
+    "status": "published",
+    "topic": "cpq.audit.decision.recorded",
+    "version": 1
+  },
+  "DISCOUNT_APPROVAL_REQUIRED": {
+    "kind": "event",
+    "name": "DiscountApprovalRequired",
+    "owner": "pricing-service",
+    "payload": "DiscountApprovalRequiredEvent",
+    "status": "published",
+    "topic": "cpq.discount.approval.required",
+    "version": 1
+  },
+  "DOCUMENT_RENDERED": {
+    "kind": "event",
+    "name": "DocumentRendered",
+    "owner": "document-generation",
+    "payload": "DocumentRenderedEvent",
+    "status": "published",
+    "topic": "cpq.document.rendered",
+    "version": 1
+  },
+  "EXCEPTION_RECORDED": {
+    "kind": "event",
+    "name": "ExceptionRecorded",
+    "owner": "approval-routing",
+    "payload": "ExceptionRecordedEvent",
+    "status": "published",
+    "topic": "cpq.approval.policy.exception-recorded",
+    "version": 1
+  },
+  "HIERARCHY_CHANGED": {
+    "kind": "event",
+    "name": "HierarchyChanged",
+    "owner": "crm-service",
+    "payload": "HierarchyChangedEvent",
+    "status": "published",
+    "topic": "cpq.crm.account.hierarchy-changed",
+    "version": 1
+  },
+  "LEGAL_HOLD_PLACED": {
+    "kind": "event",
+    "name": "LegalHoldPlaced",
+    "owner": "crm-service",
+    "payload": "LegalHoldPlacedEvent",
+    "status": "published",
+    "topic": "cpq.crm.retention.legal-hold-placed",
+    "version": 1
+  },
+  "LINES_PRICED": {
+    "kind": "event",
+    "name": "LinesPriced",
+    "owner": "pricing-service",
+    "payload": "LinesPricedEvent",
+    "status": "published",
+    "topic": "cpq.pricing.lines.priced",
+    "version": 1
+  },
+  "MODEL_VERSION_CREATED": {
+    "kind": "event",
+    "name": "ModelVersionCreated",
+    "owner": "product-service",
+    "payload": "ModelVersionCreatedEvent",
+    "status": "published",
+    "topic": "cpq.model-version.created",
+    "version": 1
+  },
+  "OBLIGATION_FULFILLED": {
+    "kind": "event",
+    "name": "ObligationFulfilled",
+    "owner": "contract-asset-management",
+    "payload": "ObligationFulfilledEvent",
+    "status": "published",
+    "topic": "cpq.contract.obligation.fulfilled",
+    "version": 1
+  },
+  "ORDER_CANCELLATION_REJECTED": {
+    "kind": "event",
+    "name": "OrderCancellationRejected",
+    "owner": "order-service",
+    "payload": "OrderCancellationRejectedEvent",
+    "status": "published",
+    "topic": "cpq.order.cancellation.rejected",
+    "version": 1
+  },
+  "ORDER_CANCELLED": {
+    "kind": "event",
+    "name": "OrderCancelled",
+    "owner": "order-service",
+    "payload": "OrderCancelledEvent",
+    "status": "published",
+    "topic": "cpq.order.cancelled",
+    "version": 1
+  },
+  "ORDER_COMMAND_CANCEL": {
+    "kind": "command",
+    "name": "CancelOrder",
+    "owner": "order-service",
+    "payload": "CancelOrderCommand",
+    "producer": "order-service",
+    "replies": [
+      "ORDER_CANCELLED",
+      "ORDER_CANCELLATION_REJECTED"
+    ],
+    "status": "published",
+    "topic": "cpq.order.command.cancel",
+    "version": 1
+  },
+  "ORDER_COMMAND_SUBMIT": {
+    "kind": "command",
+    "name": "SubmitOrder",
+    "owner": "order-service",
+    "payload": "SubmitOrderCommand",
+    "producer": "order-service",
+    "replies": [
+      "ORDER_SUBMITTED",
+      "ORDER_SUBMISSION_REJECTED"
+    ],
+    "status": "published",
+    "topic": "cpq.order.command.submit",
+    "version": 1
+  },
+  "ORDER_SUBMISSION_REJECTED": {
+    "kind": "event",
+    "name": "OrderSubmissionRejected",
+    "owner": "order-service",
+    "payload": "OrderSubmissionRejectedEvent",
+    "status": "published",
+    "topic": "cpq.order.submission.rejected",
+    "version": 1
+  },
+  "ORDER_SUBMITTED": {
+    "kind": "event",
+    "name": "OrderSubmitted",
+    "owner": "order-service",
+    "payload": "OrderSubmittedEvent",
+    "status": "published",
+    "topic": "cpq.order.submitted",
+    "version": 1
+  },
+  "ORGANIZATION_CREATED": {
+    "kind": "event",
+    "name": "OrganizationCreated",
+    "owner": "crm-service",
+    "payload": "OrganizationCreatedEvent",
+    "status": "published",
+    "topic": "cpq.crm.organization.created",
+    "version": 1
+  },
+  "POLICY_DEFINED": {
+    "kind": "event",
+    "name": "PolicyDefined",
+    "owner": "approval-routing",
+    "payload": "PolicyDefinedEvent",
+    "status": "published",
+    "topic": "cpq.approval.policy.defined",
+    "version": 1
+  },
+  "PRICE_BOOK_PUBLISHED": {
+    "kind": "event",
+    "name": "PriceBookPublished",
+    "owner": "pricebook-service",
+    "payload": "PriceBookPublishedEvent",
+    "status": "published",
+    "topic": "cpq.pricebook.published",
+    "version": 1
+  },
+  "PRICE_CALCULATED": {
+    "kind": "event",
+    "name": "PriceCalculated",
+    "owner": "pricing-service",
+    "payload": "PriceCalculatedEvent",
+    "status": "reserved",
+    "topic": "cpq.price.calculated",
+    "version": 1
+  },
+  "PRICING_PROCEDURE_RELEASED": {
+    "kind": "event",
+    "name": "PricingProcedureReleased",
+    "owner": "pricing-service",
+    "payload": "PricingProcedureReleasedEvent",
+    "status": "published",
+    "topic": "cpq.pricing.procedure.released",
+    "version": 1
+  },
+  "PRODUCT_CLASSIFIED": {
+    "kind": "event",
+    "name": "ProductClassified",
+    "owner": "product-service",
+    "payload": "ProductClassifiedEvent",
+    "status": "published",
+    "topic": "cpq.product.classified",
+    "version": 1
+  },
+  "PRODUCT_DEFINED": {
+    "kind": "event",
+    "name": "ProductDefined",
+    "owner": "product-service",
+    "payload": "ProductDefinedEvent",
+    "status": "published",
+    "topic": "cpq.product.defined",
+    "version": 1
+  },
+  "PRODUCT_REVISED": {
+    "kind": "event",
+    "name": "ProductRevised",
+    "owner": "product-service",
+    "payload": "ProductRevisedEvent",
+    "status": "published",
+    "topic": "cpq.product.revised",
+    "version": 1
+  },
+  "PRODUCT_STATUS_RETIRED": {
+    "kind": "event",
+    "name": "ProductRetired",
+    "owner": "product-service",
+    "payload": "ProductRetiredEvent",
+    "status": "published",
+    "topic": "cpq.product.status.retired",
+    "version": 1
+  },
+  "PRODUCT_UPDATED": {
+    "kind": "event",
+    "name": "ProductUpdated",
+    "owner": "product-service",
+    "payload": "ProductCatalogLifecycleEvent",
+    "status": "published",
+    "topic": "cpq.product.updated",
+    "version": 1
+  },
+  "QUOTE_APPROVAL_REJECTED": {
+    "kind": "event",
+    "name": "QuoteApprovalRejected",
+    "owner": "approval-routing",
+    "payload": "ApprovalRejectedEvent",
+    "status": "published",
+    "topic": "cpq.quote.approval.rejected",
+    "version": 1
+  },
+  "QUOTE_CREATED": {
+    "kind": "event",
+    "name": "QuoteCreated",
+    "owner": "quote-service",
+    "payload": "QuoteCreatedEvent",
+    "status": "published",
+    "topic": "cpq.quote.created",
+    "version": 1
+  },
+  "QUOTE_EVALUATED": {
+    "kind": "event",
+    "name": "QuoteEvaluated",
+    "owner": "approval-routing",
+    "payload": "QuoteEvaluatedEvent",
+    "status": "published",
+    "topic": "cpq.approval.quote.evaluated",
+    "version": 1
+  },
+  "QUOTE_EXPIRED": {
+    "kind": "event",
+    "name": "QuoteExpired",
+    "owner": "quote-service",
+    "payload": "QuoteExpiredEvent",
+    "status": "published",
+    "topic": "cpq.quote.expired",
+    "version": 1
+  },
+  "QUOTE_LINE_ADDED": {
+    "kind": "event",
+    "name": "QuoteLineAdded",
+    "owner": "quote-service",
+    "payload": "QuoteLineAddedEvent",
+    "status": "published",
+    "topic": "cpq.quote.line.added",
+    "version": 1
+  },
+  "QUOTE_PRICED": {
+    "kind": "event",
+    "name": "QuotePriced",
+    "owner": "quote-service",
+    "payload": "QuotePricedEvent",
+    "status": "published",
+    "topic": "cpq.quote.priced",
+    "version": 1
+  },
+  "QUOTE_REVISED": {
+    "kind": "event",
+    "name": "QuoteRevised",
+    "owner": "quote-service",
+    "payload": "QuoteRevisedEvent",
+    "status": "published",
+    "topic": "cpq.quote.revised",
+    "version": 1
+  },
+  "QUOTE_STATUS_ACCEPTED": {
+    "kind": "event",
+    "name": "QuoteAccepted",
+    "owner": "quote-service",
+    "payload": "QuoteAcceptedEvent",
+    "status": "published",
+    "topic": "cpq.quote.status.accepted",
+    "version": 1
+  },
+  "RAMP_APPROVAL_BINDING_CHANGED": {
+    "kind": "event",
+    "name": "RampApprovalBindingChanged",
+    "owner": "quote-service",
+    "payload": "DiscountApprovalRequiredEvent",
+    "status": "published",
+    "topic": "cpq.quote.ramp.approval.binding.changed",
+    "version": 1
+  },
+  "REGISTRATION_APPROVED": {
+    "kind": "event",
+    "name": "RegistrationApproved",
+    "owner": "crm-service",
+    "payload": "RegistrationApprovedEvent",
+    "status": "published",
+    "topic": "cpq.crm.registration.approved",
+    "version": 1
+  },
+  "RENEWAL_OPPORTUNITY_CREATED": {
+    "kind": "event",
+    "name": "RenewalOpportunityCreated",
+    "owner": "contract-asset-management",
+    "payload": "RenewalOpportunityCreatedEvent",
+    "status": "published",
+    "topic": "cpq.contract.renewal-opportunity.created",
+    "version": 1
+  },
+  "ROLE_ASSIGNED": {
+    "kind": "event",
+    "name": "RoleAssigned",
+    "owner": "authorization-service",
+    "payload": "RoleAssignedEvent",
+    "status": "published",
+    "topic": "cpq.authorization.role.assigned",
+    "version": 1
+  },
+  "RULE_SET_PUBLISHED": {
+    "kind": "event",
+    "name": "RuleSetPublished",
+    "owner": "pricing-service",
+    "payload": "null",
+    "status": "reserved",
+    "topic": "cpq.pricing.ruleset.published",
+    "version": 1
+  },
+  "SIGNATURE_COMPLETED": {
+    "kind": "event",
+    "name": "SignatureCompleted",
+    "owner": "contract-asset-management",
+    "payload": "SignatureCompletedEvent",
+    "status": "published",
+    "topic": "cpq.contract.signature.completed",
+    "version": 1
+  },
+  "SOLUTION_DERIVED": {
+    "kind": "event",
+    "name": "SolutionDerived",
+    "owner": "crm-service",
+    "payload": "SolutionDerivedEvent",
+    "status": "published",
+    "topic": "cpq.crm.opportunity.solution-derived",
+    "version": 1
+  },
+  "SUBSCRIPTION_ACTIVATED": {
+    "kind": "event",
+    "name": "SubscriptionActivated",
+    "owner": "contract-asset-management",
+    "payload": "SubscriptionActivatedEvent",
+    "status": "published",
+    "topic": "cpq.subscription.activated",
+    "version": 1
+  },
+  "SUBSCRIPTION_RAMP_APPLIED": {
+    "kind": "event",
+    "name": "RampApplied",
+    "owner": "contract-asset-management",
+    "payload": "RampAppliedEvent",
+    "status": "published",
+    "topic": "cpq.subscription.ramp.applied",
+    "version": 1
+  },
+  "SUBSCRIPTION_RENEWAL_ELIGIBLE": {
+    "kind": "event",
+    "name": "SubscriptionRenewalEligible",
+    "owner": "contract-asset-management",
+    "payload": "SubscriptionRenewalEligibleEvent",
+    "status": "published",
+    "topic": "cpq.subscription.renewal.eligible",
+    "version": 1
+  },
+  "TERRITORY_ASSIGNED": {
+    "kind": "event",
+    "name": "TerritoryAssigned",
+    "owner": "crm-service",
+    "payload": "TerritoryAssignedEvent",
+    "status": "published",
+    "topic": "cpq.crm.account.territory-assigned",
+    "version": 1
+  },
+  "USAGE_INGESTED": {
+    "kind": "event",
+    "name": "UsageIngested",
+    "owner": "contract-asset-management",
+    "payload": "UsageIngestedEvent",
+    "status": "published",
+    "topic": "cpq.contract.usage.ingested",
+    "version": 1
+  },
+  "USAGE_RATED": {
+    "kind": "event",
+    "name": "UsageRated",
+    "owner": "contract-asset-management",
+    "payload": "UsageRatedEvent",
+    "status": "published",
+    "topic": "cpq.contract.usage.rated",
+    "version": 1
+  }
+}

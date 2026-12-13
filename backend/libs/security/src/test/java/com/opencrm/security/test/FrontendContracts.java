@@ -34,13 +34,17 @@ public final class FrontendContracts {
     /** Supply the safe concrete projection when a controller declares a wildcard return type. */
     public static void verifyResponses(String service, Map<String, Type> responses, Object... samples) throws Exception {
         var generator = new FrontendContracts();
+        var internal = new FrontendContracts();
         generator.responses.putAll(responses);
         Path classes = Path.of("target/classes");
         try (var files = Files.walk(classes.resolve("com/opencrm"))) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).sorted().toList()) {
                 String name = classes.relativize(file).toString().replace(java.io.File.separatorChar, '.');
                 Class<?> type = Class.forName(name.substring(0, name.length() - 6), false, FrontendContracts.class.getClassLoader());
-                if (type.isAnnotationPresent(RestController.class)) generator.controller(type);
+                if (type.isAnnotationPresent(RestController.class)) {
+                    generator.controller(type, false);
+                    internal.controller(type, true);
+                }
             }
         }
         for (var sample : samples) {
@@ -48,12 +52,22 @@ public final class FrontendContracts {
             assertThat(generator.schemas).containsKey(name);
             snapshot(service + "." + name + ".fixture.json", sample);
         }
-        generator.applyWireTypes();
-        assertThat(generator.paths).as(service).isNotEmpty();
+        generator.verifyDocument(service, service + ".openapi.json");
+        String internalPath = "internal/" + service + ".openapi.json";
+        if (!internal.paths.isEmpty()) {
+            internal.verifyDocument(service, internalPath);
+        } else {
+            assertThat(Path.of("../../contracts", internalPath)).doesNotExist();
+        }
+    }
+
+    private void verifyDocument(String service, String file) throws Exception {
+        applyWireTypes();
+        assertThat(paths).as(service).isNotEmpty();
         var document = Map.of("openapi", "3.0.3", "info", Map.of("title", service, "version", "1"),
-                "paths", generator.paths, "components", Map.of("schemas", generator.schemas));
+                "paths", paths, "components", Map.of("schemas", schemas));
         var json = Json.mapper().writer().with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).writeValueAsString(document);
-        snapshot(service + ".openapi.json", JACKSON.readTree(json));
+        snapshot(file, JACKSON.readTree(json));
     }
 
     public static void snapshot(String name, Object payload) throws Exception {
@@ -87,6 +101,7 @@ public final class FrontendContracts {
             var resolved = chain.next().resolve(type, context, chain);
             var raw = Json.mapper().constructType(type.getType()).getRawClass();
             if (resolved != null && raw.getName().startsWith("com.opencrm.") && !raw.isEnum()) {
+                requireWireType(raw);
                 String ref = resolved.get$ref();
                 String name = ref == null ? resolved.getName() : ref.substring(ref.lastIndexOf('/') + 1);
                 if (name != null) {
@@ -98,6 +113,16 @@ public final class FrontendContracts {
             }
             return resolved;
         });
+    }
+
+    // ADR-006 applies to nested collections and generic response envelopes too.
+    // Avoid loading JPA in services which exclude the persistence starter.
+    static void requireWireType(Class<?> type) {
+        for (var annotation : type.getDeclaredAnnotations()) {
+            if (annotation.annotationType().getName().equals("jakarta.persistence.Entity")) {
+                throw new IllegalStateException("ADR-006 persistence entity in API schema: " + type.getName());
+            }
+        }
     }
 
     // Swagger Core does not distinguish Jackson's omission of null from an explicit JSON null.
@@ -143,14 +168,18 @@ public final class FrontendContracts {
         }
     }
 
-    private void controller(Class<?> owner) {
+    private void controller(Class<?> owner, boolean internal) {
         var root = AnnotatedElementUtils.findMergedAnnotation(owner, RequestMapping.class);
         for (var method : Arrays.stream(owner.getDeclaredMethods()).sorted(Comparator.comparing(Method::toString)).toList()) {
             var mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
             if (mapping == null) continue;
             for (String base : routes(root)) for (String suffix : routes(mapping)) {
                 String path = (base + "/" + suffix).replaceAll("/+", "/").replaceFirst("/$", "");
-                if (!path.startsWith("/api/") && !path.startsWith("/internal/v1/authorization")) continue;
+                // Authorization already has its own internal-only document. Keep newly discovered
+                // service-only DTOs separate from the Angular contract generation inputs.
+                if (!path.startsWith("/api/") && !path.startsWith("/internal/v1/")) continue;
+                boolean serviceOnly = path.startsWith("/internal/v1/") && !path.startsWith("/internal/v1/authorization/");
+                if (serviceOnly != internal) continue;
                 for (var verb : mapping.method()) {
                     var methods = paths.computeIfAbsent(path, ignored -> new TreeMap<>());
                     String key = verb.name().toLowerCase(Locale.ROOT);

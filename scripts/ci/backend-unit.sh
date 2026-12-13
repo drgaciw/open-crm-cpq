@@ -16,11 +16,23 @@ source "${SCRIPT_DIR}/common.sh"
 bash "${SCRIPT_DIR}/common.test.sh"
 bash "${SCRIPT_DIR}/warm-surefire-provider.test.sh"
 
+cd "$(ci_repo_root)"
+python3 -B -m unittest discover -s scripts/architecture -p '*test*.py'
+python3 -B scripts/architecture/database-test.py
+python3 -B scripts/architecture/architecture.py
+python3 -B scripts/architecture/http_inventory.py
+python3 -B scripts/architecture/database.py
+python3 -B -m unittest discover -s scripts/ddd
+python3 -B scripts/ddd/ddd_audit.py
+
 LOG_DIR="$(ci_repo_root)/ci-reports"
 mkdir -p "${LOG_DIR}"
 LOG_FILE="${LOG_DIR}/backend-unit.log"
 
+ddd_start=$(date +%s)
 ci_mvn -B -U verify -Punit-tests --no-transfer-progress 2>&1 | tee "${LOG_FILE}"
+python3 -B scripts/architecture/architecture.py --packaged
+python3 -B scripts/ddd/ddd_audit.py --profile unit --since "$ddd_start"
 
 if grep -q "Creating container for image" "${LOG_FILE}"; then
   echo "backend-unit must be Docker-free, but Testcontainers started containers:" >&2

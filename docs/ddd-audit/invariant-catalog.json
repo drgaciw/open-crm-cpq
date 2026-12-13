@@ -1,0 +1,1029 @@
+{
+  "crm-service": {
+    "mandate": "Accounts, pipeline, engagement, guidance and CRM records. Organization represents Account and Deal represents Opportunity.",
+    "aggregates": {
+      "Organization": [],
+      "Contact": [],
+      "Lead": [],
+      "Deal": [
+        "DealBuyingRole"
+      ],
+      "Activity": [],
+      "CrmFact": [
+        "CrmFactEvidence"
+      ],
+      "GuidedSellingSession": [
+        "GuidedSellingAnswer",
+        "GuidedSellingSelection"
+      ]
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "CRM repositories belong to their modules",
+        "suites": [
+          "CrmModuleRepositoryBoundaryTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Account merges respect safety checks and account hierarchy",
+        "suites": [
+          "AccountMergeSafetyTest",
+          "AccountHierarchyServiceTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Manual closure requires acceptance and valid deliveries freeze the converted amount",
+        "suites": [
+          "DealServiceTest",
+          "QuoteAcceptedDealProcessorTest",
+          "DealCurrencyConverterTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Repeated acceptance is deduplicated",
+        "suites": [
+          "QuoteAcceptedIdempotencyTest",
+          "QuoteAcceptedKafkaListenerTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Module direction and visibility stay within the reviewed baseline",
+        "suites": [
+          "CrmModuleDirectionTest",
+          "CrmModuleVisibilityAndSurfaceArchTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "The shared kernel uses canonical AccountId and Money",
+        "suites": [
+          "CrmSharedKernelArchTest",
+          "common/AccountIdTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Manual and asynchronous closure agree on the covered valid and rejected inputs",
+        "suites": [
+          "OpportunityClosureParityTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Closed and archived Opportunities resist later acceptance. A missing quote identity cannot close a record.",
+        "suites": [
+          "OpportunityClosureParityTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Kafka and Redis converge on one win",
+        "integration": [
+          "QuoteAcceptedDualRunIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Conflicting closures and rollback preserve committed values, claims and outbox counts",
+        "integration": [
+          "OpportunityAcceptancePersistenceIntegrationTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "quote-service": {
+    "mandate": "Commercial proposal, revision, acceptance and lifecycle intent. Approval decisions belong to approval-routing.",
+    "aggregates": {
+      "Quote": [
+        "QuoteLineItem",
+        "QuoteVersion",
+        "QuoteRampStep"
+      ],
+      "LifecycleChange": [
+        "ChangeLine"
+      ]
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Approval writes are routed to their owner",
+        "suites": [
+          "ApprovalServiceSingleWriterTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Quote lines and revisions retain composition and access rules",
+        "suites": [
+          "QuoteLineCompositionTest",
+          "QuoteVersionAccessTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Only valid sent quotes can be accepted and acceptance preserves the priced total",
+        "suites": [
+          "QuoteServiceValidityExpiryTest",
+          "QuoteServiceAcceptTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "The two acceptance messages map a stable snapshot",
+        "suites": [
+          "QuoteAcceptedCrmMessageFactoryTest",
+          "QuoteAcceptedKafkaEventFactoryTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "The amendment facade delegates decisions and forwards the digest",
+        "suites": [
+          "AmendmentApprovalBffTest",
+          "ApprovalBffDigestForwardingTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Lifecycle date and intent semantics survive mapping",
+        "suites": [
+          "LifecycleChangeSemanticsAndDatesTest",
+          "LifecycleIntentMapperAndServiceTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "The financial fixture survives quote projection and acceptance",
+        "suites": [
+          "QuoteFinancialWireTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "A committed outbox event reaches Kafka",
+        "integration": [
+          "OutboxRelayKafkaIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Concurrent lifecycle changes retain version checks",
+        "integration": [
+          "LifecycleConcurrencyIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Flat named-seat amounts reconcile across pricing, quote acceptance and subscription replay",
+        "suites": [
+          "pricing-service/PricingFinancialWireTest",
+          "QuoteFinancialWireTest",
+          "contract-asset-management/SubscriptionFinancialReplayTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "order-service": {
+    "mandate": "Delivery orders and persisted quote-to-revenue process management. Dispatch is distinct from successful fulfillment.",
+    "aggregates": {
+      "Order": [
+        "OrderLine"
+      ],
+      "SagaInstance": [
+        "SagaStepLogEntry"
+      ]
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Order types stay local and no synchronous service calls are added",
+        "suites": [
+          "OrderArchitectureFitnessTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Cancellation and submission respect order ownership and fences",
+        "suites": [
+          "OrderCommandHandlersUnitTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "A late response cannot advance the wrong attempt",
+        "suites": [
+          "OrderSagaWireRecoveryTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Recovery and compensation honor the pivot",
+        "suites": [
+          "QuoteToRevenueSagaEngineTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Orchestration respects its command ports",
+        "suites": [
+          "SagaArchitectureFitnessTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Accepted amounts survive order mapping and retries",
+        "suites": [
+          "OrderFinancialReplayTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Held listeners and sweepers remain gated",
+        "suites": [
+          "SagaFeatureFlagGatingTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Dispatch reaches contract, billing and obligation owners",
+        "gap": "DDD-02"
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Rollback releases the inbox claim and replay persists one order",
+        "integration": [
+          "SubmitOrderIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Restart, deadline and locking cases recover on PostgreSQL",
+        "integration": [
+          "Q2rSagaFaultInjectionIntegrationTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "contract-asset-management": {
+    "mandate": "Contracts, subscriptions, amendments, installed assets, usage and signatures. Asset is a distinct context hosted here.",
+    "aggregates": {
+      "ContractHeader": [
+        "ContractLine"
+      ],
+      "Asset": [
+        "AssetHistoryEntry"
+      ],
+      "Subscription": [
+        "SubscriptionRatePeriod"
+      ],
+      "AmendmentDocument": [
+        "AmendmentDocumentLine",
+        "AmendmentDocumentRevision"
+      ],
+      "SignatureEnvelope": [
+        "SignatureEnvelopeEvent"
+      ],
+      "MeterDefinition": [],
+      "UsageRecord": []
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Document application enforces tenant and customer provenance",
+        "suites": [
+          "DocumentApplyTenantGuardTest",
+          "DocumentApplyCustomerAccountGuardTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Asset transitions and supersede chains preserve lifecycle constraints",
+        "suites": [
+          "AssetLifecycleTransitionsTest",
+          "AssetSupersedeChainTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Asset writes remain held and usage periods follow the pricing policy",
+        "suites": [
+          "AssetLifecycleApplyHoldTest",
+          "UsagePeriodRateCalculatorTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Quote acceptance respects tenant provenance and routing",
+        "suites": [
+          "QuoteAcceptedTenantProvenanceConsumerTest",
+          "QuoteAcceptedEventRoutingTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Signature provider types stay inside the translation adapter",
+        "suites": [
+          "ESignatureProviderAdapterAclBoundaryTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Asset account identifiers and subscription model classifications are valid",
+        "suites": [
+          "AssetAccountIdTest",
+          "SubscriptionModelClassifierTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "The financial fixture replays through the subscription path",
+        "suites": [
+          "SubscriptionFinancialReplayTest"
+        ]
+      },
+      {
+        "dimension": "boundaries",
+        "rule": "Legal review gets quote and product evidence through their owners",
+        "gap": "DDD-03"
+      },
+      {
+        "dimension": "events",
+        "rule": "Broker redelivery creates one subscription",
+        "integration": [
+          "QuoteAcceptedSubscriptionKafkaIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Cross-tenant reads cannot expose an asset",
+        "integration": [
+          "AssetReadCrossTenantIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Flat named-seat amounts reconcile across pricing, quote acceptance and subscription replay",
+        "suites": [
+          "pricing-service/PricingFinancialWireTest",
+          "quote-service/QuoteFinancialWireTest",
+          "SubscriptionFinancialReplayTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "pricing-service": {
+    "mandate": "Commercial evaluation, contracted prices, rebates and arithmetic. Catalog units are replicated from Product.",
+    "aggregates": {
+      "PricingProcedure": [],
+      "ContractedPrice": [],
+      "RuleSet": [
+        "Rule"
+      ],
+      "RateTierSchedule": [
+        "RateTier"
+      ],
+      "RebateProgram": [
+        "RebateAccrual"
+      ]
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Pricing respects product authority",
+        "suites": [
+          "PricingProductAuthorityTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Pricing transactions preserve the line snapshot",
+        "suites": [
+          "PriceLinesTransactionTest",
+          "CommercialDecisionSnapshotServiceTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Currency rounding and amendment policies remain deterministic",
+        "suites": [
+          "CurrencyRoundingTest",
+          "AmendmentPricePolicyAcceptanceCriteriaTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Catalog-unit projections process product messages",
+        "suites": [
+          "CatalogUnitReplicationConsumerTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Advice remains separate from commercial control",
+        "suites": [
+          "AdvisoryBoundaryTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Arithmetic preserves currency and amount semantics",
+        "suites": [
+          "common/DddMoneyInvariantTest",
+          "PricingFinancialWireTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Stored pricing inputs replay deterministically",
+        "suites": [
+          "CalculationReplayServiceTest",
+          "DeterministicReplayGoldenMasterTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "The pricing API rejects invalid inputs",
+        "integration": [
+          "PriceLinesStrictInputIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Reconcile through downstream billing and recognition",
+        "gap": "DDD-04"
+      },
+      {
+        "dimension": "events",
+        "rule": "Flat named-seat amounts reconcile across pricing, quote acceptance and subscription replay",
+        "suites": [
+          "PricingFinancialWireTest",
+          "quote-service/QuoteFinancialWireTest",
+          "contract-asset-management/SubscriptionFinancialReplayTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "pricebook-service": {
+    "mandate": "Own effective prices and costs. Supply a price as of a requested date.",
+    "aggregates": {
+      "PriceBook": [
+        "PriceBookEntry"
+      ],
+      "CostBook": [
+        "CostBookEntry"
+      ]
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Internal resolution is protected by service role rules",
+        "suites": [
+          "InternalPriceBookResolveAsOfSecurityTest",
+          "InternalPriceBookResolveBatchSecurityTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Entry commands respect book and version constraints",
+        "suites": [
+          "PriceBookEntryContractTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Date boundaries govern as-of selection",
+        "suites": [
+          "PriceBookAsOfResolutionServiceTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Publication uses the local outbox wiring",
+        "integration": [
+          "PriceBookOutboxWiringTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Only service clients can use batch resolution",
+        "suites": [
+          "InternalPriceBookResolveBatchSecurityTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Effective ranges have consistent endpoints",
+        "suites": [
+          "EffectiveDateRangeTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Price book and cost book commands have service coverage",
+        "suites": [
+          "PriceBookServiceTest",
+          "CostBookServiceTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Concurrent price and cost intervals cannot overlap",
+        "integration": [
+          "BookEntryConcurrencyIntegrationTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Publication emits the registered version",
+        "suites": [
+          "PriceBookServiceTest",
+          "common/EventContractFitnessTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Resolve published books when draft entries also exist",
+        "gap": "DDD-07"
+      }
+    ],
+    "excluded": {}
+  },
+  "product-service": {
+    "mandate": "Catalog definitions, bundles, eligibility and retirement. Configuration evaluates the published product rules.",
+    "aggregates": {
+      "Product": [
+        "ProductAttribute",
+        "ProductOptionGroup",
+        "ProductOption"
+      ],
+      "ProductBundle": [
+        "BundleItem"
+      ],
+      "CatalogVersion": [
+        "CatalogVersionProduct"
+      ],
+      "ProductFamily": []
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Sales permissions and retirement are enforced by Catalog",
+        "suites": [
+          "SellPermissionAndRetirementTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Bundles and option groups retain constraints and frozen snapshots",
+        "suites": [
+          "ProductOptionGroupConstraintTest",
+          "FrozenBundleSnapshotTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Revision, publication and retirement honor catalog rules",
+        "suites": [
+          "ProductDefineReviseTest",
+          "CatalogPublishServiceTest",
+          "ProductRetireTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Lifecycle changes emit owned messages",
+        "suites": [
+          "ProductLifecycleEventTest",
+          "ProductBundleLifecycleEventTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "The retained product validation path agrees with the evaluator fixture",
+        "suites": [
+          "ConfigurationValidateParityFixtureTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Attributes enforce type and money constraints",
+        "suites": [
+          "AttributeMoneyValueValidationTest",
+          "AttributeValueValidationTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Supplier data stays in staging until reviewed",
+        "suites": [
+          "SupplierFeedStagingServiceTest"
+        ]
+      },
+      {
+        "dimension": "boundaries",
+        "rule": "Tenant scope applies to catalog writes and children",
+        "integration": [
+          "ProductTenantScopeIntegrationTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "configuration-engine": {
+    "mandate": "Own configuration sessions and evaluate selections using the catalog as upstream authority.",
+    "aggregates": {
+      "ConfigurationSession": []
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Session access follows identity and product ownership",
+        "suites": [
+          "ConfigurationSessionAccessTest",
+          "ProductOwnershipClientTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Session defaults and required selections follow the session logic",
+        "suites": [
+          "ConfigurationSessionServiceTest",
+          "ConfigurationSessionApplyRequiredTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Product rules and invalid selections are evaluated consistently",
+        "suites": [
+          "ProductRuleEvaluationCoreTest",
+          "ConstraintSolverTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Redelivery and product retirement are handled",
+        "suites": [
+          "ConfigurationEngineConsumerRedeliveryTest",
+          "ProductRetiredEventConsumerTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "The product rule client translates boundary responses",
+        "suites": [
+          "ProductConfigurationRuleClientTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Configuration hashes and blank key semantics are stable",
+        "suites": [
+          "ConfigurationHasherTest",
+          "ConfigurationSessionBlankProductKeyTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Evaluator parity and frozen bundle cases remain reproducible",
+        "suites": [
+          "ConfigurationValidateParityFixtureTest",
+          "FrozenBundleReconfigurationTest"
+        ]
+      },
+      {
+        "dimension": "boundaries",
+        "rule": "Persisted sessions remain tenant isolated",
+        "integration": [
+          "ConfigurationSessionTenantIsolationIntegrationTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "approval-routing": {
+    "mandate": "Own approval requests, routing, exceptions, decision records and commercial policy.",
+    "aggregates": {
+      "ApprovalRequest": [
+        "ApprovalTimelineEntry",
+        "ApprovalCaseComment"
+      ],
+      "ApprovalMatrix": [
+        "ApprovalMatrixRule"
+      ],
+      "CommercialPolicy": [
+        "PolicyThreshold"
+      ],
+      "DecisionRecord": []
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Decision authority stays separate and requests are isolated",
+        "suites": [
+          "CommercialAuthoritySeparationTest",
+          "ApprovalIsolationTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Superseding a request respects its lifecycle",
+        "suites": [
+          "ApprovalRequestSupersedeTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Approval is bound to the pricing digest and per-period requirements",
+        "suites": [
+          "ApprovalDigestBindingAndPerPeriodUnionTest",
+          "ApprovalRefVerificationServiceTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Discount requests and decision projections handle their events",
+        "suites": [
+          "DiscountApprovalEventConsumerTest",
+          "DecisionRecordEventConsumerTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Amendment approval translates quote facts",
+        "suites": [
+          "Oq17QuoteFactsTest",
+          "AmendmentApprovalDecisionWiringTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Tier mapping preserves commercial meaning",
+        "suites": [
+          "QuoteApprovalTierMapperTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Policy evaluation and route gating have isolated coverage",
+        "suites": [
+          "QuotePolicyEvaluatorTest",
+          "MatrixRouteGatingTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Duplicate discount requests are idempotent and decided requests survive",
+        "integration": [
+          "DiscountApprovalKafkaIntegrationTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "document-generation": {
+    "mandate": "Own document jobs, renditions and clause selection based on the accepted commercial snapshot.",
+    "aggregates": {
+      "DocumentGenerationJob": [],
+      "DocumentRendition": [
+        "RenditionFile",
+        "RenditionSelectedClause"
+      ],
+      "ClauseDefinition": [
+        "ClauseVersion"
+      ]
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Document access and clause isolation are enforced",
+        "suites": [
+          "DocumentJobAccessTest",
+          "ClauseTenantTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Jobs and renditions follow their state rules",
+        "suites": [
+          "DocumentGenerationJobTest",
+          "DocumentRenditionServiceTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Clause selection evaluates the supplied facts",
+        "suites": [
+          "ClauseSelectionServiceTest",
+          "ClauseConditionEvaluatorTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Quote acceptance maps to document work",
+        "suites": [
+          "QuoteAcceptedEventConsumerTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Composition and rendering have distinct adapter coverage",
+        "suites": [
+          "QuoteDocumentComposerTest",
+          "DocumentRendererTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Renditions honor the selected clause representation",
+        "suites": [
+          "RenditionRenderServiceTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Job execution can be exercised independently",
+        "suites": [
+          "DocumentGenerationServiceTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Broker delivery creates a job and poison records reach dead letters",
+        "integration": [
+          "QuoteAcceptedKafkaIntegrationTest"
+        ]
+      }
+    ],
+    "excluded": {}
+  },
+  "authorization-service": {
+    "mandate": "Own role assignments and permission grants. Resource policies remain with the owning domains.",
+    "aggregates": {
+      "Role": [],
+      "RoleAssignment": [],
+      "Permission": []
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Writes fail closed on missing authority",
+        "suites": [
+          "AuthorizationWriteGuardFailClosedTest",
+          "AuthorizationWriteGuardUserTokenTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Duplicate role assignment is idempotent",
+        "suites": [
+          "RoleAssignmentServiceTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Grants and queries use the owner policy",
+        "suites": [
+          "PermissionGrantServiceTest",
+          "AuthorizationQueryServiceTest"
+        ]
+      },
+      {
+        "dimension": "events",
+        "rule": "Role assignment emits the registered event",
+        "suites": [
+          "RoleAssignmentServiceTest",
+          "common/EventContractFitnessTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "The authorization boundary maps requests through its registered mapper",
+        "suites": [
+          "RoleAssignmentMapperRegistrationTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Internal permission representations match the compiled contract",
+        "suites": [
+          "FrontendContractTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Concurrent grants are proven under real database contention",
+        "gap": "DDD-05"
+      }
+    ],
+    "excluded": {}
+  },
+  "ai-service": {
+    "mandate": "Own agent work, decision support and local audit. Other services own their business records.",
+    "aggregates": {
+      "AgentTask": []
+    },
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "AI does not own CRM, quote or approval entities",
+        "suites": [
+          "AiServiceAggregateOwnershipBoundaryTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Tasks follow their queue lifecycle",
+        "suites": [
+          "AgentTaskServiceTest"
+        ]
+      },
+      {
+        "dimension": "invariants",
+        "rule": "Policy and outcome validators enforce the decision boundary",
+        "suites": [
+          "PolicyExecutionTest",
+          "OutcomeValidationServiceTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Tool calls remain behind the client boundary",
+        "suites": [
+          "CpqAgentToolClientsTest",
+          "CpqAgentToolsTest"
+        ]
+      },
+      {
+        "dimension": "language",
+        "rule": "Responses are validated against supported schemas",
+        "suites": [
+          "JsonSchemaSubsetTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Flag-off and disabled dispatch behavior remain covered",
+        "suites": [
+          "AgentTaskDispatcherDisabledTest",
+          "jev-decision/JevFlagOffTest"
+        ]
+      },
+      {
+        "dimension": "aggregates",
+        "rule": "Lease and dedupe rules hold on PostgreSQL",
+        "integration": [
+          "AgentTaskQueueIntegrationTest"
+        ]
+      }
+    ],
+    "excluded": {
+      "events": "No registered service-owned events or domain Kafka handlers in the inventory. Agent Kafka remains held."
+    }
+  },
+  "gateway-service": {
+    "mandate": "Route and relay identity at the edge. No commercial domain ownership.",
+    "aggregates": {},
+    "checks": [
+      {
+        "dimension": "boundaries",
+        "rule": "Only declared gateway routes and aliases are exposed in the tested flows",
+        "suites": [
+          "CpqGatewayRoutesTest",
+          "ApprovalSubmitRouteTest"
+        ]
+      },
+      {
+        "dimension": "direction",
+        "rule": "Configuration and approval requests route to the owning services",
+        "suites": [
+          "ConfigurationValidateRoutePredicateTest",
+          "ApprovalSubmitDispatchTest"
+        ]
+      },
+      {
+        "dimension": "regression",
+        "rule": "Identity relay and dispatch have regression coverage",
+        "suites": [
+          "IdentityRelayRoutingTest",
+          "GatewayDispatchSmokeTest"
+        ]
+      }
+    ],
+    "excluded": {
+      "aggregates": "Edge component without a business aggregate or published domain language.",
+      "invariants": "Edge component without a business aggregate or published domain language.",
+      "events": "Edge component without a business aggregate or published domain language.",
+      "language": "Edge component without a business aggregate or published domain language."
+    }
+  }
+}

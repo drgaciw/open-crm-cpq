@@ -46,7 +46,7 @@ public class RestPriceBookAsOfClient implements PriceBookAsOfClient {
 
     @Autowired
     public RestPriceBookAsOfClient(
-            @Value("${opencrm.services.pricebook.url:http://localhost:8083}") String baseUrl,
+            @Value("${opencrm.services.pricebook.url:${opencrm.pricebook.base-url:http://localhost:8089}}") String baseUrl,
             ObjectProvider<OutboundAuth> outboundAuthProvider) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout((int) CONNECT_TIMEOUT.toMillis());

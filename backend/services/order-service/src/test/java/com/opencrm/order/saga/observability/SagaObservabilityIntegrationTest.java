@@ -203,7 +203,10 @@ class SagaObservabilityIntegrationTest {
                 SagaTestFixtures.quoteAccepted("Q-OBS-COMP-1", TestTokens.TENANT, true), "evt-obs-2", "cause-obs-2");
         engine.handleReply(SagaStepReply.succeeded(
                 compSaga.id(), TestTokens.TENANT, Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
-                1, UUID.randomUUID(), "c-comp-1"));
+                1, jdbc.queryForObject("""
+                    SELECT command_id FROM orders.saga_step_log
+                    WHERE saga_id = ? AND outcome = 'DISPATCHED' AND step_name = 'CREATE_CONTRACT'
+                    """, UUID.class, compSaga.id()), "c-comp-1"));
 
         mvc.perform(post("/api/v1/sagas/{id}/compensate", compSaga.id())
                         .header(HttpHeaders.AUTHORIZATION, adminToken)

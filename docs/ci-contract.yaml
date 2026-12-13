@@ -61,7 +61,12 @@ scripts_ci:
       jenkins_stage: Backend Unit
       jenkins_parallel_group: Parallel — Fast checks
       blocking: true
-      notes: "Maven verify -Punit-tests over the whole backend reactor (excludes integration- and docker-tagged tests); fails if Testcontainers starts a container, so the stage stays Docker-free. Runs scripts/ci/common.test.sh first so ci_mvn's 429/5xx retry detector is checked before the reactor."
+      notes: >-
+        Run Maven helper tests and Python 3.10+ architecture checks for module boundaries,
+        HTTP contracts, service dependencies and database ownership. Verify the whole
+        reactor with -Punit-tests, reject container startup and inspect packaged service jars.
+        Check DDD aggregate ownership, domain contracts and the per-service scorecards
+        against fresh Surefire results. Known gaps remain outside the passing evidence.
     - id: cpq-beta-python
       script: scripts/ci/cpq-beta-python.sh
       run_core_arg: cpq-beta-python
@@ -87,7 +92,8 @@ scripts_ci:
       notes: >-
         Nightly Playwright CDK, contract, resilience and authenticated UAT use isolated
         Postgres 16, Redis 7, the CRM and CPQ services, gateway and Angular. Requires one
-        passing outcome for each mandatory workflow. Runs outside the PR gate.
+        passing outcome for each mandatory workflow. Measure gateway read latency
+        and correlation coverage on the isolated stack. Runs outside the PR gate.
     - id: backend-integration
       script: scripts/ci/backend-integration.sh
       run_core_arg: backend-integration
@@ -95,6 +101,11 @@ scripts_ci:
       jenkins_stage: Backend Integration
       blocking: true
       requires_docker: true
+      notes: >
+        After Maven verification, bash scripts/architecture/database-live.sh --docker
+        checks migrations, schema ownership and tenant constraints on disposable PostgreSQL 16.
+        Require the DDD integration evidence and write ci-reports/ddd-integration.md.
+        Run three targeted domain mutations in a disposable copy using the warmed Maven cache.
     - id: security-audit
       script: scripts/ci/security-audit.sh
       run_core_arg: security-audit

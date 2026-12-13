@@ -1,0 +1,882 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiResponseDocumentApplyControllerApplyView" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DocumentApplyControllerApplyView"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseDocumentBlockedUnitRecoveryDtosRecoveryCommitResult" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DocumentBlockedUnitRecoveryDtosRecoveryCommitResult"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseDocumentBlockedUnitRecoveryDtosRecoveryDryRunResult" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DocumentBlockedUnitRecoveryDtosRecoveryDryRunResult"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListRenewalPolicyRecordDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RenewalPolicyRecordDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponseRampScheduleDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RampScheduleDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DocumentApplyControllerApplyPins" : {
+        "type" : "object",
+        "properties" : {
+          "pins" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DocumentApplyControllerApplyPinsPin"
+            }
+          }
+        }
+      },
+      "DocumentApplyControllerApplyPinsPin" : {
+        "type" : "object",
+        "properties" : {
+          "pricebookVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "unitNo" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          }
+        }
+      },
+      "DocumentApplyControllerApplyView" : {
+        "type" : "object",
+        "properties" : {
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "replayed" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "unitOutcomes" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DocumentApplyControllerApplyViewUnitOutcome"
+            }
+          }
+        }
+      },
+      "DocumentApplyControllerApplyViewUnitOutcome" : {
+        "type" : "object",
+        "properties" : {
+          "outcome" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "unitId" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          }
+        }
+      },
+      "DocumentBlockedUnitRecoveryDtosExpectedEffects" : {
+        "type" : "object",
+        "properties" : {
+          "expectedRatePeriodWrites" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "recordsAssetChanges" : {
+            "type" : "boolean"
+          },
+          "resultingDocumentStatus" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "writesLedgerEntry" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "DocumentBlockedUnitRecoveryDtosRecoveryCommitResult" : {
+        "type" : "object",
+        "properties" : {
+          "appliedCommercialRevision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "applyKeyDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "documentStatus" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "originalBlockReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "outcome" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "APPLIED", "REPLAYED", "HELD", "REFUSED", null ]
+          },
+          "previousCommercialRevision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "recoveryClass" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "R1_UNCHANGED_RETRY", "R3_CORRECTING_AMENDMENT", null ]
+          },
+          "replayed" : {
+            "type" : "boolean"
+          },
+          "unitNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unitStatus" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DocumentBlockedUnitRecoveryDtosRecoveryDryRunResult" : {
+        "type" : "object",
+        "properties" : {
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "documentStatus" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "eligibleForCommit" : {
+            "type" : "boolean"
+          },
+          "expectedEffects" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DocumentBlockedUnitRecoveryDtosExpectedEffects"
+            } ]
+          },
+          "holdActive" : {
+            "type" : "boolean"
+          },
+          "holdExplanation" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "liveBlockReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "membershipStatus" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "originalBlockReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "proposedObservationDelta" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "recoveryClass" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "R1_UNCHANGED_RETRY", "R3_CORRECTING_AMENDMENT", null ]
+          },
+          "retryable" : {
+            "type" : "boolean"
+          },
+          "unitNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unitStatus" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DocumentBlockedUnitRecoveryDtosRecoveryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "observedPricebookVersion" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RampScheduleDto" : {
+        "type" : "object",
+        "properties" : {
+          "activeArr" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "activeMrr" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "canonicalCustomerAccountId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "canonicalLinkageVerified" : {
+            "type" : "boolean"
+          },
+          "commercialRevision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "currencyCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "customerId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "endDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "exitArr" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "exitMrr" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "lines" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RampScheduleDtoLine"
+            }
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PENDING", "ACTIVE", "SUSPENDED", "CANCELLED", "EXPIRED", null ]
+          },
+          "subscriptionId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "subscriptionNumber" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RampScheduleDtoLine" : {
+        "type" : "object",
+        "properties" : {
+          "acceptedLineUuid" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "billingAnchorDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "billingFrequency" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "canonicalContractLineId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lineItemType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "periods" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RampScheduleDtoPeriod"
+            }
+          },
+          "productExternalId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "productName" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "productType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "provenance" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RampScheduleDtoPeriod" : {
+        "type" : "object",
+        "properties" : {
+          "applied" : {
+            "type" : "boolean"
+          },
+          "contractedEndDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "endDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "grossPeriodAmount" : {
+            "type" : "number"
+          },
+          "migrationCredit" : {
+            "type" : "number"
+          },
+          "months" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "netMonthly" : {
+            "type" : "number"
+          },
+          "netUnitPrice" : {
+            "type" : "number"
+          },
+          "periodAmount" : {
+            "type" : "number"
+          },
+          "quantity" : {
+            "type" : "number"
+          },
+          "retired" : {
+            "type" : "boolean"
+          },
+          "sequence" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "startMonth" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RenewalPolicyRecordDto" : {
+        "type" : "object",
+        "properties" : {
+          "basis" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "effectiveTo" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "maxIncreasePct" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "minIncreasePct" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "minUnitAmount" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "mode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "notAboveList" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "notBelowExitNet" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "policyVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "priceAsOf" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "retentionMarker" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "scopeKind" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "scopeRef" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "upliftPercentPoints" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "contract-asset-management",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/internal/v1/amendments/{amendmentId}/units/{unitNo}:recover" : {
+      "post" : {
+        "operationId" : "DocumentBlockedUnitRecoveryController_recover",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "amendmentId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "unitNo",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DocumentBlockedUnitRecoveryDtosRecoveryRequest"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDocumentBlockedUnitRecoveryDtosRecoveryCommitResult"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/amendments/{amendmentId}/units/{unitNo}:recovery-dry-run" : {
+      "post" : {
+        "operationId" : "DocumentBlockedUnitRecoveryController_dryRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "amendmentId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "unitNo",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DocumentBlockedUnitRecoveryDtosRecoveryRequest"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDocumentBlockedUnitRecoveryDtosRecoveryDryRunResult"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/amendments/{amendmentId}:apply" : {
+      "post" : {
+        "operationId" : "DocumentApplyController_apply",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "amendmentId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DocumentApplyControllerApplyPins"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDocumentApplyControllerApplyView"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/renewal-policies" : {
+      "get" : {
+        "operationId" : "RenewalPolicyController_read",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "agreementId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "lineId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "asOf",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListRenewalPolicyRecordDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/subscriptions/by-number/{number}/ramp-schedule" : {
+      "get" : {
+        "operationId" : "RampScheduleController_internalByNumber",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "number",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "asOf",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRampScheduleDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

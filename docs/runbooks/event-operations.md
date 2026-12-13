@@ -29,7 +29,7 @@ All meters are Micrometer meters, scraped from each service's management port at
 | `opencrm.kafka.consumer.dead.letters{topic,group,exception}` | consumers | Records sent to a DLT, counted once the DLT publish succeeded |
 | `opencrm.kafka.dlt.depth{topic}` | consumers | Records on `<topic>.DLT` that nobody has triaged (§5). It drops to zero after replay or skip |
 | `kafka.consumer.fetch.manager.records.lag.max{client.id,…}` | consumers | Consumer lag, bound by Spring Boot's `KafkaMetricsAutoConfiguration` |
-| `opencrm.crm.quote.accepted{channel,outcome}` | crm-service | Quote acceptances by `redis` or `kafka` and by `applied`, `duplicate`, `deal-not-found`, `no-deal` or `failed` (§6) |
+| `opencrm.crm.quote.accepted{channel,outcome}` | crm-service | Quote acceptances by `redis` or `kafka` and by `applied`, `duplicate`, `closed`, `invalid-quote`, `deal-not-found`, `no-deal` or `failed` (§6) |
 
 The health indicator `outbox` (`/actuator/health`, on the management port when there is one) is **DOWN** when a row is `FAILED` or pending rows are older than `opencrm.outbox.health.max-pending-age`. It is **UNKNOWN** while the relay is disabled.
 
@@ -217,7 +217,8 @@ Run one triage at a time per DLT. The procedure is exercised against a real brok
 ## 6. Quote-accepted dual run (Redis and Kafka) and retiring Redis
 
 - **The dual run.** While `CRM_QUOTE_ACCEPTED_KAFKA_ENABLED=true` and quote-service still publishes to Redis `quote:accepted`, every acceptance reaches crm-service twice.
-- **Dedupe.** The first arrival claims the quote UUID in `crm.processed_events` (namespace `crm-quote-accepted`) and marks the deal WON; the second is a `duplicate`. Proven by `QuoteAcceptedDualRunIntegrationTest`.
+- **Dedupe.** For an open Opportunity, the first valid arrival claims the quote UUID in `crm.processed_events` (namespace `crm-quote-accepted`) and marks the Opportunity WON. Redis can fall back to Opportunity ID plus quote number. The same winning identity remains a `duplicate` even after the inbox entry expires.
+- **Ignored deliveries.** A conflicting acceptance after WON or LOST reports `closed`. Missing and archived Opportunities report `deal-not-found`. Redis messages with a linked Opportunity but no usable quote identity report `invalid-quote`. None of these deliveries consumes an inbox key. Kafka still rejects a missing quote ID at parsing.
 - **Evidence.** `opencrm.crm.quote.accepted{channel,outcome}` counts both. Over a window, for acceptances that have a deal:
   - `kafka` (`applied` + `duplicate`) should equal `redis` (`applied` + `duplicate`);
   - `kafka` `failed` should be 0 once retries settle;
