@@ -13,6 +13,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatChipsModule } from '@angular/material/chips';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import type { QuoteCreateRequest, QuoteDto } from '@frontend/shared-models';
@@ -81,6 +84,9 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
     RouterLink,
     MatButtonModule,
     MatCardModule,
+    MatChipsModule,
+    MatFormFieldModule,
+    MatInputModule,
     MatIconModule,
     MatProgressSpinnerModule,
     PageHeaderComponent,
@@ -92,19 +98,24 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
   template: `
     <div class="wizard-shell" data-testid="quote-wizard-shell">
       <app-page-header
-        class="wizard-header"
-        variant="record"
-        objectLabel="Quote Wizard"
-        icon="auto_fix_high"
-        iconTone="info"
-        [title]="headerTitle()"
+        title="CPQ Wizard"
+        icon="auto_awesome"
+        [subtitle]="wizard.quote()?.name || 'Configure products, calculate prices and guide a quote through approval and handoff'"
       >
         <div actions class="header-actions">
-          <a mat-stroked-button [routerLink]="['/quotes']" data-testid="wizard-back-quotes">
-            <mat-icon>arrow_back</mat-icon>
-            Back to Quotes
-          </a>
-          @if (activeQuoteId(); as qid) {
+          @if (!activeQuoteId()) {
+            <button mat-stroked-button type="button" (click)="onReset()"
+              [disabled]="creatingDraft()" data-testid="wizard-reset">
+              <mat-icon>restart_alt</mat-icon>
+              Reset
+            </button>
+          } @else {
+            <a mat-stroked-button routerLink="/quotes" data-testid="wizard-back-quotes">
+              <mat-icon>arrow_back</mat-icon>
+              Quotes
+            </a>
+          }
+          @if (activeQuoteId()) {
             <button
               mat-stroked-button
               type="button"
@@ -115,13 +126,9 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
               <mat-icon>refresh</mat-icon>
               Refresh
             </button>
-            <a
-              mat-stroked-button
-              [routerLink]="['/quotes', qid]"
-              data-testid="wizard-open-quote-detail"
-            >
-              <mat-icon>open_in_new</mat-icon>
-              Open Quote
+            <a mat-stroked-button routerLink="/cpq-wizard">
+              <mat-icon>add</mat-icon>
+              New Quote
             </a>
           }
         </div>
@@ -146,7 +153,9 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
                 (keydown)="onStepKeydown($event, idx)"
                 (click)="onSelectStep(step.id, idx)"
               >
-                <span class="step-index" aria-hidden="true">{{ step.stepNumber }}</span>
+                <mat-icon aria-hidden="true">
+                  {{ isCurrentStage(step.id) ? 'radio_button_checked' : isCompletedStage(idx) ? 'check_circle' : 'radio_button_unchecked' }}
+                </mat-icon>
                 <span class="step-label">{{ step.label }}</span>
               </button>
             </li>
@@ -233,10 +242,13 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
         </mat-card>
       } @else {
         @if (showRefusalBanner()) {
-          <div class="refusal-banner" role="alert" aria-live="polite" data-testid="wizard-refusal-banner">
-            <mat-icon aria-hidden="true">warning_amber</mat-icon>
+          <div [class]="isGuidance() ? 'notice-banner' : 'refusal-banner'"
+            [attr.role]="isGuidance() ? 'status' : 'alert'" data-testid="wizard-refusal-banner">
+            <mat-icon aria-hidden="true">{{ isGuidance() ? 'info_outline' : 'warning_amber' }}</mat-icon>
             <div class="refusal-copy">
-              <strong data-testid="wizard-refusal-code">{{ effectiveRefusal() }}</strong>
+              <strong data-testid="wizard-refusal-code" [attr.data-refusal-code]="effectiveRefusal()">
+                {{ isGuidance() ? 'Next step' : 'Cannot advance from ' + currentStageMeta().label }}
+              </strong>
               <span>{{ refusalMessage() }}</span>
             </div>
             @if (canAcknowledgeRefusal()) {
@@ -283,18 +295,18 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
           }
         } @else if (wizard.quote(); as quote) {
           <mat-card class="stage-card" data-testid="wizard-stage-panel">
-            <mat-card-content>
-              <div class="stage-header">
-                <div>
-                  <span class="stage-eyebrow">Stage {{ displayedStageMeta().stepNumber }} of {{ stages.length }}</span>
-                  <h2 data-testid="wizard-stage-title">
-                    {{ displayedStageMeta().id }} — {{ displayedStageMeta().label }}
-                  </h2>
+            <mat-card-header>
+              <mat-card-title data-testid="wizard-stage-title">
+                {{ viewedStage() ? 'Viewing Stage' : 'Current Stage' }}: {{ displayedStageMeta().label }}
+              </mat-card-title>
+              <mat-card-subtitle>
+                <div class="stage-subtitle">
+                  <mat-chip disableRipple data-testid="wizard-quote-status">{{ quote.status }}</mat-chip>
+                  {{ displayedStageMeta().summary }}
                 </div>
-                <span class="stage-status-chip" data-testid="wizard-quote-status">{{ quote.status }}</span>
-              </div>
-              <p class="stage-summary">{{ displayedStageMeta().summary }}</p>
-
+              </mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content>
               <dl class="quote-facts">
                 <div>
                   <dt>Quote ID</dt>
@@ -321,13 +333,15 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
               </dl>
 
               <div class="stage-actions">
-                <a
-                  mat-stroked-button
-                  [routerLink]="['/quotes', quote.id]"
-                  data-testid="wizard-open-workspace"
-                >
-                  Open Quote Workspace
-                </a>
+                @if (canAdvance() && !viewedStage()) {
+                  <button mat-flat-button type="button" (click)="onAdvance()" data-testid="wizard-advance-btn">
+                    Continue in Quote Workspace
+                  </button>
+                } @else {
+                  <a mat-stroked-button [routerLink]="['/quotes', quote.id]" data-testid="wizard-open-workspace">
+                    Open Quote Workspace
+                  </a>
+                }
                 @if (viewedStage() !== null) {
                   <button
                     mat-stroked-button
@@ -335,19 +349,9 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
                     (click)="viewedStage.set(null)"
                     data-testid="wizard-return-current-stage"
                   >
-                    Return to {{ currentStageMeta().id }} — {{ currentStageMeta().label }}
+                    Return to {{ currentStageMeta().label }}
                   </button>
                 }
-                <button
-                  mat-flat-button
-                  color="primary"
-                  type="button"
-                  [disabled]="!canAdvance()"
-                  (click)="onAdvance()"
-                  data-testid="wizard-advance-btn"
-                >
-                  Continue
-                </button>
               </div>
             </mat-card-content>
           </mat-card>
@@ -388,36 +392,38 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
             />
           }
         } @else {
-          <mat-card class="stage-card" data-testid="wizard-empty-context">
-            <mat-card-content>
-              <div class="stage-header">
-                <div>
-                  <span class="stage-eyebrow">Stage 1 of {{ stages.length }}</span>
-                  <h2 data-testid="wizard-stage-title">S1 — Context</h2>
-                </div>
+          @if (hasDraftInput() && draftGuidance(); as guidance) {
+            <div class="notice-banner" role="status" data-testid="wizard-guidance">
+              <mat-icon>info_outline</mat-icon>
+              <div class="refusal-copy">
+                <strong>Next step to configure products</strong>
+                <span>{{ guidance }}</span>
               </div>
-              @if (entryContext().valid) {
-                <p class="context-summary" data-testid="wizard-entry-summary">
-                  {{ entrySummaryText() }}
-                </p>
-                <p class="stage-summary">
-                  Create a server-backed draft quote from this validated context to enter Stage 2 (Configure).
-                </p>
-              } @else {
-                <p class="stage-summary">
-                  No quote is selected yet. Start a draft quote below or pick an existing Opportunity, Lead, or Quote.
-                </p>
-              }
+            </div>
+          }
 
-              <form
-                class="s1-create-form"
-                (submit)="onCreateDraftQuote($event)"
-                data-testid="wizard-s1-create-form"
-              >
+          <mat-card class="stage-card" data-testid="wizard-empty-context">
+            <mat-card-header>
+              <mat-card-title data-testid="wizard-stage-title">Current Stage: Context</mat-card-title>
+              <mat-card-subtitle>
+                <div class="stage-subtitle">
+                  <mat-chip disableRipple>Context</mat-chip>
+                  @if (entryContext().valid) {
+                    <span data-testid="wizard-entry-summary">{{ entrySummaryText() }}</span>
+                  } @else if (!hasDraftInput()) {
+                    <span data-testid="wizard-start-hint">
+                      Enter a quote name and customer external ID to begin.
+                    </span>
+                  }
+                </div>
+              </mat-card-subtitle>
+            </mat-card-header>
+            <form (submit)="onCreateDraftQuote($event)" data-testid="wizard-s1-create-form">
+              <mat-card-content>
                 <div class="s1-field-grid">
-                  <label class="s1-field">
-                    <span>Quote Name</span>
-                    <input
+                  <mat-form-field appearance="outline">
+                    <mat-label>Quote Name</mat-label>
+                    <input matInput
                       type="text"
                       required
                       [value]="s1Name()"
@@ -426,10 +432,10 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
                       data-testid="wizard-s1-name-input"
                       (input)="onS1NameInput($event)"
                     />
-                  </label>
-                  <label class="s1-field">
-                    <span>Customer External ID</span>
-                    <input
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Customer External ID</mat-label>
+                    <input matInput
                       type="text"
                       required
                       [value]="s1CustomerExternalId()"
@@ -438,22 +444,25 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
                       data-testid="wizard-s1-customer-input"
                       (input)="onS1CustomerInput($event)"
                     />
-                  </label>
-                  <label class="s1-field">
-                    <span>Currency</span>
-                    <input
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Currency</mat-label>
+                    <input matInput
                       type="text"
+                      required
                       maxlength="3"
+                      pattern="[a-zA-Z]{3}"
                       [value]="s1Currency()"
                       [disabled]="creatingDraft()"
                       data-testid="wizard-s1-currency-input"
                       (input)="onS1CurrencyInput($event)"
                     />
-                  </label>
-                  <label class="s1-field">
-                    <span>Duration (Months)</span>
-                    <input
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Duration (Months)</mat-label>
+                    <input matInput
                       type="number"
+                      required
                       min="1"
                       step="1"
                       [value]="s1DurationMonths()"
@@ -461,26 +470,23 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
                       data-testid="wizard-s1-duration-input"
                       (input)="onS1DurationInput($event)"
                     />
-                  </label>
+                  </mat-form-field>
                 </div>
+              </mat-card-content>
+              <mat-card-actions class="draft-actions">
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="submit"
+                  [disabled]="!canCreateDraft()"
+                  data-testid="wizard-s1-create-btn"
+                >
+                  {{ creatingDraft() ? 'Creating draft…' : 'Create Draft & Configure' }}
+                </button>
                 <div class="recovery-actions">
-                  <button
-                    mat-flat-button
-                    color="primary"
-                    type="submit"
-                    [disabled]="!canCreateDraft()"
-                    data-testid="wizard-s1-create-btn"
-                  >
-                    <mat-icon>add</mat-icon>
-                    Create Draft Quote
-                  </button>
-                  <a
-                    mat-stroked-button
-                    [routerLink]="['/quotes', 'new']"
-                    [queryParams]="createQuoteQueryParams()"
-                    data-testid="wizard-create-quote"
-                  >
-                    Create Quote
+                  <a mat-stroked-button [routerLink]="['/quotes', 'new']"
+                    [queryParams]="createQuoteQueryParams()" data-testid="wizard-create-quote">
+                    Full Quote Form
                   </a>
                   <a mat-stroked-button [routerLink]="['/deals']" data-testid="wizard-link-opportunities">
                     Browse Opportunities
@@ -491,35 +497,48 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
                   <a mat-stroked-button [routerLink]="['/quotes']" data-testid="wizard-link-quotes">
                     Browse Quotes
                   </a>
-                  <button
-                    mat-stroked-button
-                    type="button"
-                    [disabled]="!canAdvance()"
-                    (click)="onAdvance()"
-                    data-testid="wizard-advance-btn"
-                  >
-                    Continue
-                  </button>
                 </div>
-              </form>
-            </mat-card-content>
+              </mat-card-actions>
+            </form>
           </mat-card>
         }
       }
     </div>
   `,
   styles: [`
-    .wizard-shell { display: flex; flex-direction: column; gap: var(--crm-space-4, 1rem); padding: var(--crm-space-4, 1rem); }
-    .header-actions, .recovery-actions, .stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--crm-space-2, 0.5rem); }
-    .wizard-progress { background: var(--crm-color-surface, #fff); border: 1px solid var(--crm-color-border, #e2e8f0); border-radius: var(--crm-radius-md, 0.5rem); padding: var(--crm-space-3, 0.75rem); }
-    .wizard-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--crm-space-2, 0.5rem); list-style: none; margin: 0; padding: 0; }
-    .wizard-step-btn { width: 100%; display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-radius: var(--crm-radius-sm, 0.375rem); border: 1px solid var(--crm-color-border, #cbd5e1); background: transparent; color: var(--crm-color-text, #0f172a); cursor: pointer; font: inherit; text-align: left; }
-    .wizard-step-btn:focus-visible { outline: 2px solid var(--crm-color-primary, #0176d3); outline-offset: 2px; }
-    .wizard-step-btn.is-current { border-color: var(--crm-color-primary, #0176d3); background: var(--crm-color-primary-subtle, rgba(1, 118, 211, 0.08)); font-weight: 600; }
-    .wizard-step-btn.is-complete { border-color: var(--crm-color-success, #2e844a); }
-    .wizard-step-btn.is-disabled { opacity: 0.55; cursor: not-allowed; }
-    .step-index { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--crm-color-surface-muted, #f1f5f9); font-size: 0.8rem; font-weight: 600; flex-shrink: 0; }
-    .wizard-step-btn.is-current .step-index { background: var(--crm-color-primary, #0176d3); color: var(--crm-color-on-primary, #fff); }
+    .wizard-shell { display: flex; flex-direction: column; gap: 1rem; padding: 1rem 1.5rem 2rem; container-type: inline-size; }
+    .header-actions, .recovery-actions, .stage-actions, .draft-actions, .stage-subtitle {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+    }
+    .wizard-steps {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.5rem; list-style: none; margin: 0; padding: 0;
+    }
+    @container (max-width: 58rem) {
+      .wizard-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @container (max-width: 32rem) {
+      .wizard-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wizard-step-btn { overflow-wrap: anywhere; }
+    }
+    .wizard-step-btn {
+      width: 100%; height: 100%; display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.625rem 0.75rem; border-radius: var(--crm-radius-md, 0.5rem);
+      border: 1px solid var(--crm-border-subtle, #d8dde6);
+      background: var(--crm-surface, #fff); color: var(--crm-text-muted, #5c6a7a);
+      cursor: pointer; font: inherit; font-weight: 500; text-align: left;
+    }
+    .wizard-step-btn mat-icon { flex-shrink: 0; font-size: 1.125rem; width: 1.125rem; height: 1.125rem; }
+    .wizard-step-btn:focus-visible { outline: 2px solid var(--crm-brand, #0176d3); outline-offset: 2px; }
+    .wizard-step-btn.is-complete {
+      border-color: var(--crm-success, #2e844a); background: var(--crm-success-subtle, #edf7f0);
+      color: var(--crm-success-strong, #194e31);
+    }
+    .wizard-step-btn.is-current {
+      border-color: var(--crm-brand, #0176d3); background: var(--crm-brand-subtle, #eef4ff);
+      color: var(--crm-brand-strong, #014486); font-weight: 600;
+    }
+    .wizard-step-btn.is-disabled { cursor: not-allowed; }
     .refusal-banner, .notice-banner, .stage-error-banner { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: var(--crm-radius-md, 0.5rem); }
     .refusal-banner { background: var(--crm-status-warning-bg, #fef3c7); border: 1px solid var(--crm-status-warning-border, #f59e0b); color: var(--crm-status-warning-ink, #78350f); }
     .notice-banner { background: var(--crm-status-info-bg, #eff6ff); border: 1px solid var(--crm-status-info-border, #93c5fd); color: var(--crm-status-info-ink, #1e3a8a); }
@@ -528,18 +547,17 @@ function formatShellHttpError(err: unknown, fallback = 'Unable to create draft q
     .loading-body { display: flex; align-items: center; gap: 1rem; padding: 1rem 0; }
     .alert-heading { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
     .alert-heading h2 { margin: 0; font-size: 1.1rem; }
-    .stage-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
-    .stage-header h2 { margin: 0.125rem 0 0; font-size: 1.2rem; }
-    .stage-eyebrow { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--crm-color-text-muted, #475569); }
-    .stage-status-chip { padding: 0.25rem 0.6rem; border-radius: 999px; background: var(--crm-color-surface-muted, #f1f5f9); font-size: 0.8rem; font-weight: 600; }
+    .stage-subtitle { gap: 0.75rem; margin-top: 0.25rem; color: var(--crm-text-muted, #5c6a7a); font-size: 0.875rem; }
     .quote-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
     .quote-facts dt { font-size: 0.75rem; color: var(--crm-color-text-muted, #475569); }
     .quote-facts dd { margin: 0.125rem 0 0; font-weight: 600; }
-    .context-summary { font-weight: 600; margin-bottom: 0.25rem; }
-    .s1-create-form { display: flex; flex-direction: column; gap: 0.85rem; margin-top: 0.75rem; }
-    .s1-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
-    .s1-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--crm-color-text-muted, #475569); }
-    .s1-field input { padding: 0.45rem 0.6rem; border: 1px solid var(--crm-color-border, #cbd5e1); border-radius: var(--crm-radius-sm, 0.375rem); background: var(--crm-color-surface, #fff); color: var(--crm-color-text, #0f172a); font: inherit; }
+    .draft-actions { justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem 1rem; }
+    .s1-field-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: 0.75rem 1rem; margin-top: 0.75rem;
+    }
+    .s1-field-grid mat-form-field { min-width: 0; }
+    @media (max-width: 600px) { .wizard-shell { padding: 0.75rem; } }
   `],
 })
 export class QuoteWizardShellComponent {
@@ -566,11 +584,22 @@ export class QuoteWizardShellComponent {
   readonly s1DurationMonths = signal(12);
   readonly creatingDraft = signal(false);
 
-  readonly canCreateDraft = computed<boolean>(
-    () =>
-      !this.creatingDraft() &&
-      this.s1Name().trim().length > 0 &&
-      this.s1CustomerExternalId().trim().length > 0,
+  readonly hasDraftInput = computed(() =>
+    !!this.s1Name() || !!this.s1CustomerExternalId() ||
+    this.s1Currency() !== 'USD' || this.s1DurationMonths() !== 12,
+  );
+
+  readonly draftGuidance = computed(() => {
+    if (!this.s1Name().trim()) return 'Enter a quote name.';
+    if (!this.s1CustomerExternalId().trim()) return 'Enter the customer external ID.';
+    if (!/^[a-zA-Z]{3}$/.test(this.s1Currency())) return 'Enter a three-letter currency code, such as USD.';
+    const months = this.s1DurationMonths();
+    if (!Number.isSafeInteger(months) || months < 1) return 'Enter a whole number of months greater than zero.';
+    return null;
+  });
+
+  readonly canCreateDraft = computed(() =>
+    !this.creatingDraft() && !this.hasBlockingErrorState() && !this.activeQuoteId() && !this.draftGuidance(),
   );
 
   readonly effectiveRefusal = computed<WizardRefusal | null>(() => {
@@ -652,18 +681,6 @@ export class QuoteWizardShellComponent {
     return this.stages.find((s) => s.id === active) ?? this.currentStageMeta();
   });
 
-  readonly headerTitle = computed<string>(() => {
-    const quote = this.wizard.quote();
-    if (quote?.name) {
-      return quote.name;
-    }
-    const ctx = this.entryContext();
-    if (ctx.valid && ctx.customerName) {
-      return `Guided Quote Wizard — ${ctx.customerName}`;
-    }
-    return 'Guided Quote Wizard';
-  });
-
   readonly errorHeading = computed<string>(() => {
     if (this.routeIdInvalid()) {
       return 'Invalid quote reference';
@@ -704,6 +721,10 @@ export class QuoteWizardShellComponent {
     }
     return true;
   });
+
+  readonly isGuidance = computed(() =>
+    this.effectiveRefusal() === 'STALE_PRICE' || this.effectiveRefusal() === 'APPROVAL_PENDING',
+  );
 
   readonly refusalMessage = computed<string>(() => {
     const refusal = this.effectiveRefusal();
@@ -812,14 +833,12 @@ export class QuoteWizardShellComponent {
   }
 
   isStepDisabled(index: number): boolean {
+    if (this.wizard.stage() === 'TERMINAL') return true;
     if (this.routeIdInvalid() || this.hasBlockingErrorState() || this.isUnavailable()) {
       return index > 0;
     }
-    const current = this.currentStageIndex();
-    if (index <= current) {
-      return false;
-    }
-    return !this.canAdvance() || index > current + 1;
+    // Only a saved change to the quote can unlock the next stage.
+    return index > this.currentStageIndex();
   }
 
   onStepKeydown(event: KeyboardEvent, index: number): void {
@@ -845,11 +864,15 @@ export class QuoteWizardShellComponent {
   onSelectStep(stageId: WizardStageMeta['id'], index: number): void {
     this.focusedStepIndex.set(index);
     if (this.isStepDisabled(index)) {
+      if (this.wizard.stage() === 'TERMINAL') return;
+      const label = this.stages[index].label;
       const refusal = this.effectiveRefusal();
       this.navigationNotice.set(
-        refusal
-          ? `Cannot advance to ${stageId}: ${REFUSAL_COPY[refusal]}`
-          : `Complete ${this.currentStageMeta().label} before moving to ${stageId}.`,
+        !this.activeQuoteId() && !this.hasBlockingErrorState()
+          ? 'Create a draft quote before configuring products.'
+          : refusal
+            ? `Cannot advance to ${label}. ${REFUSAL_COPY[refusal]}`
+            : `Complete ${this.currentStageMeta().label} before moving to ${label}.`,
       );
       return;
     }
@@ -927,6 +950,21 @@ export class QuoteWizardShellComponent {
     this.stageErrorMessage.set(null);
   }
 
+  onReset(): void {
+    if (this.creatingDraft()) return;
+    this.s1Name.set('');
+    this.s1CustomerExternalId.set('');
+    this.s1Currency.set('USD');
+    this.s1DurationMonths.set(12);
+    this.navigationNotice.set(null);
+    this.stageErrorMessage.set(null);
+    this.focusedStepIndex.set(0);
+    if (this.entryContext().hasParams || this.routeIdInvalid()) {
+      this.entryContext.set(parseEntryContext({}));
+      void this.router.navigate(['/cpq-wizard']);
+    }
+  }
+
   onS1NameInput(event: Event): void {
     this.s1Name.set((event.target as HTMLInputElement | null)?.value ?? '');
   }
@@ -940,8 +978,7 @@ export class QuoteWizardShellComponent {
   }
 
   onS1DurationInput(event: Event): void {
-    const raw = Number((event.target as HTMLInputElement | null)?.value);
-    this.s1DurationMonths.set(Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 12);
+    this.s1DurationMonths.set((event.target as HTMLInputElement).valueAsNumber);
   }
 
   onCreateDraftQuote(event: Event): void {
@@ -954,9 +991,10 @@ export class QuoteWizardShellComponent {
       name: this.s1Name().trim(),
       customerExternalId: this.s1CustomerExternalId().trim(),
       currency: this.s1Currency().trim().toUpperCase() || 'USD',
-      durationInMonths: Math.max(1, Math.floor(this.s1DurationMonths() || 12)),
+      durationInMonths: this.s1DurationMonths(),
       ...(ctx.valid && ctx.dealUuid ? { dealExternalId: ctx.dealUuid } : {}),
     };
+    this.navigationNotice.set(null);
     this.creatingDraft.set(true);
     this.stageErrorMessage.set(null);
     this.quoteService
