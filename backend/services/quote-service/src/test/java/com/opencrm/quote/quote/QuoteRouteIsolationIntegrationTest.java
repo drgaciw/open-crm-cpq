@@ -70,6 +70,7 @@ class QuoteRouteIsolationIntegrationTest {
     @EntityScan(basePackages = "com.opencrm.quote")
     @EnableJpaRepositories(basePackages = {"com.opencrm.quote.quote", "com.opencrm.quote.lineitem"})
     static class App {
+        @Bean QuotePoolPricing poolPricing() { return mock(QuotePoolPricing.class); }
         @Bean
         QuoteContinuationService continuationService() {
             return mock(QuoteContinuationService.class);

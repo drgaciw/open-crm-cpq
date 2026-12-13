@@ -78,6 +78,13 @@ public class Quote extends BaseEntity {
     @Builder.Default
     private int durationInMonths = 12;
 
+    /** Server-managed policy pin. Null means ordinary pricing, never inferred from a seller request. */
+    @Column(name = "pool_version", length = 128)
+    private String poolVersion;
+
+    @Column(name = "pool_input_hash", length = 64)
+    private String poolInputHash;
+
     @Column(name = "start_date")
     private LocalDate startDate;
 

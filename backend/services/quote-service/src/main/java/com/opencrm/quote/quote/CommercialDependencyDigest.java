@@ -53,6 +53,10 @@ public final class CommercialDependencyDigest {
         Objects.requireNonNull(quote, "quote");
         StringBuilder canonical = new StringBuilder(256);
         appendField(canonical, "schema", SCHEMA_TAG);
+        if (quote.getPoolVersion() != null) {
+            appendField(canonical, "poolVersion", quote.getPoolVersion());
+            appendField(canonical, "poolInputHash", quote.getPoolInputHash());
+        }
         appendField(canonical, "currency", quote.getCurrency());
         appendField(canonical, "region", quote.getRegion());
         appendField(canonical, "durationInMonths", String.valueOf(quote.getDurationInMonths()));

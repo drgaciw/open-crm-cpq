@@ -5,6 +5,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.config.GlobalExceptionHandler;
 import com.opencrm.quote.quote.Quote;
+import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.ramp.RampScheduleGuard;
 import com.opencrm.security.OpenCrmActorAutoConfiguration;
@@ -63,6 +64,7 @@ class QuotePolicyEvaluationEndpointTest {
     @ImportAutoConfiguration({OpenCrmSecurityAutoConfiguration.class, OpenCrmActorAutoConfiguration.class})
     @Import({TestJwtDecoderConfiguration.class, ApprovalController.class, GlobalExceptionHandler.class})
     static class App implements WebMvcConfigurer {
+        @Bean QuotePoolPricing poolPricing() { return Mockito.mock(QuotePoolPricing.class); }
         @Bean
         QuoteRepository quoteRepository() {
             return Mockito.mock(QuoteRepository.class);

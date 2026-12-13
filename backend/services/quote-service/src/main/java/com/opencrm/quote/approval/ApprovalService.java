@@ -57,6 +57,9 @@ public class ApprovalService {
     private final boolean legacyLocalReadEnabled;
     private final com.opencrm.quote.ramp.RampScheduleGuard rampScheduleGuard;
     private final QuotePolicyEvaluation quotePolicyEvaluation;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.opencrm.quote.quote.QuotePoolPricing poolPricing;
+
 
     @Autowired
     public ApprovalService(
@@ -151,6 +154,7 @@ public class ApprovalService {
             );
         }
 
+        if (quote.getPoolVersion() != null) poolPricing.verifySubmission(quote);
         String fingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote);
         com.opencrm.quote.ramp.RampGovernanceDto governance = com.opencrm.quote.ramp.RampPricingSnapshot.governance(quote);
         if (governance != null) {

@@ -58,6 +58,13 @@ public class RestClientConfig {
         return new HttpRenewalPolicyClient(subscriptionScheduleRestClient);
     }
 
+    @Bean("poolPricingRestClient")
+    public RestClient poolPricingRestClient(@Value("${services.pricing.url}") String pricingServiceUrl,
+                                            OutboundAuth outboundAuth) {
+        return RestClient.builder().baseUrl(pricingServiceUrl).requestFactory(createRequestFactory())
+                .requestInterceptor(outboundAuth.serviceToken()).build();
+    }
+
     /** pricing {@code /api/v1/pricing/**}: user-initiated, so the caller's token is relayed. */
     @Bean("pricingRestClient")
     public RestClient pricingRestClient(@Value("${services.pricing.url}") String pricingServiceUrl,

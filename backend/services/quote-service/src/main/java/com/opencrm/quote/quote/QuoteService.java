@@ -79,6 +79,9 @@ public class QuoteService {
     private final CurrentActor currentActor;
     private final RampScheduleGuard rampScheduleGuard;
     private QuoteContinuationService continuationService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private QuotePoolPricing poolPricing;
+
     /** DRG-451. Validity is judged on the UTC date; tests pin it with a fixed clock. */
     private Clock clock = Clock.systemUTC();
 
@@ -291,6 +294,12 @@ public class QuoteService {
         }
 
         rampScheduleGuard.refuseIfStale(quote);
+        if (quote.getPoolVersion() != null) {
+            poolPricing.verifySubmission(quote);
+            if (quote.getApprovalTier() != null) {
+                throw new BusinessException("Submit pooled quote for tiered approval", HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
+            }
+        }
         assertConfigurationPreflight(quote.getLineItems());
 
         quote.setStatus(QuoteStatus.IN_REVIEW);
@@ -737,7 +746,8 @@ public class QuoteService {
                 .tenantId(QuoteTenantResolver.currentTenantId())
                 .notes(original.getNotes())
                 .rampScheduleStale(original.isRampScheduleStale())
-                .priceStale(original.isPriceStale() || original.isRampScheduleStale())
+                .poolVersion(original.getPoolVersion())
+                .priceStale(original.getPoolVersion() != null || original.isPriceStale() || original.isRampScheduleStale())
                 .build();
 
         Quote saved = quoteRepository.save(cloned);
@@ -768,6 +778,9 @@ public class QuoteService {
                     .lineNumber(source.getLineNumber())
                     .configurationHash(source.getConfigurationHash())
                     .groupName(source.getGroupName())
+                    .poolBundleId(source.getPoolBundleId())
+                    .serviceStart(source.getServiceStart())
+                    .serviceEndExclusive(source.getServiceEndExclusive())
                     .notes(source.getNotes())
                     .metadata(source.getMetadata())
                     .sourceSubscriptionLineUuid(source.getSourceSubscriptionLineUuid())
@@ -820,6 +833,10 @@ public class QuoteService {
             throw new BusinessException("Accepted quote pricing is immutable; create a new version",
                     HttpStatus.CONFLICT, "QUOTE_NOT_EDITABLE");
         }
+        if (quote.getPoolVersion() != null && (quote.getTargetSubscriptionNumber() != null
+                || !EDITABLE_STATUSES.contains(quote.getStatus()))) {
+            throw new BusinessException("Pooled pricing requires an editable flat quote", "QUOTE_NOT_EDITABLE");
+        }
         String previousFingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote);
         boolean previouslyRequired = com.opencrm.quote.ramp.RampPricingSnapshot.read(quote.getPricingWaterfallJson()).hasNonNull("rampGovernance");
         ApprovalState previousApproval = quote.getApprovalState();
@@ -851,8 +868,9 @@ public class QuoteService {
             return quoteMapper.toDto(saved);
         }
 
-        Map<String, Object> pricingContext = buildPricingContext(quote, lineItems);
-        PricingExecuteView pricingData = fetchPricingData(pricingContext);
+        PricingExecuteView pricingData = quote.getPoolVersion() == null
+                ? fetchPricingData(buildPricingContext(quote, lineItems))
+                : poolPricing.calculate(quote, lineItems);
         Map<String, ArrayDeque<PricingLineResultView>> pricingResultByLine =
                 indexLineResults(pricingData.getLineResults());
         refuseUnpricedSchedules(lineItems, pricingResultByLine);

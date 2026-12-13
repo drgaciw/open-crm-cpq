@@ -29,6 +29,8 @@ public interface QuoteRepository extends JpaRepository<Quote, Long>, JpaSpecific
 
     Optional<Quote> findByQuoteNumberAndDeletedFalse(String quoteNumber);
 
+    Optional<Quote> findByQuoteNumberAndTenantIdAndDeletedFalse(String quoteNumber, String tenantId);
+
     Page<Quote> findByDeletedFalse(Pageable pageable);
 
     Page<Quote> findByStatusAndDeletedFalse(QuoteStatus status, Pageable pageable);

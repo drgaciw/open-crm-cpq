@@ -36,6 +36,9 @@ public interface QuoteLineItemMapper {
     @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "lineNumber", ignore = true)
     @Mapping(target = "groupName", ignore = true)
+    @Mapping(target = "poolBundleId", ignore = true)
+    @Mapping(target = "serviceStart", ignore = true)
+    @Mapping(target = "serviceEndExclusive", ignore = true)
     QuoteLineItem toEntity(LineItemCreateRequest request);
 
     @Mapping(target = "schedule", expression = "java(RampScheduleViews.toDto(lineItem))")
@@ -70,6 +73,9 @@ public interface QuoteLineItemMapper {
     @Mapping(target = "lineNumber", ignore = true)
     @Mapping(target = "configurationHash", ignore = true)
     @Mapping(target = "groupName", ignore = true)
+    @Mapping(target = "poolBundleId", ignore = true)
+    @Mapping(target = "serviceStart", ignore = true)
+    @Mapping(target = "serviceEndExclusive", ignore = true)
     void updateEntity(LineItemCreateRequest request, @MappingTarget QuoteLineItem lineItem);
 
     List<QuoteLineItemDto> toDtoList(List<QuoteLineItem> lineItems);
