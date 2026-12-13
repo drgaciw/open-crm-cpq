@@ -1,0 +1,79 @@
+# Writes the rotated Maven cache into the default-branch scope.
+#
+# pr-check.yml saves this key only on a green pull_request run. That save is
+# scoped to refs/pull/<n>/merge, so other pull requests never see an exact
+# hit and fall back to the setup-java entry. A push or schedule run whose
+# ref is refs/heads/main writes the key other pull requests can restore.
+#
+# ci.yml stays schedule and workflow_dispatch only (Option B; the drift check
+# rejects a push trigger there) and its Backend Unit job does not save this
+# key. main-verify.yml keeps its self-hosted runner and its job-local
+# repository. This workflow does not define workflow_dispatch.
+name: Maven cache seed
+
+on:
+  push:
+    branches: [main]
+    paths:
+      # Same inputs as the cache key hash, plus this workflow and the resolve
+      # script, so the merge that adds the seeder runs it.
+      - "**/pom.xml"
+      - "**/.mvn/wrapper/maven-wrapper.properties"
+      - "**/.mvn/extensions.xml"
+      - ".github/workflows/maven-m2-cache.yml"
+      - "scripts/ci/resolve-backend-unit-deps.sh"
+  schedule:
+    # Same nightly as ci.yml (github_actions.trigger.schedule_cron).
+    - cron: '17 2 * * *'
+
+permissions:
+  contents: read
+
+# One writer for this ref. A second run waits, then restores the exact key
+# and skips the save. Cancelling an in-progress run could drop the save.
+concurrency:
+  group: maven-m2-cache-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  seed-maven-cache:
+    name: Seed default-branch Maven cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: temurin
+      # Same path, key, and restore-keys as Backend Unit in pr-check.yml.
+      # cache-hit is true only for an exact primary-key hit. Do not point
+      # maven.repo.local at RUNNER_TEMP: the warm script refuses that, and
+      # the saved path would not match the one pull requests restore.
+      - name: Restore Maven repository cache
+        id: m2-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: maven-m2-${{ runner.os }}-x64-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties', '**/.mvn/extensions.xml') }}-surefire-provider-1
+          restore-keys: |
+            maven-m2-${{ runner.os }}-x64-
+            setup-java-${{ runner.os }}-x64-maven-
+      # An exact hit is immutable, so warming or resolving cannot update it.
+      # Those steps run only when a save is still possible (miss or restore-keys).
+      - name: Warm Surefire JUnit Platform provider
+        if: success() && steps.m2-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/warm-surefire-provider.sh
+      - name: Resolve Backend Unit dependencies
+        if: success() && steps.m2-cache.outputs.cache-hit != 'true'
+        run: bash scripts/ci/resolve-backend-unit-deps.sh
+      - name: Save Maven repository cache
+        if: success() && steps.m2-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /home/runner/.m2/repository
+          key: ${{ steps.m2-cache.outputs.cache-primary-key }}
