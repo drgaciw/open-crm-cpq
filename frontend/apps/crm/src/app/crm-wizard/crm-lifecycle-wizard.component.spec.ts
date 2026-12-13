@@ -35,7 +35,7 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders all 5 SLDS2 lifecycle stages and shows refusal banner on empty SUSPECT context', () => {
+  it('renders all 5 SLDS2 lifecycle stages without a premature refusal banner on empty SUSPECT context', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="crm-wizard-stage-SUSPECT"]')?.getAttribute('aria-current')).toBe('step');
     expect(el.querySelector('[data-testid="crm-wizard-stage-PROSPECT"]')).toBeTruthy();
@@ -43,13 +43,26 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     expect(el.querySelector('[data-testid="crm-wizard-stage-QUALIFIED_CONTACT"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="crm-wizard-stage-OPPORTUNITY"]')).toBeTruthy();
 
-    const refusal = el.querySelector('[data-testid="crm-wizard-refusal"]');
-    expect(refusal).toBeTruthy();
-    expect(refusal?.textContent).toContain('MISSING_ORGANIZATION');
-    expect(refusal?.textContent).toContain('MISSING_CONTACT_EMAIL');
+    expect(el.querySelector('[data-testid="crm-wizard-refusal"]')).toBeNull();
+    expect(el.querySelector('[data-testid="crm-wizard-start-hint"]')?.textContent).toContain(
+      'Enter an organization name',
+    );
 
     const advanceBtn = el.querySelector<HTMLButtonElement>('[data-testid="crm-wizard-advance"]');
     expect(advanceBtn?.disabled).toBe(true);
+  });
+
+  it('shows human-readable guidance banner once partial context is entered without leaking raw refusal codes', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    store.patchContext({ organizationName: 'Acme Corp' });
+    fixture.detectChanges();
+
+    const banner = el.querySelector('[data-testid="crm-wizard-refusal"]');
+    expect(banner).toBeTruthy();
+    expect(banner?.getAttribute('role')).toBe('status');
+    expect(banner?.querySelector('[data-refusal-code="MISSING_CONTACT_EMAIL"]')).toBeTruthy();
+    expect(banner?.textContent).toContain('Add a valid contact email');
+    expect(banner?.textContent).not.toContain('MISSING_CONTACT_EMAIL');
   });
 
   it('updates derived stage reactively via signals and advances from PROSPECT -> LEAD -> QUALIFIED_CONTACT -> OPPORTUNITY', () => {
@@ -69,7 +82,9 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     fixture.detectChanges();
 
     expect(store.state().stage).toBe('LEAD');
-    expect(el.querySelector('[data-testid="crm-wizard-refusal"]')?.textContent).toContain('LEAD_NOT_QUALIFIED');
+    const leadGuidance = el.querySelector('[data-testid="crm-wizard-refusal"]');
+    expect(leadGuidance?.querySelector('[data-refusal-code="LEAD_NOT_QUALIFIED"]')).toBeTruthy();
+    expect(leadGuidance?.textContent).toContain('Qualify the lead');
 
     store.patchContext({ leadStatus: 'QUALIFIED' });
     fixture.detectChanges();
@@ -82,7 +97,7 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     expect(el.querySelector('[data-testid="crm-wizard-stage-OPPORTUNITY"]')?.getAttribute('aria-current')).toBe('step');
   });
 
-  it('resumes wizard state from URL query parameters and surfaces IDENTITY_SUPPRESSED refusal', () => {
+  it('resumes wizard state from URL query parameters and surfaces IDENTITY_SUPPRESSED refusal as an alert', () => {
     const el = fixture.nativeElement as HTMLElement;
     queryParams$.next(
       convertToParamMap({
@@ -96,7 +111,10 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     expect(store.state().stage).toBe('QUALIFIED_CONTACT');
     expect(store.state().canAdvance).toBe(false);
     const refusal = el.querySelector('[data-testid="crm-wizard-refusal"]');
-    expect(refusal?.textContent).toContain('IDENTITY_SUPPRESSED');
+    expect(refusal?.getAttribute('role')).toBe('alert');
+    expect(refusal?.querySelector('[data-refusal-code="IDENTITY_SUPPRESSED"]')).toBeTruthy();
+    expect(refusal?.textContent).toContain('Identity is suppressed');
+    expect(refusal?.textContent).not.toContain('IDENTITY_SUPPRESSED');
   });
 
   it('renders Opportunities copy and canonical links including /deals and /quotes/wizard', () => {

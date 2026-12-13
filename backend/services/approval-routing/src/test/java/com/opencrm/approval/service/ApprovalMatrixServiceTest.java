@@ -545,6 +545,44 @@ class ApprovalMatrixServiceTest {
         verify(requests, never()).save(any());
     }
 
+    @Test
+    @DisplayName("dev mode without a JWT lists pending quote approvals unscoped while a JWT without tid is still 403")
+    void devModeInboxWithoutJwtListsUnscopedWhileJwtWithoutTidRemainsForbidden() {
+        ApprovalMatrixService devService = new ApprovalMatrixService(
+                matrices, requests, mapper, outbox,
+                new CurrentActor("service:approval-routing", true));
+        ApprovalRequest quoteRow = ApprovalRequest.builder()
+                .quoteId("42")
+                .approvalType(com.opencrm.approval.domain.ApprovalType.QUOTE)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier("DEAL_DESK")
+                .requesterId("someone-else")
+                .build();
+        quoteRow.setId(1L);
+        ApprovalRequest amendmentRow = ApprovalRequest.builder()
+                .quoteId("42")
+                .approvalType(com.opencrm.approval.domain.ApprovalType.CONTRACT_MODIFICATION)
+                .status(ApprovalStatus.PENDING)
+                .approvalTier("DEAL_DESK")
+                .requesterId("someone-else")
+                .build();
+        amendmentRow.setId(2L);
+        when(requests.findByStatus(ApprovalStatus.PENDING)).thenReturn(List.of(quoteRow, amendmentRow));
+
+        MatrixSessions.clear();
+        assertThat(devService.listPendingApprovals(null, null))
+                .extracting(ApprovalRequestDto::getId)
+                .containsExactly(1L);
+
+        MatrixSessions.user("desk-no-tid", null, "DealDesk");
+        assertThatThrownBy(() -> devService.listPendingApprovals(null, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getStatus(),
+                        ex -> ((BusinessException) ex).getErrorCode(),
+                        Throwable::getMessage)
+                .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
+    }
+
     /** Runs the call with matrix 9 missing, then with matrix 9 owned by tenant B; both must fail identically (404). */
     private void assertNoMatrixOracle(Runnable call) {
         when(matrices.findByIdAndDeletedFalse(9L)).thenReturn(Optional.empty());
