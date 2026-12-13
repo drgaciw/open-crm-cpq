@@ -592,13 +592,21 @@ export async function installWizardMocks(page, baseUrl) {
         return fulfillJson(200, cloneJson(quote));
       }
 
-      // POST /api/v1/quotes/:id/submit
-      if (suffix === '/submit' && method === 'POST') {
-        quote.status = 'IN_REVIEW';
-        quote.approvalState = 'NONE';
-        quote.version = Number(quote.version ?? 1) + 1;
+      // Approval routing is server-derived. The client then reads the updated quote.
+      if (suffix === '/approvals' && method === 'POST') {
+        const body = request.postDataJSON() ?? {};
+        if (body.expectedVersion !== quote.version || Object.keys(body).length !== 1) {
+          return fulfillJson(400, { message: 'Expected only the current quote version' });
+        }
+        quote.status = 'PENDING_APPROVAL';
+        quote.approvalState = 'PENDING';
+        quote.approvalTier = 'SALES_VP';
+        quote.version += 1;
         quote.updatedAt = nowIso();
-        return fulfillJson(200, cloneJson(quote));
+        return fulfillJson(200, {
+          id: 701, uuid: 'apr-701', quoteId, tier: quote.approvalTier,
+          status: 'PENDING', requestedBy: 'rep-1', createdAt: quote.updatedAt,
+        });
       }
 
       // POST /api/v1/quotes/:id/approve
@@ -759,7 +767,7 @@ async function runMockJourneys(page, baseUrl) {
     'J1',
     'Happy Path (Context -> Configure -> Price -> Approval -> Accept -> Handoff)',
     async () => {
-      const entryUrl = `${baseUrl}/quotes/wizard?source=opportunity&dealId=101&organizationId=55&customerName=Acme%20Corp`;
+      const entryUrl = `${baseUrl}/cpq-wizard?source=opportunity&dealId=101&organizationId=55&customerName=Acme%20Corp`;
       await page.goto(entryUrl, { waitUntil: 'domcontentloaded' });
 
       await waitForTestId(page, 'wizard-empty-context');
@@ -819,13 +827,19 @@ async function runMockJourneys(page, baseUrl) {
         `Expected calculated currency total, got: ${totalText}`,
       );
 
-      // S4 Submit -> Approval stage (IN_REVIEW) -> Approve -> Send -> Accept
+      // S4 submits to the inbox. The approval decision happens outside the wizard.
       await pricingSubmitBtn.click();
-      await waitForTestId(page, 'wizard-approval-stage');
-
-      const approveBtn = page.getByTestId('approval-approve-btn');
-      await waitForEnabled(approveBtn);
-      await approveBtn.click();
+      await waitForTestId(page, 'approval-pending-panel');
+      const quoteId = Number(await page.getByTestId('wizard-quote-id').innerText());
+      const pending = mocks.quotes.get(quoteId);
+      assertCondition(pending?.status === 'PENDING_APPROVAL', 'Expected a pending approval');
+      pending.status = 'APPROVED';
+      pending.approvalState = 'APPROVED';
+      pending.version += 1;
+      pending.updatedAt = nowIso();
+      await page.getByTestId('wizard-refresh').click();
+      await waitForTestId(page, 'wizard-acknowledge');
+      await page.getByTestId('wizard-acknowledge').click();
 
       await waitForTestId(page, 'approval-ready-panel');
       const sendBtn = page.getByTestId('approval-send-btn');
@@ -1025,7 +1039,7 @@ async function runMockJourneys(page, baseUrl) {
     });
 
     mocks.injectOnce(
-      (method, pathname) => method === 'POST' && pathname === `/api/v1/quotes/${seeded.id}/submit`,
+      (method, pathname) => method === 'POST' && pathname === `/api/v1/quotes/${seeded.id}/approvals`,
       ({ quotes: quoteMap }) => {
         const current = quoteMap.get(seeded.id);
         if (current) {
