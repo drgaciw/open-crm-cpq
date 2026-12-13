@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.pricing.contracted.ContractedPriceLookup;
 import com.opencrm.pricing.cost.CostBasisLookup;
+import com.opencrm.pricing.cost.JpaCostBasisLookup;
 import com.opencrm.pricing.customer.Customer;
 import com.opencrm.pricing.customer.CustomerRepository;
 import com.opencrm.pricing.PricingServiceApplication;
@@ -12,6 +13,8 @@ import com.opencrm.pricing.execution.PricingAuditLogRepository;
 import com.opencrm.pricing.execution.PricingContextValidator;
 import com.opencrm.pricing.execution.PricingExecutionService;
 import com.opencrm.pricing.execution.QuantityPoolingConfiguration;
+import com.opencrm.pricing.execution.margin.MarginProperties;
+import com.opencrm.pricing.execution.margin.MarginSource;
 import com.opencrm.pricing.integration.pricebook.PriceBookResolutionClient;
 import com.opencrm.pricing.integration.pricebook.ProductEntryResolveDto;
 import com.opencrm.pricing.integration.pricebook.ResolveBatchResponse;
@@ -107,7 +110,24 @@ class QuantityPoolingInertBeanTest {
 
         new ApplicationContextRunner()
                 .withUserConfiguration(QuantityPoolingConfiguration.class, ActiveCollaborators.class)
-                .withPropertyValues("opencrm.pricing.pooling.enabled=true")
+                .withPropertyValues("opencrm.pricing.pooling.enabled=true",
+                        "opencrm.pricing.pooling.quote-client-id=quote-app",
+                        "opencrm.pricing.pooling.schedules[0].tenant-id=tenant-a",
+                        "opencrm.pricing.pooling.schedules[0].account=AC",
+                        "opencrm.pricing.pooling.schedules[0].channel=DIRECT",
+                        "opencrm.pricing.pooling.schedules[0].region=NA",
+                        "opencrm.pricing.pooling.schedules[0].currency=USD",
+                        "opencrm.pricing.pooling.schedules[0].version=v1",
+                        "opencrm.pricing.pooling.schedules[0].procedure-key=standard",
+                        "opencrm.pricing.pooling.schedules[0].procedure-version=3",
+                        "opencrm.pricing.pooling.schedules[0].unit=SEAT",
+                        "opencrm.pricing.pooling.schedules[0].qualifiers=SUBSCRIPTION",
+                        "opencrm.pricing.pooling.schedules[0].recipients=SUBSCRIPTION",
+                        "opencrm.pricing.pooling.schedules[0].tiers[0].tier-id=T100",
+                        "opencrm.pricing.pooling.schedules[0].tiers[0].from-quantity=100",
+                        "opencrm.pricing.pooling.schedules[0].tiers[0].discount-rate=0.1",
+                        "opencrm.pricing.pooling.schedules[0].ceiling=0.4",
+                        "opencrm.pricing.pooling.schedules[0].minimum-margin=0.1")
                 .run(ctx -> {
                     assertThat(ctx).hasSingleBean(QuantityPooling.class);
                     assertThat(ctx.getBean(QuantityPooling.class).isInert()).isFalse();
@@ -167,7 +187,7 @@ class QuantityPoolingInertBeanTest {
 
     private static PricingLineRequest pooledLine() {
         return PricingLineRequest.builder().productExternalId("A").quantity(3)
-                .pool(new PoolLine("1", "seats-v1", "DIRECT", "b", "g", JAN, JAN.plusMonths(1)))
+                .pool(new PoolLine("1", "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, JAN.plusMonths(1)))
                 .build();
     }
 
@@ -196,7 +216,14 @@ class QuantityPoolingInertBeanTest {
 
         @Bean
         CostBasisLookup costs() {
-            return mock(CostBasisLookup.class);
+            return mock(JpaCostBasisLookup.class);
+        }
+
+        @Bean
+        MarginProperties margins() {
+            MarginProperties properties = new MarginProperties();
+            properties.setSource(MarginSource.COST_BASIS);
+            return properties;
         }
 
         @Bean

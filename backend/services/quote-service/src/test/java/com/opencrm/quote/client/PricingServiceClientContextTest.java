@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringJUnitConfig(classes = {
         RestClientConfig.class,
         PricingServiceClient.class,
+        PoolPricingClient.class,
         OpenCrmOutboundAuthAutoConfiguration.class
 })
 @TestPropertySource(properties = {
@@ -48,6 +49,8 @@ class PricingServiceClientContextTest {
     @DisplayName("loads pricing, configuration, approval, subscription clients, and PricingServiceClient")
     void loadsNamedRestClientsAndPricingServiceClient() {
         assertThat(pricingServiceClient).isNotNull();
+        assertThat(context.getBean(PoolPricingClient.class)).isNotNull();
+        assertThat(context.getBean("poolPricingRestClient", RestClient.class)).isNotSameAs(pricingRestClient);
         assertThat(pricingRestClient).isNotNull();
         assertThat(context.getBean("pricingRestClient", RestClient.class)).isSameAs(pricingRestClient);
         assertThat(context.getBean("configurationEngineRestClient", RestClient.class)).isNotNull();
@@ -57,7 +60,7 @@ class PricingServiceClientContextTest {
         assertThat(context.getBean(AssetReadClient.class)).isNotNull();
         assertThat(context.getBean(RenewalPolicyClient.class)).isInstanceOf(HttpRenewalPolicyClient.class);
         assertThat(context.getBeansOfType(RestClient.class))
-                .containsOnlyKeys("pricingRestClient", "configurationEngineRestClient", "approvalRoutingRestClient", "approvalRoutingSubmitRestClient",
+                .containsOnlyKeys("pricingRestClient", "poolPricingRestClient", "configurationEngineRestClient", "approvalRoutingRestClient", "approvalRoutingSubmitRestClient",
                         "subscriptionScheduleRestClient", "subscriptionOwnershipRestClient", "assetReadRestClient");
         assertThat(context.getBean(OutboundAuth.class)).isNotNull();
     }

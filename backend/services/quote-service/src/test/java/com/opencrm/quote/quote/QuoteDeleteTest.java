@@ -52,6 +52,7 @@ class QuoteDeleteTest {
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
     @Import({TestJwtDecoderConfiguration.class, QuoteController.class, GlobalExceptionHandler.class})
     static class App {
+        @Bean QuotePoolPricing poolPricing() { return mock(QuotePoolPricing.class); }
         @Bean QuoteContinuationService continuation(Ports p) { return p.continuation; }
         @Bean Ports ports() { return new Ports(); }
         @Bean com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation() {

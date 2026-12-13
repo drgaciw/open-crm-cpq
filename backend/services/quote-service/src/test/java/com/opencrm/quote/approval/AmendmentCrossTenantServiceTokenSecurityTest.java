@@ -12,6 +12,7 @@ import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteController;
 import com.opencrm.quote.quote.QuoteMapper;
 import com.opencrm.quote.quote.QuoteNumberGenerator;
+import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteService;
 import com.opencrm.quote.quote.RampScheduleTestSupport;
@@ -90,6 +91,7 @@ class AmendmentCrossTenantServiceTokenSecurityTest {
             QuoteController.class
     })
     static class App {
+        @Bean QuotePoolPricing poolPricing() { return Mockito.mock(QuotePoolPricing.class); }
         @Bean
         QuotePolicyEvaluation quotePolicyEvaluation() {
             return QuotePolicyEvaluation.notConfigured();

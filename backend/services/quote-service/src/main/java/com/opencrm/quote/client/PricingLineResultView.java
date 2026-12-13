@@ -12,6 +12,7 @@ import java.util.Map;
 /**
  * Quote-local view of a pricing-service line result (no pricing-service Maven dep).
  */
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties({"contractedPrice"})
 @Data
 @Builder
 @NoArgsConstructor
@@ -31,4 +32,6 @@ public class PricingLineResultView {
     private Map<String, Object> metadata;
     /** Optional priced periods. Absent on flat quotes. Not required. */
     private List<PricedPeriodView> pricedPeriods;
+    /** Server evidence: the persisted line identity and hash must agree on every line. */
+    private com.fasterxml.jackson.databind.JsonNode pool;
 }
