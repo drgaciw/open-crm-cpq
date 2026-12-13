@@ -1,6 +1,7 @@
 package com.opencrm.pricing.execution;
 
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.pricing.pooling.PoolAccess;
 import com.opencrm.pricing.waterfall.PricingContext;
 import com.opencrm.pricing.waterfall.PricingResult;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,6 +53,7 @@ public class PricingExecutionController {
     @PostMapping("/execute")
     @Operation(summary = "Execute pricing", description = "Execute pricing calculation with full audit trail")
     public ApiResponse<PricingResult> execute(@Valid @RequestBody PricingContext context) {
+        PoolAccess.rejectPublic(context);
         priceOverridePolicy.requireAllowed(context);
         PricingResult result = pricingExecutionService.execute(context);
         return ApiResponse.success(result, "Pricing executed successfully");
@@ -63,6 +65,7 @@ public class PricingExecutionController {
     @PostMapping("/simulate")
     @Operation(summary = "Simulate pricing", description = "Simulate pricing calculation without persistence")
     public ApiResponse<PricingResult> simulate(@Valid @RequestBody PricingContext context) {
+        PoolAccess.rejectPublic(context);
         PricingResult result = pricingExecutionService.simulate(context);
         return ApiResponse.success(result, "Pricing simulated successfully");
     }
@@ -75,6 +78,7 @@ public class PricingExecutionController {
     @Operation(summary = "Bulk simulate pricing", description = "Simulate pricing for multiple contexts")
     public ApiResponse<BulkPricingSimulationResponse> simulateBulk(
             @Valid @RequestBody BulkPricingSimulationRequest request) {
+        request.getContexts().forEach(PoolAccess::rejectPublic);
         BulkPricingSimulationResponse result = pricingExecutionService.simulateBulk(request.getContexts());
         return ApiResponse.success(result, "Bulk pricing simulation completed");
     }

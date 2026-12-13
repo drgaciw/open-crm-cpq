@@ -86,7 +86,17 @@ public class QuoteLineItem extends BaseEntity {
     @Column(name = "configuration_hash", length = 64, updatable = false)
     private String configurationHash;
 
-    /** DRG-448. GroupLines label; null when the line is not in a group. Presentation only, never priced. */
+    /** Server-only flat service interval and catalog bundle assignment. */
+    @Column(name = "service_start")
+    private java.time.LocalDate serviceStart;
+
+    @Column(name = "service_end_exclusive")
+    private java.time.LocalDate serviceEndExclusive;
+
+    @Column(name = "pool_bundle_id", length = 128)
+    private String poolBundleId;
+
+    /** Persisted GroupLines label; a pricing scope only for a managed QUOTE_GROUP schedule. */
     @Column(name = "group_name", length = 100)
     private String groupName;
 

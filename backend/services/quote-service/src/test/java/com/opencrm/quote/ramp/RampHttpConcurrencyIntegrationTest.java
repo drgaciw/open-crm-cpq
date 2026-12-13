@@ -83,6 +83,7 @@ class RampHttpConcurrencyIntegrationTest {
     @EnableJpaRepositories(basePackages={"com.opencrm.quote.quote", "com.opencrm.quote.lineitem", "com.opencrm.quote.ramp"})
     @Import({QuoteLineItemController.class, RampScheduleController.class, QuoteController.class, GlobalExceptionHandler.class, QuoteLineConcurrencyAdvice.class})
     static class App {
+        @Bean QuotePoolPricing poolPricing() { return mock(QuotePoolPricing.class); }
         @Bean RampPricingProperties rampProperties() { var p = new RampPricingProperties(); p.setEnabled(true); return p; }
         @Bean RampScheduleValidator validator() { return new RampScheduleValidator(); }
         @Bean RampEscalatorExpander expander() { return new RampEscalatorExpander(); }
