@@ -1,0 +1,21 @@
+{
+  "name" : "Annual seats",
+  "description" : null,
+  "customerExternalId" : "org-1",
+  "dealExternalId" : null,
+  "crmDealType" : null,
+  "dealType" : null,
+  "subscriptionType" : null,
+  "currency" : null,
+  "region" : null,
+  "durationInMonths" : null,
+  "startDate" : null,
+  "endDate" : null,
+  "validUntil" : null,
+  "priceGuaranteeEndDate" : null,
+  "targetSubscriptionNumber" : null,
+  "observedRevision" : null,
+  "subscriptionEffectiveDate" : null,
+  "continuationOperation" : null,
+  "notes" : null
+}

@@ -1,0 +1,25 @@
+{
+  "id" : 17,
+  "uuid" : "d7db8c57-63b1-4de8-8038-e586eecce0e1",
+  "name" : "Annual seats",
+  "customerExternalId" : "org-1",
+  "primary" : false,
+  "status" : "DRAFT",
+  "durationInMonths" : 12,
+  "observedRevision" : 3,
+  "subscriptionEffectiveDate" : "2026-01-01",
+  "continuationOperation" : "EXTENSION",
+  "rampScheduleStale" : false,
+  "priceStale" : false,
+  "lineItems" : [ {
+    "id" : 9,
+    "productExternalId" : "seat",
+    "quantity" : 2,
+    "listPrice" : 99.125,
+    "sortOrder" : 0,
+    "sourceSubscriptionLineUuid" : "line-1"
+  } ],
+  "createdAt" : "1970-01-01T00:00:00Z",
+  "updatedAt" : "1970-01-01T00:00:00Z",
+  "version" : 2
+}

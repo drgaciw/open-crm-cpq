@@ -1,0 +1,956 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiResponseListDeliveryAuditEntry" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryAuditEntry"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseOrderLicenceDetermination" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/OrderLicenceDetermination"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponseSagaObservabilityDtosSagaDashboardResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/SagaObservabilityDtosSagaDashboardResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseSagaObservabilityDtosSagaDetailDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/SagaObservabilityDtosSagaDetailDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeliveryAuditEntry" : {
+        "type" : "object",
+        "properties" : {
+          "actorId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "detail" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "evidenceHash" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "milestone" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DISPATCHED", "PNR_CROSSED", "DELIVERED", "FAILED", "COMPENSATED", "CHANGE_ORDER_CREATED", "IN_FLIGHT_REVISED", "ORDER_FULFILLED", null ]
+          },
+          "orderId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "orderLineId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "recordedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "LicenceDeterminationControllerClearLicencePayload" : {
+        "type" : "object",
+        "properties" : {
+          "licenceReference" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "LicenceDeterminationControllerDetermineLicencePayload" : {
+        "type" : "object",
+        "properties" : {
+          "destinationCountry" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "items" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/LicenceItem"
+            }
+          },
+          "sagaId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          }
+        }
+      },
+      "LicenceItem" : {
+        "type" : "object",
+        "properties" : {
+          "classificationCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "eccn" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "endUse" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "productId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "OrderLicenceDetermination" : {
+        "type" : "object",
+        "properties" : {
+          "authority" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "classificationCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "clearedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "clearedBy" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "destinationCountry" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "determinedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "eccn" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "explanation" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "licenceReference" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "licenceType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "matchedRuleCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "orderId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "sagaId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CLEAR", "LICENCE_REQUIRED", "CLEARED_BY_LICENCE", null ]
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "SagaObservabilityDtosSagaDashboardResponse" : {
+        "type" : "object",
+        "properties" : {
+          "compensatingCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "inFlightCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "sagas" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/SagaObservabilityDtosSagaSummaryDto"
+            }
+          },
+          "stuckAlertThresholdSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "stuckCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SagaObservabilityDtosSagaDetailDto" : {
+        "type" : "object",
+        "properties" : {
+          "compensatedSteps" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS" ]
+            }
+          },
+          "compensationAttempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "compensationStep" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS", null ]
+          },
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "completedSteps" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS" ]
+            }
+          },
+          "correlationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "currentAttempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "currentStep" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS", null ]
+          },
+          "deadlineAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "holdReason" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "MISSING_SOURCE_DATA", "EXPORT_LICENCE", "CREDIT", "UNMAPPED_PRODUCT", "MISSING_PROVISIONING_DATA", "MANUAL", null ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "lastError" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "preHoldState" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "RUNNING", "ON_HOLD", "COMPENSATING", "COMPLETED", "COMPENSATED", "NEEDS_ATTENTION", null ]
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "retryReadyAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "sagaType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "skippedSteps" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS" ]
+            }
+          },
+          "state" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "RUNNING", "ON_HOLD", "COMPENSATING", "COMPLETED", "COMPENSATED", "NEEDS_ATTENTION", null ]
+          },
+          "stepLogs" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/SagaObservabilityDtosSagaStepLogDto"
+            }
+          },
+          "stuck" : {
+            "type" : "boolean"
+          },
+          "stuckDurationSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          }
+        }
+      },
+      "SagaObservabilityDtosSagaManualActionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "SagaObservabilityDtosSagaStepLogDto" : {
+        "type" : "object",
+        "properties" : {
+          "actor" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "attempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "causationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "commandId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "commandName" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "correlationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "direction" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "FORWARD", "COMPENSATION", "LIFECYCLE", null ]
+          },
+          "errorMessage" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "outcome" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DISPATCHED", "SUCCEEDED", "REJECTED", "TIMED_OUT", "RETRY_SCHEDULED", "SKIPPED", "COMPENSATION_STARTED", "COMPENSATED", "COMPENSATION_FAILED", "PARKED", "HELD", "HOLD_RELEASED", "MANUAL_RESUMED", "MANUAL_COMPENSATION_TRIGGERED", null ]
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "step" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS", null ]
+          },
+          "stepClass" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "COMPENSATABLE", "PIVOT", "RETRIABLE", null ]
+          }
+        }
+      },
+      "SagaObservabilityDtosSagaSummaryDto" : {
+        "type" : "object",
+        "properties" : {
+          "compensatedSteps" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS" ]
+            }
+          },
+          "compensationAttempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "compensationStep" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS", null ]
+          },
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "completedSteps" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS" ]
+            }
+          },
+          "correlationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "currentAttempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "currentStep" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS", null ]
+          },
+          "deadlineAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "holdReason" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "MISSING_SOURCE_DATA", "EXPORT_LICENCE", "CREDIT", "UNMAPPED_PRODUCT", "MISSING_PROVISIONING_DATA", "MANUAL", null ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "lastError" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "retryReadyAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "sagaType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "skippedSteps" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS" ]
+            }
+          },
+          "state" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "RUNNING", "ON_HOLD", "COMPENSATING", "COMPLETED", "COMPENSATED", "NEEDS_ATTENTION", null ]
+          },
+          "stepLogCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "stuck" : {
+            "type" : "boolean"
+          },
+          "stuckDurationSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "order-service",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/api/v1/orders/{orderId}/delivery-audit" : {
+      "get" : {
+        "operationId" : "DeliveryAuditController_getDeliveryAudit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListDeliveryAuditEntry"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/licence" : {
+      "get" : {
+        "operationId" : "LicenceDeterminationController_getLicenceRequirement",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseOrderLicenceDetermination"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/licence/clear" : {
+      "post" : {
+        "operationId" : "LicenceDeterminationController_recordClearance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LicenceDeterminationControllerClearLicencePayload"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseOrderLicenceDetermination"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/licence/determine" : {
+      "post" : {
+        "operationId" : "LicenceDeterminationController_determineLicence",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LicenceDeterminationControllerDetermineLicencePayload"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseOrderLicenceDetermination"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/sagas" : {
+      "get" : {
+        "operationId" : "SagaObservabilityController_listSagas",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "state",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "RUNNING", "ON_HOLD", "COMPENSATING", "COMPLETED", "COMPENSATED", "NEEDS_ATTENTION" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "stuckOnly",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSagaObservabilityDtosSagaDashboardResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/sagas/{sagaId}" : {
+      "get" : {
+        "operationId" : "SagaObservabilityController_getSagaDetail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "sagaId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSagaObservabilityDtosSagaDetailDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/sagas/{sagaId}/compensate" : {
+      "post" : {
+        "operationId" : "SagaObservabilityController_compensateSaga",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "sagaId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SagaObservabilityDtosSagaManualActionRequest"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSagaObservabilityDtosSagaDetailDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/sagas/{sagaId}/resume" : {
+      "post" : {
+        "operationId" : "SagaObservabilityController_resumeSaga",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "sagaId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SagaObservabilityDtosSagaManualActionRequest"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSagaObservabilityDtosSagaDetailDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

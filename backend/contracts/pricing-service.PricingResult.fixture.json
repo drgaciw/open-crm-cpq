@@ -1,0 +1,25 @@
+{
+  "success" : true,
+  "lineResults" : null,
+  "waterfall" : null,
+  "financialMetrics" : {
+    "arr" : null,
+    "tcv" : null,
+    "acv" : null,
+    "exitArr" : 2379.0,
+    "clv" : null,
+    "churnScore" : null,
+    "discountRate" : null,
+    "totalDiscount" : null,
+    "totalSurcharge" : null,
+    "priceMultiplier" : null,
+    "estimatedMarginPct" : null,
+    "marginFraction" : 0.350125,
+    "marginSource" : "cost-basis"
+  },
+  "explanationCodes" : null,
+  "approvalState" : null,
+  "approvalTier" : null,
+  "executionTimeMs" : null,
+  "errorMessage" : null
+}

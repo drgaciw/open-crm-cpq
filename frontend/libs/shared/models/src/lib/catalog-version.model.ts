@@ -1,4 +1,5 @@
-import type { BillingFrequency, CatalogProductType, ProductCategory, ProductStatus } from './product.model';
+import type { components } from './generated/catalog';
+
 
 export interface CatalogVersionDto {
   versionId: string;
@@ -17,22 +18,8 @@ export interface CatalogPinDto {
   resolvable: boolean;
 }
 
-export interface PublishedProductDto {
-  catalogVersionId: string;
-  productId: number;
-  productUuid: string;
-  sku: string;
-  name: string;
-  description?: string;
-  productType: CatalogProductType;
-  category: ProductCategory;
-  status: ProductStatus;
-  listPrice?: number;
-  currency?: string;
-  billingFrequency?: BillingFrequency;
-  unitOfMeasure?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string;
-  configurable: boolean;
-  bundle: boolean;
-}
+type PublishedProductResponse = components['schemas']['PublishedProductDto'];
+export type PublishedProductDto = PublishedProductResponse & Required<Pick<PublishedProductResponse,
+  | 'catalogVersionId' | 'productId' | 'productUuid' | 'sku' | 'name'
+  | 'productType' | 'category' | 'status' | 'configurable' | 'bundle'
+>>;

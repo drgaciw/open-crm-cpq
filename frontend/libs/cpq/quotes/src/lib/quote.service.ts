@@ -1,7 +1,7 @@
 import { JevSuggestionEnvelope } from '@frontend/shared-models';
 import { Service, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Observable, finalize, switchMap, type Subscription } from 'rxjs';
+import { Observable, finalize, map, switchMap, type Subscription } from 'rxjs';
 import {
   ApprovalRequestDto,
   QuoteDto,
@@ -15,6 +15,7 @@ import {
   DocumentType,
   PaginationMeta,
   SpringPageResponse,
+  RampSchedule,
   RampScheduleExpandRequest,
   RampScheduleExtendRequest,
   RampScheduleExtendResult,
@@ -297,10 +298,15 @@ export class QuoteService {
     quoteId: number,
     request: RampScheduleExpandRequest,
   ): Observable<RampStep[]> {
-    return this.http.post<RampStep[]>(
+    return this.http.post<RampSchedule | RampStep[]>(
       `${this.basePath}/${quoteId}/ramp-schedule/expand`,
       request,
-    );
+    ).pipe(map(schedule => {
+      // Current responses carry the schedule. Legacy previews returned the array directly.
+      const steps = Array.isArray(schedule) ? schedule : schedule?.steps;
+      if (!Array.isArray(steps)) throw new Error('Invalid ramp schedule preview');
+      return steps;
+    }));
   }
 
   /**

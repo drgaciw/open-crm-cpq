@@ -524,6 +524,24 @@ describe('QuoteService', () => {
     await expect(update).resolves.toMatchObject({ id: 2 });
   });
 
+  it('continues to accept legacy array previews', async () => {
+    const pending = firstValueFrom(service.expandRampSchedule(7, {
+      durationInMonths: 12,
+      escalator: { startPrice: 40, mode: 'PERCENT', amount: 5, everyMonths: 12 },
+    }));
+    httpMock.expectOne('/api/v1/quotes/7/ramp-schedule/expand').flush([]);
+    await expect(pending).resolves.toEqual([]);
+  });
+
+  it('rejects malformed ramp previews before replacing the editor steps', async () => {
+    const pending = firstValueFrom(service.expandRampSchedule(7, {
+      durationInMonths: 12,
+      escalator: { startPrice: 40, mode: 'PERCENT', amount: 5, everyMonths: 12 },
+    }));
+    httpMock.expectOne('/api/v1/quotes/7/ramp-schedule/expand').flush({ steps: null });
+    await expect(pending).rejects.toThrow(/ramp schedule/i);
+  });
+
   it('expandRampSchedule POSTs the escalator and does not change quote signals', async () => {
     const beforeQuotes = service.quotes();
     const beforeSelected = service.selectedQuote();
@@ -567,7 +585,7 @@ describe('QuoteService', () => {
     const req = httpMock.expectOne('/api/v1/quotes/7/ramp-schedule/expand');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(body);
-    req.flush(steps);
+    req.flush({ steps, escalator: body.escalator });
     await expect(pending).resolves.toEqual(steps);
     expect(service.quotes()).toBe(beforeQuotes);
     expect(service.selectedQuote()).toBe(beforeSelected);
@@ -687,8 +705,9 @@ describe('QuoteService', () => {
     const req = httpMock.expectOne('/api/v1/quotes/7/ramp-schedule/extend');
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(body);
-    req.flush(steps);
-    await expect(pending).resolves.toEqual(steps);
+    const result = { steps, escalator: body.escalator };
+    req.flush(result);
+    await expect(pending).resolves.toEqual(result);
     expect(service.quotes()).toBe(beforeQuotes);
     expect(service.selectedQuote()).toBe(beforeSelected);
     expect(service.lineItems()).toBe(beforeLines);

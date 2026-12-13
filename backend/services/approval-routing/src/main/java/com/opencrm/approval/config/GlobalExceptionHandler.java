@@ -8,6 +8,7 @@ import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -31,6 +32,14 @@ public class GlobalExceptionHandler {
         log.warn("Business exception: {} [traceId={}]", ex.getMessage(), traceId);
         return ResponseEntity.status(ex.getStatus())
                 .body(ApiResponse.error(ex.getMessage(), ex.getErrorCode(), traceId));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidRequestBody(MethodArgumentNotValidException ex) {
+        String traceId = MDC.get(TRACE_ID_KEY);
+        log.warn("Request validation failed with {} errors [traceId={}]", ex.getErrorCount(), traceId);
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error("Invalid request body", "INVALID_REQUEST_BODY", traceId));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

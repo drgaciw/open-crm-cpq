@@ -4,6 +4,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { finalize } from 'rxjs';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { TextFieldModule } from '@angular/cdk/text-field';
 import { MatButtonModule } from '@angular/material/button';
@@ -199,6 +200,7 @@ function toRow(
           color="primary"
           type="button"
           data-testid="bulk-simulate"
+          [disabled]="submitting()"
           (click)="simulate()"
         >
           Simulate bulk
@@ -546,6 +548,7 @@ export class BulkSimulatorComponent {
   readonly response = signal<BulkPricingSimulationResponse | null>(null);
   readonly rows = signal<BulkResultRow[]>([]);
   readonly resultsJson = signal('');
+  readonly submitting = signal(false);
 
   /** Success / Failed pill tone, resolved through CRM_STATUS_TONES (contract §2 MUST 3). */
   statusTone(status: BulkResultRow['status']): CrmStatusTone {
@@ -596,6 +599,7 @@ export class BulkSimulatorComponent {
   }
 
   simulate(): void {
+    if (this.submitting()) return;
     const parsed = parseContexts(this.jsonText());
     this.clearErrors();
     if (!parsed.ok) {
@@ -623,7 +627,10 @@ export class BulkSimulatorComponent {
     }
 
     this.overCap.set(parsed.contexts.length > BULK_SOFT_CAP);
-    this.pricingExecution.simulateBulk({ contexts: parsed.contexts }).subscribe({
+    this.submitting.set(true);
+    this.pricingExecution.simulateBulk({ contexts: parsed.contexts }).pipe(
+      finalize(() => this.submitting.set(false)),
+    ).subscribe({
       next: (response) => {
         this.response.set(response);
         this.rows.set(

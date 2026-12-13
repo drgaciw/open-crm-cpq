@@ -1,0 +1,6659 @@
+{
+  "counts": {
+    "calls": 173,
+    "endpoints": 164,
+    "routed": 150,
+    "directOnly": 14,
+    "held404": 2,
+    "models": 144,
+    "enumSets": 133
+  },
+  "services": {
+    "order-service": {
+      "endpoints": 4,
+      "directOnly": 4,
+      "models": [
+        "SagaObservabilityDtosSagaDashboardResponse",
+        "SagaObservabilityDtosSagaDetailDto",
+        "SagaObservabilityDtosSagaManualActionRequest",
+        "SagaObservabilityDtosSagaStepLogDto",
+        "SagaObservabilityDtosSagaSummaryDto"
+      ],
+      "enums": [
+        "SagaObservabilityController_listSagas.query.state",
+        "SagaObservabilityDtosSagaDetailDto.compensatedSteps[]",
+        "SagaObservabilityDtosSagaDetailDto.compensationStep",
+        "SagaObservabilityDtosSagaDetailDto.completedSteps[]",
+        "SagaObservabilityDtosSagaDetailDto.currentStep",
+        "SagaObservabilityDtosSagaDetailDto.holdReason",
+        "SagaObservabilityDtosSagaDetailDto.preHoldState",
+        "SagaObservabilityDtosSagaDetailDto.skippedSteps[]",
+        "SagaObservabilityDtosSagaDetailDto.state",
+        "SagaObservabilityDtosSagaStepLogDto.direction",
+        "SagaObservabilityDtosSagaStepLogDto.outcome",
+        "SagaObservabilityDtosSagaStepLogDto.step",
+        "SagaObservabilityDtosSagaStepLogDto.stepClass",
+        "SagaObservabilityDtosSagaSummaryDto.compensatedSteps[]",
+        "SagaObservabilityDtosSagaSummaryDto.compensationStep",
+        "SagaObservabilityDtosSagaSummaryDto.completedSteps[]",
+        "SagaObservabilityDtosSagaSummaryDto.currentStep",
+        "SagaObservabilityDtosSagaSummaryDto.holdReason",
+        "SagaObservabilityDtosSagaSummaryDto.skippedSteps[]",
+        "SagaObservabilityDtosSagaSummaryDto.state"
+      ]
+    },
+    "quote-service": {
+      "endpoints": 34,
+      "directOnly": 1,
+      "models": [
+        "ApprovalCommentRequest",
+        "ApprovalHistoryEntryDto",
+        "ApprovalRequestDto",
+        "ApprovalResponseRequest",
+        "ApprovalSubmitRequest",
+        "ApprovalTierSuggestionDto",
+        "ApprovalTierSuggestionDtoSuggestion",
+        "BulkLineItemRemovalRequest",
+        "ChangeLineResponse",
+        "ChangeLineWrite",
+        "CreateLifecycleChangeRequest",
+        "HybridMigrationContext",
+        "LifecycleChangeResponse",
+        "LineItemCreateRequest",
+        "PageQuoteDto",
+        "PricedPeriodView",
+        "QuoteAcceptedEventProrationSnapshot",
+        "QuoteComparisonDto",
+        "QuoteComparisonDtoColumn",
+        "QuoteComparisonDtoDelta",
+        "QuoteComparisonDtoSkuDiff",
+        "QuoteCreateRequest",
+        "QuoteDocumentDto",
+        "QuoteDto",
+        "QuoteLineItemDto",
+        "QuoteUpdateRequest",
+        "RampEscalatorDto",
+        "RampExpandRequest",
+        "RampExtendRequest",
+        "RampGovernanceDto",
+        "RampScheduleDto",
+        "RampStepDto",
+        "RoutingApprovalDto"
+      ],
+      "enums": [
+        "ApprovalRequestDto.status",
+        "ApprovalRequestDto.tier",
+        "ApprovalTierSuggestionDto.status",
+        "QuoteComparisonDtoColumn.status",
+        "QuoteController_list.query.dealType",
+        "QuoteController_list.query.status",
+        "QuoteCreateRequest.continuationOperation",
+        "QuoteCreateRequest.dealType",
+        "QuoteDocumentController_generate.query.type",
+        "QuoteDocumentDto.documentType",
+        "QuoteDto.approvalState",
+        "QuoteDto.continuationOperation",
+        "QuoteDto.dealType",
+        "QuoteDto.status",
+        "QuoteUpdateRequest.continuationOperation",
+        "RampEscalatorDto.mode",
+        "RampScheduleDto.quoteStatus",
+        "RampStepDto.priceBasis"
+      ]
+    },
+    "approval-routing": {
+      "endpoints": 3,
+      "directOnly": 0,
+      "models": [
+        "DecisionInboxModelsAuthorizedCitationView",
+        "DecisionInboxModelsBusinessRuleResultView",
+        "DecisionInboxModelsDecisionInboxActionResponse",
+        "DecisionInboxModelsDecisionReviewCardView",
+        "DecisionInboxModelsModelAdviceView",
+        "DecisionInboxModelsRevisionDiffEntry",
+        "DecisionInboxModelsSubmitDecisionInboxActionRequest"
+      ],
+      "enums": [
+        "DecisionInboxModelsDecisionInboxActionResponse.action",
+        "DecisionInboxModelsDecisionReviewCardView.permittedActions[]",
+        "DecisionInboxModelsDecisionReviewCardView.status"
+      ]
+    },
+    "product-service": {
+      "endpoints": 35,
+      "directOnly": 0,
+      "models": [
+        "AttributeValueDto",
+        "AttributeValueSetRequest",
+        "BundleItemCreateRequest",
+        "BundleItemDto",
+        "BundleItemUpdateRequest",
+        "CatalogVersionDto",
+        "ConfigRuleCreateRequest",
+        "ConfigRuleUpdateRequest",
+        "ConfigurationRuleDto",
+        "OptionCreateRequest",
+        "OptionGroupCreateRequest",
+        "PageProductAttributeDto",
+        "PageProductBundleDto",
+        "PageProductDto",
+        "ProductAttributeDto",
+        "ProductBundleCreateRequest",
+        "ProductBundleDto",
+        "ProductBundleUpdateRequest",
+        "ProductCreateRequest",
+        "ProductDto",
+        "ProductOptionDto",
+        "ProductOptionGroupDto",
+        "ProductUpdateRequest",
+        "PublishedProductDto"
+      ],
+      "enums": [
+        "ConfigRuleCreateRequest.ruleType",
+        "ConfigRuleCreateRequest.status",
+        "ConfigRuleUpdateRequest.ruleType",
+        "ConfigRuleUpdateRequest.status",
+        "ConfigurationRuleDto.ruleType",
+        "OptionCreateRequest.adjustmentType",
+        "OptionGroupCreateRequest.selectionType",
+        "ProductAttributeDto.dataType",
+        "ProductBundleCreateRequest.discountType",
+        "ProductBundleDto.discountType",
+        "ProductBundleUpdateRequest.discountType",
+        "ProductController_list.query.category",
+        "ProductController_list.query.productType",
+        "ProductController_list.query.status",
+        "ProductController_search.query.category",
+        "ProductController_search.query.productType",
+        "ProductController_search.query.status",
+        "ProductCreateRequest.billingFrequency",
+        "ProductCreateRequest.category",
+        "ProductCreateRequest.productType",
+        "ProductDto.billingFrequency",
+        "ProductDto.category",
+        "ProductDto.productType",
+        "ProductDto.status",
+        "ProductOptionDto.adjustmentType",
+        "ProductOptionGroupDto.selectionType",
+        "ProductUpdateRequest.billingFrequency",
+        "ProductUpdateRequest.category",
+        "ProductUpdateRequest.productType",
+        "ProductUpdateRequest.status",
+        "PublishedProductDto.billingFrequency",
+        "PublishedProductDto.category",
+        "PublishedProductDto.productType",
+        "PublishedProductDto.status"
+      ]
+    },
+    "contract-asset-management": {
+      "endpoints": 17,
+      "directOnly": 9,
+      "models": [
+        "AmendmentControllerApprovalBody",
+        "AmendmentPageView",
+        "AmendmentSummaryView",
+        "AmendmentView",
+        "AssetDto",
+        "AssetHistoryEntryDto",
+        "CreateAmendment",
+        "LineCommand",
+        "LineView",
+        "PageSubscriptionDto",
+        "RampScheduleDto",
+        "RampScheduleDtoLine",
+        "RampScheduleDtoPeriod",
+        "RevisionView",
+        "SubscriptionDto",
+        "SubscriptionLineDto",
+        "SupersedeChainDto",
+        "SupersedeHopDto",
+        "VersionBody"
+      ],
+      "enums": [
+        "AmendmentSummaryView.documentKind",
+        "AmendmentSummaryView.signaturePolicy",
+        "AmendmentSummaryView.status",
+        "AmendmentView.status",
+        "AssetDto.status",
+        "CreateAmendment.signaturePolicy",
+        "LineCommand.action",
+        "LineCommand.category",
+        "LineCommand.chargeType",
+        "LineCommand.policySlot",
+        "LineCommand.priceAsOf",
+        "LineCommand.semantics",
+        "LineCommand.targetType",
+        "LineView.businessCategory",
+        "RampScheduleDto.status",
+        "RevisionView.statusAtClose",
+        "SubscriptionDto.status"
+      ]
+    },
+    "pricebook-service": {
+      "endpoints": 10,
+      "directOnly": 0,
+      "models": [
+        "PagePriceBookDto",
+        "PagePriceBookEntryDto",
+        "PriceBookCreateRequest",
+        "PriceBookDto",
+        "PriceBookEntryCreateRequest",
+        "PriceBookEntryDto",
+        "PriceBookEntryUpdateRequest",
+        "PriceBookUpdateRequest"
+      ],
+      "enums": [
+        "PriceBookDto.status"
+      ]
+    },
+    "pricing-service": {
+      "endpoints": 23,
+      "directOnly": 0,
+      "models": [
+        "BulkPricingSimulationRequest",
+        "BulkPricingSimulationResponse",
+        "ContractedUnitPrice",
+        "CustomerCreateRequest",
+        "CustomerDto",
+        "CustomerUpdateRequest",
+        "FinancialMetrics",
+        "PageCustomerDto",
+        "PageRuleDto",
+        "PageRuleSetDto",
+        "PoolEvidence",
+        "PoolLine",
+        "PriceElement",
+        "PricedPeriod",
+        "PricingAuditEntryDto",
+        "PricingContext",
+        "PricingLineRequest",
+        "PricingLineResult",
+        "PricingResult",
+        "PricingWaterfall",
+        "PricingWaterfallStep",
+        "RampStep",
+        "RuleCreateRequest",
+        "RuleDto",
+        "RuleImpactDto",
+        "RuleSetCreateRequest",
+        "RuleSetDto",
+        "RuleSetUpdateRequest",
+        "RuleUpdateRequest"
+      ],
+      "enums": [
+        "ContractedUnitPrice.applicationMode",
+        "CustomerController_list.query.segment",
+        "CustomerCreateRequest.region",
+        "CustomerCreateRequest.segment",
+        "CustomerDto.region",
+        "CustomerDto.segment",
+        "CustomerUpdateRequest.region",
+        "CustomerUpdateRequest.segment",
+        "PoolEvidence.scope",
+        "PriceElement.stage",
+        "PriceElement.stepType",
+        "PricingWaterfallStep.stepType",
+        "RampStep.priceBasis",
+        "RuleCreateRequest.ruleType",
+        "RuleDto.ruleType",
+        "RuleDto.status",
+        "RuleImpactDto.ruleSetStatus",
+        "RuleImpactDto.ruleStatus",
+        "RuleImpactDto.ruleType",
+        "RuleSetController_list.query.status",
+        "RuleSetDto.status",
+        "RuleUpdateRequest.ruleType"
+      ]
+    },
+    "crm-service": {
+      "endpoints": 37,
+      "directOnly": 0,
+      "models": [
+        "ContactCreateRequest",
+        "ContactDto",
+        "ContactUpdateRequest",
+        "DealCreateRequest",
+        "DealDto",
+        "DealLoseRequest",
+        "DealUpdateRequest",
+        "LeadCreateRequest",
+        "LeadDto",
+        "LeadLoseRequest",
+        "LeadScoreSuggestionDto",
+        "LeadUpdateRequest",
+        "OrganizationCreateRequest",
+        "OrganizationDto",
+        "OrganizationUpdateRequest",
+        "PipelineSummaryDto",
+        "SellerReadinessDtosContributingFact",
+        "SellerReadinessDtosSellerReadinessAssessment",
+        "SellerReadinessDtosSellerReadinessResponse"
+      ],
+      "enums": [
+        "ContactDto.status",
+        "ContactUpdateRequest.status",
+        "DealController_list.query.stage",
+        "DealCreateRequest.type",
+        "DealDto.stage",
+        "DealDto.type",
+        "DealUpdateRequest.stage",
+        "DealUpdateRequest.type",
+        "LeadController_list.query.priority",
+        "LeadController_list.query.status",
+        "LeadCreateRequest.priority",
+        "LeadDto.priority",
+        "LeadDto.status",
+        "LeadUpdateRequest.priority",
+        "OrganizationCreateRequest.type",
+        "OrganizationDto.type",
+        "OrganizationUpdateRequest.type",
+        "PipelineSummaryDto.stage"
+      ]
+    },
+    "gateway-service": {
+      "endpoints": 1,
+      "directOnly": 0,
+      "models": [],
+      "enums": []
+    }
+  },
+  "interceptors": [
+    "loadingInterceptor",
+    "apiResponseInterceptor",
+    "authRedirectInterceptor",
+    "errorInterceptor",
+    "csrfBootstrapInterceptor"
+  ],
+  "templates": [
+    {
+      "source": "libs/shared/data-access/src/lib/base-crud.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "{basePath}",
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<T>"
+    },
+    {
+      "source": "libs/shared/data-access/src/lib/base-crud.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "{this.basePath}/{id}",
+      "variables": [
+        {
+          "name": "this.basePath",
+          "type": "string",
+          "encoded": false
+        },
+        {
+          "name": "id",
+          "type": "string | number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "T"
+    },
+    {
+      "source": "libs/shared/data-access/src/lib/base-crud.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "{basePath}",
+      "query": [],
+      "request": "TCreate",
+      "response": "T"
+    },
+    {
+      "source": "libs/shared/data-access/src/lib/base-crud.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "{this.basePath}/{id}",
+      "variables": [
+        {
+          "name": "this.basePath",
+          "type": "string",
+          "encoded": false
+        },
+        {
+          "name": "id",
+          "type": "string | number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "TUpdate",
+      "response": "T"
+    },
+    {
+      "source": "libs/shared/data-access/src/lib/base-crud.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "{this.basePath}/{id}",
+      "variables": [
+        {
+          "name": "this.basePath",
+          "type": "string",
+          "encoded": false
+        },
+        {
+          "name": "id",
+          "type": "string | number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void"
+    },
+    {
+      "source": "libs/shared/data-access/src/lib/base-crud.service.ts",
+      "client": "search",
+      "method": "GET",
+      "path": "{this.basePath}/search",
+      "variables": [
+        {
+          "name": "this.basePath",
+          "type": "string",
+          "encoded": false
+        }
+      ],
+      "query": [
+        "page",
+        "q",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<T>"
+    }
+  ],
+  "findings": [
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDashboardResponse.sagas",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.compensatedSteps",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.completedSteps",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.correlationId",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.createdAt",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.holdReason",
+      "kind": "openEnum",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.id",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.quoteId",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.sagaType",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.skippedSteps",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.state",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.tenantId",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaSummaryDto.updatedAt",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_listSagas"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.compensatedSteps",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.completedSteps",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.correlationId",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.createdAt",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.holdReason",
+      "kind": "openEnum",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.id",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.quoteId",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.sagaType",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.skippedSteps",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.state",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.stepLogs",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.createdAt",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.direction",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.direction",
+      "kind": "openEnum",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.id",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.outcome",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.outcome",
+      "kind": "openEnum",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.step",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.step",
+      "kind": "openEnum",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.stepClass",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaStepLogDto.stepClass",
+      "kind": "openEnum",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.tenantId",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "order-service",
+      "field": "SagaObservabilityDtosSagaDetailDto.updatedAt",
+      "kind": "nullable",
+      "operations": [
+        "SagaObservabilityController_compensateSaga",
+        "SagaObservabilityController_getSagaDetail",
+        "SagaObservabilityController_resumeSaga"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.accountId",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.approvalTier",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.approvalType",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.approvedAt",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.approverId",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.createdAt",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.decisionComment",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.governingPeriod",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.id",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.lineId",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.matrixId",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.matrixVersion",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.pricingFingerprint",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.quoteId",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.quoteVersion",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.reason",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.rejectedAt",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.rejectionReason",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.requestedDiscount",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.requesterId",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.routingStep",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.status",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.submittedAt",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.supersededAt",
+      "kind": "projection",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.supersededBy",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.uuid",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.tier",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.requestedBy",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.approver",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.comments",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.requestedAt",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "RoutingApprovalDto.respondedAt",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalMatrixController_inbox"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.governingPeriod",
+      "kind": "projection",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.pricingFingerprint",
+      "kind": "projection",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.requestedDiscount",
+      "kind": "projection",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.status",
+      "kind": "openEnum",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.tier",
+      "kind": "openEnum",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.approvalTier",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.requesterId",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.approverId",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.decisionComment",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.rejectionReason",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.submittedAt",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.approvedAt",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalRequestDto.rejectedAt",
+      "kind": "optionalAlias",
+      "operations": [
+        "ApprovalController_approve",
+        "ApprovalController_reject"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalHistoryEntryDto.id",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalController_addCaseComment",
+        "ApprovalController_getApprovalHistory"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalHistoryEntryDto.kind",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalController_addCaseComment",
+        "ApprovalController_getApprovalHistory"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalHistoryEntryDto.occurredAt",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalController_addCaseComment",
+        "ApprovalController_getApprovalHistory"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.alternatives",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.authorizedEvidence",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsAuthorizedCitationView.citationId",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsAuthorizedCitationView.documentRef",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsAuthorizedCitationView.title",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.businessRuleResult",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsBusinessRuleResultView.reasonCodes",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsBusinessRuleResultView.verdict",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.cardId",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.createdAt",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.decisionQuestion",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.expiresAt",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.missingInformation",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.modelAdvice",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsModelAdviceView.approvedActionLabel",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.permittedActions",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.revisionDiff",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsRevisionDiffEntry.field",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.status",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.subjectId",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.subjectType",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionReviewCardView.tenantId",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_getCard",
+        "DecisionInboxController_listCards"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionInboxActionResponse.action",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_submitAction"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionInboxActionResponse.cardId",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_submitAction"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionInboxActionResponse.dispositionId",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_submitAction"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionInboxActionResponse.recordedAt",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_submitAction"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "approval-routing",
+      "field": "DecisionInboxModelsDecisionInboxActionResponse.routedOwningService",
+      "kind": "nullable",
+      "operations": [
+        "DecisionInboxController_submitAction"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductAttributeDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "ProductAttributeController_listAttributes"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductAttributeDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "ProductAttributeController_listAttributes"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductAttributeDto.sort",
+      "kind": "projection",
+      "operations": [
+        "ProductAttributeController_listAttributes"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "ProductController_list",
+        "ProductController_search"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "ProductController_list",
+        "ProductController_search"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductDto.sort",
+      "kind": "projection",
+      "operations": [
+        "ProductController_list",
+        "ProductController_search"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentPageView.content",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentSummaryView.contractId",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentSummaryView.documentKind",
+      "kind": "openEnum",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentSummaryView.id",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentSummaryView.provisionalNumber",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentSummaryView.signaturePolicy",
+      "kind": "openEnum",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentSummaryView.status",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentSummaryView.status",
+      "kind": "openEnum",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentPageView.number",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_listByContract"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineCommand.deltaQty",
+      "kind": "type",
+      "detail": "expected number",
+      "operations": [
+        "AmendmentController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineCommand.endQty",
+      "kind": "type",
+      "detail": "expected number",
+      "operations": [
+        "AmendmentController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineCommand.startQty",
+      "kind": "type",
+      "detail": "expected number",
+      "operations": [
+        "AmendmentController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.contractId",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.id",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.lines",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.businessCategory",
+      "kind": "openEnum",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.changeLineRef",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.action",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.startQty",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.deltaQty",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.endQty",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.effectiveFrom",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "LineView.effectiveTo",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.provisionalNumber",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.revisions",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "RevisionView.statusAtClose",
+      "kind": "openEnum",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.status",
+      "kind": "nullable",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.status",
+      "kind": "openEnum",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.documentKind",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.signaturePolicy",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.actionDate",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.contractEffectiveDate",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.currency",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AmendmentView.intent",
+      "kind": "optionalAlias",
+      "operations": [
+        "AmendmentController_accept",
+        "AmendmentController_approve",
+        "AmendmentController_create",
+        "AmendmentController_execute",
+        "AmendmentController_get",
+        "AmendmentController_sendForSignature",
+        "AmendmentController_submit",
+        "AmendmentController_withdraw"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "CreateLifecycleChangeRequest.backdatingReasonCode",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "CreateLifecycleChangeRequest.customerAcceptanceDate",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "CreateLifecycleChangeRequest.serviceActivationDate",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "CreateLifecycleChangeRequest.tid",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.actionDate",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.approvalRef",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.approvalTier",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.backdatingReasonCode",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.contractEffectiveDate",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.contractId",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.currencyCode",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.customerAcceptanceDate",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.entitlementEffectiveDate",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.id",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.initiationTrigger",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.intent",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.lines",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.actionCode",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.amendMode",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.configurationHash",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.deltaQty",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.effectiveFrom",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.endQty",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.lineId",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.lineNo",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.policyDecisionId",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.policyId",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.policyVersion",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.pricebookVersion",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.pricingTraceId",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.prorationMethod",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.quantitySemantics",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ChangeLineResponse.startQty",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.outputMode",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.serviceActivationDate",
+      "kind": "projection",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.status",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "LifecycleChangeResponse.version",
+      "kind": "nullable",
+      "operations": [
+        "LifecycleChangeController_create"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "SubscriptionLineDto.acceptedLineUuid",
+      "kind": "nullable",
+      "operations": [
+        "SubscriptionController_activate",
+        "SubscriptionController_cancel",
+        "SubscriptionController_getById",
+        "SubscriptionController_list",
+        "SubscriptionController_suspend"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "PageSubscriptionDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "SubscriptionController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "PageSubscriptionDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "SubscriptionController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "PageSubscriptionDto.sort",
+      "kind": "projection",
+      "operations": [
+        "SubscriptionController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AssetDto.accountId",
+      "kind": "nullable",
+      "operations": [
+        "AssetController_list"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AssetDto.id",
+      "kind": "nullable",
+      "operations": [
+        "AssetController_list"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AssetDto.status",
+      "kind": "nullable",
+      "operations": [
+        "AssetController_list"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AssetDto.uuid",
+      "kind": "nullable",
+      "operations": [
+        "AssetController_list"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AssetHistoryEntryDto.accountId",
+      "kind": "nullable",
+      "operations": [
+        "AssetQueryController_history"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "AssetHistoryEntryDto.assetId",
+      "kind": "nullable",
+      "operations": [
+        "AssetQueryController_history"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "SupersedeChainDto.assetId",
+      "kind": "nullable",
+      "operations": [
+        "AssetQueryController_supersedeChain"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "SupersedeChainDto.direction",
+      "kind": "nullable",
+      "operations": [
+        "AssetQueryController_supersedeChain"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "SupersedeChainDto.predecessors",
+      "kind": "nullable",
+      "operations": [
+        "AssetQueryController_supersedeChain"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "SupersedeHopDto.assetId",
+      "kind": "nullable",
+      "operations": [
+        "AssetQueryController_supersedeChain"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "contract-asset-management",
+      "field": "SupersedeChainDto.successors",
+      "kind": "nullable",
+      "operations": [
+        "AssetQueryController_supersedeChain"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricebook-service",
+      "field": "PagePriceBookDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "PriceBookController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricebook-service",
+      "field": "PagePriceBookDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "PriceBookController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricebook-service",
+      "field": "PagePriceBookDto.sort",
+      "kind": "projection",
+      "operations": [
+        "PriceBookController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricebook-service",
+      "field": "PagePriceBookEntryDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "PriceBookController_listEntries"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricebook-service",
+      "field": "PagePriceBookEntryDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "PriceBookController_listEntries"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricebook-service",
+      "field": "PagePriceBookEntryDto.sort",
+      "kind": "projection",
+      "operations": [
+        "PriceBookController_listEntries"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageCustomerDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "CustomerController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageCustomerDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "CustomerController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageCustomerDto.sort",
+      "kind": "projection",
+      "operations": [
+        "CustomerController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PricingLineResult.productExternalId",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_execute",
+        "PricingExecutionController_simulate",
+        "PricingExecutionController_simulateBulk"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PricingWaterfallStep.stepType",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_execute",
+        "PricingExecutionController_simulate",
+        "PricingExecutionController_simulateBulk"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "BulkPricingSimulationResponse.results",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_simulateBulk"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PricingAuditEntryDto.executedAt",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_getAuditTrail"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PricingAuditEntryDto.id",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_getAuditTrail"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PricingAuditEntryDto.inputSnapshot",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_getAuditTrail"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PricingAuditEntryDto.outputSnapshot",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_getAuditTrail"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PricingAuditEntryDto.uuid",
+      "kind": "nullable",
+      "operations": [
+        "PricingExecutionController_getAuditTrail"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageRuleSetDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "RuleSetController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageRuleSetDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "RuleSetController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageRuleSetDto.sort",
+      "kind": "projection",
+      "operations": [
+        "RuleSetController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageRuleDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "RuleController_listByRuleSet"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageRuleDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "RuleController_listByRuleSet"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "PageRuleDto.sort",
+      "kind": "projection",
+      "operations": [
+        "RuleController_listByRuleSet"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "pricing-service",
+      "field": "RuleImpactDto.ruleId",
+      "kind": "nullable",
+      "operations": [
+        "RuleController_impact"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductBundleDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "ProductBundleController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductBundleDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "ProductBundleController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "product-service",
+      "field": "PageProductBundleDto.sort",
+      "kind": "projection",
+      "operations": [
+        "ProductBundleController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDto.dealExternalId",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDto.quotes",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.billingFrequencies",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.currency",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.delta",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.discountTotal",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.grandTotal",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.id",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.listTotal",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.name",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.netAmount",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.quoteNumber",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.skuDiff",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoSkuDiff.added",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoSkuDiff.changed",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoSkuDiff.removed",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.status",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.status",
+      "kind": "openEnum",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Low"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.subtotal",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDtoColumn.tax",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "QuoteComparisonDto.unavailableFields",
+      "kind": "nullable",
+      "operations": [
+        "ComparisonController_compare"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "PageQuoteDto.numberOfElements",
+      "kind": "projection",
+      "operations": [
+        "QuoteController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "PageQuoteDto.pageable",
+      "kind": "projection",
+      "operations": [
+        "QuoteController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "PageQuoteDto.sort",
+      "kind": "projection",
+      "operations": [
+        "QuoteController_list"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalTierSuggestionDtoSuggestion.computedAt",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalTierSuggestionController_tierSuggestion"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalTierSuggestionDtoSuggestion.model",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalTierSuggestionController_tierSuggestion"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalTierSuggestionDtoSuggestion.probabilities",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalTierSuggestionController_tierSuggestion"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalTierSuggestionDtoSuggestion.rubricVersion",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalTierSuggestionController_tierSuggestion"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalTierSuggestionDtoSuggestion.value",
+      "kind": "nullable",
+      "operations": [
+        "ApprovalTierSuggestionController_tierSuggestion"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "quote-service",
+      "field": "ApprovalSubmitRequest.tier",
+      "kind": "projection",
+      "operations": [
+        "ApprovalController_submitForApproval"
+      ],
+      "severity": "Intentional"
+    },
+    {
+      "service": "crm-service",
+      "field": "ContactDto.createdAt",
+      "kind": "nullable",
+      "operations": [
+        "ContactController_create",
+        "ContactController_getById",
+        "ContactController_list",
+        "ContactController_search",
+        "ContactController_update",
+        "OrganizationController_getContacts"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "ContactDto.firstName",
+      "kind": "nullable",
+      "operations": [
+        "ContactController_create",
+        "ContactController_getById",
+        "ContactController_list",
+        "ContactController_search",
+        "ContactController_update",
+        "OrganizationController_getContacts"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "ContactDto.id",
+      "kind": "nullable",
+      "operations": [
+        "ContactController_create",
+        "ContactController_getById",
+        "ContactController_list",
+        "ContactController_search",
+        "ContactController_update",
+        "OrganizationController_getContacts"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "ContactDto.lastName",
+      "kind": "nullable",
+      "operations": [
+        "ContactController_create",
+        "ContactController_getById",
+        "ContactController_list",
+        "ContactController_search",
+        "ContactController_update",
+        "OrganizationController_getContacts"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "ContactDto.updatedAt",
+      "kind": "nullable",
+      "operations": [
+        "ContactController_create",
+        "ContactController_getById",
+        "ContactController_list",
+        "ContactController_search",
+        "ContactController_update",
+        "OrganizationController_getContacts"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "ContactDto.uuid",
+      "kind": "nullable",
+      "operations": [
+        "ContactController_create",
+        "ContactController_getById",
+        "ContactController_list",
+        "ContactController_search",
+        "ContactController_update",
+        "OrganizationController_getContacts"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "LeadScoreSuggestionDto.computedAt",
+      "kind": "nullable",
+      "operations": [
+        "LeadController_convert",
+        "LeadController_create",
+        "LeadController_getById",
+        "LeadController_list",
+        "LeadController_lose",
+        "LeadController_markContacted",
+        "LeadController_qualify",
+        "LeadController_search",
+        "LeadController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "LeadScoreSuggestionDto.model",
+      "kind": "nullable",
+      "operations": [
+        "LeadController_convert",
+        "LeadController_create",
+        "LeadController_getById",
+        "LeadController_list",
+        "LeadController_lose",
+        "LeadController_markContacted",
+        "LeadController_qualify",
+        "LeadController_search",
+        "LeadController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "LeadScoreSuggestionDto.probabilities",
+      "kind": "nullable",
+      "operations": [
+        "LeadController_convert",
+        "LeadController_create",
+        "LeadController_getById",
+        "LeadController_list",
+        "LeadController_lose",
+        "LeadController_markContacted",
+        "LeadController_qualify",
+        "LeadController_search",
+        "LeadController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "LeadScoreSuggestionDto.rubricVersion",
+      "kind": "nullable",
+      "operations": [
+        "LeadController_convert",
+        "LeadController_create",
+        "LeadController_getById",
+        "LeadController_list",
+        "LeadController_lose",
+        "LeadController_markContacted",
+        "LeadController_qualify",
+        "LeadController_search",
+        "LeadController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "LeadScoreSuggestionDto.value",
+      "kind": "nullable",
+      "operations": [
+        "LeadController_convert",
+        "LeadController_create",
+        "LeadController_getById",
+        "LeadController_list",
+        "LeadController_lose",
+        "LeadController_markContacted",
+        "LeadController_qualify",
+        "LeadController_search",
+        "LeadController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessResponse.assessments",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.closeWonGuard",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.contributingFacts",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosContributingFact.code",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosContributingFact.summary",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.horizon",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.missingItems",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.nextPlaybookQuestion",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.readinessLabel",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.targetId",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.targetName",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessAssessment.targetType",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessResponse.contributingFacts",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessResponse.horizon",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessResponse.missingItems",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessResponse.readinessLabel",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "SellerReadinessDtosSellerReadinessResponse.targetType",
+      "kind": "nullable",
+      "operations": [
+        "SellerReadinessController_getSellerReadiness"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "OrganizationDto.createdAt",
+      "kind": "nullable",
+      "operations": [
+        "OrganizationController_create",
+        "OrganizationController_getById",
+        "OrganizationController_list",
+        "OrganizationController_search",
+        "OrganizationController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "OrganizationDto.id",
+      "kind": "nullable",
+      "operations": [
+        "OrganizationController_create",
+        "OrganizationController_getById",
+        "OrganizationController_list",
+        "OrganizationController_search",
+        "OrganizationController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "OrganizationDto.name",
+      "kind": "nullable",
+      "operations": [
+        "OrganizationController_create",
+        "OrganizationController_getById",
+        "OrganizationController_list",
+        "OrganizationController_search",
+        "OrganizationController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "OrganizationDto.updatedAt",
+      "kind": "nullable",
+      "operations": [
+        "OrganizationController_create",
+        "OrganizationController_getById",
+        "OrganizationController_list",
+        "OrganizationController_search",
+        "OrganizationController_update"
+      ],
+      "severity": "Medium"
+    },
+    {
+      "service": "crm-service",
+      "field": "OrganizationDto.uuid",
+      "kind": "nullable",
+      "operations": [
+        "OrganizationController_create",
+        "OrganizationController_getById",
+        "OrganizationController_list",
+        "OrganizationController_search",
+        "OrganizationController_update"
+      ],
+      "severity": "Medium"
+    }
+  ],
+  "calls": [
+    {
+      "source": "apps/crm/src/app/sagas/saga-observability.service.ts",
+      "client": "listSagas",
+      "method": "GET",
+      "path": "/api/v1/sagas",
+      "query": [
+        "state",
+        "stuckOnly"
+      ],
+      "response": "RawApiEnvelope<SagaDashboardResponse> | SagaDashboardResponse",
+      "service": "order-service",
+      "route": null,
+      "exception": "DRG-507 feature-gated observability",
+      "controller": "/api/v1/sagas",
+      "operationId": "SagaObservabilityController_listSagas"
+    },
+    {
+      "source": "apps/crm/src/app/sagas/saga-observability.service.ts",
+      "client": "getSagaDetail",
+      "method": "GET",
+      "path": "/api/v1/sagas/{sagaId}",
+      "variables": [
+        {
+          "name": "sagaId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "RawApiEnvelope<SagaDetailDto> | SagaDetailDto",
+      "service": "order-service",
+      "route": null,
+      "exception": "DRG-507 feature-gated observability",
+      "controller": "/api/v1/sagas/{sagaId}",
+      "operationId": "SagaObservabilityController_getSagaDetail"
+    },
+    {
+      "source": "apps/crm/src/app/sagas/saga-observability.service.ts",
+      "client": "manualResume",
+      "method": "POST",
+      "path": "/api/v1/sagas/{sagaId}/resume",
+      "variables": [
+        {
+          "name": "sagaId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "SagaManualActionRequest",
+      "response": "RawApiEnvelope<SagaDetailDto> | SagaDetailDto",
+      "service": "order-service",
+      "route": null,
+      "exception": "DRG-507 feature-gated observability",
+      "controller": "/api/v1/sagas/{sagaId}/resume",
+      "operationId": "SagaObservabilityController_resumeSaga"
+    },
+    {
+      "source": "apps/crm/src/app/sagas/saga-observability.service.ts",
+      "client": "manualCompensate",
+      "method": "POST",
+      "path": "/api/v1/sagas/{sagaId}/compensate",
+      "variables": [
+        {
+          "name": "sagaId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "SagaManualActionRequest",
+      "response": "RawApiEnvelope<SagaDetailDto> | SagaDetailDto",
+      "service": "order-service",
+      "route": null,
+      "exception": "DRG-507 feature-gated observability",
+      "controller": "/api/v1/sagas/{sagaId}/compensate",
+      "operationId": "SagaObservabilityController_compensateSaga"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/approval.service.ts",
+      "client": "listInbox",
+      "method": "GET",
+      "path": "/api/v1/quotes/approvals/inbox",
+      "query": [],
+      "response": "RawApiEnvelope<RawApprovalWireRow[]> | RawApprovalWireRow[]",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/approvals/inbox",
+      "operationId": "ApprovalMatrixController_inbox"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/approval.service.ts",
+      "client": "approve",
+      "method": "POST",
+      "path": "/api/v1/quotes/approvals/{id}/approve",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "ApprovalResponseRequest",
+      "response": "RawApiEnvelope<RawApprovalWireRow> | RawApprovalWireRow",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/approvals/{approvalId}/approve",
+      "operationId": "ApprovalController_approve"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/approval.service.ts",
+      "client": "reject",
+      "method": "POST",
+      "path": "/api/v1/quotes/approvals/{id}/reject",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "ApprovalResponseRequest",
+      "response": "RawApiEnvelope<RawApprovalWireRow> | RawApprovalWireRow",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/approvals/{approvalId}/reject",
+      "operationId": "ApprovalController_reject"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/approval.service.ts",
+      "client": "getHistory",
+      "method": "GET",
+      "path": "/api/v1/quotes/{quoteId}/approvals/history",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "RawApiEnvelope<ApprovalHistoryEntryDto[]> | ApprovalHistoryEntryDto[]",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/approvals/history",
+      "operationId": "ApprovalController_getApprovalHistory"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/approval.service.ts",
+      "client": "addComment",
+      "method": "POST",
+      "path": "/api/v1/quotes/{quoteId}/approvals/{approvalId}/comments",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "approvalId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "ApprovalCommentRequest",
+      "response": "RawApiEnvelope<ApprovalHistoryEntryDto> | ApprovalHistoryEntryDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/approvals/{approvalId}/comments",
+      "operationId": "ApprovalController_addCaseComment"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/decision-review-card/decision-inbox.service.ts",
+      "client": "listCards",
+      "method": "GET",
+      "path": "/api/v1/approvals/decision-inbox",
+      "query": [],
+      "response": "ApiEnvelope<DecisionReviewCardView[]> | DecisionReviewCardView[]",
+      "service": "approval-routing",
+      "route": "approval-routing",
+      "controller": "/api/v1/approvals/decision-inbox",
+      "operationId": "DecisionInboxController_listCards"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/decision-review-card/decision-inbox.service.ts",
+      "client": "getCard",
+      "method": "GET",
+      "path": "/api/v1/approvals/decision-inbox/{cardId}",
+      "variables": [
+        {
+          "name": "cardId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "ApiEnvelope<DecisionReviewCardView> | DecisionReviewCardView",
+      "service": "approval-routing",
+      "route": "approval-routing",
+      "controller": "/api/v1/approvals/decision-inbox/{cardId}",
+      "operationId": "DecisionInboxController_getCard"
+    },
+    {
+      "source": "libs/cpq/approvals/src/lib/decision-review-card/decision-inbox.service.ts",
+      "client": "submitAction",
+      "method": "POST",
+      "path": "/api/v1/approvals/decision-inbox/{cardId}/actions",
+      "variables": [
+        {
+          "name": "cardId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "SubmitDecisionInboxActionRequest",
+      "response": "ApiEnvelope<DecisionInboxActionResponse> | DecisionInboxActionResponse",
+      "service": "approval-routing",
+      "route": "approval-routing",
+      "controller": "/api/v1/approvals/decision-inbox/{cardId}/actions",
+      "operationId": "DecisionInboxController_submitAction"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/catalog-version.service.ts",
+      "client": "publish",
+      "method": "POST",
+      "path": "/api/v1/catalog/publish",
+      "query": [],
+      "request": "{}",
+      "response": "CatalogVersionDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/catalog/publish",
+      "operationId": "CatalogController_publish"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/catalog-version.service.ts",
+      "client": "getLatest",
+      "method": "GET",
+      "path": "/api/v1/catalog/versions/latest",
+      "query": [],
+      "response": "CatalogVersionDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/catalog/versions/latest",
+      "operationId": "CatalogController_latest"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/catalog-version.service.ts",
+      "client": "getVersion",
+      "method": "GET",
+      "path": "/api/v1/catalog/versions/{versionId}",
+      "variables": [
+        {
+          "name": "versionId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "CatalogVersionDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/catalog/versions/{versionId}",
+      "operationId": "CatalogController_getVersion"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/catalog-version.service.ts",
+      "client": "getVersionProducts",
+      "method": "GET",
+      "path": "/api/v1/catalog/versions/{versionId}/products",
+      "variables": [
+        {
+          "name": "versionId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "PublishedProductDto[]",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/catalog/versions/{versionId}/products",
+      "operationId": "CatalogController_products"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/catalog-version.service.ts",
+      "client": "getLatestProducts",
+      "method": "GET",
+      "path": "/api/v1/catalog/versions/latest/products",
+      "query": [],
+      "response": "PublishedProductDto[]",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/catalog/versions/latest/products",
+      "operationId": "CatalogController_latestProducts"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/configuration-rule.service.ts",
+      "client": "listByProduct",
+      "method": "GET",
+      "path": "/api/v1/configuration/rules/product/{productId}",
+      "variables": [
+        {
+          "name": "productId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "ConfigurationRuleDto[]",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/configuration/rules/product/{productId}",
+      "operationId": "ConfigurationRuleController_getByProduct"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/configuration-rule.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/configuration/rules",
+      "query": [],
+      "request": "ConfigRuleCreateRequest",
+      "response": "ConfigurationRuleDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/configuration/rules",
+      "operationId": "ConfigurationRuleController_create"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/configuration-rule.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/configuration/rules/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "ConfigRuleUpdateRequest",
+      "response": "ConfigurationRuleDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/configuration/rules/{id}",
+      "operationId": "ConfigurationRuleController_update"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/configuration-rule.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/configuration/rules/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/configuration/rules/{id}",
+      "operationId": "ConfigurationRuleController_delete"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product-attribute.service.ts",
+      "client": "listDefinitions",
+      "method": "GET",
+      "path": "/api/v1/product-attributes",
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<ProductAttributeDto>",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-attributes",
+      "operationId": "ProductAttributeController_listAttributes"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product-attribute.service.ts",
+      "client": "listValues",
+      "method": "GET",
+      "path": "/api/v1/product-attributes/products/{productId}/values",
+      "variables": [
+        {
+          "name": "productId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "AttributeValueDto[]",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-attributes/products/{productId}/values",
+      "operationId": "ProductAttributeController_getAttributeValues"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product-attribute.service.ts",
+      "client": "setValue",
+      "method": "POST",
+      "path": "/api/v1/product-attributes/products/{productId}/values",
+      "variables": [
+        {
+          "name": "productId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "AttributeValueSetRequest",
+      "response": "AttributeValueDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-attributes/products/{productId}/values",
+      "operationId": "ProductAttributeController_setAttributeValue"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product-option.service.ts",
+      "client": "listGroupsByProduct",
+      "method": "GET",
+      "path": "/api/v1/product-options/groups/product/{productId}",
+      "variables": [
+        {
+          "name": "productId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "ProductOptionGroupDto[]",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-options/groups/product/{productId}",
+      "operationId": "ProductOptionController_getGroupsByProduct"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product-option.service.ts",
+      "client": "createGroup",
+      "method": "POST",
+      "path": "/api/v1/product-options/groups",
+      "query": [],
+      "request": "OptionGroupCreateRequest",
+      "response": "ProductOptionGroupDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-options/groups",
+      "operationId": "ProductOptionController_createGroup"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product-option.service.ts",
+      "client": "addOption",
+      "method": "POST",
+      "path": "/api/v1/product-options/groups/{groupId}/options",
+      "variables": [
+        {
+          "name": "groupId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "OptionCreateRequest",
+      "response": "ProductOptionGroupDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-options/groups/{groupId}/options",
+      "operationId": "ProductOptionController_addOption"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product-option.service.ts",
+      "client": "deleteGroup",
+      "method": "DELETE",
+      "path": "/api/v1/product-options/groups/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-options/groups/{id}",
+      "operationId": "ProductOptionController_deleteGroup"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/products/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "ProductDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/{id}",
+      "operationId": "ProductController_getById"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "getBySku",
+      "method": "GET",
+      "path": "/api/v1/products/sku/{sku}",
+      "variables": [
+        {
+          "name": "sku",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "ProductDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/sku/{sku}",
+      "operationId": "ProductController_getBySku"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/products",
+      "query": [],
+      "request": "ProductCreateRequest",
+      "response": "ProductDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products",
+      "operationId": "ProductController_create"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/products/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "ProductUpdateRequest",
+      "response": "ProductDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/{id}",
+      "operationId": "ProductController_update"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/products/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/{id}",
+      "operationId": "ProductController_delete"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/products",
+      "query": [
+        "category",
+        "page",
+        "productType",
+        "size",
+        "sort",
+        "status"
+      ],
+      "response": "SpringPageResponse<ProductDto>",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products",
+      "operationId": "ProductController_list"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "search",
+      "method": "GET",
+      "path": "/api/v1/products/search",
+      "query": [
+        "category",
+        "page",
+        "productType",
+        "q",
+        "size",
+        "sort",
+        "status"
+      ],
+      "response": "SpringPageResponse<ProductDto>",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/search",
+      "operationId": "ProductController_search"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "activate",
+      "method": "POST",
+      "path": "/api/v1/products/{id}/activate",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "ProductDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/{id}/activate",
+      "operationId": "ProductController_activate"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "deprecate",
+      "method": "POST",
+      "path": "/api/v1/products/{id}/deprecate",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "ProductDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/{id}/deprecate",
+      "operationId": "ProductController_deprecate"
+    },
+    {
+      "source": "libs/cpq/catalog/src/lib/product.service.ts",
+      "client": "retire",
+      "method": "POST",
+      "path": "/api/v1/products/{id}/retire",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [
+        "reason"
+      ],
+      "request": "{}",
+      "response": "ProductDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/products/{id}/retire",
+      "operationId": "ProductController_retire"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "listByContract",
+      "method": "GET",
+      "path": "/api/v1/contracts/{contractId}/amendments",
+      "variables": [
+        {
+          "name": "contractId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [
+        "page",
+        "size"
+      ],
+      "response": "| ApiEnvelope<RawPageShape<AmendmentSummaryDto> | AmendmentSummaryDto[] | null> | RawPageShape<AmendmentSummaryDto> | AmendmentSummaryDto[] | null",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/contracts/{contractId}/amendments",
+      "operationId": "AmendmentController_listByContract"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "createAmendment",
+      "method": "POST",
+      "path": "/api/v1/contracts/{contractId}/amendments",
+      "variables": [
+        {
+          "name": "contractId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "CreateAmendmentRequest",
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/contracts/{contractId}/amendments",
+      "operationId": "AmendmentController_create"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "getAmendment",
+      "method": "GET",
+      "path": "/api/v1/amendments/{amendmentId}",
+      "variables": [
+        {
+          "name": "amendmentId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/amendments/{amendmentId}",
+      "operationId": "AmendmentController_get"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "submitAmendment",
+      "method": "POST",
+      "path": "/api/v1/amendments/{amendmentId}:submit",
+      "variables": [
+        {
+          "name": "amendmentId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "{ version: number; }",
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/amendments/{amendmentId}:submit",
+      "operationId": "AmendmentController_submit"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "recordApproval",
+      "method": "POST",
+      "path": "/api/v1/amendments/{amendmentId}:record-approval",
+      "variables": [
+        {
+          "name": "amendmentId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "{ version: number; approvalRef: string; }",
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/amendments/{amendmentId}:record-approval",
+      "operationId": "AmendmentController_approve"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "acceptAmendment",
+      "method": "POST",
+      "path": "/api/v1/amendments/{amendmentId}:accept",
+      "variables": [
+        {
+          "name": "amendmentId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "{ version: number; }",
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/amendments/{amendmentId}:accept",
+      "operationId": "AmendmentController_accept"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "sendForSignature",
+      "method": "POST",
+      "path": "/api/v1/amendments/{amendmentId}:send-for-signature",
+      "variables": [
+        {
+          "name": "amendmentId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "{ version: number; }",
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/amendments/{amendmentId}:send-for-signature",
+      "operationId": "AmendmentController_sendForSignature"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "executeAmendment",
+      "method": "POST",
+      "path": "/api/v1/amendments/{amendmentId}:execute",
+      "variables": [
+        {
+          "name": "amendmentId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "{ version: number; }",
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/amendments/{amendmentId}:execute",
+      "operationId": "AmendmentController_execute"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "withdrawAmendment",
+      "method": "POST",
+      "path": "/api/v1/amendments/{amendmentId}:withdraw",
+      "variables": [
+        {
+          "name": "amendmentId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "request": "{ version: number; }",
+      "response": "ApiEnvelope<AmendmentViewDto>",
+      "service": "contract-asset-management",
+      "route": null,
+      "exception": "DRG-537 CAM direct only",
+      "controller": "/api/v1/amendments/{amendmentId}:withdraw",
+      "operationId": "AmendmentController_withdraw"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/amendments/lifecycle-amendment.service.ts",
+      "client": "createLifecycleChange",
+      "method": "POST",
+      "path": "/api/v1/lifecycle-changes",
+      "query": [],
+      "request": "CreateLifecycleChangeRequest",
+      "response": "ApiEnvelope<LifecycleChangeResponseDto>",
+      "service": "quote-service",
+      "route": null,
+      "exception": "DRG-974 disabled pending pricing and ownership checks",
+      "controller": "/api/v1/lifecycle-changes",
+      "operationId": "LifecycleChangeController_create"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/subscriptions",
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<SubscriptionDto>",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/subscriptions",
+      "operationId": "SubscriptionController_list"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "get",
+      "method": "GET",
+      "path": "/api/v1/subscriptions/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "SubscriptionDto",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/subscriptions/{id}",
+      "operationId": "SubscriptionController_getById"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "activate",
+      "method": "POST",
+      "path": "/api/v1/subscriptions/{id}/activate",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "SubscriptionDto",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/subscriptions/{id}/activate",
+      "operationId": "SubscriptionController_activate"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "suspend",
+      "method": "POST",
+      "path": "/api/v1/subscriptions/{id}/suspend",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "SubscriptionDto",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/subscriptions/{id}/suspend",
+      "operationId": "SubscriptionController_suspend"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "cancel",
+      "method": "POST",
+      "path": "/api/v1/subscriptions/{id}/cancel",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "SubscriptionDto",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/subscriptions/{id}/cancel",
+      "operationId": "SubscriptionController_cancel"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "assets",
+      "method": "GET",
+      "path": "/api/v1/assets",
+      "query": [
+        "subscriptionId"
+      ],
+      "response": "AssetDto[]",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/assets",
+      "operationId": "AssetController_list"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "assetHistory",
+      "method": "GET",
+      "path": "/api/v1/assets/{assetId}/history",
+      "variables": [
+        {
+          "name": "assetId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "AssetHistoryEntryDto[]",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/assets/{assetId}/history",
+      "operationId": "AssetQueryController_history"
+    },
+    {
+      "source": "libs/cpq/contracts/src/lib/contract.service.ts",
+      "client": "assetSupersedeChain",
+      "method": "GET",
+      "path": "/api/v1/assets/{assetId}/supersede-chain",
+      "variables": [
+        {
+          "name": "assetId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [
+        "direction"
+      ],
+      "response": "SupersedeChainDto",
+      "service": "contract-asset-management",
+      "route": "contract-asset-management",
+      "controller": "/api/v1/assets/{assetId}/supersede-chain",
+      "operationId": "AssetQueryController_supersedeChain"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/price-books",
+      "query": [
+        "page",
+        "region",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<PriceBookDto>",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books",
+      "operationId": "PriceBookController_list"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/price-books/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "PriceBookDto",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}",
+      "operationId": "PriceBookController_getById"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/price-books",
+      "query": [],
+      "request": "PriceBookCreateRequest",
+      "response": "PriceBookDto",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books",
+      "operationId": "PriceBookController_create"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/price-books/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "PriceBookUpdateRequest",
+      "response": "PriceBookDto",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}",
+      "operationId": "PriceBookController_update"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/price-books/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}",
+      "operationId": "PriceBookController_delete"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "getEntries",
+      "method": "GET",
+      "path": "/api/v1/price-books/{bookId}/entries",
+      "variables": [
+        {
+          "name": "bookId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [
+        "page",
+        "size"
+      ],
+      "response": "SpringPageResponse<PriceBookEntryDto>",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}/entries",
+      "operationId": "PriceBookController_listEntries"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "getEntry",
+      "method": "GET",
+      "path": "/api/v1/price-books/{bookId}/entries/{entryId}",
+      "variables": [
+        {
+          "name": "bookId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "entryId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "PriceBookEntryDto",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}/entries/{entryId}",
+      "operationId": "PriceBookController_getEntry"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "createEntry",
+      "method": "POST",
+      "path": "/api/v1/price-books/{bookId}/entries",
+      "variables": [
+        {
+          "name": "bookId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "PriceBookEntryCreateRequest",
+      "response": "PriceBookEntryDto",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}/entries",
+      "operationId": "PriceBookController_createEntry"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "updateEntry",
+      "method": "PUT",
+      "path": "/api/v1/price-books/{bookId}/entries/{entryId}",
+      "variables": [
+        {
+          "name": "bookId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "entryId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "PriceBookEntryUpdateRequest",
+      "response": "PriceBookEntryDto",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}/entries/{entryId}",
+      "operationId": "PriceBookController_updateEntry"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/price-book.service.ts",
+      "client": "deleteEntry",
+      "method": "DELETE",
+      "path": "/api/v1/price-books/{bookId}/entries/{entryId}",
+      "variables": [
+        {
+          "name": "bookId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "entryId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "pricebook-service",
+      "route": "pricebook-service",
+      "controller": "/api/v1/price-books/{id}/entries/{entryId}",
+      "operationId": "PriceBookController_deleteEntry"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-customer.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/pricing-customers",
+      "query": [
+        "page",
+        "segment",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<PricingCustomerDto>",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing-customers",
+      "operationId": "CustomerController_list"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-customer.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/pricing-customers/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "PricingCustomerDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing-customers/{id}",
+      "operationId": "CustomerController_getById"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-customer.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/pricing-customers",
+      "query": [],
+      "request": "PricingCustomerCreateRequest",
+      "response": "PricingCustomerDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing-customers",
+      "operationId": "CustomerController_create"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-customer.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/pricing-customers/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "PricingCustomerUpdateRequest",
+      "response": "PricingCustomerDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing-customers/{id}",
+      "operationId": "CustomerController_update"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-customer.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/pricing-customers/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing-customers/{id}",
+      "operationId": "CustomerController_delete"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-execution.service.ts",
+      "client": "execute",
+      "method": "POST",
+      "path": "/api/v1/pricing/execute",
+      "query": [],
+      "request": "PricingContext",
+      "response": "PricingResult",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing/execute",
+      "operationId": "PricingExecutionController_execute"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-execution.service.ts",
+      "client": "simulate",
+      "method": "POST",
+      "path": "/api/v1/pricing/simulate",
+      "query": [],
+      "request": "PricingContext",
+      "response": "PricingResult",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing/simulate",
+      "operationId": "PricingExecutionController_simulate"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-execution.service.ts",
+      "client": "simulateBulk",
+      "method": "POST",
+      "path": "/api/v1/pricing/simulate/bulk",
+      "query": [],
+      "request": "BulkPricingSimulationRequest",
+      "response": "BulkPricingSimulationResponse",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing/simulate/bulk",
+      "operationId": "PricingExecutionController_simulateBulk"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/pricing-execution.service.ts",
+      "client": "getAuditTrail",
+      "method": "GET",
+      "path": "/api/v1/pricing/audit/{quoteExternalId}",
+      "variables": [
+        {
+          "name": "quoteExternalId",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "PricingAuditLogDto[]",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/pricing/audit/{quoteExternalId}",
+      "operationId": "PricingExecutionController_getAuditTrail"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule-set.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/rule-sets",
+      "query": [
+        "page",
+        "size",
+        "sort",
+        "status"
+      ],
+      "response": "SpringPageResponse<RuleSetDto>",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rule-sets",
+      "operationId": "RuleSetController_list"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule-set.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/rule-sets/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "RuleSetDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rule-sets/{id}",
+      "operationId": "RuleSetController_getById"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule-set.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/rule-sets",
+      "query": [],
+      "request": "RuleSetCreateRequest",
+      "response": "RuleSetDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rule-sets",
+      "operationId": "RuleSetController_create"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule-set.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/rule-sets/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "RuleSetUpdateRequest",
+      "response": "RuleSetDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rule-sets/{id}",
+      "operationId": "RuleSetController_update"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule-set.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/rule-sets/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rule-sets/{id}",
+      "operationId": "RuleSetController_delete"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule-set.service.ts",
+      "client": "activate",
+      "method": "POST",
+      "path": "/api/v1/rule-sets/{id}/activate",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "RuleSetDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rule-sets/{id}/activate",
+      "operationId": "RuleSetController_activate"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule-set.service.ts",
+      "client": "deprecate",
+      "method": "POST",
+      "path": "/api/v1/rule-sets/{id}/deprecate",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "RuleSetDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rule-sets/{id}/deprecate",
+      "operationId": "RuleSetController_deprecate"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule.service.ts",
+      "client": "listByRuleSet",
+      "method": "GET",
+      "path": "/api/v1/rules/by-rule-set/{ruleSetId}",
+      "variables": [
+        {
+          "name": "ruleSetId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [
+        "page",
+        "size"
+      ],
+      "response": "SpringPageResponse<RuleDto>",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rules/by-rule-set/{ruleSetId}",
+      "operationId": "RuleController_listByRuleSet"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/rules/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "RuleDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rules/{id}",
+      "operationId": "RuleController_getById"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/rules",
+      "query": [],
+      "request": "RuleCreateRequest",
+      "response": "RuleDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rules",
+      "operationId": "RuleController_create"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/rules/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "RuleUpdateRequest",
+      "response": "RuleDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rules/{id}",
+      "operationId": "RuleController_update"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/rules/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rules/{id}",
+      "operationId": "RuleController_delete"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule.service.ts",
+      "client": "validateSyntax",
+      "method": "POST",
+      "path": "/api/v1/rules/{id}/validate",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "void",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rules/{id}/validate",
+      "operationId": "RuleController_validate"
+    },
+    {
+      "source": "libs/cpq/pricing-data-access/src/lib/rule.service.ts",
+      "client": "analyzeImpact",
+      "method": "GET",
+      "path": "/api/v1/rules/{id}/impact",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "RuleImpactDto",
+      "service": "pricing-service",
+      "route": "pricing-service",
+      "controller": "/api/v1/rules/{id}/impact",
+      "operationId": "RuleController_impact"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/product-bundles",
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<ProductBundleDto>",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles",
+      "operationId": "ProductBundleController_list"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "listByProductId",
+      "method": "GET",
+      "path": "/api/v1/product-bundles/product/{productId}",
+      "variables": [
+        {
+          "name": "productId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "ProductBundleDto[]",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles/product/{productId}",
+      "operationId": "ProductBundleController_getByProductId"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/product-bundles/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "ProductBundleDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles/{id}",
+      "operationId": "ProductBundleController_getById"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/product-bundles",
+      "query": [],
+      "request": "ProductBundleCreateRequest",
+      "response": "ProductBundleDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles",
+      "operationId": "ProductBundleController_create"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/product-bundles/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "ProductBundleUpdateRequest",
+      "response": "ProductBundleDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles/{id}",
+      "operationId": "ProductBundleController_update"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "updateItem",
+      "method": "PUT",
+      "path": "/api/v1/product-bundles/{bundleId}/items/{itemId}",
+      "variables": [
+        {
+          "name": "bundleId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "itemId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "BundleItemUpdateRequest",
+      "response": "ProductBundleDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles/{bundleId}/items/{itemId}",
+      "operationId": "ProductBundleController_updateItem"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/product-bundles/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles/{id}",
+      "operationId": "ProductBundleController_delete"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "addItem",
+      "method": "POST",
+      "path": "/api/v1/product-bundles/{bundleId}/items",
+      "variables": [
+        {
+          "name": "bundleId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "BundleItemCreateRequest",
+      "response": "ProductBundleDto",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles/{id}/items",
+      "operationId": "ProductBundleController_addItem"
+    },
+    {
+      "source": "libs/cpq/product-bundles/src/lib/product-bundle.service.ts",
+      "client": "removeItem",
+      "method": "DELETE",
+      "path": "/api/v1/product-bundles/{bundleId}/items/{itemId}",
+      "variables": [
+        {
+          "name": "bundleId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "itemId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "product-service",
+      "route": "product-service",
+      "controller": "/api/v1/product-bundles/{bundleId}/items/{itemId}",
+      "operationId": "ProductBundleController_removeItem"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote-comparison/quote-comparison.service.ts",
+      "client": "compare",
+      "method": "GET",
+      "path": "/api/v1/quotes/compare",
+      "query": [
+        "dealExternalId",
+        "quoteIds"
+      ],
+      "response": "QuoteComparison",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/compare",
+      "operationId": "ComparisonController_compare"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote-comparison/quote-comparison.service.ts",
+      "client": "markPrimary",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/primary",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/primary",
+      "operationId": "ComparisonController_markPrimary"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote-wizard/quote-wizard-state.service.ts",
+      "client": "read",
+      "method": "GET",
+      "path": "/api/v1/quotes/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}",
+      "operationId": "QuoteController_getById"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/quotes",
+      "query": [
+        "customerExternalId",
+        "dealType",
+        "page",
+        "size",
+        "sort",
+        "status"
+      ],
+      "response": "SpringPageResponse<QuoteDto>",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes",
+      "operationId": "QuoteController_list"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/quotes/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}",
+      "operationId": "QuoteController_getById"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "getByQuoteNumber",
+      "method": "GET",
+      "path": "/api/v1/quotes/number/{quoteNumber}",
+      "variables": [
+        {
+          "name": "quoteNumber",
+          "type": "string",
+          "encoded": true
+        }
+      ],
+      "query": [],
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/number/{quoteNumber}",
+      "operationId": "QuoteController_getByQuoteNumber"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/quotes",
+      "query": [],
+      "request": "QuoteCreateRequest",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes",
+      "operationId": "QuoteController_create"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/quotes/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "QuoteUpdateRequest",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}",
+      "operationId": "QuoteController_update"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/quotes/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}",
+      "operationId": "QuoteController_delete"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "getTierSuggestion",
+      "method": "GET",
+      "path": "/api/v1/quotes/{id}/approvals/tier-suggestion",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "JevSuggestionEnvelope",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/approvals/tier-suggestion",
+      "operationId": "ApprovalTierSuggestionController_tierSuggestion"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "submitForApproval",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/approvals",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "QuoteApprovalSubmitRequest",
+      "response": "ApprovalRequestDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/approvals",
+      "operationId": "ApprovalController_submitForApproval"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "submit",
+      "method": "GET",
+      "path": "/api/v1/quotes/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}",
+      "operationId": "QuoteController_getById"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "approve",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/approve",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/approve",
+      "operationId": "QuoteController_approve"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "reject",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/reject",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [
+        "reason"
+      ],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/reject",
+      "operationId": "QuoteController_reject"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "send",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/send",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/send",
+      "operationId": "QuoteController_send"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "accept",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/accept",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/accept",
+      "operationId": "QuoteController_accept"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "expire",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/expire",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/expire",
+      "operationId": "QuoteController_expire"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "cancel",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/cancel",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/cancel",
+      "operationId": "QuoteController_cancel"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "cloneQuote",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/clone",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/clone",
+      "operationId": "QuoteController_cloneQuote"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "calculate",
+      "method": "POST",
+      "path": "/api/v1/quotes/{id}/calculate",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "QuoteDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{id}/calculate",
+      "operationId": "QuoteController_calculate"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "listLineItems",
+      "method": "GET",
+      "path": "/api/v1/quotes/{quoteId}/line-items",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "QuoteLineItemDto[]",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/line-items",
+      "operationId": "QuoteLineItemController_list"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "addLineItem",
+      "method": "POST",
+      "path": "/api/v1/quotes/{quoteId}/line-items",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "LineItemCreateRequest",
+      "response": "QuoteLineItemDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/line-items",
+      "operationId": "QuoteLineItemController_add"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "updateLineItem",
+      "method": "PUT",
+      "path": "/api/v1/quotes/{quoteId}/line-items/{lineItemId}",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "lineItemId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "LineItemCreateRequest",
+      "response": "QuoteLineItemDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/line-items/{lineItemId}",
+      "operationId": "QuoteLineItemController_update"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "removeLineItem",
+      "method": "DELETE",
+      "path": "/api/v1/quotes/{quoteId}/line-items/{lineItemId}",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "lineItemId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/line-items/{lineItemId}",
+      "operationId": "QuoteLineItemController_remove"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "bulkRemoveLineItems",
+      "method": "POST",
+      "path": "/api/v1/quotes/{quoteId}/line-items/bulk-remove",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "BulkLineItemRemovalRequest",
+      "response": "void",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/line-items/bulk-remove",
+      "operationId": "QuoteLineItemController_bulkRemove"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "expandRampSchedule",
+      "method": "POST",
+      "path": "/api/v1/quotes/{quoteId}/ramp-schedule/expand",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "RampScheduleExpandRequest",
+      "response": "RampSchedule | RampStep[]",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/ramp-schedule/expand",
+      "operationId": "RampScheduleController_expand"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "extendRampSchedule",
+      "method": "POST",
+      "path": "/api/v1/quotes/{quoteId}/ramp-schedule/extend",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "RampScheduleExtendRequest",
+      "response": "RampScheduleExtendResult",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/ramp-schedule/extend",
+      "operationId": "RampScheduleController_extend"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "generateDocuments",
+      "method": "POST",
+      "path": "/api/v1/quotes/{quoteId}/documents/generate",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [
+        "type"
+      ],
+      "request": "{}",
+      "response": "QuoteDocumentDto",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/documents/generate",
+      "operationId": "QuoteDocumentController_generate"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "listDocuments",
+      "method": "GET",
+      "path": "/api/v1/quotes/{quoteId}/documents",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "QuoteDocumentDto[]",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/documents",
+      "operationId": "QuoteDocumentController_list"
+    },
+    {
+      "source": "libs/cpq/quotes/src/lib/quote.service.ts",
+      "client": "downloadDocument",
+      "method": "GET",
+      "path": "/api/v1/quotes/{quoteId}/documents/{documentId}/download",
+      "variables": [
+        {
+          "name": "quoteId",
+          "type": "number",
+          "encoded": false
+        },
+        {
+          "name": "documentId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "Blob",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes/{quoteId}/documents/{documentId}/download",
+      "operationId": "QuoteDocumentController_download"
+    },
+    {
+      "source": "libs/crm/contacts/src/lib/contact.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/contacts/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "ContactDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/contacts/{id}",
+      "operationId": "ContactController_getById"
+    },
+    {
+      "source": "libs/crm/contacts/src/lib/contact.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/contacts",
+      "query": [],
+      "request": "ContactCreateRequest",
+      "response": "ContactDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/contacts",
+      "operationId": "ContactController_create"
+    },
+    {
+      "source": "libs/crm/contacts/src/lib/contact.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/contacts/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "ContactUpdateRequest",
+      "response": "ContactDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/contacts/{id}",
+      "operationId": "ContactController_update"
+    },
+    {
+      "source": "libs/crm/contacts/src/lib/contact.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/contacts/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/contacts/{id}",
+      "operationId": "ContactController_delete"
+    },
+    {
+      "source": "libs/crm/contacts/src/lib/contact.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/contacts",
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<ContactDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/contacts",
+      "operationId": "ContactController_list"
+    },
+    {
+      "source": "libs/crm/contacts/src/lib/contact.service.ts",
+      "client": "search",
+      "method": "GET",
+      "path": "/api/v1/contacts/search",
+      "query": [
+        "q"
+      ],
+      "response": "SpringPageResponse<ContactDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/contacts/search",
+      "operationId": "ContactController_search"
+    },
+    {
+      "source": "libs/crm/dashboard/src/lib/dashboard.component.ts",
+      "client": "loadDashboard",
+      "method": "GET",
+      "path": "/api/v1/deals/pipeline",
+      "query": [],
+      "response": "PipelineSummaryDto[]",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/pipeline",
+      "operationId": "DealController_getPipelineSummary"
+    },
+    {
+      "source": "libs/crm/dashboard/src/lib/dashboard.component.ts",
+      "client": "loadDashboard",
+      "method": "GET",
+      "path": "/api/v1/deals",
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<DealDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals",
+      "operationId": "DealController_list"
+    },
+    {
+      "source": "libs/crm/dashboard/src/lib/dashboard.component.ts",
+      "client": "loadDashboard",
+      "method": "GET",
+      "path": "/api/v1/leads",
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<LeadDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads",
+      "operationId": "LeadController_list"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/deals/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "DealDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/{id}",
+      "operationId": "DealController_getById"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/deals",
+      "query": [],
+      "request": "DealCreateRequest",
+      "response": "DealDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals",
+      "operationId": "DealController_create"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/deals/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "DealUpdateRequest",
+      "response": "DealDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/{id}",
+      "operationId": "DealController_update"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/deals/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/{id}",
+      "operationId": "DealController_delete"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/deals",
+      "query": [
+        "organizationId",
+        "page",
+        "size",
+        "sort",
+        "stage"
+      ],
+      "response": "SpringPageResponse<DealDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals",
+      "operationId": "DealController_list"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "search",
+      "method": "GET",
+      "path": "/api/v1/deals/search",
+      "query": [
+        "q"
+      ],
+      "response": "SpringPageResponse<DealDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/search",
+      "operationId": "DealController_search"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "advanceStage",
+      "method": "POST",
+      "path": "/api/v1/deals/{id}/advance",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "DealDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/{id}/advance",
+      "operationId": "DealController_advanceStage"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "markWon",
+      "method": "POST",
+      "path": "/api/v1/deals/{id}/win",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "DealDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/{id}/win",
+      "operationId": "DealController_win"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "markLost",
+      "method": "POST",
+      "path": "/api/v1/deals/{id}/lose",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{ reason: string; }",
+      "response": "DealDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/{id}/lose",
+      "operationId": "DealController_lose"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "loadPipelineSummary",
+      "method": "GET",
+      "path": "/api/v1/deals/pipeline",
+      "query": [],
+      "response": "PipelineSummaryDto[]",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/pipeline",
+      "operationId": "DealController_getPipelineSummary"
+    },
+    {
+      "source": "libs/crm/deals/src/lib/deal.service.ts",
+      "client": "getSellerReadiness",
+      "method": "GET",
+      "path": "/api/v1/deals/analytics/readiness",
+      "query": [
+        "dealId",
+        "horizon",
+        "leadId"
+      ],
+      "response": "SellerReadinessResponseDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals/analytics/readiness",
+      "operationId": "SellerReadinessController_getSellerReadiness"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/leads/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "LeadDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/{id}",
+      "operationId": "LeadController_getById"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/leads",
+      "query": [],
+      "request": "LeadCreateRequest",
+      "response": "LeadDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads",
+      "operationId": "LeadController_create"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/leads/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "LeadUpdateRequest",
+      "response": "LeadDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/{id}",
+      "operationId": "LeadController_update"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/leads/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/{id}",
+      "operationId": "LeadController_delete"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/leads",
+      "query": [
+        "page",
+        "priority",
+        "q",
+        "size",
+        "sort",
+        "status"
+      ],
+      "response": "SpringPageResponse<LeadDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads",
+      "operationId": "LeadController_list"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "search",
+      "method": "GET",
+      "path": "/api/v1/leads/search",
+      "query": [
+        "q"
+      ],
+      "response": "SpringPageResponse<LeadDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/search",
+      "operationId": "LeadController_search"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "markContacted",
+      "method": "POST",
+      "path": "/api/v1/leads/{id}/contact",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "LeadDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/{id}/contact",
+      "operationId": "LeadController_markContacted"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "qualify",
+      "method": "POST",
+      "path": "/api/v1/leads/{id}/qualify",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "LeadDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/{id}/qualify",
+      "operationId": "LeadController_qualify"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "convertToDeal",
+      "method": "POST",
+      "path": "/api/v1/leads/{id}/convert",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{}",
+      "response": "LeadDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/{id}/convert",
+      "operationId": "LeadController_convert"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "markLost",
+      "method": "POST",
+      "path": "/api/v1/leads/{id}/lose",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{ reason: string; }",
+      "response": "LeadDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/{id}/lose",
+      "operationId": "LeadController_lose"
+    },
+    {
+      "source": "libs/crm/leads/src/lib/lead.service.ts",
+      "client": "getStatusCounts",
+      "method": "GET",
+      "path": "/api/v1/leads/stats",
+      "query": [],
+      "response": "Record<string, number>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/leads/stats",
+      "operationId": "LeadController_getStatusCounts"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "list",
+      "method": "GET",
+      "path": "/api/v1/organizations",
+      "query": [
+        "industry",
+        "ownerId",
+        "page",
+        "size",
+        "sort",
+        "territory"
+      ],
+      "response": "SpringPageResponse<OrganizationDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations",
+      "operationId": "OrganizationController_list"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "getById",
+      "method": "GET",
+      "path": "/api/v1/organizations/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "OrganizationDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations/{id}",
+      "operationId": "OrganizationController_getById"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "create",
+      "method": "POST",
+      "path": "/api/v1/organizations",
+      "query": [],
+      "request": "OrganizationCreateRequest",
+      "response": "OrganizationDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations",
+      "operationId": "OrganizationController_create"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "update",
+      "method": "PUT",
+      "path": "/api/v1/organizations/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "OrganizationUpdateRequest",
+      "response": "OrganizationDto",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations/{id}",
+      "operationId": "OrganizationController_update"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "delete",
+      "method": "DELETE",
+      "path": "/api/v1/organizations/{id}",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "void",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations/{id}",
+      "operationId": "OrganizationController_delete"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "search",
+      "method": "GET",
+      "path": "/api/v1/organizations/search",
+      "query": [
+        "industry",
+        "ownerId",
+        "page",
+        "q",
+        "size",
+        "sort",
+        "territory"
+      ],
+      "response": "SpringPageResponse<OrganizationDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations/search",
+      "operationId": "OrganizationController_search"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "loadOrganizationContacts",
+      "method": "GET",
+      "path": "/api/v1/organizations/{organizationId}/contacts",
+      "variables": [
+        {
+          "name": "organizationId",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<ContactDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations/{id}/contacts",
+      "operationId": "OrganizationController_getContacts"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "loadRelatedDeals",
+      "method": "GET",
+      "path": "/api/v1/deals",
+      "query": [
+        "organizationId",
+        "page",
+        "size"
+      ],
+      "response": "SpringPageResponse<DealDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals",
+      "operationId": "DealController_list"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "loadRelatedDeals",
+      "method": "GET",
+      "path": "/api/v1/deals",
+      "query": [
+        "organizationId",
+        "page",
+        "size"
+      ],
+      "response": "SpringPageResponse<DealDto>",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/deals",
+      "operationId": "DealController_list"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "loadRelatedQuotes",
+      "method": "GET",
+      "path": "/api/v1/quotes",
+      "query": [
+        "customerExternalId",
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<QuoteDto>",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes",
+      "operationId": "QuoteController_list"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "loadRelatedQuotes",
+      "method": "GET",
+      "path": "/api/v1/quotes",
+      "query": [
+        "customerExternalId",
+        "page",
+        "size",
+        "sort"
+      ],
+      "response": "SpringPageResponse<QuoteDto>",
+      "service": "quote-service",
+      "route": "quote-service",
+      "controller": "/api/v1/quotes",
+      "operationId": "QuoteController_list"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "loadHierarchy",
+      "method": "GET",
+      "path": "/api/v1/organizations/{id}/hierarchy",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "response": "AccountHierarchy",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations/{id}/hierarchy",
+      "operationId": "OrganizationController_unavailableHierarchy",
+      "held": "404 pending tenant authorization and hierarchy events"
+    },
+    {
+      "source": "libs/crm/organizations/src/lib/organization.service.ts",
+      "client": "linkParent",
+      "method": "PUT",
+      "path": "/api/v1/organizations/{id}/parent",
+      "variables": [
+        {
+          "name": "id",
+          "type": "number",
+          "encoded": false
+        }
+      ],
+      "query": [],
+      "request": "{ parentId: number | null; }",
+      "response": "AccountHierarchy",
+      "service": "crm-service",
+      "route": "crm-service",
+      "controller": "/api/v1/organizations/{id}/parent",
+      "operationId": "OrganizationController_unavailableParent",
+      "held": "404 pending tenant authorization and hierarchy events"
+    },
+    {
+      "source": "libs/shared/data-access/src/lib/csrf-bootstrap.interceptor.ts",
+      "client": "token",
+      "method": "GET",
+      "path": "/api/v1/csrf",
+      "query": [],
+      "response": "void",
+      "service": "gateway-service",
+      "route": "local",
+      "controller": "/api/v1/csrf",
+      "operationId": "CsrfController_bootstrap"
+    }
+  ]
+}

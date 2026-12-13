@@ -158,8 +158,8 @@ pipeline {
         sh 'bash scripts/ci/run-core.sh frontend-uat'
       }
       post {
-        failure {
-          archiveArtifacts artifacts: 'ci-reports/frontend-uat/**/*', allowEmptyArchive: true
+        always {
+          archiveArtifacts artifacts: 'ci-reports/frontend-uat/**/*.png,ci-reports/frontend-uat/**/*.json', allowEmptyArchive: true
         }
       }
     }

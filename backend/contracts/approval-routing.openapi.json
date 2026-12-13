@@ -1,0 +1,3471 @@
+{
+  "components" : {
+    "schemas" : {
+      "AmendmentApprovalDtosAmendmentApprovalView" : {
+        "type" : "object",
+        "properties" : {
+          "approvalRef" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "approvalTier" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "approvalType" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DISCOUNT", "MARGIN", "TERMS", "PRICING_EXCEPTION", "CONTRACT_MODIFICATION", "QUOTE", "GOVERNANCE", null ]
+          },
+          "approvedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "approverId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "breachTypes" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "currencyCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "decisionComment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "lineId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rejectedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "rejectionReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "requesterId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CANCELLED", "SUPERSEDED", null ]
+          },
+          "submittedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "supersededAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "supersededBy" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "AmendmentApprovalDtosDecisionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "comment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "AmendmentApprovalDtosEvaluateAndSubmitRequest" : {
+        "required" : [ "actingUserId", "quoteId", "quoteTenantId" ],
+        "type" : "object",
+        "properties" : {
+          "actingUserId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "arrDelta" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "arrDeltaCheckRequested" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "backdatingTriggered" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "currencyCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "financeThresholdAmount" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "overrideTriggered" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteTenantId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "AmendmentApprovalDtosEvaluateAndSubmitResponse" : {
+        "type" : "object",
+        "properties" : {
+          "approvalId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "approvalRef" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "approvalRequired" : {
+            "type" : "boolean"
+          },
+          "approvalTier" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "breachTypes" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CANCELLED", "SUPERSEDED", null ]
+          },
+          "supersededCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "AmendmentApprovalDtosSupersedePendingRequest" : {
+        "required" : [ "newRevisionRef", "quoteId", "quoteTenantId" ],
+        "type" : "object",
+        "properties" : {
+          "newRevisionRef" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteTenantId" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }
+      },
+      "AmendmentApprovalDtosSupersedePendingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "newRevisionRef" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "supersededCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "supersededIds" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        }
+      },
+      "ApiResponseAmendmentApprovalDtosAmendmentApprovalView" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/AmendmentApprovalDtosAmendmentApprovalView"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseAmendmentApprovalDtosEvaluateAndSubmitResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/AmendmentApprovalDtosEvaluateAndSubmitResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseAmendmentApprovalDtosSupersedePendingResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/AmendmentApprovalDtosSupersedePendingResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseApprovalAnalyticsDtosSlaMetricsResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalAnalyticsDtosSlaMetricsResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseApprovalHistoryEntryDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalHistoryEntryDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseApprovalMatrixDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalMatrixDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseApprovalRefVerificationDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalRefVerificationDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseApprovalRequestDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ApprovalRequestDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseCommercialPolicyDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/CommercialPolicyDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseDecisionInboxModelsDecisionInboxActionResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DecisionInboxModelsDecisionInboxActionResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseDecisionInboxModelsDecisionReviewCardView" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DecisionInboxModelsDecisionReviewCardView"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListAmendmentApprovalDtosAmendmentApprovalView" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AmendmentApprovalDtosAmendmentApprovalView"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListApprovalHistoryEntryDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalHistoryEntryDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListApprovalRequestDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalRequestDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListCommercialPolicyDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CommercialPolicyDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListDecisionInboxModelsDecisionReviewCardView" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionInboxModelsDecisionReviewCardView"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageCommercialPolicyDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PageCommercialPolicyDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponsePolicyExceptionDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PolicyExceptionDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseQuoteEvaluationDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/QuoteEvaluationDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApprovalAnalyticsDtosSlaMetricsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "approvedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "averageTurnaroundHours" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "byTier" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalAnalyticsDtosTierSlaBreakdown"
+            }
+          },
+          "decidedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "escalatedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "escalationRate" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "from" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "p50TurnaroundHours" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "p95TurnaroundHours" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "pendingCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rejectedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slaBreachRate" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "slaBreachedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slaMetCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slaTrackedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "statusFilter" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tierFilter" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "to" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "totalRequests" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ApprovalAnalyticsDtosTierSlaBreakdown" : {
+        "type" : "object",
+        "properties" : {
+          "averageTurnaroundHours" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "decidedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "escalatedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "escalatedFromCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slaBreachRate" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "slaBreachedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slaMetCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slaTrackedCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tier" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "totalRequests" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ApprovalCommentRequest" : {
+        "required" : [ "body" ],
+        "type" : "object",
+        "properties" : {
+          "body" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "parentCommentId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "quoteVersion" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          }
+        }
+      },
+      "ApprovalHistoryEntryDto" : {
+        "type" : "object",
+        "properties" : {
+          "actorId" : {
+            "type" : "string"
+          },
+          "approvalId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "body" : {
+            "type" : "string"
+          },
+          "commentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "eventName" : {
+            "type" : "string"
+          },
+          "fromTier" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "GRANTED", "REJECTED", "ESCALATED", "COMMENT" ]
+          },
+          "occurredAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "parentCommentId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "quoteId" : {
+            "type" : "string"
+          },
+          "quoteVersion" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "toTier" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApprovalMatrixDto" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "matrixVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "name" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rules" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRuleDto"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ACTIVE", "DEPRECATED", null ]
+          },
+          "steps" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixStepDto"
+            }
+          },
+          "supersedesMatrixId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "uuid" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ApprovalRefVerificationDto" : {
+        "type" : "object",
+        "properties" : {
+          "approvalId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "approvalStatus" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CANCELLED", "SUPERSEDED", null ]
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "VALID_APPROVED", "NOT_FOUND", "TENANT_MISMATCH", "NOT_APPROVED", "SUPERSEDED", "WRONG_TYPE", "QUOTE_MISMATCH", "BINDING_MISMATCH", null ]
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "valid" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ApprovalRequestDto" : {
+        "type" : "object",
+        "properties" : {
+          "approvalTier" : {
+            "type" : "string"
+          },
+          "approvalType" : {
+            "type" : "string",
+            "enum" : [ "DISCOUNT", "MARGIN", "TERMS", "PRICING_EXCEPTION", "CONTRACT_MODIFICATION", "QUOTE", "GOVERNANCE" ]
+          },
+          "approvedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "approverId" : {
+            "type" : "string"
+          },
+          "breachTypes" : {
+            "type" : "string"
+          },
+          "calculationDigest" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "currencyCode" : {
+            "type" : "string"
+          },
+          "decisionComment" : {
+            "type" : "string"
+          },
+          "escalatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "escalatedFromTier" : {
+            "type" : "string"
+          },
+          "escalationPath" : {
+            "type" : "string"
+          },
+          "evaluatedPeriodsJson" : {
+            "type" : "string"
+          },
+          "governingPeriod" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lifecycleRevision" : {
+            "type" : "string"
+          },
+          "lineId" : {
+            "type" : "string"
+          },
+          "marginDelta" : {
+            "type" : "number"
+          },
+          "matrixId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "matrixVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "policyVersion" : {
+            "type" : "string"
+          },
+          "pricingFingerprint" : {
+            "type" : "string"
+          },
+          "quoteId" : {
+            "type" : "string"
+          },
+          "quoteVersion" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "rejectedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "rejectionReason" : {
+            "type" : "string"
+          },
+          "requestedDiscount" : {
+            "type" : "number"
+          },
+          "requesterId" : {
+            "type" : "string"
+          },
+          "routingStep" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "slaDeadline" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CANCELLED", "SUPERSEDED" ]
+          },
+          "stepMode" : {
+            "type" : "string",
+            "enum" : [ "SERIAL", "PARALLEL" ]
+          },
+          "submittedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "supersededAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "supersededBy" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tenantId" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ApprovalSubmitRequest" : {
+        "required" : [ "actingUserId", "quoteId", "quoteTenantId", "tier" ],
+        "type" : "object",
+        "properties" : {
+          "actingAccountId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "actingUserId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "currencyCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "escalationPath" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "governingPeriod" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "lineId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "marginDelta" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "pricingFingerprint" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteTenantId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "requestedDiscount" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "slaDeadline" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "tier" : {
+            "type" : "string",
+            "enum" : [ "DEAL_DESK", "SALES_VP", "CFO" ]
+          }
+        }
+      },
+      "CommercialPolicyCreateRequest" : {
+        "required" : [ "name", "thresholds" ],
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "effectiveDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "expirationDate" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "name" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "productFamily" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "supersedesPolicyId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "thresholds" : {
+            "minItems" : 1,
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PolicyThresholdRequest"
+            }
+          }
+        }
+      },
+      "CommercialPolicyDto" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "effectiveDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "expirationDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "policyVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "productFamily" : {
+            "type" : "string"
+          },
+          "region" : {
+            "type" : "string"
+          },
+          "segment" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "DEPRECATED" ]
+          },
+          "supersedesId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "thresholds" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PolicyThresholdDto"
+            }
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DecisionInboxModelsAuthorizedCitationView" : {
+        "type" : "object",
+        "properties" : {
+          "citationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "documentRef" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "excerpt" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "title" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "url" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionInboxModelsBusinessRuleResultView" : {
+        "type" : "object",
+        "properties" : {
+          "reasonCodes" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "requiredTier" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "verdict" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionInboxModelsDecisionInboxActionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "REQUEST_EVIDENCE", "ACKNOWLEDGE", "DISMISS", "PROPOSE_DRAFT", null ]
+          },
+          "approvalCreated" : {
+            "type" : "boolean"
+          },
+          "cardId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "commercialMutationCreated" : {
+            "type" : "boolean"
+          },
+          "dismissalReasonCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "dispositionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "duplicateReplay" : {
+            "type" : "boolean"
+          },
+          "externalCommunicationSent" : {
+            "type" : "boolean"
+          },
+          "recordedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "routedOwningService" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "telemetryId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionInboxModelsDecisionReviewCardView" : {
+        "type" : "object",
+        "properties" : {
+          "alternatives" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "authorizedEvidence" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionInboxModelsAuthorizedCitationView"
+            }
+          },
+          "businessRuleResult" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionInboxModelsBusinessRuleResultView"
+            } ]
+          },
+          "cardId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "decisionQuestion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "missingInformation" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "modelAdvice" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionInboxModelsModelAdviceView"
+            } ]
+          },
+          "permittedActions" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "REQUEST_EVIDENCE", "ACKNOWLEDGE", "DISMISS", "PROPOSE_DRAFT" ]
+            }
+          },
+          "redactedEvidenceCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "revisionDiff" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionInboxModelsRevisionDiffEntry"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "OPEN", "STALE", "ACTIONED", "DISMISSED", "EXPIRED", null ]
+          },
+          "subjectId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "subjectType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionInboxModelsModelAdviceView" : {
+        "type" : "object",
+        "properties" : {
+          "advisoryEvaluationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "approvedActionLabel" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "autoInvoked" : {
+            "type" : "boolean"
+          },
+          "confidence" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "modelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "recommendedActionId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionInboxModelsRevisionDiffEntry" : {
+        "type" : "object",
+        "properties" : {
+          "currentValue" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "field" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "previousValue" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionInboxModelsSubmitDecisionInboxActionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "comment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "dismissalReasonCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "expectedSubjectRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "idempotencyKey" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DefineApprovalMatrixRequest" : {
+        "required" : [ "name", "rules" ],
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "rules" : {
+            "minItems" : 1,
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MatrixRuleRequest"
+            }
+          },
+          "supersedesMatrixId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          }
+        }
+      },
+      "MatrixRuleDto" : {
+        "type" : "object",
+        "properties" : {
+          "amountMax" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "amountMin" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "approverRole" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DEAL_DESK", "SALES_VP", "CFO", null ]
+          },
+          "breachType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "stepMode" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "SERIAL", "PARALLEL", null ]
+          },
+          "stepOrder" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          }
+        }
+      },
+      "MatrixRuleRequest" : {
+        "required" : [ "approverRole", "breachType", "stepMode", "stepOrder" ],
+        "type" : "object",
+        "properties" : {
+          "amountMax" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "amountMin" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "approverRole" : {
+            "type" : "string",
+            "enum" : [ "DEAL_DESK", "SALES_VP", "CFO" ]
+          },
+          "breachType" : {
+            "type" : "string",
+            "enum" : [ "DISCOUNT_PERCENT", "MARGIN_FLOOR", "TERM_MONTHS", "NON_STANDARD_CLAUSE" ]
+          },
+          "stepMode" : {
+            "type" : "string",
+            "enum" : [ "SERIAL", "PARALLEL" ]
+          },
+          "stepOrder" : {
+            "minimum" : 1,
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MatrixStepDto" : {
+        "type" : "object",
+        "properties" : {
+          "maxAmountExclusive" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "minAmountInclusive" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "mode" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "SERIAL", "PARALLEL", null ]
+          },
+          "roles" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "DEAL_DESK", "SALES_VP", "CFO" ]
+            }
+          },
+          "sequence" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          }
+        }
+      },
+      "PageCommercialPolicyDto" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CommercialPolicyDto"
+            }
+          },
+          "empty" : {
+            "type" : "boolean"
+          },
+          "first" : {
+            "type" : "boolean"
+          },
+          "last" : {
+            "type" : "boolean"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "numberOfElements" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageable" : {
+            "$ref" : "#/components/schemas/Pageable"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sort" : {
+            "$ref" : "#/components/schemas/Sort"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Pageable" : {
+        "type" : "object",
+        "properties" : {
+          "offset" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pageNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pageSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "paged" : {
+            "type" : "boolean"
+          },
+          "sort" : {
+            "$ref" : "#/components/schemas/Sort"
+          },
+          "unpaged" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "PeriodPolicyFacts" : {
+        "type" : "object",
+        "properties" : {
+          "absoluteFloorPrice" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "amount" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "clauseCodes" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "discountPercent" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "marginPercent" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "netUnitPrice" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "periodId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "termMonths" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          }
+        }
+      },
+      "PolicyBreachDto" : {
+        "type" : "object",
+        "properties" : {
+          "actual" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "limit" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "periodId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "policyId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "policyVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "thresholdType" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DISCOUNT_PERCENT", "MARGIN_FLOOR", "TERM_MONTHS", "NON_STANDARD_CLAUSE", null ]
+          }
+        }
+      },
+      "PolicyBreachRequest" : {
+        "required" : [ "amount", "breachType" ],
+        "type" : "object",
+        "properties" : {
+          "actual" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "breachType" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "clauseCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "limit" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "PolicyExceptionDto" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "justification" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "policyId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteVersion" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "recordedBy" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "PolicyThresholdDto" : {
+        "type" : "object",
+        "properties" : {
+          "clauseCode" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "limitValue" : {
+            "type" : "number"
+          },
+          "thresholdType" : {
+            "type" : "string",
+            "enum" : [ "DISCOUNT_PERCENT", "MARGIN_FLOOR", "TERM_MONTHS", "NON_STANDARD_CLAUSE" ]
+          }
+        }
+      },
+      "PolicyThresholdRequest" : {
+        "required" : [ "thresholdType" ],
+        "type" : "object",
+        "properties" : {
+          "clauseCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "description" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "limitValue" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "thresholdType" : {
+            "type" : "string",
+            "enum" : [ "DISCOUNT_PERCENT", "MARGIN_FLOOR", "TERM_MONTHS", "NON_STANDARD_CLAUSE" ]
+          }
+        }
+      },
+      "QuoteEvaluationDto" : {
+        "type" : "object",
+        "properties" : {
+          "breaches" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/PolicyBreachDto"
+            }
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteVersion" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "requiresSecondApprover" : {
+            "type" : "boolean"
+          },
+          "verdict" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PASS", "REQUIRES_APPROVAL", "BLOCKED", null ]
+          },
+          "waivedBreaches" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/PolicyBreachDto"
+            }
+          }
+        }
+      },
+      "QuoteEvaluationRequest" : {
+        "required" : [ "quoteId", "quoteVersion" ],
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          },
+          "clauseCodes" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "discountPercent" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "marginPercent" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "periods" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/PeriodPolicyFacts"
+            }
+          },
+          "productFamily" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteVersion" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "termMonths" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          }
+        }
+      },
+      "RecordPolicyExceptionRequest" : {
+        "required" : [ "expiresAt", "justification", "policyId", "quoteId", "quoteVersion" ],
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "justification" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "policyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "quoteId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteVersion" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "Sort" : {
+        "type" : "object",
+        "properties" : {
+          "empty" : {
+            "type" : "boolean"
+          },
+          "sorted" : {
+            "type" : "boolean"
+          },
+          "unsorted" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "SubmitForApprovalRequest" : {
+        "required" : [ "actingUserId", "quoteId", "quoteTenantId", "quoteVersion", "verdict" ],
+        "type" : "object",
+        "properties" : {
+          "actingUserId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "breaches" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/PolicyBreachRequest"
+            }
+          },
+          "calculationDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "evaluatedPeriodsJson" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "lifecycleRevision" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "matrixId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "matrixVersion" : {
+            "type" : "integer",
+            "format" : "int32",
+            "nullable" : true
+          },
+          "policyVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteAccountId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteTenantId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "quoteVersion" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "verdict" : {
+            "type" : "string",
+            "enum" : [ "PASS", "REQUIRES_APPROVAL", "BLOCKED" ]
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "approval-routing",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/api/v1/amendment-approvals/evaluate-and-submit" : {
+      "post" : {
+        "operationId" : "AmendmentApprovalController_evaluateAndSubmit",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AmendmentApprovalDtosEvaluateAndSubmitRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAmendmentApprovalDtosEvaluateAndSubmitResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/amendment-approvals/quote/{quoteId}" : {
+      "get" : {
+        "operationId" : "AmendmentApprovalController_listByQuoteId",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "quoteId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListAmendmentApprovalDtosAmendmentApprovalView"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/amendment-approvals/supersede-pending" : {
+      "post" : {
+        "operationId" : "AmendmentApprovalController_supersedePending",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AmendmentApprovalDtosSupersedePendingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAmendmentApprovalDtosSupersedePendingResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/amendment-approvals/{id}/approve" : {
+      "post" : {
+        "operationId" : "AmendmentApprovalController_approve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actingUserId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AmendmentApprovalDtosDecisionRequest"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAmendmentApprovalDtosAmendmentApprovalView"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/amendment-approvals/{id}/reject" : {
+      "post" : {
+        "operationId" : "AmendmentApprovalController_reject",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "actingUserId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AmendmentApprovalDtosDecisionRequest"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAmendmentApprovalDtosAmendmentApprovalView"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals" : {
+      "post" : {
+        "operationId" : "ApprovalController_submit",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApprovalSubmitRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/analytics/policy-compliance" : {
+      "get" : {
+        "operationId" : "ApprovalAnalyticsController_getPolicyCompliance",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/analytics/sla-metrics" : {
+      "get" : {
+        "operationId" : "ApprovalAnalyticsController_getSlaMetrics",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tier",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalAnalyticsDtosSlaMetricsResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/decision-inbox" : {
+      "get" : {
+        "operationId" : "DecisionInboxController_listCards",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListDecisionInboxModelsDecisionReviewCardView"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/decision-inbox/{cardId}" : {
+      "get" : {
+        "operationId" : "DecisionInboxController_getCard",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "cardId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionInboxModelsDecisionReviewCardView"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/decision-inbox/{cardId}/actions" : {
+      "post" : {
+        "operationId" : "DecisionInboxController_submitAction",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "cardId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DecisionInboxModelsSubmitDecisionInboxActionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionInboxModelsDecisionInboxActionResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/inbox" : {
+      "get" : {
+        "operationId" : "ApprovalMatrixController_inbox",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tier",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/internal/verify" : {
+      "get" : {
+        "operationId" : "InternalApprovalVerificationController_verify",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "ref",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quoteId",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "in" : "query",
+          "name" : "accountId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quoteVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "revision",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "lifecycleRevision",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "policyVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "calculationDigest",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "pricingDigest",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalRefVerificationDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/matrices" : {
+      "post" : {
+        "operationId" : "ApprovalMatrixController_define",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DefineApprovalMatrixRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalMatrixDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/matrices/{id}" : {
+      "get" : {
+        "operationId" : "ApprovalMatrixController_getById",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalMatrixDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/matrix-submissions" : {
+      "post" : {
+        "operationId" : "ApprovalMatrixController_submit",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubmitForApprovalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/pending" : {
+      "get" : {
+        "operationId" : "ApprovalController_getPendingApprovals",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/pending/tier/{tier}" : {
+      "get" : {
+        "operationId" : "ApprovalController_getPendingByTier",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tier",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/quote/{quoteId}" : {
+      "get" : {
+        "operationId" : "ApprovalController_getByQuoteId",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "quoteId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/quote/{quoteId}/history" : {
+      "get" : {
+        "operationId" : "ApprovalController_getApprovalHistory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "quoteId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalHistoryEntryDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}" : {
+      "get" : {
+        "operationId" : "ApprovalController_getById",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}/approve" : {
+      "post" : {
+        "operationId" : "ApprovalController_approve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "comment",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quoteVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}/comments" : {
+      "post" : {
+        "operationId" : "ApprovalController_addComment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ApprovalCommentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalHistoryEntryDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}/escalate" : {
+      "post" : {
+        "operationId" : "ApprovalController_escalate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quoteVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}/history" : {
+      "get" : {
+        "operationId" : "ApprovalController_getApprovalHistoryForCase",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListApprovalHistoryEntryDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/{id}/reject" : {
+      "post" : {
+        "operationId" : "ApprovalController_reject",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "reason",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "quoteVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseApprovalRequestDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-policies" : {
+      "get" : {
+        "operationId" : "CommercialPolicyController_list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePageCommercialPolicyDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "CommercialPolicyController_define",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CommercialPolicyCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCommercialPolicyDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-policies/applicable" : {
+      "get" : {
+        "operationId" : "CommercialPolicyController_findApplicable",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "segment",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "productFamily",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "region",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListCommercialPolicyDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-policies/evaluate" : {
+      "post" : {
+        "operationId" : "CommercialPolicyController_evaluate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/QuoteEvaluationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseQuoteEvaluationDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-policies/{id}" : {
+      "get" : {
+        "operationId" : "CommercialPolicyController_getById",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCommercialPolicyDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-policies/{id}/deprecate" : {
+      "post" : {
+        "operationId" : "CommercialPolicyController_deprecate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCommercialPolicyDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/policy-exceptions" : {
+      "post" : {
+        "operationId" : "PolicyExceptionController_record",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecordPolicyExceptionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePolicyExceptionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

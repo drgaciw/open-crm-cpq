@@ -39,16 +39,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                @Param("status") ProductStatus status,
                                Pageable pageable);
 
-    /** Text search; a null category or status means "any" (DRG-754: filters apply to every page). */
+    /** Text search; a null filter means "any" (DRG-754: filters apply to every page). */
     @Query("SELECT p FROM Product p WHERE p.deleted = false AND " +
            "((:tenantId IS NULL AND p.tenantId IS NULL) OR p.tenantId = :tenantId) AND " +
            "(LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(p.sku) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
            "LOWER(p.description) LIKE LOWER(CONCAT('%', :query, '%'))) AND " +
+           "(:productType IS NULL OR p.productType = :productType) AND " +
            "(:category IS NULL OR p.category = :category) AND " +
            "(:status IS NULL OR p.status = :status)")
     Page<Product> search(@Param("tenantId") String tenantId,
                          @Param("query") String query,
+                         @Param("productType") ProductType productType,
                          @Param("category") ProductCategory category,
                          @Param("status") ProductStatus status,
                          Pageable pageable);

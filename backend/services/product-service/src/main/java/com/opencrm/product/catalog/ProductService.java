@@ -166,7 +166,14 @@ public class ProductService {
     /** Text search narrowed by optional category and status across the whole result set (DRG-754). */
     @Transactional(readOnly = true)
     public Page<ProductDto> search(String query, ProductCategory category, ProductStatus status, Pageable pageable) {
-        return productRepository.search(ProductTenantResolver.currentTenantId(), query, category, status, pageable).map(productMapper::toDto);
+        return search(query, null, category, status, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ProductDto> search(String query, ProductType productType, ProductCategory category,
+                                   ProductStatus status, Pageable pageable) {
+        return productRepository.search(ProductTenantResolver.currentTenantId(), query, productType, category, status, pageable)
+                .map(productMapper::toDto);
     }
 
     @CacheEvict(value = {"products", "products-by-sku"}, allEntries = true)

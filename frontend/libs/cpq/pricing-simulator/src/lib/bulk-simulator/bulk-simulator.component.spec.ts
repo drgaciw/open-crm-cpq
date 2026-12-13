@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
 import { BulkPricingSimulationResponse, CRM_STATUS_TONES, PricingContext } from '@frontend/shared-models';
@@ -98,6 +98,28 @@ describe('BulkSimulatorComponent', () => {
   function component(): BulkSimulatorComponent {
     return fixture.componentInstance;
   }
+
+  it.each(['success', 'failure'])('prevents duplicate submissions and re-enables after %s', outcome => {
+    const pending = new Subject<BulkPricingSimulationResponse>();
+    simulateBulkMock.mockReturnValueOnce(pending);
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+    clickControl('bulk-simulate');
+    component().simulate();
+    const button = host().querySelector<HTMLButtonElement>('[data-testid="bulk-simulate"]');
+    expect(simulateBulkMock).toHaveBeenCalledTimes(1);
+    expect(button?.disabled).toBe(true);
+
+    if (outcome === 'success') {
+      pending.next(mockBulkPartialResponse());
+      pending.complete();
+    } else {
+      pending.error(new HttpErrorResponse({ status: 503 }));
+    }
+    fixture.detectChanges();
+    expect(button?.disabled).toBe(false);
+    clickControl('bulk-simulate');
+    expect(simulateBulkMock).toHaveBeenCalledTimes(2);
+  });
 
   it('exposes the bulk simulator root and hides the result table before a run (BC-03-10A)', () => {
     // Arrange

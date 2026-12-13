@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
+    "contracts:catalog": "openapi-typescript ../backend/services/product-service/src/test/resources/contracts/catalog.openapi.json --enum-values -o libs/shared/models/src/lib/generated/catalog.ts",
+    "contracts:pricing": "openapi-typescript ../backend/services/pricing-service/src/test/resources/contracts/pricing.openapi.json --enum-values -o libs/shared/models/src/lib/generated/pricing.ts",
+    "contracts:generate": "npm run contracts:catalog && npm run contracts:pricing && node scripts/contracts/generate.mjs && node scripts/contracts/inventory.mjs --write",
+    "contracts:check": "npm run contracts:catalog -- --check && npm run contracts:pricing -- --check && node scripts/contracts/generate.mjs --check && node scripts/contracts/inventory.mjs && node scripts/contracts/compatibility.mjs",
+    "contracts:test": "node --test scripts/contracts/*.test.mjs e2e/uat/mandatory.test.mjs",
     "test": "nx run-many -t test --all --parallel=3",
     "typecheck": "nx run-many -t typecheck --all --parallel=3",
     "test:crm": "nx run-many -t test --projects=crm-deals,crm-leads,crm-contacts,crm-organizations,crm-dashboard,shared-models,shared-data-access --parallel=3",
@@ -12,7 +17,7 @@
     "e2e:chaos": "node e2e/chaos-crm.mjs",
     "e2e:test": "node --test \"e2e/lib/*.test.mjs\" \"e2e/uat/**/*.test.mjs\"",
     "e2e:simulator:mock": "node e2e/uat-simulator-bulk-mock.mjs",
-    "e2e:uat":"node --env-file-if-exists=../.env e2e/uat-full.mjs",
+    "e2e:uat": "node --env-file-if-exists=../.env e2e/uat-full.mjs",
     "e2e:uat:asset-lifecycle-crm-api": "node e2e/uat-asset-lifecycle-crm-api.mjs",
     "visual:build": "nx build crm --configuration=development",
     "visual:update": "node e2e/visual/visual.mjs --update",
@@ -63,11 +68,14 @@
     "@typescript-eslint/utils": "8.74.0",
     "@vitest/coverage-v8": "^5.0.0",
     "@vitest/ui": "^5.0.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "angular-eslint": "22.8.0",
     "eslint": "^10.0.0",
     "eslint-config-prettier": "^10.0.0",
     "jsdom": "^31.0.0",
     "nx": "24.0.7",
+    "openapi-typescript": "7.13.0",
     "playwright": "1.65.2",
     "postcss": "^8.5.32",
     "prettier": "~3.10.0",
@@ -76,7 +84,8 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vite": "8.4.1",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "yaml": "2.9.0"
   },
   "overrides": {
     "@angular-devkit/architect": "$@angular-devkit/architect"

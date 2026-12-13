@@ -40,7 +40,7 @@ case "$(uname)" in
 esac
 
 if [ -z "$JAVA_HOME" ] ; then
-  JAVACMD="$(\\unset -f command 2>/dev/null; \\command -v java)"
+  JAVACMD="$(\unset -f command 2>/dev/null; \command -v java)"
 else
   JAVACMD="$JAVA_HOME/bin/java"
 fi

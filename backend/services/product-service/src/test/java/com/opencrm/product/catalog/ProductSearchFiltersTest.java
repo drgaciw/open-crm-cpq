@@ -37,25 +37,36 @@ class ProductSearchFiltersTest {
     }
 
     @Test
+    void rejectsInvalidSearchProductTypeInsteadOfSilentlyIgnoringTheFilter() throws Exception {
+        var service = mock(ProductService.class);
+        when(service.search(any(), any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+        mvc(service).perform(get("/api/v1/products/search")
+                        .param("q", "H4").param("productType", "INVALID"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void searchEndpointPassesCategoryAndStatusToTheService() throws Exception {
         var service = mock(ProductService.class);
-        when(service.search(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+        when(service.search(any(), any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
         mvc(service).perform(get("/api/v1/products/search")
-                        .param("q", "H4").param("category", "SUPPORT").param("status", "DRAFT"))
+                        .param("q", "H4").param("productType", "CUSTOM")
+                        .param("category", "SUPPORT").param("status", "DRAFT"))
                 .andExpect(status().isOk());
 
-        verify(service).search(eq("H4"), eq(ProductCategory.SUPPORT), eq(ProductStatus.DRAFT), any(Pageable.class));
+        verify(service).search(eq("H4"), eq(ProductType.CUSTOM), eq(ProductCategory.SUPPORT),
+                eq(ProductStatus.DRAFT), any(Pageable.class));
     }
 
     @Test
     void searchEndpointWithoutFiltersStillSearchesEverything() throws Exception {
         var service = mock(ProductService.class);
-        when(service.search(any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+        when(service.search(any(), any(), any(), any(), any())).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
         mvc(service).perform(get("/api/v1/products/search").param("q", "H4")).andExpect(status().isOk());
 
-        verify(service).search(eq("H4"), isNull(), isNull(), any(Pageable.class));
+        verify(service).search(eq("H4"), isNull(), isNull(), isNull(), any(Pageable.class));
     }
 
     @Test
@@ -63,10 +74,10 @@ class ProductSearchFiltersTest {
         var repository = mock(ProductRepository.class);
         var service = new ProductService(repository, mock(ProductMapper.class), mock(OutboxEventPublisher.class));
         Pageable page = PageRequest.of(0, 20);
-        when(repository.search(null, "H4", ProductCategory.SUPPORT, null, page)).thenReturn(new PageImpl<>(List.of()));
+        when(repository.search(null, "H4", ProductType.CUSTOM, ProductCategory.SUPPORT, null, page)).thenReturn(new PageImpl<>(List.of()));
 
-        service.search("H4", ProductCategory.SUPPORT, null, page);
+        service.search("H4", ProductType.CUSTOM, ProductCategory.SUPPORT, null, page);
 
-        verify(repository).search(null, "H4", ProductCategory.SUPPORT, null, page);
+        verify(repository).search(null, "H4", ProductType.CUSTOM, ProductCategory.SUPPORT, null, page);
     }
 }

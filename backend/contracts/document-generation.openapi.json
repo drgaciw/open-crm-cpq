@@ -1,0 +1,1224 @@
+{
+  "components" : {
+    "schemas" : {
+      "AddClause" : {
+        "required" : [ "bodyContent", "category", "clauseKey", "title" ],
+        "type" : "object",
+        "properties" : {
+          "bodyContent" : {
+            "maxLength" : 100000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "category" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "clauseKey" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "pattern" : "[A-Za-z0-9_.-]+",
+            "type" : "string"
+          },
+          "condition" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/ClauseCondition"
+            } ]
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseClauseDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ClauseDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseDocumentGenerationJobDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DocumentGenerationJobDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseDocumentRenditionDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DocumentRenditionDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListClauseDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ClauseDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListDocumentGenerationJobDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DocumentGenerationJobDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListRenderedFileDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RenderedFileDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListSelectedClauseDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SelectedClauseDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponseRenderedFileDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RenderedFileDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ClauseCondition" : {
+        "type" : "object",
+        "properties" : {
+          "children" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/ClauseCondition"
+            }
+          },
+          "field" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "operator" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "EQUALS", "IN", "GT", "GTE", "LT", "LTE", "EXISTS", "AND", "OR", null ]
+          },
+          "value" : {
+            "type" : "object",
+            "nullable" : true
+          }
+        }
+      },
+      "ClauseDto" : {
+        "type" : "object",
+        "properties" : {
+          "approvedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "approvedBy" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "bodyContent" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "category" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "clauseId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "clauseKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "condition" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/ClauseCondition"
+            } ]
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DRAFT", "APPROVED", "RETIRED", null ]
+          },
+          "title" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "versionId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "versionNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ClauseRevisionRequest" : {
+        "required" : [ "bodyContent", "category", "title" ],
+        "type" : "object",
+        "properties" : {
+          "bodyContent" : {
+            "maxLength" : 100000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "category" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "condition" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/ClauseCondition"
+            } ]
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "ClauseSelectionContext" : {
+        "type" : "object",
+        "properties" : {
+          "quoteAttributes" : {
+            "type" : "object",
+            "additionalProperties" : true,
+            "nullable" : true
+          },
+          "region" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DocumentGenerationJobDto" : {
+        "type" : "object",
+        "properties" : {
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "customerId" : {
+            "type" : "string"
+          },
+          "documentType" : {
+            "type" : "string",
+            "enum" : [ "QUOTE_PDF", "CONTRACT_PDF", "ORDER_FORM", "INVOICE" ]
+          },
+          "documentUrl" : {
+            "type" : "string"
+          },
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "failedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "idempotencyKey" : {
+            "type" : "string"
+          },
+          "quoteId" : {
+            "type" : "string"
+          },
+          "retryCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "IN_PROGRESS", "COMPLETED", "FAILED" ]
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "uuid" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DocumentRenditionDto" : {
+        "type" : "object",
+        "properties" : {
+          "documentUrl" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "jobId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "selectedClauses" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/SelectedClauseDto"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PENDING", "IN_PROGRESS", "COMPLETED", "FAILED", null ]
+          }
+        }
+      },
+      "GenerateRenditionRequest" : {
+        "required" : [ "context", "customerId", "documentType", "quoteId" ],
+        "type" : "object",
+        "properties" : {
+          "context" : {
+            "$ref" : "#/components/schemas/ClauseSelectionContext"
+          },
+          "customerId" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "documentType" : {
+            "type" : "string",
+            "enum" : [ "QUOTE_PDF", "CONTRACT_PDF", "ORDER_FORM", "INVOICE" ]
+          },
+          "quoteId" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "QuoteVersionSnapshot" : {
+        "required" : [ "currency", "customerName", "issueDate", "lines", "quoteNumber", "total" ],
+        "type" : "object",
+        "properties" : {
+          "currency" : {
+            "pattern" : "[A-Z]{3}",
+            "type" : "string"
+          },
+          "customerName" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "issueDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "lines" : {
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/QuoteVersionSnapshotLine"
+            }
+          },
+          "quoteNumber" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "total" : {
+            "type" : "number"
+          },
+          "validUntil" : {
+            "type" : "string",
+            "format" : "date",
+            "nullable" : true
+          }
+        }
+      },
+      "QuoteVersionSnapshotLine" : {
+        "required" : [ "amount", "description", "quantity", "unitPrice" ],
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "description" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "quantity" : {
+            "type" : "number"
+          },
+          "unitPrice" : {
+            "type" : "number"
+          }
+        }
+      },
+      "RenderDocumentRequest" : {
+        "required" : [ "format", "locale", "quote", "quoteVersion" ],
+        "type" : "object",
+        "properties" : {
+          "format" : {
+            "type" : "string",
+            "enum" : [ "PDF", "DOCX" ]
+          },
+          "locale" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "quote" : {
+            "$ref" : "#/components/schemas/QuoteVersionSnapshot"
+          },
+          "quoteVersion" : {
+            "minimum" : 0,
+            "exclusiveMinimum" : true,
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RenderedFileDto" : {
+        "type" : "object",
+        "properties" : {
+          "format" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PDF", "DOCX", null ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "locale" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quoteVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "renderedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "renderedBy" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "renditionId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "sha256" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "snapshotSource" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "SelectedClauseDto" : {
+        "type" : "object",
+        "properties" : {
+          "bodyContent" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "clauseId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "clauseKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "sortOrder" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "versionId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "versionNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "document-generation",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/api/v1/documents/clauses" : {
+      "get" : {
+        "operationId" : "ClauseController_list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListClauseDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "ClauseController_add",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddClause"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseClauseDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/clauses/select" : {
+      "post" : {
+        "operationId" : "ClauseController_select",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClauseSelectionContext"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListSelectedClauseDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/clauses/versions/{id}" : {
+      "get" : {
+        "operationId" : "ClauseController_get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseClauseDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/clauses/versions/{id}/approve" : {
+      "post" : {
+        "operationId" : "ClauseController_approve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseClauseDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/clauses/versions/{id}/retire" : {
+      "post" : {
+        "operationId" : "ClauseController_retire",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseClauseDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/clauses/{clauseId}/versions" : {
+      "post" : {
+        "operationId" : "ClauseController_revise",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "clauseId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClauseRevisionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseClauseDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/jobs/quote/{quoteId}" : {
+      "get" : {
+        "operationId" : "DocumentController_getJobsByQuote",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "quoteId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListDocumentGenerationJobDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/jobs/status/{status}" : {
+      "get" : {
+        "operationId" : "DocumentController_getJobsByStatus",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "status",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "PENDING", "IN_PROGRESS", "COMPLETED", "FAILED" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListDocumentGenerationJobDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/jobs/{id}" : {
+      "get" : {
+        "operationId" : "DocumentController_getJobById",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDocumentGenerationJobDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/jobs/{id}/retry" : {
+      "post" : {
+        "operationId" : "DocumentController_retryJob",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDocumentGenerationJobDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/renditions" : {
+      "post" : {
+        "operationId" : "DocumentRenditionController_generate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GenerateRenditionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDocumentRenditionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/renditions/{id}" : {
+      "get" : {
+        "operationId" : "DocumentRenditionController_get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDocumentRenditionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/renditions/{renditionId}/files" : {
+      "get" : {
+        "operationId" : "RenditionFileController_list",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "renditionId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListRenderedFileDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "RenditionFileController_render",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "renditionId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RenderDocumentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRenderedFileDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/documents/renditions/{renditionId}/files/{fileId}/content" : {
+      "get" : {
+        "operationId" : "RenditionFileController_content",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "renditionId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "fileId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/octet-stream" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,15 @@
+import type { Present } from './wire';
+import {
+  quoteDtoStatusValues,
+  quoteDtoContinuationOperationValues,
+  quoteDocumentDtoDocumentTypeValues,
+  rampStepDtoPriceBasisValues,
+  rampEscalatorDtoModeValues,
+  type components as QuoteWireComponents,
+} from './generated/quote-service';
 import { CRM_STATUS_TONES } from './status-tokens';
+
+type QuoteWire = QuoteWireComponents['schemas'];
 
 /**
  * Quote domain models.
@@ -9,16 +20,7 @@ import { CRM_STATUS_TONES } from './status-tokens';
  */
 
 /** Mirrors: com.opencrm.quote.quote.QuoteStatus */
-export type QuoteStatus =
-  | 'DRAFT'
-  | 'IN_REVIEW'
-  | 'PENDING_APPROVAL'
-  | 'APPROVED'
-  | 'SENT'
-  | 'ACCEPTED'
-  | 'EXPIRED'
-  | 'CANCELLED'
-  | 'REJECTED';
+export type QuoteStatus = NonNullable<QuoteWire['QuoteDto']['status']>;
 
 export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
   DRAFT: 'Draft',
@@ -44,96 +46,54 @@ export const QUOTE_STATUS_COLORS: Record<QuoteStatus, string> = {
   REJECTED: CRM_STATUS_TONES.danger.ink,
 };
 
-export const QUOTE_STATUSES: readonly QuoteStatus[] = [
-  'DRAFT',
-  'IN_REVIEW',
-  'PENDING_APPROVAL',
-  'APPROVED',
-  'SENT',
-  'ACCEPTED',
-  'EXPIRED',
-  'CANCELLED',
-  'REJECTED',
-];
+export const QUOTE_STATUSES = quoteDtoStatusValues;
 
 export function isQuoteStatus(value: unknown): value is QuoteStatus {
-  return typeof value === 'string' && (QUOTE_STATUSES as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (QUOTE_STATUSES as readonly string[]).includes(value)
+  );
 }
 
 /**
  * Mirrors: com.opencrm.quote.quote.DealType
  * NOT the same as CRM DealType (NEW_BUSINESS, RENEWAL, …).
  */
-export type QuoteDealType = 'NEW' | 'AMENDMENT' | 'RENEWAL' | 'EXPANSION';
+export type QuoteDealType = NonNullable<QuoteWire['QuoteDto']['dealType']>;
 
 /**
  * Mirrors: com.opencrm.quote.quote.QuoteContinuationRequest.Operation
  * Distinct from QuoteDealType — EXTENSION stays dealType RENEWAL on the quote.
  */
-export type QuoteContinuationOperation = 'AMENDMENT' | 'EXPANSION' | 'RENEWAL' | 'EXTENSION';
+export type QuoteContinuationOperation = NonNullable<
+  QuoteWire['QuoteDto']['continuationOperation']
+>;
 
-export const QUOTE_CONTINUATION_OPERATIONS: readonly QuoteContinuationOperation[] = [
-  'AMENDMENT',
-  'EXPANSION',
-  'RENEWAL',
-  'EXTENSION',
-] as const;
+export const QUOTE_CONTINUATION_OPERATIONS =
+  quoteDtoContinuationOperationValues;
 
 /** Mirrors: com.opencrm.quote.quote.QuoteContinuationRequest.RenewalSourceMode */
-export type RenewalSourceMode = 'FROM_ACTIVE_ASSETS';
+export type RenewalSourceMode = NonNullable<
+  QuoteWire['QuoteContinuationRequest']['renewalSourceMode']
+>;
 
 /** Mirrors: com.opencrm.quote.quote.RenewalCreationMode */
-export type RenewalCreationMode = 'AUTO_GENERATE' | 'START_FROM_SCRATCH';
+export type RenewalCreationMode = NonNullable<
+  QuoteWire['QuoteContinuationRequest']['renewalCreationMode']
+>;
 
 /** Mirrors: com.opencrm.quote.quote.PriorTermUsageContext */
-export interface PriorTermUsageContext {
-  optIn?: boolean;
-  metricCode?: string;
-  measuredQuantity?: number;
-  periodStart?: string;
-  periodEnd?: string;
-  declaredInPricingPolicy?: boolean;
-}
+export type PriorTermUsageContext = QuoteWire['PriorTermUsageContext'];
 
 /** Mirrors: com.opencrm.quote.quote.ContinuationLineItemRequest */
-export interface ContinuationLineItemRequest {
-  sourceSubscriptionLineUuid?: string;
-  action?: 'UPDATE' | 'REMOVE' | 'ADD';
-  productExternalId?: string;
-  productName?: string;
-  lineItemType?: string;
-  productType?: string;
-  billingFrequency?: string;
-  quantity?: number;
-  unitPrice?: number;
-}
+export type ContinuationLineItemRequest =
+  QuoteWire['ContinuationLineItemRequest'];
 
 /**
  * Mirrors: com.opencrm.quote.quote.QuoteContinuationRequest
  * Sent to POST /api/v1/quotes/continuations (renewal-from-assets uses renewalSourceMode).
  */
-export interface QuoteContinuationRequest {
-  operation: QuoteContinuationOperation;
-  targetSubscriptionNumber: string;
-  sourceSubscriptionLineUuid?: string;
-  observedRevision: number;
-  customerExternalId: string;
-  currency: string;
-  quantity?: number;
-  effectiveDate?: string;
-  termMonths?: number;
-  upliftPercent?: number;
-  name?: string;
-  renewalSourceMode?: RenewalSourceMode;
-  contractLineId?: string;
-  renewalPolicyAccountId?: string;
-  renewalPolicyAgreementId?: string;
-  renewalAssetIds?: string[];
-  lines?: ContinuationLineItemRequest[];
-  renewalCreationMode?: RenewalCreationMode;
-  priorTermUsageContext?: PriorTermUsageContext;
-  systemInitiated?: boolean;
-}
+export type QuoteContinuationRequest = QuoteWire['QuoteContinuationRequest'];
 
 export const QUOTE_DEAL_TYPE_LABELS: Record<QuoteDealType, string> = {
   NEW: 'New',
@@ -143,7 +103,9 @@ export const QUOTE_DEAL_TYPE_LABELS: Record<QuoteDealType, string> = {
 };
 
 /** Mirrors: com.opencrm.quote.quote.ApprovalState */
-export type QuoteApprovalState = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
+export type QuoteApprovalState = NonNullable<
+  QuoteWire['QuoteDto']['approvalState']
+>;
 
 export const QUOTE_APPROVAL_STATE_LABELS: Record<QuoteApprovalState, string> = {
   NONE: 'None',
@@ -154,12 +116,7 @@ export const QUOTE_APPROVAL_STATE_LABELS: Record<QuoteApprovalState, string> = {
 
 /** Mirrors: com.opencrm.quote.lineitem.LineItemType */
 export type LineItemType =
-  | 'PRODUCT'
-  | 'SERVICE'
-  | 'SUBSCRIPTION'
-  | 'DISCOUNT'
-  | 'FEE'
-  | 'TAX';
+  'PRODUCT' | 'SERVICE' | 'SUBSCRIPTION' | 'DISCOUNT' | 'FEE' | 'TAX';
 
 export const LINE_ITEM_TYPE_LABELS: Record<LineItemType, string> = {
   PRODUCT: 'Product',
@@ -174,7 +131,7 @@ export const LINE_ITEM_TYPE_LABELS: Record<LineItemType, string> = {
  * Mirrors RampPriceBasis. Exactly one of unitPrice / discountFraction is set on a step.
  * The type does not enforce that (ADR-011: validation stays in the service and the editor).
  */
-export const RAMP_PRICE_BASES = ['ABSOLUTE', 'DISCOUNT_FRACTION'] as const;
+export const RAMP_PRICE_BASES = rampStepDtoPriceBasisValues;
 export type RampPriceBasis = (typeof RAMP_PRICE_BASES)[number];
 
 export const RAMP_PRICE_BASIS_LABELS: Record<RampPriceBasis, string> = {
@@ -183,7 +140,7 @@ export const RAMP_PRICE_BASIS_LABELS: Record<RampPriceBasis, string> = {
 };
 
 /** Mirrors RampEscalator.mode. PERCENT amount is percent points (5 means 5%). */
-export const RAMP_ESCALATOR_MODES = ['PERCENT', 'AMOUNT'] as const;
+export const RAMP_ESCALATOR_MODES = rampEscalatorDtoModeValues;
 export type RampEscalatorMode = (typeof RAMP_ESCALATOR_MODES)[number];
 
 export const RAMP_ESCALATOR_MODE_LABELS: Record<RampEscalatorMode, string> = {
@@ -196,44 +153,40 @@ export const RAMP_ESCALATOR_MODE_LABELS: Record<RampEscalatorMode, string> = {
  * quantity is a whole number. priceBasis selects which price field is meaningful.
  * discountFraction is a fraction of list (0.05 means 5% off), not escalator percent points.
  */
-export interface RampStep {
-  sequence: number;
-  startMonth: number;
-  months: number;
-  quantity: number;
-  priceBasis: RampPriceBasis;
-  unitPrice?: number;
-  discountFraction?: number;
-}
+export type RampStep = Present<
+  QuoteWire['RampStepDto'],
+  'sequence' | 'startMonth' | 'months' | 'quantity' | 'priceBasis'
+>;
 
 /**
  * Authoring generator only. Expansion is POST .../ramp-schedule/expand.
  * The server stores the expanded steps; these inputs are display-only.
  * PERCENT amount is percent points (5 means 5%). AMOUNT is a currency delta.
  */
-export interface RampEscalator {
-  startPrice: number;
-  mode: RampEscalatorMode;
-  amount: number;
-  everyMonths: number;
-  /** Omitted retains compound growth; false uses startPrice as the increment base. */
-  compounding?: boolean;
-}
+export type RampEscalator = Present<
+  QuoteWire['RampEscalatorDto'],
+  'startPrice' | 'mode' | 'amount' | 'everyMonths'
+>;
 
 /** Line write body: steps, plus the escalator when the user generated or kept one. */
-export interface RampSchedule {
+export type RampSchedule = Omit<
+  QuoteWire['RampScheduleDto'],
+  'steps' | 'escalator'
+> & {
   steps: RampStep[];
   escalator?: RampEscalator;
-}
+};
 
 /**
  * POST /api/v1/quotes/{quoteId}/ramp-schedule/expand
  * Does not persist. durationInMonths is the quote term.
  */
-export interface RampScheduleExpandRequest {
-  durationInMonths: number;
+export type RampScheduleExpandRequest = Omit<
+  Present<QuoteWire['RampExpandRequest'], 'durationInMonths'>,
+  'escalator'
+> & {
   escalator: RampEscalator;
-}
+};
 
 /**
  * POST /api/v1/quotes/{quoteId}/ramp-schedule/extend
@@ -241,34 +194,26 @@ export interface RampScheduleExpandRequest {
  * commits the selected schedule and quote term together.
  * durationInMonths is the term after extension, not the months to add.
  */
-export interface RampScheduleExtendRequest {
+export type RampScheduleExtendRequest = Omit<
+  Present<QuoteWire['RampExtendRequest'], 'durationInMonths'>,
+  'steps' | 'escalator'
+> & {
   steps: RampStep[];
-  durationInMonths: number;
   escalator: RampEscalator;
-  lineItemId?: number;
-  expectedQuoteVersion?: number;
-}
+};
 
-export interface RampScheduleExtendResult extends RampSchedule {
-  durationInMonths?: number;
-  quoteVersion?: number;
-  quoteStatus?: QuoteStatus;
+export type RampScheduleExtendResult = Omit<RampSchedule, 'endDate'> & {
   endDate?: string | null;
-}
+};
 
 /**
  * Per-period price result. Present on the line only when the quote payload includes it.
  * netUnitPrice / netMonthly / periodAmount are the preview columns.
  */
-export interface RampPricedPeriod {
-  sequence: number;
-  startMonth?: number;
-  months: number;
-  quantity: number;
-  netUnitPrice?: number;
-  netMonthly?: number;
-  periodAmount?: number;
-}
+export type RampPricedPeriod = Present<
+  QuoteWire['PricedPeriodView'],
+  'sequence' | 'months' | 'quantity'
+>;
 
 /**
  * Mirrors: com.opencrm.quote.lineitem.QuoteLineItemDto
@@ -276,189 +221,82 @@ export interface RampPricedPeriod {
  *
  * productType is a free string on the wire (may hold catalog or pricing codes).
  */
-export interface QuoteLineItemDto {
-  id: number;
-  uuid: string;
-  productExternalId: string;
-  productName?: string;
-  productType?: string;
-  lineItemType?: string;
-  quantity: number;
-  unitOfMeasure?: string;
-  listPrice?: number;
-  unitPrice?: number;
-  discountRate?: number;
-  discountAmount?: number;
-  netPrice?: number;
-  extendedAmount?: number;
-  billingFrequency?: string;
-  sortOrder: number;
-  /** DRG-448. Stable line number on the quote; never reused or renumbered. */
-  lineNumber?: number;
-  /** DRG-448. Lowercase-hex SHA-256 of the frozen configuration the line references. */
-  configurationHash?: string;
-  /** DRG-448. GroupLines label. */
-  groupName?: string;
-  pricingExplanationCode?: string;
-  /** DRG-449. Cost-basis margin from the last calculate, as a fraction (0.35 = 35%). Absent when pricing derived none. */
-  marginFraction?: number;
-  notes?: string;
-  /** Absent means the line has no schedule and prices as one implicit period. */
+export type QuoteLineItemDto = Omit<
+  Present<
+    QuoteWire['QuoteLineItemDto'],
+    | 'id'
+    | 'uuid'
+    | 'productExternalId'
+    | 'quantity'
+    | 'sortOrder'
+    | 'createdAt'
+    | 'updatedAt'
+  >,
+  'schedule' | 'pricedPeriods'
+> & {
   schedule?: RampSchedule;
-  /** Filled when calculate returns period results. Preview-only. */
   pricedPeriods?: RampPricedPeriod[];
-  createdAt: string;
-  updatedAt: string;
-  version?: number;
-}
+};
 
 /**
  * Mirrors: com.opencrm.quote.lineitem.LineItemCreateRequest
  * Sent to POST /api/v1/quotes/:id/line-items
  */
-export interface LineItemCreateRequest {
-  productExternalId: string; // @NotBlank
-  productName?: string;
-  productType?: string;
-  lineItemType?: string;
-  quantity?: number; // min 1, default 1
-  unitOfMeasure?: string;
-  listPrice: number; // @NotNull
-  billingFrequency?: string;
-  sortOrder?: number;
-  notes?: string;
-  /** DRG-448. Optional frozen ConfigurationHash; set only when the line is added. */
-  configurationHash?: string;
-  /** Optional. Absent leaves the line without a schedule. */
-  schedule?: RampSchedule;
-}
+export type LineItemCreateRequest = Omit<
+  QuoteWire['LineItemCreateRequest'],
+  'schedule'
+> & {
+  schedule?: RampSchedule | null;
+};
 
 /**
  * Mirrors: com.opencrm.quote.quote.QuoteDto
  * Returned by GET /api/v1/quotes, GET /api/v1/quotes/:id
  */
 /** Server-authoritative ramp policy result. discountPercent uses percent points (32 means 32%). */
-export interface RampGovernance {
-  governingLineItemId?: number;
-  governingPeriod?: number;
-  discountPercent?: number;
-  stepDown?: boolean;
-  reasons?: string[];
-}
+export type RampGovernance = QuoteWire['RampGovernanceDto'];
 
-export interface QuoteDto {
-  id: number;
-  uuid: string;
-  quoteNumber?: string;
-  name: string;
-  description?: string;
-  customerExternalId: string;
-  dealExternalId?: string;
-  primary?: boolean;
-  status: QuoteStatus;
-  dealType?: QuoteDealType;
-  subscriptionType?: string;
-  currency?: string;
-  region?: string;
-  durationInMonths: number;
-  startDate?: string;
-  endDate?: string;
-  /** ValidityPeriod: the date through which this quote is valid (ISO date string). */
-  validUntil?: string;
-  /** DRG-996 (A7): inclusive date through which a SENT offer's pricing stays guaranteed. Distinct from validUntil. */
-  priceGuaranteeEndDate?: string | null;
-  /** Continuation target subscription number when this quote is a typed continuation. */
-  targetSubscriptionNumber?: string;
-  observedRevision?: number;
-  subscriptionEffectiveDate?: string;
-  /** Null on quotes that are not typed continuations. */
-  continuationOperation?: QuoteContinuationOperation;
-  subtotal?: number;
-  totalDiscount?: number;
-  totalTax?: number;
-  totalAmount?: number;
-  arr?: number;
-  tcv?: number;
-  acv?: number;
-  /** Final-period run rate × 12. Present only when the quote payload includes it. */
-  exitArr?: number;
-  /** Authoring changed since pricing. Submit/send/accept require successful recalculation. */
-  rampScheduleStale?: boolean;
-  /** DRG-996: General stale-pricing flag covering both flat and ramp quotes. */
-  priceStale?: boolean;
-  /** DRG-996 (A3) / DRG-1025: server-computed SHA-256 commercial dependency digest. */
-  commercialDependencyDigest?: string | null;
-  /** Worst-period policy explanation; absent on flat quotes and older payloads. */
-  rampGovernance?: RampGovernance;
-  approvalState?: QuoteApprovalState;
-  approvalTier?: string;
-  notes?: string;
+export type QuoteDto = Omit<
+  Present<
+    QuoteWire['QuoteDto'],
+    | 'id'
+    | 'uuid'
+    | 'name'
+    | 'customerExternalId'
+    | 'status'
+    | 'durationInMonths'
+    | 'createdAt'
+    | 'updatedAt'
+  >,
+  'lineItems' | 'priceGuaranteeEndDate' | 'commercialDependencyDigest'
+> & {
   lineItems?: QuoteLineItemDto[];
-  createdAt: string;
-  updatedAt: string;
-  createdBy?: string;
-  updatedBy?: string;
-  version?: number;
-}
+  priceGuaranteeEndDate?: string | null;
+  commercialDependencyDigest?: string | null;
+};
 
 /**
  * Mirrors: com.opencrm.quote.quote.QuoteCreateRequest
  * Sent to POST /api/v1/quotes
  */
-export interface QuoteCreateRequest {
-  name: string; // @NotBlank
-  description?: string;
-  customerExternalId: string; // @NotBlank
-  dealExternalId?: string;
-  dealType?: QuoteDealType;
-  subscriptionType?: string;
-  currency?: string; // max 3
-  region?: string; // max 20
-  durationInMonths?: number;
-  startDate?: string;
-  endDate?: string;
-  /** ValidityPeriod: the date through which this quote is valid. Defaults server-side when omitted. */
-  validUntil?: string;
-  /** DRG-996 (A7): inclusive date through which a SENT offer's pricing stays guaranteed. Distinct from validUntil. */
-  priceGuaranteeEndDate?: string | null;
-  notes?: string;
-}
+export type QuoteCreateRequest = QuoteWire['QuoteCreateRequest'];
 
 /**
  * Mirrors: com.opencrm.quote.quote.QuoteUpdateRequest
  * Sent to PUT /api/v1/quotes/:id
  */
-export interface QuoteUpdateRequest {
-  name?: string;
-  description?: string;
-  dealExternalId?: string;
-  subscriptionType?: string;
-  currency?: string;
-  region?: string;
-  durationInMonths?: number;
-  startDate?: string;
-  endDate?: string;
-  /** Remove the corresponding existing date from an eligible quote. */
-  clearStartDate?: boolean;
-  clearEndDate?: boolean;
-  validUntil?: string;
-  /** DRG-996 (A7): inclusive date through which a SENT offer's pricing stays guaranteed. Distinct from validUntil. */
-  priceGuaranteeEndDate?: string | null;
-  notes?: string;
-}
+export type QuoteUpdateRequest = QuoteWire['QuoteUpdateRequest'];
 
 /**
  * Mirrors: com.opencrm.quote.document.DocumentType
  * Quote PDF generation types (quote-service documents API).
  * Distinct from document-generation microservice DocumentType.
  */
-export type DocumentType = 'PROPOSAL' | 'ORDER_FORM' | 'SOW';
+export type DocumentType = NonNullable<
+  QuoteWire['QuoteDocumentDto']['documentType']
+>;
 
-export const DOCUMENT_TYPES: readonly DocumentType[] = [
-  'PROPOSAL',
-  'ORDER_FORM',
-  'SOW',
-];
+export const DOCUMENT_TYPES = quoteDocumentDtoDocumentTypeValues;
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   PROPOSAL: 'Proposal',
@@ -477,14 +315,7 @@ export function isDocumentType(value: unknown): value is DocumentType {
  * Mirrors: com.opencrm.quote.document.QuoteDocumentDto
  * Returned by POST/GET /api/v1/quotes/:id/documents (metadata only; PDF via download).
  */
-export interface QuoteDocumentDto {
-  id: number;
-  uuid: string;
-  quoteId: number;
-  documentType: DocumentType;
-  fileName?: string;
-  contentType?: string;
-  fileSize?: number;
-  generatedBy?: string;
-  createdAt: string;
-}
+export type QuoteDocumentDto = Present<
+  QuoteWire['QuoteDocumentDto'],
+  'id' | 'uuid' | 'quoteId' | 'documentType' | 'createdAt'
+>;

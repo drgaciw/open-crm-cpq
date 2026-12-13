@@ -43,6 +43,13 @@ describe('isPriceBookPublished', () => {
     ).toBe(true);
   });
 
+  it('honors explicit publication while preserving the effective-date lock', () => {
+    expect(isPriceBookPublished({ status: 'PUBLISHED' }, today)).toBe(true);
+    expect(
+      isPriceBookPublished({ status: 'DRAFT', effectiveDate: '2026-08-30' }, today),
+    ).toBe(true);
+  });
+
   it('is false when effectiveDate is after today', () => {
     expect(
       isPriceBookPublished({ effectiveDate: '2026-09-01' }, today),
@@ -239,6 +246,24 @@ describe('PriceBookDetailComponent', () => {
     expect(compiled.querySelector('.row-delete-btn')).toBeNull();
     expect(compiled.textContent).toContain('Published (read-only)');
     expect(compiled.textContent).toContain('immutable');
+  });
+
+  it('blocks all five writes on a future-dated book published by the server', () => {
+    selectedPriceBook.set({
+      ...unpublishedBook,
+      status: 'PUBLISHED',
+      effectiveDate: '2099-12-31',
+    });
+    fixture.detectChanges();
+
+    expect(component.canEditEntries()).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('Published (read-only)');
+    component.openEditBook();
+    component.confirmDeleteBook();
+    component.openCreateEntry();
+    component.openEditEntry(component.entryRows()[0]);
+    component.confirmDeleteEntry(component.entryRows()[0]);
+    expect(dialogOpen).not.toHaveBeenCalled();
   });
 
   it('opens edit dialog and reloads getById after save', () => {

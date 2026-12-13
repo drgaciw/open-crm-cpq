@@ -1,0 +1,22 @@
+{
+  "components" : {
+    "schemas" : { }
+  },
+  "info" : {
+    "title" : "gateway-service",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/api/v1/csrf" : {
+      "get" : {
+        "operationId" : "CsrfController_bootstrap",
+        "responses" : {
+          "204" : {
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

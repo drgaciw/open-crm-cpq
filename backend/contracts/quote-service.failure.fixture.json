@@ -1,0 +1,7 @@
+{
+  "success" : false,
+  "message" : "Stale approval",
+  "errorCode" : "STALE_APPROVAL_SUBMISSION",
+  "traceId" : "fixture-17",
+  "timestamp" : "1970-01-01T00:00:00Z"
+}

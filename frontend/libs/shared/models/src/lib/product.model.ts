@@ -1,3 +1,4 @@
+import { catalogProductTypeValues, type components } from './generated/catalog';
 import { CRM_STATUS_TONES } from './status-tokens';
 
 /**
@@ -10,30 +11,8 @@ import { CRM_STATUS_TONES } from './status-tokens';
  */
 
 /** Mirrors: com.opencrm.product.catalog.ProductType */
-export const CATALOG_PRODUCT_TYPES = [
-  'SAAS_SEAT_NAMED',
-  'SAAS_SEAT_CONCURRENT',
-  'SAAS_USAGE_METERED',
-  'SAAS_FLAT_RATE',
-  'ONPREM_PERPETUAL',
-  'ONPREM_CORE',
-  'ONPREM_SUBSCRIPTION',
-  'HYBRID_PORTABLE',
-  'SUPPORT_BASIC',
-  'SUPPORT_PREMIUM',
-  'SUPPORT_ENTERPRISE',
-  'PROFESSIONAL_SERVICES',
-  'TRAINING',
-  'ADD_ON_API',
-  'ADD_ON_STORAGE',
-  'ADD_ON_ANALYTICS',
-  'ADD_ON_SECURITY',
-  'ADD_ON_INTEGRATION',
-  'HARDWARE',
-  'CUSTOM',
-] as const;
-
-export type CatalogProductType = (typeof CATALOG_PRODUCT_TYPES)[number];
+export const CATALOG_PRODUCT_TYPES = catalogProductTypeValues;
+export type CatalogProductType = components['schemas']['CatalogProductType'];
 
 export const CATALOG_PRODUCT_TYPE_LABELS: Record<CatalogProductType, string> = {
   SAAS_SEAT_NAMED: 'SaaS Named Seat',
@@ -43,7 +22,9 @@ export const CATALOG_PRODUCT_TYPE_LABELS: Record<CatalogProductType, string> = {
   ONPREM_PERPETUAL: 'On-Prem Perpetual',
   ONPREM_CORE: 'On-Prem Core',
   ONPREM_SUBSCRIPTION: 'On-Prem Subscription',
+  ONPREM_SUPPORT: 'On-Prem Support',
   HYBRID_PORTABLE: 'Hybrid Portable',
+  HYBRID_MIGRATION_RAMP: 'Hybrid Migration Ramp',
   SUPPORT_BASIC: 'Support Basic',
   SUPPORT_PREMIUM: 'Support Premium',
   SUPPORT_ENTERPRISE: 'Support Enterprise',
@@ -67,12 +48,7 @@ export function isCatalogProductType(value: unknown): value is CatalogProductTyp
  * Values currently match pricing-service ProductCategory; kept on catalog model
  * as the catalog DTO source of truth.
  */
-export type ProductCategory =
-  | 'SUBSCRIPTION'
-  | 'LICENSE'
-  | 'SUPPORT'
-  | 'SERVICES'
-  | 'ADD_ON';
+export type ProductCategory = ProductCreateRequest['category'];
 
 export const PRODUCT_CATEGORY_LABELS: Record<ProductCategory, string> = {
   SUBSCRIPTION: 'Subscription',
@@ -98,7 +74,7 @@ export const CONFIG_RULE_TYPE_LABELS: Record<
 };
 
 /** Mirrors: com.opencrm.product.catalog.ProductStatus */
-export type ProductStatus = 'DRAFT' | 'ACTIVE' | 'DEPRECATED' | 'RETIRED';
+export type ProductStatus = ProductDto['status'];
 
 export const PRODUCT_STATUS_LABELS: Record<ProductStatus, string> = {
   DRAFT: 'Draft',
@@ -115,7 +91,7 @@ export const PRODUCT_STATUS_COLORS: Record<ProductStatus, string> = {
 };
 
 /** Mirrors: com.opencrm.product.catalog.BillingFrequency */
-export type BillingFrequency = 'MONTHLY' | 'QUARTERLY' | 'ANNUAL' | 'ONE_TIME';
+export type BillingFrequency = NonNullable<ProductDto['billingFrequency']>;
 
 export const BILLING_FREQUENCY_LABELS: Record<BillingFrequency, string> = {
   MONTHLY: 'Monthly',
@@ -128,69 +104,12 @@ export const BILLING_FREQUENCY_LABELS: Record<BillingFrequency, string> = {
  * Mirrors: com.opencrm.product.catalog.ProductDto
  * Returned by GET /api/v1/products, GET /api/v1/products/:id
  */
-export interface ProductDto {
-  id: number;
-  uuid: string;
-  sku: string;
-  name: string;
-  description?: string;
-  productType: CatalogProductType;
-  category: ProductCategory;
-  status: ProductStatus;
-  listPrice?: number;
-  currency?: string;
-  billingFrequency?: BillingFrequency;
-  unitOfMeasure?: string;
-  configurable: boolean;
-  bundle: boolean;
-  metadata?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string;
-  createdAt: string;
-  updatedAt: string;
-  createdBy?: string;
-  updatedBy?: string;
-  version?: number;
-}
+type ProductResponse = components['schemas']['ProductDto'];
+// Swagger infers validation constraints on requests but does not infer persisted response fields.
+export type ProductDto = ProductResponse & Required<Pick<ProductResponse,
+  | 'id' | 'uuid' | 'sku' | 'name' | 'productType' | 'category' | 'status'
+  | 'configurable' | 'bundle' | 'createdAt' | 'updatedAt'
+>>;
 
-/**
- * Mirrors: com.opencrm.product.catalog.ProductCreateRequest
- * Sent to POST /api/v1/products
- */
-export interface ProductCreateRequest {
-  sku: string; // @NotBlank, max 100
-  name: string; // @NotBlank, max 255
-  description?: string;
-  productType: CatalogProductType; // @NotNull
-  category: ProductCategory; // @NotNull
-  listPrice?: number;
-  currency?: string; // max 3
-  billingFrequency?: BillingFrequency;
-  unitOfMeasure?: string; // max 50
-  configurable?: boolean;
-  bundle?: boolean;
-  metadata?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string;
-}
-
-/**
- * Mirrors: com.opencrm.product.catalog.ProductUpdateRequest
- * Sent to PUT /api/v1/products/:id
- */
-export interface ProductUpdateRequest {
-  name?: string;
-  description?: string;
-  productType?: CatalogProductType;
-  category?: ProductCategory;
-  status?: ProductStatus;
-  listPrice?: number;
-  currency?: string;
-  billingFrequency?: BillingFrequency;
-  unitOfMeasure?: string;
-  configurable?: boolean;
-  bundle?: boolean;
-  metadata?: string;
-  effectiveFrom?: string;
-  effectiveTo?: string;
-}
+export type ProductCreateRequest = components['schemas']['ProductCreateRequest'];
+export type ProductUpdateRequest = components['schemas']['ProductUpdateRequest'];

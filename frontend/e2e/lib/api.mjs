@@ -37,8 +37,9 @@ const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param {string} [options.base]
  * @param {number} [options.maxRetries]
  * @param {(ms:number)=>Promise<void>} [options.sleep] Injected for tests.
+ * @param {Function} [options.verify] Inspect successful exchanges before unwrapping.
  */
-export function createApi(request, { base = BASE, maxRetries = 4, sleep = defaultSleep } = {}) {
+export function createApi(request, { base = BASE, maxRetries = 4, sleep = defaultSleep, verify } = {}) {
   const csrfOptions = createCsrfOptions(request, { base });
   /** @type {{type:string,id:string|number,path:string}[]} */
   const ledger = [];
@@ -59,6 +60,7 @@ export function createApi(request, { base = BASE, maxRetries = 4, sleep = defaul
       if (!response.ok()) {
         throw new ApiCallError(method, url, status, await response.text().catch(() => ''));
       }
+      if (verify) await verify(method, url, data, response);
       if (status === 204) return null;
       const text = await response.text();
       if (!text) return null;

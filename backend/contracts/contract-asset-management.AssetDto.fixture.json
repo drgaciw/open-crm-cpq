@@ -1,0 +1,17 @@
+{
+  "id" : 1,
+  "uuid" : null,
+  "accountId" : "org-1",
+  "contractLineId" : null,
+  "subscriptionId" : null,
+  "entitlementId" : null,
+  "productRef" : null,
+  "quantity" : null,
+  "status" : "ACTIVE",
+  "effectiveStart" : null,
+  "effectiveEnd" : null,
+  "supersededBy" : null,
+  "supersedes" : null,
+  "createdAt" : null,
+  "updatedAt" : null
+}

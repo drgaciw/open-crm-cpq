@@ -1,0 +1,374 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiResponseAuthorizationDecision" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/AuthorizationDecision"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponsePermissionDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/PermissionDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseRoleAssignmentDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RoleAssignmentDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AssignRoleCommand" : {
+        "required" : [ "principalId", "roleName" ],
+        "type" : "object",
+        "properties" : {
+          "principalId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "roleName" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }
+      },
+      "AuthorizationDecision" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "allowed" : {
+            "type" : "boolean"
+          },
+          "principalId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "resource" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "GrantPermissionCommand" : {
+        "required" : [ "action", "resource", "roleName" ],
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "resource" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "roleName" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }
+      },
+      "PermissionDto" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "resource" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RevokeRoleCommand" : {
+        "required" : [ "principalId", "roleName" ],
+        "type" : "object",
+        "properties" : {
+          "principalId" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "roleName" : {
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }
+      },
+      "RoleAssignmentDto" : {
+        "type" : "object",
+        "properties" : {
+          "assignedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "assignedBy" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "principalId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "revokedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "revokedBy" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "roleName" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "uuid" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "authorization-service",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/internal/v1/authorization/authorize" : {
+      "get" : {
+        "operationId" : "AuthorizationController_authorize",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "principalId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "action",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "resource",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseAuthorizationDecision"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/authorization/permission-grants" : {
+      "post" : {
+        "operationId" : "AuthorizationController_grantPermission",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GrantPermissionCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponsePermissionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/internal/v1/authorization/role-assignments" : {
+      "delete" : {
+        "operationId" : "AuthorizationController_revokeRole",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RevokeRoleCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRoleAssignmentDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "AuthorizationController_assignRole",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssignRoleCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRoleAssignmentDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,862 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiResponseConfigurationComparisonDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ConfigurationComparisonDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseConfigurationSessionDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ConfigurationSessionDto"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseConfigurationValidationResult" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/ConfigurationValidationResult"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListConfigurationSessionDto" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationSessionDto"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ConfigurationComparisonDto" : {
+        "type" : "object",
+        "properties" : {
+          "addedSelections" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "catalogVersionChanged" : {
+            "type" : "boolean"
+          },
+          "changedSelections" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/ConfigurationComparisonDtoValueChange"
+            }
+          },
+          "fromCatalogVersion" : {
+            "type" : "string"
+          },
+          "fromHash" : {
+            "type" : "string"
+          },
+          "fromRuleSetVersion" : {
+            "type" : "string"
+          },
+          "identical" : {
+            "type" : "boolean"
+          },
+          "removedSelections" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "ruleSetChanged" : {
+            "type" : "boolean"
+          },
+          "toCatalogVersion" : {
+            "type" : "string"
+          },
+          "toHash" : {
+            "type" : "string"
+          },
+          "toRuleSetVersion" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ConfigurationComparisonDtoValueChange" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "to" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "ConfigurationDriftDto" : {
+        "type" : "object",
+        "properties" : {
+          "catalogVersionChanged" : {
+            "type" : "boolean"
+          },
+          "currentCatalogVersion" : {
+            "type" : "string"
+          },
+          "currentRuleSetVersion" : {
+            "type" : "string"
+          },
+          "drifted" : {
+            "type" : "boolean"
+          },
+          "previousCatalogVersion" : {
+            "type" : "string"
+          },
+          "previousRuleSetVersion" : {
+            "type" : "string"
+          },
+          "ruleSetChanged" : {
+            "type" : "boolean"
+          },
+          "validAgainstCurrentRules" : {
+            "type" : "boolean"
+          },
+          "violations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationViolation"
+            }
+          }
+        }
+      },
+      "ConfigurationSessionDto" : {
+        "type" : "object",
+        "properties" : {
+          "availableOptionIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "bundleId" : {
+            "type" : "string"
+          },
+          "catalogVersion" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "configurationHash" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "defaultedOptionKeys" : {
+            "uniqueItems" : true,
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "defaultsTruncated" : {
+            "type" : "boolean"
+          },
+          "drift" : {
+            "$ref" : "#/components/schemas/ConfigurationDriftDto"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "frozenAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "newlyAvailableOptionIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "newlyUnavailableOptionIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "openViolations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationViolation"
+            }
+          },
+          "productId" : {
+            "type" : "string"
+          },
+          "reconfiguredFromHash" : {
+            "type" : "string"
+          },
+          "reconfiguredFromSessionId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ruleSetVersion" : {
+            "type" : "string"
+          },
+          "selections" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "skippedDefaults" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SkippedDefaultDto"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "IN_PROGRESS", "COMPLETED", "EXPIRED", "CANCELLED", "FROZEN" ]
+          },
+          "tenantId" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string"
+          },
+          "valid" : {
+            "type" : "boolean"
+          },
+          "validationErrors" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ConfigurationValidationResult" : {
+        "type" : "object",
+        "properties" : {
+          "valid" : {
+            "type" : "boolean"
+          },
+          "violations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationViolation"
+            }
+          }
+        }
+      },
+      "ConfigurationViolation" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "remediation" : {
+            "type" : "string"
+          },
+          "ruleId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ruleType" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SkippedDefaultDto" : {
+        "type" : "object",
+        "properties" : {
+          "blockedByProductId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "ruleId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "source" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "sourceProductId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "targetProductId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "configuration-engine",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/api/v1/configurations" : {
+      "get" : {
+        "operationId" : "ConfigurationSessionController_listMine",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "IN_PROGRESS",
+            "enum" : [ "IN_PROGRESS", "COMPLETED", "EXPIRED", "CANCELLED", "FROZEN" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "ConfigurationSessionController_create",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "productId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "bundleId",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "catalogVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/compare" : {
+      "get" : {
+        "operationId" : "ConfigurationSessionController_compare",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "fromHash",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "toHash",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationComparisonDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/evaluate" : {
+      "post" : {
+        "operationId" : "ConfigurationEvaluateController_evaluate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "array",
+                "items" : {
+                  "type" : "integer",
+                  "format" : "int64"
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationValidationResult"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/reconfigure" : {
+      "post" : {
+        "operationId" : "ConfigurationSessionController_reconfigureFrom",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "fromHash",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "catalogVersion",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}" : {
+      "get" : {
+        "operationId" : "ConfigurationSessionController_getById",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}/cancel" : {
+      "post" : {
+        "operationId" : "ConfigurationSessionController_cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}/complete" : {
+      "post" : {
+        "operationId" : "ConfigurationSessionController_complete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}/defaults" : {
+      "post" : {
+        "operationId" : "ConfigurationSessionController_applyDefaults",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}/freeze" : {
+      "post" : {
+        "operationId" : "ConfigurationSessionController_freeze",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}/selections" : {
+      "post" : {
+        "operationId" : "ConfigurationSessionController_addSelection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "optionKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "optionValue",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}/selections/{optionKey}" : {
+      "delete" : {
+        "operationId" : "ConfigurationSessionController_removeSelection",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "optionKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations/{id}/validate" : {
+      "post" : {
+        "operationId" : "ConfigurationSessionController_validate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseConfigurationSessionDto"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

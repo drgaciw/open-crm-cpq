@@ -198,6 +198,7 @@ public class PriceBookService {
         PriceBook priceBook = requirePriceBookForUpdate(priceBookId);
         ensureNotPublished(priceBook);
         normalizeEntryCreateRequest(request, priceBook);
+        validateDateRange(request.getEffectiveStartDate(), request.getEffectiveEndDate());
         validateEntryPriceRange(request.getListPrice(), request.getFloorPrice());
         validateNoOverlappingEntry(priceBookId, request.getProductExternalId(), request.getCurrency(),
                 request.getUnitOfMeasure(), request.getEffectiveStartDate(), request.getEffectiveEndDate(), null);
@@ -237,6 +238,7 @@ public class PriceBookService {
                 ? request.getEffectiveStartDate() : entry.getEffectiveStartDate();
         LocalDate targetEnd = request.getEffectiveEndDate() != null
                 ? request.getEffectiveEndDate() : entry.getEffectiveEndDate();
+        validateDateRange(targetStart, targetEnd);
         validateNoOverlappingEntry(priceBookId, targetProductExternalId, targetCurrency, targetUom,
                 targetStart, targetEnd, entryId);
 

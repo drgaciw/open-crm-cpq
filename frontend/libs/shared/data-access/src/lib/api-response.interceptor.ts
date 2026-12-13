@@ -28,6 +28,9 @@ export const apiResponseInterceptor: HttpInterceptorFn = (req, next) => {
 
         // Check if the response body is an ApiResponse
         if (body && typeof body === 'object' && 'success' in body && 'timestamp' in body) {
+          if (typeof body.success !== 'boolean' || typeof body.timestamp !== 'string') {
+            throw new ApiError('Malformed API response');
+          }
           const apiResponse = body as ApiResponse<unknown>;
 
           // If the response indicates failure, throw an error

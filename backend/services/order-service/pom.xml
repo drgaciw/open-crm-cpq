@@ -18,6 +18,12 @@
         Zero REST controllers until DRG-507.</description>
 
     <dependencies>
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-core-jakarta</artifactId>
+            <version>2.2.55</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Internal: shared event contracts (QuoteAcceptedEvent, KafkaInbox, EventCorrelation, OutboxEvent) -->
         <dependency>
             <groupId>com.opencrm</groupId>

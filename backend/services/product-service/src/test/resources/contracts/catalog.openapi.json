@@ -1,0 +1,276 @@
+{
+  "components" : {
+    "schemas" : {
+      "CatalogProductType" : {
+        "type" : "string",
+        "enum" : [ "SAAS_SEAT_NAMED", "SAAS_SEAT_CONCURRENT", "SAAS_USAGE_METERED", "SAAS_FLAT_RATE", "ONPREM_PERPETUAL", "ONPREM_CORE", "ONPREM_SUBSCRIPTION", "ONPREM_SUPPORT", "HYBRID_PORTABLE", "HYBRID_MIGRATION_RAMP", "SUPPORT_BASIC", "SUPPORT_PREMIUM", "SUPPORT_ENTERPRISE", "PROFESSIONAL_SERVICES", "TRAINING", "ADD_ON_API", "ADD_ON_STORAGE", "ADD_ON_ANALYTICS", "ADD_ON_SECURITY", "ADD_ON_INTEGRATION", "HARDWARE", "CUSTOM" ]
+      },
+      "ProductCreateRequest" : {
+        "required" : [ "category", "name", "productType", "sku" ],
+        "type" : "object",
+        "properties" : {
+          "billingFrequency" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "QUARTERLY", "ANNUAL", "ONE_TIME" ]
+          },
+          "bundle" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "SUBSCRIPTION", "LICENSE", "SUPPORT", "SERVICES", "ADD_ON" ]
+          },
+          "configurable" : {
+            "type" : "boolean"
+          },
+          "currency" : {
+            "maxLength" : 3,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "effectiveTo" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "listPrice" : {
+            "type" : "number"
+          },
+          "metadata" : {
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "productType" : {
+            "$ref" : "#/components/schemas/CatalogProductType"
+          },
+          "sku" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "unitOfMeasure" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "ProductDto" : {
+        "type" : "object",
+        "properties" : {
+          "billingFrequency" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "QUARTERLY", "ANNUAL", "ONE_TIME" ]
+          },
+          "bundle" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "SUBSCRIPTION", "LICENSE", "SUPPORT", "SERVICES", "ADD_ON" ]
+          },
+          "configurable" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "createdBy" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "effectiveTo" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "listPrice" : {
+            "type" : "number"
+          },
+          "metadata" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "productType" : {
+            "$ref" : "#/components/schemas/CatalogProductType"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "DEPRECATED", "RETIRED" ]
+          },
+          "unitOfMeasure" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedBy" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "ProductUpdateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "billingFrequency" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "QUARTERLY", "ANNUAL", "ONE_TIME" ]
+          },
+          "bundle" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "SUBSCRIPTION", "LICENSE", "SUPPORT", "SERVICES", "ADD_ON" ]
+          },
+          "configurable" : {
+            "type" : "boolean"
+          },
+          "currency" : {
+            "maxLength" : 3,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "effectiveTo" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "listPrice" : {
+            "type" : "number"
+          },
+          "metadata" : {
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "productType" : {
+            "$ref" : "#/components/schemas/CatalogProductType"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "DEPRECATED", "RETIRED" ]
+          },
+          "unitOfMeasure" : {
+            "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "PublishedProductDto" : {
+        "type" : "object",
+        "properties" : {
+          "billingFrequency" : {
+            "type" : "string",
+            "enum" : [ "MONTHLY", "QUARTERLY", "ANNUAL", "ONE_TIME" ]
+          },
+          "bundle" : {
+            "type" : "boolean"
+          },
+          "catalogVersionId" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string",
+            "enum" : [ "SUBSCRIPTION", "LICENSE", "SUPPORT", "SERVICES", "ADD_ON" ]
+          },
+          "configurable" : {
+            "type" : "boolean"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "effectiveTo" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "listPrice" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "productId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "productType" : {
+            "$ref" : "#/components/schemas/CatalogProductType"
+          },
+          "productUuid" : {
+            "type" : "string"
+          },
+          "sku" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DRAFT", "ACTIVE", "DEPRECATED", "RETIRED" ]
+          },
+          "unitOfMeasure" : {
+            "type" : "string"
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "Catalog models",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : { }
+}

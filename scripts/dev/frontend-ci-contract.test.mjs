@@ -10,16 +10,12 @@ const REPO_ROOT = resolve(__dirname, '../..');
 const FRONTEND_DIR = resolve(REPO_ROOT, 'frontend');
 
 function nxProjects(extraArgs = '') {
-  const out = execSync(`npx nx show projects ${extraArgs}`, {
+  const out = execSync(`npx nx show projects --json ${extraArgs}`, {
     cwd: FRONTEND_DIR,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  return out
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .sort();
+  return JSON.parse(out).sort();
 }
 
 test('T1.1: every Nx project exposes a typecheck target', () => {

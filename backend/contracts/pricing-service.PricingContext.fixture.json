@@ -1,0 +1,17 @@
+{
+  "customerExternalId" : "org-1",
+  "quoteExternalId" : null,
+  "lineItems" : [ {
+    "productExternalId" : "seat",
+    "lineItemType" : null,
+    "quantity" : 2,
+    "listPriceOverride" : null,
+    "metadata" : null
+  } ],
+  "region" : null,
+  "currency" : null,
+  "durationInMonths" : null,
+  "pricingDate" : "2026-01-01",
+  "subscriptionType" : null,
+  "metadata" : null
+}

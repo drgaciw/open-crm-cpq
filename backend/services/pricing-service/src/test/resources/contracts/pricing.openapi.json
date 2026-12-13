@@ -1,0 +1,53 @@
+{
+  "components" : {
+    "schemas" : {
+      "PricingProductType" : {
+        "enum" : [ "SAAS_SEAT_NAMED", "SAAS_SEAT_CONCURRENT", "SAAS_MAU", "SAAS_USAGE", "SAAS_CREDITS", "SAAS_TIERED", "SAAS_BASE_OVERAGE", "SAAS_COMMITTED", "SAAS_OUTCOME", "ONPREM_PERPETUAL", "ONPREM_CORE", "ONPREM_SERVER", "ONPREM_CAPACITY", "ONPREM_SITE", "ONPREM_MODULE", "ONPREM_MIGRATION", "ONPREM_SUPPORT", "HYBRID_BUNDLE", "HYBRID_BRIDGE", "HYBRID_MIGRATION_RAMP", "SAAS_USAGE_METERED", "SAAS_FLAT_RATE", "ONPREM_SUBSCRIPTION", "HYBRID_PORTABLE", "SUPPORT_BASIC", "SUPPORT_PREMIUM", "SUPPORT_ENTERPRISE", "PROFESSIONAL_SERVICES", "TRAINING", "ADD_ON_API", "ADD_ON_STORAGE", "ADD_ON_ANALYTICS", "ADD_ON_SECURITY", "ADD_ON_INTEGRATION", "HARDWARE", "CUSTOM" ],
+        "type" : "string"
+      },
+      "PricingWaterfallStep" : {
+        "required" : [ "stepType" ],
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "description" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "lineIndex" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "productExternalId" : {
+            "type" : "string"
+          },
+          "ruleId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "ruleName" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "runningTotal" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "stepType" : {
+            "type" : "string",
+            "enum" : [ "PERIOD_SELECTION", "LIST_PRICE", "BASE_PRICE", "DISCOUNT", "SURCHARGE", "PARTNER_ADJUSTMENT", "PRORATION", "FX_CONVERSION", "TAX", "NET_PRICE", "APPROVAL" ]
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "Pricing models",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : { }
+}

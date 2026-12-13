@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @ExtendWith(SpringExtension.class)
 @WebAppConfiguration
+@ActiveProfiles("test")
 @ContextConfiguration(classes = SignatureEnvelopeRoleSecurityTest.App.class)
 @TestPropertySource(properties = {
         "opencrm.security.mode=jwt",

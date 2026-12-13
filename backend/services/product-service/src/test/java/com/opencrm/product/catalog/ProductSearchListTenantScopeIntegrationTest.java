@@ -135,7 +135,8 @@ class ProductSearchListTenantScopeIntegrationTest {
         product(tenantA, marker + "-Ad", ProductType.CUSTOM, ProductCategory.LICENSE, ProductStatus.DRAFT);
         product(tenantB, marker + "-B", ProductType.CUSTOM, ProductCategory.LICENSE, ProductStatus.ACTIVE);
 
-        String path = PRODUCTS + "/search?q=" + marker + "&category=LICENSE&status=ACTIVE&size=2&sort=sku";
+        product(tenantA, marker + "-Ah", ProductType.HARDWARE, ProductCategory.LICENSE, ProductStatus.ACTIVE);
+        String path = PRODUCTS + "/search?q=" + marker + "&productType=CUSTOM&category=LICENSE&status=ACTIVE&size=2&sort=sku";
         assertThat(skus(tenantA, path)).containsExactly(marker + "-A0", marker + "-A1");
         assertThat(totalElements(tenantA, path)).isEqualTo(3);
         assertThat(skus(tenantA, path + "&page=1")).containsExactly(marker + "-A2");

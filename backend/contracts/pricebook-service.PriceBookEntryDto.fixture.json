@@ -1,0 +1,8 @@
+{
+  "id" : 9,
+  "priceBookId" : 8,
+  "listPrice" : 99.125,
+  "unitOfMeasure" : "seat",
+  "effectiveStartDate" : "2026-01-01",
+  "effectiveEndDate" : "2026-12-31"
+}

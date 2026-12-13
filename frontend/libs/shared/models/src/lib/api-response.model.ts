@@ -5,7 +5,7 @@
  */
 export interface ApiResponse<T> {
   success: boolean;
-  message: string;
+  message?: string;
   errorCode?: string;
   traceId?: string;
   data?: T;

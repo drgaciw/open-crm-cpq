@@ -171,6 +171,19 @@ class ApprovalSubmitServiceOnlyTest {
     }
 
     @Test
+    void allowlistedSubmitterCannotUseAnUnattributedDevCommand() throws Exception {
+        String emptyIdentity = """
+                {"quoteId":"42","tier":"DEAL_DESK"}
+                """;
+        mvc.perform(post("/api/v1/approvals")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content(emptyIdentity))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
+        verify(requests, never()).save(any());
+    }
+
+    @Test
     @DisplayName("a cross-tenant submit from the allowlisted service is 404 and writes nothing")
     void crossTenantIsNotFound() throws Exception {
         for (String[] route : ROUTES) {

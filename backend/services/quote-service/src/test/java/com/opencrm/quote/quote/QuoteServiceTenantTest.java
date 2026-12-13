@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.dto.ConfigurationValidationResult;
 import com.opencrm.common.event.OutboxEventPublisher;
+import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.PricingExecuteView;
 import com.opencrm.quote.client.PricingLineResultView;
 import com.opencrm.quote.client.PricingServiceClient;
@@ -39,6 +41,9 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -194,6 +199,32 @@ class QuoteServiceTenantTest {
 
         assertThat(quote.getName()).isEqualTo("Renamed");
         assertThat(tenantOf(quote)).isEqualTo(STORED);
+    }
+
+    @Test
+    void onlyAnAuthorizedReviewerInTheOwningTenantCanCommitTheTransitionOnce() throws Exception {
+        Quote quote = storedQuote(QuoteStatus.IN_REVIEW);
+        Long id = quote.getId();
+        signInUser("reviewer", CALLER, "ROLE_DEAL_DESK");
+        when(quoteRepository.findByIdAndTenantIdAndDeletedFalse(id, CALLER)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> quoteService.approve(id)).isInstanceOf(ResourceNotFoundException.class);
+        verify(quoteRepository).findByIdAndTenantIdAndDeletedFalse(id, CALLER);
+
+        signInUser("seller", STORED, "ROLE_CPQ_USER");
+        assertThatThrownBy(() -> quoteService.approve(id)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "REVIEWER_ROLE_REQUIRED");
+        verify(quoteRepository, never()).save(any());
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.IN_REVIEW);
+        assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.NONE);
+
+        signInUser("reviewer", STORED, "ROLE_DEAL_DESK");
+        assertThat(quoteService.approve(id).getStatus()).isEqualTo(QuoteStatus.APPROVED);
+        assertThatThrownBy(() -> quoteService.approve(id)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "INVALID_STATUS_TRANSITION");
+        verify(quoteRepository).save(quote);
+        verifyNoInteractions(eventPublisher, outboxEventPublisher);
+        assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.APPROVED);
+        assertThat(quote.getTenantId()).isEqualTo(STORED);
     }
 
     @Test

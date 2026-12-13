@@ -51,9 +51,10 @@ public class ProductController {
     public ApiResponse<Page<ProductDto>> search(
             @RequestParam String q,
             @PageableDefault(size = 20) Pageable pageable,
+            @RequestParam(required = false) ProductType productType,
             @RequestParam(required = false) ProductCategory category,
             @RequestParam(required = false) ProductStatus status) {
-        Page<ProductDto> products = productService.search(q, category, status, pageable);
+        Page<ProductDto> products = productService.search(q, productType, category, status, pageable);
         ApiResponse.PageInfo pageInfo = ApiResponse.PageInfo.builder()
                 .page(products.getNumber())
                 .size(products.getSize())

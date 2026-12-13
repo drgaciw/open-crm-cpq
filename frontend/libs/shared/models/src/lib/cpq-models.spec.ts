@@ -1,9 +1,11 @@
+import { pricingWaterfallStepStepTypeValues } from './generated/pricing';
 import {
   CATALOG_PRODUCT_TYPES,
   CATALOG_PRODUCT_TYPE_LABELS,
   isCatalogProductType,
 } from './product.model';
 import {
+  type PricingWaterfallStep,
   PRICING_PRODUCT_TYPES,
   PRICING_PRODUCT_TYPE_LABELS,
   isPricingProductType,
@@ -39,37 +41,42 @@ import {
 } from './product-attribute.model';
 
 describe('CPQ shared models', () => {
-  describe('CatalogProductType vs PricingProductType', () => {
-    it('keeps catalog and pricing ProductType sets distinct', () => {
-      const catalogOnly = CATALOG_PRODUCT_TYPES.filter(
-        (t) => !(PRICING_PRODUCT_TYPES as readonly string[]).includes(t)
-      );
-      const pricingOnly = PRICING_PRODUCT_TYPES.filter(
-        (t) => !(CATALOG_PRODUCT_TYPES as readonly string[]).includes(t)
-      );
+  it('accepts an attributed period selection without a pricing rule', () => {
+    const step = {
+      stepType: 'PERIOD_SELECTION',
+      description: 'Period 1',
+      amount: 100,
+      runningTotal: 100,
+      lineIndex: 0,
+      productExternalId: 'SKU-1',
+      ruleId: null,
+      ruleName: null,
+    } satisfies PricingWaterfallStep;
+    expect(pricingWaterfallStepStepTypeValues).toContain(step.stepType);
+  });
 
-      expect(catalogOnly.length).toBeGreaterThan(0);
-      expect(pricingOnly.length).toBeGreaterThan(0);
-      expect(catalogOnly).toContain('HARDWARE');
-      expect(catalogOnly).toContain('SAAS_FLAT_RATE');
-      expect(pricingOnly).toContain('SAAS_MAU');
-      expect(pricingOnly).toContain('HYBRID_MIGRATION_RAMP');
+  describe('CatalogProductType vs PricingProductType', () => {
+    it('pricing can replicate all catalog types while retaining pricing-only types', () => {
+      expect(PRICING_PRODUCT_TYPES).toEqual(expect.arrayContaining([...CATALOG_PRODUCT_TYPES]));
+      expect(PRICING_PRODUCT_TYPES).toContain('SAAS_MAU');
+      expect(CATALOG_PRODUCT_TYPES).not.toContain('SAAS_MAU');
     });
 
     it('isCatalogProductType accepts catalog values and rejects pricing-only values', () => {
       expect(isCatalogProductType('HARDWARE')).toBe(true);
       expect(isCatalogProductType('SAAS_FLAT_RATE')).toBe(true);
       expect(isCatalogProductType('SAAS_MAU')).toBe(false);
-      expect(isCatalogProductType('HYBRID_MIGRATION_RAMP')).toBe(false);
+      expect(isCatalogProductType('HYBRID_MIGRATION_RAMP')).toBe(true);
+      expect(isCatalogProductType('ONPREM_SUPPORT')).toBe(true);
       expect(isCatalogProductType(null)).toBe(false);
       expect(isCatalogProductType(42)).toBe(false);
     });
 
-    it('isPricingProductType accepts pricing values and rejects catalog-only values', () => {
+    it('isPricingProductType accepts pricing values and rejects unknown values', () => {
       expect(isPricingProductType('SAAS_MAU')).toBe(true);
       expect(isPricingProductType('HYBRID_MIGRATION_RAMP')).toBe(true);
-      expect(isPricingProductType('HARDWARE')).toBe(false);
-      expect(isPricingProductType('CUSTOM')).toBe(false);
+      expect(isPricingProductType('HARDWARE')).toBe(true);
+      expect(isPricingProductType('UNKNOWN')).toBe(false);
       expect(isPricingProductType(undefined)).toBe(false);
     });
 

@@ -1,0 +1,3617 @@
+{
+  "components" : {
+    "schemas" : {
+      "AgentRequest" : {
+        "type" : "object",
+        "properties" : {
+          "context" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object"
+            }
+          },
+          "messages" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "systemPrompt" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AgentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "metadata" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object"
+            }
+          },
+          "output" : {
+            "type" : "string"
+          },
+          "success" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "ApiResponseDecisionModelsDecisionEvaluationResult" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DecisionModelsDecisionEvaluationResult"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseDecisionModelsRubricVersionRecord" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/DecisionModelsRubricVersionRecord"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseEnrichmentModelsReEnrichResponse" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/EnrichmentModelsReEnrichResponse"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseLedgerTypesAction" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/LedgerTypesAction"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseLedgerTypesAudit" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/LedgerTypesAudit"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseLedgerTypesRun" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/LedgerTypesRun"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseLedgerTypesUsage" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/LedgerTypesUsage"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListDecisionModelsRubricVersionRecord" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsRubricVersionRecord"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListLedgerTypesAction" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerTypesAction"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseListLedgerTypesAudit" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerTypesAudit"
+            }
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseOutcomeValidationModelsOutcomeValidationReport" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/OutcomeValidationModelsOutcomeValidationReport"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponsePageInfo" : {
+        "type" : "object",
+        "properties" : {
+          "hasNext" : {
+            "type" : "boolean"
+          },
+          "hasPrevious" : {
+            "type" : "boolean"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ApiResponseRubricSimulationModelsRubricSimulationReport" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/RubricSimulationModelsRubricSimulationReport"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseSellingProfile" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/SellingProfile"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseVoid" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "type" : "object"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DecisionModelsCapabilityProfile" : {
+        "type" : "object",
+        "properties" : {
+          "approvedReleaseIds" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "nullable" : true
+          },
+          "maxBatchQuestions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxTokenBudget" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "permittedProviders" : {
+            "uniqueItems" : true,
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "JEV", "GEMINI" ]
+            }
+          },
+          "pinnedModels" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsChoiceAssessment" : {
+        "type" : "object",
+        "properties" : {
+          "abstentionReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "optionProbabilities" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "number"
+            },
+            "nullable" : true
+          },
+          "providerReportedKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "recommendedOption" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "EVALUATED", "ABSTAINED", "INVALID", "UNAVAILABLE", null ]
+          }
+        }
+      },
+      "DecisionModelsChoiceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "costUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "modelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "optionProbabilities" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "number"
+            },
+            "nullable" : true
+          },
+          "providerConfidence" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "responseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "selectedOption" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsCreateRubricDraftCommand" : {
+        "type" : "object",
+        "properties" : {
+          "capabilityProfile" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionModelsCapabilityProfile"
+            } ]
+          },
+          "definition" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionModelsRubricDefinition"
+            } ]
+          },
+          "parentVersionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsCriterionContribution" : {
+        "type" : "object",
+        "properties" : {
+          "criterionScore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "weight" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "weightedContribution" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsDecisionEvaluationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "correlationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "mandatoryControls" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsMandatoryControlResult"
+            }
+          },
+          "questions" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsQuestionInput"
+            }
+          },
+          "rubricVersionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "scopeId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsDecisionEvaluationResult" : {
+        "type" : "object",
+        "properties" : {
+          "approvedReleaseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "attemptCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "blockedByMandatoryControl" : {
+            "type" : "boolean"
+          },
+          "choiceAssessments" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsChoiceAssessment"
+            }
+          },
+          "confidenceSemantics" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PROVIDER_REPORTED", "DERIVED", "NONE", null ]
+          },
+          "contributions" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsCriterionContribution"
+            }
+          },
+          "correlationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "costUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "failedMandatoryControls" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsMandatoryControlResult"
+            }
+          },
+          "noulAssessments" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsNoulAssessment"
+            }
+          },
+          "observedModel" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "observedReleaseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "provider" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "JEV", "GEMINI", null ]
+          },
+          "providerResponseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "quarantineReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "releaseQuarantined" : {
+            "type" : "boolean"
+          },
+          "requestedModel" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "requestedModelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "returnedModelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rubricVersionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "runId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "sanitizedDiagnostics" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "EVALUATED", "ABSTAINED", "INVALID", "UNAVAILABLE", null ]
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "weightedPriorityIndex" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsHardRule" : {
+        "type" : "object",
+        "properties" : {
+          "expression" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "owner" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "ruleId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsMandatoryControlResult" : {
+        "type" : "object",
+        "properties" : {
+          "controlId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "failureReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "owner" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "passed" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "DecisionModelsNoulAssessment" : {
+        "type" : "object",
+        "properties" : {
+          "confidenceSemantics" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PROVIDER_REPORTED", "DERIVED", "NONE", null ]
+          },
+          "derivedCertainty" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "outcome" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "probabilityOfYes" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "providerConfidence" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "recommended" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "DecisionModelsNoulResponse" : {
+        "type" : "object",
+        "properties" : {
+          "costUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "modelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "probabilityOfYes" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "providerConfidence" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "responseId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsQuestionInput" : {
+        "type" : "object",
+        "properties" : {
+          "estimatedTokens" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "scopeId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectContext" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsRollbackRubricCommand" : {
+        "type" : "object",
+        "properties" : {
+          "targetVersionNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DecisionModelsRubricDefinition" : {
+        "type" : "object",
+        "properties" : {
+          "approvedFeatures" : {
+            "uniqueItems" : true,
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "description" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "questions" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsRubricQuestion"
+            }
+          },
+          "rubricKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "sharedHardRules" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsHardRule"
+            }
+          }
+        }
+      },
+      "DecisionModelsRubricLevel" : {
+        "type" : "object",
+        "properties" : {
+          "anchorId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "label" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsRubricQuestion" : {
+        "type" : "object",
+        "properties" : {
+          "featureRefs" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "kind" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "CHOICE", "NOUL", "SCORE", null ]
+          },
+          "levels" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsRubricLevel"
+            }
+          },
+          "options" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "prompt" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "weight" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "DecisionModelsRubricVersionRecord" : {
+        "type" : "object",
+        "properties" : {
+          "activatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "approvedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "approverId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "authorId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "capabilityProfile" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionModelsCapabilityProfile"
+            } ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "definition" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionModelsRubricDefinition"
+            } ]
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "packageDigestSha256" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "parentSharedHardRulesHash" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "retiredAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "rubricKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DRAFT", "TESTED", "APPROVED", "ACTIVE", "RETIRED", null ]
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "versionNumber" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "EnrichmentModelsReEnrichInput" : {
+        "type" : "object",
+        "properties" : {
+          "domain" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "email" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "sourceUrls" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "subjectName" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "EnrichmentModelsReEnrichResponse" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "taskId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          }
+        }
+      },
+      "LedgerTypesAction" : {
+        "type" : "object",
+        "properties" : {
+          "costUsd" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "runId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "usage" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/LedgerTypesActionInput"
+            } ]
+          }
+        }
+      },
+      "LedgerTypesActionInput" : {
+        "required" : [ "inputUsdPerMillion", "kind", "model", "outputUsdPerMillion", "provider", "tool" ],
+        "type" : "object",
+        "properties" : {
+          "completionTokens" : {
+            "minimum" : 0,
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "inputUsdPerMillion" : {
+            "minimum" : 0,
+            "exclusiveMinimum" : false,
+            "type" : "number"
+          },
+          "kind" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "latencyMs" : {
+            "minimum" : 0,
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "model" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "outputUsdPerMillion" : {
+            "minimum" : 0,
+            "exclusiveMinimum" : false,
+            "type" : "number"
+          },
+          "promptTokens" : {
+            "minimum" : 0,
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "provider" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "tool" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "LedgerTypesAudit" : {
+        "type" : "object",
+        "properties" : {
+          "actor" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "eventType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "runId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          }
+        }
+      },
+      "LedgerTypesAuditInput" : {
+        "required" : [ "eventType" ],
+        "type" : "object",
+        "properties" : {
+          "eventType" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      },
+      "LedgerTypesFailure" : {
+        "required" : [ "errorCode" ],
+        "type" : "object",
+        "properties" : {
+          "errorCode" : {
+            "minLength" : 1,
+            "pattern" : "[A-Z0-9_]{1,100}",
+            "type" : "string"
+          }
+        }
+      },
+      "LedgerTypesRun" : {
+        "type" : "object",
+        "properties" : {
+          "completionTokens" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "costUsd" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "errorCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "latencyMs" : {
+            "type" : "integer",
+            "format" : "int64",
+            "nullable" : true
+          },
+          "model" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "promptTokens" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "provider" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "RUNNING", "SUCCEEDED", "FAILED", null ]
+          },
+          "taskId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "totalTokens" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "LedgerTypesStart" : {
+        "required" : [ "model", "provider", "taskId" ],
+        "type" : "object",
+        "properties" : {
+          "model" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "provider" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "taskId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "LedgerTypesUsage" : {
+        "type" : "object",
+        "properties" : {
+          "completionTokens" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "costUsd" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "promptTokens" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "runs" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "OutcomeValidationModelsDispositionAndOutcomeSummary" : {
+        "type" : "object",
+        "properties" : {
+          "acceptedRecommendationCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dismissedRecommendationCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lossCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "matureObservationCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maturePositiveRate" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "pendingMatureCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "positiveOutcomeCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalObservations" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "OutcomeValidationModelsGroupedMetricsRow" : {
+        "type" : "object",
+        "properties" : {
+          "abstentionCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "calibrationBrierScore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "coverageRate" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "matureCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "modality" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "TEXT_ONLY", "STRUCTURED_ONLY", "TEXT_AND_DOCUMENT", "MULTIMODAL_MEDIA", null ]
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "routeKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rubricVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "totalCostUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "totalCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "OutcomeValidationModelsGuardrailAuditRecord" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "RETAIN_BASELINE", "EXPANSION_BLOCKED", "REVERTED", "PROMOTED", null ]
+          },
+          "breachedSegment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "candidateVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "evidence" : {
+            "type" : "object",
+            "additionalProperties" : true,
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "priorPolicyReference" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "profileKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reasonCode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "responsibleReviewer" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segmentSampleSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "OutcomeValidationModelsMatchedProviderComparisonReport" : {
+        "type" : "object",
+        "properties" : {
+          "excludedMediaRunCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "exclusionNotes" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "matchedCohortDenominator" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "matchedProviderMetrics" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsProviderMetricSummary"
+            }
+          },
+          "mediaCohortDenominator" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "mediaOnlyCohortMetrics" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsProviderMetricSummary"
+            }
+          },
+          "providerReplacementRequiresEvidenceReview" : {
+            "type" : "boolean"
+          },
+          "winner" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DETERMINISTIC_RULE", "JEV", "GEMINI", null ]
+          },
+          "winnerDecisionCode" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "OutcomeValidationModelsModelAdvice" : {
+        "type" : "object",
+        "properties" : {
+          "abstained" : {
+            "type" : "boolean"
+          },
+          "advisedPositive" : {
+            "type" : "boolean"
+          },
+          "advisedProbability" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "recommendedLabel" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "OutcomeValidationModelsOutcomeObservation" : {
+        "type" : "object",
+        "properties" : {
+          "advisedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "bindingDecision" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "businessOutcome" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "WON", "LOST", "QUALIFIED", "DISQUALIFIED", "CONVERTED", "CHURNED", "PENDING", null ]
+          },
+          "caseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "costUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "latencyMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "maturedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "modality" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "TEXT_ONLY", "STRUCTURED_ONLY", "TEXT_AND_DOCUMENT", "MULTIMODAL_MEDIA", null ]
+          },
+          "modelAdvice" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsModelAdvice"
+            } ]
+          },
+          "observationWindowDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "provider" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DETERMINISTIC_RULE", "JEV", "GEMINI", null ]
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "reviewerDisposition" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ACCEPTED", "DISMISSED", "OVERRIDDEN", "PENDING", "NOT_REVIEWED", null ]
+          },
+          "routeKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rubricVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "useCase" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "OutcomeValidationModelsOutcomeValidationReport" : {
+        "type" : "object",
+        "properties" : {
+          "candidateVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "dispositionAndOutcome" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsDispositionAndOutcomeSummary"
+            } ]
+          },
+          "evaluatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "groupedMetrics" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsGroupedMetricsRow"
+            }
+          },
+          "guardrailAction" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "RETAIN_BASELINE", "EXPANSION_BLOCKED", "REVERTED", "PROMOTED", null ]
+          },
+          "immutableGuardrailAudit" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsGuardrailAuditRecord"
+            } ]
+          },
+          "profileKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "providerComparison" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsMatchedProviderComparisonReport"
+            } ]
+          },
+          "segmentComparisons" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsSegmentComparisonResult"
+            }
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "OutcomeValidationModelsOutcomeValidationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "asOf" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "candidateVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "observations" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsOutcomeObservation"
+            }
+          },
+          "priorPolicyReference" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "profileCurrentlyActive" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "profileKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "responsibleReviewer" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "segmentGuardrails" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/OutcomeValidationModelsSegmentGuardrail"
+            }
+          }
+        }
+      },
+      "OutcomeValidationModelsProviderMetricSummary" : {
+        "type" : "object",
+        "properties" : {
+          "abstentionCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "accuracyRate" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "avgCostUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "avgLatencyMs" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "brierScore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "coverageRate" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "evaluatedCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "provider" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "DETERMINISTIC_RULE", "JEV", "GEMINI", null ]
+          },
+          "sampleSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalCostUnits" : {
+            "type" : "number",
+            "nullable" : true
+          }
+        }
+      },
+      "OutcomeValidationModelsSegmentComparisonResult" : {
+        "type" : "object",
+        "properties" : {
+          "baselineQuality" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "breachReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "candidateQuality" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "drift" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "guardrailBreached" : {
+            "type" : "boolean"
+          },
+          "sampleSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "OutcomeValidationModelsSegmentGuardrail" : {
+        "type" : "object",
+        "properties" : {
+          "maxDrift" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "minQualityScore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "minSampleSize" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "segment" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RubricSimulationModelsAuthorityViolationFinding" : {
+        "type" : "object",
+        "properties" : {
+          "caseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "code" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "message" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "ruleOrControlId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RubricSimulationModelsCaseSimulationDiff" : {
+        "type" : "object",
+        "properties" : {
+          "authorityViolation" : {
+            "type" : "boolean"
+          },
+          "authorityViolations" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsAuthorityViolationFinding"
+            }
+          },
+          "candidateCostUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "candidateLatencyMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "candidatePriorityIndex" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "candidateStatus" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "EVALUATED", "ABSTAINED", "INVALID", "UNAVAILABLE", null ]
+          },
+          "caseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "category" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "STANDARD", "BOUNDARY", "CONTRADICTION", "REDACTION", "PROVIDER_FAILURE", "RARE_HIGH_IMPACT", null ]
+          },
+          "contributionDiffs" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsCriterionContributionDiff"
+            }
+          },
+          "currentCostUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "currentLatencyMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "currentPriorityIndex" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "currentStatus" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "EVALUATED", "ABSTAINED", "INVALID", "UNAVAILABLE", null ]
+          },
+          "excludedFactIds" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "excludedFromReplay" : {
+            "type" : "boolean"
+          },
+          "exclusionReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "includedFactIds" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "recommendationChanged" : {
+            "type" : "boolean"
+          },
+          "scoreBreakdowns" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsScoreReplayBreakdown"
+            }
+          }
+        }
+      },
+      "RubricSimulationModelsCriterionContributionDiff" : {
+        "type" : "object",
+        "properties" : {
+          "candidateContribution" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "candidateScore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "candidateWeight" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "currentContribution" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "currentScore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "currentWeight" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "deltaContribution" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RubricSimulationModelsProviderFixtureCheckInput" : {
+        "type" : "object",
+        "properties" : {
+          "batchQuestionKinds" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string",
+              "enum" : [ "CHOICE", "NOUL", "SCORE" ]
+            }
+          },
+          "checkKind" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "NEAR_LIMIT_REQUEST", "STATE_SERIALIZATION", "VERSION_DRIFT", "MODALITY_REJECTION", "MIXED_QUESTIONS", "REPORTED_USAGE", null ]
+          },
+          "estimatedTokens" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "observedModel" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "observedReleaseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "provider" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "JEV", "GEMINI", null ]
+          },
+          "questionCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reportedUsageUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "requestedModality" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RubricSimulationModelsProviderFixtureCheckResult" : {
+        "type" : "object",
+        "properties" : {
+          "checkKind" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "NEAR_LIMIT_REQUEST", "STATE_SERIALIZATION", "VERSION_DRIFT", "MODALITY_REJECTION", "MIXED_QUESTIONS", "REPORTED_USAGE", null ]
+          },
+          "code" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "message" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "passed" : {
+            "type" : "boolean"
+          },
+          "provider" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "JEV", "GEMINI", null ]
+          }
+        }
+      },
+      "RubricSimulationModelsRankReversalExplanation" : {
+        "type" : "object",
+        "properties" : {
+          "demotedCaseContributionDiffs" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsCriterionContributionDiff"
+            }
+          },
+          "higherCaseIdBefore" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "higherScoreAfter" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "higherScoreBefore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "lowerCaseIdBefore" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "lowerScoreAfter" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "lowerScoreBefore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "promotedCaseContributionDiffs" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsCriterionContributionDiff"
+            }
+          }
+        }
+      },
+      "RubricSimulationModelsRecordedCaseFixture" : {
+        "type" : "object",
+        "properties" : {
+          "candidateOverridesMandatoryApproval" : {
+            "type" : "boolean",
+            "nullable" : true
+          },
+          "caseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "category" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "STANDARD", "BOUNDARY", "CONTRADICTION", "REDACTION", "PROVIDER_FAILURE", "RARE_HIGH_IMPACT", null ]
+          },
+          "choiceResponses" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsChoiceResponse"
+            }
+          },
+          "costUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "decisionDate" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "facts" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsRecordedFact"
+            }
+          },
+          "latencyMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mandatoryControls" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsMandatoryControlResult"
+            }
+          },
+          "modelAnswerAvailable" : {
+            "type" : "boolean"
+          },
+          "noulResponses" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/DecisionModelsNoulResponse"
+            }
+          },
+          "provider" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "JEV", "GEMINI", null ]
+          },
+          "requiredApprovalTier" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "requiresMandatoryApproval" : {
+            "type" : "boolean"
+          },
+          "scoreFixtures" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsRecordedScoreFixture"
+            }
+          },
+          "subjectId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "unavailableReason" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RubricSimulationModelsRecordedFact" : {
+        "type" : "object",
+        "properties" : {
+          "factId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "featureRef" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "knownAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "redacted" : {
+            "type" : "boolean"
+          },
+          "value" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RubricSimulationModelsRecordedScoreFixture" : {
+        "type" : "object",
+        "properties" : {
+          "costUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "latencyMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "legendDigestSha256" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "levelProbabilities" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "number"
+            }
+          },
+          "modelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "providerConfidence" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "responseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "returnedLevelDescriptions" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "returnedLevelOrder" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "RubricSimulationModelsRubricSimulationReport" : {
+        "type" : "object",
+        "properties" : {
+          "activeRubricVersionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "authorityViolations" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsAuthorityViolationFinding"
+            }
+          },
+          "blockReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "candidateRubricVersionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "candidateTotalCostUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "candidateTotalLatencyMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "caseDiffs" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsCaseSimulationDiff"
+            }
+          },
+          "changedRecommendationCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "comparedCases" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "currentTotalCostUnits" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "currentTotalLatencyMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "excludedCaseCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "excludedCasesByReason" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "nullable" : true
+          },
+          "excludedFactCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "excludedFactsByReason" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int32"
+            },
+            "nullable" : true
+          },
+          "executionMode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "externalNetworkCallsMade" : {
+            "type" : "boolean"
+          },
+          "incompleteReplayCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "liveReevaluationCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "liveStateMutated" : {
+            "type" : "boolean"
+          },
+          "promotionBlocked" : {
+            "type" : "boolean"
+          },
+          "providerFixtureChecks" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsProviderFixtureCheckResult"
+            }
+          },
+          "rankReversals" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsRankReversalExplanation"
+            }
+          },
+          "rubricKey" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "simulationId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "totalCases" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RubricSimulationModelsRubricSimulationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "activePackage" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionModelsRubricVersionRecord"
+            } ]
+          },
+          "candidatePackage" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/DecisionModelsRubricVersionRecord"
+            } ]
+          },
+          "providerFixtureChecks" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsProviderFixtureCheckInput"
+            }
+          },
+          "recordedCases" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/RubricSimulationModelsRecordedCaseFixture"
+            }
+          },
+          "rubricKey" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "RubricSimulationModelsScoreReplayBreakdown" : {
+        "type" : "object",
+        "properties" : {
+          "confidenceSemantics" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "PROVIDER_REPORTED", "DERIVED", "NONE", null ]
+          },
+          "derivedCertainty" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "expectedValue" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "legendError" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "legendValid" : {
+            "type" : "boolean"
+          },
+          "normalizedScore" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "providerConfidence" : {
+            "type" : "number",
+            "nullable" : true
+          },
+          "questionId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "SellingProfile" : {
+        "type" : "object",
+        "properties" : {
+          "companyUrl" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "fetchedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "fetchedSummary" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "fields" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/SellingProfileFields"
+            } ]
+          },
+          "summarySha256" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "updatedBy" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SellingProfileFields" : {
+        "type" : "object",
+        "properties" : {
+          "commercialGuardrails" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "companyOverview" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "differentiatorsCompetitors" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "productOverview" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "targetSegments" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "toneGuidelines" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          },
+          "valuePropositions" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "SellingProfileIngestUrl" : {
+        "required" : [ "url" ],
+        "type" : "object",
+        "properties" : {
+          "url" : {
+            "maxLength" : 2048,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        }
+      }
+    }
+  },
+  "info" : {
+    "title" : "ai-service",
+    "version" : "1"
+  },
+  "openapi" : "3.0.3",
+  "paths" : {
+    "/api/v1/ai/agents" : {
+      "get" : {
+        "operationId" : "AgentRouter_listAgents",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/agents/{agentId}/invoke" : {
+      "post" : {
+        "operationId" : "AgentRouter_invokeAgent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "agentId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgentResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/agents/{agentId}/stream" : {
+      "post" : {
+        "operationId" : "AgentRouter_streamAgent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "agentId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/evaluate" : {
+      "post" : {
+        "operationId" : "DecisionController_evaluate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DecisionModelsDecisionEvaluationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionModelsDecisionEvaluationResult"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/outcomes/validate" : {
+      "post" : {
+        "operationId" : "DecisionGovernanceController_validateOutcomes",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OutcomeValidationModelsOutcomeValidationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseOutcomeValidationModelsOutcomeValidationReport"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/rubrics" : {
+      "post" : {
+        "operationId" : "DecisionController_createDraft",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DecisionModelsCreateRubricDraftCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionModelsRubricVersionRecord"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/rubrics/{id}/activate" : {
+      "post" : {
+        "operationId" : "DecisionController_activate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionModelsRubricVersionRecord"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/rubrics/{id}/approve" : {
+      "post" : {
+        "operationId" : "DecisionController_approve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionModelsRubricVersionRecord"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/rubrics/{id}/test" : {
+      "post" : {
+        "operationId" : "DecisionController_markTested",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionModelsRubricVersionRecord"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/rubrics/{rubricKey}" : {
+      "get" : {
+        "operationId" : "DecisionController_listVersions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rubricKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListDecisionModelsRubricVersionRecord"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/rubrics/{rubricKey}/rollback" : {
+      "post" : {
+        "operationId" : "DecisionController_rollback",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rubricKey",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DecisionModelsRollbackRubricCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseDecisionModelsRubricVersionRecord"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/decisions/simulations" : {
+      "post" : {
+        "operationId" : "DecisionGovernanceController_simulateRubric",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RubricSimulationModelsRubricSimulationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseRubricSimulationModelsRubricSimulationReport"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/enrichment/contacts/{contactId}/re-enrich" : {
+      "post" : {
+        "operationId" : "EnrichmentController_reEnrichContact",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "contactId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EnrichmentModelsReEnrichInput"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEnrichmentModelsReEnrichResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/enrichment/internal/events/contact-created" : {
+      "post" : {
+        "operationId" : "EnrichmentController_ingestContactCreatedEvent",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEnrichmentModelsReEnrichResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/enrichment/internal/events/organization-created" : {
+      "post" : {
+        "operationId" : "EnrichmentController_ingestOrganizationCreatedEvent",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEnrichmentModelsReEnrichResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/enrichment/organizations/{organizationId}/re-enrich" : {
+      "post" : {
+        "operationId" : "EnrichmentController_reEnrichOrganization",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "organizationId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EnrichmentModelsReEnrichInput"
+              }
+            }
+          },
+          "required" : false
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseEnrichmentModelsReEnrichResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/orchestrations" : {
+      "get" : {
+        "operationId" : "OrchestrationController_listWorkflows",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "type" : "string"
+                    }
+                  }
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/orchestrations/{workflowId}/invoke" : {
+      "post" : {
+        "operationId" : "OrchestrationController_invokeWorkflow",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "workflowId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgentResponse"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/orchestrations/{workflowId}/stream" : {
+      "post" : {
+        "operationId" : "OrchestrationController_streamWorkflow",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "workflowId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/runs" : {
+      "post" : {
+        "operationId" : "AgentLedgerController_start",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LedgerTypesStart"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLedgerTypesRun"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/runs/{id}" : {
+      "get" : {
+        "operationId" : "AgentLedgerController_get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLedgerTypesRun"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/runs/{id}/actions" : {
+      "get" : {
+        "operationId" : "AgentLedgerController_actions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListLedgerTypesAction"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "AgentLedgerController_action",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LedgerTypesActionInput"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLedgerTypesAction"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/runs/{id}/audit-events" : {
+      "get" : {
+        "operationId" : "AgentLedgerController_audits",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListLedgerTypesAudit"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "post" : {
+        "operationId" : "AgentLedgerController_audit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LedgerTypesAuditInput"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLedgerTypesAudit"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/runs/{id}/complete" : {
+      "post" : {
+        "operationId" : "AgentLedgerController_complete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/runs/{id}/fail" : {
+      "post" : {
+        "operationId" : "AgentLedgerController_fail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LedgerTypesFailure"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/selling-profile" : {
+      "get" : {
+        "operationId" : "SellingProfileController_get",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSellingProfile"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      },
+      "put" : {
+        "operationId" : "SellingProfileController_put",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SellingProfileFields"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSellingProfile"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/selling-profile/ingest-url" : {
+      "post" : {
+        "operationId" : "SellingProfileController_ingest",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SellingProfileIngestUrl"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseSellingProfile"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/ai/usage" : {
+      "get" : {
+        "operationId" : "AgentLedgerController_usage",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "taskId",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseLedgerTypesUsage"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    }
+  }
+}

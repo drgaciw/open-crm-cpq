@@ -57,14 +57,14 @@ function bookHttpErrorMessage(err: unknown, fallback: string): string {
   return message;
 }
 
-/**
- * Mirror BE PriceBookService.ensureNotPublished:
- * effectiveDate present AND effectiveDate <= today → published / immutable.
- */
+/** PriceBookService.ensureNotPublished locks an explicit publication or a book already in effect. */
 export function isPriceBookPublished(
-  book: Pick<PriceBookDto, 'effectiveDate'> | null | undefined,
+  book: Pick<PriceBookDto, 'effectiveDate' | 'status'> | null | undefined,
   today: Date = new Date(),
 ): boolean {
+  if (book?.status === 'PUBLISHED') {
+    return true;
+  }
   if (!book?.effectiveDate) {
     return false;
   }
@@ -468,10 +468,6 @@ export class PriceBookDetailComponent implements OnInit {
     return selected;
   });
 
-  /**
-   * Disable header Edit/Delete and entry Add/Edit/Delete when published
-   * (effectiveDate present and <= today). Reuses isPriceBookPublished.
-   */
   readonly canEditEntries = computed(
     () => !!this.book() && !isPriceBookPublished(this.book()),
   );

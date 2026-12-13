@@ -17,6 +17,7 @@ import org.springframework.cloud.gateway.route.RouteDefinitionLocator;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ReactorHttpHandlerAdapter;
 import org.springframework.web.server.adapter.WebHttpHandlerBuilder;
 import reactor.core.publisher.Flux;
@@ -26,7 +27,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real Gateway predicate/rewrite/Netty forwarding with synthetic upstreams on ephemeral loopback ports. */
@@ -36,10 +36,12 @@ class GatewayDispatchSmokeTest {
     @ValueSource(booleans = {false, true})
     void configuredRoutesDispatchToDistinctUpstreamsAndKeepApprovalHistoryAtQuoteBff(boolean dev) throws Exception {
         HttpServer ai = upstream("ai"), documents = upstream("documents"), quote = upstream("quote"), contract = upstream("contract");
+        HttpServer pricing = upstream("pricing"), configuration = upstream("configuration");
         try {
             var routes = configuredRoutes(dev, Map.of("ai-service", ai, "document-generation", documents,
                     "cpq-document-generation", documents, "quote-service", quote, "cpq-quote-service", quote,
-                    "contract-asset-management", contract));
+                    "contract-asset-management", contract, "pricing-service", pricing, "cpq-pricing-service", pricing,
+                    "configuration-validate", configuration, "cpq-configuration-validate", configuration));
             new ReactiveWebApplicationContextRunner()
                     .withConfiguration(AutoConfigurations.of(SslAutoConfiguration.class, WebFluxAutoConfiguration.class, GatewayAutoConfiguration.class))
                     .withBean("syntheticRoutes", RouteDefinitionLocator.class, () -> () -> Flux.fromIterable(routes))
@@ -59,10 +61,34 @@ class GatewayDispatchSmokeTest {
                             get(client, "/api/v1/assets", "contract:/api/v1/assets");
                             get(client, "/api/v1/assets/42", "contract:/api/v1/assets/42");
                             get(client, "/api/v1/subscriptions/42", "contract:/api/v1/subscriptions/42");
+                            for (String prefix : List.of("/api/v1", "/api/v1/cpq")) {
+                                String body = "{\"productIds\":[7,9]}";
+                                client.post().uri(prefix + "/configuration/validate")
+                                        .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange()
+                                        .expectStatus().isOk()
+                                        .expectBody(String.class).isEqualTo(
+                                                "configuration:/api/v1/configurations/evaluate POST " + body);
+                                client.get().uri(prefix + "/pricing-customers?search={query}&page=2&size=5&sort=name,desc", "a+b")
+                                        .exchange().expectStatus().isOk().expectBody(String.class)
+                                        .isEqualTo("pricing:/api/v1/pricing-customers?search=a%2Bb&page=2&size=5&sort=name,desc");
+                                for (int status : List.of(400, 401, 403, 404, 409, 422, 429, 500, 503)) {
+                                    client.post().uri(prefix + "/pricing/execute")
+                                            .header("X-Fixture-Status", String.valueOf(status))
+                                            .contentType(MediaType.APPLICATION_JSON).bodyValue("{}").exchange()
+                                            .expectStatus().isEqualTo(status)
+                                            .expectBody()
+                                            .jsonPath("$.success").isEqualTo(false)
+                                            .jsonPath("$.errorCode").isEqualTo("FIXTURE_" + status);
+                                }
+                            }
                             client.get().uri("/api/v1/unmapped").exchange().expectStatus().isNotFound();
                         } finally { gateway.disposeNow(); }
                     });
-        } finally { ai.stop(0); documents.stop(0); quote.stop(0); contract.stop(0); }
+        } finally {
+            for (HttpServer server : List.of(ai, documents, quote, contract, pricing, configuration)) {
+                server.stop(0);
+            }
+        }
     }
 
     private List<RouteDefinition> configuredRoutes(boolean dev, Map<String, HttpServer> upstreams) throws Exception {
@@ -73,7 +99,7 @@ class GatewayDispatchSmokeTest {
         environment.getPropertySources().addFirst(sources.get(dev ? 1 : 0));
         var all = Binder.get(environment).bind("spring.cloud.gateway.server.webflux.routes", Bindable.listOf(RouteDefinition.class)).get();
         var routes = all.stream().filter(r -> upstreams.containsKey(r.getId())).toList();
-        assertThat(routes).hasSize(6);
+        assertThat(routes).extracting(RouteDefinition::getId).containsExactlyInAnyOrderElementsOf(upstreams.keySet());
         for (RouteDefinition route : routes) {
             route.setUri(URI.create("http://127.0.0.1:" + upstreams.get(route.getId()).getAddress().getPort()));
             // The fixture isolates routing: Redis/auth/circuit breaker behavior has dedicated tests.
@@ -85,9 +111,16 @@ class GatewayDispatchSmokeTest {
     private HttpServer upstream(String name) throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
-            byte[] bytes = (name + ":" + exchange.getRequestURI().getPath()).getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "text/plain");
-            exchange.sendResponseHeaders(200, bytes.length);
+            String request = name + ":" + exchange.getRequestURI().toASCIIString();
+            if ("POST".equals(exchange.getRequestMethod())) {
+                request += " POST " + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            }
+            String error = exchange.getRequestHeaders().getFirst("X-Fixture-Status");
+            int status = error == null ? 200 : Integer.parseInt(error);
+            String response = error == null ? request : "{\"success\":false,\"errorCode\":\"FIXTURE_" + status + "\"}";
+            byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", error == null ? "text/plain" : "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
             try (var output = exchange.getResponseBody()) { output.write(bytes); }
         });
         server.start();

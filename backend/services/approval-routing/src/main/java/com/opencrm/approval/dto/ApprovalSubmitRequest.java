@@ -1,6 +1,9 @@
 package com.opencrm.approval.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.opencrm.approval.domain.QuoteApprovalTier;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -31,12 +34,25 @@ public class ApprovalSubmitRequest {
     private QuoteApprovalTier tier;
 
     /** Entra object id of the person who asked. Never a service actor. */
-    @NotBlank(message = "actingUserId is required")
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1)
     private String actingUserId;
 
     /** The quote's tenant. Must equal the service token's {@code tid}, else 404. */
-    @NotBlank(message = "quoteTenantId is required")
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minLength = 1)
     private String quoteTenantId;
+
+    /**
+     * The deployed contract requires both. Only tokenless dev submissions can omit the pair.
+     * ApprovalService.submit enforces the verified tenant and actor for every canonical write,
+     * including the first use of an idempotency key.
+     */
+    @JsonIgnore
+    @AssertTrue(message = "actingUserId and quoteTenantId must be supplied together")
+    public boolean isIdentityComplete() {
+        return (actingUserId == null && quoteTenantId == null)
+                || (actingUserId != null && !actingUserId.isBlank()
+                && quoteTenantId != null && !quoteTenantId.isBlank());
+    }
 
     /** The asking person's {@code account_id} claim, when they are account-scoped. */
     private String actingAccountId;
