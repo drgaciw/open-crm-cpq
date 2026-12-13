@@ -1,6 +1,6 @@
--- Manual guarded rollback for V1_33__release_binding_and_continuation_relationship_disputes.sql (DRG-421, DRG-576, DRG-599).
+-- Manual guarded rollback for V1_34__release_binding_and_continuation_relationship_disputes.sql (DRG-421, DRG-576, DRG-599).
 -- Drops triggers, functions, indexes, and tables in explicit reverse dependency order within a single transaction,
--- then removes version 1.33 from flyway_schema_history.
+-- then removes version 1.34 from flyway_schema_history.
 
 BEGIN;
 
@@ -31,6 +31,6 @@ DROP INDEX IF EXISTS idx_commercial_releases_tenant_env_status;
 DROP INDEX IF EXISTS uq_commercial_releases_one_active;
 DROP TABLE IF EXISTS commercial_releases;
 
-DELETE FROM flyway_schema_history WHERE version = '1.33';
+DELETE FROM flyway_schema_history WHERE version = '1.34';
 
 COMMIT;

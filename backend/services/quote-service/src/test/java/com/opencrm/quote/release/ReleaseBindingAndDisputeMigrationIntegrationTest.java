@@ -22,12 +22,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * DRG-421 / DRG-576 / DRG-599 PostgreSQL 16 Flyway V1_33 migration, append-only 42501 trigger verification,
- * single-transaction non-CASCADE rollback, and re-migrate integration test pinned strictly to {@code .target("1.33")}.
+ * DRG-421 / DRG-576 / DRG-599 PostgreSQL 16 Flyway V1_34 migration, append-only 42501 trigger verification,
+ * single-transaction non-CASCADE rollback, and re-migrate integration test pinned strictly to {@code .target("1.34")}.
  */
 @Tag("integration")
 @Testcontainers
-@DisplayName("DRG-421/576/599 PostgreSQL 16 V1_33 release binding & relationship dispute migration + .target('1.33') rollback IT")
+@DisplayName("DRG-421/576/599 PostgreSQL 16 V1_34 release binding & relationship dispute migration + .target('1.34') rollback IT")
 class ReleaseBindingAndDisputeMigrationIntegrationTest {
 
     @Container
@@ -35,12 +35,12 @@ class ReleaseBindingAndDisputeMigrationIntegrationTest {
             .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withMemory(256L * 1024 * 1024));
 
     @Test
-    @DisplayName("V1_33 migrate -> verify 6 tables & append-only 42501 triggers -> non-CASCADE rollback -> re-migrate pinned to .target('1.33')")
+    @DisplayName("V1_34 migrate -> verify 6 tables & append-only 42501 triggers -> non-CASCADE rollback -> re-migrate pinned to .target('1.34')")
     void v133MigrateRollbackAndRemigrateCleanly() throws Exception {
-        String rollbackSql = new ClassPathResource("db/rollback/R1_33__release_binding_and_continuation_relationship_disputes.sql")
+        String rollbackSql = new ClassPathResource("db/rollback/R1_34__release_binding_and_continuation_relationship_disputes.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(rollbackSql).doesNotContainIgnoringCase("CASCADE");
-        assertThat(rollbackSql).contains("DELETE FROM flyway_schema_history WHERE version = '1.33';");
+        assertThat(rollbackSql).contains("DELETE FROM flyway_schema_history WHERE version = '1.34';");
 
         DriverManagerDataSource ds = new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
@@ -50,7 +50,7 @@ class ReleaseBindingAndDisputeMigrationIntegrationTest {
                 .schemas("quote")
                 .defaultSchema("quote")
                 .locations("classpath:db/migration")
-                .target("1.33")
+                .target("1.34")
                 .load()
                 .migrate();
 
@@ -103,20 +103,25 @@ class ReleaseBindingAndDisputeMigrationIntegrationTest {
             assertThat(tableExists(jdbc, table)).as(table + " dropped").isFalse();
         }
         Integer afterRollbackHistory = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.33'", Integer.class);
+                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.34'", Integer.class);
         assertThat(afterRollbackHistory).isZero();
+        Integer pooledInputsHistory = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.33' AND success = true",
+                Integer.class);
+        assertThat(pooledInputsHistory).isEqualTo(1);
+        assertThat(tableExists(jdbc, "pool_bundle_catalog")).isTrue();
 
         Flyway.configure()
                 .dataSource(ds)
                 .schemas("quote")
                 .defaultSchema("quote")
                 .locations("classpath:db/migration")
-                .target("1.33")
+                .target("1.34")
                 .load()
                 .migrate();
 
         Integer afterRemigrate = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.33' AND success = true",
+                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.34' AND success = true",
                 Integer.class);
         assertThat(afterRemigrate).isEqualTo(1);
         for (String table : tables) {

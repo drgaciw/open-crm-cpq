@@ -17,7 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * JDBC repository for Flyway V1_33 commercial release tables:
+ * JDBC repository for Flyway V1_34 commercial release tables:
  * {@code quote.commercial_releases}, {@code quote.commercial_release_transitions},
  * and {@code quote.quote_revision_release_bindings}.
  */

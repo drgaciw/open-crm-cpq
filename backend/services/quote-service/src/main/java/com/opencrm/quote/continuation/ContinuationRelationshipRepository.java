@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * JDBC repository for Flyway V1_33 continuation relationship &amp; amendment mapping dispute tables:
+ * JDBC repository for Flyway V1_34 continuation relationship &amp; amendment mapping dispute tables:
  * {@code quote.continuation_relationship_decisions}, {@code quote.amendment_mapping_disputes},
  * and append-only {@code quote.amendment_mapping_dispute_history}.
  */
