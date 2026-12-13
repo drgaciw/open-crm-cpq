@@ -74,7 +74,7 @@ class DealAllocationTest {
         login("T", "ROLE_DEAL_DESK");
         var customers = mock(CustomerRepository.class);
         when(customers.findByExternalIdAndDeletedFalse("AC")).thenReturn(Optional.of(Customer.builder()
-                .externalId("AC").name("AC").build()));
+                .externalId("AC").name("AC").region(com.opencrm.pricing.customer.CustomerRegion.NA).build()));
         var catalog = mock(PricingProductRepository.class);
         when(catalog.findByExternalIdInAndDeletedFalse(any())).thenReturn(products);
         var books = mock(PriceBookResolutionClient.class);
@@ -358,7 +358,7 @@ class DealAllocationTest {
                         q + "pricing-date=2026-01-01", q + "term-start-date=2026-01-01", q + "duration-in-months=12",
                         i + "line-id=A", i + "sku=A", i + "quantity=1", i + "eligibility=LOCKED",
                         i + "pool.line-id=A-2026-01-01", i + "pool.version=pool-v1", i + "pool.channel=DIRECT",
-                        i + "pool.start=2026-01-01", i + "pool.end-exclusive=2026-02-01")
+                        i + "pool.billing-unit=SEAT", i + "pool.start=2026-01-01", i + "pool.end-exclusive=2026-02-01")
                 .run(app -> {
                     var bound = app.getBean(DealAllocationProperties.class);
                     assertThat(bound.isEnabled()).isTrue();
@@ -402,7 +402,7 @@ class DealAllocationTest {
 
     private static Item item(String id, LocalDate start, int quantity, Eligibility eligibility) {
         return new Item(id, id, quantity, eligibility,
-                new PoolLine(id + "-" + start, "pool-v1", "DIRECT", null, null, start, start.plusMonths(1)));
+                new PoolLine(id + "-" + start, "pool-v1", "DIRECT", null, null, "SEAT", start, start.plusMonths(1)));
     }
 
     private static Request fixed(String amount) {

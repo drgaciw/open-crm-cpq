@@ -191,6 +191,16 @@ class QuantityPoolingTest {
     }
 
     @Test
+    void dealDeskMaySimulateServerOwnedPoolWithoutQuoteAppHttp() {
+        Jwt jwt = Jwt.withTokenValue("fixture").header("alg", "none").subject("desk").claim("tid", "tenant-a").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DEAL_DESK"))));
+        assertThat(total(price(line("1", "A", 120)))).isEqualByComparingTo("1080");
+        forbidden(() -> new PoolExecutionController(execution, properties).execute(snapshot("tenant-a", "SEAT")));
+        verifyNoInteractions(audits);
+    }
+
+    @Test
     void onlyQuoteAppMayPriceThePersistedSnapshotForItsOwnTenantAndUnit() {
         properties.setSchedules(List.of(schedule.build()));
         var api = new PoolExecutionController(execution, properties);
