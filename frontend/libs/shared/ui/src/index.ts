@@ -15,6 +15,7 @@ export * from './lib/copy-button/copy-button.component';
 export * from './lib/command-palette/command-palette.component';
 export * from './lib/command-palette/command-palette.service';
 export * from './lib/stage-path/stage-path.component';
+export * from './lib/wizard-progress/wizard-progress.component';
 
 // Pipes
 export * from './lib/pipes/currency-format.pipe';
