@@ -9,6 +9,7 @@ import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
 import com.opencrm.quote.quote.QuoteTenantResolver;
+import com.opencrm.security.CurrentActor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +41,8 @@ class ApprovalMatrixBffTest {
     private ApprovalRoutingClient routing;
     @Mock
     private QuotePolicyEvaluation policyEvaluation;
+    @Mock
+    private CurrentActor currentActor;
     @InjectMocks
     private ApprovalMatrixBff bff;
 
