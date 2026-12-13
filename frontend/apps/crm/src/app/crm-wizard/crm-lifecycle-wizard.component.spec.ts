@@ -35,6 +35,10 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     TestBed.resetTestingModule();
   });
 
+  function progress() {
+    return (fixture.nativeElement as HTMLElement).querySelector('app-wizard-progress [role="progressbar"]');
+  }
+
   it('renders all 5 SLDS2 lifecycle stages without a premature refusal banner on empty SUSPECT context', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="crm-wizard-stage-SUSPECT"]')?.getAttribute('aria-current')).toBe('step');
@@ -44,6 +48,8 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     expect(el.querySelector('[data-testid="crm-wizard-stage-OPPORTUNITY"]')).toBeTruthy();
 
     expect(el.querySelector('[data-testid="crm-wizard-refusal"]')).toBeNull();
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('0');
+    expect(progress()?.getAttribute('aria-valuetext')).toContain('Step 1 of 5 — Suspect');
     expect(el.querySelector('[data-testid="crm-wizard-start-hint"]')?.textContent).toContain(
       'Enter an organization name',
     );
@@ -74,6 +80,7 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     fixture.detectChanges();
 
     expect(store.state().stage).toBe('PROSPECT');
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('25');
     expect(el.querySelector('[data-testid="crm-wizard-refusal"]')).toBeNull();
 
     const advanceBtn = el.querySelector<HTMLButtonElement>('[data-testid="crm-wizard-advance"]');
@@ -82,6 +89,7 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     fixture.detectChanges();
 
     expect(store.state().stage).toBe('LEAD');
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('50');
     const leadGuidance = el.querySelector('[data-testid="crm-wizard-refusal"]');
     expect(leadGuidance?.querySelector('[data-refusal-code="LEAD_NOT_QUALIFIED"]')).toBeTruthy();
     expect(leadGuidance?.textContent).toContain('Qualify the lead');
@@ -89,11 +97,13 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     store.patchContext({ leadStatus: 'QUALIFIED' });
     fixture.detectChanges();
     expect(store.state().stage).toBe('QUALIFIED_CONTACT');
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('75');
     expect(store.state().canAdvance).toBe(true);
 
     el.querySelector<HTMLButtonElement>('[data-testid="crm-wizard-advance"]')?.click();
     fixture.detectChanges();
     expect(store.state().stage).toBe('OPPORTUNITY');
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('100');
     expect(el.querySelector('[data-testid="crm-wizard-stage-OPPORTUNITY"]')?.getAttribute('aria-current')).toBe('step');
   });
 
@@ -109,7 +119,9 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
     fixture.detectChanges();
 
     expect(store.state().stage).toBe('QUALIFIED_CONTACT');
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('75');
     expect(store.state().canAdvance).toBe(false);
+    expect(progress()?.getAttribute('aria-valuetext')).toContain('Blocked');
     const refusal = el.querySelector('[data-testid="crm-wizard-refusal"]');
     expect(refusal?.getAttribute('role')).toBe('alert');
     expect(refusal?.querySelector('[data-refusal-code="IDENTITY_SUPPRESSED"]')).toBeTruthy();
@@ -152,5 +164,6 @@ describe('CrmLifecycleWizardComponent (DRG-684)', () => {
 
     expect(resetSpy).toHaveBeenCalledTimes(1);
     expect(store.state().stage).toBe('SUSPECT');
+    expect(progress()?.getAttribute('aria-valuenow')).toBe('0');
   });
 });

@@ -17,7 +17,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { PageHeaderComponent } from '@frontend/shared-ui';
+import { PageHeaderComponent, WizardProgressComponent, type WizardProgress } from '@frontend/shared-ui';
 import {
   CRM_LIFECYCLE_STAGES,
   CRM_STAGE_LABELS,
@@ -50,6 +50,7 @@ const BLOCKING_REFUSAL_CODES = new Set<CrmWizardRefusalCode>([
     MatInputModule,
     MatSelectModule,
     PageHeaderComponent,
+    WizardProgressComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -71,6 +72,8 @@ const BLOCKING_REFUSAL_CODES = new Set<CrmWizardRefusalCode>([
           </button>
         </div>
       </app-page-header>
+
+      <app-wizard-progress [progress]="progress()" />
 
       <nav
         class="crm-path"
@@ -283,12 +286,26 @@ const BLOCKING_REFUSAL_CODES = new Set<CrmWizardRefusalCode>([
       flex-direction: column;
       gap: 1rem;
       padding: 1rem 1.5rem 2rem;
+      container-type: inline-size;
     }
 
     .crm-path {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 0.5rem;
+    }
+
+    @container (max-width: 52rem) {
+      .crm-path { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @container (max-width: 34rem) {
+      .crm-path { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .crm-path__step { overflow-wrap: anywhere; }
+    }
+
+    @media (max-width: 600px) {
+      .crm-wizard-page { padding: 0.75rem; }
     }
 
     .crm-path__step {
@@ -423,6 +440,18 @@ export class CrmLifecycleWizardComponent implements OnInit {
       this.state().refusals.length > 0 &&
       (this.hasContext() || this.hasBlockingRefusal()),
   );
+
+  readonly progress = computed<WizardProgress>(() => {
+    const { completedStages, stageLabel } = this.state();
+    // Reaching Opportunity finishes the CRM workflow.
+    return {
+      step: completedStages.length + 1,
+      total: this.stages.length,
+      label: stageLabel,
+      percent: Math.round(100 * completedStages.length / (this.stages.length - 1)),
+      notice: this.hasBlockingRefusal() ? 'Blocked' : this.showRefusalBanner() ? 'Action needed' : undefined,
+    };
+  });
 
   ngOnInit(): void {
     this.route.queryParamMap
