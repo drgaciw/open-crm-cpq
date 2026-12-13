@@ -2,6 +2,7 @@ package com.opencrm.pricing.execution;
 
 import com.opencrm.pricing.contracted.ContractedPriceLookup;
 import com.opencrm.pricing.cost.CostBasisLookup;
+import com.opencrm.pricing.execution.margin.MarginProperties;
 import com.opencrm.pricing.pooling.PoolingProperties;
 import com.opencrm.pricing.pooling.QuantityPooling;
 import com.opencrm.pricing.procedure.PricingProcedureService;
@@ -29,8 +30,10 @@ public class QuantityPoolingConfiguration {
     @ConditionalOnProperty(name = "opencrm.pricing.pooling.enabled", havingValue = "true")
     QuantityPooling quantityPooling(PoolingProperties properties, PricingProcedureService procedures,
                                     ContractedPriceLookup contracts, CostBasisLookup costs,
-                                    WaterfallExecutor executor) {
-        return new QuantityPooling(properties, procedures, contracts, costs, executor);
+                                    WaterfallExecutor executor, MarginProperties margins) {
+        QuantityPooling pooling = new QuantityPooling(properties, procedures, contracts, costs, executor);
+        pooling.requireCostBasis(margins);
+        return pooling;
     }
 
     @Bean

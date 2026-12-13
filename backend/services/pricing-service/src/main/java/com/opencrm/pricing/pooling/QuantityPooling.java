@@ -3,10 +3,15 @@ package com.opencrm.pricing.pooling;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.common.dto.PooledQuote;
+import com.opencrm.pricing.customer.Customer;
 import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.contracted.ContractedPriceLookup;
 import com.opencrm.pricing.cost.CostBasisLookup;
+import com.opencrm.pricing.cost.JpaCostBasisLookup;
 import com.opencrm.pricing.cost.UnitCost;
+import com.opencrm.pricing.execution.margin.MarginProperties;
+import com.opencrm.pricing.execution.margin.MarginSource;
 import com.opencrm.pricing.execution.trace.TraceVersions;
 import com.opencrm.pricing.integration.pricebook.ResolveBatchResponse;
 import com.opencrm.pricing.pooling.PoolSchedule.Mode;
@@ -21,8 +26,6 @@ import com.opencrm.pricing.procedure.WaterfallExecutor;
 import com.opencrm.pricing.product.PricingProduct;
 import com.opencrm.pricing.waterfall.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -82,6 +85,13 @@ public class QuantityPooling {
         return inert;
     }
 
+    public void requireCostBasis(MarginProperties margins) {
+        if (properties.isEnabled() && (margins.getSource() != MarginSource.COST_BASIS
+                || !(costs instanceof JpaCostBasisLookup))) {
+            throw new IllegalStateException("Pooling requires opencrm.pricing.margin.source=cost-basis and stored costs");
+        }
+    }
+
     private record Bucket(String scopeId, String agreement) {}
     private record CostKey(String sku, LocalDate effectiveOn) {}
     private record Member(PoolLine line, PricingProduct product, int quantity, BigDecimal list,
@@ -92,12 +102,12 @@ public class QuantityPooling {
         return context.getLineItems().stream().anyMatch(line -> line.getPool() != null);
     }
 
-    public PoolPlan resolve(PricingContext context, Map<String, PricingProduct> catalog, ResolveBatchResponse book,
+    public PoolPlan resolve(PricingContext context, PoolSchedule policy, Map<String, PricingProduct> catalog,
+                            ResolveBatchResponse book,
                             String rulesVersion, Map<String, ContractedUnitPrice> recorded, ObjectMapper mapper) {
         if (inert) {
             throw invalid("Quantity pooling is disabled");
         }
-        PoolSchedule policy = policy(context);
         ProcedureDefinition procedure = released(policy);
         String bookVersion = TraceVersions.priceBookVersion(book);
         Map<String, ContractedUnitPrice> prices = recorded == null ? resolvePrices(context, policy) : recorded;
@@ -107,17 +117,20 @@ public class QuantityPooling {
         Set<String> ids = new HashSet<>();
         for (PricingLineRequest request : context.getLineItems()) {
             PoolLine line = request.getPool();
-            if (line == null || !policy.version().equals(line.version()) || !policy.channel().equals(line.channel())
-                    || blank(line.lineId()) || !ids.add(line.lineId()) || line.start() == null
-                    || line.endExclusive() == null || !line.start().isBefore(line.endExclusive())
+            if (line.start() == null || line.start().isBefore(context.getTermStartDate())
+                    || line.endExclusive() == null || line.endExclusive().isAfter(context.getTermStartDate().plusMonths(context.getDurationInMonths()))
+                    || blank(line.lineId()) || !ids.add(line.lineId()) || !line.start().isBefore(line.endExclusive())
                     || request.getListPriceOverride() != null
                     || (request.getSchedule() != null && !request.getSchedule().isEmpty())) {
-                throw invalid("Expected unique flat lines with a shared schedule version, channel and valid service windows");
+                throw PooledQuote.miss();
             }
             String sku = request.getProductExternalId();
             PricingProduct product = catalog.get(sku);
+            if (product == null || blank(line.billingUnit()) || !line.billingUnit().equals(product.getUnitOfMeasure())) {
+                throw PooledQuote.miss();
+            }
             var entry = book.getEntries() == null ? null : book.getEntries().get(sku);
-            if (product == null || product.getCategory() == null || blank(product.getUnitOfMeasure())
+            if (product.getCategory() == null
                     || book.getPriceBookId() == null || entry == null || !entry.isEntryMatched()
                     || entry.getListPrice() == null || entry.getListPrice().signum() < 0
                     || !policy.currency().equals(entry.getCurrency() == null ? book.getPriceBookCurrency() : entry.getCurrency())) {
@@ -164,26 +177,38 @@ public class QuantityPooling {
         return new PoolPlan(Map.copyOf(prices), List.copyOf(decisions));
     }
 
-    private PoolSchedule policy(PricingContext context) {
-        if (!properties.isEnabled()) throw invalid("Quantity pooling is disabled");
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!(authentication instanceof JwtAuthenticationToken jwt) || !jwt.isAuthenticated()
-                || blank(jwt.getToken().getClaimAsString("tid"))) {
-            throw new BusinessException("Verified tenant required", HttpStatus.FORBIDDEN, "POOL_TENANT_REQUIRED");
-        }
-        String tenant = jwt.getToken().getClaimAsString("tid");
-        PoolLine first = context.getLineItems().getFirst().getPool();
-        if (first == null || context.getPricingDate() == null || blank(context.getQuoteExternalId())) {
-            throw invalid("Pool requests require a quote, pricing date and identities on all lines");
+    private static boolean bounded(PoolLine line) {
+        return line.lineId() != null && line.lineId().length() <= 128 && line.lineId().matches(PooledQuote.KEY)
+                && line.version().length() <= 128 && line.version().matches(PooledQuote.KEY)
+                && line.billingUnit() != null && line.billingUnit().length() <= 50 && line.billingUnit().matches(PooledQuote.GROUP)
+                && (line.channel() == null || (line.channel().length() <= 128 && line.channel().matches(PooledQuote.KEY)))
+                && (line.groupId() == null || (line.groupId().length() <= 100 && line.groupId().matches(PooledQuote.GROUP)))
+                && (line.bundleId() == null || (line.bundleId().length() <= 128 && line.bundleId().matches(PooledQuote.KEY)));
+    }
+
+    /** Authorize the whole snapshot before resolving a region-specific price book or contract. */
+    public PoolSchedule policy(PricingContext context, Customer customer) {
+        if (inert || !properties.isEnabled()) throw invalid("Quantity pooling is disabled");
+        String tenant = PoolAccess.tenant(properties);
+        if (context.getPricingDate() == null || blank(context.getQuoteExternalId())
+                || context.getTermStartDate() == null || context.getLineItems().size() > PooledQuote.MAX_LINES
+                || !context.getCustomerExternalId().equals(customer.getExternalId()) || customer.getRegion() == null
+                || !customer.getRegion().name().equals(context.getRegion()) || blank(customer.getType())) {
+            throw PooledQuote.miss();
         }
         var matches = properties.getSchedules().stream()
-                .filter(s -> s.tenantId().equals(tenant) && s.account().equals(context.getCustomerExternalId())
-                        && s.currency().equals(context.getCurrency()) && s.region().equals(context.getRegion())
-                        && s.channel().equals(first.channel())).toList();
-        if (matches.size() != 1 || !matches.getFirst().version().equals(first.version())) {
-            throw invalid("No unique active pool schedule for these inputs");
+                .filter(s -> s.tenantId().equals(tenant) && s.account().equals(customer.getExternalId())
+                        && s.currency().equals(context.getCurrency()) && s.region().equals(customer.getRegion().name())
+                        && s.channel().equals(customer.getType())).toList();
+        if (matches.size() != 1) throw PooledQuote.miss();
+        var policy = matches.getFirst();
+        for (var request : context.getLineItems()) {
+            var line = request.getPool();
+            if (line == null || !policy.version().equals(line.version())
+                    || (line.channel() != null && !policy.channel().equals(line.channel()))
+                    || request.getQuantity() > PooledQuote.MAX_QUANTITY || !bounded(line)) throw PooledQuote.miss();
         }
-        return matches.getFirst();
+        return policy;
     }
 
     private ProcedureDefinition released(PoolSchedule policy) {
@@ -255,8 +280,7 @@ public class QuantityPooling {
         if (member.floor() != null && net.compareTo(member.floor()) < 0) {
             throw new BusinessException("Price below price book floor", "POOL_FLOOR_BREACH");
         }
-        if (policy.minimumMargin() != null) {
-            if (member.cost() == null) throw invalid("A verified cost is required for the absolute floor");
+        if (policy.minimumMargin() != null && member.cost() != null) {
             if (belowMargin(net, member.cost(), policy.minimumMargin())) {
                 throw new BusinessException("Price below absolute margin floor", "POOL_FLOOR_BREACH");
             }

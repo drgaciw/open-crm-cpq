@@ -386,6 +386,10 @@ public class QuoteLineItemService {
     }
 
     private boolean canEdit(Quote quote) {
+        // Seller edits carry list prices and can redefine group membership. Neither is a managed pool input.
+        if (quote.getPoolVersion() != null) {
+            throw new BusinessException("Pooled quote lines are server-managed", HttpStatus.CONFLICT, "QUOTE_NOT_EDITABLE");
+        }
         return EDITABLE_STATUSES.contains(quote.getStatus()) || (quote.getStatus() == QuoteStatus.PENDING_APPROVAL
                 && com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote) != null);
     }

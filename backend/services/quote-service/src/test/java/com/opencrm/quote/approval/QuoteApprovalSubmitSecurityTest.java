@@ -2,6 +2,7 @@ package com.opencrm.quote.approval;
 
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.config.GlobalExceptionHandler;
+import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
@@ -67,6 +68,7 @@ class QuoteApprovalSubmitSecurityTest {
     @Import({TestJwtDecoderConfiguration.class, GlobalExceptionHandler.class, ApprovalController.class,
             ApprovalMatrixController.class})
     static class App {
+        @Bean QuotePoolPricing poolPricing() { return Mockito.mock(QuotePoolPricing.class); }
         @Bean
         ApprovalService approvalService() {
             return APPROVALS;

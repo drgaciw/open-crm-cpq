@@ -2,7 +2,9 @@ package com.opencrm.pricing.execution;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opencrm.common.dto.PooledQuote;
 import com.opencrm.pricing.pooling.PoolPlan;
+import com.opencrm.pricing.pooling.PoolSchedule;
 import com.opencrm.pricing.pooling.QuantityPooling;
 import com.opencrm.pricing.execution.margin.CostBasisMarginEvaluator;
 import com.opencrm.pricing.execution.margin.MarginAssessment;
@@ -396,13 +398,20 @@ public class PricingExecutionService {
             }
 
             // 2. Look up Customer
+            boolean pooling = QuantityPooling.requested(context);
             Customer customer = customerRepository.findByExternalIdAndDeletedFalse(context.getCustomerExternalId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
+                    .orElseThrow(() -> pooling ? PooledQuote.miss() : new ResourceNotFoundException(
                             "Customer with external ID: " + context.getCustomerExternalId()));
+            PoolSchedule poolPolicy = null;
+            if (pooling) {
+                if (quantityPooling == null || (!run.replay && contractedPrices != null && !contractedPrices.isEmpty())) {
+                    throw new BusinessException("Pool pricing requires server-resolved terms", "INVALID_QUANTITY_POOL");
+                }
+                poolPolicy = quantityPooling.policy(context, customer);
+            }
 
             // 3. Find active RuleSet
             LocalDate pricingDate = context.getPricingDate() != null ? context.getPricingDate() : LocalDate.now(clock);
-            boolean pooling = QuantityPooling.requested(context);
             if (!pooling) {
                 run.contractedPrices = resolveEffectiveContractedPrices(context, pricingDate, contractedPrices, run);
             }
@@ -471,11 +480,8 @@ public class PricingExecutionService {
             }
 
             PoolPlan pool = null;
-            if (pooling) {
-                if (quantityPooling == null || (!run.replay && contractedPrices != null && !contractedPrices.isEmpty())) {
-                    throw new BusinessException("Pool pricing requires server-resolved terms", "INVALID_QUANTITY_POOL");
-                }
-                pool = quantityPooling.resolve(context, fallbackProducts, priceBookBatch,
+            if (poolPolicy != null) {
+                pool = quantityPooling.resolve(context, poolPolicy, fallbackProducts, priceBookBatch,
                         TraceVersions.procedureVersion(ruleSet, activeRules), run.replay ? contractedPrices : null, objectMapper);
                 run.contractedPrices = pool.contracts();
             }
