@@ -41,12 +41,6 @@ public final class QuotePricingTrace {
         return blankToNull(item.getProductType());
     }
 
-    public static void putListPrice(Map<String, Object> line, QuoteLineItem item) {
-        if (item.getListPrice() != null) {
-            line.put("listPriceOverride", item.getListPrice());
-        }
-    }
-
     /** Drops spoofable policy keys. Other metadata (hybrid migration) is unchanged. */
     public static Map<String, Object> outboundMetadata(Map<String, Object> metadata) {
         if (metadata == null || metadata.isEmpty()) {

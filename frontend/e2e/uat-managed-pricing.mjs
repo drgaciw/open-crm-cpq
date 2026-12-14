@@ -144,7 +144,7 @@ function quote(version, expected) {
   const route = 'quotes/' + draft.id;
   api('quote', route + '/line-items', { productExternalId: 'SEAT-100', productName: 'Pilot named seat',
     productType: 'SAAS_SEAT_NAMED', listPrice: 100, quantity: 500, sortOrder: 0 }, 'CPQ.User');
-  api('quote', route + '/calculate', {}, 'SalesVP');
+  api('quote', route + '/calculate', {}, 'CPQ.User');
   const saved = api('quote', route, undefined, 'CPQ.User');
   const [line] = api('quote', route + '/line-items', undefined, 'CPQ.User');
   evidence('quote-' + version, { saved, line });

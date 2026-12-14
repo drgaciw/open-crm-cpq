@@ -1222,9 +1222,8 @@ public class QuoteService {
     }
 
     /**
-     * Flat lines send product, type, quantity, and the quoted list price so a named-seat
-     * term sees 500 x $100. A line with steps also sends {@code billingFrequency} and
-     * {@code schedule} and keeps the price-book list path. Policy attribution is not sent.
+     * Pricing resolves the list price from the price book. The stored quote list price
+     * is not a manual override. Scheduled lines also send billing frequency and steps.
      */
     private Map<String, Object> buildPricingContext(Quote quote, List<QuoteLineItem> lineItems) {
         List<Map<String, Object>> contextLineItems = lineItems.stream()
@@ -1285,9 +1284,7 @@ public class QuoteService {
             }
         }
         List<QuoteRampStep> steps = RampScheduleViews.activeSteps(item);
-        if (steps.isEmpty()) {
-            QuotePricingTrace.putListPrice(line, item);
-        } else {
+        if (!steps.isEmpty()) {
             line.put("billingFrequency", item.getBillingFrequency());
             line.put("schedule", steps.stream().map(this::toPricingStep).toList());
         }

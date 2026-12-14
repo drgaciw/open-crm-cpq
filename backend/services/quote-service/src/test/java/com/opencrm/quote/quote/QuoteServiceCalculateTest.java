@@ -154,8 +154,7 @@ class QuoteServiceCalculateTest {
         List<Map<String, Object>> sentLines =
                 (List<Map<String, Object>>) contextCaptor.getValue().get("lineItems");
         assertThat(sentLines).allSatisfy(lineMap -> assertThat(lineMap.keySet())
-                .containsExactlyInAnyOrder("productExternalId", "lineItemType", "quantity", "listPriceOverride"));
-        assertThat((BigDecimal) sentLines.getFirst().get("listPriceOverride")).isEqualByComparingTo("80.00");
+                .containsExactlyInAnyOrder("productExternalId", "lineItemType", "quantity"));
         verify(quoteLineItemRepository).saveAll(List.of(line));
     }
 

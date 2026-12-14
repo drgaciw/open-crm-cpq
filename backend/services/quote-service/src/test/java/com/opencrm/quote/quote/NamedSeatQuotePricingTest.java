@@ -99,7 +99,7 @@ class NamedSeatQuotePricingTest {
         Map<String, Object> sentLine = ((List<Map<String, Object>>) sent.get("lineItems")).getFirst();
         assertThat(sentLine.get("lineItemType")).isEqualTo("SAAS_SEAT_NAMED");
         assertThat(sentLine.get("quantity")).isEqualTo(500);
-        assertThat((BigDecimal) sentLine.get("listPriceOverride")).isEqualByComparingTo("100");
+        assertThat(sentLine).doesNotContainKey("listPriceOverride");
         assertThat(json.writeValueAsString(sent)).doesNotContain("policyVersion", "policyRule", "spoofed");
 
         QuoteLineItemDto view = dto.getLineItems().getFirst();
@@ -123,7 +123,7 @@ class NamedSeatQuotePricingTest {
     }
 
     @Test
-    @DisplayName("rules off still sends the quoted facts and records no revision or reason")
+    @DisplayName("rules off keeps the price-book path and records no revision or reason")
     void disabledRulesSendFactsWithoutAttribution() throws Exception {
         Quote quote = quote();
         QuoteLineItem line = flatLine(quote, "SAAS_SEAT_NAMED", "SAAS_SEAT_NAMED");
@@ -137,7 +137,7 @@ class NamedSeatQuotePricingTest {
         assertThat(sentContext().get("durationInMonths")).isEqualTo(12);
         assertThat(sentLine.get("lineItemType")).isEqualTo("SAAS_SEAT_NAMED");
         assertThat(sentLine.get("quantity")).isEqualTo(500);
-        assertThat((BigDecimal) sentLine.get("listPriceOverride")).isEqualByComparingTo("100");
+        assertThat(sentLine).doesNotContainKey("listPriceOverride");
 
         QuoteLineItemDto view = dto.getLineItems().getFirst();
         assertThat(view.getUnitPrice()).isEqualByComparingTo("100");
