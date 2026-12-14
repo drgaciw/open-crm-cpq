@@ -17,7 +17,6 @@ This project is indexed by GitNexus as **open-crm-cpq** (55195 symbols, 123865 r
 ## Never Do
 
 - NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit before MCP/CLI graph change analysis.
 
 ## Resources
 
