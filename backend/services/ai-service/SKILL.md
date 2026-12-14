@@ -3,7 +3,6 @@
 
 | Skill ID | Module Name | Execution Profile | Trigger Context |
 |----------|-------------|-------------------|-----------------|
-| `SK-02` | `ml-elasticity-predictor` | Lightweight XGBoost | Regional promo forecasting, price sensitivity modeling |
 | `SK-03` | `merkle-audit-logger` | Cryptographic Hashing | Quote versioning, compliance snapshots |
 | `SK-04` | `spc-asc606-mapper` | Revenue Logic Engine | Bundled vs. itemized structuring, deferred revenue calculation |
 | `SK-05` | `erp-reservation-lock` | Idempotent API Call | Stock allocation, backorder routing |
