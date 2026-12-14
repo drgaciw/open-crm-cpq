@@ -29,6 +29,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class PricingProcedure extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 5579223515232577615L;
 
     @Column(name = "procedure_key", nullable = false, updatable = false, length = 100)
     private String procedureKey;

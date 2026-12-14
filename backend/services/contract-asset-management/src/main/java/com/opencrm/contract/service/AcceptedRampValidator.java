@@ -47,10 +47,12 @@ public class AcceptedRampValidator {
         LocalDate start = date(event.getTerms().getStartDate(), "terms.startDate");
         LocalDate end = date(event.getTerms().getEndDate(), "terms.endDate");
         Integer term = event.getTerms().getTermMonths();
-        require(term != null && term > 0 && !end.isBefore(start), "Invalid accepted term");
+        if (term == null || term <= 0 || end.isBefore(start)) {
+            throw new NonRetryableEventException("Invalid accepted term");
+        }
         require(event.getLineItems() != null && !event.getLineItems().isEmpty(), "Typed rates require lines");
         for (var line : event.getLineItems()) {
-            require(line != null, "Null accepted line");
+            if (line == null) throw new NonRetryableEventException("Null accepted line");
             if (line.getRamp() != null || line.getInitialProration() != null) {
                 require(recurring(line), "Typed rate schedule has unsupported product classification or line kind");
             }
@@ -76,7 +78,7 @@ public class AcceptedRampValidator {
         BigDecimal flatPublishedMonthly = BigDecimal.ZERO;
         BigDecimal publishedTcv = BigDecimal.ZERO;
         for (LineItemSnapshot line : event.getLineItems()) {
-            require(line != null, "Null accepted line");
+            if (line == null) throw new NonRetryableEventException("Null accepted line");
             boolean recurring = recurring(line);
             if (!recurring) {
                 require(line.getRamp() == null && line.getInitialProration() == null,
@@ -108,7 +110,8 @@ public class AcceptedRampValidator {
             }
             List<RampPeriodSnapshot> ordinary = line.getRamp() == null ? List.of() : line.getRamp();
             for (RampPeriodSnapshot period : ordinary) {
-                require(period != null && period.getSequence() != null && period.getSequence() == sequence
+                if (period == null) throw new NonRetryableEventException("Noncontiguous accepted periods");
+                require(period.getSequence() != null && period.getSequence() == sequence
                         && period.getStartMonth() != null && period.getStartMonth() == nextMonth
                         && period.getMonths() != null && period.getMonths() > 0
                         && period.getMonths() <= term && nextMonth <= term - period.getMonths() + 1, "Noncontiguous accepted periods");
@@ -170,8 +173,8 @@ public class AcceptedRampValidator {
         equal(publishedTcv.multiply(TWELVE).divide(BigDecimal.valueOf(term), 2, RoundingMode.HALF_UP),
                 event.getPricing().getAcv(), "Published ACV differs from accepted TCV and term");
         // Existing quote totals sum each line's earliest monthly finalPrice, independently of term TCV.
-        BigDecimal scalarTotal = money(event.getLineItems().stream().map(LineItemSnapshot::getExtendedAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        BigDecimal scalarTotal = money(event.getLineItems().stream().map(lineItemSnapshot -> lineItemSnapshot.getExtendedAmount())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right)));
         equal(scalarTotal, event.getTotalAmount(), "Accepted scalar total differs from accepted line prices");
         equal(scalarTotal, event.getPricing().getTotalAmount(), "Published pricing scalar total differs from accepted line prices");
         if (event.getPricing().getCurrencyCode() != null) require(event.getCurrencyCode().equals(event.getPricing().getCurrencyCode()), "Currency mismatch");
@@ -228,13 +231,15 @@ public class AcceptedRampValidator {
                     && migration.getMonths() != null && migration.getMonths() > 0 && migration.getMonths() <= 12,
                     "Invalid authorized migration window");
             require(List.of("DECLINING", "RISING").contains(migration.getRole()), "Invalid authorized migration role");
-            pairs.computeIfAbsent(migration.getPairId(), ignored -> new ArrayList<>()).add(line);
+            pairs.computeIfAbsent(migration.getPairId(), _ -> new ArrayList<>()).add(line);
         }
         for (var members : pairs.values()) {
             require(members.size() == 2, "Migration requires exactly one declining and rising member");
             var declining = members.stream().filter(line -> "DECLINING".equals(line.getHybridMigration().getRole())).findFirst().orElse(null);
             var rising = members.stream().filter(line -> "RISING".equals(line.getHybridMigration().getRole())).findFirst().orElse(null);
-            require(declining != null && rising != null, "Migration pair roles are not unique");
+            if (declining == null || rising == null) {
+                throw new NonRetryableEventException("Migration pair roles are not unique");
+            }
             require(declining.getProductExternalId() != null && !declining.getProductExternalId().isBlank()
                     && rising.getProductExternalId() != null && !rising.getProductExternalId().isBlank()
                     && !declining.getProductExternalId().trim().equals(rising.getProductExternalId().trim()),
@@ -249,7 +254,7 @@ public class AcceptedRampValidator {
             validateOverlap(positiveIntervals(declining, false), positiveIntervals(rising, true),
                     window.getStartMonth(), window.getMonths());
             BigDecimal grossTotal = declining.getRamp().stream().map(period -> money(period.getNetMonthly()
-                    .multiply(BigDecimal.valueOf(period.getMonths())))).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .multiply(BigDecimal.valueOf(period.getMonths())))).reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
             var first = declining.getRamp().getFirst();
             require(first.getGrossPeriodAmount() != null && first.getMigrationCredit() != null,
                     "Declining first period lacks authorized gross and credit facts");

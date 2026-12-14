@@ -9,7 +9,6 @@ import com.opencrm.quote.lineitem.QuoteLineItem;
 import com.opencrm.quote.quote.Quote;
 import org.springframework.http.HttpStatus;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
 
@@ -73,7 +72,7 @@ public final class RampPricingSnapshot {
         if (includePricing) canonical.add(Arrays.asList(number(quote.getTcv()), number(quote.getAcv()),
                 number(quote.getArr()), number(quote.getExitArr()), number(quote.getTotalAmount()),
                 number(quote.getSubtotal()), number(quote.getTotalDiscount()), number(quote.getTotalTax())));
-        lines.stream().filter(line -> !line.isDeleted()).sorted(Comparator.comparing(QuoteLineItem::getId,
+        lines.stream().filter(line -> !line.isDeleted()).sorted(Comparator.comparing((QuoteLineItem quoteLineItem) -> quoteLineItem.getId(),
                 Comparator.nullsFirst(Comparator.naturalOrder()))).forEach(line -> {
             canonical.add(Arrays.asList(line.getId(), line.getUuid(), line.getProductExternalId(), line.getProductType(), line.getLineItemType(),
                     line.getQuantity(), line.getBillingFrequency(), number(line.getListPrice()),
@@ -108,7 +107,7 @@ public final class RampPricingSnapshot {
         if (value.isNumber()) return value.decimalValue().stripTrailingZeros().toPlainString();
         if (value.isObject()) {
             Map<String, Object> sorted = new TreeMap<>();
-            value.fields().forEachRemaining(field -> sorted.put(field.getKey(), normalized(field.getValue())));
+            value.properties().forEach(field -> sorted.put(field.getKey(), normalized(field.getValue())));
             return sorted;
         }
         if (value.isArray()) {

@@ -14,6 +14,9 @@ import lombok.experimental.SuperBuilder;
 @Entity @Table(name = "applied_quote_acceptances")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @SuperBuilder
 public class AppliedQuoteAcceptance extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 240902488192589855L;
+
     @Column(name = "accepted_quote_id", nullable = false, unique = true, length = 255)
     private String acceptedQuoteId;
     @Column(name = "subscription_id", nullable = false) private Long subscriptionId;

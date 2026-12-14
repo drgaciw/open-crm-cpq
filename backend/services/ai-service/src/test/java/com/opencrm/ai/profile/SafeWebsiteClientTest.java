@@ -23,13 +23,13 @@ class SafeWebsiteClientTest {
     @ParameterizedTest @ValueSource(strings={"8.8.8.8","93.184.216.34","2606:4700:4700::1111"})
     void permitsPublicAddresses(String ip) throws Exception { SafeWebsiteClient.requirePublic(InetAddress.getByName(ip)); }
     @Test void mixedDnsAnswerIsRejectedBeforeTransport() {
-        SafeWebsiteClient client=new SafeWebsiteClient(h->new InetAddress[]{InetAddress.getByName("8.8.8.8"),InetAddress.getLoopbackAddress()},
-            (u,a)->{ fail("must not connect"); return null; });
+        SafeWebsiteClient client=new SafeWebsiteClient(_->new InetAddress[]{InetAddress.getByName("8.8.8.8"),InetAddress.getLoopbackAddress()},
+            (_,_)->{ fail("must not connect"); return null; });
         assertThrows(IllegalArgumentException.class,()->client.fetch("https://example.com"));
     }
     @Test void resolvesOnceAndPinsValidatedAddress() throws Exception {
         AtomicInteger count=new AtomicInteger(); InetAddress ip=InetAddress.getByName("8.8.8.8");
-        SafeWebsiteClient client=new SafeWebsiteClient(h->{count.incrementAndGet(); return new InetAddress[]{ip};},
+        SafeWebsiteClient client=new SafeWebsiteClient(_->{count.incrementAndGet(); return new InetAddress[]{ip};},
             (u,a)->{assertSame(ip,a); assertEquals("example.com",u.getHost()); return "<p>Useful &amp; safe</p>".getBytes(StandardCharsets.UTF_8);});
         assertEquals("Useful & safe",client.fetch("https://example.com")); assertEquals(1,count.get());
     }
@@ -53,9 +53,9 @@ class SafeWebsiteClientTest {
         assertTrue(SafeWebsiteClient.plainText("<p>"+"x".repeat(20000)+"</p>").length()<=SafeWebsiteClient.MAX_TEXT);
     }
     @Test void ioTimeoutAndUnknownHostFailClosed() {
-        var client=new SafeWebsiteClient(h->{throw new UnknownHostException();},(u,a)->new byte[0]);
+        var client=new SafeWebsiteClient(_->{throw new UnknownHostException();},(_,_)->new byte[0]);
         assertThrows(IllegalArgumentException.class,()->client.fetch("https://example.com"));
-        var timeout=new SafeWebsiteClient(h->new InetAddress[]{InetAddress.getByName("8.8.8.8")},(u,a)->{throw new SocketTimeoutException();});
+        var timeout=new SafeWebsiteClient(_->new InetAddress[]{InetAddress.getByName("8.8.8.8")},(_,_)->{throw new SocketTimeoutException();});
         assertThrows(IllegalArgumentException.class,()->timeout.fetch("https://example.com"));
     }
     private byte[] response(String value) throws IOException {

@@ -250,7 +250,7 @@ class DealBuyingRoleServiceTest {
 
             List<DealBuyingRoleDto> result = service.list(10L);
 
-            assertThat(result).extracting(DealBuyingRoleDto::getContactId).containsExactly(4L);
+            assertThat(result).extracting(dealBuyingRole -> dealBuyingRole.getContactId()).containsExactly(4L);
             assertThat(result.get(0).getRole()).isEqualTo(BuyingRole.DECISION_MAKER);
             assertThat(result.get(0).getContactName()).isEqualTo("Ada Lovelace");
         }

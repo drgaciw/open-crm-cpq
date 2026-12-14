@@ -311,8 +311,8 @@ public class EvidenceChainService {
             return List.of(Draft.missing(EvidenceStage.CALCULATION, null, "no pricing calculation recorded"));
         }
         List<PricingAuditView> ordered = audits.stream()
-                .sorted(Comparator.comparing(PricingAuditView::executedAt, NULLS_LAST)
-                        .thenComparing(PricingAuditView::id, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((PricingAuditView pricingAuditView) -> pricingAuditView.executedAt(), NULLS_LAST)
+                        .thenComparing(pricingAuditView -> pricingAuditView.id(), Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         int omitted = Math.max(0, ordered.size() - MAX_CALCULATION_LINKS);
         List<Draft> drafts = new ArrayList<>(ordered.subList(omitted, ordered.size()).stream()
@@ -388,7 +388,7 @@ public class EvidenceChainService {
             return List.of(Draft.missing(EvidenceStage.DOCUMENT, null, "no quote document generated"));
         }
         return docs.stream()
-                .sorted(Comparator.comparing(QuoteDocument::getCreatedAt, NULLS_LAST))
+                .sorted(Comparator.comparing((QuoteDocument quoteDocument) -> quoteDocument.getCreatedAt(), NULLS_LAST))
                 .map(doc -> new Draft(EvidenceStage.DOCUMENT, EvidenceStatus.PRESENT, "document:" + doc.getId(),
                         doc.getCreatedAt(), doc.getDocumentType() + " " + Objects.toString(doc.getFileName(), ""),
                         Map.of("document", "/api/v1/quotes/" + quoteId + "/documents/" + doc.getId() + "/download")))

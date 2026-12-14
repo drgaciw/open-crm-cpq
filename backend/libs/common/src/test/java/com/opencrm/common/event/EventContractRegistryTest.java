@@ -37,7 +37,7 @@ class EventContractRegistryTest {
     @Test
     @DisplayName("one contract per topic, and event type plus version is unique")
     void topicsAndTypesAreUnique() {
-        List<String> topics = EventContractRegistry.all().stream().map(EventContract::topic).toList();
+        List<String> topics = EventContractRegistry.all().stream().map(eventContract -> eventContract.topic()).toList();
         List<String> typeVersions = EventContractRegistry.all().stream()
                 .map(contract -> contract.eventType() + "@" + contract.eventVersion())
                 .toList();
@@ -62,7 +62,7 @@ class EventContractRegistryTest {
     @DisplayName("every KafkaTopics constant has a contract: no topic names without one")
     void everyKafkaTopicHasAContract() {
         Set<String> registered = EventContractRegistry.all().stream()
-                .map(EventContract::topic)
+                .map(eventContract -> eventContract.topic())
                 .collect(Collectors.toSet());
 
         assertThat(Arrays.stream(KafkaTopics.class.getFields())
@@ -188,7 +188,7 @@ class EventContractRegistryTest {
     @DisplayName("PUBLISHED contracts name their payload class")
     void publishedContractsHavePayloadClasses() {
         assertThat(EventContractRegistry.all())
-                .filteredOn(EventContract::isPublished)
+                .filteredOn(eventContract -> eventContract.isPublished())
                 .allSatisfy(contract -> assertThat(contract.payloadClass()).as(contract.topic()).isNotNull());
     }
 
@@ -217,7 +217,7 @@ class EventContractRegistryTest {
     @DisplayName("ADR-026: every COMMAND contract matches cpq.<context>.command.<verb> and pairs with EVENT replies owned by the command owner")
     void commandContractsFollowAdr026Invariants() {
         List<EventContract> commands = EventContractRegistry.all().stream()
-                .filter(EventContract::isCommand)
+                .filter(eventContract -> eventContract.isCommand())
                 .toList();
 
         assertThat(commands).containsExactlyInAnyOrder(

@@ -92,7 +92,7 @@ class CrmHeldRoutesGateSecurityTest {
         @Bean TerritoryAssignmentController territoryController() {
             // The service's repository types are package-private, so the real hold is stubbed with its exact answer
             // here (the real service hold is covered by TerritoryAssignmentHoldTest).
-            return new TerritoryAssignmentController(mock(TerritoryAssignmentService.class, invocation -> {
+            return new TerritoryAssignmentController(mock(TerritoryAssignmentService.class, _ -> {
                 throw new BusinessException("Territory assignment is not ready", HttpStatus.SERVICE_UNAVAILABLE,
                         "TERRITORY_ASSIGNMENT_NOT_READY");
             }));

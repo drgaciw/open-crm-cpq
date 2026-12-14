@@ -11,13 +11,13 @@ public class ToolRegistry {
     @Bean
     @Description("Query the CRM Customer database by Segment")
     public Function<CustomerSegmentRequest, CustomerSegmentResponse> customerSegmentTool() {
-        return request -> new CustomerSegmentResponse("Simulated Response: 45 enterprise customers");
+        return _ -> new CustomerSegmentResponse("Simulated Response: 45 enterprise customers");
     }
 
     @Bean
     @Description("Check pricing margin threshold guardrails")
     public Function<MarginCheckRequest, MarginCheckResponse> marginCheckTool() {
-        return request -> new MarginCheckResponse("Simulated Response: Margin is acceptable (35%)");
+        return _ -> new MarginCheckResponse("Simulated Response: Margin is acceptable (35%)");
     }
 
     public record CustomerSegmentRequest(String segment) {}

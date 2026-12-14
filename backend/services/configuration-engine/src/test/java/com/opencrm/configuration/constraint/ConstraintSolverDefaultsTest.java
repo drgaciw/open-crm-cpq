@@ -143,7 +143,7 @@ class ConstraintSolverDefaultsTest {
         rules(20L);
 
         assertThat(solver.defaultSelections(session("10", Map.of())).skipped())
-                .extracting(ConstraintSolver.SkippedDefault::reason)
+                .extracting(skippedDefault -> skippedDefault.reason())
                 .containsExactly(ProductRuleEvaluationCore.DefaultSkip.EXCLUDED);
     }
 

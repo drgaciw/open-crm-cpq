@@ -45,6 +45,8 @@ public interface QuoteMapper {
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "approvalSubmissionId", ignore = true)
+    @Mapping(target = "approvalSubmissionVersion", ignore = true)
     Quote toEntity(QuoteCreateRequest request);
 
     @Mapping(target = "lineItems", source = "lineItems")
@@ -94,6 +96,8 @@ public interface QuoteMapper {
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "approvalSubmissionId", ignore = true)
+    @Mapping(target = "approvalSubmissionVersion", ignore = true)
     void updateEntity(QuoteUpdateRequest request, @MappingTarget Quote quote);
 
     List<QuoteDto> toDtoList(List<Quote> quotes);

@@ -152,7 +152,7 @@ class DocumentApplyAssetReplayTest {
         assertThat(world.historyKeys()).containsExactlyElementsOf(before);
         assertThat(world.store.findByEventType(AssetHistoryKind.CREATED)).hasSize(1);
         assertThat(world.store.findByEventType(AssetHistoryKind.SUPERSEDED)).singleElement()
-                .extracting(AssetHistoryEntry::getSuccessorAssetId)
+                .extracting(entry -> entry.getSuccessorAssetId())
                 .isEqualTo(successor.getUuid());
         world.replay();
         assertThat(world.historyKeys()).containsExactlyElementsOf(before);
@@ -265,7 +265,7 @@ class DocumentApplyAssetReplayTest {
         }
 
         List<EventContract> order() {
-            return publications.stream().map(Publication::contract).toList();
+            return publications.stream().map(publication -> publication.contract()).toList();
         }
 
         List<String> historyKeys() {

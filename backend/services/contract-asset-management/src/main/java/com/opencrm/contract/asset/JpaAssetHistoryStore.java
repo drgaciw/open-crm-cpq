@@ -16,8 +16,8 @@ public class JpaAssetHistoryStore implements AssetHistoryStore {
     static final int ID_BATCH_SIZE = 1_000;
 
     private static final Comparator<AssetHistoryEntry> QUERY_ORDER =
-            Comparator.comparing(AssetHistoryEntry::getEffectiveDate)
-                    .thenComparingLong(AssetHistoryEntry::getAppliedOrder);
+            Comparator.comparing((AssetHistoryEntry entry) -> entry.getEffectiveDate())
+                    .thenComparingLong(entry -> entry.getAppliedOrder());
 
     private final AssetHistoryRepository history;
 

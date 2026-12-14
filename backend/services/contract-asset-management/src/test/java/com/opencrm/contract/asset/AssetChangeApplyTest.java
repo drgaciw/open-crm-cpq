@@ -68,7 +68,7 @@ class AssetChangeApplyTest {
         verify(publisher).publish(eq("Asset"), eq(asset.getUuid()), eq(EventContractRegistry.ASSET_AMENDED_V1),
                 any(), any());
         assertThat(historyStore.findByAssetId(asset.getUuid()))
-                .extracting(AssetHistoryEntry::getEventType)
+                .extracting(entry -> entry.getEventType())
                 .containsExactly(AssetHistoryKind.AMENDED);
     }
 

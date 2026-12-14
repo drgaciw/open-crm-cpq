@@ -18,7 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -52,7 +52,7 @@ class LicenceDeterminationIntegrationTest {
     private static final Path ROLLBACK_V1_8 = Path.of("src/main/resources/db/rollback/V1_8__drop_licence_determination.sql");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -79,7 +79,7 @@ class LicenceDeterminationIntegrationTest {
         String rollbackV18Sql = Files.readString(ROLLBACK_V1_8);
         assertThat(rollbackV18Sql.toUpperCase()).doesNotContain("CASCADE");
 
-        try (var isolated = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var isolated = new PostgreSQLContainer("postgres:16-alpine")) {
             isolated.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(isolated.getJdbcUrl(), isolated.getUsername(), isolated.getPassword())

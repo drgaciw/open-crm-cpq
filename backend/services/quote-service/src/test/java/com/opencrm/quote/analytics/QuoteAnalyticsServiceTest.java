@@ -226,7 +226,7 @@ class QuoteAnalyticsServiceTest {
 
         assertThat(report.totalQuotes()).isEqualTo(3L);
         assertThat(report.mixedCurrenciesNeverSummed()).isTrue();
-        assertThat(report.currencies()).extracting(CurrencyErosionReport::currency).containsExactly("EUR", "USD");
+        assertThat(report.currencies()).extracting(currencyErosionReport -> currencyErosionReport.currency()).containsExactly("EUR", "USD");
 
         CurrencyErosionReport eur = report.currencies().get(0);
         assertThat(eur.quoteCount()).isEqualTo(1L);

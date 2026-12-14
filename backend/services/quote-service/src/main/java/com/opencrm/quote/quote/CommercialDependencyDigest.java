@@ -78,7 +78,7 @@ public final class CommercialDependencyDigest {
                 .filter(Objects::nonNull)
                 .filter(line -> !line.isDeleted())
                 .sorted(Comparator
-                        .comparingInt(QuoteLineItem::getSortOrder)
+                        .comparingInt((QuoteLineItem quoteLineItem) -> quoteLineItem.getSortOrder())
                         .thenComparing(line -> line.getLineNumber() == null ? Integer.MAX_VALUE : line.getLineNumber())
                         .thenComparing(line -> Objects.toString(line.getProductExternalId(), ""))
                         .thenComparing(line -> line.getId() == null ? Long.MAX_VALUE : line.getId()))

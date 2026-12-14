@@ -22,6 +22,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class TerritoryAssignmentRule extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -2077243861343570294L;
 
     @Column(name = "name", nullable = false, length = 255)
     private String name;

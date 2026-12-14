@@ -38,6 +38,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class PlaybookStep extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -386949047596533154L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "playbook_id", nullable = false)

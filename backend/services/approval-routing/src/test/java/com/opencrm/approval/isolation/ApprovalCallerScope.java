@@ -1,7 +1,6 @@
 package com.opencrm.approval.isolation;
 
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import com.opencrm.security.test.TestTokens;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,9 +31,9 @@ public final class ApprovalCallerScope {
 
     public static String tenantId() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(userContext -> userContext.getTenantId())
                 .filter(value -> !value.isBlank())
-                .map(String::strip)
+                .map(text -> text.strip())
                 .orElse(null);
     }
 

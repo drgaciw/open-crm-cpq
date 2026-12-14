@@ -55,7 +55,7 @@ final class MatrixRoute {
                     }
                     List<ApprovalRequest> route = routes.computeIfAbsent(
                             java.util.Arrays.asList(row.getTenantId(), row.getQuoteId(), row.getQuoteVersion()),
-                            key -> rows(repository, row));
+                            _ -> rows(repository, row));
                     return !waiting(row, route) && !rejected(row, route);
                 })
                 .toList();

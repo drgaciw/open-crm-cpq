@@ -36,7 +36,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import java.math.BigDecimal;
@@ -70,7 +70,7 @@ import static org.mockito.Mockito.mock;
 class RampHttpConcurrencyIntegrationTest {
     /** Same interim Entra tid the bulk-remove HTTP filter presents. Dev mode has no caller token of its own. */
     static final String BULK_REMOVE_TENANT = "00000000-0000-4000-8000-00000000c0de";
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
     @DynamicPropertySource static void database(DynamicPropertyRegistry props) {
         // getJdbcUrl() already carries "?loggerLevel=OFF"; a second "?" left currentSchema unapplied (DRG-716).
         props.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
@@ -99,7 +99,7 @@ class RampHttpConcurrencyIntegrationTest {
         @Bean com.opencrm.quote.client.PricingServiceClient pricing() { return mock(com.opencrm.quote.client.PricingServiceClient.class); }
         @Bean com.opencrm.quote.quote.QuoteContinuationService continuation() { return mock(com.opencrm.quote.quote.QuoteContinuationService.class); }
         @Bean com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation() {
-            return q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
+            return _ -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
         }
 
         @Bean QuoteService quotesService(QuoteRepository q, QuoteLineItemRepository l, com.opencrm.quote.client.PricingServiceClient p,
@@ -155,13 +155,13 @@ class RampHttpConcurrencyIntegrationTest {
 
     @Test void concurrentLineEditAndExtensionReturnOneSuccessAndOneConflict() throws Exception {
         var tx = new TransactionTemplate(manager);
-        long[] ids=tx.execute(status -> {
+        long[] ids=tx.execute(_ -> {
             Quote q=quotes.saveAndFlush(Quote.builder().quoteNumber("HTTP-RACE").name("Race").customerExternalId("customer").currency("USD").durationInMonths(36).build());
             long line=lineService.addLineItem(q.getId(), lineRequest("40")).getId();
             em.flush();
             return new long[]{q.getId(),line};
         });
-        Long version=tx.execute(status -> quotes.findById(ids[0]).orElseThrow().getVersion());
+        Long version=tx.execute(_ -> quotes.findById(ids[0]).orElseThrow().getVersion());
         jdbc.execute("create function quote.test_slow_ramp_write() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock(750123); return new; end $$");
         jdbc.execute("create trigger test_slow_ramp_write before insert or update on quote.quote_ramp_steps for each row execute function quote.test_slow_ramp_write()");
         try {
@@ -172,8 +172,8 @@ class RampHttpConcurrencyIntegrationTest {
             var client=HttpClient.newHttpClient(); var start=new CountDownLatch(1);
             var locked=new CountDownLatch(1); var release=new CountDownLatch(1);
             try (var pool=Executors.newFixedThreadPool(3)) {
-                var blocker=pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(status -> {
-                    jdbc.query("select pg_advisory_xact_lock(750123)", rs -> null);
+                var blocker=pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(_ -> {
+                    jdbc.query("select pg_advisory_xact_lock(750123)", _ -> null);
                     locked.countDown();
                     try { if (!release.await(20,TimeUnit.SECONDS)) throw new IllegalStateException("timeout"); }
                     catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
@@ -207,11 +207,11 @@ class RampHttpConcurrencyIntegrationTest {
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void calculateVersusExtensionHasNoUnclassifiedFailure(boolean calculationFirst) throws Exception {
         var tx=new TransactionTemplate(manager);
-        long[] ids=tx.execute(status -> {
+        long[] ids=tx.execute(_ -> {
             Quote q=quotes.saveAndFlush(Quote.builder().quoteNumber("HTTP-CALC-RACE-" + calculationFirst).name("Race").customerExternalId("customer").currency("USD").durationInMonths(36).build());
             long line=lineService.addLineItem(q.getId(),lineRequest("40")).getId(); em.flush(); return new long[]{q.getId(),line};
         });
-        Long version=tx.execute(status -> quotes.findById(ids[0]).orElseThrow().getVersion());
+        Long version=tx.execute(_ -> quotes.findById(ids[0]).orElseThrow().getVersion());
         var period=com.opencrm.quote.client.PricedPeriodView.builder().sequence(1).startMonth(1).months(36).quantity(50)
                 .netUnitPrice(new BigDecimal("40")).netMonthly(new BigDecimal("2000")).periodAmount(new BigDecimal("72000")).build();
         var line=com.opencrm.quote.client.PricingLineResultView.builder().productExternalId("seats").lineItemType("SAAS_SEAT_NAMED")
@@ -224,8 +224,8 @@ class RampHttpConcurrencyIntegrationTest {
         jdbc.execute("create trigger test_block_calc_line before insert or update on quote." + blockedTable + " for each row execute function quote.test_block_calc_line()");
         var locked=new CountDownLatch(1); var release=new CountDownLatch(1); var start=new CountDownLatch(1);
         try (var pool=Executors.newFixedThreadPool(3)) {
-            var blocker=pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(status -> {
-                jdbc.query("select pg_advisory_xact_lock(750124)", rs -> null); locked.countDown();
+            var blocker=pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(_ -> {
+                jdbc.query("select pg_advisory_xact_lock(750124)", _ -> null); locked.countDown();
                 try { if (!release.await(25,TimeUnit.SECONDS)) throw new IllegalStateException("timeout"); }
                 catch (InterruptedException ex) { Thread.currentThread().interrupt(); throw new IllegalStateException(ex); }
             }));
@@ -260,7 +260,7 @@ class RampHttpConcurrencyIntegrationTest {
     }
     @Test void calculateResponseVersionCanDriveNextExtension() throws Exception {
         var tx=new TransactionTemplate(manager);
-        long[] ids=tx.execute(status -> {
+        long[] ids=tx.execute(_ -> {
             Quote q=quotes.saveAndFlush(Quote.builder().quoteNumber("HTTP-VERSION").name("Version").customerExternalId("customer").currency("USD").durationInMonths(36).build());
             long id=lineService.addLineItem(q.getId(),lineRequest("40")).getId(); em.flush(); return new long[]{q.getId(),id};
         });
@@ -275,7 +275,7 @@ class RampHttpConcurrencyIntegrationTest {
         var response=send(client,open,"POST","/api/v1/quotes/"+ids[0]+"/calculate","{}");
         assertThat(response.statusCode()).isEqualTo(200);
         long returned=new ObjectMapper().readTree(response.body()).path("data").path("version").longValue();
-        Long committed=tx.execute(status -> quotes.findById(ids[0]).orElseThrow().getVersion());
+        Long committed=tx.execute(_ -> quotes.findById(ids[0]).orElseThrow().getVersion());
         assertThat(returned).isEqualTo(committed);
         String extend=new ObjectMapper().writeValueAsString(Map.of("steps",List.of(step("40")),"durationInMonths",48,
                 "escalator",Map.of("startPrice",40,"mode","AMOUNT","amount",1,"everyMonths",12),
@@ -286,7 +286,7 @@ class RampHttpConcurrencyIntegrationTest {
 
     @Test void rejectedQuoteResponseVersionCanDriveNextExtension() throws Exception {
         var tx=new TransactionTemplate(manager);
-        long[] ids=tx.execute(status -> {
+        long[] ids=tx.execute(_ -> {
             Quote q=quotes.saveAndFlush(Quote.builder().quoteNumber("HTTP-REJECT-VERSION").name("Version").customerExternalId("customer").currency("USD").durationInMonths(36).build());
             long id=lineService.addLineItem(q.getId(),lineRequest("40")).getId();
             q.setStatus(QuoteStatus.IN_REVIEW); em.flush(); return new long[]{q.getId(),id};
@@ -295,7 +295,7 @@ class RampHttpConcurrencyIntegrationTest {
         var response=send(client,open,"POST","/api/v1/quotes/"+ids[0]+"/reject?reason=fix","{}");
         assertThat(response.statusCode()).isEqualTo(200);
         long returned=new ObjectMapper().readTree(response.body()).path("data").path("version").longValue();
-        Long committed=tx.execute(status -> quotes.findById(ids[0]).orElseThrow().getVersion());
+        Long committed=tx.execute(_ -> quotes.findById(ids[0]).orElseThrow().getVersion());
         assertThat(returned).isEqualTo(committed);
         String extend=new ObjectMapper().writeValueAsString(Map.of("steps",List.of(step("40")),"durationInMonths",48,
                 "escalator",Map.of("startPrice",40,"mode","AMOUNT","amount",1,"everyMonths",12),
@@ -320,7 +320,7 @@ class RampHttpConcurrencyIntegrationTest {
         Quote persisted = quotes.findById(fixture.quoteId()).orElseThrow();
         assertThat(persisted.getVersion()).isEqualTo(fixture.version() + 1);
         assertThat(persisted.getTotalAmount()).isEqualByComparingTo("40");
-        assertThat(lineService.getLineItems(fixture.quoteId())).extracting(QuoteLineItemDto::getId)
+        assertThat(lineService.getLineItems(fixture.quoteId())).extracting(quoteLineItem -> quoteLineItem.getId())
                 .containsExactly(fixture.lineIds().getLast());
     }
 
@@ -347,7 +347,7 @@ class RampHttpConcurrencyIntegrationTest {
         for (BulkFixture unchanged : List.of(draft, other, sent)) {
             assertThat(quotes.findById(unchanged.quoteId()).orElseThrow().getVersion())
                     .isEqualTo(unchanged.version());
-            assertThat(lineService.getLineItems(unchanged.quoteId())).extracting(QuoteLineItemDto::getId)
+            assertThat(lineService.getLineItems(unchanged.quoteId())).extracting(quoteLineItem -> quoteLineItem.getId())
                     .containsExactlyInAnyOrderElementsOf(unchanged.lineIds());
         }
     }
@@ -368,7 +368,7 @@ class RampHttpConcurrencyIntegrationTest {
         var lineWritten = new CountDownLatch(1);
         var releaseEdit = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var edit = pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(status -> {
+            var edit = pool.submit(() -> new TransactionTemplate(manager).executeWithoutResult(_ -> {
                 lineService.updateLineItem(fixture.quoteId(), fixture.lineIds().getLast(),
                         flatBulkLine(new BigDecimal("41"), 3));
                 lineWritten.countDown();
@@ -398,7 +398,7 @@ class RampHttpConcurrencyIntegrationTest {
                 edit.get(15, TimeUnit.SECONDS);
             }
         }
-        assertThat(lineService.getLineItems(fixture.quoteId())).extracting(QuoteLineItemDto::getId)
+        assertThat(lineService.getLineItems(fixture.quoteId())).extracting(quoteLineItem -> quoteLineItem.getId())
                 .containsExactlyElementsOf(fixture.lineIds());
         assertThat(quotes.findById(fixture.quoteId()).orElseThrow().getTotalAmount())
                 .isEqualByComparingTo("161");
@@ -406,7 +406,7 @@ class RampHttpConcurrencyIntegrationTest {
 
     private BulkFixture bulkFixture(String quoteNumber, QuoteStatus finalStatus, String price) {
         var transaction = new TransactionTemplate(manager);
-        BulkFixture inserted = transaction.execute(status -> {
+        BulkFixture inserted = transaction.execute(_ -> {
             Quote quote = quotes.saveAndFlush(Quote.builder().quoteNumber(quoteNumber).name("Bulk removal")
                     .customerExternalId("customer").currency("USD").durationInMonths(12)
                     .tenantId(BULK_REMOVE_TENANT).build());

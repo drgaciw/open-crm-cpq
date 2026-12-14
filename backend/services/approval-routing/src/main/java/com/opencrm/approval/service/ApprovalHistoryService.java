@@ -51,8 +51,8 @@ import java.util.stream.Collectors;
 public class ApprovalHistoryService implements ApprovalHistoryRecorder {
 
     static final Comparator<ApprovalTimelineEntry> TIMELINE_ORDER =
-            Comparator.comparing(ApprovalTimelineEntry::getOccurredAt)
-                    .thenComparing(ApprovalTimelineEntry::getId);
+            Comparator.comparing((ApprovalTimelineEntry entry) -> entry.getOccurredAt())
+                    .thenComparing(entry -> entry.getId());
 
     private final ApprovalRequestRepository approvalRequestRepository;
     private final ApprovalCaseCommentRepository commentRepository;
@@ -122,7 +122,7 @@ public class ApprovalHistoryService implements ApprovalHistoryRecorder {
             // Only cases the caller may see (same tenant, and account when the token has one) contribute rows.
             Set<Long> visible = approvalRequestRepository
                     .findScopedByQuoteId(quote, scope.tenantId(), scope.accountId()).stream()
-                    .map(ApprovalRequest::getId)
+                    .map(approvalRequest -> approvalRequest.getId())
                     .collect(Collectors.toSet());
             rows = rows.stream().filter(row -> visible.contains(row.getApprovalRequestId())).toList();
         }

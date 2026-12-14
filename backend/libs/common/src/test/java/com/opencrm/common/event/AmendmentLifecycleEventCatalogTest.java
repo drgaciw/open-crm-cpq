@@ -64,8 +64,8 @@ class AmendmentLifecycleEventCatalogTest {
         List<Entry> entries = AmendmentLifecycleEventCatalog.all();
 
         assertThat(entries).hasSize(8);
-        assertThat(entries).extracting(Entry::eventType).containsExactlyElementsOf(EVENT_TYPES);
-        assertThat(entries).extracting(Entry::documentStatus).containsExactlyElementsOf(DOCUMENT_STATUSES);
+        assertThat(entries).extracting(item -> item.eventType()).containsExactlyElementsOf(EVENT_TYPES);
+        assertThat(entries).extracting(item -> item.documentStatus()).containsExactlyElementsOf(DOCUMENT_STATUSES);
         assertThat(entries).allSatisfy(entry -> {
             assertThat(entry.publication()).isEqualTo(Publication.RESERVED);
             assertThat(entry.eventVersion()).isEqualTo(1);
@@ -74,10 +74,10 @@ class AmendmentLifecycleEventCatalogTest {
             assertThat(entry.payloadClass().getSimpleName()).isEqualTo(entry.eventType());
         });
         assertThat(entries).noneMatch(entry -> entry.publication() == Publication.PUBLISHED);
-        assertThat(entries).extracting(Entry::payloadClass).doesNotHaveDuplicates();
-        assertThat(S3_STATUS_NAMES).containsAll(entries.stream().map(Entry::documentStatus).toList());
+        assertThat(entries).extracting(item -> item.payloadClass()).doesNotHaveDuplicates();
+        assertThat(S3_STATUS_NAMES).containsAll(entries.stream().map(item -> item.documentStatus()).toList());
         assertThat(AmendmentLifecycleEventContractTest.testedPayloads())
-                .containsExactlyInAnyOrderElementsOf(entries.stream().map(Entry::payloadClass).toList());
+                .containsExactlyInAnyOrderElementsOf(entries.stream().map(item -> item.payloadClass()).toList());
         assertThat(entries).allSatisfy(entry -> {
             for (RecordComponent component : entry.payloadClass().getRecordComponents()) {
                 assertThat(component.getName()).isNotEqualTo("tenantId");
@@ -89,7 +89,7 @@ class AmendmentLifecycleEventCatalogTest {
     @DisplayName("the published event registry does not list these types")
     void notRegisteredInThePublishedEventContractRegistry() {
         Set<String> publishedTypes = EventContractRegistry.all().stream()
-                .map(EventContractRegistry.EventContract::eventType)
+                .map(eventContract -> eventContract.eventType())
                 .collect(java.util.stream.Collectors.toSet());
         assertThat(publishedTypes).doesNotContainAnyElementsOf(EVENT_TYPES);
     }

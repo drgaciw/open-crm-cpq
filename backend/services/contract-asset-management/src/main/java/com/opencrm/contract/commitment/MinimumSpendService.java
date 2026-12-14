@@ -22,9 +22,10 @@ public class MinimumSpendService {
     @Transactional
     public Settlement close(UUID tenant, String actor, ClosePeriod request) {
         checkAccess(tenant);
-        require(key(actor) && request != null && key(request.agreementId())
-                        && request.agreementVersion() > 0 && request.periodStart() != null,
-                "Actor, agreement ID and version, and period start required");
+        if (!key(actor) || request == null || !key(request.agreementId())
+                || request.agreementVersion() <= 0 || request.periodStart() == null) {
+            throw MinimumSpend.invalid("Actor, agreement ID and version, and period start required");
+        }
         // Serialize even the first close. Version is evidence, not part of the period's identity.
         ledger.lock(tenant, request.agreementId());
         var recorded = ledger.recorded(tenant, request.agreementId(), request.agreementVersion(), request.periodStart())

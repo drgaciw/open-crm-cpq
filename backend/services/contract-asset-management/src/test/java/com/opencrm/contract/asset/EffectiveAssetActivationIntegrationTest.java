@@ -13,7 +13,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -40,7 +40,7 @@ class EffectiveAssetActivationIntegrationTest {
     private static final LocalDate TERM_END = LocalDate.of(2030, 12, 31);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -225,7 +225,7 @@ class EffectiveAssetActivationIntegrationTest {
     }
 
     private void stage(Fixture fixture, UUID activationId) {
-        new TransactionTemplate(transactions).executeWithoutResult(status -> activation.stage(
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> activation.stage(
                 fixture.subscriptionId(), fixture.lineId(), activationId, EFFECTIVE_DATE.minusDays(2)));
     }
 

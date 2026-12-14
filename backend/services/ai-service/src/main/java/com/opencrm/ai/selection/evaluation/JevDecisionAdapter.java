@@ -34,8 +34,8 @@ public final class JevDecisionAdapter {
                 throw new IllegalArgumentException("Evaluator requires HTTPS");
             providers = Set.copyOf(providers);
             responseProviders = responseProviders == null ? providers : Set.copyOf(responseProviders);
-            if (responseProviders.isEmpty() || providers.stream().anyMatch(String::isBlank)
-                    || responseProviders.stream().anyMatch(String::isBlank)) throw new IllegalArgumentException("Missing evaluator provider identities");
+            if (responseProviders.isEmpty() || providers.stream().anyMatch(text -> text.isBlank())
+                    || responseProviders.stream().anyMatch(text -> text.isBlank())) throw new IllegalArgumentException("Missing evaluator provider identities");
         }
     }
     public record Request(String candidateId, String rubric, Map<String, String> evidence) {
@@ -53,6 +53,9 @@ public final class JevDecisionAdapter {
     public record Exchange(String request, int status, String response, long latencyMillis) { }
     public record Result(JevVerdict verdict, List<Exchange> exchanges) { }
     public static final class InvalidDecision extends RuntimeException {
+        @java.io.Serial
+        private static final long serialVersionUID = -1529615742566419298L;
+
         public InvalidDecision(String message) { super(message); }
     }
     private final HttpClient http;
@@ -88,7 +91,7 @@ public final class JevDecisionAdapter {
                 HttpResponse<byte[]> response = http.send(HttpRequest.newBuilder(config.endpoint())
                         .timeout(config.timeout()).header("Authorization", "Bearer " + apiKey)
                         .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
-                        ignored -> new LimitedBodySubscriber());
+                        _ -> new LimitedBodySubscriber());
                 String responseBody = new String(response.body(), java.nio.charset.StandardCharsets.UTF_8);
                 Exchange exchange = new Exchange(body, response.statusCode(), responseBody,
                         Duration.ofNanos(System.nanoTime() - started).toMillis());

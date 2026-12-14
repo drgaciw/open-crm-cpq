@@ -27,6 +27,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class AccountHierarchyChange extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 7303777791540511680L;
 
     @Column(name = "child_organization_id", nullable = false)
     private Long childOrganizationId;

@@ -40,13 +40,13 @@ public record PoolSchedule(String tenantId, String account, String channel, Stri
         conversions = conversions == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(conversions));
         qualifiers = Collections.unmodifiableSet(new TreeSet<>(qualifiers));
         recipients = Collections.unmodifiableSet(new TreeSet<>(recipients));
-        tiers = tiers.stream().sorted(Comparator.comparingInt(VolumeTier::fromQuantity).reversed()).toList();
+        tiers = tiers.stream().sorted(Comparator.comparingInt((VolumeTier volumeTier) -> volumeTier.fromQuantity()).reversed()).toList();
         discounts = discounts == null ? List.of() : discounts.stream()
-                .sorted(Comparator.comparingInt(Discount::priority).reversed().thenComparing(Discount::id)).toList();
+                .sorted(Comparator.comparingInt((Discount discount) -> discount.priority()).reversed().thenComparing(discount -> discount.id())).toList();
         if (List.of(tenantId, account, channel, region, currency, version, procedureKey, unit)
-                .stream().anyMatch(String::isBlank) || procedureVersion < 1
+                .stream().anyMatch(text -> text.isBlank()) || procedureVersion < 1
                 || conversions.containsKey(unit) || conversions.values().stream().anyMatch(f -> f.signum() <= 0)
-                || tiers.isEmpty() || tiers.stream().map(VolumeTier::fromQuantity).distinct().count() != tiers.size()
+                || tiers.isEmpty() || tiers.stream().map(volumeTier -> volumeTier.fromQuantity()).distinct().count() != tiers.size()
                 || (ceiling != null && invalidRate(ceiling))
                 || (guidanceMargin != null && invalidRate(guidanceMargin))
                 || (minimumMargin != null && (invalidRate(minimumMargin) || minimumMargin.compareTo(BigDecimal.ONE) == 0))) {
@@ -70,8 +70,8 @@ public record PoolSchedule(String tenantId, String account, String channel, Stri
     List<Adjustment> adjustments(Terms agreement, ContractedUnitPrice contract) {
         // Match the procedure's BASE permissions before a discount claims its exclusive group.
         Set<String> allowed = new HashSet<>();
-        boolean restricted = contract != null && contract.applicationMode() == ContractedPriceApplicationMode.BASE;
-        if (restricted) {
+        boolean restricted = false;
+        if (contract != null && contract.applicationMode() == ContractedPriceApplicationMode.BASE) {
             for (String id : contract.allowedAdjustments()) {
                 allowed.add(id.trim().toUpperCase(Locale.ROOT));
             }

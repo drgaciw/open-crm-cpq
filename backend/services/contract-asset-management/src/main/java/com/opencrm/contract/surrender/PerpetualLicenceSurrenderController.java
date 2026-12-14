@@ -6,7 +6,6 @@ import com.opencrm.contract.security.CallerTenant;
 import com.opencrm.contract.surrender.LicenceSurrenderDtos.ConfirmRevocationRequest;
 import com.opencrm.contract.surrender.LicenceSurrenderDtos.PerpetualLicenceSurrenderDto;
 import com.opencrm.contract.surrender.LicenceSurrenderDtos.ScheduleSurrenderRequest;
-import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
 import com.opencrm.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,7 +16,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -89,12 +87,12 @@ public class PerpetualLicenceSurrenderController {
         CurrentActor currentActor = currentActorProvider.getIfAvailable();
         if (currentActor != null) {
             return currentActor.caller()
-                    .map(Caller::actorId)
+                    .map(item -> item.actorId())
                     .orElseThrow(() -> new BusinessException("Verified principal actor is required",
                             HttpStatus.FORBIDDEN, PerpetualLicenceSurrenderService.ACTOR_REQUIRED));
         }
         return SecurityUtils.getCurrentCaller()
-                .map(Caller::actorId)
+                .map(item -> item.actorId())
                 .orElseThrow(() -> new BusinessException("Verified principal actor is required",
                         HttpStatus.FORBIDDEN, PerpetualLicenceSurrenderService.ACTOR_REQUIRED));
     }
@@ -102,7 +100,7 @@ public class PerpetualLicenceSurrenderController {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
         String fields = ex.getBindingResult().getFieldErrors().stream()
-                .map(FieldError::getField)
+                .map(fieldError -> fieldError.getField())
                 .distinct()
                 .collect(Collectors.joining(", "));
         return ResponseEntity.badRequest().body(ApiResponse.error(

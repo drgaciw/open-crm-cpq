@@ -49,7 +49,7 @@ public class JevClient {
     public JevResult decide(String useCase, JevState state, List<JevQuestion> questions) {
         JevProperties.UseCase settings = properties.useCase(useCase);
         String rubric = settings == null ? null : settings.getRubricVersion();
-        if (!active(useCase)) {
+        if (settings == null || !active(useCase)) {
             return result(JevResult.Status.DISABLED, Map.of(), 0, 0, null, null, rubric);
         }
         if (!budget.tryAcquire()) {

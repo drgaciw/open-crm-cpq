@@ -30,6 +30,8 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
 public class Permission extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4588075797266319881L;
 
     /** What may be done, e.g. {@code "quote:approve"}, or {@code "*"} for any action. */
     @Column(name = "action", nullable = false, length = 150)

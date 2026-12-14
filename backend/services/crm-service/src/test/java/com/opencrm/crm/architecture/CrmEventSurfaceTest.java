@@ -3,7 +3,6 @@ package com.opencrm.crm.architecture;
 import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.EventContractRegistry.EventContract;
 import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -28,7 +27,7 @@ class CrmEventSurfaceTest {
                 .flatMap(type -> type.getFieldAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().getName().equals(EventContractRegistry.class.getName()))
                 .filter(access -> access.getTarget().getRawType().getName().equals(EventContract.class.getName()))
-                .map(JavaFieldAccess::getName)
+                .map(javaFieldAccess -> javaFieldAccess.getName())
                 .distinct()
                 .sorted()
                 .toList();

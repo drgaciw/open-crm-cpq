@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import java.net.URI;
@@ -31,8 +31,12 @@ import static org.mockito.Mockito.mock;
 @Testcontainers
 class AiApplicationStartupIntegrationTest {
     @TempDir Path evidenceDirectory;
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
-    @Container static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7").withExposedPorts(6379);
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+    @Container static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7");
+
+    static {
+        REDIS.withExposedPorts(6379);
+    }
 
     @Test void azureBaselineBootsWithRealFlywayHibernateRedisAndToolClientWiring() throws Exception {
         try (var context = SpringApplication.run(AiServiceApplication.class,

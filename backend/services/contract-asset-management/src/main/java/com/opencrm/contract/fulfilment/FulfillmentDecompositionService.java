@@ -223,7 +223,7 @@ public class FulfillmentDecompositionService {
             return;
         }
         String lockKey = "cam:fulfilment-decompose:" + tenantId + ":" + documentId;
-        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null, lockKey);
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", _ -> null, lockKey);
     }
 
     private static void assertMatchesPlanned(FulfillmentRequest existing, PlannedFulfillmentOperation op) {
@@ -264,14 +264,14 @@ public class FulfillmentDecompositionService {
         if (writeTx == null) {
             return action.get();
         }
-        return writeTx.execute(status -> action.get());
+        return writeTx.execute(_ -> action.get());
     }
 
     private <T> T inReadTx(Supplier<T> action) {
         if (readTx == null) {
             return action.get();
         }
-        return readTx.execute(status -> action.get());
+        return readTx.execute(_ -> action.get());
     }
 
     private AmendmentDocument requireTenantDocument(UUID tenantId, UUID documentId) {

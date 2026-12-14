@@ -22,7 +22,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -51,8 +51,11 @@ class SubscriptionActivatedOutboxIntegrationTest {
 
     static final String TOPIC = "cpq.subscription.activated";
 
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
@@ -124,7 +127,7 @@ class SubscriptionActivatedOutboxIntegrationTest {
         Subscription pending = pending(UUID.randomUUID());
         withLine(pending);
         // Occupy the activation's stable envelope id, so the SubscriptionActivated outbox insert itself fails.
-        tx().executeWithoutResult(status -> outbox.publish("Decoy", "decoy-" + pending.getSubscriptionNumber(),
+        tx().executeWithoutResult(_ -> outbox.publish("Decoy", "decoy-" + pending.getSubscriptionNumber(),
                 EventContractRegistry.RAMP_APPLIED_V1, RampAppliedEvent.builder().subscriptionNumber("decoy").build(),
                 SubscriptionActivationService.eventIdFor(pending.getSubscriptionNumber())));
 
@@ -138,7 +141,7 @@ class SubscriptionActivatedOutboxIntegrationTest {
 
     private Subscription pending(UUID tenant) {
         String identity = UUID.randomUUID().toString();
-        return tx().execute(status -> repository.saveAndFlush(Subscription.builder()
+        return tx().execute(_ -> repository.saveAndFlush(Subscription.builder()
                 .subscriptionNumber("SUB-" + identity).tenantId(tenant).customerId("C-469").quoteId(identity)
                 .planName("DRG-469 fixture").startDate(LocalDate.of(2027, 1, 1)).endDate(LocalDate.of(2027, 12, 31))
                 .status(SubscriptionStatus.PENDING).mrr(new BigDecimal("100")).arr(new BigDecimal("1200"))
@@ -149,7 +152,7 @@ class SubscriptionActivatedOutboxIntegrationTest {
     private String withLine(Subscription subscription) {
         String line = UUID.randomUUID().toString();
         LocalDate start = subscription.getStartDate();
-        tx().executeWithoutResult(status -> rates.saveAndFlush(SubscriptionRatePeriod.builder()
+        tx().executeWithoutResult(_ -> rates.saveAndFlush(SubscriptionRatePeriod.builder()
                 .subscriptionId(subscription.getId()).acceptedLineUuid(line).sequence(1).startDate(start)
                 .billingAnchorDate(start).startMonth(1).months(12).quantity(new BigDecimal("10"))
                 .netUnitPrice(new BigDecimal("10")).endDate(subscription.getEndDate())

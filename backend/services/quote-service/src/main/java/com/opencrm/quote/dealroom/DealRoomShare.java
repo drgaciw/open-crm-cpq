@@ -20,6 +20,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class DealRoomShare extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 7513656199165491392L;
 
     @Column(name = "quote_id", nullable = false, updatable = false)
     private Long quoteId;

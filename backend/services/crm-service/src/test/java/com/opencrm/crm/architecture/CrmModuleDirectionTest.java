@@ -30,7 +30,7 @@ class CrmModuleDirectionTest {
     static void crm_production_types_have_an_owner(JavaClasses classes) {
         var unownedTypes = StreamSupport.stream(classes.spliterator(), false)
                 .filter(type -> CrmModule.of(type) == null && !CrmModule.isLegacyOutbox(type))
-                .map(JavaClass::getName)
+                .map(javaClass -> javaClass.getName())
                 .sorted()
                 .toList();
 
@@ -161,7 +161,7 @@ class CrmModuleDirectionTest {
         }
         try (var reader = new BufferedReader(new InputStreamReader(contents, StandardCharsets.UTF_8))) {
             return reader.lines()
-                    .map(String::strip)
+                    .map(text -> text.strip())
                     .filter(line -> !line.isEmpty() && !line.startsWith("#"))
                     .toList();
         }

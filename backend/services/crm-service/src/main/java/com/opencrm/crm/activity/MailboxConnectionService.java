@@ -46,7 +46,7 @@ public class MailboxConnectionService {
             "calendars.read", "Calendars.Read"
     );
 
-    private static final RowMapper<MailboxConnectionRecord> CONNECTION_ROW_MAPPER = (rs, rowNum) -> {
+    private static final RowMapper<MailboxConnectionRecord> CONNECTION_ROW_MAPPER = (rs, _) -> {
         Timestamp expiresTs = rs.getTimestamp("token_expires_at");
         Timestamp retryTs = rs.getTimestamp("retry_after");
         Timestamp syncedTs = rs.getTimestamp("last_synced_at");
@@ -273,7 +273,7 @@ public class MailboxConnectionService {
         List<String> scopes = record.oauthScopes() == null || record.oauthScopes().isBlank()
                 ? List.of()
                 : Arrays.stream(record.oauthScopes().split(","))
-                        .map(String::strip)
+                        .map(text -> text.strip())
                         .filter(s -> !s.isEmpty())
                         .toList();
         return new MailboxConnectionResponse(

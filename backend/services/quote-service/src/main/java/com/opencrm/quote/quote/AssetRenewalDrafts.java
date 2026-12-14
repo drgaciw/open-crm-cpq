@@ -91,7 +91,7 @@ final class AssetRenewalDrafts {
                 .continuationOperation(QuoteContinuationRequest.Operation.RENEWAL)
                 .targetSubscriptionNumber(schedule.getSubscriptionNumber())
                 .tenantId(QuoteContinuationService.draftTenant(lines, schedule.getCustomerId(),
-                        priced.lines().stream().map(PricedLine::source).toList()))
+                        priced.lines().stream().map(pricedLine -> pricedLine.source()).toList()))
                 .observedRevision(schedule.getCommercialRevision())
                 .subscriptionEffectiveDate(plan.startDate())
                 .durationInMonths(plan.termMonths())
@@ -197,7 +197,7 @@ final class AssetRenewalDrafts {
             UUID lineKey = canonicalLineId == null ? uuidOrNull(asset.contractLineId()) : canonicalLineId;
             String cacheKey = String.valueOf(policyAccount) + "|" + policyAgreement + "|" + lineKey;
             List<RenewalPolicyView> rungs = rungsByLine.computeIfAbsent(cacheKey,
-                    ignored -> policies.fetchRungs(policyAccount, policyAgreement, lineKey, asOf));
+                    _ -> policies.fetchRungs(policyAccount, policyAgreement, lineKey, asOf));
             RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy resolvedPolicy =
                     RenewalPolicyFiveRungResolver.resolve(rungs);
             BigDecimal uplift = RenewalPolicyFiveRungResolver.upliftFor(resolvedPolicy);

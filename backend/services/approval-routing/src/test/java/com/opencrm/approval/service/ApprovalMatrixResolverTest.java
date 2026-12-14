@@ -24,7 +24,7 @@ class ApprovalMatrixResolverTest {
                 List.of(breach("DISCOUNT_PERCENT", "25000")));
 
         assertThat(route.matrixVersion()).isEqualTo(1);
-        assertThat(route.steps()).extracting(ApprovalMatrixResolver.ResolvedStep::order).containsExactly(1, 2);
+        assertThat(route.steps()).extracting(resolvedStep -> resolvedStep.order()).containsExactly(1, 2);
         assertThat(route.steps().get(0).roles()).containsExactly(QuoteApprovalTier.DEAL_DESK);
         assertThat(route.steps().get(1).mode()).isEqualTo(MatrixStepMode.SERIAL);
         assertThat(route.steps().get(1).roles()).containsExactly(QuoteApprovalTier.SALES_VP);

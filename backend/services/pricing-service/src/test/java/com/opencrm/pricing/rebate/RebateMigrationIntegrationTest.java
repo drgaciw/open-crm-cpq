@@ -25,7 +25,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -70,8 +70,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RebateMigrationIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -141,8 +144,8 @@ class RebateMigrationIntegrationTest {
     @Test
     @DisplayName("V22 migrate -> non-CASCADE rollback -> re-migrate pinned to .target('22')")
     void v22RollbackAndCleanRemigration() throws Exception {
-        try (PostgreSQLContainer<?> isolated = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withMemory(256L * 1024 * 1024))) {
+        try (PostgreSQLContainer isolated = new PostgreSQLContainer("postgres:16-alpine")) {
+            isolated.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withMemory(256L * 1024 * 1024));
             isolated.start();
             DriverManagerDataSource ds = new DriverManagerDataSource(
                     isolated.getJdbcUrl(), isolated.getUsername(), isolated.getPassword());

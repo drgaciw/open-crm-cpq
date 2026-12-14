@@ -70,7 +70,7 @@ public class DecisionRubricValidator {
                 errors.add(new ValidationError("questions[" + idx + "]", null, "REQUIRED", "Question must not be null"));
                 continue;
             }
-            if (isBlank(qid)) {
+            if (qid == null || qid.isBlank()) {
                 errors.add(new ValidationError("questions[" + idx + "].questionId", null, "REQUIRED",
                         "questionId must not be blank"));
             } else {

@@ -22,6 +22,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class PricingProduct extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 1746734838590036833L;
 
     @Column(name = "external_id", nullable = false, unique = true)
     private String externalId;

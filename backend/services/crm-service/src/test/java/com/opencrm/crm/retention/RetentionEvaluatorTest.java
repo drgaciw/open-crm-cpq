@@ -50,7 +50,7 @@ class RetentionEvaluatorTest {
                 new RetentionCandidate(RetentionRecordType.CONTACT, RECENT, NOW.minus(Duration.ofDays(29))),
                 new RetentionCandidate(RetentionRecordType.CONTACT, ACTIVE, null)), NOW);
 
-        assertThat(decisions).extracting(RetentionDecision::recordId, RetentionDecision::outcome)
+        assertThat(decisions).extracting(retentionDecision -> retentionDecision.recordId(), retentionDecision -> retentionDecision.outcome())
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(OLD, RetentionDecision.Outcome.PURGE_ELIGIBLE),
                         org.assertj.core.groups.Tuple.tuple(HELD, RetentionDecision.Outcome.LEGAL_HOLD),
@@ -69,7 +69,7 @@ class RetentionEvaluatorTest {
                 new RetentionCandidate(RetentionRecordType.DEAL, OLD, NOW.minus(Duration.ofDays(90)))), NOW);
 
         assertThat(decisions).singleElement()
-                .extracting(RetentionDecision::outcome).isEqualTo(RetentionDecision.Outcome.PURGE_ELIGIBLE);
+                .extracting(retentionDecision -> retentionDecision.outcome()).isEqualTo(RetentionDecision.Outcome.PURGE_ELIGIBLE);
     }
 
     @Test

@@ -87,8 +87,8 @@ public class DeterministicProductRanker {
                         score.value()));
             }
         }
-        ranked.sort(Comparator.comparing(RecommendedProductDto::confidence).reversed()
-                .thenComparing(RecommendedProductDto::productId));
+        ranked.sort(Comparator.comparing((RecommendedProductDto recommendedProduct) -> recommendedProduct.confidence()).reversed()
+                .thenComparing(recommendedProduct -> recommendedProduct.productId()));
         return List.copyOf(ranked);
     }
 
@@ -193,7 +193,7 @@ public class DeterministicProductRanker {
             }
             kept.add(row);
         }
-        kept.sort(Comparator.comparing(Deal::getId, Comparator.nullsLast(Long::compareTo)));
+        kept.sort(Comparator.comparing((Deal item) -> item.getId(), Comparator.nullsLast((left, right) -> left.compareTo(right))));
         return List.copyOf(kept);
     }
 

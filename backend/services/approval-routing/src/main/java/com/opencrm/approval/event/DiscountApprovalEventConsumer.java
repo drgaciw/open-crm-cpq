@@ -2,7 +2,6 @@ package com.opencrm.approval.event;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.opencrm.approval.amendment.AmendmentQuoteFacts;
 import com.opencrm.approval.amendment.AmendmentQuoteFactsSource;
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
@@ -188,7 +187,7 @@ public class DiscountApprovalEventConsumer {
                 .filter(open -> (open.getApprovalType() == ApprovalType.DISCOUNT && Objects.equals(open.getLineId(), event.getLineId())
                         && (event.getPricingFingerprint() != null || open.getPricingFingerprint() == null))
                         || (event.getPricingFingerprint() != null && open.getPricingFingerprint() != null))
-                .sorted(Comparator.comparing(ApprovalRequest::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((ApprovalRequest approvalRequest) -> approvalRequest.getId(), Comparator.nullsFirst(Comparator.naturalOrder())))
                 .toList();
     }
 
@@ -243,7 +242,7 @@ public class DiscountApprovalEventConsumer {
             return quoteFactsSource.find(quoteId)
                     .filter(facts -> facts.tenantId() == null || facts.tenantId().isBlank()
                             || tenantId.equals(facts.tenantId().strip()))
-                    .map(AmendmentQuoteFacts::accountId)
+                    .map(amendmentQuoteFacts -> amendmentQuoteFacts.accountId())
                     .map(DiscountApprovalEventConsumer::blankToNull)
                     .orElse(null);
         } catch (RuntimeException ex) {

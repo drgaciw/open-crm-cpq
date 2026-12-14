@@ -23,7 +23,7 @@ class SspResolver {
     private final List<Release> approved;
 
     SspResolver(SspProperties properties) {
-        approved = properties.releases().stream().filter(Release::financeApproved).toList();
+        approved = properties.releases().stream().filter(release -> release.financeApproved()).toList();
     }
 
     SspBasis resolve(String tenantId, SspRequest request) {

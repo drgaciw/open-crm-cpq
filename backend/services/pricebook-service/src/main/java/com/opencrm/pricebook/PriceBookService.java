@@ -151,7 +151,7 @@ public class PriceBookService {
 
         return candidates.stream()
                 .filter(entry -> entry.isEffectiveOn(resolutionDate))
-                .max(Comparator.comparing(PriceBookEntry::getEffectiveStartDate,
+                .max(Comparator.comparing((PriceBookEntry priceBookEntry) -> priceBookEntry.getEffectiveStartDate(),
                         Comparator.nullsFirst(Comparator.naturalOrder())))
                 .map(entry -> PriceResolutionDto.builder()
                         .bookId(priceBookId)

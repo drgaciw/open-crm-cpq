@@ -103,7 +103,7 @@ public final class RenewalPolicyFiveRungResolver {
             }
         }
         ordered.sort(Comparator
-                .comparingInt(RankedRung::rank)
+                .comparingInt((RankedRung rankedRung) -> rankedRung.rank())
                 .thenComparing(Comparator.comparingInt((RankedRung r) -> r.policy().policyVersion()).reversed())
                 .thenComparing(r -> r.policy().id() == null ? "" : r.policy().id().toString()));
 

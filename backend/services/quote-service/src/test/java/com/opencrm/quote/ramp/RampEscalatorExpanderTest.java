@@ -44,9 +44,9 @@ class RampEscalatorExpanderTest {
             assertThat(step.getQuantity()).isEqualTo(3);
             assertThat(step.getDiscountFraction()).isNull();
         });
-        assertThat(steps).extracting(RampStepDto::getMonths).containsExactly(12, 12, 12);
-        assertThat(steps).extracting(RampStepDto::getStartMonth).containsExactly(1, 13, 25);
-        assertThat(steps).extracting(RampStepDto::getSequence).containsExactly(1, 2, 3);
+        assertThat(steps).extracting(rampStep -> rampStep.getMonths()).containsExactly(12, 12, 12);
+        assertThat(steps).extracting(rampStep -> rampStep.getStartMonth()).containsExactly(1, 13, 25);
+        assertThat(steps).extracting(rampStep -> rampStep.getSequence()).containsExactly(1, 2, 3);
     }
 
     @Test
@@ -84,8 +84,8 @@ class RampEscalatorExpanderTest {
     @DisplayName("a term that everyMonths does not divide ends with a short final period")
     void indivisibleTermReportsMismatch() {
         List<RampStepDto> result = expander.expand(14, escalator(RampEscalatorMode.PERCENT, "40", "5", 12), 1);
-        assertThat(result).extracting(RampStepDto::getStartMonth).containsExactly(1, 13);
-        assertThat(result).extracting(RampStepDto::getMonths).containsExactly(12, 2);
+        assertThat(result).extracting(rampStep -> rampStep.getStartMonth()).containsExactly(1, 13);
+        assertThat(result).extracting(rampStep -> rampStep.getMonths()).containsExactly(12, 2);
         assertThat(prices(result)).containsExactly("40.0000", "42.0000");
     }
 
@@ -105,8 +105,8 @@ class RampEscalatorExpanderTest {
 
         assertThat(steps).hasSize(3);
         assertThat(prices(steps)).containsExactly("42.8000", "45.7960", "49.0017");
-        assertThat(steps).extracting(RampStepDto::getStartMonth).containsExactly(1, 13, 25);
-        assertThat(steps).extracting(RampStepDto::getMonths).containsExactly(12, 12, 12);
+        assertThat(steps).extracting(rampStep -> rampStep.getStartMonth()).containsExactly(1, 13, 25);
+        assertThat(steps).extracting(rampStep -> rampStep.getMonths()).containsExactly(12, 12, 12);
         assertThat(steps).allSatisfy(step -> assertThat(step.getUnitPrice().scale()).isEqualTo(4));
     }
 
@@ -132,9 +132,9 @@ class RampEscalatorExpanderTest {
         assertThat(result.get(2)).isSameAs(existing.get(2));
         assertThat(prices(result)).containsExactly(
                 "42.8000", "45.7960", "49.0017", "52.4318", "56.1020");
-        assertThat(result).extracting(RampStepDto::getSequence).containsExactly(1, 2, 3, 4, 5);
-        assertThat(result).extracting(RampStepDto::getStartMonth).containsExactly(1, 13, 25, 37, 49);
-        assertThat(result).extracting(RampStepDto::getMonths).containsExactly(12, 12, 12, 12, 12);
+        assertThat(result).extracting(rampStep -> rampStep.getSequence()).containsExactly(1, 2, 3, 4, 5);
+        assertThat(result).extracting(rampStep -> rampStep.getStartMonth()).containsExactly(1, 13, 25, 37, 49);
+        assertThat(result).extracting(rampStep -> rampStep.getMonths()).containsExactly(12, 12, 12, 12, 12);
         assertThat(result.get(3).getPriceBasis()).isEqualTo(RampPriceBasis.ABSOLUTE);
         assertThat(result.get(3).getDiscountFraction()).isNull();
         assertThat(result.get(3).getQuantity()).isEqualTo(2);
@@ -285,7 +285,7 @@ class RampEscalatorExpanderTest {
         assertThat(result.getFirst()).isSameAs(existing.getFirst());
         assertThat(result.get(1)).isSameAs(existing.get(1));
         assertThat(prices(result)).containsExactly("100", "115", "125.0000", "135.0000", "145.0000");
-        assertThat(result).extracting(RampStepDto::getMonths).containsExactly(12, 12, 12, 12, 1);
+        assertThat(result).extracting(step -> step.getMonths()).containsExactly(12, 12, 12, 12, 1);
     }
 
     @Test
@@ -308,8 +308,8 @@ class RampEscalatorExpanderTest {
         List<RampStepDto> existing = expander.expand(14, sevenPercent(), 1);
         List<RampStepDto> result = expander.extend(existing, 24, sevenPercent());
         assertThat(result.get(1)).isSameAs(existing.get(1));
-        assertThat(result).extracting(RampStepDto::getStartMonth).containsExactly(1, 13, 15);
-        assertThat(result).extracting(RampStepDto::getMonths).containsExactly(12, 2, 10);
+        assertThat(result).extracting(step -> step.getStartMonth()).containsExactly(1, 13, 15);
+        assertThat(result).extracting(step -> step.getMonths()).containsExactly(12, 2, 10);
     }
 
     @Test
@@ -320,7 +320,7 @@ class RampEscalatorExpanderTest {
                 .isInstanceOf(RampScheduleException.class).satisfies(reason(RampReasons.TOO_MANY_PERIODS));
         RampEscalatorDto veryLongPeriod = escalator(RampEscalatorMode.AMOUNT, "1", "1", Integer.MAX_VALUE - 1);
         List<RampStepDto> result = expander.expand(Integer.MAX_VALUE, veryLongPeriod, 1, 2);
-        assertThat(result).extracting(RampStepDto::getMonths).containsExactly(Integer.MAX_VALUE - 1, 1);
+        assertThat(result).extracting(step -> step.getMonths()).containsExactly(Integer.MAX_VALUE - 1, 1);
         assertThat(result.getLast().getStartMonth()).isEqualTo(Integer.MAX_VALUE);
     }
 

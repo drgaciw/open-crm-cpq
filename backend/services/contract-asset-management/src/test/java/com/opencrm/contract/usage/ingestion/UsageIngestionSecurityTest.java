@@ -126,7 +126,7 @@ class UsageIngestionSecurityTest {
                 UUID t = inv.getArgument(0);
                 return METERS.values().stream()
                         .filter(m -> t.equals(m.getTenantId()))
-                        .sorted(Comparator.comparing(MeterDefinition::getMetricCode))
+                        .sorted(Comparator.comparing((MeterDefinition meterDefinition) -> meterDefinition.getMetricCode()))
                         .toList();
             });
             return repo;
@@ -151,7 +151,7 @@ class UsageIngestionSecurityTest {
                         String sub = inv.getArgument(1);
                         return RECORDS.values().stream()
                                 .filter(r -> t.equals(r.getTenantId()) && sub.equals(r.getSubscriptionId()))
-                                .sorted(Comparator.comparing(UsageRecord::getWindowStart))
+                                .sorted(Comparator.comparing((UsageRecord usageRecord) -> usageRecord.getWindowStart()))
                                 .toList();
                     });
             return repo;

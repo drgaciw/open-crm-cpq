@@ -31,6 +31,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class RateTierSchedule extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4278129803341877608L;
 
     @Column(name = "tenant_id", nullable = false, updatable = false, length = 128)
     private String tenantId;

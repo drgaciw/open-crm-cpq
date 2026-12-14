@@ -14,7 +14,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -56,7 +56,7 @@ class AssetLifecycleScheduleIntegrationTest {
     private static final String EMPTY_SCHEMA = "lifecycle_empty_v123";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -191,8 +191,8 @@ class AssetLifecycleScheduleIntegrationTest {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Callable<List<Long>> claim = () -> transactions.execute(status -> {
-                List<Long> ids = changes.lockDue(today, 1).stream().map(AssetLifecycleChange::getId).toList();
+            Callable<List<Long>> claim = () -> transactions.execute(_ -> {
+                List<Long> ids = changes.lockDue(today, 1).stream().map(assetLifecycleChange -> assetLifecycleChange.getId()).toList();
                 locked.countDown();
                 try {
                     if (!release.await(10, TimeUnit.SECONDS)) {
@@ -227,8 +227,8 @@ class AssetLifecycleScheduleIntegrationTest {
         insertChange(subscriptionId, "ord-a-" + UUID.randomUUID(), "AMEND", "PENDING", "DOCUMENT_APPLY", today.minusDays(1), 9L);
         insertChange(subscriptionId, "ord-b-" + UUID.randomUUID(), "AMEND", "PENDING", "DOCUMENT_APPLY", today, 1L);
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
-        List<Long> sequences = transactions.execute(status -> changes.lockDue(today, 10).stream()
-                .map(AssetLifecycleChange::getSequenceNo)
+        List<Long> sequences = transactions.execute(_ -> changes.lockDue(today, 10).stream()
+                .map(assetLifecycleChange -> assetLifecycleChange.getSequenceNo())
                 .toList());
         assertThat(sequences).containsExactly(9L, 1L, 4L);
     }
@@ -270,8 +270,8 @@ class AssetLifecycleScheduleIntegrationTest {
                 today, 900_101L, "line-a");
 
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
-        List<Long> sequences = transactions.execute(status -> changes.lockDue(today, batchSize).stream()
-                .map(AssetLifecycleChange::getSequenceNo)
+        List<Long> sequences = transactions.execute(_ -> changes.lockDue(today, batchSize).stream()
+                .map(assetLifecycleChange -> assetLifecycleChange.getSequenceNo())
                 .toList());
 
         assertThat(sequences)

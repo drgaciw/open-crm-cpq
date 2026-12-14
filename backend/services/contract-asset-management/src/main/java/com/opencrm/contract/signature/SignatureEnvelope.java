@@ -37,6 +37,8 @@ import java.util.UUID;
 @AllArgsConstructor
 @SuperBuilder
 public class SignatureEnvelope extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4985468135587783439L;
 
     @Column(name = "aggregate_type", nullable = false, length = 50)
     private String aggregateType;

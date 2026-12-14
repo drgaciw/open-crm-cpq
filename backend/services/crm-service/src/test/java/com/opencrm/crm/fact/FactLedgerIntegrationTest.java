@@ -80,7 +80,7 @@ class FactLedgerIntegrationTest extends BaseIntegrationTest {
         assertThat(response.isAppliedToRecord()).isFalse();
         assertThat(contactRepository.findById(contact.getId()).orElseThrow().getJobTitle()).isEqualTo("Director");
         assertThat(factLedgerService.listProposals(FactSubjectType.CONTACT, contact.getId(), FixtureTenants.A))
-                .extracting(FactResponse::getValue)
+                .extracting(factResponse -> factResponse.getValue())
                 .containsExactly("VP Sales");
     }
 

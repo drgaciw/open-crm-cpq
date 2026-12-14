@@ -128,7 +128,7 @@ class QuoteToRevenueSagaEngineTest {
                 Q2rSagaStep.IDENTIFY_OBLIGATIONS
         );
         assertThat(commandPort.forwardCommandsForSaga(started.id()))
-                .extracting(SagaCommand::commandName)
+                .extracting(command -> command.commandName())
                 .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS");
         assertThat(commandPort.dispatches())
                 .allSatisfy(d -> assertThat(d.activeCorrelation().correlationId()).isEqualTo("quote-100"));
@@ -162,7 +162,7 @@ class QuoteToRevenueSagaEngineTest {
 
         assertThat(state.state()).isEqualTo(SagaState.COMPLETED);
         assertThat(commandPort.forwardCommandsForSaga(started.id()))
-                .extracting(SagaCommand::commandName)
+                .extracting(command -> command.commandName())
                 .containsExactly("SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS");
     }
 
@@ -246,7 +246,7 @@ class QuoteToRevenueSagaEngineTest {
                 2, attempt2Cmd.commandId(), "reply-ok-2"));
         assertThat(dupReply.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
         assertThat(commandPort.forwardCommandsForSaga(first.id()))
-                .extracting(SagaCommand::commandName)
+                .extracting(command -> command.commandName())
                 .containsExactly("CREATE_CONTRACT", "CREATE_CONTRACT", "SUBMIT_ORDER");
 
         // Stale reply for already-completed step CREATE_CONTRACT attempt 3 (not in inbox yet, but stale step)
@@ -306,11 +306,11 @@ class QuoteToRevenueSagaEngineTest {
 
             if (targetTimeoutStep == Q2rSagaStep.SUBMIT_ORDER) {
                 assertThat(commandPort.compensationCommandsForSaga(saga.id()))
-                        .extracting(SagaCommand::commandName)
+                        .extracting(command -> command.commandName())
                         .containsExactly("CANCEL_ORDER", "VOID_CONTRACT");
             } else {
                 assertThat(commandPort.compensationCommandsForSaga(saga.id()))
-                        .extracting(SagaCommand::commandName)
+                        .extracting(command -> command.commandName())
                         .containsExactly("VOID_CONTRACT");
             }
         } else {
@@ -660,7 +660,7 @@ class QuoteToRevenueSagaEngineTest {
         assertThat(resumed.completedSteps()).containsExactly(Q2rSagaStep.CREATE_CONTRACT);
         assertThat(repository.findHeldReplies(started.id())).isEmpty();
         assertThat(commandPort.forwardCommandsForSaga(started.id()))
-                .extracting(SagaCommand::commandName)
+                .extracting(command -> command.commandName())
                 .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER");
     }
 }

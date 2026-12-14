@@ -18,7 +18,7 @@ final class JcsCanonicalizer {
 
     private static void write(StringBuilder out, Value value) {
         switch (value) {
-            case Value.Nul ignored -> out.append("null");
+            case Value.Nul _ -> out.append("null");
             case Value.Bool bool -> out.append(bool.value() ? "true" : "false");
             case Value.IntNum number -> {
                 if (number.value() > 9_007_199_254_740_991L || number.value() < -9_007_199_254_740_991L) {
@@ -39,7 +39,7 @@ final class JcsCanonicalizer {
             }
             case Value.Obj obj -> {
                 List<Value.Field> fields = new ArrayList<>(obj.fields());
-                fields.sort(Comparator.comparing(Value.Field::name));
+                fields.sort(Comparator.comparing(item -> item.name()));
                 String previous = null;
                 out.append('{');
                 for (int i = 0; i < fields.size(); i++) {

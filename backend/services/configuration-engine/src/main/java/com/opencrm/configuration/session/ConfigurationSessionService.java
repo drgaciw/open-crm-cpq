@@ -157,7 +157,7 @@ public class ConfigurationSessionService {
                         .build()
         );
         ConfigurationSessionStartedEvent.CorrelationSnapshot correlation = event.getCorrelation();
-        try (EventCorrelation.Scope ignored =
+        try (EventCorrelation.Scope _ =
                      EventCorrelation.begin(correlation.getCorrelationId(), correlation.getCausationId())) {
             outboxEventPublisher.publish(
                     "ConfigurationSession",
@@ -310,7 +310,7 @@ public class ConfigurationSessionService {
         );
         // ADR-018 D4: the envelope headers carry the same correlation as the payload's snapshot.
         OptionSelectedEvent.CorrelationSnapshot correlation = event.getCorrelation();
-        try (EventCorrelation.Scope ignored =
+        try (EventCorrelation.Scope _ =
                      EventCorrelation.begin(correlation.getCorrelationId(), correlation.getCausationId())) {
             outboxEventPublisher.publish(
                     "ConfigurationSession",
@@ -411,7 +411,7 @@ public class ConfigurationSessionService {
         );
         // ADR-018 D4: the envelope headers carry the same correlation as the payload's snapshot.
         ConfigurationCommittedEvent.CorrelationSnapshot correlation = event.getCorrelation();
-        try (EventCorrelation.Scope ignored =
+        try (EventCorrelation.Scope _ =
                      EventCorrelation.begin(correlation.getCorrelationId(), correlation.getCausationId())) {
             outboxEventPublisher.publish(
                     "ConfigurationSession",
@@ -490,7 +490,7 @@ public class ConfigurationSessionService {
         );
         // ADR-018 D4: the envelope headers carry the same correlation as the payload's snapshot.
         ConfigurationFrozenEvent.CorrelationSnapshot correlation = event.getCorrelation();
-        try (EventCorrelation.Scope ignored =
+        try (EventCorrelation.Scope _ =
                      EventCorrelation.begin(correlation.getCorrelationId(), correlation.getCausationId())) {
             outboxEventPublisher.publish(
                     "ConfigurationSession",
@@ -619,9 +619,9 @@ public class ConfigurationSessionService {
 
     /** Newest frozen first; ties broken by the higher id, so the pick among duplicate hashes is deterministic. */
     private static final Comparator<ConfigurationSession> NEWEST_FROZEN_FIRST =
-            Comparator.comparing(ConfigurationSession::getFrozenAt,
+            Comparator.comparing((ConfigurationSession configurationSession) -> configurationSession.getFrozenAt(),
                             Comparator.nullsLast(Comparator.reverseOrder()))
-                    .thenComparing(ConfigurationSession::getId,
+                    .thenComparing(configurationSession -> configurationSession.getId(),
                             Comparator.nullsLast(Comparator.reverseOrder()));
 
     /**

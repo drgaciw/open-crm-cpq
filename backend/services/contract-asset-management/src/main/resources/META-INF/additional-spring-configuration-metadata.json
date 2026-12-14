@@ -1,0 +1,11 @@
+{
+  "properties": [
+    {"name": "opencrm.amendment.routing.document-path-tenants", "type": "java.lang.String", "description": "Tenant allowlist for document-based amendment routing."},
+    {"name": "opencrm.amendment.s4.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.contract.cancellation.notice-days", "type": "java.lang.Integer", "description": "Minimum notice period for contract cancellation in days."},
+    {"name": "opencrm.erp-sync.batch-size", "type": "java.lang.Integer"},
+    {"name": "opencrm.erp-sync.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.erp-sync.poll-interval", "type": "java.time.Duration"},
+    {"name": "opencrm.erp-sync.stale-after", "type": "java.time.Duration"}
+  ]
+}

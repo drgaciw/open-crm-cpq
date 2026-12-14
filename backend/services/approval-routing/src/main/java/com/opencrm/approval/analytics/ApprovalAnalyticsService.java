@@ -136,15 +136,15 @@ public class ApprovalAnalyticsService {
                 escalatedCount++;
                 String fromTier = normalizeUpper(row.getEscalatedFromTier());
                 if (fromTier != null) {
-                    escalatedFromCounts.merge(fromTier, 1L, Long::sum);
+                    escalatedFromCounts.merge(fromTier, 1L, (left, right) -> Long.sum(left, right));
                 }
             }
 
             String tierKey = normalizeUpper(row.getApprovalTier());
-            rowsByTier.computeIfAbsent(tierKey == null ? UNASSIGNED : tierKey, ignored -> new ArrayList<>()).add(row);
+            rowsByTier.computeIfAbsent(tierKey == null ? UNASSIGNED : tierKey, _ -> new ArrayList<>()).add(row);
         }
 
-        turnaroundMillis.sort(Long::compareTo);
+        turnaroundMillis.sort((left, right) -> left.compareTo(right));
         List<TierSlaBreakdown> byTier = new ArrayList<>();
         for (Map.Entry<String, List<ApprovalRequest>> entry : rowsByTier.entrySet()) {
             byTier.add(buildTierBreakdown(entry.getKey(), entry.getValue(),
@@ -217,10 +217,10 @@ public class ApprovalAnalyticsService {
         for (PolicyException ex : exceptions) {
             String actor = blankToNull(ex.getRecordedBy());
             String actorKey = actor == null ? UNASSIGNED : actor;
-            approverCounts.computeIfAbsent(actorKey, ignored -> new long[4])[0]++;
+            approverCounts.computeIfAbsent(actorKey, _ -> new long[4])[0]++;
 
             String policyKey = "POLICY:" + ex.getPolicyId();
-            policyCounts.merge(policyKey, 1L, Long::sum);
+            policyCounts.merge(policyKey, 1L, (left, right) -> Long.sum(left, right));
 
             boolean active = ex.getExpiresAt() != null && ex.getExpiresAt().isAfter(now);
             entries.add(new ComplianceDetailRow(
@@ -248,7 +248,7 @@ public class ApprovalAnalyticsService {
 
             String approver = blankToNull(row.getApproverId());
             String approverKey = approver == null ? UNASSIGNED : approver;
-            long[] counts = approverCounts.computeIfAbsent(approverKey, ignored -> new long[4]);
+            long[] counts = approverCounts.computeIfAbsent(approverKey, _ -> new long[4]);
             counts[1]++;
             if (row.getStatus() == ApprovalStatus.APPROVED) {
                 counts[2]++;
@@ -258,7 +258,7 @@ public class ApprovalAnalyticsService {
 
             List<String> breachTokens = extractBreachTokens(row);
             for (String token : breachTokens) {
-                breachCounts.merge(token, 1L, Long::sum);
+                breachCounts.merge(token, 1L, (left, right) -> Long.sum(left, right));
             }
 
             entries.add(new ComplianceDetailRow(
@@ -288,9 +288,9 @@ public class ApprovalAnalyticsService {
         policyCounts.forEach((key, count) -> byPolicyAndReason.add(new PolicyReasonSummary("POLICY_EXCEPTION", key, count)));
         breachCounts.forEach((key, count) -> byPolicyAndReason.add(new PolicyReasonSummary("APPROVAL_BREACH", key, count)));
 
-        entries.sort(Comparator.comparing(ComplianceDetailRow::recordedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(ComplianceDetailRow::recordType)
-                .thenComparing(ComplianceDetailRow::recordId, Comparator.nullsLast(Comparator.naturalOrder())));
+        entries.sort(Comparator.comparing((ComplianceDetailRow complianceDetailRow) -> complianceDetailRow.recordedAt(), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(complianceDetailRow -> complianceDetailRow.recordType())
+                .thenComparing(complianceDetailRow -> complianceDetailRow.recordId(), Comparator.nullsLast(Comparator.naturalOrder())));
 
         return new PolicyComplianceResponse(
                 tenantId,

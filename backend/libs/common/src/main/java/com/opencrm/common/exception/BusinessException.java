@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
  */
 @Getter
 public class BusinessException extends RuntimeException {
+    @java.io.Serial
+    private static final long serialVersionUID = 2134732757506118829L;
 
     private final HttpStatus status;
     private final String errorCode;

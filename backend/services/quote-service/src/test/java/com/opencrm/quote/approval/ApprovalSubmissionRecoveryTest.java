@@ -27,9 +27,9 @@ class ApprovalSubmissionRecoveryTest {
     @Test void routingCommitsThenQuoteSaveFailsAndRetryRestoresProjectionUsingSameCanonicalId() {
         when(routing.getById(9001L)).thenReturn(result());
         Map<String, RoutingApprovalDto> receipts = new HashMap<>();
-        when(routing.submit(any())).thenAnswer(i -> receipts.computeIfAbsent(((RoutingApprovalSubmitRequest)i.getArgument(0)).getIdempotencyKey(), key -> result()));
+        when(routing.submit(any())).thenAnswer(i -> receipts.computeIfAbsent(((RoutingApprovalSubmitRequest)i.getArgument(0)).getIdempotencyKey(), _ -> result()));
         Quote first = quote(7), retry = quote(7);
-        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(first), Optional.of(retry));
+        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(first)).thenReturn(Optional.of(retry));
         AtomicInteger saves = new AtomicInteger();
         when(quotes.save(any())).thenAnswer(i -> {
             if (saves.incrementAndGet() == 1) throw new IllegalStateException("forced quote persistence failure");
@@ -77,7 +77,7 @@ class ApprovalSubmissionRecoveryTest {
         verifyNoInteractions(routing);
     }
     @Test void failedSaveThenConcurrentEditRejectsOriginalCommandWithoutAnotherRoutingCall() {
-        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote(7)), Optional.of(quote(8)));
+        when(quotes.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote(7))).thenReturn(Optional.of(quote(8)));
         when(routing.submit(any())).thenReturn(result());
         when(routing.getById(9001L)).thenReturn(result());
         when(quotes.save(any())).thenThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(Quote.class, 42L));

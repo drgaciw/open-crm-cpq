@@ -78,7 +78,7 @@ class QuantityPoolingTest {
         when(customers.findByExternalIdAndDeletedFalse("AC")).thenReturn(Optional.of(Customer.builder()
                 .externalId("AC").name("AC").region(com.opencrm.pricing.customer.CustomerRegion.NA).build()));
         PricingProductRepository catalog = mock(PricingProductRepository.class);
-        when(catalog.findByExternalIdInAndDeletedFalse(any())).thenAnswer(call -> List.copyOf(products.values()));
+        when(catalog.findByExternalIdInAndDeletedFalse(any())).thenAnswer(_ -> List.copyOf(products.values()));
         when(books.resolveBatch(any(), any())).thenReturn(ResolveBatchResponse.builder()
                 .priceBookId(7L).priceBookCurrency("USD").entries(entries).build());
         product("A", "SEAT", "10");
@@ -324,7 +324,7 @@ class QuantityPoolingTest {
         assertThat(total(result)).isEqualByComparingTo("450");
         assertThat(result.getLineResults().getFirst().getPool().elements())
                 .filteredOn(element -> element.stage() == ADJUSTMENTS)
-                .extracting(PriceElement::ruleId).containsExactly("sibling");
+                .extracting(priceElement -> priceElement.ruleId()).containsExactly("sibling");
     }
 
     @Test
@@ -535,8 +535,8 @@ class QuantityPoolingTest {
     @Test
     void t25_recordedInputsRejectChangedCostVersionAndCrossTenantReplay() {
         when(costs.find(any(), any(), any())).thenReturn(
-                Optional.of(new UnitCost("A", "SEAT", decimal("5"), "USD", JAN, 1, Map.of())),
-                Optional.of(new UnitCost("A", "SEAT", decimal("6"), "USD", JAN, 2, Map.of())));
+                Optional.of(new UnitCost("A", "SEAT", decimal("5"), "USD", JAN, 1, Map.of())))
+                .thenReturn(Optional.of(new UnitCost("A", "SEAT", decimal("6"), "USD", JAN, 2, Map.of())));
         execution.execute(context(line("a", "A", 100)));
         var capture = ArgumentCaptor.forClass(PricingAuditLog.class);
         verify(audits).save(capture.capture());
@@ -627,7 +627,7 @@ class QuantityPoolingTest {
 
     private static List<String> adjustmentRuleIds(PricingResult result) {
         return result.getLineResults().getFirst().getPool().elements().stream()
-                .filter(element -> element.stage() == ADJUSTMENTS).map(PriceElement::ruleId).toList();
+                .filter(element -> element.stage() == ADJUSTMENTS).map(priceElement -> priceElement.ruleId()).toList();
     }
 
     private CalculationTrace recordedTrace(PricingLineRequest... lines) {

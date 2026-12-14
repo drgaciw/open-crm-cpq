@@ -10,7 +10,7 @@ import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.FileSystemResource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -33,8 +33,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Testcontainers
 class ServiceSchemaIsolationIntegrationTest {
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withDatabaseName("opencrm");
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withDatabaseName("opencrm");
+    }
 
     /** Every base table in schema contract, including assets and the asset history. */
     private static final List<String> CONTRACT_TABLES = List.of(
@@ -309,7 +312,7 @@ class ServiceSchemaIsolationIntegrationTest {
                     .map(name -> name.substring(1, name.indexOf("__")).replace('_', '.'))
                     .map(MigrationVersion::fromVersion)
                     .sorted()
-                    .map(MigrationVersion::getVersion)
+                    .map(migrationVersion -> migrationVersion.getVersion())
                     .toList();
         } catch (IOException ex) {
             throw new UncheckedIOException("Cannot read migrations for " + module, ex);

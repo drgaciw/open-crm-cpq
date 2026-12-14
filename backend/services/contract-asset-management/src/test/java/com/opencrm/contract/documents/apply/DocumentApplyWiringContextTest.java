@@ -113,6 +113,9 @@ class DocumentApplyWiringContextTest {
     }
 
     private static final class DirectTransactions extends AbstractPlatformTransactionManager {
+        @java.io.Serial
+        private static final long serialVersionUID = 580034081896307097L;
+
         private DirectTransactions() {
         }
 

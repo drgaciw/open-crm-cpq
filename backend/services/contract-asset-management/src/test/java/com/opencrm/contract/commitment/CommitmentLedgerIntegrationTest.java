@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.*;
 @Testcontainers
 class CommitmentLedgerIntegrationTest {
     @Container
-    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer DB = new PostgreSQLContainer("postgres:16-alpine");
 
     private static void seed(JdbcTemplate jdbc, UUID tenant, RecordedAgreement recorded) {
         var terms = recorded.agreement();
@@ -82,7 +82,7 @@ class CommitmentLedgerIntegrationTest {
         assertThat(ledger.recorded(TENANT, "A", 4, START.plusDays(1))).isEmpty();
         var service = new MinimumSpendService(ledger, new CommitmentProperties(true));
         var request = input("invoice-1", 1, null);
-        Callable<Settlement> close = () -> tx.execute(status -> service.close(TENANT, "actor", request));
+        Callable<Settlement> close = () -> tx.execute(_ -> service.close(TENANT, "actor", request));
         try (var pool = Executors.newFixedThreadPool(2)) {
             var attempts = pool.invokeAll(List.of(close, close));
             var original = attempts.getFirst().get();
@@ -90,7 +90,7 @@ class CommitmentLedgerIntegrationTest {
             assertThat(service.get(TENANT, "A", START, 1)).isEqualTo(original);
             seed(jdbc, TENANT, correctedStatement());
             var correction = new ClosePeriod("A", 4, START, null, null, null);
-            var revised = tx.execute(status -> service.close(TENANT, "actor", correction));
+            var revised = tx.execute(_ -> service.close(TENANT, "actor", correction));
             assertThat(revised.input().supersedes()).isEqualTo(original.id());
             assertThat(revised.input().billedEvidenceRef()).isEqualTo("invoice-2");
         }
@@ -98,13 +98,13 @@ class CommitmentLedgerIntegrationTest {
                 TERMS.rounding(), TERMS.minimum(), TERMS.billing(), TERMS.carry(), TERMS.eligibleSkus(), List.of());
         seed(jdbc, TENANT, new RecordedAgreement(next, RECORDED.newCredits(), Map.of("empty", List.of())));
         var reuse = new ClosePeriod(next.id(), next.version(), next.start(), 1, null, "empty");
-        assertThatThrownBy(() -> tx.execute(status -> service.close(TENANT, "actor", reuse)))
+        assertThatThrownBy(() -> tx.execute(_ -> service.close(TENANT, "actor", reuse)))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo("MINIMUM_SPEND_CONFLICT"));
         seed(jdbc, TENANT, newer);
         assertThat(ledger.recorded(TENANT, "A", 4, START)).contains(newer);
         assertThat(ledger.recorded(TENANT, "A", 3, START)).isEmpty();
-        assertThatThrownBy(() -> tx.execute(status -> service.close(TENANT, "actor",
+        assertThatThrownBy(() -> tx.execute(_ -> service.close(TENANT, "actor",
                 new ClosePeriod("A", 4, START, null, null, null))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));

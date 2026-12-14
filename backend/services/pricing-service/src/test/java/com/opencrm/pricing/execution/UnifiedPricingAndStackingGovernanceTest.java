@@ -16,9 +16,7 @@ import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator.PeriodE
 import com.opencrm.pricing.procedure.LineInputs;
 import com.opencrm.pricing.procedure.LineInputs.Adjustment;
 import com.opencrm.pricing.procedure.LineInputs.Guidance;
-import com.opencrm.pricing.procedure.PriceElement;
 import com.opencrm.pricing.procedure.ProcedureDefinition;
-import com.opencrm.pricing.procedure.ProcedureStageType;
 import com.opencrm.pricing.procedure.WaterfallExecution;
 import com.opencrm.pricing.procedure.WaterfallExecutor;
 import com.opencrm.pricing.product.PricingProduct;
@@ -145,7 +143,7 @@ class UnifiedPricingAndStackingGovernanceTest {
 
         WaterfallExecution res = executor.execute(proc, bestWins);
         assertThat(res.netUnitPrice()).isEqualTo(d("76.500000"));
-        assertThat(res.elements()).extracting(PriceElement::ruleId).containsExactly(null, "promo-b", "loyalty");
+        assertThat(res.elements()).extracting(element -> element.ruleId()).containsExactly(null, "promo-b", "loyalty");
 
         // Tie on commercial price ($85 vs $85): lexical ruleId "promo-a" wins over "promo-z"
         LineInputs tied = new LineInputs("SKU-1", 1, d("100.00"), null, List.of(),
@@ -155,7 +153,7 @@ class UnifiedPricingAndStackingGovernanceTest {
                 null, null);
         WaterfallExecution tieRes = executor.execute(proc, tied);
         assertThat(tieRes.netUnitPrice()).isEqualTo(d("85.000000"));
-        assertThat(tieRes.elements()).extracting(PriceElement::ruleId).containsExactly(null, "promo-a");
+        assertThat(tieRes.elements()).extracting(element -> element.ruleId()).containsExactly(null, "promo-a");
     }
 
     @Test

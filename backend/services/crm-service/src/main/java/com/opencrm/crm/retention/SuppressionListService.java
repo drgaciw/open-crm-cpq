@@ -32,7 +32,7 @@ public class SuppressionListService implements ContactSuppressionPort {
 
     private static final HexFormat LOWER_HEX = HexFormat.of();
 
-    private static final RowMapper<SuppressedContactResponse> CONTACT_ROW_MAPPER = (rs, rowNum) ->
+    private static final RowMapper<SuppressedContactResponse> CONTACT_ROW_MAPPER = (rs, _) ->
             new SuppressedContactResponse(
                     rs.getLong("id"),
                     rs.getString("tenant_id"),
@@ -42,7 +42,7 @@ public class SuppressionListService implements ContactSuppressionPort {
                     rs.getString("suppressed_by")
             );
 
-    private static final RowMapper<SuppressedDomainResponse> DOMAIN_ROW_MAPPER = (rs, rowNum) ->
+    private static final RowMapper<SuppressedDomainResponse> DOMAIN_ROW_MAPPER = (rs, _) ->
             new SuppressedDomainResponse(
                     rs.getLong("id"),
                     rs.getString("tenant_id"),

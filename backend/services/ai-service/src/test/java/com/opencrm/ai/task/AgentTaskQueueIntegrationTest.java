@@ -16,7 +16,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -96,7 +96,7 @@ class AgentTaskQueueIntegrationTest {
     }
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -191,7 +191,7 @@ class AgentTaskQueueIntegrationTest {
         CountDownLatch firstLeased = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            Future<List<UUID>> first = executor.submit(() -> tx.execute(status -> {
+            Future<List<UUID>> first = executor.submit(() -> tx.execute(_ -> {
                 List<UUID> leased = ids(service.claim("worker-a", 8));
                 firstLeased.countDown();
                 try {
@@ -204,7 +204,7 @@ class AgentTaskQueueIntegrationTest {
             }));
             assertThat(firstLeased.await(20, TimeUnit.SECONDS)).isTrue();
             long started = System.nanoTime();
-            List<UUID> second = tx.execute(status -> ids(service.claim("worker-b", 20)));
+            List<UUID> second = tx.execute(_ -> ids(service.claim("worker-b", 20)));
             long waitedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
             release.countDown();
             List<UUID> firstIds = first.get(20, TimeUnit.SECONDS);
@@ -233,7 +233,7 @@ class AgentTaskQueueIntegrationTest {
 
         List<AgentTask> claimed = service.claim("worker-a", 2);
 
-        assertThat(claimed).extracting(AgentTask::getSubjectId).containsExactly("early-high", "late-high");
+        assertThat(claimed).extracting(agentTask -> agentTask.getSubjectId()).containsExactly("early-high", "late-high");
 
         jdbc.update("DELETE FROM ai.agent_task");
         for (int i = 0; i < AgentTaskLimits.MAX_CLAIM_LIMIT + 1; i++) {
@@ -245,7 +245,7 @@ class AgentTaskQueueIntegrationTest {
     @Test
     void expiredLeaseIsClaimableLiveLeaseIsNotAndOnlyTheOwnerExtends() {
         AgentTask task = service.enqueue(request("tenant-a", "contact-1", 2, 5, OPEN));
-        assertThat(service.claim("worker-a", 10)).extracting(AgentTask::getId).containsExactly(task.getId());
+        assertThat(service.claim("worker-a", 10)).extracting(agentTask -> agentTask.getId()).containsExactly(task.getId());
         assertThat(service.claim("worker-b", 10)).isEmpty();
 
         service.extendLease(task.getId(), "worker-a", Duration.ofSeconds(10));
@@ -258,7 +258,7 @@ class AgentTaskQueueIntegrationTest {
         clock.set(extended.plusMillis(1));
         assertThatThrownBy(() -> service.extendLease(task.getId(), "worker-a", Duration.ofSeconds(10)))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(service.claim("worker-b", 10)).extracting(AgentTask::getId).containsExactly(task.getId());
+        assertThat(service.claim("worker-b", 10)).extracting(agentTask -> agentTask.getId()).containsExactly(task.getId());
         assertThat(repository.findById(task.getId()).orElseThrow().getLeaseOwner()).isEqualTo("worker-b");
     }
 
@@ -320,11 +320,11 @@ class AgentTaskQueueIntegrationTest {
     @Test
     void crashMidRunIsClaimedOnceMoreWithoutDuplicateSuccess() {
         AgentTask task = service.enqueue(request("tenant-a", "crash", 2, 5, OPEN));
-        assertThat(service.claim("worker-a", 10)).extracting(AgentTask::getId).containsExactly(task.getId());
+        assertThat(service.claim("worker-a", 10)).extracting(agentTask -> agentTask.getId()).containsExactly(task.getId());
         clock.set(OPEN.plusSeconds(31));
         assertThatThrownBy(() -> service.complete(task.getId(), "worker-a")).isInstanceOf(IllegalStateException.class);
 
-        assertThat(service.claim("worker-b", 10)).extracting(AgentTask::getId).containsExactly(task.getId());
+        assertThat(service.claim("worker-b", 10)).extracting(agentTask -> agentTask.getId()).containsExactly(task.getId());
         assertThat(service.claim("worker-c", 10)).isEmpty();
         service.complete(task.getId(), "worker-b");
         assertThatThrownBy(() -> service.complete(task.getId(), "worker-b")).isInstanceOf(IllegalStateException.class);
@@ -347,7 +347,7 @@ class AgentTaskQueueIntegrationTest {
     }
 
     private static List<UUID> ids(List<AgentTask> tasks) {
-        return tasks.stream().map(AgentTask::getId).toList();
+        return tasks.stream().map(agentTask -> agentTask.getId()).toList();
     }
 
     private List<String> owners(List<UUID> ids) {

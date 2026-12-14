@@ -162,7 +162,7 @@ public class SecurityConfig {
                                                             Environment environment) {
             // Nothing here authenticates, so a refusal is a plain 403 for everyone: no Basic challenge is advertised.
             http.securityMatcher(ManagementPortConfiguration::onManagementPort)
-                    .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                    .csrf(csrfSpec -> csrfSpec.disable())
                     .exceptionHandling(exceptions -> exceptions
                             .authenticationEntryPoint(new HttpStatusServerEntryPoint(HttpStatus.FORBIDDEN)));
             if (OpenCrmSecurityAutoConfiguration.mode(security, environment) == SecurityMode.DEV) {

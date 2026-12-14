@@ -66,8 +66,8 @@ public class SubscriptionDetailService {
         Optional<ContractLine> canonical = tenantId == null || line.acceptedLineUuid() == null
                 ? Optional.empty()
                 : contractLines.findByTenantIdAndAcceptedLineUuid(tenantId, line.acceptedLineUuid());
-        BigDecimal quantity = canonical.map(ContractLine::getQuantity).orElseGet(() -> uniformQuantity(line));
-        return new SubscriptionLineDto(line.acceptedLineUuid(), canonical.map(ContractLine::getId).orElse(null),
+        BigDecimal quantity = canonical.map(contractLine -> contractLine.getQuantity()).orElseGet(() -> uniformQuantity(line));
+        return new SubscriptionLineDto(line.acceptedLineUuid(), canonical.map(contractLine -> contractLine.getId()).orElse(null),
                 line.productExternalId(), line.productName(), quantity, line.billingFrequency());
     }
 
@@ -77,7 +77,7 @@ public class SubscriptionDetailService {
             return null;
         }
         List<BigDecimal> quantities = line.periods().stream().filter(period -> !period.retired())
-                .map(RampScheduleDto.Period::quantity).toList();
+                .map(item -> item.quantity()).toList();
         if (quantities.isEmpty() || quantities.contains(null)) {
             return null;
         }

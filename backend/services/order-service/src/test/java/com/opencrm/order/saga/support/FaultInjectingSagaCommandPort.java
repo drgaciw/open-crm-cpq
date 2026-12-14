@@ -51,7 +51,7 @@ public class FaultInjectingSagaCommandPort implements SagaCommandPort {
     public void applyCompensationEffect(SagaCommand command) {
         String key = effectKey(command.tenantId(), command.correlationId(), command.step());
         if (!activeEffects.remove(key)) {
-            noOpCompensations.merge(key, 1, Integer::sum);
+            noOpCompensations.merge(key, 1, (left, right) -> Integer.sum(left, right));
         }
     }
 
@@ -72,7 +72,7 @@ public class FaultInjectingSagaCommandPort implements SagaCommandPort {
     public List<SagaCommand> commandsForSaga(UUID sagaId) {
         synchronized (dispatches) {
             return dispatches.stream()
-                    .map(RecordedDispatch::command)
+                    .map(recordedDispatch -> recordedDispatch.command())
                     .filter(c -> c.sagaId().equals(sagaId))
                     .toList();
         }

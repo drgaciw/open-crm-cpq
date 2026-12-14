@@ -96,7 +96,7 @@ class ApprovalHistoryServiceTest {
         List<ApprovalHistoryEntryDto> timelineRows = history.getApprovalHistory("42");
 
         assertEquals(List.of(11L, 12L, 20L, 30L, 40L),
-                timelineRows.stream().map(ApprovalHistoryEntryDto::getId).toList());
+                timelineRows.stream().map(entry -> entry.getId()).toList());
         ApprovalHistoryEntryDto escalation = timelineRows.get(0);
         assertEquals(ApprovalTimelineKind.ESCALATED, escalation.getKind());
         assertEquals("ApprovalEscalated", escalation.getEventName());
@@ -144,7 +144,7 @@ class ApprovalHistoryServiceTest {
             row.setId(row.getParentCommentId() == null ? 12L : 40L);
             return row;
         });
-        when(comments.findByIdAndDeletedFalse(100L)).thenAnswer(invocation -> {
+        when(comments.findByIdAndDeletedFalse(100L)).thenAnswer(_ -> {
             ApprovalCaseComment parent = ApprovalCaseComment.builder()
                     .approvalRequestId(7L)
                     .quoteId("42")
@@ -249,11 +249,11 @@ class ApprovalHistoryServiceTest {
         ArgumentCaptor<ApprovalTimelineEntry> saved = ArgumentCaptor.forClass(ApprovalTimelineEntry.class);
         verify(timeline, times(3)).save(saved.capture());
         assertEquals(List.of("ApprovalGranted", "ApprovalRejected", "ApprovalEscalated"),
-                saved.getAllValues().stream().map(ApprovalTimelineEntry::getEventName).toList());
+                saved.getAllValues().stream().map(entry -> entry.getEventName()).toList());
         assertEquals(List.of(5L, 3L, 2L),
-                saved.getAllValues().stream().map(ApprovalTimelineEntry::getQuoteVersion).toList());
+                saved.getAllValues().stream().map(entry -> entry.getQuoteVersion()).toList());
         assertEquals(List.of(ApprovalTimelineKind.GRANTED, ApprovalTimelineKind.REJECTED, ApprovalTimelineKind.ESCALATED),
-                saved.getAllValues().stream().map(ApprovalTimelineEntry::getKind).toList());
+                saved.getAllValues().stream().map(entry -> entry.getKind()).toList());
         assertEquals("DEAL_DESK", saved.getAllValues().get(2).getFromTier());
         assertEquals("SALES_VP", saved.getAllValues().get(2).getToTier());
     }

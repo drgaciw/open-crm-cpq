@@ -29,7 +29,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -79,8 +79,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class UsageIntegrityAndV141RollbackIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -143,7 +146,7 @@ class UsageIntegrityAndV141RollbackIntegrationTest {
             for (Future<IngestUsageOutcome> f : futures) {
                 outcomes.add(f.get(15, TimeUnit.SECONDS));
             }
-            assertThat(outcomes.stream().filter(IngestUsageOutcome::created).count()).isEqualTo(1);
+            assertThat(outcomes.stream().filter(ingestUsageOutcome -> ingestUsageOutcome.created()).count()).isEqualTo(1);
             assertThat(outcomes.stream().filter(o -> !o.created() && o.record().replayed()).count())
                     .isEqualTo(threads - 1);
             UUID winningId = outcomes.getFirst().record().id();

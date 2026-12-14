@@ -46,11 +46,11 @@ public final class UsagePeriodRateCalculator {
     private static final BigDecimal ZERO_AMOUNT = BigDecimal.ZERO.setScale(AMOUNT_SCALE, ROUNDING);
 
     private static final Comparator<UsageObservation> CANONICAL_OBSERVATION_ORDER = Comparator
-            .comparing(UsageObservation::usageRecordId, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::windowStart, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::windowEnd, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::quantity, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::lateArrival);
+            .comparing((UsageObservation observation) -> observation.usageRecordId(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(observation -> observation.windowStart(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(observation -> observation.windowEnd(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(observation -> observation.quantity(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(observation -> observation.lateArrival());
 
     private UsagePeriodRateCalculator() {
     }
@@ -95,7 +95,7 @@ public final class UsagePeriodRateCalculator {
         }
 
         List<PinnedRateTier> sorted = rawTiers.stream()
-                .sorted(Comparator.comparingInt(PinnedRateTier::tierOrder))
+                .sorted(Comparator.comparingInt((PinnedRateTier pinnedRateTier) -> pinnedRateTier.tierOrder()))
                 .map(t -> new PinnedRateTier(
                         t.tierOrder(),
                         t.lowerBound().setScale(QUANTITY_SCALE, ROUNDING),

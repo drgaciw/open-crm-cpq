@@ -14,7 +14,6 @@ import com.opencrm.common.event.dto.QuoteCreatedEvent;
 import com.opencrm.common.event.dto.QuoteExpiredEvent;
 import com.opencrm.common.event.dto.QuotePricedEvent;
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.client.PricedPeriodView;
 import com.opencrm.quote.client.PricingExecuteView;
@@ -525,7 +524,7 @@ public class QuoteService {
 
         // ADR-018 D4: the envelope headers carry the same correlation as the payload's snapshot (the quote UUID).
         QuoteAcceptedEvent.CorrelationSnapshot correlation = kafkaEvent.getCorrelation();
-        try (EventCorrelation.Scope ignored =
+        try (EventCorrelation.Scope _ =
                      EventCorrelation.begin(correlation.getCorrelationId(), correlation.getCausationId())) {
             outboxEventPublisher.publish(
                     "Quote",
@@ -804,10 +803,10 @@ public class QuoteService {
         // Same rollup as QuoteLineItemService.recalculateQuoteTotals — do not call Quote.recalculateTotals()
         BigDecimal subtotal = clonedLines.stream()
                 .map(i -> i.getExtendedAmount() != null ? i.getExtendedAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal totalDiscount = clonedLines.stream()
                 .map(i -> i.getDiscountAmount() != null ? i.getDiscountAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         saved.setSubtotal(subtotal);
         saved.setTotalDiscount(totalDiscount);
         saved.setTotalAmount(subtotal.subtract(totalDiscount));
@@ -1116,7 +1115,7 @@ public class QuoteService {
         }
         String fingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote, lines);
         long distinctPairs=lines.stream().map(com.opencrm.quote.ramp.RampPricingSnapshot::hybridMigration)
-                .filter(Objects::nonNull).map(com.opencrm.quote.ramp.HybridMigrationContext::pairId).distinct().count();
+                .filter(Objects::nonNull).map(hybridMigrationContext -> hybridMigrationContext.pairId()).distinct().count();
         if (governing != null && distinctPairs > 1) governing.setHybridMigration(null);
         com.fasterxml.jackson.databind.node.ObjectNode snapshot = objectMapper.createObjectNode();
         snapshot.set("waterfall", com.opencrm.quote.ramp.RampPricingSnapshot.read(quote.getPricingWaterfallJson()));
@@ -1258,7 +1257,7 @@ public class QuoteService {
 
         for (PricingLineResultView lineResult : lineResults) {
             String key = lineKey(lineResult.getProductExternalId(), lineResult.getLineItemType());
-            indexed.computeIfAbsent(key, ignored -> new ArrayDeque<>()).addLast(lineResult);
+            indexed.computeIfAbsent(key, _ -> new ArrayDeque<>()).addLast(lineResult);
         }
         return indexed;
     }
@@ -1471,7 +1470,10 @@ public class QuoteService {
             String key = lineKey(lineItem.getProductExternalId(), lineItem.getLineItemType());
             ArrayDeque<PricingLineResultView> queue = pending.get(key);
             PricingLineResultView lineResult = queue != null ? queue.pollFirst() : null;
-            List<PricedPeriodView> periods = lineResult != null ? lineResult.getPricedPeriods() : null;
+            if (lineResult == null) {
+                throw RampScheduleException.notSupported();
+            }
+            List<PricedPeriodView> periods = lineResult.getPricedPeriods();
             if (periods == null || periods.isEmpty() || lineResult.getMetadata() == null
                     || !Boolean.TRUE.equals(lineResult.getMetadata().get("rampGovernanceEvaluated"))) {
                 throw RampScheduleException.notSupported();

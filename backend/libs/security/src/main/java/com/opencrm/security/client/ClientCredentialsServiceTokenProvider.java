@@ -175,8 +175,7 @@ public final class ClientCredentialsServiceTokenProvider implements ServiceToken
     }
 
     private CachedToken parse(Map<String, Object> body, Instant now) {
-        Object accessToken = body == null ? null : body.get("access_token");
-        if (!(accessToken instanceof String value) || value.isBlank()) {
+        if (body == null || !(body.get("access_token") instanceof String value) || value.isBlank()) {
             throw new ServiceTokenException("Token endpoint " + tokenUri + " returned no access_token");
         }
         Object tokenType = body.get("token_type");

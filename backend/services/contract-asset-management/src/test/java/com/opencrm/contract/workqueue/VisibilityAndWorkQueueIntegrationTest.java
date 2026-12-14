@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -84,8 +84,11 @@ class VisibilityAndWorkQueueIntegrationTest {
     private static final String SHA_HEX = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void registerDatasource(DynamicPropertyRegistry registry) {
@@ -198,7 +201,7 @@ class VisibilityAndWorkQueueIntegrationTest {
         UUID renewDoc = insertAmendmentDocument(tenantId, contractId, "RENEW", "DRAFT", "PROV-RENEW-" + contractId);
         UUID amendDoc = insertAmendmentDocument(tenantId, contractId, "AMEND", "IN_REVIEW", "PROV-AMEND-" + contractId);
         UUID suspendDoc = insertAmendmentDocument(tenantId, contractId, "SUSPEND", "DRAFT", "PROV-SUSPEND-" + contractId);
-        UUID appliedRenewDoc = insertAmendmentDocument(tenantId, contractId, "RENEW", "APPLIED", "PROV-APPLIED-" + contractId);
+        insertAmendmentDocument(tenantId, contractId, "RENEW", "APPLIED", "PROV-APPLIED-" + contractId);
 
         String ownerOid = TestTokens.oidOf("rep-owner-597");
         mockMvc.perform(put("/api/v1/contracts/{id}/ownership", contractId)
@@ -427,7 +430,7 @@ class VisibilityAndWorkQueueIntegrationTest {
                   FROM contract_ownership_audit
                  WHERE tenant_id = ? AND contract_id = ?
                  ORDER BY created_at ASC, id ASC
-                """, (rs, rowNum) -> new String[]{rs.getString("previous_owner_id"), rs.getString("new_owner_id")},
+                """, (rs, _) -> new String[]{rs.getString("previous_owner_id"), rs.getString("new_owner_id")},
                 tenantId, contractId);
         assertThat(auditPairs).hasSize(1 + threads);
         String finalOwner = jdbcTemplate.queryForObject(
@@ -527,7 +530,7 @@ class VisibilityAndWorkQueueIntegrationTest {
     }
 
     private UUID insertAmendmentDocument(UUID tenantId, UUID contractId, String intent, String status, String provisionalNo) {
-        return transactionTemplate.execute(tx -> {
+        return transactionTemplate.execute(_ -> {
             UUID docId = jdbcTemplate.queryForObject("""
                     INSERT INTO amendment_documents (
                         tenant_id, contract_id, lifecycle_change_id, lifecycle_change_revision,

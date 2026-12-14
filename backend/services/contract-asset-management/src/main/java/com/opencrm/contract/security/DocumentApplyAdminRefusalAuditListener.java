@@ -138,7 +138,7 @@ public class DocumentApplyAdminRefusalAuditListener {
             return "NONE";
         }
         String joined = authorities.stream()
-                .map(GrantedAuthority::getAuthority)
+                .map(grantedAuthority -> grantedAuthority.getAuthority())
                 .filter(authority -> authority != null && !authority.isBlank())
                 .sorted()
                 .collect(Collectors.joining(" "));

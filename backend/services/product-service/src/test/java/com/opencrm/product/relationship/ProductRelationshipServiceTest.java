@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -24,7 +23,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -370,7 +368,7 @@ class ProductRelationshipServiceTest {
 
         // 8. Contract invariant: AllowedTransitionResponse has ZERO price/amount/currency fields
         List<String> componentNames = Arrays.stream(AllowedTransitionResponse.class.getRecordComponents())
-                .map(RecordComponent::getName)
+                .map(recordComponent -> recordComponent.getName())
                 .toList();
         assertThat(componentNames).containsExactly(
                 "allowed", "relationshipVersion", "disputeStatus", "holdState",

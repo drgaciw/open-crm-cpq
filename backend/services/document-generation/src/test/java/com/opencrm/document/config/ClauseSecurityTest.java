@@ -123,7 +123,6 @@ class ClauseSecurityTest {
 
     private static String user(String... roles) { return TestTokens.user("bob", roles).bearer(); }
 
-    private static final String[] NONE = {};
 
     private static boolean allowed(Rule rule, String role) {
         return switch (rule) {

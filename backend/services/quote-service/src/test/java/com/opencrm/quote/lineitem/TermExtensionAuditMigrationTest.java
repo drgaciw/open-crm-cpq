@@ -22,7 +22,7 @@ class TermExtensionAuditMigrationTest {
     void onlyDropsNotNullOnSubscriptionId() throws IOException {
         String sql = Files.readString(migrationDir().resolve(FILE));
         List<String> statements = Arrays.stream(sql.split("\n"))
-                .map(String::strip)
+                .map(text -> text.strip())
                 .filter(line -> !line.isEmpty() && !line.startsWith("--"))
                 .toList();
         assertThat(statements).containsExactly(

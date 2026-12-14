@@ -82,7 +82,7 @@ public class LifecycleWorkQueueService {
                 ? new Object[]{tenantId, queue.intent()}
                 : new Object[]{tenantId, queue.intent(), caller.actorId()};
 
-        List<WorkQueueItemDto> items = jdbc.query(sql, (rs, rowNum) -> {
+        List<WorkQueueItemDto> items = jdbc.query(sql, (rs, _) -> {
             Date dueDate = rs.getDate("due_on");
             return new WorkQueueItemDto(
                     rs.getObject("document_id", UUID.class),
@@ -181,7 +181,7 @@ public class LifecycleWorkQueueService {
                 FROM amendment_documents
                 WHERE id = ? AND is_deleted = false
                 """,
-                (rs, rowNum) -> new DocumentRef(
+                (rs, _) -> new DocumentRef(
                         rs.getObject("id", UUID.class),
                         rs.getObject("tenant_id", UUID.class),
                         rs.getObject("contract_id", UUID.class),

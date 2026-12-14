@@ -1,5 +1,6 @@
 package com.opencrm.crm.duplicate;
 
+import com.opencrm.common.entity.BaseEntity;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.crm.contact.Contact;
 import com.opencrm.crm.contact.ContactRepository;
@@ -31,7 +32,7 @@ public class DuplicateCandidateService {
     public static final int MAX_CANDIDATES = 50;
 
     private static final Pageable CANDIDATE_PAGE = PageRequest.of(
-            0, MAX_CANDIDATES, Sort.by(Sort.Direction.ASC, "id"));
+            0, MAX_CANDIDATES, Sort.by(BaseEntity.Fields.id));
 
     /** Name query already orders by id. The page size is the cap after the name predicate. */
     private static final Pageable NAME_CANDIDATE_PAGE = PageRequest.of(0, MAX_CANDIDATES);

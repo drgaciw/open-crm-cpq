@@ -23,7 +23,7 @@ class RulePriorityTest {
     void priorityRangesShouldNotOverlap() {
         // Sort by minPriority ascending
         List<RulePriority> sortedPriorities = Arrays.stream(RulePriority.values())
-                .sorted(Comparator.comparingInt(RulePriority::getMinPriority))
+                .sorted(Comparator.comparingInt((RulePriority rulePriority) -> rulePriority.getMinPriority()))
                 .toList();
 
         for (int i = 0; i < sortedPriorities.size() - 1; i++) {

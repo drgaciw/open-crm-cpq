@@ -1,0 +1,6 @@
+{
+  "properties": [
+    {"name": "opencrm.authorization.cache.expire-after-write", "type": "java.time.Duration"},
+    {"name": "opencrm.authorization.cache.maximum-size", "type": "java.lang.Long"}
+  ]
+}

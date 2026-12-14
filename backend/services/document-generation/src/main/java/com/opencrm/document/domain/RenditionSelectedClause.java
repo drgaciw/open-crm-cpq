@@ -9,6 +9,9 @@ import lombok.experimental.SuperBuilder;
 @Entity @Table(name = "rendition_selected_clauses")
 @Getter @Setter @NoArgsConstructor @SuperBuilder
 public class RenditionSelectedClause extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -1143165374218912601L;
+
     @Column(name = "tenant_id", nullable = false, updatable = false, length = 100)
     private String tenantId;
     @Column(name = "rendition_id", nullable = false, updatable = false)

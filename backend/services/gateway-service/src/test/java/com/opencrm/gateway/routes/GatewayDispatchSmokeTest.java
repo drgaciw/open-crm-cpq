@@ -26,7 +26,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real Gateway predicate/rewrite/Netty forwarding with synthetic upstreams on ephemeral loopback ports. */

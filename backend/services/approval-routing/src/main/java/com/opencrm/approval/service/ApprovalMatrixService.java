@@ -61,7 +61,6 @@ public class ApprovalMatrixService {
     private static final String DEAL_DESK = EntraRoleAuthorities.authorityFor("DealDesk");
     private static final String SALES_VP = EntraRoleAuthorities.authorityFor("SalesVP");
     private static final String CFO = EntraRoleAuthorities.authorityFor("CFO");
-    private static final String CPQ_USER = EntraRoleAuthorities.authorityFor("CPQ.User");
     private static final String ADMIN = EntraRoleAuthorities.authorityFor("Admin");
 
     private static final Set<String> DEFINERS = Set.of(DEAL_DESK, SALES_VP, CFO, ADMIN);
@@ -268,7 +267,7 @@ public class ApprovalMatrixService {
                 .filter(row -> approver.name().equals(row.getApprovalTier()))
                 .filter(row -> tenantId == null || tenantId.equals(row.getTenantId()))
                 .filter(row -> accountId == null || accountId.equals(row.getAccountId()))
-                .sorted(Comparator.comparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((ApprovalRequest approvalRequest) -> approvalRequest.getId(), Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, mine));
     }
@@ -289,8 +288,8 @@ public class ApprovalMatrixService {
             List<ApprovalRequest> mine = rows.stream()
                     .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
                     .filter(row -> requested == null || requested.equals(row.getApprovalTier()))
-                    .sorted(Comparator.comparing(ApprovalRequest::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                            .thenComparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .sorted(Comparator.comparing((ApprovalRequest approvalRequest) -> approvalRequest.getSubmittedAt(), Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(approvalRequest -> approvalRequest.getId(), Comparator.nullsLast(Comparator.naturalOrder())))
                     .toList();
             return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, mine));
         }
@@ -314,8 +313,8 @@ public class ApprovalMatrixService {
                 .filter(row -> accountId == null || accountId.equals(row.getAccountId()))
                 .filter(row -> held.contains(row.getApprovalTier()))
                 .filter(row -> requested == null || requested.equals(row.getApprovalTier()))
-                .sorted(Comparator.comparing(ApprovalRequest::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(ApprovalRequest::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((ApprovalRequest approvalRequest) -> approvalRequest.getSubmittedAt(), Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(approvalRequest -> approvalRequest.getId(), Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         return approvalRequestMapper.toDtoList(MatrixRoute.actionable(approvalRequestRepository, mine));
     }
@@ -363,7 +362,7 @@ public class ApprovalMatrixService {
     }
 
     private void publishRequested(String quoteId, String quoteVersion, ApprovalMatrix matrix, List<ApprovalRequest> created) {
-        List<Long> ids = created.stream().map(ApprovalRequest::getId).toList();
+        List<Long> ids = created.stream().map(approvalRequest -> approvalRequest.getId()).toList();
         List<ApprovalRequestedEvent.RequestedStep> steps = created.stream()
                 .map(row -> new ApprovalRequestedEvent.RequestedStep(
                         row.getId(),
@@ -400,11 +399,6 @@ public class ApprovalMatrixService {
             held.add("CFO");
         }
         return held;
-    }
-
-    private ApprovalMatrix requireMatrix(Long id) {
-        return approvalMatrixRepository.findByIdAndDeletedFalse(id)
-                .orElseThrow(() -> new ResourceNotFoundException("ApprovalMatrix", id));
     }
 
     /**
@@ -470,7 +464,7 @@ public class ApprovalMatrixService {
     /** DRG-980: a service submits for a named person (an {@code oid}, never a service actor). */
     private String requireActingUser(Optional<Caller> caller, String actingUserId) {
         String person = ActingUser.require(actingUserId);
-        log.info("Matrix submit by {} on behalf of {}", caller.map(Caller::actorId).orElse("dev"), person);
+        log.info("Matrix submit by {} on behalf of {}", caller.map(item -> item.actorId()).orElse("dev"), person);
         return person;
     }
 

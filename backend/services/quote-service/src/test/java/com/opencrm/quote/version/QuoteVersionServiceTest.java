@@ -74,13 +74,13 @@ class QuoteVersionServiceTest {
 
         when(quotes.findByIdAndDeletedFalse(QUOTE_ID)).thenReturn(Optional.of(quote));
         when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(QUOTE_ID))
-                .thenAnswer(i -> List.copyOf(liveLines));
+                .thenAnswer(_ -> List.copyOf(liveLines));
         when(versions.save(any())).thenAnswer(i -> {
             stored.add(i.getArgument(0));
             return i.getArgument(0);
         });
-        when(versions.findMaxVersionNumber(QUOTE_ID)).thenAnswer(i -> stored.size());
-        when(versions.findByQuoteIdOrderByVersionNumberAsc(QUOTE_ID)).thenAnswer(i -> List.copyOf(stored));
+        when(versions.findMaxVersionNumber(QUOTE_ID)).thenAnswer(_ -> stored.size());
+        when(versions.findByQuoteIdOrderByVersionNumberAsc(QUOTE_ID)).thenAnswer(_ -> List.copyOf(stored));
         when(versions.findByQuoteIdAndVersionNumber(eq(QUOTE_ID), anyInt())).thenAnswer(i -> stored.stream()
                 .filter(v -> v.getVersionNumber() == (int) i.getArgument(1)).findFirst());
     }
@@ -141,8 +141,8 @@ class QuoteVersionServiceTest {
         QuoteRevisionDto second = service.revise(QUOTE_ID, new ReviseQuoteRequest(4L, null));
 
         assertThat(second.revisedVersionNumber()).isEqualTo(2);
-        assertThat(service.list(QUOTE_ID)).extracting(QuoteVersionDto::versionNumber).containsExactly(1, 2, 3);
-        assertThat(service.list(QUOTE_ID)).extracting(QuoteVersionDto::current).containsExactly(false, false, true);
+        assertThat(service.list(QUOTE_ID)).extracting(quoteVersion -> quoteVersion.versionNumber()).containsExactly(1, 2, 3);
+        assertThat(service.list(QUOTE_ID)).extracting(quoteVersion -> quoteVersion.current()).containsExactly(false, false, true);
         assertThat(service.list(QUOTE_ID)).allSatisfy(v -> assertThat(v.snapshot()).isNull());
     }
 
@@ -207,7 +207,7 @@ class QuoteVersionServiceTest {
         QuoteVersionDiff diff = service.compare(QUOTE_ID, 1, 2);
 
         assertThat(diff.lines())
-                .extracting(QuoteVersionDiff.LineDiff::lineNumber, QuoteVersionDiff.LineDiff::change)
+                .extracting(lineDiff -> lineDiff.lineNumber(), lineDiff -> lineDiff.change())
                 .containsExactly(
                         Tuple.tuple(1, QuoteVersionDiff.Change.CHANGED),
                         Tuple.tuple(2, QuoteVersionDiff.Change.REMOVED),
@@ -221,7 +221,7 @@ class QuoteVersionServiceTest {
         assertThat(diff.lines().get(2).before()).isNull();
         // 10.00 and 10.0000 are the same price, so line 3 is unchanged.
         assertThat(diff.unchangedLineCount()).isEqualTo(1);
-        assertThat(diff.headerChanges()).extracting(QuoteVersionDiff.FieldChange::field)
+        assertThat(diff.headerChanges()).extracting(fieldChange -> fieldChange.field())
                 .containsExactly("status", "totalAmount", "approvalState", "approvalTier");
     }
 
@@ -254,7 +254,7 @@ class QuoteVersionServiceTest {
 
         step.setMonths(24);
         assertThat(service.compare(QUOTE_ID, 1, 2).lines()).singleElement()
-                .satisfies(l -> assertThat(l.changes()).extracting(QuoteVersionDiff.FieldChange::field)
+                .satisfies(l -> assertThat(l.changes()).extracting(fieldChange -> fieldChange.field())
                         .containsExactly("rampSteps"));
     }
 

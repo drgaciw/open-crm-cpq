@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.Container.ExecResult;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.MountableFile;
@@ -32,7 +32,7 @@ class AssetReconciliationInventoryIntegrationTest {
     private static final LocalDate END = TODAY.plusMonths(1);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     private static JdbcTemplate jdbc;
     private static Origin missingLine;
@@ -169,7 +169,7 @@ class AssetReconciliationInventoryIntegrationTest {
         String quote = UUID.randomUUID().toString();
         UUID quoteLine = UUID.randomUUID();
         String customer = "pilot-only-" + account;
-        if (linked) {
+        if (contract != null) {
             jdbc.update("""
                     insert into contracts (id, tenant_id, contract_number, customer_account_id, term_model,
                         start_date, end_date, status, created_by)

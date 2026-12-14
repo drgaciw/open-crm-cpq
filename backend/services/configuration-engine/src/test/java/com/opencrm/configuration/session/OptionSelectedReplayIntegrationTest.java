@@ -42,7 +42,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -97,8 +97,11 @@ class OptionSelectedReplayIntegrationTest {
     private static final ObjectMapper READER = new ObjectMapper().findAndRegisterModules();
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -171,7 +174,7 @@ class OptionSelectedReplayIntegrationTest {
         Map<String, Object> written = row(sessionId);
 
         relay(Instant.now()).publishPendingEvents();
-        assertThat(deliveries).extracting(ProducerRecord::topic).as("first delivery is the row under test")
+        assertThat(deliveries).extracting(record -> record.topic()).as("first delivery is the row under test")
                 .containsExactly(TOPIC);
         assertThat(row(sessionId).get("status")).as("unacknowledged first delivery leaves the row pending")
                 .isEqualTo("PENDING");

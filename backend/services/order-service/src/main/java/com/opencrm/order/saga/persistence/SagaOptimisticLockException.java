@@ -6,6 +6,8 @@ import java.util.UUID;
  * Thrown when an optimistic-locking {@code UPDATE ... WHERE id = ? AND version = ?} affects zero rows (ADR-025 D-03).
  */
 public class SagaOptimisticLockException extends RuntimeException {
+    @java.io.Serial
+    private static final long serialVersionUID = -8033555623588000862L;
 
     private final UUID sagaId;
     private final long expectedVersion;

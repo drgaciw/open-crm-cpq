@@ -41,6 +41,8 @@ import java.util.UUID;
 @AllArgsConstructor
 @SuperBuilder
 public class GuidedSellingSession extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -5171492808304370937L;
 
     @Column(name = "deal_id")
     private Long dealId;

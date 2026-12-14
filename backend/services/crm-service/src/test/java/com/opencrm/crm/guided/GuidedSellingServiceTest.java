@@ -83,7 +83,7 @@ class GuidedSellingServiceTest {
         assertThat(derived.isRecordedLocally()).isFalse();
         assertThat(derived.isAdvisory()).isTrue();
         assertThat(derived.getConstraintNote()).isEqualTo(NeedsSolutionDerivation.CONSTRAINT_NOTE);
-        assertThat(derived.getRecommendations()).isNotEmpty().allMatch(GuidedRecommendationDto::isAdvisory);
+        assertThat(derived.getRecommendations()).isNotEmpty().allMatch(guidedRecommendation -> guidedRecommendation.isAdvisory());
         assertThat(derived.getSelections()).containsEntry("deployment", "on-prem");
 
         @SuppressWarnings("unchecked")
@@ -130,7 +130,7 @@ class GuidedSellingServiceTest {
                 Map.entry("edition", "enterprise"),
                 Map.entry("deployment", "hybrid"),
                 Map.entry("support", "premium"));
-        assertThat(derived.getRecommendations()).allMatch(GuidedRecommendationDto::isAdvisory);
+        assertThat(derived.getRecommendations()).allMatch(guidedRecommendation -> guidedRecommendation.isAdvisory());
         assertThat(local.recordedIntents()).singleElement().satisfies(intent -> {
             assertThat(intent.productId()).isEqualTo(NeedsSolutionDerivation.PRODUCT_GROWTH);
             assertThat(intent.selections()).containsEntry("deployment", "hybrid");

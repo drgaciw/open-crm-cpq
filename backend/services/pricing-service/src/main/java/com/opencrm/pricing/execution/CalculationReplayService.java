@@ -118,7 +118,7 @@ public class CalculationReplayService {
             if (left.size() != right.size()) {
                 return false;
             }
-            Iterator<Map.Entry<String, JsonNode>> fields = left.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = left.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 if (!right.has(field.getKey()) || !exactlyEqual(field.getValue(), right.get(field.getKey()))) {
@@ -147,7 +147,7 @@ public class CalculationReplayService {
         if (result == null || !result.isObject()) {
             return elements;
         }
-        Iterator<Map.Entry<String, JsonNode>> fields = result.fields();
+        Iterator<Map.Entry<String, JsonNode>> fields = result.properties().iterator();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> field = fields.next();
             String name = field.getKey();

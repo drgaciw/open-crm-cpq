@@ -55,7 +55,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -110,8 +110,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PerpetualLicenceSurrenderIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -149,7 +152,7 @@ class PerpetualLicenceSurrenderIntegrationTest {
     void scheduleConfirmChecksAndTenantIsolation() throws Exception {
         UUID docId = UUID.randomUUID();
         UUID lineId = UUID.randomUUID();
-        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(TENANT_A)
                         .contractNumber("C-574-" + UUID.randomUUID().toString().substring(0, 6))
@@ -162,7 +165,7 @@ class PerpetualLicenceSurrenderIntegrationTest {
                         .createdBy("w23-it")
                         .build()));
 
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             documents.saveAndFlush(AmendmentDocument.builder()
                     .id(docId)
                     .tenantId(TENANT_A)
@@ -375,7 +378,7 @@ class PerpetualLicenceSurrenderIntegrationTest {
         UUID lineId = UUID.randomUUID();
         LocalDate futureEndDate = LocalDate.now(ZoneOffset.UTC).plusDays(30);
 
-        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(TENANT_A)
                         .contractNumber("C-574-CONC-" + UUID.randomUUID().toString().substring(0, 6))
@@ -388,7 +391,7 @@ class PerpetualLicenceSurrenderIntegrationTest {
                         .createdBy("w28-it")
                         .build()));
 
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             documents.saveAndFlush(AmendmentDocument.builder()
                     .id(docId)
                     .tenantId(TENANT_A)
@@ -496,7 +499,7 @@ class PerpetualLicenceSurrenderIntegrationTest {
         UUID winningId = results.getFirst().id();
         assertThat(results).allSatisfy(r -> assertThat(r.id()).isEqualTo(winningId));
         assertThat(results.stream().filter(r -> !r.idempotentReplay()).count()).isEqualTo(1L);
-        assertThat(results.stream().filter(LicenceSurrenderDtos.PerpetualLicenceSurrenderDto::idempotentReplay).count())
+        assertThat(results.stream().filter(perpetualLicenceSurrender -> perpetualLicenceSurrender.idempotentReplay()).count())
                 .isEqualTo(threads - 1L);
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM perpetual_licence_surrenders WHERE document_id = ? AND source_line_id = ?",

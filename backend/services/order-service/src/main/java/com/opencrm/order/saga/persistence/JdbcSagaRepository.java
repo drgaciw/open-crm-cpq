@@ -535,7 +535,7 @@ public class JdbcSagaRepository implements SagaRepository {
 
     private String writeSteps(List<Q2rSagaStep> steps) {
         try {
-            return objectMapper.writeValueAsString(steps.stream().map(Q2rSagaStep::name).toList());
+            return objectMapper.writeValueAsString(steps.stream().map(q2rSagaStep -> q2rSagaStep.name()).toList());
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Failed to serialize saga step list", e);
         }

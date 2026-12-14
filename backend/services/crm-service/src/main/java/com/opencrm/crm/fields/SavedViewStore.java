@@ -53,7 +53,7 @@ public class SavedViewStore {
     public SavedViewStore(NamedParameterJdbcTemplate jdbc, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
-        this.rowMapper = (rs, rowNum) -> {
+        this.rowMapper = (rs, _) -> {
             String sortKey = rs.getString("sort_key");
             return new Row(
                     rs.getLong("id"),

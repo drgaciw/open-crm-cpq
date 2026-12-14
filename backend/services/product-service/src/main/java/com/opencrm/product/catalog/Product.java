@@ -25,6 +25,8 @@ import java.util.Set;
 @AllArgsConstructor
 @SuperBuilder
 public class Product extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 948205709239098958L;
 
     @Column(name = "sku", nullable = false, unique = true, length = 100)
     private String sku;

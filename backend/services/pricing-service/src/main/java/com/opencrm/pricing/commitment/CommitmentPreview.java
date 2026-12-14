@@ -1,7 +1,6 @@
 package com.opencrm.pricing.commitment;
 
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.pricing.ratetier.RateTierBreakdownDto;
 import com.opencrm.pricing.ratetier.RateTierEvaluator;
 import com.opencrm.pricing.ratetier.RateTierEvaluator.ScheduleSnapshot;
 import com.opencrm.pricing.ratetier.RateTierEvaluator.TierSpec;
@@ -36,18 +35,20 @@ public class CommitmentPreview {
         if (tenant == null || tenant.isBlank()) {
             throw new BusinessException("Verified tenant required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
         }
-        require(request != null && request.estimates() != null && !request.estimates().isEmpty(),
-                "Usage estimates required");
+        if (request == null || request.estimates() == null || request.estimates().isEmpty()) {
+            throw MinimumSpend.invalid("Usage estimates required");
+        }
         Agreement terms = request.agreement();
         validate(terms);
         var low = new ArrayList<Charge>();
         var expected = new ArrayList<Charge>();
         var high = new ArrayList<Charge>();
         for (Estimate e : request.estimates()) {
-            require(e != null && key(e.scheduleId()) && e.scheduleVersion() > 0 && key(e.fee())
-                    && nonNegative(e.low()) && nonNegative(e.expected()) && nonNegative(e.high())
-                    && e.low().compareTo(e.expected()) <= 0 && e.expected().compareTo(e.high()) <= 0,
-                    "Ordered low, expected and high quantities and a schedule pin are required");
+            if (e == null || !key(e.scheduleId()) || e.scheduleVersion() <= 0 || !key(e.fee())
+                    || !nonNegative(e.low()) || !nonNegative(e.expected()) || !nonNegative(e.high())
+                    || e.low().compareTo(e.expected()) > 0 || e.expected().compareTo(e.high()) > 0) {
+                throw MinimumSpend.invalid("Ordered low, expected and high quantities and a schedule pin are required");
+            }
             var rate = rates.getByUuid(tenant, e.scheduleId());
             require(tenant.equals(rate.tenantId()) && terms.currency().equals(rate.currencyCode())
                     && e.scheduleVersion() == rate.scheduleVersion() && !terms.start().isBefore(rate.validFrom())
@@ -68,7 +69,7 @@ public class CommitmentPreview {
 
     private static Charge rate(ScheduleSnapshot schedule, String fee, BigDecimal quantity, Agreement terms) {
         var rated = RateTierEvaluator.evaluate(schedule, quantity, terms.start());
-        var tiers = rated.tierBreakdowns().stream().map(RateTierBreakdownDto::tierAmount).toList();
+        var tiers = rated.tierBreakdowns().stream().map(rateTierBreakdown -> rateTierBreakdown.tierAmount()).toList();
         return new Charge(schedule.scheduleUuid(), schedule.productExternalId(), fee, terms.start(),
                 schedule.currencyCode(), schedule.scheduleUuid(), schedule.scheduleVersion(),
                 tiers.isEmpty() ? List.of(rated.totalAmount()) : tiers);

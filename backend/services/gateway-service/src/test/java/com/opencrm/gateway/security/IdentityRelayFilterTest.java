@@ -119,7 +119,7 @@ class IdentityRelayFilterTest {
     @DisplayName("a session whose token cannot be renewed gets 401 and the login hint; nothing is forwarded")
     void unrenewableSessionAsksForLogin() {
         ReactiveOAuth2AuthorizedClientManager clients =
-                request -> Mono.error(new ClientAuthorizationRequiredException("entra"));
+                _ -> Mono.error(new ClientAuthorizationRequiredException("entra"));
         OAuth2AuthenticationToken session = new OAuth2AuthenticationToken(
                 new DefaultOAuth2User(AuthorityUtils.NO_AUTHORITIES, Map.of("sub", "alice"), "sub"),
                 AuthorityUtils.NO_AUTHORITIES, "entra");
@@ -137,7 +137,7 @@ class IdentityRelayFilterTest {
     @DisplayName("an OAuth2 error raised further down the chain is not turned into a login request")
     void downstreamErrorsAreNotLoginRequests() {
         ServerWebExchange exchange = as(null);
-        GatewayFilterChain failing = forwardedExchange ->
+        GatewayFilterChain failing = _ ->
                 Mono.error(new ClientAuthorizationRequiredException("some-other-client"));
 
         assertThatThrownBy(() -> new IdentityRelayFilter(null, "/oauth2/authorization/entra")

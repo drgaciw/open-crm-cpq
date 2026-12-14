@@ -18,6 +18,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class ConfigurationRule extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 7862510948241281008L;
 
     @Column(name = "name", nullable = false)
     private String name;

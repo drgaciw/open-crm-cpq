@@ -111,16 +111,16 @@ class WinLossForecastServiceTest {
         assertThat(summary.averageWinCycleDays()).isEqualByComparingTo("16.67");
         assertThat(summary.averageLossCycleDays()).isEqualByComparingTo("20.00");
 
-        assertThat(summary.byAmountBand()).extracting(CorrelationBucket::dimensionValue)
+        assertThat(summary.byAmountBand()).extracting(correlationBucket -> correlationBucket.dimensionValue())
                 .containsExactly("SMALL", "MID", "ENTERPRISE", "UNCONVERTED");
         CorrelationBucket unconvertedBand = summary.byAmountBand().get(3);
         assertThat(unconvertedBand.wonCount()).isEqualTo(1);
         assertThat(unconvertedBand.wonBaseAmount()).isEqualByComparingTo("0.00");
         assertThat(unconvertedBand.unconvertedCount()).isEqualTo(1);
 
-        assertThat(summary.byOwner()).extracting(CorrelationBucket::dimensionValue)
+        assertThat(summary.byOwner()).extracting(correlationBucket -> correlationBucket.dimensionValue())
                 .containsExactly("owner-1", "owner-2", "unassigned");
-        assertThat(summary.bySegment()).extracting(CorrelationBucket::dimensionValue)
+        assertThat(summary.bySegment()).extracting(correlationBucket -> correlationBucket.dimensionValue())
                 .containsExactly("FinTech", "Manufacturing");
         assertThat(summary.byLossReason()).containsExactly(
                 new LossReasonBucket("Price", 1, new BigDecimal("25000.00"), 0));

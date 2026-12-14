@@ -34,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -281,7 +280,7 @@ class QuoteLineCompositionTest {
             service.removeLineItem(QUOTE_ID, 31L);
 
             assertThat(second.isDeleted()).isTrue();
-            assertThat(List.of(first, second, third)).extracting(QuoteLineItem::getLineNumber)
+            assertThat(List.of(first, second, third)).extracting(quoteLineItem -> quoteLineItem.getLineNumber())
                     .containsExactly(1, 2, 3);
             verifyNoInteractions(outbox);
         }
@@ -307,10 +306,10 @@ class QuoteLineCompositionTest {
             assertThat(first.getGroupName()).isEqualTo("Hardware");
             assertThat(second.getGroupName()).isNull();
             assertThat(third.getGroupName()).isEqualTo("Hardware");
-            assertThat(List.of(first, second, third)).extracting(QuoteLineItem::getLineNumber)
+            assertThat(List.of(first, second, third)).extracting(quoteLineItem -> quoteLineItem.getLineNumber())
                     .containsExactly(1, 2, 4);
             assertThat(third.getSortOrder()).isEqualTo(7);
-            assertThat(result).extracting(QuoteLineItemDto::getGroupName)
+            assertThat(result).extracting(quoteLineItem -> quoteLineItem.getGroupName())
                     .containsExactly("Hardware", null, "Hardware");
             verifyNoInteractions(outbox);
         }

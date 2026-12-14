@@ -1,8 +1,5 @@
 package com.opencrm.product.attribute;
 
-import com.opencrm.product.catalog.Product;
-import com.opencrm.product.catalog.ProductType;
-import com.opencrm.product.catalog.ProductCategory;
 import com.opencrm.product.catalog.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +14,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)

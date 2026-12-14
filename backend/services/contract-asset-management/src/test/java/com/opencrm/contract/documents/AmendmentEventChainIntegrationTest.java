@@ -36,7 +36,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -74,8 +74,11 @@ class AmendmentEventChainIntegrationTest {
     private static final String AUDIT_GROUP = "bc-20-01-audit";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -105,19 +108,19 @@ class AmendmentEventChainIntegrationTest {
     @Test
     void acS21_appendAssignsNextSequenceAndCommitsWithTheStateChange() {
         UUID documentId = seed(null, null);
-        tx.executeWithoutResult(status -> {
+        tx.executeWithoutResult(_ -> {
             AmendmentDocument document = documents.findById(documentId).orElseThrow();
             document.setStatus(AmendmentDocumentStatus.IN_REVIEW);
             writer.append(command(documentId, "AmendmentDrafted", null,
                     AmendmentDocumentStatus.DRAFT, AmendmentDocumentStatus.IN_REVIEW));
         });
-        tx.executeWithoutResult(status -> writer.append(command(documentId, "AmendmentSubmitted", UUID.randomUUID(),
+        tx.executeWithoutResult(_ -> writer.append(command(documentId, "AmendmentSubmitted", UUID.randomUUID(),
                 AmendmentDocumentStatus.IN_REVIEW, AmendmentDocumentStatus.IN_REVIEW)));
 
         List<AmendmentDocumentEvent> chain = chain(documentId);
         assertThat(documents.findById(documentId).orElseThrow().getStatus())
                 .isEqualTo(AmendmentDocumentStatus.IN_REVIEW);
-        assertThat(chain).extracting(AmendmentDocumentEvent::getSeqNo).containsExactly(1L, 2L);
+        assertThat(chain).extracting(amendmentDocumentEvent -> amendmentDocumentEvent.getSeqNo()).containsExactly(1L, 2L);
         assertThat(chain.get(0).getPrevHash()).isEqualTo(AmendmentEventHasher.GENESIS_PREV_HASH);
         assertThat(chain.get(1).getPrevHash()).isEqualTo(chain.get(0).getContentHash());
         assertThat(chain.get(0).getContentHash()).isEqualTo(AmendmentEventHasher.contentHash(chain.get(0)));
@@ -142,7 +145,7 @@ class AmendmentEventChainIntegrationTest {
                         failure.compareAndSet(null, new AssertionError("start timeout"));
                         return;
                     }
-                    tx.executeWithoutResult(status -> writer.append(command(
+                    tx.executeWithoutResult(_ -> writer.append(command(
                             documentId, "Concurrent" + n, UUID.randomUUID(), null, null)));
                 } catch (Throwable thrown) {
                     failure.compareAndSet(null, thrown);
@@ -160,7 +163,7 @@ class AmendmentEventChainIntegrationTest {
         }
 
         List<AmendmentDocumentEvent> chain = chain(documentId);
-        assertThat(chain).extracting(AmendmentDocumentEvent::getSeqNo).containsExactly(1L, 2L);
+        assertThat(chain).extracting(amendmentDocumentEvent -> amendmentDocumentEvent.getSeqNo()).containsExactly(1L, 2L);
         assertThat(chain.get(1).getPrevHash()).isEqualTo(chain.get(0).getContentHash());
         assertThat(verifier.verify(documentId)).isEmpty();
     }
@@ -168,7 +171,7 @@ class AmendmentEventChainIntegrationTest {
     @Test
     void acS23_rolledBackStateChangeLeavesNoEvent() {
         UUID documentId = seed(null, null);
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> {
             documents.findById(documentId).orElseThrow().setStatus(AmendmentDocumentStatus.IN_REVIEW);
             writer.append(command(documentId, "RolledBack", UUID.randomUUID(),
                     AmendmentDocumentStatus.DRAFT, AmendmentDocumentStatus.IN_REVIEW));
@@ -209,7 +212,7 @@ class AmendmentEventChainIntegrationTest {
         assertThat(gap.kind()).isEqualTo(AmendmentChainBreak.Kind.GAP);
 
         assertThat(verifier.verifyAll().breaks())
-                .extracting(AmendmentChainBreak::documentId, AmendmentChainBreak::seqNo, AmendmentChainBreak::kind)
+                .extracting(amendmentChainBreak -> amendmentChainBreak.documentId(), amendmentChainBreak -> amendmentChainBreak.seqNo(), amendmentChainBreak -> amendmentChainBreak.kind())
                 .contains(
                         tuple(tampered, 2L, AmendmentChainBreak.Kind.CONTENT_HASH_MISMATCH),
                         tuple(gapped, 2L, AmendmentChainBreak.Kind.GAP));
@@ -219,9 +222,9 @@ class AmendmentEventChainIntegrationTest {
     void acS25_outboxReplayKeepsStableEventIdAndInboxDedup() {
         UUID sourceEventId = UUID.randomUUID();
         UUID documentId = seed(4, "C-100-A004");
-        AmendmentDocumentEvent appended = tx.execute(status -> writer.append(command(
+        AmendmentDocumentEvent appended = tx.execute(_ -> writer.append(command(
                 documentId, "AmendmentExecuted", sourceEventId, null, AmendmentDocumentStatus.EXECUTED)));
-        AmendmentDocumentEvent again = tx.execute(status -> writer.append(command(
+        AmendmentDocumentEvent again = tx.execute(_ -> writer.append(command(
                 documentId, "AmendmentExecuted", sourceEventId, null, AmendmentDocumentStatus.EXECUTED)));
 
         assertThat(again.getEventId()).isEqualTo(appended.getEventId());
@@ -253,8 +256,8 @@ class AmendmentEventChainIntegrationTest {
                 "\"eventId\":\"" + eventId + "\"");
         assertThat(payload).doesNotContain("orderId", "sagaId", "commandId", "fulfilment");
 
-        Boolean firstDelivery = tx.execute(status -> inbox.claimKey(AUDIT_GROUP, eventId));
-        Boolean redelivery = tx.execute(status -> inbox.claimKey(AUDIT_GROUP, eventId));
+        Boolean firstDelivery = tx.execute(_ -> inbox.claimKey(AUDIT_GROUP, eventId));
+        Boolean redelivery = tx.execute(_ -> inbox.claimKey(AUDIT_GROUP, eventId));
         assertThat(firstDelivery).isTrue();
         assertThat(redelivery).isFalse();
         assertThat(jdbc.queryForObject(
@@ -267,7 +270,7 @@ class AmendmentEventChainIntegrationTest {
     private void appendThree(UUID documentId, String prefix) {
         for (int seq = 1; seq <= 3; seq++) {
             int n = seq;
-            tx.executeWithoutResult(status -> writer.append(command(
+            tx.executeWithoutResult(_ -> writer.append(command(
                     documentId, prefix + n, UUID.randomUUID(), null, null)));
         }
     }
@@ -284,7 +287,7 @@ class AmendmentEventChainIntegrationTest {
     private List<AmendmentDocumentEvent> chain(UUID documentId) {
         return events.findAll().stream()
                 .filter(event -> documentId.equals(event.getDocumentId()))
-                .sorted(Comparator.comparing(AmendmentDocumentEvent::getSeqNo))
+                .sorted(Comparator.comparing((AmendmentDocumentEvent amendmentDocumentEvent) -> amendmentDocumentEvent.getSeqNo()))
                 .toList();
     }
 
@@ -331,7 +334,7 @@ class AmendmentEventChainIntegrationTest {
         UUID tenantId = UUID.randomUUID();
         UUID contractId = UUID.randomUUID();
         UUID documentId = UUID.randomUUID();
-        tx.executeWithoutResult(status -> {
+        tx.executeWithoutResult(_ -> {
             contracts.save(ContractHeader.builder()
                     .id(contractId)
                     .tenantId(tenantId)
@@ -387,7 +390,7 @@ class AmendmentEventChainIntegrationTest {
         return documentId;
     }
 
-    private static String schemaUrl(PostgreSQLContainer<?> postgres) {
+    private static String schemaUrl(PostgreSQLContainer postgres) {
         String url = postgres.getJdbcUrl();
         return url + (url.contains("?") ? "&" : "?") + "currentSchema=contract";
     }

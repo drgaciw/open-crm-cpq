@@ -166,7 +166,7 @@ public class JdbcLicenceDeterminationRepository implements LicenceDeterminationR
                 .orElseThrow(() -> new LicenceDeterminationNotFoundException(orderId));
     }
 
-    private static final RowMapper<LicenceRule> RULE_ROW_MAPPER = (rs, rowNum) -> new LicenceRule(
+    private static final RowMapper<LicenceRule> RULE_ROW_MAPPER = (rs, _) -> new LicenceRule(
             rs.getObject("id", UUID.class),
             rs.getString("tenant_id"),
             rs.getString("rule_code"),
@@ -182,7 +182,7 @@ public class JdbcLicenceDeterminationRepository implements LicenceDeterminationR
             toInstant(rs, "created_at")
     );
 
-    private static final RowMapper<OrderLicenceDetermination> DETERMINATION_ROW_MAPPER = (rs, rowNum) ->
+    private static final RowMapper<OrderLicenceDetermination> DETERMINATION_ROW_MAPPER = (rs, _) ->
             new OrderLicenceDetermination(
                     rs.getObject("id", UUID.class),
                     rs.getString("tenant_id"),

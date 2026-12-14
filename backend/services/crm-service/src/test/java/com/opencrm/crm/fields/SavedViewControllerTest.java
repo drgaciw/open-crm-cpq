@@ -102,7 +102,7 @@ class SavedViewControllerTest {
                         .content("""
                                 {"entity":"ORGANIZATION","name":"","visibility":"PRIVATE","columns":[]}
                                 """))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
 
         verifyNoInteractions(savedViewService);
     }

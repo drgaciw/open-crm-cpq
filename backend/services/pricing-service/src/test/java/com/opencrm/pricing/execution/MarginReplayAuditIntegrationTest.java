@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -67,8 +67,11 @@ import static org.mockito.Mockito.when;
 class MarginReplayAuditIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private static final Clock CLOCK = Clock.fixed(
@@ -78,7 +81,7 @@ class MarginReplayAuditIntegrationTest {
     private PricingAuditLogRepository auditLogRepository;
     private final AtomicReference<String> seatCost = new AtomicReference<>("10.48");
     private final AtomicReference<Long> seatVersion = new AtomicReference<>(1L);
-    private final CostBasisLookup lookup = (product, effectiveOn, pricedOn) -> Optional.of(new UnitCost(product, "seat",
+    private final CostBasisLookup lookup = (product, _, _) -> Optional.of(new UnitCost(product, "seat",
             new BigDecimal(seatCost.get()), "USD", LocalDate.of(2026, 10, 1), seatVersion.get(),
             Map.of(CostComponent.DIRECT, new BigDecimal(seatCost.get()))));
 
@@ -111,7 +114,7 @@ class MarginReplayAuditIntegrationTest {
                 jdbc.query("SELECT uuid, quote_external_id, input_snapshot, output_snapshot, waterfall_trace "
                                 + "FROM pricing.pricing_audit_log WHERE quote_external_id = ? "
                                 + "AND waterfall_trace LIKE ? ORDER BY executed_at DESC, id DESC LIMIT 20",
-                        (rs, row) -> PricingAuditLog.builder().uuid(rs.getString(1)).quoteExternalId(rs.getString(2))
+                        (rs, _) -> PricingAuditLog.builder().uuid(rs.getString(1)).quoteExternalId(rs.getString(2))
                                 .inputSnapshot(rs.getString(3)).outputSnapshot(rs.getString(4))
                                 .waterfallTrace(rs.getString(5)).build(),
                         (Object) invocation.getArgument(0), invocation.getArgument(1) + "%"));

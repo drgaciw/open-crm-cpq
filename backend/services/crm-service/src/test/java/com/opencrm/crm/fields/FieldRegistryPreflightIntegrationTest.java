@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.Container;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 import java.math.BigDecimal;
@@ -23,7 +23,7 @@ class FieldRegistryPreflightIntegrationTest {
 
     @Test
     void recognizesCleanV20ThenOfficialV21ReadyForV22() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway latest = flyway(database);
             migrateTo(latest, "20");
@@ -46,7 +46,7 @@ class FieldRegistryPreflightIntegrationTest {
 
     @Test
     void blocksFixtureAndManualNameCollisionsWithoutAdoptingObjects() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             migrateTo(flyway(database), "20");
             JdbcTemplate jdbc = jdbc(database);
@@ -68,7 +68,7 @@ class FieldRegistryPreflightIntegrationTest {
 
     @Test
     void blocksWrongChecksumAndIncompleteTablesWithoutRepairingHistory() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             migrateTo(flyway(database), "21");
             JdbcTemplate jdbc = jdbc(database);
@@ -96,7 +96,7 @@ class FieldRegistryPreflightIntegrationTest {
 
     @Test
     void blocksRetiredCandidateHistoryWithoutAdoptingIt() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             migrateTo(flyway(database), "21");
             JdbcTemplate jdbc = jdbc(database);
@@ -117,7 +117,7 @@ class FieldRegistryPreflightIntegrationTest {
 
     @Test
     void countsIncompatibleV21RowsWithoutRevealingOrChangingThem() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             migrateTo(flyway(database), "21");
             JdbcTemplate jdbc = jdbc(database);
@@ -164,7 +164,7 @@ class FieldRegistryPreflightIntegrationTest {
 
     @Test
     void recognizesCanonicalV22AndRejectsItsWrongChecksum() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway latest = flyway(database);
             migrateTo(latest, "21");
@@ -214,7 +214,7 @@ class FieldRegistryPreflightIntegrationTest {
 
     @Test
     void refusesMissingV20History() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
 
             assertBlocked(probe(database), "CRM_V21_BLOCKED_NO_V20_HISTORY");
@@ -222,7 +222,7 @@ class FieldRegistryPreflightIntegrationTest {
         }
     }
 
-    private static Flyway flyway(PostgreSQLContainer<?> database) {
+    private static Flyway flyway(PostgreSQLContainer database) {
         return Flyway.configure().dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
                 .schemas("crm").locations("classpath:db/migration")
                 .placeholders(Map.of("crm_base_currency", "USD")).load();
@@ -241,7 +241,7 @@ class FieldRegistryPreflightIntegrationTest {
                 """, Long.class, tenant, key, type);
     }
 
-    private static JdbcTemplate jdbc(PostgreSQLContainer<?> database) {
+    private static JdbcTemplate jdbc(PostgreSQLContainer database) {
         var dataSource = new PGSimpleDataSource();
         dataSource.setUrl(database.getJdbcUrl());
         dataSource.setUser(database.getUsername());
@@ -249,7 +249,7 @@ class FieldRegistryPreflightIntegrationTest {
         return new JdbcTemplate(dataSource);
     }
 
-    private static Container.ExecResult probe(PostgreSQLContainer<?> database) throws Exception {
+    private static Container.ExecResult probe(PostgreSQLContainer database) throws Exception {
         database.copyFileToContainer(MountableFile.forHostPath(Path.of("src/main/ops/field-registry-v21-preflight.sql")),
                 CONTAINER_SCRIPT);
         return database.execInContainer("psql", "-X", "--no-password", "--username", database.getUsername(),

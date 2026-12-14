@@ -1,7 +1,6 @@
 package com.opencrm.quote.quote;
 
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 
 /**
  * Entra {@code account_id} claim of the current user token (ADR-016).
@@ -15,9 +14,9 @@ public final class QuoteAccountResolver {
 
     public static String currentAccountId() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getAccountId)
+                .map(userContext -> userContext.getAccountId())
                 .filter(value -> !value.isBlank())
-                .map(String::strip)
+                .map(text -> text.strip())
                 .orElse(null);
     }
 }

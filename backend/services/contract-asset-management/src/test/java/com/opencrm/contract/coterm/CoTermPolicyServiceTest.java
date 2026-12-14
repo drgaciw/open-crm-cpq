@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
-import java.lang.reflect.RecordComponent;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
@@ -85,7 +84,7 @@ class CoTermPolicyServiceTest {
 
         // Zero mergedFromIds component on response DTO
         assertThat(Arrays.stream(CoTermEvaluationResponse.class.getRecordComponents())
-                .map(RecordComponent::getName))
+                .map(recordComponent -> recordComponent.getName()))
                 .noneMatch(name -> name.toLowerCase().contains("mergedfrom"));
     }
 

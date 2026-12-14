@@ -76,10 +76,10 @@ class EvidenceChainServiceTest {
         assertThat(chain.quoteId()).isEqualTo(QUOTE_ID);
         assertThat(chain.quoteNumber()).isEqualTo("Q-EVID-1");
         assertThat(chain.complete()).isTrue();
-        assertThat(chain.links()).extracting(EvidenceLink::stage).containsExactly(
+        assertThat(chain.links()).extracting(evidenceLink -> evidenceLink.stage()).containsExactly(
                 EvidenceStage.CONFIGURATION, EvidenceStage.CALCULATION, EvidenceStage.CALCULATION,
                 EvidenceStage.DECISION, EvidenceStage.DOCUMENT);
-        assertThat(chain.links()).extracting(EvidenceLink::sequence).containsExactly(1, 2, 3, 4, 5);
+        assertThat(chain.links()).extracting(evidenceLink -> evidenceLink.sequence()).containsExactly(1, 2, 3, 4, 5);
         assertThat(chain.links()).allMatch(l -> l.status() == EvidenceStatus.PRESENT);
         // calculations are ordered by when they ran, not by the order pricing returned them
         assertThat(chain.links().get(1).reference()).isEqualTo("pricing-audit:11");
@@ -104,7 +104,7 @@ class EvidenceChainServiceTest {
         EvidenceChainDto chain = service.getEvidenceChain(QUOTE_ID);
 
         assertThat(chain.complete()).isFalse();
-        assertThat(chain.links()).extracting(EvidenceLink::stage).containsExactly(
+        assertThat(chain.links()).extracting(evidenceLink -> evidenceLink.stage()).containsExactly(
                 EvidenceStage.CONFIGURATION, EvidenceStage.CALCULATION, EvidenceStage.DECISION, EvidenceStage.DOCUMENT);
         assertThat(chain.links()).allMatch(l -> l.status() == EvidenceStatus.MISSING);
         assertThat(chain.links()).allMatch(l -> l.detail() != null && !l.detail().isBlank());
@@ -123,7 +123,7 @@ class EvidenceChainServiceTest {
         EvidenceChainDto chain = service.getEvidenceChain(QUOTE_ID);
 
         assertThat(chain.complete()).isFalse();
-        assertThat(chain.links()).extracting(EvidenceLink::status).containsExactly(
+        assertThat(chain.links()).extracting(evidenceLink -> evidenceLink.status()).containsExactly(
                 EvidenceStatus.MISSING, EvidenceStatus.MISSING, EvidenceStatus.NOT_REQUIRED, EvidenceStatus.PRESENT);
         assertThat(chain.links().get(0).detail()).contains("no configuration");
         assertThat(chain.links().get(1).detail()).contains("no replayable calculation trace");
@@ -142,7 +142,7 @@ class EvidenceChainServiceTest {
         EvidenceChainDto chain = service.getEvidenceChain(QUOTE_ID);
 
         assertThat(chain.complete()).isFalse();
-        assertThat(chain.links()).extracting(EvidenceLink::status).containsExactly(
+        assertThat(chain.links()).extracting(evidenceLink -> evidenceLink.status()).containsExactly(
                 EvidenceStatus.PRESENT, EvidenceStatus.UNAVAILABLE, EvidenceStatus.UNAVAILABLE, EvidenceStatus.PRESENT);
     }
 

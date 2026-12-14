@@ -180,7 +180,7 @@ class DecisionServiceA7A3AcceptanceTest {
         });
         verify(taskRepo, never()).saveAndFlush(any());
 
-        tx.executeWithoutResult(status -> taskService.enqueueAfterCommit(enqueueReq));
+        tx.executeWithoutResult(_ -> taskService.enqueueAfterCommit(enqueueReq));
         verify(taskRepo, times(1)).saveAndFlush(any());
 
         // Saturated queue records DROPPED_SATURATION without throwing
@@ -190,7 +190,7 @@ class DecisionServiceA7A3AcceptanceTest {
         assertThat(spendRepo.findById(TENANT_A, saturated.saturationAuditId()))
                 .isPresent()
                 .get()
-                .extracting(AgentSpendReservationRow::status)
+                .extracting(agentSpendReservationRow -> agentSpendReservationRow.status())
                 .isEqualTo(SpendReservationStatus.DROPPED_SATURATION);
 
         // Cross-tenant task lookup returns empty
@@ -353,7 +353,7 @@ class DecisionServiceA7A3AcceptanceTest {
                             || r.status() == SpendReservationStatus.UNCERTAIN_HELD)
                     .map(r -> (r.actualCostUsd() != null ? r.actualCostUsd() : r.reservedCostUsd())
                             .add(r.gatewayFeeUsd()))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         }
 
         @Override
@@ -374,6 +374,9 @@ class DecisionServiceA7A3AcceptanceTest {
     }
 
     private static final class SyncTxManager extends AbstractPlatformTransactionManager {
+        @java.io.Serial
+        private static final long serialVersionUID = 3577277238112418395L;
+
         SyncTxManager() {
             setTransactionSynchronization(SYNCHRONIZATION_ALWAYS);
         }

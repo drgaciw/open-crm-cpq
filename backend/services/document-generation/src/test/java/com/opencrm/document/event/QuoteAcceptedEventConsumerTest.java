@@ -17,7 +17,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,7 +68,7 @@ class QuoteAcceptedEventConsumerTest {
 
         verify(documentGenerationService, never()).generateDocumentAsync(any());
         assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
-        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        TransactionSynchronizationManager.getSynchronizations().forEach(transactionSynchronization -> transactionSynchronization.afterCommit());
         verify(documentGenerationService).generateDocumentAsync(41L);
     }
 

@@ -71,7 +71,7 @@ final class PricingStages {
     private static Output tierVolume(State state, LineInputs inputs) {
         Optional<VolumeTier> tier = inputs.volumeTiers().stream()
                 .filter(candidate -> candidate.fromQuantity() <= inputs.quantity())
-                .max(Comparator.comparingInt(VolumeTier::fromQuantity));
+                .max(Comparator.comparingInt((VolumeTier volumeTier) -> volumeTier.fromQuantity()));
         if (tier.isEmpty()) {
             return Output.unchanged(state);
         }
@@ -107,7 +107,7 @@ final class PricingStages {
         Set<String> allowed = normalizedAllowedSet(inputs.allowedAdjustments());
 
         List<Adjustment> ordered = inputs.adjustments().stream()
-                .sorted(Comparator.comparingInt(Adjustment::priority).reversed().thenComparing(Adjustment::ruleId))
+                .sorted(Comparator.comparingInt((Adjustment item) -> item.priority()).reversed().thenComparing(item -> item.ruleId()))
                 .toList();
 
         List<Adjustment> permitted = new ArrayList<>();
@@ -140,7 +140,7 @@ final class PricingStages {
         Map<String, List<Adjustment>> grouped = new LinkedHashMap<>();
         for (Adjustment adj : permitted) {
             if (adj.exclusivityGroup() != null) {
-                grouped.computeIfAbsent(adj.exclusivityGroup(), k -> new ArrayList<>()).add(adj);
+                grouped.computeIfAbsent(adj.exclusivityGroup(), _ -> new ArrayList<>()).add(adj);
             }
         }
 

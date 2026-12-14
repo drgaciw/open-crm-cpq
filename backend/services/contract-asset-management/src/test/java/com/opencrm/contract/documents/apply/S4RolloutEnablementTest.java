@@ -147,9 +147,9 @@ class S4RolloutEnablementTest {
         assertThat(result.replayed()).isFalse();
         assertThat(result.status()).isEqualTo(AmendmentDocumentStatus.APPLY_BLOCKED);
         assertThat(result.unitOutcomes()).extracting(
-                        ApplyResult.UnitOutcome::unitId,
-                        ApplyResult.UnitOutcome::outcome,
-                        ApplyResult.UnitOutcome::reason)
+                        unitOutcome -> unitOutcome.unitId(),
+                        unitOutcome -> unitOutcome.outcome(),
+                        unitOutcome -> unitOutcome.reason())
                 .containsExactly(
                         tuple(1, ApplicationUnitStatus.BLOCKED.name(), "V3"),
                         tuple(2, ApplicationUnitStatus.BLOCKED.name(), "DIGEST_CONFLICT"));

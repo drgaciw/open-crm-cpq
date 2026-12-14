@@ -72,11 +72,14 @@ class ScopedEligibilityMigrationIntegrationTest {
     private static final String TENANT_B = "22222222-2222-4222-8222-222222222222";
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig()
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig()
                     .withMemory(256L * 1024 * 1024)
                     .withMemorySwap(256L * 1024 * 1024)
                     .withNanoCPUs(1_000_000_000L));
+    }
 
     private static AnnotationConfigApplicationContext appContext;
     private static JdbcTemplate jdbc;

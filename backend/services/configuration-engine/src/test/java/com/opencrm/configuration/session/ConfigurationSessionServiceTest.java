@@ -100,7 +100,6 @@ class ConfigurationSessionServiceTest {
                 .thenAnswer(inv -> dto(inv.getArgument(0)));
         lenient().when(sessionMapper.toDtoList(anyList()))
                 .thenAnswer(inv -> {
-                    @SuppressWarnings("unchecked")
                     List<ConfigurationSession> sessions = inv.getArgument(0);
                     return sessions.stream().map(ConfigurationSessionServiceTest::dto).toList();
                 });
@@ -477,7 +476,7 @@ class ConfigurationSessionServiceTest {
         when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.of(List.of(
                 ConfigurationViolation.builder().ruleType("REQUIRES").description("30 requires 70").build())));
         // before the change: 30, 40, 60 are offered; after selecting 30: 60 stays, 40 is now excluded, 50 unlocked
-        when(constraintSolver.availableOptionIds(any())).thenReturn(List.of(30L, 40L, 60L), List.of(60L, 50L));
+        when(constraintSolver.availableOptionIds(any())).thenReturn(List.of(30L, 40L, 60L)).thenReturn(List.of(60L, 50L));
 
         ConfigurationSessionDto result = sessionService.addSelection(1L, "addon", "30");
 
@@ -497,7 +496,7 @@ class ConfigurationSessionServiceTest {
         when(sessionRepository.findById(1L)).thenReturn(Optional.of(session));
         when(sessionRepository.save(any())).thenReturn(session);
         when(constraintSolver.evaluate(any())).thenReturn(ConfigurationValidationResult.ok());
-        when(constraintSolver.availableOptionIds(any())).thenReturn(List.of(60L, 50L), List.of(30L, 40L, 60L));
+        when(constraintSolver.availableOptionIds(any())).thenReturn(List.of(60L, 50L)).thenReturn(List.of(30L, 40L, 60L));
 
         ConfigurationSessionDto result = sessionService.removeSelection(1L, "addon");
 
@@ -538,7 +537,7 @@ class ConfigurationSessionServiceTest {
         AtomicReference<String> correlationInScope = new AtomicReference<>();
         doAnswer(invocation -> {
             payload.set(invocation.getArgument(3));
-            correlationInScope.set(EventCorrelation.current().map(EventCorrelation.Context::correlationId).orElse(null));
+            correlationInScope.set(EventCorrelation.current().map(context -> context.correlationId()).orElse(null));
             return null;
         }).when(outboxEventPublisher).publish(
                 eq("ConfigurationSession"), eq("1"), eq(EventContractRegistry.CONFIGURATION_OPTION_SELECTED_V1), any());

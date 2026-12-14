@@ -17,7 +17,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -49,8 +49,11 @@ class AssetActivationConsumerIntegrationTest {
     private static final String AMENDED_LINE = "11111111-1111-4111-8111-000000000207";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -88,7 +91,7 @@ class AssetActivationConsumerIntegrationTest {
         assertThat(EventContractRegistry.ASSET_AUDIT_RECORDED_V1.eventType()).isEqualTo("AssetAuditRecorded");
         assertThat(EventContractRegistry.ASSET_AUDIT_RECORDED_V1.topic()).isEqualTo(KafkaTopics.ASSET_AUDIT);
 
-        new TransactionTemplate(transactions).executeWithoutResult(status ->
+        new TransactionTemplate(transactions).executeWithoutResult(_ ->
                 jdbc.update("update subscriptions set status = 'ACTIVE' where id = ?", subscriptionId));
 
         QuoteAcceptedEvent amendment = amendment(sale.getCustomerId(), "SUB-" + saleQuoteId);

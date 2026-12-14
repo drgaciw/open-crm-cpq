@@ -70,7 +70,7 @@ public class AssetLifecycleReadiness {
             return Set.of();
         }
         return Arrays.stream(raw.split(","))
-                .map(String::trim)
+                .map(text -> text.trim())
                 .filter(token -> !token.isEmpty())
                 .map(token -> token.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toUnmodifiableSet());

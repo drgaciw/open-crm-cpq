@@ -31,8 +31,6 @@ services:
     url: http://localhost:8082
   product:
     url: http://localhost:8083
-  gateway:
-    url: http://localhost:8080
   approval-routing:
     url: http://localhost:8085
 

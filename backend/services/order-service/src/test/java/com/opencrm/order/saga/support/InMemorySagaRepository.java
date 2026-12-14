@@ -118,7 +118,7 @@ public class InMemorySagaRepository implements SagaRepository {
     public synchronized List<SagaInstance> findByStateAndTenantId(SagaState state, String tenantId) {
         return byId.values().stream()
                 .filter(s -> s.state() == state && Objects.equals(s.tenantId(), tenantId))
-                .sorted(Comparator.comparing(SagaInstance::createdAt).thenComparing(SagaInstance::id))
+                .sorted(Comparator.comparing((SagaInstance sagaInstance) -> sagaInstance.createdAt()).thenComparing(sagaInstance -> sagaInstance.id()))
                 .toList();
     }
 
@@ -130,8 +130,8 @@ public class InMemorySagaRepository implements SagaRepository {
         return byId.values().stream()
                 .filter(s -> Objects.equals(s.tenantId(), tenantId))
                 .filter(s -> stateFilter == null || s.state() == stateFilter)
-                .sorted(Comparator.comparing(SagaInstance::updatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(SagaInstance::id))
+                .sorted(Comparator.comparing((SagaInstance sagaInstance) -> sagaInstance.updatedAt(), Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(sagaInstance -> sagaInstance.id()))
                 .toList();
     }
 
@@ -139,7 +139,7 @@ public class InMemorySagaRepository implements SagaRepository {
     public synchronized List<SagaInstance> leaseDueSagasForSweep(Instant now, int batchSize) {
         return byId.values().stream()
                 .filter(s -> s.state().isActive() && s.deadlineAt() != null && !s.deadlineAt().isAfter(now))
-                .sorted(Comparator.comparing(SagaInstance::deadlineAt).thenComparing(SagaInstance::id))
+                .sorted(Comparator.comparing((SagaInstance sagaInstance) -> sagaInstance.deadlineAt()).thenComparing(sagaInstance -> sagaInstance.id()))
                 .limit(batchSize)
                 .toList();
     }
@@ -148,14 +148,14 @@ public class InMemorySagaRepository implements SagaRepository {
     public synchronized List<SagaInstance> leaseDueRetriesForSweep(Instant now, int batchSize) {
         return byId.values().stream()
                 .filter(s -> s.state().isActive() && s.retryReadyAt() != null && !s.retryReadyAt().isAfter(now))
-                .sorted(Comparator.comparing(SagaInstance::retryReadyAt).thenComparing(SagaInstance::id))
+                .sorted(Comparator.comparing((SagaInstance sagaInstance) -> sagaInstance.retryReadyAt()).thenComparing(sagaInstance -> sagaInstance.id()))
                 .limit(batchSize)
                 .toList();
     }
 
     @Override
     public synchronized boolean bufferHeldReply(SagaStepReply reply, Instant receivedAt) {
-        List<BufferedReply> list = heldRepliesBySaga.computeIfAbsent(reply.sagaId(), k -> new ArrayList<>());
+        List<BufferedReply> list = heldRepliesBySaga.computeIfAbsent(reply.sagaId(), _ -> new ArrayList<>());
         boolean duplicate = list.stream().anyMatch(existing ->
                 existing.reply().direction() == reply.direction()
                         && existing.reply().step() == reply.step()
@@ -174,8 +174,8 @@ public class InMemorySagaRepository implements SagaRepository {
             return List.of();
         }
         return removed.stream()
-                .sorted(Comparator.comparing(BufferedReply::receivedAt))
-                .map(BufferedReply::reply)
+                .sorted(Comparator.comparing((BufferedReply bufferedReply) -> bufferedReply.receivedAt()))
+                .map(bufferedReply -> bufferedReply.reply())
                 .toList();
     }
 
@@ -186,8 +186,8 @@ public class InMemorySagaRepository implements SagaRepository {
             return List.of();
         }
         return list.stream()
-                .sorted(Comparator.comparing(BufferedReply::receivedAt))
-                .map(BufferedReply::reply)
+                .sorted(Comparator.comparing((BufferedReply bufferedReply) -> bufferedReply.receivedAt()))
+                .map(bufferedReply -> bufferedReply.reply())
                 .toList();
     }
 

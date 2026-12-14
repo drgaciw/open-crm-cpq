@@ -118,12 +118,12 @@ class PricingWaterfallStepsTest {
         assertThat(result.getFinancialMetrics().getAcv()).isEqualByComparingTo(flatCase.acv());
 
         List<PricingWaterfallStep> steps = waterfall.getSteps();
-        assertThat(steps).extracting(PricingWaterfallStep::getStepType)
+        assertThat(steps).extracting(step -> step.getStepType())
                 .containsExactly(
                         WaterfallStepType.LIST_PRICE,
                         WaterfallStepType.BASE_PRICE,
                         WaterfallStepType.NET_PRICE);
-        assertThat(steps).extracting(PricingWaterfallStep::getDescription)
+        assertThat(steps).extracting(step -> step.getDescription())
                 .containsExactly(
                         "Sum of line list prices",
                         "Base price",
@@ -156,7 +156,7 @@ class PricingWaterfallStepsTest {
     private void stubPriceBook(String region, JsonNode entriesNode, PricingContext request) {
         Map<String, ProductEntryResolveDto> entries = new HashMap<>();
         if (entriesNode != null && entriesNode.isObject()) {
-            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 JsonNode value = field.getValue();

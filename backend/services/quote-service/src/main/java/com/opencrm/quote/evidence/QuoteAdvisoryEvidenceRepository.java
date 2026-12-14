@@ -24,7 +24,7 @@ public class QuoteAdvisoryEvidenceRepository {
     }
 
     private static RowMapper<QuoteAdvisoryEvidenceRecord> mapper() {
-        return (rs, rowNum) -> new QuoteAdvisoryEvidenceRecord(
+        return (rs, _) -> new QuoteAdvisoryEvidenceRecord(
                 rs.getObject("id", UUID.class),
                 rs.getString("tenant_id"),
                 rs.getObject("quote_id", UUID.class),

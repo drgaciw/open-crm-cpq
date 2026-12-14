@@ -29,6 +29,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class GuidedSellingSelection extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -5391496492654620324L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "session_id", nullable = false)

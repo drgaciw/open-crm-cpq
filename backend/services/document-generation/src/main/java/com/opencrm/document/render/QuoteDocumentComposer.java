@@ -111,6 +111,6 @@ public class QuoteDocumentComposer {
     }
 
     private static BusinessException rejected(String message, String code) {
-        return new BusinessException(message, HttpStatus.UNPROCESSABLE_ENTITY, code);
+        return new BusinessException(message, HttpStatus.UNPROCESSABLE_CONTENT, code);
     }
 }

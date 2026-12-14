@@ -1,0 +1,5 @@
+{
+  "properties": [
+    {"name": "security.csrf.allowed-origins", "type": "java.util.List<java.lang.String>", "description": "Origins allowed by the gateway CSRF origin check."}
+  ]
+}

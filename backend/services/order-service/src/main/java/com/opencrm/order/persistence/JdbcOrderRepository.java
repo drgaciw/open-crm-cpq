@@ -50,7 +50,7 @@ public class JdbcOrderRepository implements OrderRepository {
         String key = sourceType.name() + ":" + sourceId + ":" + sourceAmendmentNo;
         jdbc.query(
                 "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
-                rs -> null,
+                _ -> null,
                 key
         );
     }

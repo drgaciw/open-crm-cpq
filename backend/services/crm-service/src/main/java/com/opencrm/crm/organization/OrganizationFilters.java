@@ -9,7 +9,7 @@ final class OrganizationFilters {
 
     static Specification<Organization> matching(String query, OrganizationType type, String industry,
                                                  String territory, String ownerId) {
-        return (root, ignored, cb) -> {
+        return (root, _, cb) -> {
             var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
             predicates.add(cb.isFalse(root.get("deleted")));
             if (type != null) predicates.add(cb.equal(root.get("type"), type));

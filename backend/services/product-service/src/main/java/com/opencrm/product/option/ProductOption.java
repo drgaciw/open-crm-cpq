@@ -18,6 +18,8 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductOption extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -6759129130823038704L;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "option_group_id", nullable = false)

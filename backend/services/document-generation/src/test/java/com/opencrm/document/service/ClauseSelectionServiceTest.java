@@ -25,7 +25,7 @@ class ClauseSelectionServiceTest {
         when(versions.findByTenantIdAndStatusAndDeletedFalseOrderBySortOrderAscClauseKeyAscVersionNumberDesc("tenant-a", ClauseStatus.APPROVED))
                 .thenReturn(List.of(v(1, 1, 0, "z", null), v(1, 2, 4, "z", null), v(2, 1, 4, "a", null)));
         List<SelectedClauseDto> selected = service.select(context);
-        assertEquals(List.of("a", "z"), selected.stream().map(SelectedClauseDto::clauseKey).toList());
+        assertEquals(List.of("a", "z"), selected.stream().map(selectedClause -> selectedClause.clauseKey()).toList());
         assertEquals(2, selected.getLast().versionNumber());
     }
     @Test void newestConditionMismatchDoesNotFallBackToOldRevision() {

@@ -3,7 +3,6 @@ package com.opencrm.ai.decision;
 import com.opencrm.ai.decision.DecisionModels.CapabilityProfile;
 import com.opencrm.ai.decision.DecisionModels.ChoiceResponse;
 import com.opencrm.ai.decision.DecisionModels.ConfidenceSemantics;
-import com.opencrm.ai.decision.DecisionModels.CriterionContribution;
 import com.opencrm.ai.decision.DecisionModels.DecisionEvaluationRequest;
 import com.opencrm.ai.decision.DecisionModels.DecisionEvaluationResult;
 import com.opencrm.ai.decision.DecisionModels.EvaluationStatus;
@@ -256,8 +255,8 @@ class DecisionEvaluationAndScoringTest {
         assertThat(outcome.status()).isEqualTo(EvaluationStatus.EVALUATED);
         assertThat(outcome.weightedPriorityIndex()).isEqualByComparingTo("71.5");
         assertThat(outcome.contributions())
-                .extracting(CriterionContribution::questionId, CriterionContribution::criterionScore,
-                        CriterionContribution::weightedContribution)
+                .extracting(criterionContribution -> criterionContribution.questionId(), criterionContribution -> criterionContribution.criterionScore(),
+                        criterionContribution -> criterionContribution.weightedContribution())
                 .containsExactly(
                         tuple("c1", new BigDecimal("80.0000"), new BigDecimal("32.0000")),
                         tuple("c2", new BigDecimal("70.0000"), new BigDecimal("24.5000")),

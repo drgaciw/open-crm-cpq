@@ -11,28 +11,28 @@ public final class JsonSchemaSubset {
 
     public static void checkSchema(JsonNode schema) { checkSchema(schema, 0); }
     private static void checkSchema(JsonNode schema, int depth) {
-        if (depth > 32 || schema == null || !schema.isObject()) fail();
-        schema.fieldNames().forEachRemaining(key -> { if (!KEYWORDS.contains(key)) fail(); });
+        if (depth > 32 || schema == null || !schema.isObject()) throw fail();
+        schema.fieldNames().forEachRemaining(key -> { if (!KEYWORDS.contains(key)) throw fail(); });
         String type = schema.path("type").asText();
-        if (!Set.of("object", "array", "string", "integer", "number", "boolean", "null").contains(type)) fail();
-        if (schema.has("enum") && (!schema.get("enum").isArray() || schema.get("enum").isEmpty())) fail();
-        if (schema.has("minimum") && !schema.get("minimum").isNumber()) fail();
-        if (schema.has("maximum") && !schema.get("maximum").isNumber()) fail();
+        if (!Set.of("object", "array", "string", "integer", "number", "boolean", "null").contains(type)) throw fail();
+        if (schema.has("enum") && (!schema.get("enum").isArray() || schema.get("enum").isEmpty())) throw fail();
+        if (schema.has("minimum") && !schema.get("minimum").isNumber()) throw fail();
+        if (schema.has("maximum") && !schema.get("maximum").isNumber()) throw fail();
         for (String bound : Set.of("minItems", "maxItems", "minLength", "maxLength")) {
             if (schema.has(bound) && (!schema.get(bound).isIntegralNumber() || !schema.get(bound).canConvertToInt()
-                    || schema.get(bound).intValue() < 0)) fail();
+                    || schema.get(bound).intValue() < 0)) throw fail();
         }
         if (schema.has("properties")) {
-            if (!schema.path("properties").isObject()) fail();
+            if (!schema.path("properties").isObject()) throw fail();
             schema.path("properties").elements().forEachRemaining(child -> checkSchema(child, depth + 1));
         }
         if (schema.has("required")) {
-            if (!schema.path("required").isArray()) fail();
-            for (JsonNode key : schema.path("required")) if (!key.isTextual()) fail();
+            if (!schema.path("required").isArray()) throw fail();
+            for (JsonNode key : schema.path("required")) if (!key.isTextual()) throw fail();
         }
-        if (schema.has("additionalProperties") && !schema.path("additionalProperties").isBoolean()) fail();
+        if (schema.has("additionalProperties") && !schema.path("additionalProperties").isBoolean()) throw fail();
         if (type.equals("array")) {
-            if (!schema.has("items")) fail();
+            if (!schema.has("items")) throw fail();
             checkSchema(schema.get("items"), depth + 1);
         }
     }
@@ -81,5 +81,7 @@ public final class JsonSchemaSubset {
     private static boolean bounds(JsonNode schema, String min, String max, int length) {
         return (!schema.has(min) || length >= schema.get(min).intValue()) && (!schema.has(max) || length <= schema.get(max).intValue());
     }
-    private static void fail() { throw new IllegalArgumentException("Unsupported or malformed JSON schema"); }
+    private static IllegalArgumentException fail() {
+        return new IllegalArgumentException("Unsupported or malformed JSON schema");
+    }
 }

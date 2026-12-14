@@ -90,7 +90,7 @@ class AssetTerminalStateSameDayTest {
     }
 
     private int positionOf(String kind) {
-        List<String> kinds = projection.history(ASSET).stream().map(AssetHistoryEntryDto::getEventType).toList();
+        List<String> kinds = projection.history(ASSET).stream().map(entry -> entry.getEventType()).toList();
         assertThat(kinds).containsOnlyOnce(kind);
         return kinds.indexOf(kind);
     }
@@ -101,7 +101,7 @@ class AssetTerminalStateSameDayTest {
 
     private List<String> installedOn(String date) {
         return projection.installedBase(ACCOUNT, LocalDate.parse(date)).stream()
-                .map(InstalledAssetDto::getAssetId).toList();
+                .map(asset -> asset.getAssetId()).toList();
     }
 
     private void created(String assetId, String start, String end) {

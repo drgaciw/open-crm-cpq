@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,6 +28,7 @@ import java.util.List;
  * Score and weight are not request fields.
  */
 @RestController
+@RequestMapping("/api/v1")
 @Validated
 @RequiredArgsConstructor
 @Tag(name = "Fact ledger", description = "Evidence-priced facts and per-subject proposals")
@@ -34,7 +36,7 @@ public class FactController {
 
     private final FactLedgerService factLedgerService;
 
-    @PostMapping("/api/v1/contacts/{subjectId}/facts")
+    @PostMapping("/contacts/{subjectId}/facts")
     @Operation(summary = "Propose a fact about a contact")
     public ResponseEntity<ApiResponse<FactResponse>> proposeContact(
             @PathVariable long subjectId,
@@ -43,7 +45,7 @@ public class FactController {
         return propose(FactSubjectType.CONTACT, subjectId, tenant, request);
     }
 
-    @GetMapping("/api/v1/contacts/{subjectId}/facts/proposals")
+    @GetMapping("/contacts/{subjectId}/facts/proposals")
     @Operation(summary = "List contact proposals", description = "PROPOSED and UNRESOLVED facts. POSSIBLE provenance is omitted.")
     public ApiResponse<List<FactResponse>> listContactProposals(
             @PathVariable long subjectId,
@@ -52,7 +54,7 @@ public class FactController {
         return ApiResponse.success(factLedgerService.listProposals(FactSubjectType.CONTACT, subjectId, authenticated));
     }
 
-    @PostMapping("/api/v1/contacts/{subjectId}/facts/{factId}/accept")
+    @PostMapping("/contacts/{subjectId}/facts/{factId}/accept")
     @Operation(summary = "Accept a contact proposal")
     public ApiResponse<FactResponse> acceptContact(
             @PathVariable long subjectId,
@@ -64,7 +66,7 @@ public class FactController {
                 "Fact accepted");
     }
 
-    @PostMapping("/api/v1/contacts/{subjectId}/facts/{factId}/dismiss")
+    @PostMapping("/contacts/{subjectId}/facts/{factId}/dismiss")
     @Operation(summary = "Dismiss a contact proposal")
     public ApiResponse<FactResponse> dismissContact(
             @PathVariable long subjectId,
@@ -76,7 +78,7 @@ public class FactController {
                 "Fact dismissed");
     }
 
-    @PostMapping("/api/v1/organizations/{subjectId}/facts")
+    @PostMapping("/organizations/{subjectId}/facts")
     @Operation(summary = "Propose a fact about an organization")
     public ResponseEntity<ApiResponse<FactResponse>> proposeOrganization(
             @PathVariable long subjectId,
@@ -85,7 +87,7 @@ public class FactController {
         return propose(FactSubjectType.ORGANIZATION, subjectId, tenant, request);
     }
 
-    @GetMapping("/api/v1/organizations/{subjectId}/facts/proposals")
+    @GetMapping("/organizations/{subjectId}/facts/proposals")
     @Operation(summary = "List organization proposals")
     public ApiResponse<List<FactResponse>> listOrganizationProposals(
             @PathVariable long subjectId,
@@ -95,7 +97,7 @@ public class FactController {
                 factLedgerService.listProposals(FactSubjectType.ORGANIZATION, subjectId, authenticated));
     }
 
-    @PostMapping("/api/v1/organizations/{subjectId}/facts/{factId}/accept")
+    @PostMapping("/organizations/{subjectId}/facts/{factId}/accept")
     @Operation(summary = "Accept an organization proposal")
     public ApiResponse<FactResponse> acceptOrganization(
             @PathVariable long subjectId,
@@ -107,7 +109,7 @@ public class FactController {
                 "Fact accepted");
     }
 
-    @PostMapping("/api/v1/organizations/{subjectId}/facts/{factId}/dismiss")
+    @PostMapping("/organizations/{subjectId}/facts/{factId}/dismiss")
     @Operation(summary = "Dismiss an organization proposal")
     public ApiResponse<FactResponse> dismissOrganization(
             @PathVariable long subjectId,

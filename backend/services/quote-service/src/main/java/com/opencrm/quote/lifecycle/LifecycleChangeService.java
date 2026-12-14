@@ -521,6 +521,9 @@ public class LifecycleChangeService {
 
     /** Commits only the demotion and cleared evidence when a reprice fails after its version reservation. */
     private static final class RepriceRejected extends BusinessException {
+        @java.io.Serial
+        private static final long serialVersionUID = -3047177769264225506L;
+
         private RepriceRejected(BusinessException cause) {
             super(cause.getMessage(), cause.getStatus(), cause.getErrorCode());
             initCause(cause);

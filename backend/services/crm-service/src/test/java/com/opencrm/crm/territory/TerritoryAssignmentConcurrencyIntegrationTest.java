@@ -54,7 +54,7 @@ class TerritoryAssignmentConcurrencyIntegrationTest extends BaseIntegrationTest 
                 .territoryCode("WEST").segmentCode("SMB").build());
         CountDownLatch locked = new CountDownLatch(1), release = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(3)) {
-            var blocker = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var blocker = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(_ -> {
                 jdbc.queryForObject("select id from organizations where id = ? for update", Long.class, organization.getId());
                 locked.countDown();
                 try {
@@ -103,7 +103,7 @@ class TerritoryAssignmentConcurrencyIntegrationTest extends BaseIntegrationTest 
                 .territoryCode("CA").segmentCode("NEW").build());
         CountDownLatch updated = new CountDownLatch(1), commit = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var writer = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var writer = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(_ -> {
                 jdbc.update("update organizations set country = 'Canada', version = version + 1 where id = ?", organization.getId());
                 updated.countDown();
                 try {
@@ -160,7 +160,7 @@ class TerritoryAssignmentConcurrencyIntegrationTest extends BaseIntegrationTest 
                 entityManagerFactory, new org.springframework.orm.jpa.EntityManagerHolder(entityManager));
         try (var pool = Executors.newSingleThreadExecutor()) {
             assertThat(organizations.findById(organization.getId()).orElseThrow().getCountry()).isEqualTo("USA");
-            pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status ->
+            pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(_ ->
                     jdbc.update("update organizations set country = 'Canada', version = version + 1 where id = ?",
                             organization.getId()))).get(15, TimeUnit.SECONDS);
             assertThat(service.assign(organization.getId()).getSegment()).isEqualTo("NEW");
@@ -184,7 +184,7 @@ class TerritoryAssignmentConcurrencyIntegrationTest extends BaseIntegrationTest 
         try (var pool = Executors.newSingleThreadExecutor()) {
             assertThat(assignments.findByOrganizationId(organization.getId()).orElseThrow().getSegmentCode())
                     .isEqualTo("SMB");
-            pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(_ -> {
                 jdbc.queryForObject("select id from organizations where id = ? for update", Long.class, organization.getId());
                 jdbc.update("update organization_territory_assignments set segment_code = 'OTHER', version = version + 1 "
                         + "where organization_id = ?", organization.getId());

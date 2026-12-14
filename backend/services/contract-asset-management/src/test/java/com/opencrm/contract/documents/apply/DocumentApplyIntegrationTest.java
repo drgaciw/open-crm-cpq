@@ -12,7 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -42,8 +42,11 @@ class DocumentApplyIntegrationTest {
     private static final String HASH = "ab".repeat(32);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -384,7 +387,7 @@ class DocumentApplyIntegrationTest {
         assertThat(jdbc.queryForObject("select block_reason from amendment_application_units where document_id = ? and unit_no = 2", String.class, documentId)).isEqualTo("V9");
         assertThat(jdbc.queryForObject("select attempt_pin_fingerprint from amendment_application_units where document_id = ? and unit_no = 2", String.class, documentId)).matches("v1:[0-9a-f]{64}");
         // A later refused/speculative block event cannot change the committed unit reason.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> eventWriter.appendApplyDecision(
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> eventWriter.appendApplyDecision(
                 new com.opencrm.contract.documents.events.AmendmentEventAppend(documentId,
                         DocumentApplyOrchestrator.EVENT_UNIT_BLOCKED, null, null, 1, 2, "quote-service",
                         com.opencrm.contract.domain.documents.ActorType.SERVICE, "ROLE_INTERNAL_INVOKE", java.time.Instant.now(),
@@ -428,7 +431,7 @@ class DocumentApplyIntegrationTest {
         var ready = new java.util.concurrent.CountDownLatch(2);
         var results = new java.util.ArrayList<java.util.concurrent.Future<ApplyResult>>();
         try {
-            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            new TransactionTemplate(transactions).executeWithoutResult(_ -> {
                 gateway.lockDocument(documentId);
                 for (int i = 0; i < 2; i++) results.add(pool.submit(() -> {
                     // Model OpenEntityManagerInView: the request-bound persistence context survives
@@ -699,7 +702,7 @@ class DocumentApplyIntegrationTest {
         var release = new java.util.concurrent.CountDownLatch(1);
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
-            var relink = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var relink = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(_ -> {
                 jdbc.queryForObject("select id from subscriptions where uuid = ? for update", Long.class, target.toString());
                 jdbc.update("update subscriptions set contract_id = ? where uuid = ?", wrong, target.toString());
                 locked.countDown();
@@ -750,7 +753,7 @@ class DocumentApplyIntegrationTest {
         UUID lifecycleId = UUID.randomUUID();
         UUID quoteId = UUID.randomUUID();
         UUID customer = UUID.randomUUID();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.update("""
                     insert into contracts (id, tenant_id, contract_number, customer_account_id, term_model, start_date, end_date,
                         status, last_executed_seq, created_by)

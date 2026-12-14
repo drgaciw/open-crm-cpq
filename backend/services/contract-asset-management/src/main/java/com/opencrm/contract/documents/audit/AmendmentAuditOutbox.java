@@ -36,7 +36,7 @@ public class AmendmentAuditOutbox {
                 document.getId(), document.getId(), document.getAmendmentSeq(), document.getAmendmentNumber(),
                 event.getContentHash(), event.getCorrelationId(), event.getEventId());
         String causation = event.getSourceEventId() == null ? null : event.getSourceEventId().toString();
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(
                 envelopeCorrelation(event.getCorrelationId()), causation)) {
             publisher.publish(AGGREGATE_TYPE, document.getId().toString(),
                     EventContractRegistry.AMENDMENT_AUDIT_RECORDED_V1, publication, event.getEventId());

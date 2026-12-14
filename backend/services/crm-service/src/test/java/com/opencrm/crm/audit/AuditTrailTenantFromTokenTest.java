@@ -102,7 +102,7 @@ class AuditTrailTenantFromTokenTest {
     @DisplayName("no JWT in the context (dev mode): the parameter passes through unchanged")
     void noJwtPassesThrough() {
         Page<?> empty = new PageImpl<>(List.of());
-        when(auditTrailService.search(any(), any(Pageable.class))).thenAnswer(i -> empty);
+        when(auditTrailService.search(any(), any(Pageable.class))).thenAnswer(_ -> empty);
         search("tenant-x");
         ArgumentCaptor<SearchAuditTrailQuery> query = ArgumentCaptor.forClass(SearchAuditTrailQuery.class);
         verify(auditTrailService).search(query.capture(), any(Pageable.class));

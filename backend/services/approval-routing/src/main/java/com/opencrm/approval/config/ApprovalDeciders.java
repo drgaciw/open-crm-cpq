@@ -34,7 +34,7 @@ public class ApprovalDeciders {
         List<String> configured = properties.getClientIds() == null ? List.of() : properties.getClientIds();
         this.clientIds = configured.stream()
                 .filter(id -> id != null && !id.isBlank())
-                .map(String::trim)
+                .map(text -> text.trim())
                 .map(id -> id.toLowerCase(Locale.ROOT))
                 .distinct()
                 .toList();

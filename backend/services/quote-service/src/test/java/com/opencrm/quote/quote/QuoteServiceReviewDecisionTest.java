@@ -64,7 +64,7 @@ class QuoteServiceReviewDecisionTest {
 
     private QuoteService quoteService(boolean devMode) {
         QuoteService service = newQuoteService(devMode);
-        service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
+        service.setPolicyEvaluation(_ -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
         return service;
     }
 
@@ -286,7 +286,7 @@ class QuoteServiceReviewDecisionTest {
         for (String verdict : new String[]{"REQUIRES_APPROVAL", "BLOCKED"}) {
             Quote quote = quote(QuoteStatus.IN_REVIEW);
             QuoteService service = quoteService();
-            service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, verdict, 1L, null));
+            service.setPolicyEvaluation(_ -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, verdict, 1L, null));
 
             assertRefused(HttpStatus.CONFLICT, "APPROVAL_REQUIRED", () -> service.approve(7L));
             assertThat(quote.getStatus()).isEqualTo(QuoteStatus.IN_REVIEW);
@@ -301,7 +301,7 @@ class QuoteServiceReviewDecisionTest {
         Quote quote = quote(QuoteStatus.IN_REVIEW);
         expectSaveAndDto(quote, QuoteStatus.APPROVED);
         QuoteService service = quoteService();
-        service.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
+        service.setPolicyEvaluation(_ -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
 
         service.approve(7L);
 
@@ -322,7 +322,7 @@ class QuoteServiceReviewDecisionTest {
         assertRefused(HttpStatus.SERVICE_UNAVAILABLE, "POLICY_EVALUATOR_UNAVAILABLE", () -> unconfigured.approve(7L));
 
         QuoteService failing = newQuoteService(false);
-        failing.setPolicyEvaluation(q -> { throw new IllegalStateException("routing down"); });
+        failing.setPolicyEvaluation(_ -> { throw new IllegalStateException("routing down"); });
         assertThatThrownBy(() -> failing.approve(7L)).isInstanceOf(IllegalStateException.class);
 
         assertThat(quote.getStatus()).isEqualTo(QuoteStatus.IN_REVIEW);

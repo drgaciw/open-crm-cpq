@@ -11,7 +11,6 @@ import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.CreditPolicy;
 import com.opencrm.pricing.amendment.AmendmentPricePolicyDtos.TerminationFeePolicy;
 import com.opencrm.pricing.amendment.AmendmentPricePolicyService;
 import com.opencrm.pricing.amendment.ApprovalRefVerifier;
-import com.opencrm.pricing.amendment.ApprovalRefVerifier.ApprovalRefVerificationResult;
 import com.opencrm.pricing.contracted.ContractedPrice;
 import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.contracted.ContractedPriceDto;
@@ -33,7 +32,6 @@ import com.opencrm.pricing.procedure.LineInputs;
 import com.opencrm.pricing.procedure.LineInputs.Adjustment;
 import com.opencrm.pricing.procedure.LineInputs.Guidance;
 import com.opencrm.pricing.procedure.MarginFacts.BandPosition;
-import com.opencrm.pricing.procedure.PriceElement;
 import com.opencrm.pricing.procedure.ProcedureDefinition;
 import com.opencrm.pricing.procedure.WaterfallExecution;
 import com.opencrm.pricing.procedure.WaterfallExecutor;
@@ -362,7 +360,7 @@ class PricingAmendmentsLoop2AcceptanceTest {
                         new Adjustment("loyalty", "Loyalty 10%", Adjustment.Kind.PERCENT_DISCOUNT, d("0.10"), 5, null)),
                 d("55.00"), band));
         assertThat(stacked.netUnitPrice()).isEqualTo(d("76.500000"));
-        assertThat(stacked.elements()).extracting(PriceElement::ruleId).containsExactly(null, "promo-b", "loyalty");
+        assertThat(stacked.elements()).extracting(element -> element.ruleId()).containsExactly(null, "promo-b", "loyalty");
 
         // $100 list -> $80 agreement -> $72 net = 28% total erosion & 10% discretionary discount
         CommercialDiscountAndFloorEvaluator evaluator = new CommercialDiscountAndFloorEvaluator();

@@ -37,7 +37,7 @@ class HybridMigrationExecutionTest {
         when(customers.findByExternalIdAndDeletedFalse(anyString())).thenReturn(Optional.of(Customer.builder()
                 .externalId(context.getCustomerExternalId()).region(CustomerRegion.NA).name("Synthetic customer").build()));
         products = mock(PricingProductRepository.class);
-        when(products.findByExternalIdInAndDeletedFalse(anyCollection())).thenAnswer(call -> authoritative);
+        when(products.findByExternalIdInAndDeletedFalse(anyCollection())).thenAnswer(_ -> authoritative);
         pricebook = mock(PriceBookResolutionClient.class);
         Map<String, ProductEntryResolveDto> entries = new HashMap<>();
         for (var product : authoritative) entries.put(product.getExternalId(), ProductEntryResolveDto.builder()
@@ -85,7 +85,7 @@ class HybridMigrationExecutionTest {
         assertThat(result.getLineResults().get(1).getPricedPeriods().getLast().getNetUnitPrice()).isEqualByComparingTo("60");
         assertThat(result.getWaterfall().getSteps().stream()
                 .filter(step -> step.getStepType() == WaterfallStepType.PERIOD_SELECTION || "hybrid-migration-credit".equals(step.getRuleId()))
-                .map(PricingWaterfallStep::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("43800");
+                .map(pricingWaterfallStep -> pricingWaterfallStep.getAmount()).reduce(BigDecimal.ZERO, (left, right) -> left.add(right))).isEqualByComparingTo("43800");
         verify(products, times(1)).findByExternalIdInAndDeletedFalse(anyCollection());
         verify(pricebook, times(1)).resolveBatch(anyString(), anyList());
         verify(audit).save(argThat(log -> log.getOutputSnapshot().contains("\"migrationCredit\":3000")

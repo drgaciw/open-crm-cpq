@@ -49,7 +49,7 @@ class RampExtensionAuditTest {
         when(quotes.findByIdAndDeletedFalse(7L)).thenReturn(Optional.of(quote));
         when(lines.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(line));
         when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(7L)).thenReturn(List.of(line));
-        when(quotes.saveAndFlush(quote)).thenAnswer(call -> { quote.setVersion(4L); return quote; });
+        when(quotes.saveAndFlush(quote)).thenAnswer(_ -> { quote.setVersion(4L); return quote; });
         when(jdbc.update(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(1);
         // ADR-016: the acting user comes from the verified token, not from the request body.

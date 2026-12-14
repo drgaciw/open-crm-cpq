@@ -22,6 +22,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductCategoryAssignment extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -8379008174970619366L;
 
     @Column(name = "product_id", nullable = false, updatable = false)
     private Long productId;

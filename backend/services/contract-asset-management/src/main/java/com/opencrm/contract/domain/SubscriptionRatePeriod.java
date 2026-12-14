@@ -25,6 +25,9 @@ import java.util.List;
         indexes = @Index(name = "idx_rate_due", columnList = "subscription_id,applied,start_date"))
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @SuperBuilder
 public class SubscriptionRatePeriod extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 59944671043590860L;
+
     @Column(name = "subscription_id", nullable = false) private Long subscriptionId;
     @Column(name = "accepted_line_uuid", nullable = false, length = 36) private String acceptedLineUuid;
     @Column(name = "source_line_uuid", length = 36) private String sourceLineUuid;

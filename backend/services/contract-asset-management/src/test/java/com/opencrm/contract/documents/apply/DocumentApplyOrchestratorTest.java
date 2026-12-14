@@ -38,7 +38,7 @@ class DocumentApplyOrchestratorTest {
         assertThat(fixture.ledger).hasSize(2);
         assertThat(fixture.periods).hasSize(2);
         assertThat(fixture.binds).hasSize(2);
-        assertThat(fixture.binds).extracting(ApplyFixture.LineBind::revisionNo).containsOnly(1);
+        assertThat(fixture.binds).extracting(lineBind -> lineBind.revisionNo()).containsOnly(1);
         assertThat(fixture.eventsOfType(DocumentApplyOrchestrator.EVENT_UNIT_APPLIED)).isEqualTo(2);
         assertThat(fixture.eventsOfType(DocumentApplyOrchestrator.EVENT_DOCUMENT_APPLIED)).isEqualTo(1);
         assertThat(fixture.meters.counter(DocumentApplyOrchestrator.UNITS_METRIC, "result", "applied").count()).isEqualTo(2);

@@ -105,7 +105,7 @@ public class AdvisoryRevisionGuard {
         SubjectKey subjectKey = new SubjectKey(tenant, subjectType, command.subjectId());
         IdempotencyKey idempotencyKey = new IdempotencyKey(
                 tenant, subjectType, command.subjectId(), command.subjectVersion(), evaluationId);
-        SubjectState state = subjectStates.computeIfAbsent(subjectKey, ignored -> new SubjectState());
+        SubjectState state = subjectStates.computeIfAbsent(subjectKey, _ -> new SubjectState());
 
         synchronized (state) {
             AdvisoryEvaluationRecord existing = state.byIdempotencyKey.get(idempotencyKey);

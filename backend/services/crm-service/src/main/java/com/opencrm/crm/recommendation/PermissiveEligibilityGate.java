@@ -18,6 +18,8 @@ public class PermissiveEligibilityGate implements EligibilityGate {
 
     private final ObjectProvider<CatalogEligibilityClient> catalogClients;
 
+    /** @deprecated Use {@link FailClosedEligibilityGate} for new integrations. */
+    @Deprecated
     @Override
     public Set<String> ineligibleProductIds(RecommendationSubject subject, Collection<String> candidateProductIds) {
         if (candidateProductIds == null || candidateProductIds.isEmpty()) {

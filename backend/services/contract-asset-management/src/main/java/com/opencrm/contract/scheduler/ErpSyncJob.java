@@ -88,11 +88,11 @@ public class ErpSyncJob {
             initialDelayString = "${opencrm.erp-sync.initial-delay:PT30S}")
     public void syncQueued() {
         Instant now = clock.instant();
-        Integer requeued = tx.execute(status -> repository.requeueStaleErpSyncs(now.minus(staleAfter), now));
+        Integer requeued = tx.execute(_ -> repository.requeueStaleErpSyncs(now.minus(staleAfter), now));
         if (requeued != null && requeued > 0) {
             log.warn("Requeued {} ERP syncs left IN_PROGRESS for more than {}", requeued, staleAfter);
         }
-        List<Long> queued = tx.execute(status ->
+        List<Long> queued = tx.execute(_ ->
                 repository.findIdsByErpSyncStatus(ErpSyncStatus.QUEUED, PageRequest.of(0, batchSize)));
         if (queued != null) {
             queued.forEach(this::syncOne);
@@ -101,11 +101,11 @@ public class ErpSyncJob {
 
     void syncOne(Long id) {
         String claimToken = UUID.randomUUID().toString();
-        Integer claimed = tx.execute(status -> repository.claimErpSync(id, claimToken, clock.instant()));
+        Integer claimed = tx.execute(_ -> repository.claimErpSync(id, claimToken, clock.instant()));
         if (claimed == null || claimed != 1) {
             return; // another replica claimed it
         }
-        Subscription subscription = tx.execute(status -> repository.findById(id).orElse(null));
+        Subscription subscription = tx.execute(_ -> repository.findById(id).orElse(null));
         if (subscription == null || !ErpSyncStatus.IN_PROGRESS.equals(subscription.getErpSyncStatus())
                 || !claimToken.equals(subscription.getErpSyncClaimToken())
                 || subscription.getErpSyncClaimRevision() == null
@@ -128,7 +128,7 @@ public class ErpSyncJob {
             finishClaim(id, claimToken, claimedRevision, ErpSyncStatus.FAILED);
             return;
         }
-        Boolean completed = tx.execute(status -> {
+        Boolean completed = tx.execute(_ -> {
             Subscription fresh = repository.findByIdForUpdate(id).orElse(null);
             if (fresh == null || !ErpSyncStatus.IN_PROGRESS.equals(fresh.getErpSyncStatus())
                     || !claimToken.equals(fresh.getErpSyncClaimToken())
@@ -155,6 +155,6 @@ public class ErpSyncJob {
     }
 
     private void finishClaim(Long id, String token, Long revision, String status) {
-        tx.executeWithoutResult(txStatus -> repository.finishErpSyncClaim(id, token, revision, status, clock.instant()));
+        tx.executeWithoutResult(_ -> repository.finishErpSyncClaim(id, token, revision, status, clock.instant()));
     }
 }

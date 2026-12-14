@@ -139,7 +139,7 @@ public class QuantityPooling {
             ContractedUnitPrice price = prices.get(sku);
             Terms terms = price == null ? null : policy.terms().get(price.contractedPriceId());
             // A schedule can restrict a contract, but cannot make a FINAL line qualify as BASE.
-            if (terms != null && price.applicationMode() == ContractedPriceApplicationMode.FINAL) {
+            if (price != null && terms != null && price.applicationMode() == ContractedPriceApplicationMode.FINAL) {
                 terms = new Terms(terms.agreement(), Mode.FINAL, Set.of());
             }
             String scope = switch (policy.scope()) {
@@ -154,7 +154,7 @@ public class QuantityPooling {
                     : policy.conversions().get(product.getUnitOfMeasure());
             boolean eligible = factor != null && (price == null || terms != null);
             var timeline = timelines.computeIfAbsent(bucket, _ -> new ConcurrentQuantities());
-            if (eligible && policy.qualifiers().contains(product.getCategory())
+            if (factor != null && eligible && policy.qualifiers().contains(product.getCategory())
                     && (terms == null || terms.mode() != Mode.FINAL || policy.countFinal())) {
                 timeline.add(line, factor.multiply(BigDecimal.valueOf(request.getQuantity())));
             }
@@ -225,7 +225,7 @@ public class QuantityPooling {
 
     private Map<String, ContractedUnitPrice> resolvePrices(PricingContext context, PoolSchedule policy) {
         Map<String, ContractedUnitPrice> prices = new HashMap<>();
-        context.getLineItems().stream().map(PricingLineRequest::getProductExternalId).distinct().forEach(sku ->
+        context.getLineItems().stream().map(pricingLineRequest -> pricingLineRequest.getProductExternalId()).distinct().forEach(sku ->
                 contracts.find(policy.account(), sku, policy.currency(), context.getPricingDate()).ifPresent(price -> {
                     Terms terms = blank(price.id()) ? null : policy.terms().get(price.id());
                     if (!policy.account().equals(price.customerExternalId()) || !sku.equals(price.productExternalId())
@@ -252,7 +252,7 @@ public class QuantityPooling {
         boolean apply = recipient && tier != null && (terms == null || terms.allowed().contains(tier.tierId()));
         // The executor's integer quantity selects a tier. Pass the exact qualifying threshold (normalized
         // quantities may be fractional or exceed int), take only its unit economics and extend in PoolPlan.
-        int selector = apply ? tier.fromQuantity() : member.quantity();
+        int selector = tier != null && apply ? tier.fromQuantity() : member.quantity();
         BigDecimal contract = member.contract() == null ? null : member.contract().unitPrice();
         BigDecimal base = contract == null ? member.list() : contract;
         String sku = member.product().getExternalId();

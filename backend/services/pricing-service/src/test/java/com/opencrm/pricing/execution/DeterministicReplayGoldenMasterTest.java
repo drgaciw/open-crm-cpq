@@ -91,12 +91,12 @@ class DeterministicReplayGoldenMasterTest {
             });
         }
         // Every per-line step is attributed; only quote-level totals stay unattributed.
-        assertThat(all.stream().filter(step -> step.getLineIndex() == null).map(PricingWaterfallStep::getStepType))
+        assertThat(all.stream().filter(step -> step.getLineIndex() == null).map(pricingWaterfallStep -> pricingWaterfallStep.getStepType()))
                 .containsExactly(WaterfallStepType.LIST_PRICE, WaterfallStepType.BASE_PRICE, WaterfallStepType.NET_PRICE);
         // Line 0 and line 2 are ramps (2 and 1 periods); interior flat line 1 derives attributed LIST_PRICE..NET_PRICE steps.
         assertThat(explain.explainLine(quote, 1L, 0).getSteps()).hasSize(2);
         List<PricingWaterfallStep> flatLineSteps = explain.explainLine(quote, 1L, 1).getSteps();
-        assertThat(flatLineSteps).extracting(PricingWaterfallStep::getStepType)
+        assertThat(flatLineSteps).extracting(pricingWaterfallStep -> pricingWaterfallStep.getStepType())
                 .containsExactly(WaterfallStepType.LIST_PRICE, WaterfallStepType.NET_PRICE);
         assertThat(flatLineSteps).allSatisfy(step -> {
             assertThat(step.getLineIndex()).isEqualTo(1);

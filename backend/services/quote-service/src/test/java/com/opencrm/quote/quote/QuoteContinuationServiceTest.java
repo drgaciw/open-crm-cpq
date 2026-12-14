@@ -12,6 +12,7 @@ import com.opencrm.quote.event.QuoteEventPublisher;
 import com.opencrm.quote.lineitem.*;
 import com.opencrm.quote.ramp.*;
 import com.opencrm.security.CurrentActor;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.*;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
@@ -25,7 +26,6 @@ import java.time.LocalDate;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 
 @Tag("unit")
 class QuoteContinuationServiceTest {
@@ -61,13 +61,25 @@ class QuoteContinuationServiceTest {
         lifecycle=new QuoteService(repository,mapper,numbers,mock(QuoteEventPublisher.class),lines,pricing,mock(ProductServiceClient.class),
                 json,outbox,new CurrentActor("service:quote-service",false),mock(RampScheduleGuard.class));
         lifecycle.setContinuationService(continuations);
-        target=target();when(schedules.byNumber("SUB-R3")).thenAnswer(i -> target);
+        target=target();when(schedules.byNumber("SUB-R3")).thenAnswer(_ -> target);
         when(repository.save(any())).thenAnswer(i -> {saved=i.getArgument(0);saved.setId(1L);saved.setUuid("synthetic-quote-next");return saved;});
-        when(repository.findByIdAndDeletedFalse(1L)).thenAnswer(i -> Optional.ofNullable(saved));
+        when(repository.findByIdAndDeletedFalse(1L)).thenAnswer(_ -> Optional.ofNullable(saved));
         when(lines.save(any())).thenAnswer(i -> {QuoteLineItem line=i.getArgument(0);line.setId(2L);line.setUuid("synthetic-next-line");return line;});
-        when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L)).thenAnswer(i -> saved.getLineItems());
+        when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L)).thenAnswer(_ -> saved.getLineItems());
         when(pricing.executePricing(anyMap())).thenAnswer(i -> policy(i.getArgument(0)));
     }
+    @Test void missingRequestIsRefusedBeforeAnyLookupOrWrite() {
+        for (var call : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                () -> continuations.preview(null),
+                () -> continuations.previewMultiLine(null),
+                () -> continuations.author(null),
+                () -> continuations.authorWithoutContinuationAudit(null))) {
+            assertThatThrownBy(call).isInstanceOfSatisfying(BusinessException.class,
+                    ex -> assertThat(ex.getErrorCode()).isEqualTo("SUBSCRIPTION_CONTINUATION_INVALID"));
+        }
+        verifyNoInteractions(schedules, repository, lines, jdbc, pricing, outbox);
+    }
+
     @Test void namedSeatSourceRetainsActualKindThroughAuthorCalculateAndAccept() {
         var draft=continuations.author(request(LocalDate.of(2028,7,1)));
         assertThat(draft.getDealType()).isEqualTo(DealType.EXPANSION);
@@ -103,7 +115,7 @@ class QuoteContinuationServiceTest {
         assertThat(dto.getDurationInMonths()).isEqualTo(17);assertThat(dto.getStartDate()).isEqualTo(LocalDate.of(2028,8,1));
         assertThat(dto.getTcv()).isEqualByComparingTo("16993.55");assertThat(dto.getAcv()).isEqualByComparingTo("11995.45");
         assertThat(dto.getLineItems().getFirst().getInitialProration().getPeriodAmount()).isEqualByComparingTo("493.55");
-        assertThat(dto.getLineItems().getFirst().getPricedPeriods()).extracting(PricedPeriodView::getMonths).containsExactly(5,12);
+        assertThat(dto.getLineItems().getFirst().getPricedPeriods()).extracting(pricedPeriodView -> pricedPeriodView.getMonths()).containsExactly(5,12);
     }
     @Test void strongerPartialGovernanceIsBoundAndDoesNotDisappearWhenFollowingRateIsHigher() {
         partialTier="CFO";continuations.author(request(LocalDate.of(2028,12,15)));var dto=lifecycle.calculate(1L);
@@ -168,7 +180,7 @@ class QuoteContinuationServiceTest {
         verifyNoInteractions(pricing);
     }
     @Test void systemRenewalDraftUsesExitRateAndRecordsTheCommercialDecision() {
-        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         SubscriptionRenewalEligibleEvent event = new SubscriptionRenewalEligibleEvent("SUB-R3", LocalDate.of(2029, 12, 1), "Growth", "HIGH", null);
         QuoteDto draft = continuations.draftRenewal(event, null, "event-1", null);
         assertThat(draft.getDealType()).isEqualTo(DealType.RENEWAL);
@@ -241,7 +253,7 @@ class QuoteContinuationServiceTest {
             continuations.author(extension);
             Quote existingExtension = saved;
             if (legacy) existingExtension.setContinuationOperation(null);
-            when(repository.findAll(any(Specification.class), any(Pageable.class)))
+            when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class)))
                     .thenReturn(new PageImpl<>(List.of(existingExtension)));
             clearInvocations(repository, jdbc);
             var draft = continuations.draftRenewal(renewalEvent(), null, "event-1", null);
@@ -263,7 +275,7 @@ class QuoteContinuationServiceTest {
         continuations.author(renewal);
         Quote oldRenewal = saved;
         oldRenewal.setContinuationOperation(null);
-        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenAnswer(invocation -> {
+        when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class))).thenAnswer(invocation -> {
             Pageable page = invocation.getArgument(1);
             return page.getPageNumber() == 0
                     ? new PageImpl<>(Collections.nCopies(50, oldExtension), page, 51)
@@ -273,14 +285,14 @@ class QuoteContinuationServiceTest {
         assertThat(continuations.draftRenewal(renewalEvent(), null, "event-1", null).getQuoteNumber())
                 .isEqualTo(oldRenewal.getQuoteNumber());
         var pages = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository, times(2)).findAll(any(Specification.class), pages.capture());
-        assertThat(pages.getAllValues()).extracting(Pageable::getPageNumber).containsExactly(0, 1);
+        verify(repository, times(2)).findAll(ArgumentMatchers.<Specification<Quote>>notNull(), pages.capture());
+        assertThat(pages.getAllValues()).extracting(pageable -> pageable.getPageNumber()).containsExactly(0, 1);
         verify(repository, never()).save(any(Quote.class));
         verifyNoInteractions(jdbc);
     }
 
     @Test void unidentifiableLegacyQuoteIsNotAssumedToBeARenewal() {
-        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+        when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(
                         Quote.builder().continuationRequestJson("unreadable").build(),
                         Quote.builder().continuationRequestJson("{}").build(),
@@ -297,7 +309,7 @@ class QuoteContinuationServiceTest {
         assertThat(saved.getTenantId()).isEqualTo("caller-tid");
     }
     @Test void eventRenewalDraftStoresTheTenantOfTheQuoteThatSoldTheSourceLine() {
-        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         soldBy("synthetic-customer","origin-tid");
         continuations.draftRenewal(renewalEvent(), null, "event-1", null);
         assertThat(saved.getTenantId()).isEqualTo("origin-tid");
@@ -350,9 +362,9 @@ class QuoteContinuationServiceTest {
     }
 
     @Test void secondEligibilityForTheSameWindowDoesNotCreateAnotherQuote() {
-        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+        when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()))
-                .thenAnswer(invocation -> new PageImpl<>(List.of(saved)));
+                .thenAnswer(_ -> new PageImpl<>(List.of(saved)));
         SubscriptionRenewalEligibleEvent event = new SubscriptionRenewalEligibleEvent("SUB-R3", LocalDate.of(2029, 12, 1), "Growth", "HIGH", null);
         continuations.draftRenewal(event, null, "event-1", null);
         QuoteDto again = continuations.draftRenewal(event, null, "event-2", "sub-r3:2029");
@@ -364,7 +376,7 @@ class QuoteContinuationServiceTest {
 
     @Test void ambiguousSourceLineIsNotRetried() {
         target.setLines(List.of(target.getLines().getFirst(), target.getLines().getFirst()));
-        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         assertThatThrownBy(() -> continuations.draftRenewal(
                 new SubscriptionRenewalEligibleEvent("SUB-R3", LocalDate.of(2029, 12, 1), "Growth", "HIGH", null),
                 null, "event-1", null))
@@ -375,7 +387,7 @@ class QuoteContinuationServiceTest {
     }
 
     @Test void numericSubscriptionIdReadsTheScheduleByPrimaryKey() throws Exception {
-        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        when(repository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
         RestClient.RequestHeadersUriSpec<?> get = mock(RestClient.RequestHeadersUriSpec.class);
         RestClient.ResponseSpec response = mock(RestClient.ResponseSpec.class);
         doReturn(get).when(scheduleHttp).get();
@@ -425,7 +437,7 @@ class QuoteContinuationServiceTest {
             metadata.put("authoritativeProductType",(int)context.get("durationInMonths")==1 ? partialProof : "SAAS_SEAT_NAMED");
         if(tier!=null)metadata.put("rampGovernance",Map.of("approvalTier",tier,"governingPeriod",1,"discountPercent",periods.getFirst().getDiscountRate().multiply(new BigDecimal("100")),
                 "stepDown",false,"reasons",List.of((int)context.get("durationInMonths")==1 && partialTier!=null ? "CURRENT_PARTIAL_RULE" : "CURRENT_DISCOUNT_RULE")));
-        BigDecimal total=periods.stream().map(PricedPeriodView::getPeriodAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        BigDecimal total=periods.stream().map(pricedPeriodView -> pricedPeriodView.getPeriodAmount()).reduce(BigDecimal.ZERO,(left, right) -> left.add(right));
         var line=PricingLineResultView.builder().productExternalId((String)requested.get("productExternalId")).lineItemType((String)requested.get("lineItemType"))
                 .quantity(quantity).listPrice(new BigDecimal("50")).unitPrice(periods.getFirst().getNetUnitPrice())
                 .finalPrice(periods.getFirst().getNetMonthly()).discountRate(periods.getFirst().getDiscountRate())

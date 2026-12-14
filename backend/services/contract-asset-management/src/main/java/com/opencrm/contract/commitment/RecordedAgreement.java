@@ -19,7 +19,7 @@ record RecordedAgreement(Agreement agreement, List<Credit> newCredits, Map<Strin
         validate(agreement);
         newCredits = List.copyOf(newCredits);
         billedEvidence = billedEvidence.entrySet().stream()
-                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
+                .collect(Collectors.toUnmodifiableMap(item -> item.getKey(), entry -> List.copyOf(entry.getValue())));
         // Legacy snapshots without ordering are unambiguous only for a single statement.
         if (statementOrder == null) {
             statementOrder = billedEvidence.size() == 1 ? List.copyOf(billedEvidence.keySet()) : List.of();

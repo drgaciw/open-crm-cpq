@@ -1,0 +1,36 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "java.compile.nullAnalysis.mode": "automatic",
+    "java.diagnostic.filter": [
+      "**/backend/services/configuration-engine/target/generated-sources/protobuf/*/com/opencrm/common/grpc/*.java",
+      "**/backend/services/pricing-service/target/generated-sources/protobuf/*/com/opencrm/common/grpc/*.java"
+    ],
+    "java.import.exclusions": [
+      "**/node_modules/**",
+      "**/.metadata/**",
+      "**/archetype-resources/**",
+      "**/META-INF/maven/**",
+      "**/.kilo/worktrees/**",
+      "**/.claude/worktrees/**",
+      "**/.worktrees/**",
+      "**/target/**",
+      "**/dist/**",
+      "**/.angular/cache/**",
+      "**/.nx/cache/**"
+    ],
+    "files.watcherExclude": {
+      "**/.kilo/worktrees/**": true,
+      "**/.claude/worktrees/**": true,
+      "**/.worktrees/**": true,
+      "**/target/**": true,
+      "**/dist/**": true,
+      "**/.angular/cache/**": true,
+      "**/.nx/cache/**": true
+    }
+  }
+}

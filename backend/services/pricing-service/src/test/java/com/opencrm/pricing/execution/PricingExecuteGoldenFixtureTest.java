@@ -153,7 +153,7 @@ class PricingExecuteGoldenFixtureTest {
     private void stubPriceBook(String region, JsonNode entriesNode, PricingContext request) {
         Map<String, ProductEntryResolveDto> entries = new HashMap<>();
         if (entriesNode != null && entriesNode.isObject()) {
-            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 JsonNode value = field.getValue();
@@ -227,7 +227,7 @@ class PricingExecuteGoldenFixtureTest {
 
     private void normalizeNumbers(JsonNode node) {
         if (node instanceof ObjectNode objectNode) {
-            Iterator<Map.Entry<String, JsonNode>> fields = objectNode.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = objectNode.properties().iterator();
             List<Map.Entry<String, JsonNode>> entries = new ArrayList<>();
             fields.forEachRemaining(entries::add);
             for (Map.Entry<String, JsonNode> entry : entries) {

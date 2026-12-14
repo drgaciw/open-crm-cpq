@@ -21,6 +21,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class PriceBook extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 439018447992804956L;
 
     @Column(name = "name", nullable = false)
     private String name;

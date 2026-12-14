@@ -46,10 +46,10 @@ opencrm:
     sweeper-interval: PT15S
     sweeper-batch-size: 25
     step-deadlines:
-      CREATE_CONTRACT: PT15M
-      SUBMIT_ORDER: PT30M
-      CREATE_BILLING_SCHEDULE: PT30M
-      IDENTIFY_OBLIGATIONS: PT30M
+      "[CREATE_CONTRACT]": PT15M
+      "[SUBMIT_ORDER]": PT30M
+      "[CREATE_BILLING_SCHEDULE]": PT30M
+      "[IDENTIFY_OBLIGATIONS]": PT30M
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret

@@ -56,7 +56,7 @@ class ApprovalTierSuggestionServiceTest {
         public Optional<StoredDecision> findLatest(String useCase, String featuresHash) {
             return rows.stream()
                     .filter(row -> row.useCase().equals(useCase) && row.featuresHash().equals(featuresHash))
-                    .reduce((first, second) -> second)
+                    .reduce((_, second) -> second)
                     .map(row -> new StoredDecision(row.status(), row.answerValue(), row.confidence(),
                             row.probabilitiesJson(), row.evaluatorModel(), row.rubricVersion(),
                             Instant.parse("2026-09-21T09:00:00Z")));

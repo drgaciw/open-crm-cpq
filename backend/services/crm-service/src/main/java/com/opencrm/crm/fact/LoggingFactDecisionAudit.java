@@ -4,8 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * Placeholder until BC-20-01 exists.
- * TODO(BC-20-01): persist {@link FactAuditEntry} on the audit trail and stop at the log.
+ * Logs {@link FactAuditEntry} until the BC-20-01 audit trail can persist each decision.
  */
 @Slf4j
 @Component

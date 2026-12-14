@@ -6,6 +6,8 @@ package com.opencrm.common.event;
  * records straight to {@code <topic>.DLT} instead of retrying them.
  */
 public class NonRetryableEventException extends RuntimeException {
+    @java.io.Serial
+    private static final long serialVersionUID = 3883570522048159332L;
 
     public NonRetryableEventException(String message, Throwable cause) {
         super(message, cause);

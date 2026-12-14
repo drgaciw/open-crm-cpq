@@ -101,7 +101,7 @@ public class JdbcJevDecisionLogStore implements JevDecisionLogStore {
             List<StoredDecision> rows = jdbc.query(FIND_LATEST, new MapSqlParameterSource()
                             .addValue("useCase", useCase)
                             .addValue("featuresHash", featuresHash),
-                    (rs, rowNum) -> {
+                    (rs, _) -> {
                         Timestamp createdAt = rs.getTimestamp("created_at");
                         java.math.BigDecimal confidence = rs.getBigDecimal("confidence");
                         return new StoredDecision(rs.getString("status"), rs.getString("answer_value"),

@@ -67,7 +67,7 @@ class ListPendingApprovalsTest {
     @DisplayName("returns only the queue for that approver")
     void listPendingApprovals_returnsOnlyQueueForThatApprover() {
         assertThat(service.listPendingApprovals(QuoteApprovalTier.DEAL_DESK))
-                .extracting(ApprovalRequestDto::getId, ApprovalRequestDto::getQuoteId, ApprovalRequestDto::getApprovalTier)
+                .extracting(request -> request.getId(), request -> request.getQuoteId(), request -> request.getApprovalTier())
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(11L, "Q-100", "DEAL_DESK"));
     }
 
@@ -75,10 +75,10 @@ class ListPendingApprovalsTest {
     @DisplayName("hides other approvers' items")
     void listPendingApprovals_hidesOtherApproversItems() {
         assertThat(service.listPendingApprovals(QuoteApprovalTier.DEAL_DESK))
-                .extracting(ApprovalRequestDto::getApprovalTier)
+                .extracting(request -> request.getApprovalTier())
                 .doesNotContain("CFO");
         assertThat(service.listPendingApprovals(QuoteApprovalTier.CFO))
-                .extracting(ApprovalRequestDto::getApprovalTier)
+                .extracting(request -> request.getApprovalTier())
                 .doesNotContain("DEAL_DESK");
     }
 

@@ -92,7 +92,7 @@ class SubscriptionRenewalModeNullKeepsRenewalMathTest {
         when(rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(42L))
                 .thenReturn(List.of(oldExit));
         AtomicReference<AppliedQuoteAcceptance> saved = new AtomicReference<>();
-        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(call -> Optional.ofNullable(saved.get()));
+        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(_ -> Optional.ofNullable(saved.get()));
         when(ledger.save(any())).thenAnswer(call -> {
             saved.set(call.getArgument(0));
             return saved.get();

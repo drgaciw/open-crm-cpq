@@ -26,6 +26,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class ModelVersionActivation extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 6391692159855361995L;
 
     @Column(name = "model_version_id", nullable = false, updatable = false)
     private Long modelVersionId;

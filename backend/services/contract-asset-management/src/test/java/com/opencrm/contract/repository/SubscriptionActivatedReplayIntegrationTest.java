@@ -32,7 +32,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -74,8 +74,11 @@ class SubscriptionActivatedReplayIntegrationTest {
     static final String TOPIC = "cpq.subscription.activated";
     private static final ObjectMapper READER = new ObjectMapper().findAndRegisterModules();
 
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
@@ -121,7 +124,7 @@ class SubscriptionActivatedReplayIntegrationTest {
         Map<String, Object> written = row(pending);
 
         relay(Instant.now()).publishPendingEvents();
-        assertThat(deliveries).extracting(ProducerRecord::topic).as("first delivery is the row under test")
+        assertThat(deliveries).extracting(record -> record.topic()).as("first delivery is the row under test")
                 .containsExactly(TOPIC);
         assertThat(row(pending).get("status")).as("unacknowledged first delivery leaves the row pending")
                 .isEqualTo("PENDING");
@@ -182,7 +185,7 @@ class SubscriptionActivatedReplayIntegrationTest {
 
     private Subscription pending() {
         String identity = UUID.randomUUID().toString();
-        return tx().execute(status -> repository.saveAndFlush(Subscription.builder()
+        return tx().execute(_ -> repository.saveAndFlush(Subscription.builder()
                 .subscriptionNumber("SUB-" + identity).tenantId(UUID.randomUUID()).customerId("C-946")
                 .quoteId(identity).planName("DRG-946 fixture").startDate(LocalDate.of(2027, 1, 1))
                 .endDate(LocalDate.of(2027, 12, 31)).status(SubscriptionStatus.PENDING).mrr(new BigDecimal("100"))
@@ -192,7 +195,7 @@ class SubscriptionActivatedReplayIntegrationTest {
     /** A future-dated period, so activation applies no ramp step and only the activation row is written. */
     private void withLine(Subscription subscription) {
         LocalDate start = subscription.getStartDate();
-        tx().executeWithoutResult(status -> rates.saveAndFlush(SubscriptionRatePeriod.builder()
+        tx().executeWithoutResult(_ -> rates.saveAndFlush(SubscriptionRatePeriod.builder()
                 .subscriptionId(subscription.getId()).acceptedLineUuid(UUID.randomUUID().toString()).sequence(1)
                 .startDate(start).billingAnchorDate(start).startMonth(1).months(12).quantity(new BigDecimal("10"))
                 .netUnitPrice(new BigDecimal("10")).endDate(subscription.getEndDate())

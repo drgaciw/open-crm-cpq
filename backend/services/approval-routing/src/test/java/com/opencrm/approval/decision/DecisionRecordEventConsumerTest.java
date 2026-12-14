@@ -240,7 +240,7 @@ class DecisionRecordEventConsumerTest {
     @DisplayName("AC3: a record with neither header publishes DecisionRecorded under the correlation id it persisted")
     void legacyRecordPublishesUnderPersistedCorrelation() {
         AtomicReference<EventCorrelation.Context> atPublish = new AtomicReference<>();
-        doAnswer(call -> {
+        doAnswer(_ -> {
             atPublish.set(EventCorrelation.current().orElse(null));
             return null;
         }).when(outboxEventPublisher).publish(anyString(), anyString(), any(), any());

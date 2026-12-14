@@ -23,7 +23,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -35,7 +35,8 @@ import static org.mockito.Mockito.mock;
 @Testcontainers
 @SpringBootTest(classes = BookEntryConcurrencyIntegrationTest.TestConfiguration.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
-        "spring.jpa.hibernate.ddl-auto=create-drop",
+        // The disposable database is gone before Hibernate runs its JVM shutdown hook.
+        "spring.jpa.hibernate.ddl-auto=create",
         "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true",
         "spring.flyway.enabled=false",
         "spring.datasource.hikari.maximum-pool-size=4",
@@ -61,9 +62,12 @@ class BookEntryConcurrencyIntegrationTest {
     }
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024))
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024))
             .withInitScript("db/init-test.sql");
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -100,7 +104,7 @@ class BookEntryConcurrencyIntegrationTest {
         CountDownLatch releaseFirst = new CountDownLatch(1);
         CountDownLatch secondStarted = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var first = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
                 createEntry.run();
                 firstWritten.countDown();
                 try {

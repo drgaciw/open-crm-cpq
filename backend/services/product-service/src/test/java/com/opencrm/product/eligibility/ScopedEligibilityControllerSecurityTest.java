@@ -117,7 +117,8 @@ class ScopedEligibilityControllerSecurityTest {
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
-        reset(RULE_REPO, PRODUCT_REPO);
+        reset(RULE_REPO);
+        reset(PRODUCT_REPO);
 
         Product activeProduct = Product.builder()
                 .sku("SKU-100").name("Enterprise Suite")

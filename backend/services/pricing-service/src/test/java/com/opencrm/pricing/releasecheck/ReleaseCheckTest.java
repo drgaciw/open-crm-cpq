@@ -188,8 +188,8 @@ class ReleaseCheckTest {
         failFirst = true;
         var missing = line(flat("1"), flat("1").toBuilder().list(null).build()).toBuilder().period("p2").build();
         var r = run(line(flat("2"), flat("1")), missing);
-        assertThat(r.failed()).extracting(Problem::code).contains("BULK_FAILED", "MISSING_PRICE");
-        assertThat(r.skipped()).extracting(Problem::code).contains("PROMOTIONS_DISABLED");
+        assertThat(r.failed()).extracting(problem -> problem.code()).contains("BULK_FAILED", "MISSING_PRICE");
+        assertThat(r.skipped()).extracting(problem -> problem.code()).contains("PROMOTIONS_DISABLED");
         assertThat(r.hold()).isTrue();
         assertThatThrownBy(() -> service.review(REVIEWER, r.runId(), new Review(r.digest(), "ignore")))
                 .isInstanceOf(BusinessException.class);
@@ -222,9 +222,9 @@ class ReleaseCheckTest {
         var input = line(terms, terms).toBuilder().step(d("0.25")).build();
         var report = run(input);
         var rows = report.currencies().get("USD");
-        assertThat(rows).extracting(Row::quantity).map(BigDecimal::doubleValue)
+        assertThat(rows).extracting(item -> item.quantity()).map(amount -> amount.doubleValue())
                 .contains(0.0, 4.75, 5.0, 5.25, 999.75, 1000.0, 1000.25);
-        assertThat(rows).extracting(Row::date).contains(DATE.minusDays(10), DATE.minusDays(9),
+        assertThat(rows).extracting(item -> item.date()).contains(DATE.minusDays(10), DATE.minusDays(9),
                 DATE.plusDays(9), DATE.plusDays(10), DATE.plusDays(11)).doesNotContain(DATE.plusDays(20));
         assertThat(report.skipped()).anyMatch(p -> p.date().equals(DATE.minusDays(11)));
     }
@@ -238,7 +238,7 @@ class ReleaseCheckTest {
         assertThat(primary(requested).candidate().net()).isEqualByComparingTo("100");
         assertThat(requested.currencies()).isEqualTo(off.currencies());
         assertThat(requested.digest()).isEqualTo(off.digest());
-        assertThat(requested.skipped()).extracting(Problem::code).contains("PROMOTIONS_DISABLED");
+        assertThat(requested.skipped()).extracting(problem -> problem.code()).contains("PROMOTIONS_DISABLED");
         assertThat(service.replay(ADMIN, requested.runId())).isEqualTo(requested);
     }
 
@@ -247,7 +247,7 @@ class ReleaseCheckTest {
         acceptMissing = true;
         var input = line(flat("100"), agreement("FINAL")).toBuilder().quantity(d("120")).build();
         var r = run(input);
-        assertThat(r.failed()).extracting(Problem::code).contains("MISSING_INPUT_ACCEPTED");
+        assertThat(r.failed()).extracting(problem -> problem.code()).contains("MISSING_INPUT_ACCEPTED");
         assertThat(submitted.getFirst().getLineItems().getFirst().getQuantity()).isEqualTo(120);
         assertThat(r.hold()).isTrue();
     }
@@ -279,9 +279,9 @@ class ReleaseCheckTest {
         var aged = new Fx("v1", d("100"), d("1.2"), DATE, DATE, true, true, false);
         var expired = new Fx("v1", d("100"), d("1.2"), DATE.minusDays(3), DATE.minusDays(1), true, true, true);
         assertThat(run(line(flat("100"), flat("80").toBuilder().list(null).fx(aged).build())).failed())
-                .extracting(Problem::code).contains("FX_AGED");
+                .extracting(problem -> problem.code()).contains("FX_AGED");
         assertThat(run(line(flat("100"), flat("80").toBuilder().list(null).fx(expired).build())).failed())
-                .extracting(Problem::code).contains("FX_NOT_COVERED");
+                .extracting(problem -> problem.code()).contains("FX_NOT_COVERED");
     }
 
     @Test
@@ -297,9 +297,9 @@ class ReleaseCheckTest {
     void t24_equivalentBundleMismatchAndBulkDriftHold() {
         var a = line(flat("90"), flat("90")).toBuilder().bundleGroup("bundle").build();
         var b = a.toBuilder().lineId("B").candidate(flat("100")).build();
-        assertThat(run(a, b).failed()).extracting(Problem::code).contains("BUNDLE_MISMATCH");
+        assertThat(run(a, b).failed()).extracting(problem -> problem.code()).contains("BUNDLE_MISMATCH");
         drift = true;
-        assertThat(run(a).failed()).extracting(Problem::code).contains("BULK_DRIFT");
+        assertThat(run(a).failed()).extracting(problem -> problem.code()).contains("BULK_DRIFT");
     }
 
     @Test
@@ -480,7 +480,7 @@ class ReleaseCheckTest {
 
         public void begin(String tenant, UUID id, String book, String author, String plan) {
             UUID prior = latest.put(book, id);
-            rows.computeIfPresent(prior, (key, e) -> new Entry(e.author(), e.planJson(), e.evidenceJson(),
+            rows.computeIfPresent(prior, (_, e) -> new Entry(e.author(), e.planJson(), e.evidenceJson(),
                     e.digest(), false, true, e.reviewer(), e.reason()));
             rows.put(id, new Entry(author, plan, null, null, true, true, null, null));
         }

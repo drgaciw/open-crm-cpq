@@ -88,7 +88,7 @@ class SspResolverTest {
         assertThat(revised.originalBasisId()).isEqualTo(accepted.basisId());
         assertThat(revised.basisId()).isNotEqualTo(accepted.basisId());
         assertThat(revised.lines().getFirst().ssp()).isEqualByComparingTo("750.00");
-        assertThat(revised.lines()).extracting(SspBasis.Line::version).containsOnly("v2");
+        assertThat(revised.lines()).extracting(line -> line.version()).containsOnly("v2");
         assertThat(later.resolve("A", amendment)).isEqualTo(revised);
         hold(later, new SspRequest("C2", 1, "USD", current, original, null), "FINANCE_SSP_BASIS_MISMATCH");
         hold(later, new SspRequest("C1", 0, "USD", current, null, accepted.basisId()), "FINANCE_SSP_BASIS_MISMATCH");

@@ -62,7 +62,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -402,11 +401,11 @@ public class PricingExecutionService {
                 })
                 .toList();
 
-        int successful = (int) results.stream().filter(PricingResult::isSuccess).count();
+        int successful = (int) results.stream().filter(pricingResult -> pricingResult.isSuccess()).count();
         long totalExecutionTime = results.stream()
-                .map(PricingResult::getExecutionTimeMs)
+                .map(pricingResult -> pricingResult.getExecutionTimeMs())
                 .filter(value -> value != null)
-                .reduce(0L, Long::sum);
+                .reduce(0L, (left, right) -> Long.sum(left, right));
 
         return BulkPricingSimulationResponse.builder()
                 .totalRequests(results.size())
@@ -538,7 +537,7 @@ public class PricingExecutionService {
                             || (!genericKinds.contains(Objects.toString(lineRequest.getLineItemType(), ""))
                             && !actualType.equals(lineRequest.getLineItemType()))) {
                         throw new BusinessException("Scheduled reusable rates require an authoritative fixed recurring product and matching line kind",
-                                HttpStatus.UNPROCESSABLE_ENTITY, "RAMP_SCHEDULE_INVALID");
+                                HttpStatus.UNPROCESSABLE_CONTENT, "RAMP_SCHEDULE_INVALID");
                     }
                 }
                 Map<String, Object> serverMetadata = new HashMap<>();
@@ -568,7 +567,7 @@ public class PricingExecutionService {
                             .multiply(BigDecimal.valueOf(lineRequest.getQuantity())));
                 }
 
-                if (hasSchedule(lineRequest)) {
+                if (validatedPeriods != null) {
                     List<PricedPeriod> periods = validatedPeriods;
                     lineResult.setPricedPeriods(periods);
                     PricedPeriod first = periods.get(0);
@@ -865,11 +864,11 @@ public class PricingExecutionService {
         BigDecimal totalListPrice = lineResults.stream()
                 .map(line -> !managed && line.getPool() == null ? line.getListPrice()
                         : line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         BigDecimal totalFinalPrice = lineResults.stream()
-                .map(PricingLineResult::getFinalPrice)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(pricingLineResult -> pricingLineResult.getFinalPrice())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         List<PricingWaterfallStep> steps = new ArrayList<>();
         Set<String> codes = new LinkedHashSet<>();
@@ -961,7 +960,7 @@ public class PricingExecutionService {
                     .executedAt(run.clock.instant())
                     // DRG-972: the verified token's actor, never a value from the request body. Null when there is none.
                     .executedBy(com.opencrm.security.SecurityUtils.getCurrentCaller()
-                            .map(com.opencrm.security.Caller::actorId).orElse(null))
+                            .map(caller -> caller.actorId()).orElse(null))
                     .executionTimeMs(executionTime)
                     .configHash(run.configurationHash)
                     .priceBookVersion(priceBookVersion)

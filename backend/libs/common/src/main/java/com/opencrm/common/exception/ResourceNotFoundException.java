@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
  * Exception thrown when a requested resource is not found.
  */
 public class ResourceNotFoundException extends BusinessException {
+    @java.io.Serial
+    private static final long serialVersionUID = -305952545067988214L;
 
     public ResourceNotFoundException(String resourceType, String identifier) {
         super(

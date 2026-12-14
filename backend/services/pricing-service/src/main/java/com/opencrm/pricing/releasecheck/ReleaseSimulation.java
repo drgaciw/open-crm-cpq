@@ -35,13 +35,17 @@ final class ReleaseSimulation {
     }
 
     Evidence simulate(ReleasePlan plan, PricingExecutionService bulk, List<Observation> recorded) {
-        require(plan != null && named(plan.book()) && named(plan.baselineVersion()) && named(plan.candidateVersion())
-                && !plan.candidateVersion().equals(plan.baselineVersion()) && plan.lines() != null
-                && !plan.lines().isEmpty() && plan.lines().size() <= 100, "INVALID_RELEASE");
+        if (plan == null || !named(plan.book()) || !named(plan.baselineVersion()) || !named(plan.candidateVersion())
+                || plan.candidateVersion().equals(plan.baselineVersion()) || plan.lines() == null
+                || plan.lines().isEmpty() || plan.lines().size() > 100) {
+            throw invalidRelease("INVALID_RELEASE");
+        }
         var identities = new HashSet<Identity>();
         int count = 0;
         for (Line line : plan.lines()) {
-            require(line != null && identities.add(new Identity(line.lineId(), line.period())), "INVALID_LINE_ID");
+            if (line == null || !identities.add(new Identity(line.lineId(), line.period()))) {
+                throw invalidRelease("INVALID_LINE_ID");
+            }
             var request = new Probe(line, "REQUEST", line.date(), line.quantity(), false);
             skipped.add(request.problem("PROMOTIONS_DISABLED"));
             List<Probe> probes;
@@ -97,7 +101,7 @@ final class ReleaseSimulation {
             var row = new Row("case-" + i, line.lineId(), line.period(), line.segment(), probe.kind(),
                     probe.date(), probe.quantity(), before, after, after.net().subtract(before.net()),
                     !before.approvals().equals(after.approvals()), drop);
-            groups.computeIfAbsent(line.currency(), ignored -> new ArrayList<>()).add(row);
+            groups.computeIfAbsent(line.currency(), _ -> new ArrayList<>()).add(row);
             if (named(line.bundleGroup()) && "REQUEST".equals(probe.kind())) {
                 var key = new Bundle(line.bundleGroup(), line.period(), line.currency(), probe.date(),
                         probe.quantity().stripTrailingZeros());
@@ -108,7 +112,7 @@ final class ReleaseSimulation {
                 }
             }
         }
-        groups.replaceAll((currency, rows) -> List.copyOf(rows));
+        groups.replaceAll((_, rows) -> List.copyOf(rows));
         return new Evidence(Collections.unmodifiableMap(groups), List.copyOf(failed), List.copyOf(skipped), observations);
     }
 
@@ -158,7 +162,7 @@ final class ReleaseSimulation {
         metadata.put("lineId", line.lineId());
         metadata.put("period", line.period());
         var item = PricingLineRequest.builder().productExternalId(line.sku()).lineItemType("PRODUCT")
-                .quantity(units).listPriceOverride(price == null ? BigDecimal.ONE : units == 1 ? price.net() : price.unit())
+                .quantity(units).listPriceOverride(price == null ? BigDecimal.ONE : Integer.valueOf(1).equals(units) ? price.net() : price.unit())
                 .metadata(metadata).build();
         return PricingContext.builder().customerExternalId(line.account()).currency(line.currency())
                 .quoteExternalId("RELEASE-CHECK")
@@ -171,7 +175,9 @@ final class ReleaseSimulation {
     private List<Observation> observe(PricingExecutionService bulk) {
         if (contexts.isEmpty()) return List.of();
         var results = bulk.simulateBulk(contexts).getResults();
-        require(results != null && results.size() == contexts.size(), "INCOMPLETE_EVIDENCE");
+        if (results == null || results.size() != contexts.size()) {
+            throw invalidRelease("INCOMPLETE_EVIDENCE");
+        }
         var observations = new ArrayList<Observation>();
         for (int i = 0; i < results.size(); i++) {
             var result = results.get(i);

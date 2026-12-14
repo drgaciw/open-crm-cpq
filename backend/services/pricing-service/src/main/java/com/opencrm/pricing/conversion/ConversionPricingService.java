@@ -2,7 +2,6 @@ package com.opencrm.pricing.conversion;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionBasis;
-import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionCreditType;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionPricingRequest;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionPricingResponse;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.CreditEntryInput;

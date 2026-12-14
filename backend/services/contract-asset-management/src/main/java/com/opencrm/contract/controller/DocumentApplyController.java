@@ -9,7 +9,6 @@ import com.opencrm.contract.documents.apply.DocumentApplyOrchestrator;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -88,7 +87,7 @@ public class DocumentApplyController {
             return "";
         }
         return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
+                .map(authority -> authority.getAuthority())
                 .sorted()
                 .collect(Collectors.joining(" "));
     }

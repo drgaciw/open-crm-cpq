@@ -15,7 +15,7 @@ public final class ExecutionTypes {
         public Request {
             system = system == null ? "" : system;
             user = user == null ? "" : user;
-            tools = tools == null ? List.of() : tools.stream().<JsonNode>map(JsonNode::deepCopy).toList();
+            tools = tools == null ? List.of() : tools.stream().<JsonNode>map(jsonNode -> jsonNode.deepCopy()).toList();
             responseFormat = responseFormat == null ? null : responseFormat.deepCopy();
             if (responseFormat != null && !List.of("json_object", "json_schema")
                     .contains(responseFormat.path("type").asText())) throw new IllegalArgumentException("Unsupported response format");
@@ -41,12 +41,18 @@ public final class ExecutionTypes {
             Usage usage, String outcome) { }
 
     public static final class Unavailable extends RuntimeException {
+        @java.io.Serial
+        private static final long serialVersionUID = 3604557226749196492L;
+
         private final String reason;
         public Unavailable(String reason) { super(reason); this.reason = reason; }
         public String reason() { return reason; }
     }
 
     public static final class TransportFailure extends Exception {
+        @java.io.Serial
+        private static final long serialVersionUID = 101013857692765500L;
+
         private final boolean retryable;
         public TransportFailure(String reason, boolean retryable) { super(reason); this.retryable = retryable; }
         public boolean retryable() { return retryable; }

@@ -13,7 +13,6 @@ import com.opencrm.ai.decision.DecisionModels.EvaluationRunAuditRow;
 import com.opencrm.ai.decision.DecisionModels.EvaluationStatus;
 import com.opencrm.ai.decision.DecisionModels.HardRule;
 import com.opencrm.ai.decision.DecisionModels.MandatoryControlResult;
-import com.opencrm.ai.decision.DecisionModels.NoulResponse;
 import com.opencrm.ai.decision.DecisionModels.ProviderKind;
 import com.opencrm.ai.decision.DecisionModels.QuestionInput;
 import com.opencrm.ai.decision.DecisionModels.QuestionKind;
@@ -163,10 +162,10 @@ class CpqDecisionFixtureSuiteTest {
         mvc.perform(post(DecisionController.PATH + "/rubrics")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateRubricDraftCommand(weakenedOverride, profile, v1Id))))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode").value(DecisionRubricService.SHARED_HARD_RULE_RELAXED));
         assertThat(repository.findActive(TENANT_A, "cpq.deal.priority")).get()
-                .extracting(RubricVersionRecord::id).isEqualTo(v1Id);
+                .extracting(rubricVersionRecord -> rubricVersionRecord.id()).isEqualTo(v1Id);
 
         // 6. Valid tenant override preserving shared hard rule + adding tenant rule -> v2 ACTIVE (v1 RETIRED)
         RubricDefinition validOverride = new RubricDefinition(
@@ -233,7 +232,7 @@ class CpqDecisionFixtureSuiteTest {
         mvc.perform(post(DecisionController.PATH + "/rubrics")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateRubricDraftCommand(elevenLevel, jointProfile, null))))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode").value(DecisionRubricService.RUBRIC_VALIDATION_FAILED))
                 .andExpect(jsonPath("$.data[0].constraint").value("SCORE_LEVEL_LIMIT_EXCEEDED"));
 
@@ -267,7 +266,7 @@ class CpqDecisionFixtureSuiteTest {
         mvc.perform(post(DecisionController.PATH + "/rubrics")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new CreateRubricDraftCommand(choice256, geminiOnlyProfile, null))))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.data[0].constraint").value("CHOICE_OPTIONS_LIMIT_EXCEEDED"));
     }
 
@@ -284,7 +283,7 @@ class CpqDecisionFixtureSuiteTest {
         authenticate(TENANT_A, AUTHOR);
 
         // N2.1: reversed legend order -> INVALID (LEVEL_ORDER_MISMATCH)
-        DecisionEvaluatorAdapter reversedLegend = stubAdapter(ProviderKind.JEV, (r, req) ->
+        DecisionEvaluatorAdapter reversedLegend = stubAdapter(ProviderKind.JEV, (_, _) ->
                 new RawEvaluationPayload(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL, "resp-rev",
                         new BigDecimal("0.001000"), List.of(), List.of(),
                         List.of(new ScoreResponse("q1", List.of("L2", "L1", "L0"),
@@ -301,7 +300,7 @@ class CpqDecisionFixtureSuiteTest {
                 .andExpect(jsonPath("$.data.reasonCode").value(DecisionEvaluationService.LEVEL_ORDER_MISMATCH));
 
         // N2.2: invalid probability sum (0.80 != 1.00) -> INVALID with sanitized PII-free diagnostic
-        DecisionEvaluatorAdapter badSum = stubAdapter(ProviderKind.JEV, (r, req) ->
+        DecisionEvaluatorAdapter badSum = stubAdapter(ProviderKind.JEV, (_, _) ->
                 new RawEvaluationPayload(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL, "resp-sum",
                         new BigDecimal("0.001000"), List.of(), List.of(),
                         List.of(new ScoreResponse("q1", List.of("L0", "L1", "L2"),
@@ -323,7 +322,7 @@ class CpqDecisionFixtureSuiteTest {
 
         // N2.3: permitted provider JEV fails -> MUST return UNAVAILABLE, NEVER fall back to unapproved GEMINI
         AtomicReference<Boolean> geminiCalled = new AtomicReference<>(false);
-        DecisionEvaluatorAdapter failingJev = stubAdapter(ProviderKind.JEV, (r, req) -> {
+        DecisionEvaluatorAdapter failingJev = stubAdapter(ProviderKind.JEV, (_, _) -> {
             throw new IllegalStateException("jev timeout");
         });
         DecisionEvaluatorAdapter trackingGemini = stubAdapter(ProviderKind.GEMINI, (r, req) -> {
@@ -351,7 +350,7 @@ class CpqDecisionFixtureSuiteTest {
                                         new QuestionInput("q1", "deal-100", "ctx-1", 100),
                                         new QuestionInput("q1", "deal-999", "ctx-2", 100)),
                                 List.of()))))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode").value(DecisionEvaluationService.CROSS_SCOPE_BATCH_FORBIDDEN));
     }
 
@@ -370,7 +369,7 @@ class CpqDecisionFixtureSuiteTest {
                 Set.of(ProviderKind.JEV),
                 Map.of(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL),
                 5, 2000);
-        DecisionEvaluatorAdapter worked715Adapter = stubAdapter(ProviderKind.JEV, (r, req) ->
+        DecisionEvaluatorAdapter worked715Adapter = stubAdapter(ProviderKind.JEV, (_, _) ->
                 new RawEvaluationPayload(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL, "resp-715",
                         new BigDecimal("0.001000"), List.of(), List.of(),
                         List.of(
@@ -410,7 +409,7 @@ class CpqDecisionFixtureSuiteTest {
                 Set.of(ProviderKind.JEV),
                 Map.of(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL),
                 5, 2000);
-        DecisionEvaluatorAdapter bimodalAdapter = stubAdapter(ProviderKind.JEV, (r, req) ->
+        DecisionEvaluatorAdapter bimodalAdapter = stubAdapter(ProviderKind.JEV, (_, _) ->
                 new RawEvaluationPayload(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL, "resp-bimodal",
                         new BigDecimal("0.001000"), List.of(), List.of(),
                         List.of(new ScoreResponse("risk", List.of("L0", "L1", "L2"),
@@ -426,7 +425,7 @@ class CpqDecisionFixtureSuiteTest {
                 .andExpect(jsonPath("$.data.weightedPriorityIndex").doesNotExist());
 
         // N3.3: 100/100 score stays strictly 100.0000 while mandatory control blocks separately
-        DecisionEvaluatorAdapter perfectScoreAdapter = stubAdapter(ProviderKind.JEV, (r, req) ->
+        DecisionEvaluatorAdapter perfectScoreAdapter = stubAdapter(ProviderKind.JEV, (_, _) ->
                 new RawEvaluationPayload(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL, "resp-100",
                         new BigDecimal("0.001000"), List.of(), List.of(),
                         List.of(new ScoreResponse("risk", List.of("L0", "L1", "L2"),
@@ -510,7 +509,7 @@ class CpqDecisionFixtureSuiteTest {
                 Set.of(ProviderKind.JEV),
                 Map.of(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL),
                 5, 2000);
-        DecisionEvaluatorAdapter tieAdapter = stubAdapter(ProviderKind.JEV, (r, req) ->
+        DecisionEvaluatorAdapter tieAdapter = stubAdapter(ProviderKind.JEV, (_, _) ->
                 new RawEvaluationPayload(ProviderKind.JEV, RecordedJevEvaluatorAdapter.DEFAULT_MODEL, "resp-tie",
                         new BigDecimal("0.001000"),
                         List.of(new ChoiceResponse("route_lane", "OPT-0",
@@ -654,7 +653,7 @@ class CpqDecisionFixtureSuiteTest {
         public int nextVersionNumber(String tenantId, String rubricKey) {
             return versions.values().stream()
                     .filter(v -> v.tenantId().equals(tenantId) && v.rubricKey().equals(rubricKey))
-                    .mapToInt(RubricVersionRecord::versionNumber)
+                    .mapToInt(rubricVersionRecord -> rubricVersionRecord.versionNumber())
                     .max()
                     .orElse(0) + 1;
         }
@@ -697,7 +696,7 @@ class CpqDecisionFixtureSuiteTest {
         public List<RubricVersionRecord> listVersions(String tenantId, String rubricKey) {
             return versions.values().stream()
                     .filter(v -> v.tenantId().equals(tenantId) && v.rubricKey().equals(rubricKey))
-                    .sorted(Comparator.comparingInt(RubricVersionRecord::versionNumber).reversed())
+                    .sorted(Comparator.comparingInt((RubricVersionRecord rubricVersionRecord) -> rubricVersionRecord.versionNumber()).reversed())
                     .toList();
         }
 

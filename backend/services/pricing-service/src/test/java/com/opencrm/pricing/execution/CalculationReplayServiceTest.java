@@ -173,7 +173,7 @@ class CalculationReplayServiceTest {
         // the first audit came from the price book, which replay takes from the trace
         assertThat(same.outcome()).isEqualTo(CalculationReplayResult.Outcome.MATCH);
         assertThat(drifted.outcome()).isEqualTo(CalculationReplayResult.Outcome.MISMATCH);
-        assertThat(drifted.differences()).extracting(CalculationReplayResult.ElementDifference::element)
+        assertThat(drifted.differences()).extracting(elementDifference -> elementDifference.element())
                 .contains("lineResults[0]")
                 .anySatisfy(element -> assertThat(element).startsWith("waterfall.steps["));
         CalculationReplayResult.ElementDifference line = drifted.differences().stream()
@@ -201,7 +201,7 @@ class CalculationReplayServiceTest {
 
         assertThat(CalculationReplayService.compare(MAPPER, recordedTree, sameScale).differences()).isEmpty();
         assertThat(CalculationReplayService.compare(MAPPER, recordedTree, otherScale).differences())
-                .extracting(CalculationReplayResult.ElementDifference::element).containsExactly("lineResults[0]");
+                .extracting(elementDifference -> elementDifference.element()).containsExactly("lineResults[0]");
     }
 
     @Test
@@ -294,7 +294,7 @@ class CalculationReplayServiceTest {
             CustomerRepository customers = mock(CustomerRepository.class);
             when(customers.findByExternalIdAndDeletedFalse("CUSTOMER-1")).thenReturn(Optional.of(Customer.builder()
                     .externalId("CUSTOMER-1").name("Recorded Customer").churnScore(25).build()));
-            when(products.findByExternalIdInAndDeletedFalse(any())).thenAnswer(invocation -> List.of(
+            when(products.findByExternalIdInAndDeletedFalse(any())).thenAnswer(_ -> List.of(
                     PricingProduct.builder().externalId("PRODUCT-1").productType(ProductType.SAAS_SEAT_NAMED)
                             .listPrice(catalogPrice.get()).currency(currency).build()));
             when(ruleSets.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), any()))
@@ -303,7 +303,7 @@ class CalculationReplayServiceTest {
             when(rules.findByRuleSetIdAndStatusAndDeletedFalseOrderByPriorityDesc(any(), any()))
                     .thenReturn(List.of(Rule.builder().id(1L).name("Recorded pricing models").priority(100)
                             .content(DRL).build()));
-            when(priceBook.resolveBatch(any(), any())).thenAnswer(invocation -> ResolveBatchResponse.builder()
+            when(priceBook.resolveBatch(any(), any())).thenAnswer(_ -> ResolveBatchResponse.builder()
                     .priceBookCurrency(currency)
                     .entries(Map.of("PRODUCT-1", ProductEntryResolveDto.builder()
                             .entryMatched(!catalogOnly.get()).listPrice(new BigDecimal(listPrice.get()))

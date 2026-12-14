@@ -26,7 +26,6 @@ import com.opencrm.contract.domain.documents.DocumentKind;
 import com.opencrm.contract.domain.documents.EvidenceClass;
 import com.opencrm.contract.domain.documents.InitiationTrigger;
 import com.opencrm.contract.domain.documents.RevisionCloseStatus;
-import com.opencrm.contract.domain.documents.SignaturePolicy;
 import com.opencrm.contract.repository.documents.AmendmentCommercialEnvelopeRepository;
 import com.opencrm.contract.repository.documents.AmendmentDocumentRepository;
 import com.opencrm.contract.repository.documents.AmendmentOperationReceiptRepository;
@@ -39,7 +38,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -107,7 +105,7 @@ class AmendmentWorkflow {
     }
 
     AmendmentOutcome create(UUID contractId, CreateAmendment command, CommandContext context) {
-        return run(() -> business.execute(status -> createTx(contractId, command, context)));
+        return run(() -> business.execute(_ -> createTx(contractId, command, context)));
     }
 
     AmendmentView get(UUID id) {
@@ -121,7 +119,7 @@ class AmendmentWorkflow {
     }
 
     AmendmentPageView listByContractForTenant(UUID contractId, int page, int size, CommandContext context) {
-        return readTx.execute(status -> {
+        return readTx.execute(_ -> {
             ContractHeader contract = entityManager.find(ContractHeader.class, contractId);
             if (contract == null) {
                 throw new ResourceNotFoundException("Contract", contractId.toString());
@@ -170,31 +168,31 @@ class AmendmentWorkflow {
     }
 
     AmendmentView submit(UUID id, int version, CommandContext context) {
-        return run(() -> business.execute(status -> submitTx(id, version, context))).view();
+        return run(() -> business.execute(_ -> submitTx(id, version, context))).view();
     }
 
     AmendmentView recordApproval(UUID id, int version, String approvalRef, CommandContext context) {
-        return run(() -> business.execute(status -> approveTx(id, version, approvalRef, context))).view();
+        return run(() -> business.execute(_ -> approveTx(id, version, approvalRef, context))).view();
     }
 
     AmendmentView accept(UUID id, int version, CommandContext context) {
-        return run(() -> business.execute(status -> acceptTx(id, version, context))).view();
+        return run(() -> business.execute(_ -> acceptTx(id, version, context))).view();
     }
 
     AmendmentView execute(UUID id, int version, CommandContext context) {
-        return run(() -> business.execute(status -> executeTx(id, version, context))).view();
+        return run(() -> business.execute(_ -> executeTx(id, version, context))).view();
     }
 
     AmendmentView withdraw(UUID id, int version, CommandContext context) {
-        return run(() -> business.execute(status -> withdrawTx(id, version, context))).view();
+        return run(() -> business.execute(_ -> withdrawTx(id, version, context))).view();
     }
 
     AmendmentView rejectReview(UUID id, int version, CommandContext context) {
-        return run(() -> business.execute(status -> rejectTx(id, version, context))).view();
+        return run(() -> business.execute(_ -> rejectTx(id, version, context))).view();
     }
 
     AmendmentView sendForSignature(UUID id, int version, CommandContext context) {
-        return run(() -> business.execute(status -> {
+        return run(() -> business.execute(_ -> {
             AmendmentDocument document = refreshLocked(id);
             requireTenant(document, context);
             requireVersion(document, version, context);
@@ -203,11 +201,11 @@ class AmendmentWorkflow {
     }
 
     AmendmentOutcome open(UUID id, OpenRevision command, CommandContext context) {
-        return run(() -> business.execute(status -> openTx(id, command, context)));
+        return run(() -> business.execute(_ -> openTx(id, command, context)));
     }
 
     AmendmentView installPricing(UUID id, int revisionNo, InstallPricing command, CommandContext context) {
-        return run(() -> business.execute(status -> priceTx(id, revisionNo, command, context))).view();
+        return run(() -> business.execute(_ -> priceTx(id, revisionNo, command, context))).view();
     }
 
     private AmendmentOutcome createTx(UUID contractId, CreateAmendment command, CommandContext context) {
@@ -287,7 +285,7 @@ class AmendmentWorkflow {
         if (!document.getLifecycleChangeId().equals(command.lifecycleChangeId())) {
             throw AmendmentCommandException.rule(document.getId(), null, "lifecycle change does not belong to this document", context);
         }
-        int max = revisions(document.getId()).stream().mapToInt(AmendmentDocumentRevision::getLifecycleChangeRevision).max().orElse(0);
+        int max = revisions(document.getId()).stream().mapToInt(amendmentDocumentRevision -> amendmentDocumentRevision.getLifecycleChangeRevision()).max().orElse(0);
         if (command.lifecycleChangeRevision() != max + 1) {
             throw AmendmentCommandException.rule(document.getId(), null, "lifecycle revision is not the next revision", context);
         }
@@ -533,7 +531,7 @@ class AmendmentWorkflow {
         ids.add(quoteId.toString());
         List<String> aliases = legalReviewEvidence == null ? null : legalReviewEvidence.quoteIdentifiers(quoteId);
         if (aliases != null) {
-            aliases.stream().filter(alias -> alias != null && !alias.isBlank()).map(String::trim).forEach(ids::add);
+            aliases.stream().filter(alias -> alias != null && !alias.isBlank()).map(text -> text.trim()).forEach(ids::add);
         }
         return List.copyOf(ids);
     }
@@ -892,7 +890,7 @@ class AmendmentWorkflow {
         } catch (AmendmentCommandException failure) {
             if (failure.isAudit()) {
                 try {
-                    auditTx.executeWithoutResult(status -> events.append(new AmendmentEventAppend(
+                    auditTx.executeWithoutResult(_ -> events.append(new AmendmentEventAppend(
                             failure.getDocumentId(), failure.getEventType(), null, null, null, null,
                             failure.getContext().actorId(), failure.getContext().actorType(), failure.getContext().actorRole(),
                             Instant.now(), failure.getRuleId() == null ? failure.getErrorCode() : failure.getRuleId(),
@@ -945,7 +943,7 @@ class AmendmentWorkflow {
 
     private AmendmentView view(AmendmentDocument document) {
         List<RevisionView> revisionViews = revisions(document.getId()).stream()
-                .sorted(Comparator.comparingInt(AmendmentDocumentRevision::getRevisionNo))
+                .sorted(Comparator.comparingInt((AmendmentDocumentRevision amendmentDocumentRevision) -> amendmentDocumentRevision.getRevisionNo()))
                 .map(revision -> new RevisionView(revision.getRevisionNo(), revision.getLifecycleChangeRevision(),
                         revision.getStatusAtClose(), revision.getContentDigest(), revision.getInputsSnapshotRef(),
                         revision.getTargetQuoteId()))
@@ -1028,7 +1026,6 @@ class AmendmentWorkflow {
                 new com.opencrm.contract.domain.documents.AmendmentRevisionKey(documentId, revisionNo));
     }
 
-    @SuppressWarnings("unchecked")
     private List<AmendmentDocumentRevision> revisions(UUID documentId) {
         return entityManager.createQuery(
                         "select r from AmendmentDocumentRevision r where r.documentId = :id", AmendmentDocumentRevision.class)

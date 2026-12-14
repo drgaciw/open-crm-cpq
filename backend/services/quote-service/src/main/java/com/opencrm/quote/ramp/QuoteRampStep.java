@@ -30,6 +30,8 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @SuperBuilder
 public class QuoteRampStep extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 421639874320846107L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "line_item_id", nullable = false)

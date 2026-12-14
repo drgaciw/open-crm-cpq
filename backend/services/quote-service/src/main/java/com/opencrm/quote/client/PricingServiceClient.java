@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -73,7 +72,7 @@ public class PricingServiceClient {
         String raw = restClient.get()
                 .uri("/api/v1/pricing/audit/{quoteExternalId}", quoteExternalId)
                 .retrieve()
-                .onStatus(HttpStatusCode::isError, (request, response) -> {
+                .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, response) -> {
                     throw new RestClientException(
                             "Pricing audit trail status " + response.getStatusCode().value());
                 })
@@ -94,11 +93,11 @@ public class PricingServiceClient {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(pricingContext)
                 .retrieve()
-                .onStatus(HttpStatusCode::is5xxServerError, (request, response) -> {
+                .onStatus(httpStatusCode -> httpStatusCode.is5xxServerError(), (_, response) -> {
                     throw new RestClientException(
                             "Pricing service status " + response.getStatusCode().value());
                 })
-                .onStatus(HttpStatusCode::is4xxClientError, (request, response) ->
+                .onStatus(httpStatusCode -> httpStatusCode.is4xxClientError(), (_, response) ->
                         log.debug("Pricing service returned {}", response.getStatusCode().value()))
                 .body(String.class);
     }

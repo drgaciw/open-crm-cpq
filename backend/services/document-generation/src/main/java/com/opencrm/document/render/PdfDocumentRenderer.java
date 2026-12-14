@@ -41,7 +41,7 @@ public class PdfDocumentRenderer {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFont(PdfDocumentRenderer::font, FAMILY);
-            builder.useUriResolver((baseUri, uri) -> null);
+            builder.useUriResolver((_, _) -> null);
             builder.withW3cDocument(xhtml(model), null);
             builder.toStream(out);
             builder.run();
@@ -63,11 +63,11 @@ public class PdfDocumentRenderer {
     private static void requireGlyphs(QuoteDocumentModel model) {
         try (InputStream stream = font(); TrueTypeFont font = new TTFParser().parse(stream)) {
             CmapLookup cmap = font.getUnicodeCmapLookup();
-            boolean missing = strings(model).flatMapToInt(String::codePoints)
+            boolean missing = strings(model).flatMapToInt(string -> string.codePoints())
                     .anyMatch(c -> c != '\n' && cmap.getGlyphId(c) == 0);
             if (missing) {
                 throw new BusinessException("Text contains characters the PDF font cannot draw",
-                        HttpStatus.UNPROCESSABLE_ENTITY, "UNRENDERABLE_TEXT");
+                        HttpStatus.UNPROCESSABLE_CONTENT, "UNRENDERABLE_TEXT");
             }
         } catch (IOException e) {
             throw new UncheckedIOException("PDF font could not be read", e);
@@ -79,7 +79,7 @@ public class PdfDocumentRenderer {
                         Stream.of(model.title(), model.total().label(), model.total().value()),
                         model.header().stream().flatMap(f -> Stream.of(f.label(), f.value())),
                         model.columns().stream(),
-                        model.rows().stream().flatMap(List::stream),
+                        model.rows().stream().flatMap(list -> list.stream()),
                         model.clauses().stream().flatMap(s -> Stream.of(s.title(), s.body())))
                 .flatMap(s -> s);
     }

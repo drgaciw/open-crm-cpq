@@ -35,7 +35,7 @@ public final class JevAnswerValidator {
         }
         return switch (question) {
             case JevQuestion.Choice choice -> choice(raw, choice);
-            case JevQuestion.Noul noul -> new JevAnswer.Noul(unit(raw.get("noul"), id, "noul"));
+            case JevQuestion.Noul _ -> new JevAnswer.Noul(unit(raw.get("noul"), id, "noul"));
             case JevQuestion.Score score -> score(raw, score);
         };
     }

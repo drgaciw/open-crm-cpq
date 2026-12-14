@@ -17,6 +17,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class QuoteStatusHistory extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 8302761355206641565L;
 
     @Column(name = "quote_id", nullable = false)
     private Long quoteId;

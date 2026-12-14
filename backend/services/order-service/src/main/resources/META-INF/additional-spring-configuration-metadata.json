@@ -1,0 +1,15 @@
+{
+  "properties": [
+    {"name": "opencrm.saga.backoff-jitter-factor", "type": "java.lang.Double"},
+    {"name": "opencrm.saga.backoff-multiplier", "type": "java.lang.Double"},
+    {"name": "opencrm.saga.consumer-group", "type": "java.lang.String"},
+    {"name": "opencrm.saga.default-step-deadline", "type": "java.time.Duration"},
+    {"name": "opencrm.saga.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.saga.initial-backoff", "type": "java.time.Duration"},
+    {"name": "opencrm.saga.max-backoff", "type": "java.time.Duration"},
+    {"name": "opencrm.saga.max-retries", "type": "java.lang.Integer"},
+    {"name": "opencrm.saga.step-deadlines", "type": "java.util.Map<java.lang.String,java.time.Duration>", "description": "Per-step deadlines keyed by saga step name."},
+    {"name": "opencrm.saga.sweeper-batch-size", "type": "java.lang.Integer"},
+    {"name": "opencrm.saga.sweeper-interval", "type": "java.time.Duration"}
+  ]
+}

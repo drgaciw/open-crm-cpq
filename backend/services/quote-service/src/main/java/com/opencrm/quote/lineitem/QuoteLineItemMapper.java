@@ -39,12 +39,16 @@ public interface QuoteLineItemMapper {
     @Mapping(target = "poolBundleId", ignore = true)
     @Mapping(target = "serviceStart", ignore = true)
     @Mapping(target = "serviceEndExclusive", ignore = true)
+    @Mapping(target = "hybridMigrationJson", ignore = true)
+    @Mapping(target = "initialProrationJson", ignore = true)
     QuoteLineItem toEntity(LineItemCreateRequest request);
 
     @Mapping(target = "schedule", expression = "java(RampScheduleViews.toDto(lineItem))")
     @Mapping(target = "pricedPeriods", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.pricedPeriods(lineItem))")
     @Mapping(target = "pricingRevision", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedRevision(lineItem))")
     @Mapping(target = "pricingReason", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedReason(lineItem))")
+    @Mapping(target = "hybridMigration", ignore = true)
+    @Mapping(target = "initialProration", ignore = true)
     QuoteLineItemDto toDto(QuoteLineItem lineItem);
 
     @Mapping(target = "id", ignore = true)
@@ -78,6 +82,8 @@ public interface QuoteLineItemMapper {
     @Mapping(target = "poolBundleId", ignore = true)
     @Mapping(target = "serviceStart", ignore = true)
     @Mapping(target = "serviceEndExclusive", ignore = true)
+    @Mapping(target = "hybridMigrationJson", ignore = true)
+    @Mapping(target = "initialProrationJson", ignore = true)
     void updateEntity(LineItemCreateRequest request, @MappingTarget QuoteLineItem lineItem);
 
     List<QuoteLineItemDto> toDtoList(List<QuoteLineItem> lineItems);

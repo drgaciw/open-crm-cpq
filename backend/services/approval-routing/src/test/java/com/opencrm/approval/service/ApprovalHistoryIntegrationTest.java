@@ -28,7 +28,7 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.time.Clock;
@@ -50,7 +50,7 @@ class ApprovalHistoryIntegrationTest {
 
     private static final Instant T0 = Instant.parse("2026-11-24T12:00:00Z");
 
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
     private static EntityManagerFactory emf;
     private static TransactionTemplate tx;
     private static ApprovalRequestRepository approvals;
@@ -59,7 +59,7 @@ class ApprovalHistoryIntegrationTest {
 
     @BeforeAll
     static void database() {
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres = new PostgreSQLContainer("postgres:16-alpine");
         postgres.start();
         DataSource data = new DriverManagerDataSource(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -105,10 +105,10 @@ class ApprovalHistoryIntegrationTest {
 
     @Test
     void historyQueryReturnsDecisionsEscalationsAndCommentsInTimeOrder() {
-        Long caseId = tx.execute(status -> saveApproval("42"));
-        Long otherCase = tx.execute(status -> saveApproval("99"));
+        Long caseId = tx.execute(_ -> saveApproval("42"));
+        Long otherCase = tx.execute(_ -> saveApproval("99"));
 
-        tx.execute(status -> {
+        tx.execute(_ -> {
             // Insert the later decision first so insertion order is not time order.
             history.recordGranted(new ApprovalGrantedEvent(
                     caseId, "42", "mgr", "SALES_VP", "ship it", T0.plusSeconds(30)), 5L);
@@ -120,34 +120,34 @@ class ApprovalHistoryIntegrationTest {
         });
 
         history.setClock(Clock.fixed(T0.plusSeconds(20), ZoneOffset.UTC));
-        ApprovalHistoryEntryDto comment = tx.execute(status -> history.addComment(caseId,
+        ApprovalHistoryEntryDto comment = tx.execute(_ -> history.addComment(caseId,
                 ApprovalCommentRequest.builder().body("try 12 percent").quoteVersion(4L).build()));
         history.setClock(Clock.fixed(T0.plusSeconds(40), ZoneOffset.UTC));
-        ApprovalHistoryEntryDto reply = tx.execute(status -> history.addComment(caseId,
+        ApprovalHistoryEntryDto reply = tx.execute(_ -> history.addComment(caseId,
                 ApprovalCommentRequest.builder()
                         .body("agreed")
                         .parentCommentId(comment.getCommentId())
                         .quoteVersion(4L)
                         .build()));
 
-        List<ApprovalTimelineEntry> queried = tx.execute(status ->
+        List<ApprovalTimelineEntry> queried = tx.execute(_ ->
                 timeline.findByQuoteIdAndDeletedFalseOrderByOccurredAtAscIdAsc("42"));
-        List<ApprovalHistoryEntryDto> rows = tx.execute(status -> history.getApprovalHistory("42"));
+        List<ApprovalHistoryEntryDto> rows = tx.execute(_ -> history.getApprovalHistory("42"));
 
-        assertThat(queried).extracting(ApprovalTimelineEntry::getKind).containsExactly(
+        assertThat(queried).extracting(entry -> entry.getKind()).containsExactly(
                 ApprovalTimelineKind.ESCALATED,
                 ApprovalTimelineKind.COMMENT,
                 ApprovalTimelineKind.GRANTED,
                 ApprovalTimelineKind.COMMENT);
-        assertThat(rows).extracting(ApprovalHistoryEntryDto::getKind).containsExactly(
+        assertThat(rows).extracting(entry -> entry.getKind()).containsExactly(
                 ApprovalTimelineKind.ESCALATED,
                 ApprovalTimelineKind.COMMENT,
                 ApprovalTimelineKind.GRANTED,
                 ApprovalTimelineKind.COMMENT);
-        assertThat(rows).extracting(ApprovalHistoryEntryDto::getEventName).containsExactly(
+        assertThat(rows).extracting(entry -> entry.getEventName()).containsExactly(
                 "ApprovalEscalated", null, "ApprovalGranted", null);
-        assertThat(rows).extracting(ApprovalHistoryEntryDto::getQuoteVersion).containsExactly(2L, 4L, 5L, 4L);
-        assertThat(rows).extracting(ApprovalHistoryEntryDto::getBody)
+        assertThat(rows).extracting(entry -> entry.getQuoteVersion()).containsExactly(2L, 4L, 5L, 4L);
+        assertThat(rows).extracting(entry -> entry.getBody())
                 .containsExactly(null, "try 12 percent", "ship it", "agreed");
         assertThat(rows.get(0).getFromTier()).isEqualTo("DEAL_DESK");
         assertThat(rows.get(0).getToTier()).isEqualTo("SALES_VP");
@@ -155,32 +155,32 @@ class ApprovalHistoryIntegrationTest {
         assertThat(rows.get(1).getParentCommentId()).isNull();
         assertThat(rows.get(3).getCommentId()).isEqualTo(reply.getCommentId());
         assertThat(rows.get(3).getParentCommentId()).isEqualTo(comment.getCommentId());
-        assertThat(rows).extracting(ApprovalHistoryEntryDto::getQuoteId).containsOnly("42");
-        assertThat(rows).extracting(ApprovalHistoryEntryDto::getApprovalId).containsOnly(caseId);
+        assertThat(rows).extracting(entry -> entry.getQuoteId()).containsOnly("42");
+        assertThat(rows).extracting(entry -> entry.getApprovalId()).containsOnly(caseId);
     }
 
     @Test
     @DisplayName("DRG-960: a caller in another tenant sees no history and cannot comment (real repositories)")
     void crossTenantHistoryIsNotFound() {
-        Long mine = tx.execute(status -> saveApproval("77", "tenant-a"));
-        Long theirs = tx.execute(status -> saveApproval("77", "tenant-b"));
-        tx.execute(status -> {
+        Long mine = tx.execute(_ -> saveApproval("77", "tenant-a"));
+        Long theirs = tx.execute(_ -> saveApproval("77", "tenant-b"));
+        tx.execute(_ -> {
             history.recordGranted(new ApprovalGrantedEvent(mine, "77", "mgr", "DEAL_DESK", "mine", T0), 1L);
             history.recordGranted(new ApprovalGrantedEvent(theirs, "77", "mgr", "DEAL_DESK", "theirs", T0.plusSeconds(1)), 1L);
             return null;
         });
         try {
             TestCallers.signInUserInTenant("desk-1", "tenant-a", null, "DealDesk");
-            List<ApprovalHistoryEntryDto> byQuote = tx.execute(status -> history.getApprovalHistory("77"));
-            assertThat(byQuote).extracting(ApprovalHistoryEntryDto::getBody).containsExactly("mine");
-            List<ApprovalHistoryEntryDto> byCase = tx.execute(status -> history.getApprovalHistoryForCase(mine));
+            List<ApprovalHistoryEntryDto> byQuote = tx.execute(_ -> history.getApprovalHistory("77"));
+            assertThat(byQuote).extracting(entry -> entry.getBody()).containsExactly("mine");
+            List<ApprovalHistoryEntryDto> byCase = tx.execute(_ -> history.getApprovalHistoryForCase(mine));
             assertThat(byCase).hasSize(1);
-            assertThatThrownBy(() -> tx.execute(status -> history.getApprovalHistoryForCase(theirs)))
+            assertThatThrownBy(() -> tx.execute(_ -> history.getApprovalHistoryForCase(theirs)))
                     .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
-            assertThatThrownBy(() -> tx.execute(status -> history.addComment(theirs,
+            assertThatThrownBy(() -> tx.execute(_ -> history.addComment(theirs,
                     ApprovalCommentRequest.builder().body("hi").quoteVersion(1L).build())))
                     .isInstanceOf(com.opencrm.common.exception.ResourceNotFoundException.class);
-            List<ApprovalTimelineEntry> stored = tx.execute(status -> timeline
+            List<ApprovalTimelineEntry> stored = tx.execute(_ -> timeline
                     .findByApprovalRequestIdAndDeletedFalseOrderByOccurredAtAscIdAsc(theirs));
             assertThat(stored).hasSize(1);
         } finally {

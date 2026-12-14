@@ -3,7 +3,6 @@ package com.opencrm.product.relationship;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
@@ -11,7 +10,6 @@ import java.util.Optional;
 /**
  * Tenant-scoped repository for {@link ProductRelationship}. A null tenant matches only null-tenant rows.
  */
-@Repository
 public interface ProductRelationshipRepository extends JpaRepository<ProductRelationship, Long> {
 
     @Query("SELECT r FROM ProductRelationship r WHERE r.deleted = false AND r.id = :id AND "

@@ -45,7 +45,7 @@ class RampEscalatorMetadataTest {
 
         assertThat(line.getRampEscalatorCompounding()).isNull();
         assertThat(read.getCompounding()).isNull();
-        assertThat(expander.expand(36, read, 1)).extracting(RampStepDto::getUnitPrice)
+        assertThat(expander.expand(36, read, 1)).extracting(step -> step.getUnitPrice())
                 .containsExactly(new BigDecimal("100.0000"), new BigDecimal("110.0000"),
                         new BigDecimal("121.0000"));
     }
@@ -75,12 +75,12 @@ class RampEscalatorMetadataTest {
         assertThat(read.getEscalator().getStartPrice()).isEqualByComparingTo("100.1235");
         assertThat(read.getEscalator().getAmount()).isEqualByComparingTo("10.1235");
         List<RampStepDto> extended = expander.extend(read.getSteps(), 60, read.getEscalator());
-        assertThat(extended).extracting(RampStepDto::getUnitPrice)
+        assertThat(extended).extracting(step -> step.getUnitPrice())
                 .containsExactly(new BigDecimal("125.0000"), new BigDecimal("135.1360"),
                         new BigDecimal("145.2720"));
         assertThat(expander.extend(read.getSteps(), 60, authored))
-                .extracting(RampStepDto::getUnitPrice)
-                .containsExactlyElementsOf(extended.stream().map(RampStepDto::getUnitPrice).toList());
+                .extracting(step -> step.getUnitPrice())
+                .containsExactlyElementsOf(extended.stream().map(step -> step.getUnitPrice()).toList());
     }
 
     private QuoteLineItem attach(RampEscalatorDto escalator) {

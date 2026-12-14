@@ -5,6 +5,9 @@ import java.math.BigDecimal;
 /** A run-scoped conservative ledger: reserve a maximum before every network attempt. */
 public final class EvaluationBudget {
     public static final class Exhausted extends RuntimeException {
+        @java.io.Serial
+        private static final long serialVersionUID = 7577170808967034022L;
+
         public Exhausted() { super("Evaluation call or spend ceiling reached"); }
     }
     private final int maxCalls;

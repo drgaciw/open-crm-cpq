@@ -36,17 +36,19 @@ class ReleaseCheckService {
         }
 
         Stream<Row> rows() {
-            return evidence.currencies().values().stream().flatMap(Collection::stream);
+            return evidence.currencies().values().stream().flatMap(collection -> collection.stream());
         }
 
         boolean hold() {
-            return blocked() || (reviewer == null && rows().anyMatch(Row::needsReview));
+            return blocked() || (reviewer == null && rows().anyMatch(item -> item.needsReview()));
         }
     }
 
     ReleaseReport run(Authentication caller, ReleasePlan plan) {
         String author = authorize(caller, "Admin");
-        require(plan != null && named(plan.book()), "INVALID_RELEASE");
+        if (plan == null || !named(plan.book())) {
+            throw invalidRelease("INVALID_RELEASE");
+        }
         UUID id = UUID.randomUUID();
         String planJson = json.writeValueAsString(plan);
         // Commit invalidation before bulk simulation: a failed or slower run must not restore an old pass.
@@ -63,8 +65,10 @@ class ReleaseCheckService {
         String subject = authorize(caller, "CFO", "Admin");
         Run run = recorded(id);
         require(!subject.equals(run.author()), "INDEPENDENT_REVIEW_REQUIRED");
-        require(review != null && named(review.reason()) && review.reason().length() <= 500
-                && run.digest().equals(review.digest()), "INVALID_REVIEW");
+        if (review == null || !named(review.reason()) || review.reason().length() > 500
+                || !run.digest().equals(review.digest())) {
+            throw invalidRelease("INVALID_REVIEW");
+        }
         require(run.hold() && !run.blocked() && run.reviewer() == null, "NOT_REVIEWABLE");
         require(store.review(properties.tenantId(), id, run.digest(), subject, review.reason().trim()),
                 "NOT_REVIEWABLE");

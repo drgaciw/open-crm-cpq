@@ -24,6 +24,8 @@ import org.hibernate.annotations.Immutable;
 @AllArgsConstructor
 @SuperBuilder
 public class QuoteVersion extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -3657151668004539484L;
 
     @Column(name = "quote_id", nullable = false, updatable = false)
     private Long quoteId;

@@ -6,7 +6,6 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
@@ -38,6 +37,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class Playbook extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4050557069187087878L;
 
     @Column(name = "name", nullable = false, length = 255)
     private String name;

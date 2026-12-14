@@ -195,11 +195,11 @@ class GatewayLoginConfigurationTest {
                         .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         var mapped = GatewayLoginConfiguration.roleAuthorities("roles").mapAuthorities(List.of(
                 new org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority(idToken)));
-        assertThat(mapped).extracting(Object::toString).contains("ROLE_ADMIN", "ROLE_DEAL_DESK");
+        assertThat(mapped).extracting(object -> object.toString()).contains("ROLE_ADMIN", "ROLE_DEAL_DESK");
         var none = org.springframework.security.oauth2.core.oidc.OidcIdToken.withTokenValue("t").subject("bob")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         assertThat(GatewayLoginConfiguration.roleAuthorities("roles").mapAuthorities(List.of(
                 new org.springframework.security.oauth2.core.oidc.user.OidcUserAuthority(none))))
-                .extracting(Object::toString).doesNotContain("ROLE_ADMIN");
+                .extracting(object -> object.toString()).doesNotContain("ROLE_ADMIN");
     }
 }

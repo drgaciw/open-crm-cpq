@@ -69,7 +69,7 @@ class EvaluationHarnessTest {
 
     @Test void validatesTypedDecisionAndConstrainsProvider() throws Exception {
         EvaluationBudget budget = new EvaluationBudget(2, BigDecimal.ONE);
-        var result = adapter(0).evaluate(request(), new BigDecimal("0.9"), budget, ignored -> {});
+        var result = adapter(0).evaluate(request(), new BigDecimal("0.9"), budget, _ -> {});
         assertThat(result.verdict().suitable()).isTrue();
         assertThat(result.verdict().evidenceRefs()).containsExactly("fixture_0");
         assertThat(budget.spent()).isEqualByComparingTo("0.02");
@@ -99,14 +99,14 @@ class EvaluationHarnessTest {
                 } catch (Exception e) { throw new IllegalStateException(e); }
             };
             assertThatThrownBy(() -> adapter(0).evaluate(request(), new BigDecimal("0.9"),
-                    new EvaluationBudget(1, BigDecimal.ONE), ignored -> {}))
+                    new EvaluationBudget(1, BigDecimal.ONE), _ -> {}))
                     .as(kind).isInstanceOf(JevDecisionAdapter.InvalidDecision.class);
         }
     }
 
     @Test void retryStopsAtSharedCallCeilingAndRetainsFailedCostAndRawResponse() {
         status = 429;
-        responder = body -> "{\"error\":\"rate limited\"}";
+        responder = _ -> "{\"error\":\"rate limited\"}";
         EvaluationBudget budget = new EvaluationBudget(2, BigDecimal.ONE);
         List<JevDecisionAdapter.Exchange> trace = new ArrayList<>();
         assertThatThrownBy(() -> adapter(3).evaluate(request(), new BigDecimal("0.9"), budget, trace::add))
@@ -118,7 +118,7 @@ class EvaluationHarnessTest {
 
     @Test void refusesNetworkWhenSpendCannotCoverAttempt() {
         assertThatThrownBy(() -> adapter(0).evaluate(request(), BigDecimal.ONE,
-                new EvaluationBudget(1, new BigDecimal("0.01")), ignored -> {}))
+                new EvaluationBudget(1, new BigDecimal("0.01")), _ -> {}))
                 .isInstanceOf(EvaluationBudget.Exhausted.class);
         assertThat(received.get()).isZero();
     }
@@ -253,18 +253,18 @@ class EvaluationHarnessTest {
     @Test void exactBillingDecimalAndMissingProviderAreValidated() {
         responder = body -> response(body, "suitable", "0.95").replace("0.02", "0.01234567890123456789");
         EvaluationBudget budget = new EvaluationBudget(1, BigDecimal.ONE);
-        adapter(0).evaluate(request(), new BigDecimal("0.9"), budget, ignored -> {});
+        adapter(0).evaluate(request(), new BigDecimal("0.9"), budget, _ -> {});
         assertThat(budget.spent()).isEqualByComparingTo("0.01234567890123456789");
         responder = body -> response(body, "suitable", "0.95").replace(",\"provider\":\"TypeSafe\"", "");
         assertThatThrownBy(() -> adapter(0).evaluate(request(), new BigDecimal("0.9"),
-                new EvaluationBudget(1, BigDecimal.ONE), ignored -> {}))
+                new EvaluationBudget(1, BigDecimal.ONE), _ -> {}))
                 .isInstanceOf(JevDecisionAdapter.InvalidDecision.class);
     }
 
     @Test void oversizedResponseIsBoundedAndChargedConservatively() {
-        responder = body -> "x".repeat(2 * 1024 * 1024 + 1);
+        responder = _ -> "x".repeat(2 * 1024 * 1024 + 1);
         EvaluationBudget budget = new EvaluationBudget(1, BigDecimal.ONE);
-        assertThatThrownBy(() -> adapter(0).evaluate(request(), new BigDecimal("0.9"), budget, ignored -> {}))
+        assertThatThrownBy(() -> adapter(0).evaluate(request(), new BigDecimal("0.9"), budget, _ -> {}))
                 .isInstanceOf(JevDecisionAdapter.InvalidDecision.class);
         assertThat(budget.spent()).isEqualByComparingTo("0.1");
     }
@@ -284,6 +284,6 @@ class EvaluationHarnessTest {
     @Test void fixtureSuiteCoversStructuredAdviceAndSafeToolArguments() {
         assertThat(CpqEvaluationFixtures.toolArguments()).hasSize(2);
         assertThat(CpqEvaluationFixtures.toolArguments().getLast().heldOut()).isTrue();
-        assertThat(CpqEvaluationFixtures.structuredAdvice()).allMatch(EvaluationHarness.Fixture::capabilityProbe);
+        assertThat(CpqEvaluationFixtures.structuredAdvice()).allMatch(fixture -> fixture.capabilityProbe());
     }
 }

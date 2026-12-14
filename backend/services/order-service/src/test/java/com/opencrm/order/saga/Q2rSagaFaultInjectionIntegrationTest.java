@@ -39,7 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -69,7 +69,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
     private static final Instant BASE_TIME = Instant.parse("2026-12-07T15:00:00Z");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     private static HikariDataSource dataSource;
     private static JdbcTemplate jdbcTemplate;
@@ -160,7 +160,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
     @DisplayName("end-to-end happy path persists all transitions and step logs in PostgreSQL")
     void endToEndHappyPath() {
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-happy", "tenant-a", true);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-happy-1", "evt-happy-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-happy-1", "evt-happy-1"));
         assertThat(started).isNotNull();
         assertThat(started.state()).isEqualTo(SagaState.RUNNING);
 
@@ -170,7 +170,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
             assertThat(cmd.step()).isEqualTo(step);
             assertThat(cmd.commandName()).isEqualTo(step.forwardCommand());
             commandPort.applyForwardEffect(cmd);
-            state = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+            state = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                     started.id(), "tenant-a", step, SagaStepDirection.FORWARD,
                     cmd.attempt(), cmd.commandId(), "reply-" + step.name())));
         }
@@ -191,12 +191,12 @@ class Q2rSagaFaultInjectionIntegrationTest {
     @DisplayName("duplicate QuoteAccepted & duplicate/stale replies against real KafkaInbox produce zero duplicate commands")
     void duplicateQuoteAcceptedAndDuplicateRepliesProduceZeroDuplicates() {
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-dup", "tenant-a", true);
-        SagaInstance first = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-dup-pg-1", "evt-dup-pg-1"));
+        SagaInstance first = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-dup-pg-1", "evt-dup-pg-1"));
 
         // 1. Exact same eventId (KafkaInbox ON CONFLICT DO NOTHING catches it)
-        SagaInstance dupInbox = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-dup-pg-1", "evt-dup-pg-1"));
+        SagaInstance dupInbox = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-dup-pg-1", "evt-dup-pg-1"));
         // 2. Different eventId for same quoteId (DB unique constraint / findByTypeAndCorrelationId catches it)
-        SagaInstance dupQuote = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-dup-pg-2", "evt-dup-pg-2"));
+        SagaInstance dupQuote = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-dup-pg-2", "evt-dup-pg-2"));
 
         assertThat(dupInbox.id()).isEqualTo(first.id());
         assertThat(dupQuote.id()).isEqualTo(first.id());
@@ -206,11 +206,11 @@ class Q2rSagaFaultInjectionIntegrationTest {
         SagaStepReply reply1 = SagaStepReply.succeeded(
                 first.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, firstCmd.commandId(), "reply-1");
-        SagaInstance advanced = tx.execute(s -> engine.handleReply(reply1));
+        SagaInstance advanced = tx.execute(_ -> engine.handleReply(reply1));
         assertThat(advanced.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
 
         // Redeliver exact same reply -> claimed in orders.processed_events -> ignored
-        SagaInstance dupReply = tx.execute(s -> engine.handleReply(reply1));
+        SagaInstance dupReply = tx.execute(_ -> engine.handleReply(reply1));
         assertThat(dupReply.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
         assertThat(commandPort.commandsForSaga(first.id())).hasSize(2);
 
@@ -218,7 +218,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         SagaStepReply stale = SagaStepReply.succeeded(
                 first.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 2, UUID.randomUUID(), "reply-stale");
-        SagaInstance afterStale = tx.execute(s -> engine.handleReply(stale));
+        SagaInstance afterStale = tx.execute(_ -> engine.handleReply(stale));
         assertThat(afterStale.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
         assertThat(commandPort.commandsForSaga(first.id())).hasSize(2);
     }
@@ -227,11 +227,11 @@ class Q2rSagaFaultInjectionIntegrationTest {
     @DisplayName("restart during execution resumes from persisted current_step without repeating completed steps")
     void restartDuringExecutionResumesWithoutRepeatingSteps() {
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-restart-fwd", "tenant-a", true);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-rf-1", "evt-rf-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-rf-1", "evt-rf-1"));
 
         // Complete step 1 (CREATE_CONTRACT) -> engine dispatches SUBMIT_ORDER and commits
         SagaCommand contractCmd = commandPort.latestCommand(started.id());
-        tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, contractCmd.commandId(), "reply-contract")));
         SagaCommand submitCmdBeforeCrash = commandPort.latestCommand(started.id());
@@ -241,24 +241,24 @@ class Q2rSagaFaultInjectionIntegrationTest {
         bootFreshRuntime();
 
         // Resumed engine reloads persisted state and completes SUBMIT_ORDER -> CREATE_BILLING_SCHEDULE -> IDENTIFY_OBLIGATIONS
-        SagaInstance afterSubmit = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        SagaInstance afterSubmit = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.SUBMIT_ORDER, SagaStepDirection.FORWARD,
                 1, submitCmdBeforeCrash.commandId(), "reply-submit")));
         assertThat(afterSubmit.currentStep()).isEqualTo(Q2rSagaStep.CREATE_BILLING_SCHEDULE);
 
         SagaCommand billingCmd = commandPort.latestCommand(started.id());
-        tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.CREATE_BILLING_SCHEDULE, SagaStepDirection.FORWARD,
                 1, billingCmd.commandId(), "reply-billing")));
 
         SagaCommand obligationsCmd = commandPort.latestCommand(started.id());
-        SagaInstance done = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        SagaInstance done = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.IDENTIFY_OBLIGATIONS, SagaStepDirection.FORWARD,
                 1, obligationsCmd.commandId(), "reply-obligations")));
 
         assertThat(done.state()).isEqualTo(SagaState.COMPLETED);
         assertThat(commandPort.forwardCommandsForSaga(started.id()))
-                .extracting(SagaCommand::commandName)
+                .extracting(command -> command.commandName())
                 .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER", "CREATE_BILLING_SCHEDULE", "IDENTIFY_OBLIGATIONS");
     }
 
@@ -271,7 +271,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
         String quoteId = "quote-pg-timeout-" + timeoutStep.name();
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted(quoteId, "tenant-a", true);
-        SagaInstance saga = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-" + quoteId, "evt-" + quoteId));
+        SagaInstance saga = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-" + quoteId, "evt-" + quoteId));
 
         // Succeed every step prior to timeoutStep
         for (Q2rSagaStep step : Q2rSagaStep.values()) {
@@ -281,7 +281,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
             SagaCommand cmd = commandPort.latestCommand(saga.id());
             commandPort.applyForwardEffect(cmd);
             final UUID sagaId = saga.id();
-            saga = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+            saga = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                     sagaId, "tenant-a", step, SagaStepDirection.FORWARD,
                     cmd.attempt(), cmd.commandId(), "ok-" + step.name())));
         }
@@ -290,7 +290,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         // Attempt 1 times out -> sweeper schedules attempt 2 with durable retry_ready_at backoff (NOT dispatched yet!)
         int cmdsBeforeTimeout = commandPort.commandsForSaga(saga.id()).size();
         clock.advance(properties.deadlineFor(timeoutStep).plusSeconds(1));
-        List<SagaInstance> sweep1 = tx.execute(s -> sweeper.sweepDueDeadlines());
+        List<SagaInstance> sweep1 = tx.execute(_ -> sweeper.sweepDueDeadlines());
         assertThat(sweep1).hasSize(1);
         assertThat(sweep1.get(0).state()).isEqualTo(SagaState.RUNNING);
         assertThat(sweep1.get(0).currentAttempt()).isEqualTo(2);
@@ -300,13 +300,13 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
         // Sweeping before retry_ready_at expires does NOT dispatch attempt 2
         clock.advance(Duration.ofSeconds(5));
-        List<SagaInstance> sweepBeforeBackoff = tx.execute(s -> sweeper.sweepDueDeadlines());
+        List<SagaInstance> sweepBeforeBackoff = tx.execute(_ -> sweeper.sweepDueDeadlines());
         assertThat(sweepBeforeBackoff).isEmpty();
         assertThat(commandPort.commandsForSaga(saga.id())).hasSize(cmdsBeforeTimeout);
 
         // Once retry_ready_at is reached, sweeper dispatches attempt 2 and arms its deadline
         clock.set(sweep1.get(0).retryReadyAt());
-        List<SagaInstance> retryDispatched = tx.execute(s -> sweeper.sweepDueDeadlines());
+        List<SagaInstance> retryDispatched = tx.execute(_ -> sweeper.sweepDueDeadlines());
         assertThat(retryDispatched).hasSize(1);
         assertThat(retryDispatched.get(0).retryReadyAt()).isNull();
         assertThat(retryDispatched.get(0).deadlineAt()).isNotNull();
@@ -315,7 +315,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         // Attempt 2 times out -> retries exhausted -> compensate (COMPENSATABLE) or park (PIVOT/RETRIABLE)
         Instant secondDeadline = retryDispatched.get(0).deadlineAt();
         clock.set(secondDeadline.plusSeconds(1));
-        List<SagaInstance> sweep2 = tx.execute(s -> sweeper.sweepDueDeadlines());
+        List<SagaInstance> sweep2 = tx.execute(_ -> sweeper.sweepDueDeadlines());
         assertThat(sweep2).hasSize(1);
         SagaInstance afterExhaust = sweep2.get(0);
 
@@ -330,7 +330,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
                 SagaCommand compCmd = commandPort.latestCommand(saga.id());
                 commandPort.applyCompensationEffect(compCmd);
                 final UUID sagaId = saga.id();
-                current = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+                current = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                         sagaId, "tenant-a", compCmd.step(), SagaStepDirection.COMPENSATION,
                         compCmd.attempt(), compCmd.commandId(), "comp-" + compCmd.step().name())));
             }
@@ -341,11 +341,11 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
             if (timeoutStep == Q2rSagaStep.SUBMIT_ORDER) {
                 assertThat(commandPort.compensationCommandsForSaga(saga.id()))
-                        .extracting(SagaCommand::commandName)
+                        .extracting(sagaCommand -> sagaCommand.commandName())
                         .containsExactly("CANCEL_ORDER", "VOID_CONTRACT");
             } else {
                 assertThat(commandPort.compensationCommandsForSaga(saga.id()))
-                        .extracting(SagaCommand::commandName)
+                        .extracting(sagaCommand -> sagaCommand.commandName())
                         .containsExactly("VOID_CONTRACT");
             }
         } else {
@@ -362,17 +362,17 @@ class Q2rSagaFaultInjectionIntegrationTest {
         bootFreshRuntime();
 
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-restart-comp", "tenant-a", true);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-rc-1", "evt-rc-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-rc-1", "evt-rc-1"));
 
         // Succeed CREATE_CONTRACT, then fail SUBMIT_ORDER non-retryably -> enters COMPENSATING at SUBMIT_ORDER
         SagaCommand contractCmd = commandPort.latestCommand(started.id());
         commandPort.applyForwardEffect(contractCmd);
-        tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, contractCmd.commandId(), "ok-contract")));
 
         SagaCommand submitCmd = commandPort.latestCommand(started.id());
-        SagaInstance compensating = tx.execute(s -> engine.handleReply(SagaStepReply.rejected(
+        SagaInstance compensating = tx.execute(_ -> engine.handleReply(SagaStepReply.rejected(
                 started.id(), "tenant-a", Q2rSagaStep.SUBMIT_ORDER, SagaStepDirection.FORWARD,
                 1, submitCmd.commandId(), false, "Inventory unavailable", "rej-submit")));
         assertThat(compensating.state()).isEqualTo(SagaState.COMPENSATING);
@@ -382,7 +382,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         SagaCommand cancelOrderCmd = commandPort.latestCommand(started.id());
         assertThat(cancelOrderCmd.commandName()).isEqualTo("CANCEL_ORDER");
         commandPort.applyCompensationEffect(cancelOrderCmd);
-        SagaInstance midComp = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        SagaInstance midComp = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.SUBMIT_ORDER, SagaStepDirection.COMPENSATION,
                 1, cancelOrderCmd.commandId(), "ok-cancel-order")));
         assertThat(midComp.state()).isEqualTo(SagaState.COMPENSATING);
@@ -397,14 +397,14 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
         // Resumed engine completes VOID_CONTRACT -> ends in COMPENSATED without ever re-running CANCEL_ORDER
         commandPort.applyCompensationEffect(voidContractCmdBeforeCrash);
-        SagaInstance finished = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        SagaInstance finished = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.COMPENSATION,
                 1, voidContractCmdBeforeCrash.commandId(), "ok-void-contract")));
 
         assertThat(finished.state()).isEqualTo(SagaState.COMPENSATED);
         assertThat(finished.compensatedSteps()).containsExactly(Q2rSagaStep.SUBMIT_ORDER, Q2rSagaStep.CREATE_CONTRACT);
         assertThat(commandPort.compensationCommandsForSaga(started.id()))
-                .extracting(SagaCommand::commandName)
+                .extracting(command -> command.commandName())
                 .containsExactly("CANCEL_ORDER", "VOID_CONTRACT");
         assertThat(commandPort.hasActiveEffect("tenant-a", "quote-pg-restart-comp", Q2rSagaStep.CREATE_CONTRACT)).isFalse();
     }
@@ -416,15 +416,15 @@ class Q2rSagaFaultInjectionIntegrationTest {
         bootFreshRuntime();
 
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-comp-park", "tenant-a", true);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-cp-1", "evt-cp-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-cp-1", "evt-cp-1"));
         SagaCommand contractCmd = commandPort.latestCommand(started.id());
-        tx.execute(s -> engine.handleReply(SagaStepReply.rejected(
+        tx.execute(_ -> engine.handleReply(SagaStepReply.rejected(
                 started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, contractCmd.commandId(), false, "Contract rejected", "rej-c")));
 
         // Advance clock past compensation deadline -> sweeper parks saga in NEEDS_ATTENTION
         clock.advance(properties.deadlineFor(Q2rSagaStep.CREATE_CONTRACT).plusSeconds(1));
-        List<SagaInstance> swept = tx.execute(s -> sweeper.sweepDueDeadlines());
+        List<SagaInstance> swept = tx.execute(_ -> sweeper.sweepDueDeadlines());
         assertThat(swept).hasSize(1);
         assertThat(swept.get(0).state()).isEqualTo(SagaState.NEEDS_ATTENTION);
         assertThat(swept.get(0).deadlineAt()).isNull();
@@ -437,19 +437,19 @@ class Q2rSagaFaultInjectionIntegrationTest {
     @DisplayName("ON_HOLD pauses without sweeper expiry and resumes with preserved deadline (ADR-027 D-06)")
     void holdPausesAndResumesInPostgres() {
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-hold", "tenant-a", false);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-h-1", "evt-h-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-h-1", "evt-h-1"));
 
         clock.advance(Duration.ofMinutes(10));
-        SagaInstance held = tx.execute(s -> engine.placeHold(
+        SagaInstance held = tx.execute(_ -> engine.placeHold(
                 started.id(), "tenant-a", SagaHoldReason.CREDIT, "user:credit-ops", "Credit review"));
         assertThat(held.state()).isEqualTo(SagaState.ON_HOLD);
         assertThat(held.deadlineAt()).isNull();
 
         clock.advance(Duration.ofHours(6));
-        List<SagaInstance> sweptWhileHeld = tx.execute(s -> sweeper.sweepDueDeadlines());
+        List<SagaInstance> sweptWhileHeld = tx.execute(_ -> sweeper.sweepDueDeadlines());
         assertThat(sweptWhileHeld).isEmpty();
 
-        SagaInstance resumed = tx.execute(s -> engine.releaseHold(
+        SagaInstance resumed = tx.execute(_ -> engine.releaseHold(
                 started.id(), "tenant-a", "user:credit-ops", "Credit approved"));
         assertThat(resumed.state()).isEqualTo(SagaState.RUNNING);
         assertThat(resumed.currentAttempt()).isEqualTo(1);
@@ -460,11 +460,11 @@ class Q2rSagaFaultInjectionIntegrationTest {
     @DisplayName("PostgreSQL optimistic locking and FOR UPDATE SKIP LOCKED prevent concurrent double-sweeps")
     void optimisticLockAndSkipLockedConcurrency() throws Exception {
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-conc", "tenant-a", false);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-conc-1", "evt-conc-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-conc-1", "evt-conc-1"));
 
         // Optimistic lock check against real PostgreSQL row version
-        tx.executeWithoutResult(s -> repository.updateWithOptimisticLock(started, 0L));
-        assertThatThrownBy(() -> tx.executeWithoutResult(s -> repository.updateWithOptimisticLock(started, 0L)))
+        tx.executeWithoutResult(_ -> repository.updateWithOptimisticLock(started, 0L));
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> repository.updateWithOptimisticLock(started, 0L)))
                 .isInstanceOf(SagaOptimisticLockException.class);
 
         // FOR UPDATE SKIP LOCKED check: tx1 holds lock on due saga; concurrent tx2 skips it and gets empty list
@@ -474,7 +474,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
         var executor = Executors.newSingleThreadExecutor();
         try {
-            Future<List<SagaInstance>> tx1Future = executor.submit(() -> tx.execute(status -> {
+            Future<List<SagaInstance>> tx1Future = executor.submit(() -> tx.execute(_ -> {
                 List<SagaInstance> leased = repository.leaseDueSagasForSweep(clock.instant(), 10);
                 tx1Locked.countDown();
                 try {
@@ -486,7 +486,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
             }));
 
             assertThat(tx1Locked.await(5, TimeUnit.SECONDS)).isTrue();
-            List<SagaInstance> tx2Leased = tx.execute(status -> repository.leaseDueSagasForSweep(clock.instant(), 10));
+            List<SagaInstance> tx2Leased = tx.execute(_ -> repository.leaseDueSagasForSweep(clock.instant(), 10));
             assertThat(tx2Leased).as("concurrent sweeper must skip locked row").isEmpty();
 
             releaseTx1.countDown();
@@ -507,16 +507,16 @@ class Q2rSagaFaultInjectionIntegrationTest {
         QuoteAcceptedEvent eventA = SagaTestFixtures.quoteAccepted("quote-tenant-a", "tenant-a", true);
         QuoteAcceptedEvent eventB = SagaTestFixtures.quoteAccepted("quote-tenant-b", "tenant-b", true);
 
-        SagaInstance sagaA = tx.execute(s -> engine.startFromQuoteAccepted(eventA, "evt-ta", "evt-ta"));
-        SagaInstance sagaB = tx.execute(s -> engine.startFromQuoteAccepted(eventB, "evt-tb", "evt-tb"));
+        SagaInstance sagaA = tx.execute(_ -> engine.startFromQuoteAccepted(eventA, "evt-ta", "evt-ta"));
+        SagaInstance sagaB = tx.execute(_ -> engine.startFromQuoteAccepted(eventB, "evt-tb", "evt-tb"));
 
         // Tenant B fails & compensates its saga
         SagaCommand cmdB = commandPort.latestCommand(sagaB.id());
-        tx.execute(s -> engine.handleReply(SagaStepReply.rejected(
+        tx.execute(_ -> engine.handleReply(SagaStepReply.rejected(
                 sagaB.id(), "tenant-b", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, cmdB.commandId(), false, "Tenant B error", "rej-b")));
         SagaCommand compB = commandPort.latestCommand(sagaB.id());
-        SagaInstance compensatedB = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+        SagaInstance compensatedB = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                 sagaB.id(), "tenant-b", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.COMPENSATION,
                 1, compB.commandId(), "comp-b")));
         assertThat(compensatedB.state()).isEqualTo(SagaState.COMPENSATED);
@@ -528,7 +528,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         assertThat(repository.findByStateAndTenantId(SagaState.RUNNING, "tenant-b")).isEmpty();
 
         SagaCommand cmdA = commandPort.latestCommand(sagaA.id());
-        assertThatThrownBy(() -> tx.execute(s -> engine.handleReply(SagaStepReply.rejected(
+        assertThatThrownBy(() -> tx.execute(_ -> engine.handleReply(SagaStepReply.rejected(
                 sagaA.id(), "tenant-b", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, cmdA.commandId(), false, "Cross-tenant spoof", "spoof"))))
                 .isInstanceOf(SagaTenantMismatchException.class);
@@ -537,7 +537,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         SagaInstance currentA = sagaA;
         for (Q2rSagaStep step : Q2rSagaStep.values()) {
             SagaCommand cmd = commandPort.latestCommand(sagaA.id());
-            currentA = tx.execute(s -> engine.handleReply(SagaStepReply.succeeded(
+            currentA = tx.execute(_ -> engine.handleReply(SagaStepReply.succeeded(
                     sagaA.id(), "tenant-a", step, SagaStepDirection.FORWARD,
                     cmd.attempt(), cmd.commandId(), "ok-a-" + step.name())));
         }
@@ -551,7 +551,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
     void crossTenantQuoteAcceptedDuplicateAndRepairRejectedInPostgres() {
         // 1. Tenant A saga starts ON_HOLD (MISSING_SOURCE_DATA) with null lineItems
         QuoteAcceptedEvent missingLinesA = SagaTestFixtures.quoteAcceptedWithoutLineItems("quote-pg-hold-a", "tenant-a");
-        SagaInstance heldA = tx.execute(s -> engine.startFromQuoteAccepted(missingLinesA, "evt-pg-hold-a-1", "evt-pg-hold-a-1"));
+        SagaInstance heldA = tx.execute(_ -> engine.startFromQuoteAccepted(missingLinesA, "evt-pg-hold-a-1", "evt-pg-hold-a-1"));
         assertThat(heldA).isNotNull();
         String originalPayloadA = heldA.payloadJson();
         assertThat(heldA.state()).isEqualTo(SagaState.ON_HOLD);
@@ -560,7 +560,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
         // Cross-tenant re-emit with lineItems MUST fail with SagaTenantMismatchException and roll back cleanly
         QuoteAcceptedEvent spoofRepairB = SagaTestFixtures.quoteAccepted("quote-pg-hold-a", "tenant-b", false);
-        assertThatThrownBy(() -> tx.execute(s -> engine.startFromQuoteAccepted(
+        assertThatThrownBy(() -> tx.execute(_ -> engine.startFromQuoteAccepted(
                 spoofRepairB, "evt-pg-spoof-repair-b", "evt-pg-spoof-repair-b")))
                 .isInstanceOf(SagaTenantMismatchException.class);
 
@@ -572,7 +572,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
         // Same-tenant (tenant-a) repair releases hold and dispatches SUBMIT_ORDER cleanly
         QuoteAcceptedEvent validRepairA = SagaTestFixtures.quoteAccepted("quote-pg-hold-a", "tenant-a", false);
-        SagaInstance resumedA = tx.execute(s -> engine.startFromQuoteAccepted(validRepairA, "evt-pg-repair-a-2", "evt-pg-repair-a-2"));
+        SagaInstance resumedA = tx.execute(_ -> engine.startFromQuoteAccepted(validRepairA, "evt-pg-repair-a-2", "evt-pg-repair-a-2"));
         assertThat(resumedA).isNotNull();
         assertThat(resumedA.id()).isEqualTo(heldA.id());
         assertThat(resumedA.state()).isEqualTo(SagaState.RUNNING);
@@ -582,10 +582,10 @@ class Q2rSagaFaultInjectionIntegrationTest {
 
         // 2. Cross-tenant duplicate QuoteAccepted for active tenant-a saga MUST fail without affecting tenant-a
         QuoteAcceptedEvent spoofDupB = SagaTestFixtures.quoteAccepted("quote-pg-hold-a", "tenant-b", true);
-        assertThatThrownBy(() -> tx.execute(s -> engine.startFromQuoteAccepted(
+        assertThatThrownBy(() -> tx.execute(_ -> engine.startFromQuoteAccepted(
                 spoofDupB, "evt-pg-spoof-dup-b", "evt-pg-spoof-dup-b")))
                 .isInstanceOf(SagaTenantMismatchException.class);
-        assertThatThrownBy(() -> tx.execute(s -> engine.startFromQuoteAccepted(
+        assertThatThrownBy(() -> tx.execute(_ -> engine.startFromQuoteAccepted(
                 spoofDupB, "evt-pg-repair-a-2", "evt-pg-repair-a-2")))
                 .isInstanceOf(SagaTenantMismatchException.class);
 
@@ -602,11 +602,11 @@ class Q2rSagaFaultInjectionIntegrationTest {
         bootFreshRuntime();
 
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-backoff", "tenant-a", true);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-bo-pg-1", "evt-bo-pg-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-bo-pg-1", "evt-bo-pg-1"));
         SagaCommand cmd1 = commandPort.latestCommand(started.id());
 
         // Retryable rejection persists retry_ready_at = now + 10s without dispatching attempt 2
-        SagaInstance scheduled = tx.execute(s -> engine.handleReply(SagaStepReply.rejected(
+        SagaInstance scheduled = tx.execute(_ -> engine.handleReply(SagaStepReply.rejected(
                 started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, cmd1.commandId(), true, "Downstream busy", "rej-bo-1")));
         assertThat(scheduled.currentAttempt()).isEqualTo(2);
@@ -617,7 +617,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         // Simulate process restart before backoff expires
         bootFreshRuntime();
         clock.advance(Duration.ofSeconds(9));
-        List<SagaInstance> beforeBackoff = tx.execute(s -> sweeper.sweepDueRetries());
+        List<SagaInstance> beforeBackoff = tx.execute(_ -> sweeper.sweepDueRetries());
         assertThat(beforeBackoff).isEmpty();
         assertThat(commandPort.commandsForSaga(started.id())).hasSize(1);
 
@@ -627,7 +627,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         CountDownLatch releaseTx1 = new CountDownLatch(1);
         var executor = Executors.newSingleThreadExecutor();
         try {
-            Future<List<SagaInstance>> tx1Future = executor.submit(() -> tx.execute(status -> {
+            Future<List<SagaInstance>> tx1Future = executor.submit(() -> tx.execute(_ -> {
                 List<SagaInstance> leased = repository.leaseDueRetriesForSweep(clock.instant(), 10);
                 tx1Locked.countDown();
                 try {
@@ -638,7 +638,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
                 return leased;
             }));
             assertThat(tx1Locked.await(5, TimeUnit.SECONDS)).isTrue();
-            List<SagaInstance> tx2Retries = tx.execute(status -> repository.leaseDueRetriesForSweep(clock.instant(), 10));
+            List<SagaInstance> tx2Retries = tx.execute(_ -> repository.leaseDueRetriesForSweep(clock.instant(), 10));
             assertThat(tx2Retries).isEmpty();
             releaseTx1.countDown();
             assertThat(tx1Future.get(5, TimeUnit.SECONDS)).hasSize(1);
@@ -646,7 +646,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
             executor.shutdownNow();
         }
 
-        List<SagaInstance> dispatched = tx.execute(s -> sweeper.sweepDueRetries());
+        List<SagaInstance> dispatched = tx.execute(_ -> sweeper.sweepDueRetries());
         assertThat(dispatched).hasSize(1);
         assertThat(dispatched.get(0).retryReadyAt()).isNull();
         assertThat(dispatched.get(0).deadlineAt()).isNotNull();
@@ -657,11 +657,11 @@ class Q2rSagaFaultInjectionIntegrationTest {
     @DisplayName("DRG-1018 #4: manual releaseHold rejected in PostgreSQL while MISSING_SOURCE_DATA lacks lineItems")
     void manualReleaseHoldRejectedInPostgresWhileMissingSourceData() {
         QuoteAcceptedEvent missingLines = SagaTestFixtures.quoteAcceptedWithoutLineItems("quote-pg-no-manual-rel", "tenant-a");
-        SagaInstance held = tx.execute(s -> engine.startFromQuoteAccepted(missingLines, "evt-nmr-1", "evt-nmr-1"));
+        SagaInstance held = tx.execute(_ -> engine.startFromQuoteAccepted(missingLines, "evt-nmr-1", "evt-nmr-1"));
         assertThat(held.state()).isEqualTo(SagaState.ON_HOLD);
         assertThat(held.holdReason()).isEqualTo(SagaHoldReason.MISSING_SOURCE_DATA);
 
-        assertThatThrownBy(() -> tx.execute(s -> engine.releaseHold(
+        assertThatThrownBy(() -> tx.execute(_ -> engine.releaseHold(
                 held.id(), "tenant-a", "user:ops", "Should be rejected")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("MISSING_SOURCE_DATA");
@@ -676,19 +676,19 @@ class Q2rSagaFaultInjectionIntegrationTest {
     @DisplayName("DRG-1018 #5: replies arriving while ON_HOLD persist in orders.saga_held_replies, survive restart, and replay on releaseHold")
     void heldRepliesPersistAcrossRestartAndReplayOnReleaseHoldInPostgres() {
         QuoteAcceptedEvent event = SagaTestFixtures.quoteAccepted("quote-pg-held-reply", "tenant-a", true);
-        SagaInstance started = tx.execute(s -> engine.startFromQuoteAccepted(event, "evt-hr-pg-1", "evt-hr-pg-1"));
+        SagaInstance started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "evt-hr-pg-1", "evt-hr-pg-1"));
         SagaCommand contractCmd = commandPort.latestCommand(started.id());
 
-        tx.execute(s -> engine.placeHold(
+        tx.execute(_ -> engine.placeHold(
                 started.id(), "tenant-a", SagaHoldReason.CREDIT, "user:credit-ops", "Hold during contract step"));
 
         // Participant completes CREATE_CONTRACT while saga is ON_HOLD
         SagaStepReply replyDuringHold = SagaStepReply.succeeded(
                 started.id(), "tenant-a", Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
                 1, contractCmd.commandId(), "reply-during-hold-pg");
-        tx.execute(s -> engine.handleReply(replyDuringHold));
+        tx.execute(_ -> engine.handleReply(replyDuringHold));
         // Duplicate delivery while still held is idempotent
-        tx.execute(s -> engine.handleReply(replyDuringHold));
+        tx.execute(_ -> engine.handleReply(replyDuringHold));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM orders.saga_held_replies WHERE saga_id = ?",
                 Integer.class, started.id())).isEqualTo(1);
@@ -696,7 +696,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
         // Simulate crash & restart before operator releases hold
         bootFreshRuntime();
 
-        SagaInstance resumed = tx.execute(s -> engine.releaseHold(
+        SagaInstance resumed = tx.execute(_ -> engine.releaseHold(
                 started.id(), "tenant-a", "user:credit-ops", "Credit cleared"));
         assertThat(resumed.state()).isEqualTo(SagaState.RUNNING);
         assertThat(resumed.currentStep()).isEqualTo(Q2rSagaStep.SUBMIT_ORDER);
@@ -705,7 +705,7 @@ class Q2rSagaFaultInjectionIntegrationTest {
                 "SELECT count(*) FROM orders.saga_held_replies WHERE saga_id = ?",
                 Integer.class, started.id())).isZero();
         assertThat(commandPort.forwardCommandsForSaga(started.id()))
-                .extracting(SagaCommand::commandName)
+                .extracting(command -> command.commandName())
                 .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER");
     }
 }

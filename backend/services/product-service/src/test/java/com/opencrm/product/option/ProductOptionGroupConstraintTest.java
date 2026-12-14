@@ -1,7 +1,6 @@
 package com.opencrm.product.option;
 
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.product.catalog.Product;
 import com.opencrm.product.catalog.ProductCategory;
 import com.opencrm.product.catalog.ProductRepository;

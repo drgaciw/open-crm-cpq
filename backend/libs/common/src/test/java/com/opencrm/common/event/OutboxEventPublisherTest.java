@@ -133,7 +133,7 @@ public class OutboxEventPublisherTest {
     void publish_TakesCorrelationAndCausationFromTheActiveScope() throws JsonProcessingException {
         when(objectMapper.writeValueAsString(any())).thenReturn("{}");
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin("quote-uuid-7", "upstream-event-9")) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin("quote-uuid-7", "upstream-event-9")) {
             outboxEventPublisher.publish("Quote", "Q-1", EventContractRegistry.QUOTE_ACCEPTED_V1, new QuoteAcceptedEvent());
         }
 
@@ -148,7 +148,7 @@ public class OutboxEventPublisherTest {
     void publish_PreservesDurableDomainIdentityAndEnvelope() throws JsonProcessingException {
         when(objectMapper.writeValueAsString(any())).thenReturn("{}");
         var eventId = java.util.UUID.randomUUID();
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(null, "source-event")) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(null, "source-event")) {
             outboxEventPublisher.publish("Quote", "Q-1", EventContractRegistry.QUOTE_ACCEPTED_V1,
                     new QuoteAcceptedEvent(), eventId);
         }

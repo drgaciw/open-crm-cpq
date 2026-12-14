@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.contract.domain.documents.ActionCode;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -207,6 +206,6 @@ class LegalReviewClassifierTest {
     }
 
     private static List<String> recordNames(Class<?> type) {
-        return Arrays.stream(type.getRecordComponents()).map(RecordComponent::getName).toList();
+        return Arrays.stream(type.getRecordComponents()).map(recordComponent -> recordComponent.getName()).toList();
     }
 }

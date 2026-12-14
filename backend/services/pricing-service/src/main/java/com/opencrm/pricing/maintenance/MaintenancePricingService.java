@@ -104,7 +104,7 @@ public class MaintenancePricingService {
         List<PolicyRungInput> orderedRungs = normalizeAndSortRungs(request.rungs());
 
         // 1. Resolve maintenancePercent (FAIL CLOSED: never invent 20%)
-        Resolved<BigDecimal> resolvedPercent = resolveField(orderedRungs, PolicyRungInput::maintenancePercent);
+        Resolved<BigDecimal> resolvedPercent = resolveField(orderedRungs, policyRungInput -> policyRungInput.maintenancePercent());
         if (resolvedPercent == null) {
             throw unprocessable(
                     "Explicit maintenancePercent is required across precedence rungs; no default percent is invented",
@@ -116,7 +116,7 @@ public class MaintenancePricingService {
         }
 
         // 2. Resolve maintenanceUpliftPct (default 0, separate from licence uplift)
-        Resolved<BigDecimal> resolvedUplift = resolveField(orderedRungs, PolicyRungInput::maintenanceUpliftPct);
+        Resolved<BigDecimal> resolvedUplift = resolveField(orderedRungs, policyRungInput -> policyRungInput.maintenanceUpliftPct());
         BigDecimal maintenanceUpliftPct;
         FieldSource upliftSource;
         if (resolvedUplift != null) {
@@ -133,7 +133,7 @@ public class MaintenancePricingService {
         }
 
         // 3. Resolve recalcOnLicenceChange (default true)
-        Resolved<Boolean> resolvedRecalc = resolveField(orderedRungs, PolicyRungInput::recalcOnLicenceChange);
+        Resolved<Boolean> resolvedRecalc = resolveField(orderedRungs, policyRungInput -> policyRungInput.recalcOnLicenceChange());
         boolean recalcOnLicenceChange;
         FieldSource recalcSource;
         if (resolvedRecalc != null) {
@@ -148,7 +148,7 @@ public class MaintenancePricingService {
 
         // 4. Resolve reinstatementPolicy (default OFF)
         Resolved<ReinstatementPolicyInput> resolvedReinstatement =
-                resolveField(orderedRungs, PolicyRungInput::reinstatementPolicy);
+                resolveField(orderedRungs, policyRungInput -> policyRungInput.reinstatementPolicy());
         boolean reinstatementEnabled;
         BigDecimal reinstatementFeePct = null;
         Integer maxLapseDays = null;

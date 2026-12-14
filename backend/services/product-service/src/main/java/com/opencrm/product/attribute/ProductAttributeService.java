@@ -102,11 +102,11 @@ public class ProductAttributeService {
         List<ProductAttributeValue> values = attributeValueRepository.findByProductIdAndDeletedFalse(productId);
 
         Set<Long> attributeIds = values.stream()
-                .map(ProductAttributeValue::getAttributeId)
+                .map(productAttributeValue -> productAttributeValue.getAttributeId())
                 .collect(Collectors.toSet());
 
         Map<Long, String> attributeNames = attributeRepository.findByIdInAndDeletedFalse(attributeIds).stream()
-                .collect(Collectors.toMap(ProductAttribute::getId, ProductAttribute::getName));
+                .collect(Collectors.toMap(productAttribute -> productAttribute.getId(), productAttribute -> productAttribute.getName()));
 
         return values.stream().map(v -> AttributeValueDto.builder()
                 .id(v.getId())

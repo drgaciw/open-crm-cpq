@@ -39,7 +39,7 @@ import java.util.Locale;
 @Service
 public class ContactAutoCaptureService {
 
-    private static final RowMapper<ContactCaptureSuggestionResponse> SUGGESTION_ROW_MAPPER = (rs, rowNum) -> {
+    private static final RowMapper<ContactCaptureSuggestionResponse> SUGGESTION_ROW_MAPPER = (rs, _) -> {
         Long inferredOrgId = rs.getObject("inferred_organization_id") == null
                 ? null : rs.getLong("inferred_organization_id");
         Long createdContactId = rs.getObject("created_contact_id") == null
@@ -264,7 +264,7 @@ public class ContactAutoCaptureService {
                 ORDER BY id ASC
                 LIMIT 1
                 """,
-                (rs, rowNum) -> rs.getLong("id"),
+                (rs, _) -> rs.getLong("id"),
                 normalizedDomain
         );
         if (!direct.isEmpty()) {
@@ -278,7 +278,7 @@ public class ContactAutoCaptureService {
                   AND (website_domain IS NOT NULL OR website IS NOT NULL)
                 ORDER BY id ASC
                 """,
-                (rs, rowNum) -> new OrgWebsiteRow(
+                (rs, _) -> new OrgWebsiteRow(
                         rs.getLong("id"),
                         rs.getString("website_domain"),
                         rs.getString("website")
@@ -310,7 +310,7 @@ public class ContactAutoCaptureService {
                 ORDER BY id ASC
                 LIMIT 1
                 """,
-                (rs, rowNum) -> rs.getLong("id"),
+                (rs, _) -> rs.getLong("id"),
                 normalizedEmail
         );
         return ids.isEmpty() ? null : ids.getFirst();

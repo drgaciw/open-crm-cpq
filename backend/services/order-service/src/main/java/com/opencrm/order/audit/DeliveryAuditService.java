@@ -7,7 +7,7 @@ import com.opencrm.order.domain.OrderLineState;
 import com.opencrm.order.domain.OrderState;
 import com.opencrm.order.fulfillment.FulfillmentTenantMismatchException;
 import com.opencrm.order.persistence.OrderOptimisticLockException;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 

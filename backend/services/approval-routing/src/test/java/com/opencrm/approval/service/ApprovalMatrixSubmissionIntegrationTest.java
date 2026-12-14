@@ -15,7 +15,6 @@ import com.opencrm.approval.dto.PolicyBreachRequest;
 import com.opencrm.approval.dto.SubmitForApprovalRequest;
 import com.opencrm.approval.domain.PolicyVerdict;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
-import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.AfterEach;
@@ -28,7 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -58,7 +57,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ApprovalMatrixSubmissionIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -98,7 +97,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
 
         MatrixSessions.service("quote-service");
         List<ApprovalRequestDto> created = matrices.submitForApproval(submit(defined.getId()));
-        assertThat(created).extracting(ApprovalRequestDto::getStatus)
+        assertThat(created).extracting(request -> request.getStatus())
                 .containsExactly(com.opencrm.approval.domain.ApprovalStatus.PENDING,
                         com.opencrm.approval.domain.ApprovalStatus.PENDING);
         assertThat(jdbc.queryForObject(
@@ -106,7 +105,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
                 Integer.class, "%\"quoteId\":\"42\"%")).isEqualTo(1);
 
         MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
-        assertThat(inboxForQuote("42")).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(inboxForQuote("42")).extracting(request -> request.getApprovalTier())
                 .containsExactly("DEAL_DESK");
 
         MatrixSessions.user("vp", MatrixSessions.TENANT_A, "SalesVP");
@@ -116,7 +115,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
         approvals.approve(created.get(0).getId());
 
         MatrixSessions.user("vp", MatrixSessions.TENANT_A, "SalesVP");
-        assertThat(inboxForQuote("42")).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(inboxForQuote("42")).extracting(request -> request.getApprovalTier())
                 .containsExactly("SALES_VP");
 
         MatrixSessions.user("other", MatrixSessions.TENANT_B, "DealDesk");
@@ -164,11 +163,11 @@ class ApprovalMatrixSubmissionIntegrationTest {
         assertThat(created).hasSize(2).allMatch(row -> row.getStatus() == com.opencrm.approval.domain.ApprovalStatus.PENDING);
 
         MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
-        assertThat(inboxForQuote("99")).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(inboxForQuote("99")).extracting(request -> request.getApprovalTier())
                 .containsExactly("DEAL_DESK");
 
         MatrixSessions.user("cfo", MatrixSessions.TENANT_A, "CFO");
-        assertThat(matrices.listPendingApprovals("CFO", null)).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(matrices.listPendingApprovals("CFO", null)).extracting(request -> request.getApprovalTier())
                 .containsExactly("CFO");
     }
 
@@ -200,7 +199,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<?> first = pool.submit(() -> {
                 MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
-                tx.executeWithoutResult(status -> {
+                tx.executeWithoutResult(_ -> {
                     approvals.approve(created.get(0).getId());
                     firstDecided.countDown();
                     await(release);
@@ -310,7 +309,7 @@ class ApprovalMatrixSubmissionIntegrationTest {
                 .isNull();
 
         MatrixSessions.userInAccount("desk-acct-a", MatrixSessions.TENANT_A, "acct-a", "DealDesk");
-        assertThat(inboxForQuote("Q-1009-A")).extracting(ApprovalRequestDto::getId).containsExactly(acctAId);
+        assertThat(inboxForQuote("Q-1009-A")).extracting(request -> request.getId()).containsExactly(acctAId);
         assertThat(inboxForQuote("Q-1009-B")).isEmpty();
         assertThat(inboxForQuote("Q-1009-NULL")).isEmpty();
 

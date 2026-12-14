@@ -39,10 +39,11 @@ public class PricingAuditViews {
     static final Set<String> FINANCIAL_METRICS_ALLOWED = Set.of("arr", "tcv", "acv", "exitArr", "clv", "churnScore",
             "discountRate", "totalDiscount", "totalSurcharge", "priceMultiplier");
 
-    private static final ObjectMapper MAPPER = new ObjectMapper()
+    private static final ObjectMapper MAPPER = com.fasterxml.jackson.databind.json.JsonMapper.builder()
             .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             // Without this a BigDecimal node drops trailing zeros: 99.10 would be served as 99.1.
-            .setNodeFactory(com.fasterxml.jackson.databind.node.JsonNodeFactory.withExactBigDecimals(true));
+            .disable(com.fasterxml.jackson.databind.cfg.JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
+            .build();
 
     public List<?> forCaller(List<PricingAuditLog> logs) {
         boolean admin = SecurityUtils.getCurrentCaller().map(c -> c.hasAuthority(ADMIN_AUTHORITY)).orElse(false);

@@ -36,7 +36,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -79,9 +79,12 @@ import static org.mockito.Mockito.mock;
 class QuoteVersionHttpIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig()
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig()
                     .withMemory(256L * 1024 * 1024).withMemorySwap(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry props) {
@@ -186,7 +189,7 @@ class QuoteVersionHttpIntegrationTest {
         try (var pool = Executors.newFixedThreadPool(3)) {
             List<Future<Integer>> calls = pool.invokeAll(IntStream.range(0, 3)
                     .<java.util.concurrent.Callable<Integer>>mapToObj(
-                            i -> () -> revise(quote.getId(), quote.getVersion()).statusCode())
+                            _ -> () -> revise(quote.getId(), quote.getVersion()).statusCode())
                     .toList());
             statuses = new java.util.ArrayList<>();
             for (Future<Integer> call : calls) {

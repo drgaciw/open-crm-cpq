@@ -56,7 +56,7 @@ class AssetReadTenantScopeTest {
 
     @Test
     void unboundedListFinderIsGone() {
-        assertThat(Arrays.stream(AssetRepository.class.getMethods()).map(Method::getName))
+        assertThat(Arrays.stream(AssetRepository.class.getMethods()).map(method -> method.getName()))
                 .doesNotContain("findByDeletedFalse");
     }
 }

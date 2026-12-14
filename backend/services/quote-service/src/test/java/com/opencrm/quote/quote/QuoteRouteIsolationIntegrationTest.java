@@ -36,7 +36,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -77,7 +77,7 @@ class QuoteRouteIsolationIntegrationTest {
         }
 
         @Bean com.opencrm.quote.approval.QuotePolicyEvaluation policyEvaluation() {
-            return q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
+            return _ -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null);
         }
 
         @Bean
@@ -97,8 +97,11 @@ class QuoteRouteIsolationIntegrationTest {
     }
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
@@ -156,7 +159,7 @@ class QuoteRouteIsolationIntegrationTest {
         assertThat(listed(null)).containsExactly("Q-ISO-1", "Q-ISO-2", "Q-ISO-3", "Q-ISO-4");
         assertThat(service.getById(untenanted.getId()).getQuoteNumber()).isEqualTo("Q-ISO-4");
         assertThat(quotes.findByIdAndDeletedFalse(own.getId())).get()
-                .extracting(Quote::getStatus).isEqualTo(QuoteStatus.DRAFT);
+                .extracting(quote -> quote.getStatus()).isEqualTo(QuoteStatus.DRAFT);
 
         signIn("tenant-a", "account-a");
         assertThat(service.cancel(own.getId()).getStatus()).isEqualTo(QuoteStatus.CANCELLED);
@@ -234,7 +237,7 @@ class QuoteRouteIsolationIntegrationTest {
 
     private List<String> listed(String customerExternalId) {
         return service.list(PageRequest.of(0, 20), null, null, customerExternalId).stream()
-                .map(QuoteDto::getQuoteNumber).sorted().toList();
+                .map(item -> item.getQuoteNumber()).sorted().toList();
     }
 
     private Quote save(String number, String tenantId, String accountId) {

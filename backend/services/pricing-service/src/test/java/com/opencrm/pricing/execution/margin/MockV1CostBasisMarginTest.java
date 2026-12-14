@@ -54,7 +54,7 @@ class MockV1CostBasisMarginTest {
         List<PeriodMargin> periods = assessment.getLines().getFirst().getPeriods();
         assertThat(periods).extracting(p -> p.getMarginFraction().toPlainString())
                 .containsExactly("0.7380", "0.7182", "0.7182");
-        assertThat(periods).extracting(PeriodMargin::getMissingCostReason).containsOnlyNulls();
+        assertThat(periods).extracting(periodMargin -> periodMargin.getMissingCostReason()).containsOnlyNulls();
         assertThat(assessment.getQuoteMarginFraction()).isEqualByComparingTo("0.7217");
         assertThat(periods).extracting(p -> p.getUnitCost().getUnitCost().toPlainString()).containsOnly("10.4800");
         // Selection on each period start, freshness always on the pricing date.
@@ -81,7 +81,7 @@ class MockV1CostBasisMarginTest {
         PricingLineResult line = ramp("PROD-SEAT", period(1, 1, 50, "40.00"), period(2, 13, 100, "37.20"));
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, clock(LocalDate.of(2027, 4, 1)))
                 .assess(context("USD", "PROD-SEAT"), List.of(line), null);
-        assertThat(assessment.getLines().getFirst().getPeriods()).extracting(PeriodMargin::getMissingCostReason)
+        assertThat(assessment.getLines().getFirst().getPeriods()).extracting(periodMargin -> periodMargin.getMissingCostReason())
                 .containsOnly(CostBasisMarginEvaluator.COST_MISSING);
         assertThat(assessment.getQuoteMarginFraction()).isNull();
     }
@@ -119,7 +119,7 @@ class MockV1CostBasisMarginTest {
                     f[2] = f[2].replace("\"", "");
                     String key = f[0] + "|" + f[5] + "|" + f[6];
                     heads.putIfAbsent(key, f);
-                    components.computeIfAbsent(key, k -> new EnumMap<>(CostComponent.class))
+                    components.computeIfAbsent(key, _ -> new EnumMap<>(CostComponent.class))
                             .put(CostComponent.valueOf(f[1]), new BigDecimal(f[3]));
                 }
             } catch (IOException ex) {
@@ -128,7 +128,7 @@ class MockV1CostBasisMarginTest {
             List<UnitCost> costs = new ArrayList<>();
             components.forEach((key, parts) -> {
                 String[] f = heads.get(key);
-                BigDecimal total = parts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal total = parts.values().stream().reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
                 costs.add(new UnitCost(f[0], f[2], total, f[4], LocalDate.parse(f[5]), Long.parseLong(f[6]), parts));
             });
             return new MockV1(costs);
@@ -147,7 +147,7 @@ class MockV1CostBasisMarginTest {
         private Optional<UnitCost> newest(String product, LocalDate on) {
             return costs.stream()
                     .filter(cost -> cost.productExternalId().equals(product) && !cost.effectiveFrom().isAfter(on))
-                    .max(Comparator.comparing(UnitCost::effectiveFrom).thenComparingLong(UnitCost::version));
+                    .max(Comparator.comparing((UnitCost item) -> item.effectiveFrom()).thenComparingLong(item -> item.version()));
         }
     }
 }

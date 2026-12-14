@@ -1,5 +1,6 @@
 package com.opencrm.ai.profile;
 
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -16,21 +17,21 @@ class SellingProfileRepositoryTest {
     SellingProfileRepository repository=new SellingProfileRepository(jdbc);
     SellingProfile profile=new SellingProfile(SellingProfileServiceTest.fields(),null,null,null,null,"actor",Instant.now(),1);
     @Test void readRequiresTenantPredicate() {
-        when(jdbc.query(anyString(),any(RowMapper.class),eq("a"))).thenReturn(List.of(profile));
+        when(jdbc.query(anyString(),ArgumentMatchers.<RowMapper<SellingProfile>>notNull(),eq("a"))).thenReturn(List.of(profile));
         assertEquals(profile,repository.find("a").orElseThrow());
-        verify(jdbc).query(eq("SELECT * FROM ai.workspace_selling_profile WHERE tenant_id=?"),any(RowMapper.class),eq("a"));
+        verify(jdbc).query(eq("SELECT * FROM ai.workspace_selling_profile WHERE tenant_id=?"),ArgumentMatchers.<RowMapper<SellingProfile>>notNull(),eq("a"));
     }
     @Test void profileUpsertUsesTenantConflictAndAtomicVersion() {
-        when(jdbc.query(anyString(),any(RowMapper.class),eq("a"),eq("Company"),eq("Product"),eq("Value"),eq("ICP"),eq("Competition"),eq("No discounts"),eq("Concise"),eq("actor"))).thenReturn(List.of(profile));
+        when(jdbc.query(anyString(),ArgumentMatchers.<RowMapper<SellingProfile>>notNull(),eq("a"),eq("Company"),eq("Product"),eq("Value"),eq("ICP"),eq("Competition"),eq("No discounts"),eq("Concise"),eq("actor"))).thenReturn(List.of(profile));
         assertEquals(profile,repository.save("a",SellingProfileServiceTest.fields(),"actor"));
         verify(jdbc).query(argThat(sql->sql.contains("ON CONFLICT (tenant_id)") && sql.contains("version=ai.workspace_selling_profile.version+1")
-            && !sql.contains("company_url=")),any(RowMapper.class),eq("a"),eq("Company"),eq("Product"),eq("Value"),eq("ICP"),eq("Competition"),eq("No discounts"),eq("Concise"),eq("actor"));
+            && !sql.contains("company_url=")),ArgumentMatchers.<RowMapper<SellingProfile>>notNull(),eq("a"),eq("Company"),eq("Product"),eq("Value"),eq("ICP"),eq("Competition"),eq("No discounts"),eq("Concise"),eq("actor"));
     }
     @Test void urlUpsertDoesNotOverwriteStructuredFields() {
-        when(jdbc.query(anyString(),any(RowMapper.class),eq("a"),eq("url"),eq("summary"),eq("sha"),eq("actor"))).thenReturn(List.of(profile));
+        when(jdbc.query(anyString(),ArgumentMatchers.<RowMapper<SellingProfile>>notNull(),eq("a"),eq("url"),eq("summary"),eq("sha"),eq("actor"))).thenReturn(List.of(profile));
         assertEquals(profile,repository.saveSummary("a","url","summary","sha","actor"));
         verify(jdbc).query(argThat(sql->sql.contains("ON CONFLICT (tenant_id)") && sql.contains("fetched_at=EXCLUDED.fetched_at")
-            && !sql.contains("company_overview=")),any(RowMapper.class),eq("a"),eq("url"),eq("summary"),eq("sha"),eq("actor"));
+            && !sql.contains("company_overview=")),ArgumentMatchers.<RowMapper<SellingProfile>>notNull(),eq("a"),eq("url"),eq("summary"),eq("sha"),eq("actor"));
     }
     @Test void mapperPreservesVersionAndProvenance() throws Exception {
         ResultSet r=mock(ResultSet.class); Instant now=Instant.now();

@@ -88,7 +88,7 @@ public class AssetReconciliationService {
         List<AssetView> assets = jdbc.query(ASSETS_SQL, this::mapAsset);
         List<EventView> events = jdbc.query(EVENTS_SQL, this::mapEvent);
         Set<String> verifiedLines = new HashSet<>();
-        for (String line : jdbc.query(CONTRACT_LINES_SQL, (rs, rowNum) -> rs.getString("accepted_line_uuid"))) {
+        for (String line : jdbc.query(CONTRACT_LINES_SQL, (rs, _) -> rs.getString("accepted_line_uuid"))) {
             if (line != null) {
                 verifiedLines.add(line);
             }
@@ -99,7 +99,7 @@ public class AssetReconciliationService {
                 accounts.add(asset.accountId());
             }
         }
-        for (String account : jdbc.query(HISTORY_ACCOUNTS_SQL, (rs, rowNum) -> rs.getString("account_id"))) {
+        for (String account : jdbc.query(HISTORY_ACCOUNTS_SQL, (rs, _) -> rs.getString("account_id"))) {
             if (!blank(account)) {
                 accounts.add(account);
             }

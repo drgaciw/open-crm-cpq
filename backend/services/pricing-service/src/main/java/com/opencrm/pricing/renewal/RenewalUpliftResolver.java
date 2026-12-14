@@ -55,21 +55,21 @@ public final class RenewalUpliftResolver {
         }
 
         Map<RenewalUpliftRungKind, RenewalUpliftRung> rungs = index(request.rungs());
-        FieldSource<RenewalUpliftMode> mode = findFirst(rungs, RenewalUpliftRung::mode, false);
+        FieldSource<RenewalUpliftMode> mode = findFirst(rungs, rung -> rung.mode(), false);
         if (mode != null) {
             if (mode.value() != RenewalUpliftMode.UPLIFT_PCT && mode.value() != RenewalUpliftMode.SAME) {
                 throw new RenewalUpliftModeOutOfSliceException(mode.value());
             }
             requiredSourceId(rungs.get(mode.rung()));
         }
-        FieldSource<RenewalUpliftBasis> basis = first(rungs, RenewalUpliftRung::basis, false);
-        FieldSource<BigDecimal> percent = first(rungs, RenewalUpliftRung::upliftPercentPoints, true);
-        FieldSource<BigDecimal> maxIncrease = first(rungs, RenewalUpliftRung::maxIncreasePct, false);
-        FieldSource<Boolean> notAboveList = first(rungs, RenewalUpliftRung::notAboveList, false);
-        FieldSource<Boolean> notBelow = first(rungs, RenewalUpliftRung::notBelowExitNet, false);
-        FieldSource<BigDecimal> minIncrease = first(rungs, RenewalUpliftRung::minIncreasePct, false);
-        FieldSource<BigDecimal> minUnit = first(rungs, RenewalUpliftRung::minUnitAmount, false);
-        FieldSource<RenewalPriceAsOf> priceAsOf = first(rungs, RenewalUpliftRung::priceAsOf, false);
+        FieldSource<RenewalUpliftBasis> basis = first(rungs, renewalUpliftRung -> renewalUpliftRung.basis(), false);
+        FieldSource<BigDecimal> percent = first(rungs, renewalUpliftRung -> renewalUpliftRung.upliftPercentPoints(), true);
+        FieldSource<BigDecimal> maxIncrease = first(rungs, renewalUpliftRung -> renewalUpliftRung.maxIncreasePct(), false);
+        FieldSource<Boolean> notAboveList = first(rungs, renewalUpliftRung -> renewalUpliftRung.notAboveList(), false);
+        FieldSource<Boolean> notBelow = first(rungs, renewalUpliftRung -> renewalUpliftRung.notBelowExitNet(), false);
+        FieldSource<BigDecimal> minIncrease = first(rungs, renewalUpliftRung -> renewalUpliftRung.minIncreasePct(), false);
+        FieldSource<BigDecimal> minUnit = first(rungs, renewalUpliftRung -> renewalUpliftRung.minUnitAmount(), false);
+        FieldSource<RenewalPriceAsOf> priceAsOf = first(rungs, renewalUpliftRung -> renewalUpliftRung.priceAsOf(), false);
 
         Merged merged = new Merged(
                 request,

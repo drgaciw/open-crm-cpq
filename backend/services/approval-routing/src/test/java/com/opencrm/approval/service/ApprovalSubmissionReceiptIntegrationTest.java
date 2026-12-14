@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.nio.file.*;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
@@ -20,7 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 /** Real PostgreSQL receipt/concurrency boundary; canonical writer is a SQL-backed test double. */
 @Tag("integration")
 class ApprovalSubmissionReceiptIntegrationTest {
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
     private JdbcTemplate jdbc;
     private TransactionTemplate tx;
     private IdempotentApprovalSubmission submission;
@@ -29,7 +29,7 @@ class ApprovalSubmissionReceiptIntegrationTest {
 
     @BeforeAll static void database() {
         if (System.getProperty("receipt.test.jdbc") == null) {
-            postgres = new PostgreSQLContainer<>("postgres:16-alpine"); postgres.start();
+            postgres = new PostgreSQLContainer("postgres:16-alpine"); postgres.start();
         }
     }
     @AfterAll static void stopDatabase() { if (postgres != null) postgres.stop(); }
@@ -43,7 +43,7 @@ class ApprovalSubmissionReceiptIntegrationTest {
         jdbc.execute("DROP TABLE IF EXISTS canonical_test_approvals");
         jdbc.execute("CREATE TABLE canonical_test_approvals (id BIGSERIAL PRIMARY KEY)");
         ApprovalService approvals = mock(ApprovalService.class);
-        when(approvals.submit(any())).thenAnswer(i -> {
+        when(approvals.submit(any())).thenAnswer(_ -> {
             Long id = jdbc.queryForObject("INSERT INTO canonical_test_approvals DEFAULT VALUES RETURNING id", Long.class);
             return ApprovalRequestDto.builder().id(id).quoteId("42").status(ApprovalStatus.PENDING).approvalTier("DEAL_DESK").build();
         });
@@ -51,7 +51,7 @@ class ApprovalSubmissionReceiptIntegrationTest {
         submission = new IdempotentApprovalSubmission(jdbc, approvals, actor);
         command = ApprovalSubmitRequest.builder().quoteId("42").tier(QuoteApprovalTier.DEAL_DESK).build();
     }
-    private ApprovalRequestDto submit() { return tx.execute(status -> submission.submit("quote:42:v7", command)); }
+    private ApprovalRequestDto submit() { return tx.execute(_ -> submission.submit("quote:42:v7", command)); }
 
     @Test void concurrentReplaysCommitExactlyOneCanonicalRequest() throws Exception {
         try (var workers = Executors.newFixedThreadPool(2)) {
@@ -66,7 +66,7 @@ class ApprovalSubmissionReceiptIntegrationTest {
     }
     @Test void quoteFailureAfterRoutingCommitDoesNotLoseReceiptAndReplayRejectsChangedPayload() {
         Long id = submit().getId(); // Remote routing transaction committed before caller persistence fails.
-        assertThatThrownBy(() -> tx.execute(status -> { throw new IllegalStateException("quote save failed"); })).hasMessage("quote save failed");
+        assertThatThrownBy(() -> tx.execute(_ -> { throw new IllegalStateException("quote save failed"); })).hasMessage("quote save failed");
         assertThat(submit().getId()).isEqualTo(id);
         command.setTier(QuoteApprovalTier.CFO);
         assertThatThrownBy(this::submit).isInstanceOf(BusinessException.class);
@@ -130,7 +130,7 @@ class ApprovalSubmissionReceiptIntegrationTest {
         }
     }
     @Test void rollbackDoesNotLeaveAnIncompleteReceipt() {
-        assertThatThrownBy(() -> tx.execute(status -> {
+        assertThatThrownBy(() -> tx.execute(_ -> {
             submission.submit("quote:42:v7", command); throw new IllegalStateException("before commit");
         })).hasMessage("before commit");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM approval_submit_receipts", Integer.class)).isZero();

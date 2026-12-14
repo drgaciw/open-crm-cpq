@@ -13,18 +13,18 @@ public final class QuoteSpecifications {
     }
 
     public static Specification<Quote> notDeleted() {
-        return (root, query, cb) -> cb.isFalse(root.get("deleted"));
+        return (root, _, cb) -> cb.isFalse(root.get("deleted"));
     }
 
     public static Specification<Quote> hasStatus(QuoteStatus status) {
-        return (root, query, cb) -> cb.equal(root.get("status"), status);
+        return (root, _, cb) -> cb.equal(root.get("status"), status);
     }
 
     public static Specification<Quote> hasDealType(DealType dealType) {
-        return (root, query, cb) -> cb.equal(root.get("dealType"), dealType);
+        return (root, _, cb) -> cb.equal(root.get("dealType"), dealType);
     }
 
     public static Specification<Quote> hasCustomerExternalId(String customerExternalId) {
-        return (root, query, cb) -> cb.equal(root.get("customerExternalId"), customerExternalId);
+        return (root, _, cb) -> cb.equal(root.get("customerExternalId"), customerExternalId);
     }
 }

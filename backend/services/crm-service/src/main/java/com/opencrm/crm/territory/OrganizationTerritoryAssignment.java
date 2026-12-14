@@ -27,6 +27,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class OrganizationTerritoryAssignment extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 3395303563791721033L;
 
     @Column(name = "organization_id", nullable = false, unique = true)
     private Long organizationId;

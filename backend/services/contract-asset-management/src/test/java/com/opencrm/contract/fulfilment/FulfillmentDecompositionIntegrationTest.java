@@ -31,7 +31,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -79,8 +79,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FulfillmentDecompositionIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -103,7 +106,7 @@ class FulfillmentDecompositionIntegrationTest {
     @Test
     @DisplayName("persists decomposition idempotently, preserves committed units alongside BLOCKED, enforces SQLSTATE 23514 non-compensatable CHECK, and enforces cross-tenant 404")
     void persistenceIdempotencyCheckConstraintAndCrossTenantIsolation() {
-        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(TENANT_A)
                         .contractNumber("C-578-" + UUID.randomUUID().toString().substring(0, 6))
@@ -137,8 +140,8 @@ class FulfillmentDecompositionIntegrationTest {
 
         // Idempotent replay returns exact same persisted IDs and zero duplicate rows
         DecomposeFulfillmentResponse replay = service.decomposeAndPersist(TENANT_A, "rep-578", req);
-        assertThat(replay.persistedRequests().stream().map(FulfillmentRequestView::id).toList())
-                .containsExactlyElementsOf(first.persistedRequests().stream().map(FulfillmentRequestView::id).toList());
+        assertThat(replay.persistedRequests().stream().map(fulfillmentRequestView -> fulfillmentRequestView.id()).toList())
+                .containsExactlyElementsOf(first.persistedRequests().stream().map(fulfillmentRequestView -> fulfillmentRequestView.id()).toList());
         Long rowCount = jdbc.queryForObject(
                 "SELECT count(*) FROM fulfilment_requests WHERE tenant_id = ? AND document_id = ?",
                 Long.class, TENANT_A, docId);
@@ -235,7 +238,7 @@ class FulfillmentDecompositionIntegrationTest {
     @Test
     @DisplayName("DRG-1017: concurrent decomposeAndPersist serializes cleanly under document advisory lock with zero 500s/duplicates and 409 on conflict")
     void concurrentDecomposeSerializesCleanlyAndRejectsConflictsOnPostgres() throws Exception {
-        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(TENANT_A)
                         .contractNumber("C-578-CONC-" + UUID.randomUUID().toString().substring(0, 6))
@@ -279,11 +282,11 @@ class FulfillmentDecompositionIntegrationTest {
 
         // All 6 concurrent threads returned identical persisted IDs (3 rows: unit 1 PROVISION + unit 2 PROVISION & REVOKE)
         List<UUID> expectedIds = responses.getFirst().persistedRequests().stream()
-                .map(FulfillmentRequestView::id)
+                .map(fulfillmentRequestView -> fulfillmentRequestView.id())
                 .toList();
         assertThat(expectedIds).hasSize(3);
         assertThat(responses).allSatisfy(r -> assertThat(
-                r.persistedRequests().stream().map(FulfillmentRequestView::id).toList())
+                r.persistedRequests().stream().map(fulfillmentRequestView -> fulfillmentRequestView.id()).toList())
                 .containsExactlyElementsOf(expectedIds));
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM fulfilment_requests WHERE tenant_id = ? AND document_id = ?",
@@ -308,7 +311,7 @@ class FulfillmentDecompositionIntegrationTest {
         String digest = "0".repeat(64);
         String provNum = "PROV-578-" + docId.toString().substring(0, 8);
 
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.execute("SET CONSTRAINTS ALL DEFERRED");
             jdbc.update("""
                     INSERT INTO amendment_documents (

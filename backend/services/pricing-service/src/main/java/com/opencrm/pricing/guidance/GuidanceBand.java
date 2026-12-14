@@ -38,6 +38,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class GuidanceBand extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 3733948868435939482L;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "segment", nullable = false, length = 30)
