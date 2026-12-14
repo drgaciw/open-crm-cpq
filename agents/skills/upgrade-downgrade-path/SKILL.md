@@ -28,7 +28,7 @@ Use this skill when a customer needs to change their current product tier, and y
 1. Retrieve the current product details and its position in the product hierarchy.
 2. Identify available upgrade or downgrade targets based on product family and compatibility.
 3. For each target, retrieve pricing via the pricing execution engine.
-4. Apply the migration-credit.drl rule (salience 560) to calculate the 30% migration credit on remaining contract value.
+4. Apply migration-credit.drl (salience 560) only when `hasPerpetualEntitlement` and `migrationProgramActive` are true, calculating `perpetualBookValue * 0.30`.
 5. Build a TCO comparison showing current cost, new cost, migration credit, and net impact over 1, 2, and 3 year horizons.
 6. For downgrades, identify features that will be lost and assess business impact.
 7. Return ranked path options with TCO analysis and migration credit details.
