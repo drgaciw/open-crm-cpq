@@ -209,7 +209,7 @@ Enable these MCP servers in your Claude Code environment for maximum productivit
 Before marking any task as complete, verify:
 
 - [ ] Code compiles without warnings (`mvn -f backend/pom.xml compile` or `cd frontend && npx nx run-many --target=build --all`)
-- [ ] All existing tests pass (`./gradlew test` or `nx test`)
+- [ ] All existing tests pass (`mvn -f backend/pom.xml test` or `cd frontend && npx nx run-many --target=test --all`)
 - [ ] New code has test coverage (unit tests at minimum)
 - [ ] No new security vulnerabilities introduced
 - [ ] API changes documented in OpenAPI spec
