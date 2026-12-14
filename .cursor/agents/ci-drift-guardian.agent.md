@@ -35,7 +35,3 @@ python infra/jenkins/ai-assist/drift_sentinel.py --output ci-reports/ai-drift-ch
 |----------|----------|
 | Fix requires new stage | **`ci-ssot-editor`** |
 | Orchestration | **`jenkins-ci-orchestrator`** |
-
-## Rules
-
-- No `ai-assist` in GHA workflow.
