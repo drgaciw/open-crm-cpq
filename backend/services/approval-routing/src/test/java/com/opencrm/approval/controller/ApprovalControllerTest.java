@@ -129,6 +129,20 @@ class ApprovalControllerTest {
     }
 
     @Test
+    @DisplayName("Development quote submissions reach the service's caller-aware identity checks")
+    void acceptsDevSubmissionWithoutTokenClaims() throws Exception {
+        when(idempotentSubmission.submit(eq("quote:42:v1"), any())).thenReturn(sampleDto);
+        mockMvc.perform(post("/api/v1/approvals")
+                        .header("Idempotency-Key", "quote:42:v1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"quoteId":"42","tier":"DEAL_DESK"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.quoteId").value("42"));
+    }
+
+    @Test
     @DisplayName("POST / returns DTO with RoutingApprovalDto wire fields and no deleted")
     void submitReturnsDtoOnly() throws Exception {
         when(approvalService.submit(any(ApprovalSubmitRequest.class))).thenReturn(sampleDto);

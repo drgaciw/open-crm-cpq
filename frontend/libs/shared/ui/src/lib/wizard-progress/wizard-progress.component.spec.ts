@@ -11,6 +11,7 @@ describe('WizardProgressComponent', () => {
     };
 
     render({ step: 2, total: 3, label: 'Review', percent: 50 });
+    expect(host.getAttribute('data-state')).toBe('active');
     const status = host.querySelector('[role="status"]');
     expect(status?.getAttribute('aria-atomic')).toBe('true');
     expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext'))
@@ -26,5 +27,18 @@ describe('WizardProgressComponent', () => {
     expect(host.getAttribute('data-state')).toBe('complete');
     expect(status?.textContent).toContain('100% complete');
     expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
+  });
+
+  it('keeps unsuccessful terminal states distinct from completion', () => {
+    const fixture = TestBed.createComponent(WizardProgressComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    for (const closed of ['Quote cancelled', 'Quote expired']) {
+      fixture.componentRef.setInput('progress', { closed });
+      fixture.detectChanges();
+      expect(host.getAttribute('data-state')).toBe('closed');
+      expect(host.textContent).toContain(closed);
+      expect(host.textContent).toContain('Incomplete');
+      expect(host.querySelector('[role="progressbar"]')).toBeNull();
+    }
   });
 });

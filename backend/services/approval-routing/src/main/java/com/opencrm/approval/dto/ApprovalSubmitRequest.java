@@ -30,12 +30,11 @@ public class ApprovalSubmitRequest {
     @NotNull(message = "tier is required")
     private QuoteApprovalTier tier;
 
-    /** Entra object id of the person who asked. Never a service actor. */
-    @NotBlank(message = "actingUserId is required")
+    /** ApprovalService.requireActingUser requires a person for verified submissions.
+     * In unverified local dev the BFF has no claims and routing records its own service identity. */
     private String actingUserId;
 
-    /** The quote's tenant. Must equal the service token's {@code tid}, else 404. */
-    @NotBlank(message = "quoteTenantId is required")
+    /** ApprovalService checks this against the service token's tenant. Local dev has no tenant. */
     private String quoteTenantId;
 
     /** The asking person's {@code account_id} claim, when they are account-scoped. */

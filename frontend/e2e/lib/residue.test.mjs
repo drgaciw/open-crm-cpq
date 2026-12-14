@@ -11,7 +11,7 @@ test('purges accepted-quote residue of a local run with the repo script', () => 
     run: (cmd, args) => { calls.push([cmd, ...args]); return 'BEGIN\nsoft-deleted 1\nsoft-deleted 1\nCOMMIT\n'; },
   });
   assert.equal(calls.length, 1);
-  assert.match(calls[0][0], /scripts\/dev\/purge-uat-residue\.sh$/);
+  assert.match(calls[0][0], /scripts[\\/]dev[\\/]purge-uat-residue\.sh$/);
   assert.deepEqual(calls[0].slice(1), ['--apply']);
   assert.equal(out, 'purged locally: soft-deleted 1, soft-deleted 1');
 });

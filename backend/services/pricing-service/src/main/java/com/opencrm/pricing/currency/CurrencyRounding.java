@@ -3,6 +3,7 @@ package com.opencrm.pricing.currency;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
+import java.util.Locale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -45,7 +46,7 @@ public class CurrencyRounding {
         }
         Currency currency;
         try {
-            currency = Currency.getInstance(currencyCode.trim().toUpperCase());
+            currency = Currency.getInstance(currencyCode.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("Unknown ISO 4217 currency code: " + currencyCode, ex);
         }

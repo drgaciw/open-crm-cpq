@@ -41,10 +41,9 @@
     "typecheck": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["default", "^production", "{workspaceRoot}/tsconfig.base.json"],
+      "inputs": ["default", "^production", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/tools/typecheck.mjs"],
       "options": {
-        "cwd": "{projectRoot}",
-        "command": "npx --no-install tsc -p $(test -f tsconfig.app.json && echo tsconfig.app.json || echo tsconfig.lib.json) --noEmit && npx --no-install tsc -p tsconfig.spec.json --noEmit"
+        "command": "node tools/typecheck.mjs \"{projectRoot}\""
       }
     }
   },

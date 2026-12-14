@@ -13,6 +13,8 @@ node --version
 npm --version
 npx nx --version
 
+node --test "e2e/**/*.test.mjs" "../backend/performance/*.test.mjs"
+
 npx nx run-many --target=build --all --parallel=3
 npx nx run-many --target=lint --all --parallel=3
 npx nx run-many --target=typecheck --all --parallel=3

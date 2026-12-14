@@ -158,6 +158,16 @@ describe('WizardPricingStageComponent (DRG-708)', () => {
     sessionStorage.clear();
   });
 
+  it('makes the scrollable line pricing breakdown reachable and named for keyboard users', () => {
+    const { fixture } = setupStage();
+    const el = fixture.nativeElement as HTMLElement;
+    const region = el.querySelector<HTMLElement>('[data-testid="pricing-lines-table"]')!.parentElement!;
+    expect(region.tabIndex).toBe(0);
+    expect(region.getAttribute('role')).toBe('region');
+    const heading = el.querySelector('#' + region.getAttribute('aria-labelledby'));
+    expect(heading?.textContent).toContain('Line Pricing Breakdown');
+  });
+
   it('renders authoritative server totals, line identities, and read-only price book context with Opportunities copy', () => {
     const getItemSpy = vi.spyOn(Storage.prototype, 'getItem');
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');

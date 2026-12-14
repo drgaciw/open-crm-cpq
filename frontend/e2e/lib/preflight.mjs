@@ -19,7 +19,7 @@ export const PROBES = [
   { key: 'quote', method: 'GET', path: '/api/v1/quotes?page=0&size=1', gates: 'quotes, approvals inbox' },
   { key: 'pricing', method: 'GET', path: '/api/v1/rule-sets?page=0&size=1', gates: 'rule sets, pricing customers' },
   { key: 'pricebook', method: 'GET', path: '/api/v1/price-books?page=0&size=1', gates: 'price books' },
-  { key: 'approvalsBff', method: 'GET', path: '/api/v1/quotes/approvals/pending', gates: 'approvals inbox list' },
+  { key: 'approvalsBff', method: 'GET', path: '/api/v1/quotes/approvals/inbox', gates: 'approvals inbox list' },
   { key: 'configValidate', method: 'POST', path: '/api/v1/configuration/validate', body: [], gates: 'quote Submit and everything after it' },
   { key: 'pricingExecute', method: 'POST', path: '/api/v1/pricing/execute', body: {}, gates: 'quote Calculate, pricing simulator' },
 ];

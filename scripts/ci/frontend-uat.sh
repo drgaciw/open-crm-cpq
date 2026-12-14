@@ -340,7 +340,11 @@ wait_http "UI /api/v1/csrf proxy" "${UAT_BASE_URL}/api/v1/csrf" 60 "${UAT_ARTIFA
 echo "=== frontend-uat: running Playwright CDK UX UAT against ${UAT_BASE_URL} ==="
 (
   cd "${FRONTEND_DIR}"
-  UAT_BASE_URL="${UAT_BASE_URL}" \
-  UAT_ARTIFACT_DIR="${UAT_ARTIFACT_DIR}" \
+  export UAT_BASE_URL UAT_ARTIFACT_DIR
   node e2e/uat-cdk-ux.mjs
+  node e2e/uat-cpq-wizard.mjs --mode=mock --base-url="${UAT_BASE_URL}"
+  node e2e/uat-simulator-bulk-mock.mjs
+  npm install --prefix "${TMP_DIR}/axe" --no-save --ignore-scripts --no-audit --no-fund axe-core@4.13.0
+  AXE_PATH="${TMP_DIR}/axe/node_modules/axe-core/axe.min.js" \
+    node e2e/uat-wizard-resilience.mjs --dir "${UAT_ARTIFACT_DIR}/wizard-resilience"
 )

@@ -404,6 +404,17 @@ class ApprovalServiceTest {
     }
 
     @Test
+    void verifiedSubmitRequiresBothUserAndTenant() {
+        TestCallers.signInServiceInTenant("quote-client-id", TENANT, "Internal.Invoke");
+        assertRefused(HttpStatus.BAD_REQUEST, "ACTING_USER_REQUIRED", () -> approvalService.submit(
+                ApprovalSubmitRequest.builder().quoteId("42").tier(QuoteApprovalTier.DEAL_DESK)
+                        .quoteTenantId(TENANT).build()));
+        assertRefused(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", () -> approvalService.submit(
+                ApprovalSubmitRequest.builder().quoteId("42").tier(QuoteApprovalTier.DEAL_DESK)
+                        .actingUserId(TestTokens.oidOf("rep-1")).build()));
+    }
+
+    @Test
     @DisplayName("dev mode: a submit with no caller records this service and a null tenant")
     void devModeSubmitWithoutCallerStoresNullTenant() {
         ApprovalService devService = new ApprovalService(approvalRequestRepository, outboxEventPublisher,

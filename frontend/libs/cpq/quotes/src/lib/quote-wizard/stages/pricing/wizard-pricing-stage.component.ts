@@ -313,7 +313,7 @@ import {
           <div class="card-header">
             <div>
               <span class="eyebrow">Authoritative server line identities</span>
-              <h3>Line Pricing Breakdown ({{ lineItems().length }})</h3>
+              <h3 id="pricing-lines-heading">Line Pricing Breakdown ({{ lineItems().length }})</h3>
             </div>
             <a
               mat-button
@@ -331,7 +331,7 @@ import {
               <p>No line items on this quote. Return to Configure to add products before pricing.</p>
             </div>
           } @else {
-            <div class="table-scroll">
+            <div class="table-scroll" role="region" aria-labelledby="pricing-lines-heading" tabindex="0">
               <table class="lines-table" data-testid="pricing-lines-table">
                 <thead>
                   <tr>

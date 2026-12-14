@@ -143,7 +143,7 @@ export default {
       const panel = page.getByTestId('agent-panel');
       await panel.waitFor({ state: 'visible' });
       const text = (await panel.innerText()).replace(/\s+/g, ' ');
-      if (!/out of scope for Jev advisory/i.test(text)) {
+      if (!text.includes('AI advice is not turned on for this area.')) {
         throw new Error(`disabled-state copy not found in agent panel: "${text.slice(0, 160)}"`);
       }
       return 'agent panel disabled + labelled (ADR-015)';
@@ -295,20 +295,25 @@ export default {
       await runCheck(ctx, `deals.tabs.${stage.label}`, async () => {
         await findStageFixture(stage.value);
         await goto(page, list.path);
-        const requested = page.waitForRequest((r) => r.url().includes(`${API}?`) && r.url().includes(`stage=${stage.value}`), { timeout: 8000 })
-          .catch(() => null);
-        await page.getByRole('tab', { name: stage.label, exact: true }).click();
-        if (!(await requested)) throw new Error(`selecting the tab did not request stage=${stage.value}`);
-        await page.waitForLoadState('networkidle').catch(() => {});
+        const [response] = await Promise.all([
+          page.waitForResponse((r) => {
+            const url = new URL(r.url());
+            return url.pathname === API && url.searchParams.get('stage') === stage.value;
+          }, { timeout: 8000 }),
+          page.getByRole('tab', { name: stage.label, exact: true }).click(),
+        ]);
+        if (!response.ok()) throw new Error(`stage=${stage.value} returned HTTP ${response.status()}`);
         const rows = page.locator('tr.mat-mdc-row');
         await waitUntil(() => rows.count(), (n) => n > 0, { timeoutMs: 5000, describe: () => `a ${stage.value} deal exists but the tab shows no rows` });
         // Find the Stage column by its header: DRG-750 moved it (Opportunity | Organization | Owner | Amount | Stage | ...).
         const headers = (await page.locator('tr.mat-mdc-header-row th').allInnerTexts()).map((t) => t.trim());
         const col = headers.findIndex((h) => h.startsWith('Stage')) + 1;
         if (!col) throw new Error(`no Stage column in [${headers.join(' | ')}]`);
-        const badges = (await rows.locator(`td:nth-child(${col})`).allInnerTexts()).map((t) => t.trim());
-        const wrong = badges.filter((b) => b !== stage.label);
-        if (wrong.length) throw new Error(`tab "${stage.label}" lists rows in stage ${[...new Set(wrong)].join(', ')}`);
+        const badges = await waitUntil(
+          async () => (await rows.locator(`td:nth-child(${col})`).allInnerTexts()).map((t) => t.trim()),
+          (values) => values.length > 0 && values.every((value) => value === stage.label),
+          { describe: (values) => `tab "${stage.label}" lists rows in stage ${[...new Set(values)].join(', ')}` },
+        );
         return `${badges.length} row(s), all "${stage.label}"`;
       });
     }
