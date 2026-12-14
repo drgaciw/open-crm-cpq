@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
+import { resolve } from 'node:path';
 import { decodePng, encodePng, crc32 } from './png.mjs';
 import { diffImages, isRegression, parseThreshold, DEFAULT_THRESHOLD_PERCENT } from './diff.mjs';
 import { handleApi, page, FIXED_NOW, organizations, quotes } from './mock-api.mjs';
@@ -157,7 +158,7 @@ test('parseArgs: modes, values and validation', () => {
   assert.equal(parseArgs(['--threshold=2'], env).threshold, 2);
   assert.equal(parseArgs([], { VISUAL_THRESHOLD: '0.25' }).threshold, 0.25);
   assert.deepEqual(parseArgs(['--only', 'leads,deals'], env).only, ['leads', 'deals']);
-  assert.equal(parseArgs(['--dist', '/tmp/x'], env).dist, '/tmp/x');
+  assert.equal(parseArgs(['--dist', '/tmp/x'], env).dist, resolve('/tmp/x'));
   assert.throws(() => parseArgs(['--only', 'nope'], env), /Unknown screen/);
   assert.throws(() => parseArgs(['--bogus'], env), /Unknown argument/);
   assert.throws(() => parseArgs(['--dist'], env), /needs a value/);
@@ -167,7 +168,8 @@ test('screen list and viewport are fixed', () => {
   assert.deepEqual(VIEWPORT, { width: 1440, height: 900 });
   assert.deepEqual(
     SCREENS.map((s) => s.path),
-    ['/dashboard', '/leads', '/deals', '/organizations', '/contacts', '/leads/1', '/deals/1', '/organizations/1', '/contacts/1', '/quotes'],
+    ['/dashboard', '/leads', '/deals', '/organizations', '/contacts', '/leads/1', '/deals/1', '/organizations/1',
+      '/contacts/1', '/quotes', '/quotes/1', '/quotes/new', '/deals/kanban', '/approvals', '/pricing/simulator'],
   );
   assert.equal(new Set(SCREENS.map((s) => s.name)).size, SCREENS.length, 'unique baseline names');
 });
@@ -216,6 +218,13 @@ test('mock API: quotes match accounts by canonical uuid; approvals and contracts
   assert.equal(handleApi('GET', '/api/v1/quotes/2').body.data.quoteNumber, 'Q-2026-0002');
   assert.deepEqual(handleApi('GET', '/api/v1/quotes/approvals/pending').body.data, []);
   assert.deepEqual(handleApi('GET', '/api/v1/subscriptions').body.data, []);
+});
+
+test('visual fixtures serve the role-scoped inbox and seller readiness', () => {
+  assert.deepEqual(handleApi('GET', '/api/v1/quotes/approvals/inbox').body.data, []);
+  const readiness = handleApi('GET', '/api/v1/deals/analytics/readiness').body.data;
+  assert.equal(readiness.forecastProbabilityUnchanged, true);
+  assert.deepEqual(readiness.assessments, []);
 });
 
 test('mock API output is deterministic across calls', () => {

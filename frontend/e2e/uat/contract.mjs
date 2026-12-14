@@ -42,7 +42,7 @@
  * @property {string} id
  * @property {Scope} scope
  * @property {'reactive'|'signal'} [flavor]
- * @property {{action?:string,path?:string}} [open]   How to reach the form.
+ * @property {{action?:string,path?:string,tab?:string}} [open]   How to reach the form.
  * @property {{name:string,enterSubmits?:boolean}} [submit]
  * @property {{name:string}} [cancel]
  * @property {'banner'|'snackbar'|'both'} [serverError]

@@ -1,5 +1,6 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { SHOW_ERROR_INLINE } from '@frontend/shared-data-access';
 import { Observable, Subscription, finalize } from 'rxjs';
 import {
   DealDto,
@@ -194,6 +195,9 @@ export class DealService {
     if (options?.horizon && options.horizon.trim().length > 0) {
       params = params.set('horizon', options.horizon.trim());
     }
-    return this.http.get<SellerReadinessResponseDto>(`${this.basePath}/analytics/readiness`, { params });
+    return this.http.get<SellerReadinessResponseDto>(`${this.basePath}/analytics/readiness`, {
+      params,
+      context: new HttpContext().set(SHOW_ERROR_INLINE, true),
+    });
   }
 }

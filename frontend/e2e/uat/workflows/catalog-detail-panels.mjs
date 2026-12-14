@@ -23,6 +23,11 @@ const section = (page, headingId) => page.locator(`section[aria-labelledby="${he
 const dialogOf = (page, title) => scopeLocator(page, { kind: 'dialog', title });
 const byLabel = (form, label) => form.fields.find((f) => f.label === label);
 
+async function openCatalogTab(page, path, name) {
+  await goto(page, path);
+  await page.getByRole('tab', { name }).click();
+}
+
 async function optionGroups(ctx) {
   const { page, api, runId } = ctx;
   const product = await ensure(ctx, 'product');
@@ -36,7 +41,7 @@ async function optionGroups(ctx) {
   const apiGroups = () => api.get(`${GROUPS}/product/${product.id}`); // plain array, not a page
 
   await runCheck(ctx, 'catalog.options.empty-state', async () => {
-    await goto(page, path);
+    await openCatalogTab(page, path, 'Options');
     await panel().getByRole('heading', { name: 'Option groups', exact: true }).waitFor({ state: 'visible' });
     await panel().getByRole('heading', { name: 'No option groups', exact: true }).waitFor({ state: 'visible' });
     await panel().getByText('This product has no option groups yet.', { exact: true }).waitFor({ state: 'visible' });
@@ -48,7 +53,7 @@ async function optionGroups(ctx) {
     {
       id: 'catalog.options.group.create',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Options');
         await panel().getByRole('button', { name: 'Create group', exact: true }).click();
         const dialog = dialogOf(page, 'New option group');
         await fillField(page, dialog, byLabel(form, 'Name'), groupName);
@@ -79,7 +84,7 @@ async function optionGroups(ctx) {
     {
       id: 'catalog.options.option.add',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Options');
         await groupCard().getByRole('button', { name: 'Add option', exact: true }).click();
         const dialog = dialogOf(page, 'Add option');
         await dialog.getByText(`Group: ${groupName}`, { exact: true }).waitFor({ state: 'visible' });
@@ -111,7 +116,7 @@ async function optionGroups(ctx) {
     {
       id: 'catalog.options.option.add-without-adjustment',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Options');
         await groupCard().getByRole('button', { name: 'Add option', exact: true }).click();
         const dialog = dialogOf(page, 'Add option');
         const optionForm = optionDialog(path).forms[0];
@@ -135,7 +140,7 @@ async function optionGroups(ctx) {
     {
       id: 'catalog.options.group.delete-cancel-keeps-group',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Options');
         await groupCard().getByRole('button', { name: 'Delete group', exact: true }).click();
         await confirmMatDialog(page, {
           title: 'Delete option group',
@@ -148,7 +153,7 @@ async function optionGroups(ctx) {
     {
       id: 'catalog.options.group.delete',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Options');
         await groupCard().getByRole('button', { name: 'Delete group', exact: true }).click();
         await confirmMatDialog(page, { title: 'Delete option group', click: 'Delete' });
         await groupCard().waitFor({ state: 'hidden' });
@@ -188,14 +193,14 @@ async function attributeValues(ctx) {
   const values = () => api.get(`${ATTRIBUTES}/products/${product.id}/values`);
 
   await runCheck(ctx, 'catalog.attributes.empty-state', async () => {
-    await goto(page, path);
+    await openCatalogTab(page, path, 'Attributes');
     await panel().getByRole('heading', { name: 'Attribute values', exact: true }).waitFor({ state: 'visible' });
     await panel().getByRole('heading', { name: 'No attribute values', exact: true }).waitFor({ state: 'visible' });
     await panel().getByText('Set a value using the form below.', { exact: true }).waitFor({ state: 'visible' });
   });
 
   await runCheck(ctx, 'catalog.attributes.submit-gated-until-attribute-picked', async () => {
-    await goto(page, path);
+    await openCatalogTab(page, path, 'Attributes');
     await setValue().waitFor({ state: 'visible' });
     if (await setValue().isEnabled()) throw new Error('"Set value" is enabled before an attribute is picked');
     await fillField(page, panel(), VALUE, 'orphan value');
@@ -206,7 +211,7 @@ async function attributeValues(ctx) {
     {
       id: 'catalog.attributes.set-value',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Attributes');
         await fillField(page, panel(), ATTRIBUTE, optionLabel);
         await fillField(page, panel(), VALUE, 'crimson');
         await setValue().click();
@@ -226,7 +231,7 @@ async function attributeValues(ctx) {
     {
       id: 'catalog.attributes.set-again-replaces-row',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Attributes');
         await panel().getByRole('row').filter({ hasText: 'crimson' }).waitFor({ state: 'visible' });
         await fillField(page, panel(), ATTRIBUTE, optionLabel);
         await fillField(page, panel(), VALUE, 'teal');
@@ -255,7 +260,7 @@ async function configRules(ctx) {
   const apiRules = () => api.get(`${RULES}/product/${product.id}`);
 
   await runCheck(ctx, 'catalog.rules.empty-state', async () => {
-    await goto(page, path);
+    await openCatalogTab(page, path, 'Configuration');
     await panel().getByRole('heading', { name: 'Configuration rules', exact: true }).waitFor({ state: 'visible' });
     await panel().getByRole('heading', { name: 'No configuration rules', exact: true }).waitFor({ state: 'visible' });
     await panel().getByText('Add REQUIRES / EXCLUDES / RECOMMENDS / DEFAULT / VALIDATES rules for this product.', { exact: true })
@@ -266,7 +271,7 @@ async function configRules(ctx) {
 
   // Keep the original case ID as a regression check for the formerly missing inputs.
   await runCheck(ctx, 'catalog.gap.config-rule-fields', async () => {
-    await goto(page, path);
+    await openCatalogTab(page, path, 'Configuration');
     await panel().getByRole('button', { name: 'Add rule', exact: true }).click();
     const dialog = dialogOf(page, 'New configuration rule');
     await dialog.waitFor({ state: 'visible' });
@@ -282,7 +287,7 @@ async function configRules(ctx) {
     {
       id: 'catalog.rules.create',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Configuration');
         await panel().getByRole('button', { name: 'Add rule', exact: true }).click();
         const dialog = dialogOf(page, 'New configuration rule');
         await fillField(page, dialog, byLabel(form, 'Name'), ruleName);
@@ -319,7 +324,7 @@ async function configRules(ctx) {
     {
       id: 'catalog.rules.headers',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Configuration');
         await ruleRow().waitFor({ state: 'visible' });
         const headers = (await panel().getByRole('columnheader').allInnerTexts()).map((t) => t.trim());
         const expected = ['Name', 'Type', 'Target', 'Priority', 'Condition', 'Status', 'Error message', 'Actions'];
@@ -330,7 +335,7 @@ async function configRules(ctx) {
       id: 'catalog.rules.edit',
       hypothesis: 'H-CPQ-P-012',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Configuration');
         await ruleRow().getByRole('button', { name: 'Edit', exact: true }).click();
         const dialog = dialogOf(page, 'Edit configuration rule');
         const errorMessageField = byLabel(form, 'Error message (optional)');
@@ -357,7 +362,7 @@ async function configRules(ctx) {
     {
       id: 'catalog.rules.delete-cancel-keeps-rule',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Configuration');
         await ruleRow().getByRole('button', { name: 'Delete', exact: true }).click();
         await confirmMatDialog(page, {
           title: 'Delete configuration rule',
@@ -370,7 +375,7 @@ async function configRules(ctx) {
     {
       id: 'catalog.rules.delete',
       run: async () => {
-        await goto(page, path);
+        await openCatalogTab(page, path, 'Configuration');
         await ruleRow().getByRole('button', { name: 'Delete', exact: true }).click();
         await confirmMatDialog(page, { title: 'Delete configuration rule', click: 'Delete' });
         await ruleRow().waitFor({ state: 'hidden' });

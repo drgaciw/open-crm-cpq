@@ -1498,6 +1498,20 @@ describe('QuotesDetailComponent', () => {
     expect(removeLineItemSpy).not.toHaveBeenCalled();
   });
 
+  it('requires at least one line before submitting a draft for approval', () => {
+    const draft = selectedQuote()!;
+    selectedQuote.set({ ...draft, lineItems: [] });
+    fixture.detectChanges();
+    const submit = fixture.nativeElement.querySelector('button[title="Add a line item before submitting"]');
+    expect(submit?.disabled).toBe(true);
+    component.onSubmit();
+    expect(submitSpy).not.toHaveBeenCalled();
+
+    selectedQuote.set(draft);
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+  });
+
   it('exposes a line-edit-invalid signal that disables Submit until the open edit is saved or cancelled', () => {
     const line = selectedQuote()!.lineItems![0];
     expect(component.canSubmit()).toBe(true);

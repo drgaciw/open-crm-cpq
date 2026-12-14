@@ -7,6 +7,9 @@ import { NotificationService } from './notification.service';
 /** Set on a request whose 404 is an expected answer: no toast is shown; the error is still re-thrown. */
 export const SKIP_NOT_FOUND_TOAST = new HttpContextToken<boolean>(() => false);
 
+/** The requesting panel renders its own error. Keep propagating the response to it. */
+export const SHOW_ERROR_INLINE = new HttpContextToken<boolean>(() => false);
+
 /**
  * Interceptor that catches HTTP errors and displays user-friendly notifications.
  *
@@ -75,7 +78,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // Display the error notification
       const expectedNotFound =
         error instanceof HttpErrorResponse && error.status === 404 && req.context.get(SKIP_NOT_FOUND_TOAST);
-      if (!expectedNotFound) {
+      if (!expectedNotFound && !req.context.get(SHOW_ERROR_INLINE)) {
         notificationService.error(errorMessage);
       }
 

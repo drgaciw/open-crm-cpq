@@ -5,11 +5,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 
 class CurrencyRoundingTest {
 
     private final CurrencyRounding rounding = new CurrencyRounding(new CurrencyRoundingProperties());
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void currencyCodesAreIndependentOfServerLocale() {
+        Locale original = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            assertThat(rounding.round(new BigDecimal("1.005"), "inr")).isEqualTo(new BigDecimal("1.01"));
+        } finally {
+            Locale.setDefault(original);
+        }
+    }
 
     @Test
     void fractionDigitsFollowIso4217() {

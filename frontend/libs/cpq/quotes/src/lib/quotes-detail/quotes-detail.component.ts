@@ -178,7 +178,10 @@ function httpErrorMessage(err: unknown): string {
             [title]="
               canSubmit()
                 ? 'Submit quote for approval'
-                : rampPricingBlocked() ? 'Check the ramp schedule and Calculate before submitting' : 'Submit is available only for DRAFT quotes'
+                : quote.status !== 'DRAFT' ? 'Submit is available only for DRAFT quotes'
+                : !lineItemCount() ? 'Add a line item before submitting'
+                : rampPricingBlocked() ? 'Check the ramp schedule and Calculate before submitting'
+                : 'Correct the line item before submitting'
             "
           >
             <mat-icon>send</mat-icon>
@@ -1117,8 +1120,10 @@ export class QuotesDetailComponent {
     });
   });
 
-  /** Submit only from DRAFT (matches quote-service); also blocked while an open line edit is invalid. */
-  readonly canSubmit = computed(() => this.quote()?.status === 'DRAFT' && !this.rampPricingBlocked() && !this.lineEditInvalid());
+  readonly canSubmit = computed(() =>
+    this.quote()?.status === 'DRAFT' && this.lineItemCount() > 0 &&
+    !this.rampPricingBlocked() && !this.lineEditInvalid()
+  );
 
   /** A bound pending ramp may be amended; the server retires its approval and returns it to DRAFT. */
   readonly canEditLines = computed(() => {

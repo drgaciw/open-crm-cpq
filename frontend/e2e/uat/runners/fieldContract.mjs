@@ -22,6 +22,7 @@ export async function openForm(ctx, spec, form, { mode = 'create' } = {}) {
     await goto(page, path);
   } else {
     await goto(page, spec.path);
+    if (form.open.tab) await page.getByRole('tab', { name: form.open.tab }).click();
     await page.getByRole('button', { name: form.open.action, exact: true }).first().click();
   }
   const scope = scopeLocator(page, form.scope);
