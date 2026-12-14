@@ -33,7 +33,6 @@ Follow **`jenkins-failure-log-triage`**.
 
 | Symptom | Fix |
 |---------|-----|
-| Testcontainers | Docker on executor; `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` on Desktop |
 | AI UNSTABLE | Advisory mode expected; fix `LLM_ENDPOINT` / credential |
 | Integration before unit | Stage order — see contract |
 

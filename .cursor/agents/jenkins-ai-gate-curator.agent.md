@@ -22,7 +22,6 @@ Follow **`jenkins-ai-assist-config`**.
 | Setting | Default | Notes |
 |---------|---------|-------|
 | `AI_CI_ENABLED` | `false` | Enable after core stages green |
-| `AI_CI_BLOCKING` | `false` | Only after false-positive review |
 | `LLM_ENDPOINT` | Azure/APIM | **Never** `ai-service:8086` |
 
 ## Blocking gates (allowed when blocking=true)
