@@ -105,7 +105,7 @@ export const detail = validateSpec({
     {
       name: 'Submit', in: 'header', enabledWhen: ['DRAFT'],
       titleDisabled: 'Submit is available only for DRAFT quotes',
-      effect: { status: 'IN_REVIEW' },
+      effect: { status: 'PENDING_APPROVAL' },
     },
     {
       name: 'Send', in: 'header', enabledWhen: ['APPROVED'],
@@ -118,13 +118,13 @@ export const detail = validateSpec({
       effect: { status: 'ACCEPTED' },
     },
     {
-      name: 'Approve', in: 'menu', menuTrigger: MENU, enabledWhen: ['IN_REVIEW', 'PENDING_APPROVAL'],
+      name: 'Approve', in: 'menu', menuTrigger: MENU, enabledWhen: ['IN_REVIEW'],
       // Keep in sync with quotes-detail.component.ts disabled [title] copy.
       titleDisabled: 'Approve is available in review; pending approvals are decided in Approvals',
       effect: { status: 'APPROVED' },
     },
     {
-      name: 'Reject', in: 'menu', menuTrigger: MENU, enabledWhen: ['IN_REVIEW', 'PENDING_APPROVAL'],
+      name: 'Reject', in: 'menu', menuTrigger: MENU, enabledWhen: ['IN_REVIEW'],
       titleDisabled: 'Reject is available in review; pending approvals are decided in Approvals',
       confirm: { kind: 'mat', title: 'Reject quote' }, // H-CPQ-Q-005 fix: was window.prompt
       effect: { status: 'REJECTED' },
@@ -272,7 +272,7 @@ export const detail = validateSpec({
     },
   ],
   tables: [
-    { scope: { kind: 'card', title: 'Line items' }, columns: ['Product', 'Name', 'Qty', 'List price', 'Net', 'Actions'], rowRole: 'row' },
+    { scope: { kind: 'card', title: 'Line items' }, columns: ['Product', 'Name', 'Qty', 'List price', 'Discount', 'Net', 'Margin', 'Actions'], rowRole: 'row' },
     { scope: { kind: 'card', title: 'Documents' }, columns: ['Type', 'File', 'Size', 'Created', 'Actions'], rowRole: 'row' },
   ],
 });

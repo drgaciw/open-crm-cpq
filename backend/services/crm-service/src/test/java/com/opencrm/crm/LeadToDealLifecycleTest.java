@@ -2,11 +2,14 @@ package com.opencrm.crm;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.opencrm.common.event.dto.QuoteAcceptedCrmMessage;
 import com.opencrm.crm.contact.ContactCreateRequest;
 import com.opencrm.crm.contact.ContactRepository;
 import com.opencrm.crm.deal.Deal;
 import com.opencrm.crm.deal.DealRepository;
 import com.opencrm.crm.deal.DealLoseRequest;
+import com.opencrm.crm.event.QuoteAcceptedDealProcessor;
+import com.opencrm.crm.event.QuoteAcceptedOutcome;
 import com.opencrm.crm.lead.LeadCreateRequest;
 import com.opencrm.crm.lead.LeadLoseRequest;
 import com.opencrm.crm.lead.LeadPriority;
@@ -24,7 +27,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -65,13 +75,16 @@ class LeadToDealLifecycleTest extends BaseIntegrationTest {
     @Autowired
     private DealRepository dealRepository;
 
+    @Autowired
+    private QuoteAcceptedDealProcessor quoteAcceptance;
+
     @BeforeEach
     void setUp() {
         // BaseIntegrationTest cleanup runs before each test
     }
 
     @Test
-    @DisplayName("Complete lead-to-deal lifecycle: create, contact, qualify, convert, advance stages, and win")
+    @DisplayName("Lead conversion through negotiation requires an accepted quote and applies concurrent deliveries once")
     void completeLeadToDealLifecycle_happyPath() throws Exception {
         // Step 1: Create an organization
         OrganizationCreateRequest orgRequest = OrganizationCreateRequest.builder()
@@ -229,18 +242,34 @@ class LeadToDealLifecycleTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.data.stage").value("NEGOTIATION"))
                 .andExpect(jsonPath("$.data.probability").value(80));
 
-        // Step 9: Win the deal once an accepted quote is recorded
-        Deal openDeal = dealRepository.findById(dealId).orElseThrow();
-        openDeal.setAcceptedQuoteId("accepted-quote-" + dealId);
-        dealRepository.saveAndFlush(openDeal);
-
+        // Step 9: An attempted manual win cannot close an unquoted opportunity.
         mockMvc.perform(post("/api/v1/deals/{id}/win", dealId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.message").value("Deal marked as won"))
-                .andExpect(jsonPath("$.data.stage").value("WON"))
-                .andExpect(jsonPath("$.data.probability").value(100))
-                .andExpect(jsonPath("$.data.wonAt").exists());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("OPPORTUNITY_WON_REQUIRES_ACCEPTED_QUOTE"));
+        Deal openDeal = dealRepository.findById(dealId).orElseThrow();
+        assertThat(openDeal.getWonAt()).isNull();
+
+        // The Redis and Kafka listeners share this transactional processor. Race their
+        // deliveries in separate transactions against the same PostgreSQL inbox key.
+        String quoteId = UUID.randomUUID().toString();
+        Instant acceptedAt = Instant.parse("2026-06-01T12:00:00Z");
+        var acceptance = QuoteAcceptedCrmMessage.builder()
+                .quoteUuid(quoteId).dealExternalId(openDeal.getUuid()).acceptedAt(acceptedAt)
+                .currency("USD").totalAmount(new BigDecimal("475000.00")).build();
+        var ready = new CyclicBarrier(2);
+        Callable<QuoteAcceptedOutcome> deliver = () -> {
+            ready.await(10, TimeUnit.SECONDS);
+            return quoteAcceptance.applyWinFromQuote(acceptance, openDeal.getUuid());
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(deliver);
+            var second = pool.submit(deliver);
+            assertThat(java.util.List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(QuoteAcceptedOutcome.APPLIED, QuoteAcceptedOutcome.DUPLICATE);
+        }
+        Deal won = dealRepository.findById(dealId).orElseThrow();
+        assertThat(won.getWonAt()).isEqualTo(acceptedAt);
+        assertThat(won.getVersion()).isEqualTo(openDeal.getVersion() + 1);
 
         // Step 10: Verify final state - Get the deal one more time to confirm everything
         mockMvc.perform(get("/api/v1/deals/{id}", dealId))
@@ -248,7 +277,8 @@ class LeadToDealLifecycleTest extends BaseIntegrationTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.stage").value("WON"))
                 .andExpect(jsonPath("$.data.probability").value(100))
-                .andExpect(jsonPath("$.data.amount").value(500000))
+                .andExpect(jsonPath("$.data.acceptedQuoteId").value(quoteId))
+                .andExpect(jsonPath("$.data.amount").value(475000))
                 .andExpect(jsonPath("$.data.wonAt").exists());
 
         // Verify the original lead is still marked as converted

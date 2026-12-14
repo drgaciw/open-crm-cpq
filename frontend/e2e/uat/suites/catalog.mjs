@@ -426,7 +426,7 @@ export default {
       // The option reads "Draft" (H-CPQ-P-006 fixed); the request still filters by the DRAFT enum.
       await fillField(page, main(page), STATUS_FILTER, 'Draft');
       if (!(await requested)) throw new Error('selecting Status=Draft did not request /products?status=DRAFT');
-      const statuses = await waitUntil(() => cellTexts(page, 3), (v) => v.length > 0 && v.every((c) => c === 'Draft'), {
+      const statuses = await waitUntil(() => cellTexts(page, list.tables[0].columns.indexOf('Status')), (v) => v.length > 0 && v.every((c) => c === 'Draft'), {
         describe: (v) => `rows show statuses [${[...new Set(v)].join(', ')}] under Status=Draft`,
       });
       return `${statuses.length} rows, all Draft`;
@@ -460,19 +460,19 @@ export default {
       return 'rows follow the announced sort in both directions';
     }, { hypothesis: 'H-CPQ-P-002' });
 
-    // H-CPQ-P-003: TableColumn.type 'badge' has no @case in DataTableComponent.
+    // Target the status column even when another product column is added.
     await runCheck(ctx, 'catalog.table.status-renders-as-badge', async () => {
       const row = await findRow(page, fixture.name);
-      const cell = row.locator('td').nth(3);
+      const cell = row.locator('td.mat-column-status');
       const shape = await cell.evaluate((el) => ({ text: el.textContent.trim(), children: el.children.length, html: el.innerHTML.trim().slice(0, 80) }));
       if (shape.children === 0) throw defect(`Status cell is the bare text "${shape.text}" — no chip/badge element (detail page uses <app-status-badge>)`);
       return shape.html;
     }, { hypothesis: 'H-CPQ-P-003' });
 
-    // H-CPQ-P-006: list + filters print raw enum constants; the detail badge prints a label.
+    // List and detail should use the same human-readable label.
     await runCheck(ctx, 'catalog.consistency.status-wording', async () => {
       const row = await findRow(page, fixture.name);
-      const listed = (await row.locator('td').nth(3).innerText()).trim();
+      const listed = (await row.locator('td.mat-column-status').innerText()).trim();
       await goto(page, `/catalog/${fixture.id}`);
       const badge = (await page.locator('app-status-badge').first().innerText()).trim();
       if (listed !== badge) throw defect(`same product, same status: list/filter say "${listed}", detail badge says "${badge}"`);

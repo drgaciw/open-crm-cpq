@@ -318,6 +318,13 @@ export function handleApi(method, pathname, query = new URLSearchParams()) {
 
   // Deals
   if (p === '/api/v1/deals/pipeline') return { status: 200, body: one(pipelineSummary()) };
+  if (p === '/api/v1/deals/analytics/readiness') {
+    return { status: 200, body: one({
+      targetType: 'DEAL', horizon: 'CURRENT_QUARTER', readinessLabel: 'Qualification Readiness',
+      calibratedOutcomeModelApproved: false, forecastProbabilityUnchanged: true,
+      contributingFacts: [], missingItems: [], assessments: [],
+    }) };
+  }
   if ((m = p.match(/^\/api\/v1\/deals\/(\d+)$/))) return detail(deals, 'Deal');
   if (/^\/api\/v1\/deals(\/search)?$/.test(p)) return { status: 200, body: page(filterBy(deals, query, ['stage', 'organizationId']), query) };
 
@@ -338,6 +345,7 @@ export function handleApi(method, pathname, query = new URLSearchParams()) {
   if (/^\/api\/v1\/contacts(\/search)?$/.test(p)) return { status: 200, body: page(filterBy(contacts, query, ['organizationId']), query) };
 
   // Quotes / approvals
+  if (p === '/api/v1/quotes/approvals/inbox') return { status: 200, body: one([]) };
   if (/^\/api\/v1\/(quotes\/)?approvals(\/pending)?$/.test(p)) return { status: 200, body: one([]) };
   if ((m = p.match(/^\/api\/v1\/quotes\/(\d+)\/line-items$/))) {
     const q = byId(quotes, m[1]);

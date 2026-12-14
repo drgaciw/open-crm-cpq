@@ -191,21 +191,24 @@ async function transition(ctx, id, verb, want, act) {
 export async function assertActionGating(ctx, id, status) {
   const { page } = ctx;
   await openDetail(page, id);
-  const actual = (await quoteDto(ctx.api, id)).status;
+  const dto = await quoteDto(ctx.api, id);
+  const actual = dto.status;
   if (actual !== status) throw new Error(`quote ${id} is ${actual}, not ${status} — gating not evaluated`);
 
   const problems = [];
   const gated = detail.actions.filter((a) => a.enabledWhen);
 
   const inspect = async (spec, locator) => {
-    const expectEnabled = spec.enabledWhen.includes(status);
+    const emptyDraft = spec.name === 'Submit' && status === 'DRAFT' && !dto.lineItems?.length;
+    const expectEnabled = !emptyDraft && spec.enabledWhen.includes(status);
     await locator.waitFor({ state: 'visible', timeout: 5000 });
     const enabled = await waitUntil(() => locator.isEnabled(), (v) => v === expectEnabled, { timeoutMs: 2000 })
       .catch(() => !expectEnabled);
     if (enabled !== expectEnabled) problems.push(`${spec.name}: ${enabled ? 'enabled' : 'disabled'}, expected ${expectEnabled ? 'enabled' : 'disabled'}`);
     if (spec.titleDisabled) {
       const title = (await locator.getAttribute('title')) ?? '';
-      if (!expectEnabled && title !== spec.titleDisabled) problems.push(`${spec.name}: disabled tooltip is "${title}", expected "${spec.titleDisabled}"`);
+      const disabledTitle = emptyDraft ? 'Add a line item before submitting' : spec.titleDisabled;
+      if (!expectEnabled && title !== disabledTitle) problems.push(`${spec.name}: disabled tooltip is "${title}", expected "${disabledTitle}"`);
       if (expectEnabled && (!title || title === spec.titleDisabled)) problems.push(`${spec.name}: enabled but tooltip is "${title}"`);
     }
   };
@@ -825,21 +828,20 @@ export async function runSubmitOutage(ctx) {
   await runCheck(ctx, 'quotes.submit.without-lines-is-refused', async () => {
     const quote = await ensure(ctx, 'quote');
     await openDetail(page, quote.id);
-    await trigger(page, action('Submit'));
-    await actionBanner(page).waitFor({ state: 'visible' });
-    const said = await bannerText(actionBanner(page));
-    await expectSnackbar(page, 'Quote must have at least one line item');
-    if (said !== 'Quote must have at least one line item [QUOTE_NO_LINE_ITEMS]') throw new Error(`banner says "${said}"`);
+    const submit = page.getByRole('button', { name: 'Submit', exact: true });
+    if (await submit.isEnabled()) throw new Error('Submit enabled without a line item');
+    const said = await submit.getAttribute('title');
+    if (said !== 'Add a line item before submitting') throw new Error(`tooltip says "${said}"`);
     const status = (await quoteDto(api, quote.id)).status;
     if (status !== 'DRAFT') throw new Error(`refused Submit moved the quote to ${status}`);
-    return `banner "${said}"`;
+    return `disabled with tooltip "${said}"`;
   });
 
   await runCheck(ctx, 'quotes.submit.config-engine-down.user-message', async () => {
     if (!blockedReason(ctx.preflight, 'configValidate')) throw blocked('configuration validate is up — the outage message cannot be observed');
     const { quote } = await draftWithLine(ctx);
     await openDetail(page, quote.id);
-    const responded = page.waitForResponse((r) => r.url().includes(`${API}/${quote.id}/submit`), { timeout: 30000 }).catch(() => null);
+    const responded = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `${API}/${quote.id}/approvals`, { timeout: 30000 }).catch(() => null);
     await trigger(page, action('Submit'));
     const response = await responded;
     if (!response) throw new Error('no submit request was sent');
@@ -855,7 +857,7 @@ export async function runSubmitOutage(ctx) {
       throw defect(`HTTP ${response.status()} — banner: "${said}" · snackbar: "${toast}" (backend exception text shown to the user; nothing says "configuration check unavailable, try again later")`);
     }
     return `HTTP ${response.status()} — banner: "${said}" · snackbar: "${toast}"`;
-  }, { hypothesis: 'H-CPQ-Q-006', expectedErrors: [/5\d\d POST \/api\/v1\/quotes\/\d+\/submit/] });
+  }, { hypothesis: 'H-CPQ-Q-006', expectedErrors: [/5\d\d POST \/api\/v1\/quotes\/\d+\/approvals/] });
 }
 
 const simple = (ctx, state, name, verb, want) => ({
@@ -876,6 +878,7 @@ function opening(ctx, state) {
       run: async () => {
         const { quote } = await draftWithLine(ctx);
         state.id = quote.id;
+        await ctx.api.post(`${API}/${state.id}/calculate`);
         await openDetail(ctx.page, quote.id);
         return `quote ${quote.id} DRAFT with one line`;
       },
@@ -885,22 +888,45 @@ function opening(ctx, state) {
       run: async () => {
         const why = blockedReason(ctx.preflight, 'configValidate');
         if (why) throw blocked(`${why} — Submit runs a configuration preflight through it`);
-        return transition(ctx, state.id, 'submit', 'IN_REVIEW', () => trigger(ctx.page, action('Submit')));
+        return transition(ctx, state.id, 'approvals', 'PENDING_APPROVAL', () => trigger(ctx.page, action('Submit')));
       },
     },
   ];
 }
 
+// Routed approvals must be decided in the inbox. A quote's direct Approve/Reject
+// menu is only available for legacy IN_REVIEW records.
+async function openPendingDecision(ctx, id, verb) {
+  const { api, page } = ctx;
+  if (!api.ledger.some(row => row.type === 'quote' && row.id === id)) throw new Error('Not a run-owned quote');
+  const pending = (await api.get(`${API}/${id}/approvals`)).find(row => row.status === 'PENDING');
+  if (!pending) throw new Error('Missing pending approval for quote ' + id);
+  await goto(page, '/approvals');
+  await page.getByRole('button', { name: `${verb} approval #${pending.id} for quote ${id}`, exact: true }).click();
+  return page.getByRole('dialog').filter({ hasText: verb + ' request' });
+}
+
+async function runTierDecision(ctx, id, verb) {
+  const dialog = await openPendingDecision(ctx, id, verb);
+  if (verb === 'Reject') await dialog.getByRole('textbox', { name: 'Reason (optional)' }).fill('UAT rejection reason');
+  await dialog.getByRole('button', { name: verb, exact: true }).click();
+  const want = verb === 'Approve' ? 'APPROVED' : 'DRAFT';
+  await waitUntil(() => quoteDto(ctx.api, id), q => q.status === want &&
+    q.approvalState === (verb === 'Approve' ? 'APPROVED' : 'REJECTED'));
+  await openDetail(ctx.page, id);
+  return expectStatus(ctx, id, want);
+}
+
 export async function runLifecycle(ctx) {
   const { page, api } = ctx;
 
-  // Path 1: DRAFT -> IN_REVIEW -> APPROVED -> SENT -> ACCEPTED (ACCEPTED quotes cannot be deleted:
+  // Path 1: DRAFT -> PENDING_APPROVAL -> APPROVED -> SENT -> ACCEPTED (ACCEPTED quotes cannot be deleted:
   // this quote is expected teardown residue).
   const won = { base: 'quotes.lifecycle.accept', id: null };
   await runSteps(ctx, [
     ...opening(ctx, won),
-    gating(ctx, won, 'IN_REVIEW'),
-    simple(ctx, won, 'Approve', 'approve', 'APPROVED'),
+    gating(ctx, won, 'PENDING_APPROVAL'),
+    { id: `${won.base}.approve`, run: () => runTierDecision(ctx, won.id, 'Approve') },
     gating(ctx, won, 'APPROVED'),
     simple(ctx, won, 'Send', 'send', 'SENT'),
     gating(ctx, won, 'SENT'),
@@ -912,38 +938,32 @@ export async function runLifecycle(ctx) {
     },
   ]);
 
-  // Path 2: IN_REVIEW -> REJECTED through the reject dialog (H-CPQ-Q-005 fix: was window.prompt).
+  // Path 2: reject the routed request and reopen the draft.
   const lost = { base: 'quotes.lifecycle.reject', id: null, prompt: null };
-  const rejectDialog = () => page.getByRole('dialog').filter({ hasText: 'Reject quote' });
-  const reject = action('Reject');
   await runSteps(ctx, [
     ...opening(ctx, lost),
     {
       id: `${lost.base}.prompt-cancel-keeps-status`,
       run: async () => {
-        await openMenu(page);
-        await page.getByRole('menuitem', { name: reject.name, exact: true }).click();
-        await rejectDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
-        await rejectDialog().waitFor({ state: 'hidden' });
+        const dialog = await openPendingDecision(ctx, lost.id, 'Reject');
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await dialog.waitFor({ state: 'hidden' });
         const status = (await quoteDto(api, lost.id)).status;
-        if (status !== 'IN_REVIEW') throw new Error(`cancelling the dialog changed the status to ${status}`);
+        if (status !== 'PENDING_APPROVAL') throw new Error(`cancelling the dialog changed the status to ${status}`);
       },
     },
     {
       id: `${lost.base}.reject`,
-      run: () => transition(ctx, lost.id, 'reject', 'REJECTED', async () => {
+      run: async () => {
         // Record any native dialog (the old window.prompt) instead of expecting one.
         const onNative = async (d) => { lost.prompt = { type: d.type(), message: d.message() }; await d.dismiss(); };
         page.on('dialog', onNative);
         try {
-          await openMenu(page);
-          await page.getByRole('menuitem', { name: reject.name, exact: true }).click();
-          await rejectDialog().getByRole('textbox', { name: 'Rejection reason (optional)' }).fill('UAT rejection reason');
-          await rejectDialog().getByRole('button', { name: 'Reject', exact: true }).click();
+          return await runTierDecision(ctx, lost.id, 'Reject');
         } finally {
           page.off('dialog', onNative);
         }
-      }),
+      },
     },
     {
       // H-CPQ-Q-005 (fixed): the reason comes from the Material dialog, like every other confirmation.
@@ -952,14 +972,15 @@ export async function runLifecycle(ctx) {
       continueOnFail: true,
       run: async () => {
         if (lost.prompt?.type === 'prompt') throw defect(`Reject collected its reason through window.prompt("${lost.prompt.message}")`);
-        return 'reason collected in the "Reject quote" dialog';
+        return 'reason collected in the "Reject request" dialog';
       },
     },
-    gating(ctx, lost, 'REJECTED'),
+    gating(ctx, lost, 'DRAFT'),
     {
       id: `${lost.base}.rejected-is-editable-again`,
       run: async () => {
         await card(page, 'Quote header').getByRole('button', { name: 'Edit', exact: true }).waitFor({ state: 'visible' });
+        await selectTab(page, 'Lines');
         await card(page, 'Add line item').waitFor({ state: 'visible' });
       },
     },
@@ -970,7 +991,7 @@ export async function runLifecycle(ctx) {
   const expire = action('Expire');
   await runSteps(ctx, [
     ...opening(ctx, stale),
-    simple(ctx, stale, 'Approve', 'approve', 'APPROVED'),
+    { id: `${stale.base}.approve`, run: () => runTierDecision(ctx, stale.id, 'Approve') },
     simple(ctx, stale, 'Send', 'send', 'SENT'),
     {
       id: `${stale.base}.keep-leaves-status`,

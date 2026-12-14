@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { errorInterceptor, NotificationService } from '@frontend/shared-data-access';
 import { firstValueFrom } from 'rxjs';
 import { DealService } from './deal.service';
 import { dealActionErrorMessage } from './deal-action-error';
@@ -14,6 +15,27 @@ function deal(partial: Partial<DealDto> & Pick<DealDto, 'id' | 'name' | 'stage'>
     ...partial,
   };
 }
+
+it('reports readiness access errors to the panel without a global toast, while retaining ordinary opportunity errors', async () => {
+  const notify = vi.fn();
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(withInterceptors([errorInterceptor])),
+      provideHttpClientTesting(),
+      { provide: NotificationService, useValue: { error: notify } },
+    ],
+  });
+  const service = TestBed.inject(DealService);
+  const http = TestBed.inject(HttpTestingController);
+  const readiness = firstValueFrom(service.getSellerReadiness({ dealId: 42 }));
+  http.expectOne((r) => r.url.endsWith('/analytics/readiness')).flush(null, { status: 401, statusText: 'Unauthorized' });
+  await expect(readiness).rejects.toMatchObject({ status: 401 });
+  expect(notify).not.toHaveBeenCalled();
+  service.getById(42);
+  http.expectOne('/api/v1/deals/42').flush(null, { status: 401, statusText: 'Unauthorized' });
+  expect(notify).toHaveBeenCalledTimes(1);
+  http.verify();
+});
 
 describe('DealService', () => {
   let service: DealService;

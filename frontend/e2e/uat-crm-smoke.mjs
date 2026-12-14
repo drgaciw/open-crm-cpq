@@ -173,7 +173,7 @@ async function main() {
       const panel = page.getByTestId('agent-panel');
       await panel.waitFor({ state: 'visible', timeout: 8000 });
       const text = (await panel.innerText()).replace(/\s+/g, ' ');
-      if (!/out of scope for Jev advisory/i.test(text)) {
+      if (!text.includes('AI advice is not turned on for this area.')) {
         throw new Error(`disabled-state copy not found in agent panel: "${text.slice(0, 160)}"`);
       }
       ok('deal detail agent panel disabled + labelled');

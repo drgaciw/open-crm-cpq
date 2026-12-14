@@ -8,21 +8,20 @@ import { approvalSubmitBody } from '../../lib/approval-submit.mjs';
  * flows record BLOCKED with that reason; they are complete and run as soon as a row appears.
  */
 import { goto } from '../../lib/browser.mjs';
-import { runCheck, runSteps, defect, blocked, gap, waitUntil } from '../../lib/health.mjs';
+import { runCheck, runSteps, defect, blocked, waitUntil } from '../../lib/health.mjs';
 import { confirmMatDialog } from '../../lib/dialogs.mjs';
 import { inbox } from '../specs/approvals.mjs';
 import { draftWithLine } from './quote-lifecycle.mjs';
 import { pendingDeleteRefusal } from './pending-delete.mjs';
 
-const PENDING = '/api/v1/quotes/approvals/pending';
+const PENDING = '/api/v1/quotes/approvals/inbox';
 const NO_ROWS = 'no pending approval exists, and none could be routed (approval-routing or price book down)';
 /** Approve and Reject each consume a pending row, so the run routes a few. */
-const SEEDED = 3;
+const SEEDED = 2;
 
 /**
  * Route quotes to tiered approval through the quote BFF's own endpoint (POST /quotes/{id}/approvals)
- * when the inbox is empty. The webapp has no action that calls it (see approvals.gap.*), so this is
- * the only way a pending row appears; nothing is written around the API.
+ * for this run. Never consume a pre-existing request, including persistent demo approvals.
  */
 export async function ensurePendingApprovals(ctx) {
   const pending = (await decidableRows(ctx.api)).length;
@@ -30,6 +29,7 @@ export async function ensurePendingApprovals(ctx) {
   if (ctx.preflight?.approvalsBff?.state !== 'up' || ctx.preflight?.pricebook?.state !== 'up') return pending;
   for (let i = pending; i < SEEDED; i += 1) {
     const { quote } = await draftWithLine(ctx);
+    await ctx.api.post(`/api/v1/quotes/${quote.id}/calculate`);
     await ctx.api.post(`/api/v1/quotes/${quote.id}/approvals`, await approvalSubmitBody((path) => ctx.api.get(path), quote.id, 'DEAL_DESK'));
   }
   return (await decidableRows(ctx.api)).length;
@@ -41,7 +41,9 @@ export async function ensurePendingApprovals(ctx) {
  */
 async function decidableRows(api) {
   const rows = [];
+  const owned = new Set(api.ledger.filter(entry => entry.type === 'quote').map(entry => String(entry.id)));
   for (const request of asRows(await api.get(PENDING))) {
+    if (request.status !== 'PENDING' || !owned.has(String(request.quoteId))) continue;
     if (await api.get(`/api/v1/quotes/${request.quoteId}`).then(() => true, () => false)) rows.push(request);
   }
   return rows;
@@ -117,7 +119,7 @@ export async function runInboxList(ctx) {
       .catch(() => null);
     await button.click();
     const response = await refetched;
-    if (!response) throw new Error('Refresh did not issue GET /quotes/approvals/pending');
+    if (!response) throw new Error(`Refresh did not issue GET ${PENDING}`);
     if (!response.ok()) throw new Error(`Refresh -> HTTP ${response.status()}`);
     await waitUntil(() => button.isEnabled(), (v) => v === true, { describe: () => 'Refresh stays disabled after refetching' });
     return `GET ${PENDING} -> ${response.status()}`;
@@ -135,22 +137,16 @@ export async function runInboxRows(ctx) {
   const approve = rowAction('Approve');
   const reject = rowAction('Reject');
 
-  // Found by UAT 2026-11-14: the inbox can only fill through the API. No quote screen offers
-  // "submit for approval" (POST /quotes/{id}/approvals), so a user cannot route a quote to a tier.
-  await runCheck(ctx, 'approvals.gap.no-ui-route-to-tiered-approval', async () => {
+  // The visible label is "Submit". The lifecycle suite checks the POST and resulting status.
+  await runCheck(ctx, 'approvals.quote.submit-for-approval', async () => {
     const { quote } = await draftWithLine(ctx);
     await goto(page, `/quotes/${quote.id}`);
     await page.getByRole('heading', { level: 1 }).first().waitFor({ state: 'visible' });
-    const offered = (await page.getByRole('button').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-    const more = page.getByRole('button', { name: 'More quote actions', exact: true });
-    if (await more.count()) {
-      await more.click();
-      offered.push(...(await page.getByRole('menuitem').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim()));
-      await page.keyboard.press('Escape');
+    const submit = page.getByRole('button', { name: 'Submit', exact: true });
+    await submit.waitFor({ state: 'visible' });
+    if (!(await submit.isEnabled()) || await submit.getAttribute('title') !== 'Submit quote for approval') {
+      throw new Error('Quote with a line did not offer Submit for approval');
     }
-    const route = offered.filter((t) => /(submit|request|send).*(for )?approval/i.test(t));
-    if (route.length) return `the quote detail offers: ${route.join(', ')}`;
-    throw gap('no quote screen calls POST /quotes/{id}/approvals; a pending tiered approval cannot be created from the webapp');
   });
 
   await runCheck(ctx, 'approvals.seed.route-quotes-to-tiered-approval', async () => {
