@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -66,6 +66,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
   selector: 'cpq-rule-set-detail',
   standalone: true,
   imports: [
+    RouterLink,
     MatButtonModule,
     MatCardModule,
     MatIconModule,
@@ -116,6 +117,14 @@ function httpErrorMessage(err: unknown, fallback: string): string {
         </div>
       </app-page-header>
 
+      @if (canActivate()) {
+        <p class="activate-note" data-testid="activate-scope-note">
+          Activating this set does not bulk-activate its rules and does not
+          change managed policies. If it has no active rule with content,
+          activation is refused.
+        </p>
+      }
+
       @if (bannerError(); as err) {
         <div class="error-banner" role="alert">
           <mat-icon>error_outline</mat-icon>
@@ -160,6 +169,16 @@ function httpErrorMessage(err: unknown, fallback: string): string {
               <div class="info-item">
                 <span class="label">Updated</span>
                 <span class="value">{{ ruleSet.updatedAt || '—' }}</span>
+              </div>
+              <div class="info-item full">
+                <span class="label">Rules in set</span>
+                <a [routerLink]="['/rule-sets']" [queryParams]="{ ruleSetId: ruleSet.id }">
+                  @if (ruleSet.rulesInSet !== undefined && ruleSet.rulesInSet !== null) {
+                    {{ ruleSet.rulesInSet }} total · {{ ruleSet.activeRulesInSet ?? '—' }} active · {{ ruleSet.readyRulesInSet ?? '—' }} ready
+                  } @else {
+                    View rules
+                  }
+                </a>
               </div>
               <div class="info-item full">
                 <span class="label">Description</span>
@@ -520,7 +539,7 @@ export class RuleSetDetailComponent {
   }
 
   goBack(): void {
-    void this.router.navigate(['/rule-sets']);
+    void this.router.navigate(['/rule-sets'], { queryParams: { tab: 'sets' } });
   }
 
   confirmActivate(): void {
@@ -533,7 +552,7 @@ export class RuleSetDetailComponent {
       width: '400px',
       data: {
         title: 'Activate rule set',
-        message: `Activate "${ruleSet.name}"? Status will change from Draft to Active.`,
+        message: `Activate "${ruleSet.name}"? Status will change from Draft to Active. Activating the set does not bulk-activate its rules and does not change managed policies. A set with no active rule that has content is refused.`,
         confirmText: 'Activate',
         cancelText: 'Cancel',
         confirmColor: 'primary' as const,
@@ -615,6 +634,7 @@ export class RuleSetDetailComponent {
         return;
       }
       this.actionError.set(null);
+      this.ruleSetService.getById(ruleSet.id);
       this.ruleService.listByRuleSet(ruleSet.id);
     });
   }
@@ -653,6 +673,7 @@ export class RuleSetDetailComponent {
         return;
       }
       this.actionError.set(null);
+      this.ruleSetService.getById(ruleSet.id);
       this.ruleService.listByRuleSet(
         ruleSet.id,
         this.rulesPagination().page,
@@ -688,6 +709,7 @@ export class RuleSetDetailComponent {
         next: () => {
           this.mutating.set(false);
           if (this.ruleSet()?.id === ruleSet.id) {
+            this.ruleSetService.getById(ruleSet.id);
             this.ruleService.listByRuleSet(
               ruleSet.id,
               this.rulesPagination().page,

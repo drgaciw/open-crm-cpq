@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +38,13 @@ class RuleSetServiceTest {
     private RuleRepository ruleRepository;
     @InjectMocks
     private RuleSetService ruleSetService;
+
+    @Test
+    void draftCreationDefaultsToDroolsWhenTheClientOmitsItsEngine() {
+        var mapper = org.mapstruct.factory.Mappers.getMapper(RuleSetMapper.class);
+        var request = RuleSetCreateRequest.builder().name("Pilot draft").engineType(null).build();
+        assertThat(mapper.toEntity(request).getEngineType()).isEqualTo("DROOLS");
+    }
 
     @Test
     void create_saves() {
@@ -123,9 +131,18 @@ class RuleSetServiceTest {
         RuleSet entity = RuleSet.builder().name("s1").status(RuleSetStatus.DRAFT).build();
         RuleSetDto dto = RuleSetDto.builder().status(RuleSetStatus.ACTIVE).build();
         when(ruleSetRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(entity));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(1L)).thenReturn(List.of(
+                Rule.builder()
+                        .name("live")
+                        .status(RuleStatus.ACTIVE)
+                        .content("rule \"x\" when then end")
+                        .ruleType(RuleType.PRICING)
+                        .priority(100)
+                        .build()));
         when(ruleSetRepository.save(entity)).thenReturn(entity);
         when(ruleSetMapper.toDto(entity)).thenReturn(dto);
         assertThat(ruleSetService.activate(1L).getStatus()).isEqualTo(RuleSetStatus.ACTIVE);
+        verify(ruleRepository, never()).save(any());
     }
 
     @Test
@@ -133,6 +150,57 @@ class RuleSetServiceTest {
         RuleSet entity = RuleSet.builder().name("s1").status(RuleSetStatus.ACTIVE).build();
         when(ruleSetRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(entity));
         assertThatThrownBy(() -> ruleSetService.activate(1L)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void activate_rejectsEmptySetWithoutChangingRules() {
+        RuleSet entity = RuleSet.builder().name("Legacy empty").status(RuleSetStatus.DRAFT).build();
+        when(ruleSetRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(entity));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(1L)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> ruleSetService.activate(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("no rules")
+                .hasMessageContaining("does not bulk-activate")
+                .hasMessageContaining("managed policies")
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo("INERT_RULE_SET");
+
+        verify(ruleSetRepository, never()).save(any());
+        assertThat(entity.getStatus()).isEqualTo(RuleSetStatus.DRAFT);
+    }
+
+    @Test
+    void activate_rejectsDraftOrBlankRulesWithoutBulkActivatingThem() {
+        RuleSet entity = RuleSet.builder().name("Legacy inert").status(RuleSetStatus.DRAFT).build();
+        Rule draft = Rule.builder()
+                .name("draft")
+                .status(RuleStatus.DRAFT)
+                .content("rule \"x\" when then end")
+                .ruleType(RuleType.PRICING)
+                .priority(100)
+                .build();
+        Rule blank = Rule.builder()
+                .name("blank")
+                .status(RuleStatus.ACTIVE)
+                .content("   ")
+                .ruleType(RuleType.PRICING)
+                .priority(110)
+                .build();
+        when(ruleSetRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(entity));
+        when(ruleRepository.findByRuleSetIdAndDeletedFalse(1L)).thenReturn(List.of(draft, blank));
+
+        assertThatThrownBy(() -> ruleSetService.activate(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("no active rule with content")
+                .hasMessageContaining("managed policies")
+                .extracting(ex -> ((BusinessException) ex).getStatus())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+
+        assertThat(draft.getStatus()).isEqualTo(RuleStatus.DRAFT);
+        assertThat(blank.getStatus()).isEqualTo(RuleStatus.ACTIVE);
+        verify(ruleRepository, never()).save(any());
+        verify(ruleSetRepository, never()).save(any());
     }
 
     @Test
@@ -154,7 +222,9 @@ class RuleSetServiceTest {
 
     private static Rule rule(long id, RuleType type, int priority, String cond, RuleStatus status) {
         Rule r = Rule.builder().ruleSetId(1L).name("r" + id).ruleType(type).priority(priority)
-                .conditionGroup(cond).status(status).build();
+                .conditionGroup(cond).status(status)
+                .content("rule \"r" + id + "\" when then end")
+                .build();
         r.setId(id);
         return r;
     }

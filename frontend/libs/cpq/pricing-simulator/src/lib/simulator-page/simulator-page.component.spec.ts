@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
@@ -12,17 +13,21 @@ import {
 describe('SimulatorPageComponent', () => {
   let fixture: ComponentFixture<SimulatorPageComponent>;
   let component: SimulatorPageComponent;
+  let simulateMock: ReturnType<typeof vi.fn>;
   let executeMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    simulateMock = vi.fn();
     executeMock = vi.fn();
     await TestBed.configureTestingModule({
       imports: [SimulatorPageComponent],
       providers: [
         provideNoopAnimations(),
+        provideRouter([]),
         {
           provide: PricingExecutionService,
           useValue: {
+            simulate: simulateMock,
             execute: executeMock,
           },
         },
@@ -41,11 +46,20 @@ describe('SimulatorPageComponent', () => {
   it('renders page header and empty result state', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Pricing Simulator');
-    expect(compiled.textContent).toContain('/api/v1/pricing/execute');
+    expect(compiled.textContent).toContain('POST /api/v1/pricing/simulate');
+    expect(compiled.textContent).not.toContain('POST /api/v1/pricing/execute');
+    expect(compiled.querySelector('[data-testid="simulator-simulate"]')?.textContent).toContain('Simulate');
+    expect(compiled.querySelector('[data-testid="simulator-audited-execute"]')?.textContent).toContain(
+      'Audited execute',
+    );
+    expect(compiled.querySelector('[data-testid="simulator-compare-link"]')?.getAttribute('href')).toBe(
+      '/rule-sets',
+    );
     expect(compiled.querySelector('app-page-header')).toBeTruthy();
     expect(compiled.textContent).toContain('No simulation yet');
     expect(component.result()).toBeNull();
     expect(component.error()).toBeNull();
+    expect(simulateMock).not.toHaveBeenCalled();
     expect(executeMock).not.toHaveBeenCalled();
   });
 
@@ -56,10 +70,11 @@ describe('SimulatorPageComponent', () => {
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
     expect(tabs[1]?.getAttribute('aria-selected')).toBe('false');
     expect(compiled.textContent).toContain('No simulation yet');
+    expect(simulateMock).not.toHaveBeenCalled();
     expect(executeMock).not.toHaveBeenCalled();
   });
 
-  it('calls PricingExecutionService.execute and shows success panel', () => {
+  it('calls PricingExecutionService.simulate and shows a non-audited success panel', () => {
     const ok = mockExecuteOk({
       customerExternalId: 'CUST-GOLD-001',
       quoteExternalId: 'Q-SIM-001',
@@ -70,18 +85,19 @@ describe('SimulatorPageComponent', () => {
       lineItems: [
         {
           productExternalId: 'PROD-001',
-          lineItemType: 'SUBSCRIPTION',
+          lineItemType: 'SAAS_SEAT_NAMED',
           quantity: 5,
         },
       ],
     });
-    executeMock.mockReturnValue(of(ok));
+    simulateMock.mockReturnValue(of(ok));
 
     component.onSimulate();
     fixture.detectChanges();
 
-    expect(executeMock).toHaveBeenCalledTimes(1);
-    const ctx = executeMock.mock.calls[0][0] as PricingContext;
+    expect(simulateMock).toHaveBeenCalledTimes(1);
+    expect(executeMock).not.toHaveBeenCalled();
+    const ctx = simulateMock.mock.calls[0][0] as PricingContext;
     expect(ctx.customerExternalId).toBe('CUST-GOLD-001');
     expect(ctx.lineItems[0]?.productExternalId).toBe('PROD-001');
 
@@ -92,7 +108,8 @@ describe('SimulatorPageComponent', () => {
     expect(component.error()).toBeNull();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Execute OK');
+    expect(compiled.textContent).toContain('Simulation OK');
+    expect(compiled.textContent).toContain('not audited');
     expect(compiled.textContent).toContain('PROD-001');
     expect(compiled.querySelector('.success-banner')).toBeTruthy();
   });
@@ -105,7 +122,7 @@ describe('SimulatorPageComponent', () => {
     expect(simulate?.getAttribute('mat-raised-button')).toBeNull();
     expect(compiled.querySelectorAll('mat-card.panel')).toHaveLength(2);
 
-    executeMock.mockReturnValue(of(mockExecuteOk(component['toContext']())));
+    simulateMock.mockReturnValue(of(mockExecuteOk(component['toContext']())));
     component.onSimulate();
     fixture.detectChanges();
     expect(compiled.querySelectorAll('.metric .metric-label')).toHaveLength(3);
@@ -113,8 +130,8 @@ describe('SimulatorPageComponent', () => {
       .toEqual(['Product', 'Qty', 'List', 'Unit', 'Final']);
   });
 
-  it('passes quantity and list override into execute context', () => {
-    executeMock.mockReturnValue(
+  it('passes quantity and list override into the simulate context', () => {
+    simulateMock.mockReturnValue(
       of(
         mockExecuteOk({
           customerExternalId: 'CUST-GOLD-001',
@@ -126,7 +143,7 @@ describe('SimulatorPageComponent', () => {
           lineItems: [
             {
               productExternalId: 'PROD-OVERRIDE',
-              lineItemType: 'SUBSCRIPTION',
+              lineItemType: 'SAAS_SEAT_NAMED',
               quantity: 10,
               listPriceOverride: 50,
             },
@@ -143,7 +160,8 @@ describe('SimulatorPageComponent', () => {
     component.onSimulate();
     fixture.detectChanges();
 
-    const ctx = executeMock.mock.calls[0][0] as PricingContext;
+    const ctx = simulateMock.mock.calls[0][0] as PricingContext;
+    expect(ctx.lineItems[0]?.lineItemType).toBe('SAAS_SEAT_NAMED');
     expect(ctx.lineItems[0]?.productExternalId).toBe('PROD-OVERRIDE');
     expect(ctx.lineItems[0]?.quantity).toBe(10);
     expect(ctx.lineItems[0]?.listPriceOverride).toBe(50);
@@ -159,7 +177,7 @@ describe('SimulatorPageComponent', () => {
     ['quantity', 2.5, 3, 'Enter a whole quantity.'],
     ['durationInMonths', 7.5, 7, 'Enter a whole number of months.'],
   ] as const)('blocks fractional %s before execution', (field, invalid, valid, message) => {
-    executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+    simulateMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
     const control = component.form.controls[field];
     const host = fixture.nativeElement as HTMLElement;
     const simulate = host.querySelector<HTMLButtonElement>('app-page-header button')!;
@@ -170,6 +188,7 @@ describe('SimulatorPageComponent', () => {
     expect.soft(simulate.disabled).toBe(true);
     expect.soft(host.querySelector('mat-error')?.textContent ?? '').toContain(message);
     component.onSimulate();
+    expect.soft(simulateMock).not.toHaveBeenCalled();
     expect.soft(executeMock).not.toHaveBeenCalled();
 
     control.setValue(valid);
@@ -179,7 +198,7 @@ describe('SimulatorPageComponent', () => {
 
   it('formats each result in its submitted currency while draft currency changes', () => {
     const eur = new Subject<PricingResult>();
-    executeMock.mockReturnValueOnce(eur).mockReturnValueOnce(of(MOCK_PRICING_EXECUTE_OK));
+    simulateMock.mockReturnValueOnce(eur).mockReturnValueOnce(of(MOCK_PRICING_EXECUTE_OK));
     const host = fixture.nativeElement as HTMLElement;
     const net = () => host.querySelector('.metric-value')?.textContent?.trim();
     const arr = () => host.querySelectorAll('.metric-value')[1]?.textContent?.trim();
@@ -199,18 +218,19 @@ describe('SimulatorPageComponent', () => {
     component.form.controls.currency.setValue('USD');
     fixture.detectChanges();
     expect.soft(net()).toContain('€');
-    expect(executeMock).toHaveBeenCalledTimes(1);
-    expect(executeMock.mock.calls[0][0].currency).toBe('EUR');
+    expect(simulateMock).toHaveBeenCalledTimes(1);
+    expect(executeMock).not.toHaveBeenCalled();
+    expect(simulateMock.mock.calls[0][0].currency).toBe('EUR');
 
     component.form.controls.currency.setValue('GBP');
     component.onSimulate();
     fixture.detectChanges();
     expect(net()).toContain('£');
-    expect(executeMock.mock.calls[1][0].currency).toBe('GBP');
+    expect(simulateMock.mock.calls[1][0].currency).toBe('GBP');
   });
 
   it('shows error empty-state when execute HTTP fails', () => {
-    executeMock.mockReturnValue(
+    simulateMock.mockReturnValue(
       throwError(() => ({ message: 'Gateway unreachable' })),
     );
 
@@ -229,10 +249,10 @@ describe('SimulatorPageComponent', () => {
   });
 
   it('appends errorCode to HTTP failure empty-state as message [CODE]', () => {
-    executeMock.mockReturnValue(
+    simulateMock.mockReturnValue(
       throwError(() => ({
         error: {
-          message: 'Pricing execute rejected',
+          message: 'Pricing simulate rejected',
           errorCode: 'PRICING_CONTEXT_INVALID',
         },
       })),
@@ -243,13 +263,13 @@ describe('SimulatorPageComponent', () => {
 
     expect(component.result()).toBeNull();
     expect(component.error()).toBe(
-      'Pricing execute rejected [PRICING_CONTEXT_INVALID]',
+      'Pricing simulate rejected [PRICING_CONTEXT_INVALID]',
     );
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Simulation failed');
     expect(compiled.textContent).toContain(
-      'Pricing execute rejected [PRICING_CONTEXT_INVALID]',
+      'Pricing simulate rejected [PRICING_CONTEXT_INVALID]',
     );
   });
 
@@ -258,7 +278,7 @@ describe('SimulatorPageComponent', () => {
       success: false,
       errorMessage: 'No matching price book',
     };
-    executeMock.mockReturnValue(of(failed));
+    simulateMock.mockReturnValue(of(failed));
 
     component.onSimulate();
     fixture.detectChanges();
@@ -287,6 +307,7 @@ describe('SimulatorPageComponent', () => {
     component.onSimulate();
     fixture.detectChanges();
 
+    expect(simulateMock).not.toHaveBeenCalled();
     expect(executeMock).not.toHaveBeenCalled();
     expect(component.result()).toBeNull();
     expect(component.form.invalid).toBe(true);
@@ -295,19 +316,22 @@ describe('SimulatorPageComponent', () => {
   it.each(['customerExternalId', 'productExternalId'] as const)(
     'blocks Single simulation for whitespace-only %s',
     (field) => {
-      executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+      simulateMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
       component.form.controls[field].setValue(' \t ');
       fixture.detectChanges();
 
-      const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('app-page-header button');
+      const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        '[data-testid="simulator-simulate"]',
+      );
       expect(submit?.disabled).toBe(true);
       component.onSimulate();
+      expect(simulateMock).not.toHaveBeenCalled();
       expect(executeMock).not.toHaveBeenCalled();
     },
   );
 
   it('trims padded nonblank IDs when executing the default context', () => {
-    executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+    simulateMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
     component.form.patchValue({
       customerExternalId: '  CUST-GOLD-001  ',
       productExternalId: '\tPROD-001 ',
@@ -315,15 +339,55 @@ describe('SimulatorPageComponent', () => {
 
     expect(component.form.valid).toBe(true);
     component.onSimulate();
-    expect(executeMock).toHaveBeenCalledWith({
+    expect(simulateMock).toHaveBeenCalledWith({
       customerExternalId: 'CUST-GOLD-001',
       quoteExternalId: 'Q-SIM-001',
       region: 'NA',
       currency: 'USD',
       durationInMonths: 12,
       subscriptionType: 'NEW',
-      lineItems: [{ productExternalId: 'PROD-001', lineItemType: 'SUBSCRIPTION', quantity: 5 }],
+      lineItems: [{ productExternalId: 'PROD-001', lineItemType: 'SAAS_SEAT_NAMED', quantity: 5 }],
     } satisfies PricingContext);
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it('sends a named seat, a 12 month term, and the DEMO-NA price book on simulate', () => {
+    simulateMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+    const lineType = component.form.get('lineItemType');
+    expect(lineType).not.toBeNull();
+    if (!lineType) {
+      return;
+    }
+    lineType.setValue('SAAS_SEAT_NAMED');
+    component.form.patchValue({ region: 'DEMO-NA', durationInMonths: 12, quantity: 100 });
+    component.onSimulate();
+
+    expect(simulateMock).toHaveBeenCalledTimes(1);
+    const ctx = simulateMock.mock.calls[0][0] as PricingContext;
+    expect(ctx.region).toBe('DEMO-NA');
+    expect(ctx.durationInMonths).toBe(12);
+    expect(ctx.lineItems[0]).toMatchObject({ lineItemType: 'SAAS_SEAT_NAMED', quantity: 100 });
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps audited execute as a separate labeled action', () => {
+    executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-testid="simulator-audited-execute"]',
+    );
+    expect(button).not.toBeNull();
+    if (!button) {
+      return;
+    }
+    button.click();
+    fixture.detectChanges();
+
+    expect(executeMock).toHaveBeenCalledTimes(1);
+    expect(simulateMock).not.toHaveBeenCalled();
+    const ctx = executeMock.mock.calls[0][0] as PricingContext;
+    expect(ctx.lineItems[0]?.lineItemType).toBe('SAAS_SEAT_NAMED');
+    expect(ctx.durationInMonths).toBe(12);
+    expect(fixture.nativeElement.textContent).toContain('Audited execute OK');
   });
 
 });

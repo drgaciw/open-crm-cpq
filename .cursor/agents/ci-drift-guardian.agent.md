@@ -17,13 +17,7 @@ Ensure **GitHub Actions** and **Jenkins** stay aligned with [docs/ci-contract.ya
 
 Follow **`ci-contract-drift-check`**.
 
-## Verification (always run from repo root)
-
-```bash
-python .cursor/skills/ci-contract-drift-check/scripts/verify-drift.py
-```
-
-Optional Jenkins advisory:
+## Optional Jenkins advisory
 
 ```bash
 python infra/jenkins/ai-assist/drift_sentinel.py --output ci-reports/ai-drift-check.md
@@ -41,8 +35,3 @@ python infra/jenkins/ai-assist/drift_sentinel.py --output ci-reports/ai-drift-ch
 |----------|----------|
 | Fix requires new stage | **`ci-ssot-editor`** |
 | Orchestration | **`jenkins-ci-orchestrator`** |
-
-## Rules
-
-- `backend-integration` GHA `needs`: **only** `shared-libraries`, `backend-unit`.
-- No `ai-assist` in GHA workflow.
