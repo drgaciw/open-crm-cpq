@@ -3,7 +3,6 @@
 
 | Skill ID | Module Name | Execution Profile | Trigger Context |
 |----------|-------------|-------------------|-----------------|
-| `SK-04` | `spc-asc606-mapper` | Revenue Logic Engine | Bundled vs. itemized structuring, deferred revenue calculation |
 | `SK-05` | `erp-reservation-lock` | Idempotent API Call | Stock allocation, backorder routing |
 | `SK-06` | `partner-tier-calculator` | Cohort Matching | Volume incentives, channel margin splits |
 
