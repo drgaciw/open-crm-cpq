@@ -32,7 +32,3 @@ Do **not** trigger on single-file fixes, focused feature work, or incident respo
 ## Output
 
 Deliver a single cleanup report: baseline · findings table · plan · recommended PRs (one concern each) · validation evidence · deferred debt. Do not narrate; produce the artifact.
-
-## Red flags
-
-- Removing a TODO because it "looks old" without checking `git blame` and surrounding code
