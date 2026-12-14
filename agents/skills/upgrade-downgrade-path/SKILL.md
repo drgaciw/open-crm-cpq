@@ -11,7 +11,7 @@ Use this skill when a customer needs to change their current product tier, and y
 
 - Generate upgrade paths from a current product to higher-tier alternatives
 - Analyze downgrade options with feature loss impact assessment
-- Calculate migration credits at 30% of remaining contract value via migration-credit.drl (salience 560)
+- When `hasPerpetualEntitlement` and `migrationProgramActive` are true, calculate migration credit as 30% of `perpetualBookValue` via migration-credit.drl (salience 560)
 - Provide total cost of ownership (TCO) comparison across paths
 
 ## Inputs
