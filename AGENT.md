@@ -208,7 +208,7 @@ Enable these MCP servers in your Claude Code environment for maximum productivit
 
 Before marking any task as complete, verify:
 
-- [ ] Code compiles without warnings (`./gradlew build` or `nx build`)
+- [ ] Code compiles without warnings (`mvn -f backend/pom.xml compile` or `cd frontend && npx nx run-many --target=build --all`)
 - [ ] All existing tests pass (`./gradlew test` or `nx test`)
 - [ ] New code has test coverage (unit tests at minimum)
 - [ ] No new security vulnerabilities introduced
