@@ -1,6 +1,5 @@
 # SKILL.md - Recursive SkillBank
 
-Skills are decoupled into portable `SKILL.md` modules to enable dynamic loading and cross-agent reuse. The system maintains a Recursive SkillBank that distills successful executions into reusable primitives.
 
 | Skill ID | Module Name | Execution Profile | Trigger Context |
 |----------|-------------|-------------------|-----------------|
