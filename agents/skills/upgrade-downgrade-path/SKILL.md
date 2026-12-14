@@ -36,7 +36,7 @@ Use this skill when a customer needs to change their current product tier, and y
 ## Minimum Checks
 
 - Current product exists and has valid upgrade/downgrade targets
-- Migration credit is calculated at 30% of remaining contract value
+- Migration credit equals 30% of `perpetualBookValue` only when `hasPerpetualEntitlement` and `migrationProgramActive` are true
 - TCO analysis covers at least the next contract term
 - Downgrade paths include feature loss documentation
 - Pricing is validated through the pricing execution engine
