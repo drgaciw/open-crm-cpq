@@ -24,7 +24,6 @@ Follow **`jenkins-prod-build-agent`**.
 
 ## Checklist
 
-3. Verify labels: `linux docker maven node26`.
 4. Run build with **Backend Integration** on agent (Testcontainers).
 5. Store `LLM_API_KEY` in vault → Jenkins credential only (not compose in prod).
 
