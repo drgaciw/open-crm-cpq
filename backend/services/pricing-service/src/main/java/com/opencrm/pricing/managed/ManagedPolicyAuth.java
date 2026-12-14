@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Explicit ADR-016 checks. DealDesk drafts and submits, CFO approves, Admin publishes. The three humans must be
@@ -16,6 +17,10 @@ import java.util.Optional;
  */
 @Component
 final class ManagedPolicyAuth {
+
+    // Managed approvals bind to a verified Entra object ID, never an actor alias or subject fallback.
+    private static final Pattern OBJECT_ID = Pattern.compile(
+            "[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}");
 
     static final String AUTHOR_ROLE = "DealDesk";
     static final String APPROVER_ROLE = "CFO";
@@ -104,7 +109,7 @@ final class ManagedPolicyAuth {
         String scp = jwt.getToken().getClaimAsString("scp");
         String oid = jwt.getToken().getClaimAsString("oid");
         if ("app".equalsIgnoreCase(idtyp) || scp == null || scp.isBlank()
-                || oid == null || oid.isBlank() || "system".equalsIgnoreCase(oid.trim())) {
+                || oid == null || !OBJECT_ID.matcher(oid.trim()).matches()) {
             throw new BusinessException("Verified human principal is required",
                     HttpStatus.FORBIDDEN, PolicyRegistry.ACTOR_REQUIRED);
         }

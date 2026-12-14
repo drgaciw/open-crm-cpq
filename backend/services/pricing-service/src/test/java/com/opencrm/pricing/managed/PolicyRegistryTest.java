@@ -95,6 +95,21 @@ class PolicyRegistryTest {
     }
 
     @Test
+    void aPlaceholderOrMalformedObjectIdCannotAuthorADraft() {
+        for (String invalid : List.of("system", "placeholder", "1-2-3-4-5")) {
+            Jwt jwt = Jwt.withTokenValue("fixture").header("alg", "none")
+                    .subject("author").claim("tid", TENANT).claim("oid", invalid)
+                    .claim("scp", "access_as_user").build();
+            SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(
+                    jwt, human(TENANT, "author", "DealDesk").getAuthorities()));
+            assertThatThrownBy(() -> registry.createDraft(policy("SEAT", "US", null, null, JAN, NEXT)))
+                    .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                    .isEqualTo(PolicyRegistry.ACTOR_REQUIRED);
+        }
+        verify(compiler, never()).compile(any());
+    }
+
+    @Test
     @DisplayName("a service principal cannot publish even with the Admin role")
     void servicePrincipalIsNotAHuman() {
         SecurityContextHolder.getContext().setAuthentication(service(TENANT, "quote-service", "Admin"));
