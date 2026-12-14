@@ -338,19 +338,30 @@ class ApprovalMatrixBffTest {
     }
 
     @Test
-    @DisplayName("dev mode without a JWT permits unscoped inbox read while a JWT missing tid is still refused")
+    @DisplayName("dev mode without a JWT permits read-only inbox without cross-tenant quote writes while a JWT missing tid is still refused")
     void inboxDevModeWithoutJwtPermitsReadButJwtWithoutTidStillForbidden() {
         ApprovalMatrixBff devBff = new ApprovalMatrixBff(
                 quotes, routing, policyEvaluation,
                 new com.opencrm.security.CurrentActor("service:quote-service", true));
+        java.time.Instant escalatedAt = java.time.Instant.parse("2026-12-09T18:00:00Z");
         when(routing.listInbox(null)).thenReturn(List.of(
-                RoutingApprovalDto.builder().id(11L).quoteId("42").approvalType("QUOTE").approvalTier("DEAL_DESK").build(),
+                RoutingApprovalDto.builder()
+                        .id(11L)
+                        .quoteId("42")
+                        .approvalType("QUOTE")
+                        .approvalTier("SALES_VP")
+                        .escalatedFromTier("DEAL_DESK")
+                        .escalatedAt(escalatedAt)
+                        .build(),
                 RoutingApprovalDto.builder().id(12L).quoteId("42").approvalType("CONTRACT_MODIFICATION").approvalTier("DEAL_DESK").build()));
 
         com.opencrm.security.test.TestCallers.clear();
         assertThat(devBff.listPendingApprovals(null))
                 .extracting(RoutingApprovalDto::getId)
                 .containsExactly(11L);
+        verify(quotes, never()).findByIdAndDeletedFalse(any());
+        verify(quotes, never()).findByIdAndTenantIdAndDeletedFalse(any(), any());
+        verify(quotes, never()).save(any());
 
         com.opencrm.security.test.TestCallers.signInUserInTenant("desk-no-tid", null, null, "DealDesk");
         try {

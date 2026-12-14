@@ -55,7 +55,9 @@ public class ApprovalMatrixBff {
         this.quoteRepository = quoteRepository;
         this.approvalRoutingClient = approvalRoutingClient;
         this.policyEvaluation = policyEvaluation;
-        this.currentActor = currentActor;
+        this.currentActor = currentActor != null
+                ? currentActor
+                : new CurrentActor("service:quote-service", false);
     }
 
     public ApprovalMatrixBff(
@@ -158,6 +160,10 @@ public class ApprovalMatrixBff {
     }
 
     private void reconcileEscalatedQuoteTiers(List<RoutingApprovalDto> rows, String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            // Never query or mutate quotes across tenants during unscoped dev-mode inbox reads.
+            return;
+        }
         Map<Long, String> highestByQuoteId = new LinkedHashMap<>();
         for (RoutingApprovalDto row : rows) {
             if (row == null || !isEscalated(row) || row.getQuoteId() == null) {
@@ -177,10 +183,7 @@ public class ApprovalMatrixBff {
             return;
         }
         for (Map.Entry<Long, String> entry : highestByQuoteId.entrySet()) {
-            var quoteOpt = tenantId == null
-                    ? quoteRepository.findByIdAndDeletedFalse(entry.getKey())
-                    : quoteRepository.findByIdAndTenantIdAndDeletedFalse(entry.getKey(), tenantId);
-            quoteOpt.ifPresent(quote -> {
+            quoteRepository.findByIdAndTenantIdAndDeletedFalse(entry.getKey(), tenantId).ifPresent(quote -> {
                 if (quote.getStatus() == QuoteStatus.PENDING_APPROVAL
                         && isTierUpgrade(quote.getApprovalTier(), entry.getValue())) {
                     quote.setApprovalTier(entry.getValue());
@@ -256,7 +259,9 @@ public class ApprovalMatrixBff {
         if (tenantId != null && !tenantId.isBlank()) {
             return tenantId;
         }
-        if (currentActor.unverifiedCallersAllowed() && !hasJwtAuthentication()) {
+        if (currentActor.unverifiedCallersAllowed()
+                && currentActor.caller().isEmpty()
+                && !hasJwtAuthentication()) {
             return null;
         }
         throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
