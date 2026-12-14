@@ -31,7 +31,6 @@ Do **not** trigger on single-file fixes, focused feature work, or incident respo
 
 ## Cleanup phases (execute in order, checkpoint between each)
 
-1. **Baseline inventory** — read-only snapshot of branches, worktrees, deps, TODOs, CI state.
 2. **Git & worktree cleanup** — merged-branch deletion, stale-worktree removal, with approval.
 3. **Tech debt scan** — TODO/FIXME inventory, complexity hotspots, test gaps; produce a backlog, not a megadiff.
 4. **Dependency hygiene** — security → license → unused → outdated → bloat; one PR per concern.
