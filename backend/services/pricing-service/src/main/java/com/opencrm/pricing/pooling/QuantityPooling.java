@@ -189,7 +189,7 @@ public class QuantityPooling {
     /** Authorize the whole snapshot before resolving a region-specific price book or contract. */
     public PoolSchedule policy(PricingContext context, Customer customer) {
         if (inert || !properties.isEnabled()) throw invalid("Quantity pooling is disabled");
-        String tenant = PoolAccess.tenant(properties);
+        String tenant = PoolAccess.pricingTenant(properties);
         if (context.getPricingDate() == null || blank(context.getQuoteExternalId())
                 || context.getTermStartDate() == null || context.getLineItems().size() > PooledQuote.MAX_LINES
                 || !context.getCustomerExternalId().equals(customer.getExternalId()) || customer.getRegion() == null
