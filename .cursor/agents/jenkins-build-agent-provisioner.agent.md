@@ -24,7 +24,6 @@ Follow **`jenkins-prod-build-agent`**.
 
 ## Checklist
 
-1. Apply build-agent compose overlay; confirm no `docker.sock` on controller.
 2. Create inbound agent in Jenkins UI; mount secret at `/run/secrets/agent_secret`.
 3. Verify labels: `linux docker maven node26`.
 4. Run build with **Backend Integration** on agent (Testcontainers).
