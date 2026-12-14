@@ -300,6 +300,10 @@ export interface QuoteLineItemDto {
   /** DRG-448. GroupLines label. */
   groupName?: string;
   pricingExplanationCode?: string;
+  /** Server policy version from the last calculate. Absent when no managed policy applied. */
+  pricingRevision?: string;
+  /** Server explanation, rule, or skip reason. Absent when pricing recorded none. */
+  pricingReason?: string;
   /** DRG-449. Cost-basis margin from the last calculate, as a fraction (0.35 = 35%). Absent when pricing derived none. */
   marginFraction?: number;
   notes?: string;

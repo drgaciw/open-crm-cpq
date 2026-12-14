@@ -154,7 +154,8 @@ class QuoteServiceCalculateTest {
         List<Map<String, Object>> sentLines =
                 (List<Map<String, Object>>) contextCaptor.getValue().get("lineItems");
         assertThat(sentLines).allSatisfy(lineMap -> assertThat(lineMap.keySet())
-                .containsExactlyInAnyOrder("productExternalId", "lineItemType", "quantity"));
+                .containsExactlyInAnyOrder("productExternalId", "lineItemType", "quantity", "listPriceOverride"));
+        assertThat((BigDecimal) sentLines.getFirst().get("listPriceOverride")).isEqualByComparingTo("80.00");
         verify(quoteLineItemRepository).saveAll(List.of(line));
     }
 
@@ -369,6 +370,7 @@ class QuoteServiceCalculateTest {
                 (List<Map<String, Object>>) contextCaptor.getValue().get("lineItems");
         assertThat(sentLines).hasSize(1);
         assertThat(sentLines.getFirst().get("billingFrequency")).isEqualTo("MONTHLY");
+        assertThat(sentLines.getFirst()).doesNotContainKey("listPriceOverride");
         assertThat(sentLines.getFirst()).doesNotContainKeys("steps", "escalator");
         JsonNode sentLine = objectMapper.valueToTree(sentLines.getFirst());
         assertThat(sentLine.get("schedule").isArray()).isTrue();

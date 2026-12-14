@@ -43,6 +43,8 @@ public interface QuoteLineItemMapper {
 
     @Mapping(target = "schedule", expression = "java(RampScheduleViews.toDto(lineItem))")
     @Mapping(target = "pricedPeriods", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.pricedPeriods(lineItem))")
+    @Mapping(target = "pricingRevision", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedRevision(lineItem))")
+    @Mapping(target = "pricingReason", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedReason(lineItem))")
     QuoteLineItemDto toDto(QuoteLineItem lineItem);
 
     @Mapping(target = "id", ignore = true)

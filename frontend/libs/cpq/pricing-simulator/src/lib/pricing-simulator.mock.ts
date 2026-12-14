@@ -17,7 +17,7 @@ export const MOCK_PRICING_EXECUTE_OK: PricingResult = {
   lineResults: [
     {
       productExternalId: 'PROD-001',
-      lineItemType: 'SUBSCRIPTION',
+      lineItemType: 'SAAS_SEAT_NAMED',
       quantity: 5,
       listPrice: 100,
       unitPrice: 100,
@@ -74,7 +74,7 @@ export const MOCK_PRICING_CONTEXT: PricingContext = {
   lineItems: [
     {
       productExternalId: 'PROD-001',
-      lineItemType: 'SUBSCRIPTION',
+      lineItemType: 'SAAS_SEAT_NAMED',
       quantity: 5,
     },
   ],
@@ -100,7 +100,7 @@ export function mockExecuteOk(context: PricingContext): PricingResult {
     lineResults: [
       {
         productExternalId,
-        lineItemType: line?.lineItemType ?? 'SUBSCRIPTION',
+        lineItemType: line?.lineItemType ?? 'SAAS_SEAT_NAMED',
         quantity,
         listPrice,
         unitPrice,
@@ -158,7 +158,7 @@ export const MOCK_BULK_CONTEXTS: PricingContext[] = [
     lineItems: [
       {
         productExternalId: 'PROD-002',
-        lineItemType: 'SUBSCRIPTION',
+        lineItemType: 'SAAS_SEAT_NAMED',
         quantity: 2,
       },
     ],
