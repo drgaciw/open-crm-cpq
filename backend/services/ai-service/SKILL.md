@@ -3,7 +3,6 @@
 
 | Skill ID | Module Name | Execution Profile | Trigger Context |
 |----------|-------------|-------------------|-----------------|
-| `SK-01` | `z3-constraint-validator` | Millisecond SAT Solving | Config rule conflicts, dependency chain breaks |
 | `SK-02` | `ml-elasticity-predictor` | Lightweight XGBoost | Regional promo forecasting, price sensitivity modeling |
 | `SK-03` | `merkle-audit-logger` | Cryptographic Hashing | Quote versioning, compliance snapshots |
 | `SK-04` | `spc-asc606-mapper` | Revenue Logic Engine | Bundled vs. itemized structuring, deferred revenue calculation |
