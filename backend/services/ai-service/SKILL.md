@@ -3,7 +3,6 @@
 
 | Skill ID | Module Name | Execution Profile | Trigger Context |
 |----------|-------------|-------------------|-----------------|
-| `SK-05` | `erp-reservation-lock` | Idempotent API Call | Stock allocation, backorder routing |
 | `SK-06` | `partner-tier-calculator` | Cohort Matching | Volume incentives, channel margin splits |
 
 **Coordination Topologies:** Each workflow is explicitly tagged: `Sequential Chain` (for doc assembly), `Parallel Fan-Out` (for pricing + LCA + ATP checks), `Adversarial Debate` (Legal vs. Pricing on risk trade-offs), or `Blackboard` (shared state for bundle optimization).
