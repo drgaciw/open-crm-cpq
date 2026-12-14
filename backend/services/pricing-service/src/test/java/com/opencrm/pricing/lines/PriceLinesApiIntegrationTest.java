@@ -101,7 +101,8 @@ class PriceLinesApiIntegrationTest {
     @EnableConfigurationProperties({MigrationWindowProperties.class, RampPricingProperties.class})
     // execution (not pooling) is what this slice scans. QuantityPoolingConfiguration lives there
     // so the required QuantityPooling bean is registered with pooling left off.
-    @ComponentScan(basePackages = {"com.opencrm.pricing.execution", "com.opencrm.pricing.cost"},
+    @ComponentScan(basePackages = {"com.opencrm.pricing.execution", "com.opencrm.pricing.managed",
+            "com.opencrm.pricing.cost"},
             excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*Test.*"))
     @EntityScan(basePackages = {"com.opencrm.pricing", "com.opencrm.common"})
     @EnableJpaRepositories(basePackages = {"com.opencrm.pricing", "com.opencrm.common.event"})

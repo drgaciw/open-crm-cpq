@@ -1,3 +1,5 @@
+import { SpringPageResponse } from './api-response.model';
+
 /**
  * Pricing domain models.
  * Aligned to pricing-service / pricebook-service (`com.opencrm.pricing.*`, `com.opencrm.pricebook.*`).
@@ -110,6 +112,15 @@ export const RULE_STATUS_LABELS: Record<RuleStatus, string> = {
   DRAFT: 'Draft',
   ACTIVE: 'Active',
   DISABLED: 'Disabled',
+};
+
+/** Mirrors: com.opencrm.pricing.rule.RuleReadiness */
+export type RuleReadiness = 'READY' | 'NOT_READY' | 'INERT';
+
+export const RULE_READINESS_LABELS: Record<RuleReadiness, string> = {
+  READY: 'Ready',
+  NOT_READY: 'Not ready',
+  INERT: 'Inert',
 };
 
 /** Mirrors: com.opencrm.pricing.ruleset.RuleSetStatus */
@@ -336,6 +347,9 @@ export interface PriceBookEntryUpdateRequest {
  * Returned by GET /api/v1/rule-sets
  */
 export interface RuleSetDto {
+  rulesInSet?: number;
+  activeRulesInSet?: number;
+  readyRulesInSet?: number;
   id: number;
   uuid: string;
   name: string;
@@ -452,6 +466,50 @@ export interface RuleImpactDto {
   activeRulesInRuleSet?: number;
   pricingExecutionsWithRuleSet?: number;
   pricingExecutionsWithRuleSetLast30Days?: number;
+  /** RULE_SET means the counts above describe the whole rule set, not this rule alone. */
+  countScope?: string;
+  countScopeNote?: string;
+}
+
+/**
+ * Mirrors: com.opencrm.pricing.rule.RuleLibraryEntryDto
+ * Returned inside GET /api/v1/rules/library
+ */
+export interface RuleLibraryEntryDto {
+  owner?: string;
+  stage?: string;
+  applicability?: string[];
+  eligibleQuoteTypes?: string[];
+  effectiveDate?: string;
+  expirationDate?: string;
+  id: number;
+  uuid?: string;
+  name: string;
+  description?: string;
+  ruleType?: RuleType;
+  priority?: number;
+  /** Stored lifecycle status. This is not readiness. */
+  status: RuleStatus;
+  ruleSetId: number;
+  ruleSetName?: string;
+  ruleSetStatus?: RuleSetStatus;
+  rulesInSet: number;
+  activeRulesInSet: number;
+  readyRulesInSet: number;
+  readiness: RuleReadiness;
+  readinessReason?: string;
+  conditions?: string[];
+  conditionNote?: string;
+  summaryReviewed: boolean;
+  templateId?: string;
+  reviewedSummary?: string;
+  tierEffects?: string[];
+  customDrlNote?: string;
+}
+
+/** Unwrapped GET /api/v1/rules/library page, including the full-filter set count. */
+export interface RuleLibraryPage extends SpringPageResponse<RuleLibraryEntryDto> {
+  distinctRuleSetCount: number;
 }
 
 /**
@@ -507,6 +565,10 @@ export interface PricingWaterfallStep {
   runningTotal?: number;
   ruleId?: string;
   ruleName?: string;
+  /** Server policy version. Absent on legacy steps. */
+  revision?: string;
+  /** Server explanation, rule, or skip reason. Absent when pricing recorded none. */
+  reason?: string;
 }
 
 /**

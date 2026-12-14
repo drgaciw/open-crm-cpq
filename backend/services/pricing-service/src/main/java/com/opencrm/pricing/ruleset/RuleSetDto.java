@@ -25,6 +25,9 @@ public class RuleSetDto {
     private String description;
     private RuleSetStatus status;
     private Integer ruleSetVersion;
+    private Long rulesInSet;
+    private Long activeRulesInSet;
+    private Long readyRulesInSet;
     private LocalDate effectiveDate;
     private LocalDate expirationDate;
     private String engineType;

@@ -118,22 +118,28 @@ function displayOrDash(value: string | number | boolean | null | undefined): str
             <span class="label">Active rule set</span>
             <span class="value">{{ display(impact.activeRuleSet) }}</span>
           </div>
+          <p class="count-note" data-testid="impact-count-scope">
+            These counts are for the whole rule set, not this rule alone.
+          </p>
+          @if (impact.countScopeNote) {
+            <p data-testid="impact-count-scope-note">{{ impact.countScopeNote }}</p>
+          }
           <div class="info-item">
-            <span class="label">Total rules in set</span>
+            <span class="label">Rules in this set</span>
             <span class="value">{{ display(impact.totalRulesInRuleSet) }}</span>
           </div>
           <div class="info-item">
-            <span class="label">Active rules in set</span>
+            <span class="label">Rules in this set with status Active</span>
             <span class="value">{{ display(impact.activeRulesInRuleSet) }}</span>
           </div>
           <div class="info-item">
-            <span class="label">Pricing executions (all-time)</span>
+            <span class="label">Pricing executions of this set (all-time)</span>
             <span class="value">{{
               display(impact.pricingExecutionsWithRuleSet)
             }}</span>
           </div>
           <div class="info-item">
-            <span class="label">Pricing executions (last 30d)</span>
+            <span class="label">Pricing executions of this set (last 30 days)</span>
             <span class="value">{{
               display(impact.pricingExecutionsWithRuleSetLast30Days)
             }}</span>

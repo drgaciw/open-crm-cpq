@@ -16,6 +16,7 @@ public interface RuleSetMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "uuid", ignore = true)
     @Mapping(target = "status", constant = "DRAFT")
+    @Mapping(target = "engineType", defaultValue = "DROOLS")
     @Mapping(target = "ruleSetVersion", constant = "1")
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
@@ -28,6 +29,10 @@ public interface RuleSetMapper {
     /**
      * Convert entity to DTO.
      */
+    // Read endpoints attach counts across the whole page after mapping.
+    @Mapping(target = "rulesInSet", ignore = true)
+    @Mapping(target = "activeRulesInSet", ignore = true)
+    @Mapping(target = "readyRulesInSet", ignore = true)
     RuleSetDto toDto(RuleSet ruleSet);
 
     /**

@@ -906,6 +906,39 @@ describe('QuotesDetailComponent', () => {
       expect(rows[1].querySelector('[data-testid="line-margin"]')?.textContent?.trim()).toBe('—');
     });
 
+    it('shows server unit, extended, revision, and reason on the pricing waterfall', () => {
+      const quote = toQuoteDto(MOCK_QUOTES[0]);
+      const line = quote.lineItems![0];
+      selectedQuote.set({
+        ...quote,
+        currency: 'USD',
+        lineItems: [
+          {
+            ...line,
+            productName: 'Named seats',
+            quantity: 500,
+            listPrice: 100,
+            unitPrice: 88,
+            extendedAmount: 44000,
+            pricingRevision: '4',
+            pricingReason: 'DISC_VOLUME_NAMED_SEAT',
+          },
+        ],
+      });
+      fixture.detectChanges();
+      selectTab(fixture, 'Pricing');
+
+      const waterfall = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="quote-waterfall-line-1"]',
+      );
+      expect(waterfall?.querySelector('[data-testid="waterfall-unit"]')?.textContent).toContain('88.00');
+      expect(waterfall?.querySelector('[data-testid="waterfall-extended"]')?.textContent).toContain('44,000.00');
+      expect(waterfall?.querySelector('[data-testid="waterfall-revision"]')?.textContent?.trim()).toBe('4');
+      expect(waterfall?.querySelector('[data-testid="waterfall-reason"]')?.textContent?.trim()).toBe(
+        'DISC_VOLUME_NAMED_SEAT',
+      );
+    });
+
     it('re-prices automatically after a flat line change and shows the server result', () => {
       getByIdSpy.mockClear();
       component.lineForm.setValue({ productExternalId: 'prod-x', productName: '', listPrice: 10, quantity: 1, notes: '' });

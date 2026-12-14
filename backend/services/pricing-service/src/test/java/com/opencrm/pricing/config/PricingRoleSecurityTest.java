@@ -202,6 +202,21 @@ class PricingRoleSecurityTest {
     }
 
     @Test
+    void managedWorkflowPrecedesGenericAdminOnlyRuleSetWrites() throws Exception {
+        String path = "/api/v1/rule-sets/managed";
+        var routes = List.of(r(HttpMethod.GET, path), r(HttpMethod.POST, path),
+                r(HttpMethod.POST, path + "/1/compare"), r(HttpMethod.POST, path + "/1/submit"),
+                r(HttpMethod.POST, path + "/1/approve"), r(HttpMethod.POST, path + "/1/publish"));
+        for (String role : List.of("DealDesk", "CFO", "Admin")) {
+            // The HTTP chain admits managers. The registry then enforces action, authorship and separation.
+            expect(routes, TestTokens.user("manager", role).bearer(), 200, role);
+        }
+        for (String role : List.of("CPQ.User", "SalesVP")) {
+            expect(routes, TestTokens.user("seller", role).bearer(), 403, role);
+        }
+    }
+
+    @Test
     @DisplayName("administration writes: only Admin passes")
     void adminWrites() throws Exception {
         for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO"}) {

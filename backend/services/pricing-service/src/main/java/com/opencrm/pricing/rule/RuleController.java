@@ -4,6 +4,7 @@ import com.opencrm.common.dto.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -53,6 +54,35 @@ public class RuleController {
                 .build();
 
         return ApiResponse.success(rules, pageInfo);
+    }
+
+    /**
+     * Search rules across rule sets for the read-only library.
+     */
+    @GetMapping("/library")
+    @Operation(summary = "Search the pricing rule library",
+            description = "Paginated rules across sets, with readiness and reviewed seed summaries")
+    public ApiResponse<RuleLibraryPageDto> library(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) RuleStatus status,
+            @RequestParam(required = false) RuleType ruleType,
+            @RequestParam(required = false) Long ruleSetId,
+            @RequestParam(required = false) RuleReadiness readiness,
+            @RequestParam(required = false) String applicability,
+            @RequestParam(required = false) String owner,
+            @RequestParam(required = false) LocalDate effectiveDate,
+            @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+        RuleLibraryPageDto page = ruleService.library(q, status, ruleType, ruleSetId, readiness,
+                applicability, owner, effectiveDate, pageable);
+        ApiResponse.PageInfo pageInfo = ApiResponse.PageInfo.builder()
+                .page(page.getNumber())
+                .size(page.getSize())
+                .totalElements(page.getTotalElements())
+                .totalPages(page.getTotalPages())
+                .hasNext(page.getNumber() + 1 < page.getTotalPages())
+                .hasPrevious(page.getNumber() > 0)
+                .build();
+        return ApiResponse.success(page, pageInfo);
     }
 
     /**

@@ -445,6 +445,8 @@ public class QuoteLineItemService {
                 .configurationHash(item.getConfigurationHash())
                 .groupName(item.getGroupName())
                 .pricingExplanationCode(item.getPricingExplanationCode())
+                .pricingRevision(com.opencrm.quote.quote.QuotePricingTrace.storedRevision(item))
+                .pricingReason(com.opencrm.quote.quote.QuotePricingTrace.storedReason(item))
                 .marginFraction(item.getMarginFraction())
                 .notes(item.getNotes())
                 .schedule(RampScheduleViews.toDto(item))
