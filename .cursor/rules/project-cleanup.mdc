@@ -35,7 +35,6 @@ Deliver a single cleanup report: baseline · findings table · plan · recommend
 
 ## Red flags
 
-- Bulk `npm update` / `pip install --upgrade` without reading changelogs
 - Deleting `--no-merged` branches "to tidy up"
 - Skipping CI on a cleanup PR
 - Rewriting shared-branch history without coordination
