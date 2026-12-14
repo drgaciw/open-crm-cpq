@@ -79,8 +79,7 @@ npx nx test crm-leads -- -t "name"   # single spec
 ```
 
 Never add a `pnpm-lock.yaml` or `yarn.lock` under `frontend/` — it breaks the Nx project graph.
-`nx.json` has **no `plugins` array**, so no targets are inferred; declare every target explicitly in
-`project.json`.
+`nx.json` configures ESLint and Vitest inference plugins; declare targets not supplied by those plugins in `project.json`.
 
 Browser UAT / chaos (`frontend/e2e/`, plain `.mjs`, driven by Playwright):
 
