@@ -19,6 +19,7 @@ Use this skill when a customer needs to change their current product tier, and y
 - Current product ID
 - Customer external ID
 - Remaining contract term and value
+- `perpetualBookValue`, `hasPerpetualEntitlement`, and `migrationProgramActive` for migration-credit eligibility
 - Desired direction (upgrade or downgrade)
 - Feature requirements (optional)
 
