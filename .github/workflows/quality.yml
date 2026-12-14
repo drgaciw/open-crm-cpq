@@ -1,0 +1,68 @@
+name: Extended quality checks
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 0'
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.14.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compile pricing properties and run the unmodified suite
+        working-directory: backend
+        run: >-
+          ./mvnw -B -pl services/pricing-service -am -Djacoco.skip=true
+          -Dsurefire.failIfNoSpecifiedTests=false
+          -Dtest=PricingFinancialPropertiesTest,CurrencyRoundingTest test
+      - name: Run isolated pricing mutants
+        run: java -Xmx256m scripts/verification/PricingMutationProbe.java
+      - name: Run isolated wizard mutants
+        working-directory: frontend
+        run: |
+          npm ci --legacy-peer-deps
+          node tools/wizard-mutations.mjs
+  recovery-and-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [medium, large]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26.14.0'
+      - name: Package the CRM service
+        working-directory: backend
+        run: ./mvnw -B -DskipTests -Djacoco.skip=true -pl services/crm-service -am package
+      - name: Seed, restart PostgreSQL and check CRM latency
+        shell: bash
+        run: node backend/performance/scale.mjs ${{ matrix.profile }} 2>&1 | tee scale.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: scale-${{ matrix.profile }}
+          path: scale.log
