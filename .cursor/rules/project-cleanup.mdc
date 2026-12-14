@@ -27,7 +27,6 @@ Do **not** trigger on single-file fixes, focused feature work, or incident respo
 ## Safety guardrails (non-negotiable)
 
 - Verify before destruction: merge status (`git branch --merged`), clean working tree (`git status`), upstream presence, no in-flight CI.
-- Never `git push --force` to shared or protected branches.
 - Never `rm -rf`, `git reset --hard`, `git clean -fd`, or `git worktree remove --force` as a shortcut.
 - One concern per PR. Do not bundle Git cleanup + dep bumps + refactors.
 - Always patch security CVEs first; defer non-critical upgrades.
