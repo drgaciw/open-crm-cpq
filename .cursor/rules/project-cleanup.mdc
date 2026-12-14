@@ -35,6 +35,5 @@ Deliver a single cleanup report: baseline · findings table · plan · recommend
 
 ## Red flags
 
-- Skipping CI on a cleanup PR
 - Rewriting shared-branch history without coordination
 - Removing a TODO because it "looks old" without checking `git blame` and surrounding code
