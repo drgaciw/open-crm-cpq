@@ -25,6 +25,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class ApprovalTimelineEntry extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -3934725818358464548L;
 
     @Column(name = "approval_request_id", nullable = false)
     private Long approvalRequestId;

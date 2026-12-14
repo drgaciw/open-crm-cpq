@@ -25,6 +25,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class ModelVersion extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 8999491685989925384L;
 
     /** Entra {@code tid} of the creating caller (interim, as products.tenant_id). Null is its own bucket. */
     @Column(name = "tenant_id", length = 128, updatable = false)

@@ -60,7 +60,7 @@ public record QuotePolicyVerdict(
             return policyVersion;
         }
         return breaches.stream()
-                .map(Breach::policyVersion)
+                .map(item -> item.policyVersion())
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
                 .orElse(null);
@@ -73,7 +73,7 @@ public record QuotePolicyVerdict(
 
     public List<String> reasonCodes() {
         return breaches.stream()
-                .map(Breach::reasonCode)
+                .map(item -> item.reasonCode())
                 .filter(code -> code != null && !code.isBlank())
                 .distinct()
                 .toList();

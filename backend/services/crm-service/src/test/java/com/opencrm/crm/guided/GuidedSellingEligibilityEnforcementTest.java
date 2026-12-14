@@ -114,7 +114,7 @@ class GuidedSellingEligibilityEnforcementTest {
         assertThat(presented.eligibilityLookupStatus()).isEqualTo(ScopedEligibilityDecision.LookupStatus.VERIFIED);
         assertThat(presented.eligibilityRevision()).isEqualTo("elig-rev-10");
         assertThat(presented.eligibleOffers())
-                .extracting(GuidedOfferOption::productId)
+                .extracting(guidedOfferOption -> guidedOfferOption.productId())
                 .containsExactly("prod-eligible");
         assertThat(store.get(started.getId()).getOpenedEligibilityRevision()).isEqualTo("elig-rev-10");
 

@@ -25,6 +25,8 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @SuperBuilder
 public class CurrencyRate extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -8913943301205215874L;
 
     public static final int RATE_SCALE = 8;
 

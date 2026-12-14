@@ -26,7 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -75,12 +75,12 @@ class LifecycleConcurrencyIntegrationTest {
                 SubscriptionTargetReader subscriptions, PricingServiceClient pricing, ObjectMapper json, LifecycleCreateLock lock) {
             LifecycleChangeService service =
                     new LifecycleChangeService(changes, audit, subscriptions, pricing, json, lock);
-            service.setApprovalRouting(change -> { });
+            service.setApprovalRouting(_ -> { });
             return service;
         }
     }
 
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
     @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {
         properties.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
                 + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=quote");
@@ -293,7 +293,7 @@ class LifecycleConcurrencyIntegrationTest {
         service.price(id, priceCommand(0));
         CountDownLatch inValidation = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        doAnswer(invocation -> {
+        doAnswer(_ -> {
             inValidation.countDown();
             if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("validation wait timed out");
             return new SubscriptionTarget(SUBSCRIPTION, "ACTIVE", 4L);
@@ -308,7 +308,7 @@ class LifecycleConcurrencyIntegrationTest {
             assertThat(waitingVersionUpdates()).as("second submit waits on the version update").isGreaterThan(0);
             release.countDown();
             var results = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
-            assertThat(results).extracting(LifecycleChangeResult::replayed).containsExactlyInAnyOrder(false, true);
+            assertThat(results).extracting(lifecycleChangeResult -> lifecycleChangeResult.replayed()).containsExactlyInAnyOrder(false, true);
             assertThat(results).allSatisfy(result -> assertThat(result.body().getVersion()).isEqualTo(2L));
             assertThat(changes.findById(id).orElseThrow().getStatus()).isEqualTo(LifecycleChangeStatus.IN_APPROVAL);
         } finally {
@@ -329,7 +329,7 @@ class LifecycleConcurrencyIntegrationTest {
         String key = UUID.randomUUID().toString();
         TransactionTemplate outer = new TransactionTemplate(transactions);
         outer.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        assertThatThrownBy(() -> outer.execute(status -> service.create(request(), key)))
+        assertThatThrownBy(() -> outer.execute(_ -> service.create(request(), key)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("READ COMMITTED");
         assertThat(changes.findByTidAndIdempotencyKey(TENANT, key)).isEmpty();
     }
@@ -342,7 +342,7 @@ class LifecycleConcurrencyIntegrationTest {
         CountDownLatch secondValidation = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger calls = new AtomicInteger();
-        doAnswer(invocation -> {
+        doAnswer(_ -> {
             if (calls.incrementAndGet() == 1) firstValidation.countDown();
             else secondValidation.countDown();
             if (!release.await(15, TimeUnit.SECONDS)) throw new IllegalStateException("validation wait timed out");

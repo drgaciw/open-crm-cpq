@@ -1,0 +1,9 @@
+{
+  "properties": [
+    {
+      "name": "spring.flyway.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Keep Flyway disabled in Pricebook. Pricing owns migrations for the shared schema."
+    }
+  ]
+}

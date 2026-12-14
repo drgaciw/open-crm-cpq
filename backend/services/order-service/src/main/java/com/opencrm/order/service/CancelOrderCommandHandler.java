@@ -88,7 +88,7 @@ public class CancelOrderCommandHandler {
         }
 
         String correlationId = quoteId != null ? quoteId : orderIdRaw;
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(correlationId, commandId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(correlationId, commandId)) {
             if (!inboxClaimer.claimKey(INBOX_NAMESPACE, commandId)) {
                 log.info("Duplicate CancelOrder commandId={} orderId={} quoteId={}; skipping",
                         commandId, orderIdRaw, quoteId);

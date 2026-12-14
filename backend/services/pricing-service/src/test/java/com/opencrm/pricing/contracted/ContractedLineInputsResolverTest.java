@@ -114,7 +114,7 @@ class ContractedLineInputsResolverTest {
 
         // 100 list -> 80 contracted -> 72 tier -> 70 adjustment
         assertThat(result.netUnitPrice()).isEqualByComparingTo("70");
-        assertThat(result.elements()).extracting(PriceElement::stage)
+        assertThat(result.elements()).extracting(priceElement -> priceElement.stage())
                 .containsExactly(LIST_PRICE, CONTRACTED_PRICE, TIER_VOLUME, ADJUSTMENTS);
     }
 

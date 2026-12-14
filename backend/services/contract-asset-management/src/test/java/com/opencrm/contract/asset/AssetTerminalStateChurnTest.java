@@ -49,7 +49,7 @@ class AssetTerminalStateChurnTest {
         AssetChurnReport report = marchChurn();
 
         assertSoftly(softly -> {
-            softly.assertThat(report.getEvents()).extracting(AssetChurnEventDto::getEffectiveDate)
+            softly.assertThat(report.getEvents()).extracting(event -> event.getEffectiveDate())
                     .containsExactly(LocalDate.parse("2026-03-01"));
             softly.assertThat(report.getQuantityChurned()).isEqualByComparingTo("10");
         });
@@ -67,7 +67,7 @@ class AssetTerminalStateChurnTest {
         BigDecimal closing = installedQuantity("2026-03-31");
 
         assertSoftly(softly -> {
-            softly.assertThat(report.getEvents()).extracting(AssetChurnEventDto::getChurnKind)
+            softly.assertThat(report.getEvents()).extracting(event -> event.getChurnKind())
                     .containsExactly(AssetChurnKind.TERMINATED);
             softly.assertThat(opening.subtract(report.getQuantityChurned()))
                     .as("opening quantity less churn equals closing quantity").isEqualByComparingTo(closing);
@@ -108,7 +108,7 @@ class AssetTerminalStateChurnTest {
     }
 
     private void assertRecorded(String... kinds) {
-        assertThat(projection.history(ASSET)).extracting(AssetHistoryEntryDto::getEventType).containsExactly(kinds);
+        assertThat(projection.history(ASSET)).extracting(entry -> entry.getEventType()).containsExactly(kinds);
     }
 
     private AssetChurnReport marchChurn() {
@@ -117,7 +117,7 @@ class AssetTerminalStateChurnTest {
 
     private BigDecimal installedQuantity(String date) {
         return projection.installedBase(ACCOUNT, LocalDate.parse(date)).stream()
-                .map(InstalledAssetDto::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(asset -> asset.getQuantity()).reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
     }
 
     private void created(String assetId, String start, String end) {

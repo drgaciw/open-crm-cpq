@@ -46,7 +46,7 @@ class DocumentApplySodAndCoTermTest {
 
         AuditTrailService auditTrailService = mock(AuditTrailService.class);
         AtomicBoolean txActiveDuringAudit = new AtomicBoolean(true);
-        when(auditTrailService.append(any())).thenAnswer(invocation -> {
+        when(auditTrailService.append(any())).thenAnswer(_ -> {
             txActiveDuringAudit.set(TransactionSynchronizationManager.isActualTransactionActive());
             return null;
         });
@@ -61,9 +61,8 @@ class DocumentApplySodAndCoTermTest {
                 Map.of(),
                 true);
 
-        DocumentApplyException ex = catchThrowableOfType(
-                () -> fixture.orchestrator.apply(adminSelfApply),
-                DocumentApplyException.class);
+        DocumentApplyException ex = catchThrowableOfType(DocumentApplyException.class,
+                () -> fixture.orchestrator.apply(adminSelfApply));
 
         assertThat(ex).isNotNull();
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -116,9 +115,8 @@ class DocumentApplySodAndCoTermTest {
                 Map.of(),
                 true);
 
-        DocumentApplyException ex = catchThrowableOfType(
-                () -> fixture.orchestrator.apply(adminSelfApply),
-                DocumentApplyException.class);
+        DocumentApplyException ex = catchThrowableOfType(DocumentApplyException.class,
+                () -> fixture.orchestrator.apply(adminSelfApply));
 
         assertThat(ex).isNotNull();
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -194,7 +192,7 @@ class DocumentApplySodAndCoTermTest {
 
         AuditTrailService auditTrailService = mock(AuditTrailService.class);
         AtomicBoolean txActiveDuringAudit = new AtomicBoolean(true);
-        when(auditTrailService.append(any())).thenAnswer(invocation -> {
+        when(auditTrailService.append(any())).thenAnswer(_ -> {
             txActiveDuringAudit.set(TransactionSynchronizationManager.isActualTransactionActive());
             return null;
         });
@@ -209,9 +207,8 @@ class DocumentApplySodAndCoTermTest {
                 Map.of(),
                 true);
 
-        DocumentApplyException ex = catchThrowableOfType(
-                () -> fixture.orchestrator.apply(adminApply),
-                DocumentApplyException.class);
+        DocumentApplyException ex = catchThrowableOfType(DocumentApplyException.class,
+                () -> fixture.orchestrator.apply(adminApply));
 
         assertThat(ex).isNotNull();
         assertThat(txActiveDuringAudit.get()).isFalse();

@@ -153,7 +153,7 @@ class EffectiveAssetActivationEntitlementTest {
     static class CustomEntitlementConfig {
         @Bean
         EntitlementLookup customEntitlementLookup() {
-            return lineId -> Optional.of("ent-custom-123");
+            return _ -> Optional.of("ent-custom-123");
         }
     }
 

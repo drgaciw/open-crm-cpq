@@ -4,10 +4,9 @@ import com.opencrm.audit.AuditTrailService;
 import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.order.saga.engine.QuoteToRevenueSagaEngine;
 import com.opencrm.order.saga.model.SagaHoldReason;
-import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.lang.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -35,7 +34,7 @@ public class LicenseDeterminationService {
     private static final String AUTOMATED_ENGINE_ACTOR = "licence-determination-engine";
     private static final String FORBIDDEN_GENERIC_ACTOR = "sys" + "tem";
     private static final Comparator<LicenceRule> DETERMINISTIC_RULE_ORDER =
-            Comparator.comparingInt(LicenceRule::priority).thenComparing(LicenceRule::ruleCode);
+            Comparator.comparingInt((LicenceRule licenceRule) -> licenceRule.priority()).thenComparing(licenceRule -> licenceRule.ruleCode());
 
     private final LicenceDeterminationRepository repository;
     @Nullable
@@ -72,7 +71,7 @@ public class LicenseDeterminationService {
         List<LicenceItem> safeItems = items == null ? List.of() : items;
 
         List<LicenceRule> activeRules = repository.findActiveRules(cleanTenant).stream()
-                .filter(LicenceRule::active)
+                .filter(licenceRule -> licenceRule.active())
                 .sorted(DETERMINISTIC_RULE_ORDER)
                 .toList();
 
@@ -233,9 +232,9 @@ public class LicenseDeterminationService {
 
     private static String resolveCurrentActorOrEngine() {
         return SecurityUtils.getCurrentCaller()
-                .map(Caller::actorId)
+                .map(caller -> caller.actorId())
                 .filter(id -> id != null && !id.isBlank() && !FORBIDDEN_GENERIC_ACTOR.equalsIgnoreCase(id.trim()))
-                .map(String::trim)
+                .map(text -> text.trim())
                 .orElse(AUTOMATED_ENGINE_ACTOR);
     }
 

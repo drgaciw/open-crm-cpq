@@ -28,6 +28,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class ContractedPrice extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -7032160229768696678L;
 
     @Column(name = "customer_external_id", nullable = false, updatable = false)
     private String customerExternalId;

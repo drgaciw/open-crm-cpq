@@ -4,8 +4,6 @@ import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.SubscriptionActivatedEvent;
 import com.opencrm.contract.domain.Subscription;
-import com.opencrm.contract.domain.SubscriptionRatePeriod;
-import com.opencrm.contract.domain.documents.ContractLine;
 import com.opencrm.contract.repository.SubscriptionRatePeriodRepository;
 import com.opencrm.contract.repository.documents.ContractLineRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,7 +108,7 @@ public class SubscriptionActivationService {
         return rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(
                         subscription.getId()).stream()
                 .filter(period -> !period.isDeleted() && !period.isRetired())
-                .map(SubscriptionRatePeriod::getAcceptedLineUuid)
+                .map(subscriptionRatePeriod -> subscriptionRatePeriod.getAcceptedLineUuid())
                 .filter(Objects::nonNull)
                 .distinct()
                 .sorted()
@@ -118,8 +116,8 @@ public class SubscriptionActivationService {
                         .acceptedLineUuid(line)
                         .contractLineId(tenantId == null ? null : contractLines
                                 .findByTenantIdAndAcceptedLineUuid(tenantId, line)
-                                .map(ContractLine::getId)
-                                .map(UUID::toString)
+                                .map(contractLine -> contractLine.getId())
+                                .map(uUID -> uUID.toString())
                                 .orElse(null))
                         .build())
                 .toList();

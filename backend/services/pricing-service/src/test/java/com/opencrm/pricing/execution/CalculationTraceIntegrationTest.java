@@ -30,7 +30,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -78,8 +78,11 @@ import static org.mockito.Mockito.when;
 class CalculationTraceIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -115,7 +118,7 @@ class CalculationTraceIntegrationTest {
                 .thenReturn(Optional.of(Customer.builder().externalId("C-IT").name("Trace IT").build()));
         PriceBookResolutionClient priceBook = mock(PriceBookResolutionClient.class);
         book[0] = book("40.00");
-        when(priceBook.resolveBatch(any(), any())).thenAnswer(invocation -> book[0]);
+        when(priceBook.resolveBatch(any(), any())).thenAnswer(_ -> book[0]);
         service = new PricingExecutionService(customers, mock(PricingProductRepository.class),
                 mock(RuleSetRepository.class), mock(RuleRepository.class), priceBook, audits,
                 new PricingContextValidator(), new MetricsCalculator(), MAPPER, mock(DroolsRulesEngine.class));

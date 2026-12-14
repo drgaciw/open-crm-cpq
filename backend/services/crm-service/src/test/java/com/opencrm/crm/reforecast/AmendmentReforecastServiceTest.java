@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
-import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
@@ -63,7 +62,7 @@ class AmendmentReforecastServiceTest {
 
         // Audit-safe summary must carry zero raw unit price, discount, or line-item pricing fields (OQ-600-8)
         List<String> fieldNames = Arrays.stream(AuditSafeReforecastSummary.class.getRecordComponents())
-                .map(RecordComponent::getName)
+                .map(recordComponent -> recordComponent.getName())
                 .toList();
         assertThat(fieldNames).noneMatch(name -> {
             String lower = name.toLowerCase();

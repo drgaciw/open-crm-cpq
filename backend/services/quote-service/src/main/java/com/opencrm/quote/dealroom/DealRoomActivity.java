@@ -16,6 +16,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class DealRoomActivity extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -3595278675377805993L;
 
     @Column(name = "quote_id", nullable = false, updatable = false)
     private Long quoteId;

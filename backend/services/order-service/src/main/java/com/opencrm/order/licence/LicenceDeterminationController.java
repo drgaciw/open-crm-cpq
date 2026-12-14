@@ -30,7 +30,7 @@ import java.util.UUID;
  * zero-controller under the default {@code opencrm.saga.enabled=false} hold.
  */
 @RestController
-@RequestMapping(LicenceDeterminationSecurityConfiguration.BASE_PATH)
+@RequestMapping(LicenceDeterminationSecurityConfiguration.BASE_PATH + "/{orderId}/licence")
 @ConditionalOnProperty(name = "opencrm.saga.enabled", havingValue = "true")
 public class LicenceDeterminationController {
 
@@ -40,13 +40,13 @@ public class LicenceDeterminationController {
         this.licenseDeterminationService = licenseDeterminationService;
     }
 
-    @GetMapping("/{orderId}/licence")
+    @GetMapping
     public ApiResponse<OrderLicenceDetermination> getLicenceRequirement(@PathVariable("orderId") UUID orderId) {
         String tenantId = requireVerifiedTenant();
         return ApiResponse.success(licenseDeterminationService.getLicenseRequirement(tenantId, orderId));
     }
 
-    @PostMapping("/{orderId}/licence/determine")
+    @PostMapping("/determine")
     public ApiResponse<OrderLicenceDetermination> determineLicence(
             @PathVariable("orderId") UUID orderId,
             @RequestBody DetermineLicencePayload payload) {
@@ -63,7 +63,7 @@ public class LicenceDeterminationController {
         ));
     }
 
-    @PostMapping("/{orderId}/licence/clear")
+    @PostMapping("/clear")
     public ApiResponse<OrderLicenceDetermination> recordClearance(
             @PathVariable("orderId") UUID orderId,
             @RequestBody ClearLicencePayload payload) {

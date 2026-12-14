@@ -1,0 +1,24 @@
+{
+  "properties": [
+    {"name": "opencrm.jev.api-key", "type": "java.lang.String", "description": "API key supplied to the configured Jev transport."},
+    {"name": "opencrm.jev.base-url", "type": "java.lang.String"},
+    {"name": "opencrm.jev.daily-call-budget", "type": "java.lang.Integer"},
+    {"name": "opencrm.jev.discount-tier-shadow.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.jev.discount-tier-shadow.min-confidence", "type": "java.lang.Double"},
+    {"name": "opencrm.jev.discount-tier-shadow.rubric-version", "type": "java.lang.String"},
+    {"name": "opencrm.jev.duplicate-hints.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.jev.duplicate-hints.min-confidence", "type": "java.lang.Double"},
+    {"name": "opencrm.jev.duplicate-hints.pii-mode", "type": "com.opencrm.jev.JevProperties$DuplicateHints$PiiMode"},
+    {"name": "opencrm.jev.duplicate-hints.rubric-version", "type": "java.lang.String"},
+    {"name": "opencrm.jev.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.jev.lead-score.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.jev.lead-score.min-confidence", "type": "java.lang.Double"},
+    {"name": "opencrm.jev.lead-score.rubric-version", "type": "java.lang.String"},
+    {"name": "opencrm.jev.model", "type": "java.lang.String"},
+    {"name": "opencrm.jev.quote-tier-suggestion.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.jev.quote-tier-suggestion.min-confidence", "type": "java.lang.Double"},
+    {"name": "opencrm.jev.quote-tier-suggestion.rubric-version", "type": "java.lang.String"},
+    {"name": "opencrm.jev.transport", "type": "java.lang.String"},
+    {"name": "opencrm.jev.wire-format", "type": "com.opencrm.jev.transport.JevWireFormat"}
+  ]
+}

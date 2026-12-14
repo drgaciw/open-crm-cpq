@@ -79,7 +79,7 @@ public final class DealRegistrationDtos {
                 return List.of();
             }
             return Arrays.stream(raw.split(","))
-                    .map(String::trim)
+                    .map(text -> text.trim())
                     .filter(s -> !s.isEmpty())
                     .map(UUID::fromString)
                     .toList();

@@ -117,11 +117,11 @@ class FailClosedEligibilityGateAndRecommendationTest {
         assertThat(result.eligibilityRevision()).isEqualTo("elig-rev-1");
         assertThat(result.totalEligibleCount()).isEqualTo(2);
         assertThat(result.recommendations())
-                .extracting(RecommendedProductDto::productId)
+                .extracting(product -> product.productId())
                 .containsExactly("sku-eligible-a", "sku-eligible-b")
                 .doesNotContain("sku-restricted-top");
         assertThat(result.alternatives())
-                .extracting(RecommendedProductDto::productId)
+                .extracting(product -> product.productId())
                 .containsExactly("sku-eligible-b")
                 .doesNotContain("sku-restricted-top");
         assertThat(result.recommendations())
@@ -224,6 +224,7 @@ class FailClosedEligibilityGateAndRecommendationTest {
 
     @Test
     @DisplayName("FailClosedEligibilityGate is the @Primary @Component default and PermissiveEligibilityGate is non-default")
+    @SuppressWarnings("deprecation") // Verify that the legacy gate stays deprecated and outside Spring.
     void failClosedIsDefaultSpringBean() {
         assertThat(FailClosedEligibilityGate.class.isAnnotationPresent(Component.class)).isTrue();
         assertThat(FailClosedEligibilityGate.class.isAnnotationPresent(Primary.class)).isTrue();

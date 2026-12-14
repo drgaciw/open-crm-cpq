@@ -22,6 +22,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class RuleSet extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 1955180629496265501L;
 
     @Column(name = "name", nullable = false)
     private String name;

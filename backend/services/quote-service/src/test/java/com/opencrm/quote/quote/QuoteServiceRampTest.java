@@ -99,10 +99,10 @@ class QuoteServiceRampTest {
         when(quoteRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(quote));
         when(quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L)).thenReturn(List.of(line));
         when(quoteRepository.save(quote)).thenReturn(quote);
-        when(quoteMapper.toDto(quote)).thenAnswer(inv -> QuoteDto.builder()
+        when(quoteMapper.toDto(quote)).thenAnswer(_ -> QuoteDto.builder()
                 .rampScheduleStale(quote.isRampScheduleStale())
                 .build());
-        doAnswer(inv -> {
+        doAnswer(_ -> {
             quote.setDurationInMonths(24);
             return null;
         }).when(quoteMapper).updateEntity(any(QuoteUpdateRequest.class), any(Quote.class));
@@ -147,11 +147,11 @@ class QuoteServiceRampTest {
     void unchangedContextAndEmptyScheduleStayCurrent() {
         Quote named = quote(QuoteStatus.DRAFT, 12);
         named.setId(2L);
-        QuoteLineItem namedLine = lineWithStep(named, 12);
+        lineWithStep(named, 12);
         when(quoteRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(named));
         when(quoteRepository.save(named)).thenReturn(named);
         when(quoteMapper.toDto(named)).thenReturn(QuoteDto.builder().build());
-        doAnswer(inv -> {
+        doAnswer(_ -> {
             named.setName("Renamed");
             return null;
         }).when(quoteMapper).updateEntity(any(QuoteUpdateRequest.class), any(Quote.class));
@@ -174,7 +174,7 @@ class QuoteServiceRampTest {
         when(quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L)).thenReturn(List.of(flat));
         when(quoteRepository.save(bare)).thenReturn(bare);
         when(quoteMapper.toDto(bare)).thenReturn(QuoteDto.builder().build());
-        doAnswer(inv -> {
+        doAnswer(_ -> {
             bare.setDurationInMonths(24);
             return null;
         }).when(quoteMapper).updateEntity(any(QuoteUpdateRequest.class), any(Quote.class));
@@ -256,7 +256,7 @@ class QuoteServiceRampTest {
         when(quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L)).thenReturn(List.of(line));
         when(productServiceClient.validateConfiguration(List.of(10L))).thenReturn(ConfigurationValidationResult.ok());
         when(quoteRepository.save(quote)).thenReturn(quote);
-        when(quoteMapper.toDto(quote)).thenAnswer(inv -> QuoteDto.builder()
+        when(quoteMapper.toDto(quote)).thenAnswer(_ -> QuoteDto.builder()
                 .status(quote.getStatus())
                 .rampScheduleStale(quote.isRampScheduleStale())
                 .build());
@@ -298,7 +298,6 @@ class QuoteServiceRampTest {
         when(quoteLineItemRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L)).thenReturn(List.of(source));
         AtomicLong nextId = new AtomicLong(1000L);
         when(quoteLineItemRepository.saveAll(any())).thenAnswer(inv -> {
-            @SuppressWarnings("unchecked")
             List<QuoteLineItem> items = inv.getArgument(0);
             for (QuoteLineItem item : items) {
                 item.setId(nextId.getAndIncrement());
@@ -505,7 +504,7 @@ class QuoteServiceRampTest {
                 .thenReturn(List.of(line));
         when(quoteRepository.save(quote)).thenReturn(quote);
         when(quoteMapper.toDto(quote)).thenReturn(QuoteDto.builder().build());
-        doAnswer(inv -> {
+        doAnswer(_ -> {
             mutation.run();
             return null;
         }).when(quoteMapper).updateEntity(any(QuoteUpdateRequest.class), any(Quote.class));

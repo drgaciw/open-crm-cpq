@@ -3,6 +3,7 @@ package com.opencrm.quote.quote;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
+import com.opencrm.common.entity.BaseEntity;
 import com.opencrm.common.event.NonRetryableEventException;
 import com.opencrm.common.event.dto.SubscriptionRenewalEligibleEvent;
 import com.opencrm.common.exception.BusinessException;
@@ -88,8 +89,8 @@ public class QuoteContinuationService {
 
     @Transactional(readOnly=true)
     public QuoteContinuationPolicy.Plan preview(QuoteContinuationRequest request) {
-        requireEnabled();
-        if (request != null && request.isStartFromScratch()) {
+        requireRequest(request);
+        if (request.isStartFromScratch()) {
             validateStartFromScratch(request, false);
             schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
             SubscriptionScheduleView target = schedules.byNumber(request.getTargetSubscriptionNumber());
@@ -106,15 +107,15 @@ public class QuoteContinuationService {
 
     @Transactional(readOnly = true)
     public QuoteContinuationPolicy.MultiLinePlan previewMultiLine(QuoteContinuationRequest request) {
-        requireEnabled();
+        requireRequest(request);
         schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
         return QuoteContinuationPolicy.planMultiLine(request, schedules.byNumber(request.getTargetSubscriptionNumber()));
     }
 
     @Transactional
     public QuoteDto author(QuoteContinuationRequest request) {
-        requireEnabled();
-        if (request != null && request.isStartFromScratch()) {
+        requireRequest(request);
+        if (request.isStartFromScratch()) {
             validateStartFromScratch(request, false);
             schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
             var target = schedules.byNumber(request.getTargetSubscriptionNumber());
@@ -130,8 +131,8 @@ public class QuoteContinuationService {
     }
 
     QuoteDto authorWithoutContinuationAudit(QuoteContinuationRequest request) {
-        requireEnabled();
-        if (request != null && request.isStartFromScratch()) {
+        requireRequest(request);
+        if (request.isStartFromScratch()) {
             validateStartFromScratch(request, true);
         }
         schedules.requireVisibleToCaller(request.getTargetSubscriptionNumber());
@@ -178,7 +179,7 @@ public class QuoteContinuationService {
     private QuoteDto authorMultiLine(QuoteContinuationRequest request, SubscriptionScheduleView target) {
         QuoteContinuationPolicy.MultiLinePlan multiPlan = QuoteContinuationPolicy.planMultiLine(request, target);
         List<SubscriptionScheduleView.Line> tenantSources = multiPlan.lines().stream()
-                .map(QuoteContinuationPolicy.PlannedLine::sourceSubscriptionLineUuid)
+                .map(plannedLine -> plannedLine.sourceSubscriptionLineUuid())
                 .filter(Objects::nonNull)
                 .map(uuid -> QuoteContinuationPolicy.sourceByUuid(uuid, target))
                 .toList();
@@ -269,9 +270,9 @@ public class QuoteContinuationService {
         Set<String> sold = new HashSet<>();
         for (SubscriptionScheduleView.Line source : sources) {
             sold.add(lines.findByUuid(source.getAcceptedLineUuid())
-                    .map(QuoteLineItem::getQuote)
+                    .map(quoteLineItem -> quoteLineItem.getQuote())
                     .filter(quote -> Objects.equals(customerId, quote.getCustomerExternalId()))
-                    .map(Quote::getTenantId)
+                    .map(item -> item.getTenantId())
                     .filter(tenant -> !tenant.isBlank())
                     .orElse(null));
         }
@@ -353,7 +354,7 @@ public class QuoteContinuationService {
 
     private int exitQuantity(SubscriptionScheduleView.Line source) {
         List<SubscriptionScheduleView.Period> open = source.getPeriods().stream().filter(period -> period != null && !period.isRetired())
-                .sorted(Comparator.comparing(SubscriptionScheduleView.Period::getEndDate, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+                .sorted(Comparator.comparing((SubscriptionScheduleView.Period item) -> item.getEndDate(), Comparator.nullsLast(Comparator.naturalOrder()))).toList();
         Integer quantity = open.isEmpty() ? null : open.getLast().getQuantity();
         if (quantity == null || quantity < 1)
             throw new NonRetryableEventException("Renewal draft source has no positive exit quantity");
@@ -361,9 +362,9 @@ public class QuoteContinuationService {
     }
 
     private Optional<Quote> liveRenewal(String subscriptionNumber, LocalDate start) {
-        PageRequest page = PageRequest.of(0, 50, Sort.by("id"));
+        PageRequest page = PageRequest.of(0, 50, Sort.by(BaseEntity.Fields.id));
         while (true) {
-            var candidates = quotes.findAll((root, query, cb) -> cb.and(
+            var candidates = quotes.findAll((root, _, cb) -> cb.and(
                 cb.isFalse(root.get("deleted")),
                 cb.equal(root.get("dealType"), DealType.RENEWAL),
                 cb.or(cb.equal(root.get("continuationOperation"), QuoteContinuationRequest.Operation.RENEWAL),
@@ -639,7 +640,7 @@ public class QuoteContinuationService {
         List<QuoteLineItem> live = items == null ? List.of() : items.stream()
                 .filter(l -> !l.isDeleted())
                 .sorted(Comparator.comparing((QuoteLineItem l) -> l.getLineNumber() == null ? Integer.MAX_VALUE : l.getLineNumber())
-                        .thenComparingInt(QuoteLineItem::getSortOrder))
+                        .thenComparingInt(quoteLineItem -> quoteLineItem.getSortOrder()))
                 .toList();
         List<QuoteLineItem> recurring = live.stream().filter(AcceptedRampSnapshots::recurring).toList();
         if (live.size() != multiPlan.lines().size() || recurring.size() != multiPlan.lines().size()) {
@@ -886,6 +887,13 @@ public class QuoteContinuationService {
         return assetRenewals;
     }
     private boolean sameAmount(BigDecimal left,BigDecimal right) {return left != null && right != null && left.compareTo(right)==0;}
+    private void requireRequest(QuoteContinuationRequest request) {
+        requireEnabled();
+        if (request == null) {
+            throw invalid("A subscription continuation request is required");
+        }
+    }
+
     private void requireEnabled() { if (!properties.isEnabled()) throw RampScheduleException.notSupported(); }
     private String write(Object value) {
         try { return json.writeValueAsString(value); }

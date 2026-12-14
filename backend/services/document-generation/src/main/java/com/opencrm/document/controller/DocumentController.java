@@ -17,32 +17,32 @@ import java.util.List;
  * API boundary exposes {@link DocumentGenerationJobDto} only — never the JPA entity.
  */
 @RestController
-@RequestMapping("/api/v1/documents")
+@RequestMapping("/api/v1/documents/jobs")
 @RequiredArgsConstructor
 @Tag(name = "Document Generation", description = "Async document generation and job tracking endpoints")
 public class DocumentController {
 
     private final DocumentGenerationService documentGenerationService;
 
-    @GetMapping("/jobs/{id}")
+    @GetMapping("/{id}")
     @Operation(summary = "Get document generation job by ID")
     public ApiResponse<DocumentGenerationJobDto> getJobById(@PathVariable Long id) {
         return ApiResponse.success(documentGenerationService.getJobById(id));
     }
 
-    @GetMapping("/jobs/quote/{quoteId}")
+    @GetMapping("/quote/{quoteId}")
     @Operation(summary = "List document generation jobs for a quote")
     public ApiResponse<List<DocumentGenerationJobDto>> getJobsByQuote(@PathVariable String quoteId) {
         return ApiResponse.success(documentGenerationService.getJobsByQuote(quoteId));
     }
 
-    @GetMapping("/jobs/status/{status}")
+    @GetMapping("/status/{status}")
     @Operation(summary = "List document generation jobs by status")
     public ApiResponse<List<DocumentGenerationJobDto>> getJobsByStatus(@PathVariable JobStatus status) {
         return ApiResponse.success(documentGenerationService.getJobsByStatus(status));
     }
 
-    @PostMapping("/jobs/{id}/retry")
+    @PostMapping("/{id}/retry")
     @Operation(summary = "Retry a failed document generation job")
     public ApiResponse<DocumentGenerationJobDto> retryJob(@PathVariable Long id) {
         DocumentGenerationJobDto job = documentGenerationService.retryJob(id);

@@ -129,7 +129,7 @@ class ApprovalRoutingRoleSecurityTest {
     static class ProbeApp {
         @Bean
         RouterFunction<ServerResponse> catchAllProbe() {
-            return RouterFunctions.route(RequestPredicates.all(), request -> ServerResponse.ok().body("ok"));
+            return RouterFunctions.route(RequestPredicates.all(), _ -> ServerResponse.ok().body("ok"));
         }
     }
 
@@ -162,7 +162,7 @@ class ApprovalRoutingRoleSecurityTest {
     private static List<Route> all() {
         return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, INTERNAL_VERIFY,
                         MATRIX_ADMIN, ANALYTICS_READS, DECISION_INBOX, DECIDERS)
-                .flatMap(List::stream).toList();
+                .flatMap(list -> list.stream()).toList();
     }
 
     private static String user(String... roles) {
@@ -342,6 +342,6 @@ class ApprovalRoutingRoleSecurityTest {
 
     /** The inventory the drift guard ({@link ApprovalRoutingRouteInventoryTest}) compares the mapped routes with. */
     static List<String> declaredRoutes() {
-        return all().stream().map(Route::toString).toList();
+        return all().stream().map(route -> route.toString()).toList();
     }
 }

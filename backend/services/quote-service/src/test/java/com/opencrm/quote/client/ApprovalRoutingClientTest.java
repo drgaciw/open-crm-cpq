@@ -4,7 +4,6 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.CurrentActor;
 import com.opencrm.security.test.TestCallers;
-import com.opencrm.security.test.TestTokens;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -12,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -134,7 +134,7 @@ class ApprovalRoutingClientTest {
                           {"id":2,"quoteId":"42","status":"APPROVED","approvalTier":"DEAL_DESK"},
                           {"id":3,"quoteId":"42","status":"REJECTED","approvalTier":"CFO"}]}
                         """, MediaType.APPLICATION_JSON));
-        assertThat(client.getByQuoteId(42L)).extracting(RoutingApprovalDto::getStatus)
+        assertThat(client.getByQuoteId(42L)).extracting(routingApproval -> routingApproval.getStatus())
                 .containsExactly("PENDING", "APPROVED", "REJECTED");
     }
 
@@ -177,7 +177,7 @@ class ApprovalRoutingClientTest {
                 .andExpect(content().json("""
                         {"quoteId":"42","tier":"DEAL_DESK","reason":"Quote approval submitted via BFF",
                          "actingUserId":"%s","quoteTenantId":"tenant-1"}
-                        """.formatted(alice), true))
+                        """.formatted(alice), JsonCompareMode.STRICT))
                 .andRespond(withSuccess("""
                         {
                           "success": true,
@@ -214,7 +214,7 @@ class ApprovalRoutingClientTest {
                         {"quoteId":"42","tier":"SALES_VP","reason":"Ramp governance",
                          "pricingFingerprint":"%s","governingPeriod":2,"actingUserId":"%s",
                          "quoteTenantId":"tenant-1"}
-                        """.formatted(fingerprint, alice), true))
+                        """.formatted(fingerprint, alice), JsonCompareMode.STRICT))
                 .andRespond(withSuccess("""
                         {"success":true,"data":{"id":9002,"quoteId":"42","status":"PENDING",
                          "approvalTier":"SALES_VP","pricingFingerprint":"%s","governingPeriod":2}}
@@ -324,14 +324,14 @@ class ApprovalRoutingClientTest {
                           {"id":2,"approvalId":7,"quoteId":"42","kind":"COMMENT","commentId":100,"quoteVersion":4,"body":"try 12 percent"}]}
                         """, MediaType.APPLICATION_JSON));
 
-        assertThat(client.getApprovalHistory(42L)).extracting(RoutingApprovalHistoryEntry::getKind)
+        assertThat(client.getApprovalHistory(42L)).extracting(routingApprovalHistoryEntry -> routingApprovalHistoryEntry.getKind())
                 .containsExactly("ESCALATED", "COMMENT");
     }
     @Test
     void keyedSubmissionSendsKeyAsHeaderNotPayload() {
         submitServer.expect(requestTo("http://routing.test/api/v1/approvals"))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("Idempotency-Key", "quote-submit:42:v7"))
-                .andExpect(content().json("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\",\"reason\":null,\"actingUserId\":\"" + alice + "\",\"quoteTenantId\":\"tenant-1\"}", true))
+                .andExpect(content().json("{\"quoteId\":\"42\",\"tier\":\"DEAL_DESK\",\"reason\":null,\"actingUserId\":\"" + alice + "\",\"quoteTenantId\":\"tenant-1\"}", JsonCompareMode.STRICT))
                 .andRespond(withSuccess("{\"success\":true,\"data\":{\"id\":9001,\"quoteId\":\"42\",\"status\":\"PENDING\"}}", MediaType.APPLICATION_JSON));
         assertThat(client.submit(RoutingApprovalSubmitRequest.builder().quoteId("42").tier("DEAL_DESK")
                 .idempotencyKey("quote-submit:42:v7").build()).getId()).isEqualTo(9001L);
@@ -348,14 +348,14 @@ class ApprovalRoutingClientTest {
                         """, MediaType.APPLICATION_JSON));
         submitServer.expect(requestTo("http://routing.test/api/v1/amendment-approvals/9/approve?actingUserId=vp-oid"))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().json("{\"comment\":\"approved\",\"reason\":null}", true))
+                .andExpect(content().json("{\"comment\":\"approved\",\"reason\":null}", JsonCompareMode.STRICT))
                 .andRespond(withSuccess("""
                         {"success":true,"data":{"id":9,"quoteId":"7","approvalType":"CONTRACT_MODIFICATION",
                          "status":"APPROVED","approvalTier":"SALES_VP","approverId":"vp-oid"}}
                         """, MediaType.APPLICATION_JSON));
         submitServer.expect(requestTo("http://routing.test/api/v1/amendment-approvals/9/reject?actingUserId=vp-oid"))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(content().json("{\"comment\":\"needs revision\",\"reason\":\"margin\"}", true))
+                .andExpect(content().json("{\"comment\":\"needs revision\",\"reason\":\"margin\"}", JsonCompareMode.STRICT))
                 .andRespond(withSuccess("""
                         {"success":true,"data":{"id":9,"quoteId":"7","approvalType":"CONTRACT_MODIFICATION",
                          "status":"REJECTED","approvalTier":"SALES_VP","approverId":"vp-oid"}}
@@ -365,7 +365,7 @@ class ApprovalRoutingClientTest {
         AmendmentRoutingView approved = client.approveAmendment(9L, "approved", "vp-oid");
         AmendmentRoutingView rejected = client.rejectAmendment(9L, "margin", "needs revision", "vp-oid");
 
-        assertThat(listed).extracting(AmendmentRoutingView::getId).containsExactly(9L);
+        assertThat(listed).extracting(amendmentRoutingView -> amendmentRoutingView.getId()).containsExactly(9L);
         assertThat(approved.getStatus()).isEqualTo("APPROVED");
         assertThat(rejected.getStatus()).isEqualTo("REJECTED");
     }

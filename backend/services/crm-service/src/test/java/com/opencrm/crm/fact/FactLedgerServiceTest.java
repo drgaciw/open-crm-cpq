@@ -232,7 +232,7 @@ class FactLedgerServiceTest {
 
         List<FactResponse> proposals = service.listProposals(FactSubjectType.CONTACT, 4L, TENANT);
 
-        assertThat(proposals).extracting(FactResponse::getStatus)
+        assertThat(proposals).extracting(factResponse -> factResponse.getStatus())
                 .containsExactly(FactStatus.PROPOSED, FactStatus.UNRESOLVED);
         assertThat(FactStatus.inbox()).doesNotContain(FactStatus.PROVENANCE, FactStatus.APPLIED);
         verify(recordFields).requireSubject(FactSubjectType.CONTACT, 4L, TENANT);

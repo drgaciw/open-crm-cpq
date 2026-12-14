@@ -82,7 +82,7 @@ public final class HybridMigrationPolicy {
             }
             Member member = new Member(index, product.getExternalId(), product.getProductType(), product.getCurrency(),
                     pairId, role, start, months, book, entitlement(line.getSchedule(), context.getDurationInMonths(), role));
-            groups.computeIfAbsent(pairId, ignored -> new ArrayList<>()).add(member);
+            groups.computeIfAbsent(pairId, _ -> new ArrayList<>()).add(member);
         }
         List<Pair> pairs = new ArrayList<>();
         for (List<Member> members : groups.values()) {
@@ -98,7 +98,7 @@ public final class HybridMigrationPolicy {
                 int start = Math.max(left.start, right.start), end = Math.min(left.end, right.end);
                 if (start < end) overlap.add(new Interval(start, end));
             }
-            overlap.sort(Comparator.comparingInt(Interval::start));
+            overlap.sort(Comparator.comparingInt((Interval item) -> item.start()));
             List<Interval> merged = new ArrayList<>();
             for (Interval interval : overlap) {
                 if (!merged.isEmpty() && interval.start <= merged.getLast().end) {

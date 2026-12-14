@@ -28,7 +28,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -100,11 +100,11 @@ class ArchivePurgeSuppressionIntegrationTest extends BaseIntegrationTest {
         assertThat(rollbackSql).doesNotContainIgnoringCase("CASCADE");
         assertThat(rollbackSql).doesNotContainIgnoringCase("SET search_path");
 
-        try (PostgreSQLContainer<?> isolatedDb = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("opencrm_v29_test")
+        try (PostgreSQLContainer isolatedDb = new PostgreSQLContainer("postgres:16-alpine")) {
+            isolatedDb.withDatabaseName("opencrm_v29_test")
                 .withUsername("test")
                 .withPassword("test")
-                .withInitScript("db/init-test.sql")) {
+                .withInitScript("db/init-test.sql");
             isolatedDb.start();
 
             Flyway initialFlyway = Flyway.configure()

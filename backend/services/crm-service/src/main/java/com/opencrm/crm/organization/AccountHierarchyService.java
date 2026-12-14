@@ -74,7 +74,7 @@ public class AccountHierarchyService {
 
     /** All parent writes and deletes serialize before reading hierarchy state. */
     void lockHierarchy() {
-        jdbc.query("select pg_advisory_xact_lock(?)", rs -> null, HIERARCHY_LOCK);
+        jdbc.query("select pg_advisory_xact_lock(?)", _ -> null, HIERARCHY_LOCK);
     }
 
     void flushAfterLock() { entityManager.flush(); }
@@ -134,7 +134,7 @@ public class AccountHierarchyService {
                 .decidedAt(decidedAt)
                 .build());
         List<String> ancestorIds = ancestorsNearestFirst.stream()
-                .map(Organization::getUuid)
+                .map(organization -> organization.getUuid())
                 .toList();
         outboxEventPublisher.publish(
                 "Organization",
@@ -203,7 +203,7 @@ public class AccountHierarchyService {
         }
         chain.add(toNode(organization));
         List<String> ancestorIds = ancestorsNearestFirst.stream()
-                .map(Organization::getUuid)
+                .map(item -> item.getUuid())
                 .toList();
         List<AccountHierarchyNodeDto> ancestorNodes = chain.subList(0, chain.size() - 1);
         List<AccountHierarchyNodeDto> children = organizationRepository

@@ -64,14 +64,16 @@ public abstract class AbstractCpqAgent implements CpqAgent {
             }
             """;
 
-    @Autowired
     private LlmAdapter llmAdapter;
-
-    @Autowired
     private AgentAuditLogger auditLogger;
+    private ObjectMapper objectMapper;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    final void wireAgentServices(LlmAdapter llmAdapter, AgentAuditLogger auditLogger, ObjectMapper objectMapper) {
+        this.llmAdapter = llmAdapter;
+        this.auditLogger = auditLogger;
+        this.objectMapper = objectMapper;
+    }
 
     // -------------------------------------------------------------------------
     // Abstract contract — subclasses must implement

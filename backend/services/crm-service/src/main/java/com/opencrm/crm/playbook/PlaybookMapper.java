@@ -11,12 +11,12 @@ public final class PlaybookMapper {
 
     private static final Comparator<PlaybookStep> STEP_ORDER = Comparator
             .comparingInt((PlaybookStep step) -> step.getStage() == null ? Integer.MAX_VALUE : step.getStage().ordinal())
-            .thenComparingInt(PlaybookStep::getSortOrder)
-            .thenComparing(PlaybookStep::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+            .thenComparingInt(playbookStep -> playbookStep.getSortOrder())
+            .thenComparing(playbookStep -> playbookStep.getId(), Comparator.nullsLast(Comparator.naturalOrder()));
 
     private static final Comparator<PlaybookQuestion> QUESTION_ORDER = Comparator
-            .comparingInt(PlaybookQuestion::getSortOrder)
-            .thenComparing(PlaybookQuestion::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+            .comparingInt((PlaybookQuestion playbookQuestion) -> playbookQuestion.getSortOrder())
+            .thenComparing(playbookQuestion -> playbookQuestion.getId(), Comparator.nullsLast(Comparator.naturalOrder()));
 
     private PlaybookMapper() {
     }

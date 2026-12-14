@@ -13,12 +13,12 @@ class AssetCreationEntitlementLinkedTest {
     void activationLinksEntitlementIdWhenLookupReturnsOne() throws Exception {
         var event = AssetActivationTestSupport.fixture();
         AssetActivationTestSupport world = AssetActivationTestSupport.open(
-                contractLineId -> Optional.of("ent-drg-700"));
+                _ -> Optional.of("ent-drg-700"));
 
         world.subscriptions.apply(event);
 
         assertThat(world.assets.values()).singleElement()
-                .extracting(Asset::getEntitlementId)
+                .extracting(item -> item.getEntitlementId())
                 .isEqualTo("ent-drg-700");
         assertThat(world.createdEvents()).singleElement()
                 .extracting(created -> created.entitlementId())

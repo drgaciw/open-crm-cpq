@@ -30,6 +30,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class PolicyException extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -6838527222245696318L;
 
     @Column(name = "tenant_id", nullable = false, length = 128, updatable = false)
     private String tenantId;

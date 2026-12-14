@@ -76,7 +76,7 @@ class SubscriptionDetailServiceTest {
 
         assertThat(dto.getId()).isEqualTo(7L);
         assertThat(dto.getSubscriptionNumber()).isEqualTo("SUB-7");
-        assertThat(dto.getLines()).extracting(SubscriptionLineDto::acceptedLineUuid)
+        assertThat(dto.getLines()).extracting(subscriptionLine -> subscriptionLine.acceptedLineUuid())
                 .containsExactly("line-a", "line-b");
         SubscriptionLineDto a = dto.getLines().get(0);
         assertThat(a.contractLineId()).isEqualTo(CANONICAL_LINE);

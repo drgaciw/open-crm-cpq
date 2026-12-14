@@ -7,6 +7,8 @@ import java.util.List;
 
 /** Structured validation exception returning every field/question constraint violation without mutating state. */
 public class DecisionValidationException extends RuntimeException {
+    @java.io.Serial
+    private static final long serialVersionUID = -2776664658080640595L;
 
     private final HttpStatus status;
     private final String errorCode;

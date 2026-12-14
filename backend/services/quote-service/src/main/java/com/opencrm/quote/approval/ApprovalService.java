@@ -16,7 +16,6 @@ import com.opencrm.quote.quote.QuoteStatus;
 import com.opencrm.quote.quote.QuoteTenantResolver;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -95,7 +94,7 @@ public class ApprovalService {
     public QuotePolicyEvaluationResponse evaluatePolicy(Long quoteId) {
         requireSeller();
         // A user without a tenant is refused as before, whatever the principal type (DRG-962).
-        SecurityUtils.getCurrentUser().map(UserContext::getTenantId).filter(value -> !value.isBlank())
+        SecurityUtils.getCurrentUser().map(userContext -> userContext.getTenantId()).filter(value -> !value.isBlank())
                 .orElseThrow(() -> new BusinessException(
                         "Tenant identity is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED"));
         // 404 for a missing, another tenant's, or untenanted quote (DRG-962), as on the core quote routes.
@@ -457,7 +456,7 @@ public class ApprovalService {
         }
         try {
             return quoteRepository.findByIdAndDeletedFalse(parseQuoteId(remote.getQuoteId()))
-                    .map(Quote::getVersion)
+                    .map(item -> item.getVersion())
                     .orElse(null);
         } catch (BusinessException ex) {
             return null;

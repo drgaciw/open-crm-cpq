@@ -21,7 +21,7 @@ public class AttributeValueValidator {
     private static final Pattern MONEY = Pattern.compile("-?\\d{1,15}(?:\\.\\d{1,4})? ([A-Z]{3})");
 
     private static final Set<String> CURRENCY_CODES = Currency.getAvailableCurrencies().stream()
-            .map(Currency::getCurrencyCode)
+            .map(item -> item.getCurrencyCode())
             .collect(Collectors.toUnmodifiableSet());
 
     public void validate(ProductAttribute attribute, String value) {
@@ -54,7 +54,7 @@ public class AttributeValueValidator {
             );
         }
         Set<String> allowed = Arrays.stream(attribute.getEnumValues().split(","))
-                .map(String::trim)
+                .map(text -> text.trim())
                 .filter(s -> !s.isEmpty())
                 .collect(Collectors.toSet());
         if (!allowed.contains(value)) {

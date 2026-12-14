@@ -1,7 +1,5 @@
 package com.opencrm.quote.approval;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.config.GlobalExceptionHandler;
 import com.opencrm.quote.quote.Quote;
@@ -26,8 +24,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -36,7 +32,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.List;
 import java.util.Optional;
@@ -63,7 +58,7 @@ class QuotePolicyEvaluationEndpointTest {
     @EnableWebMvc
     @ImportAutoConfiguration({OpenCrmSecurityAutoConfiguration.class, OpenCrmActorAutoConfiguration.class})
     @Import({TestJwtDecoderConfiguration.class, ApprovalController.class, GlobalExceptionHandler.class})
-    static class App implements WebMvcConfigurer {
+    static class App {
         @Bean QuotePoolPricing poolPricing() { return Mockito.mock(QuotePoolPricing.class); }
         @Bean
         QuoteRepository quoteRepository() {
@@ -99,12 +94,6 @@ class QuotePolicyEvaluationEndpointTest {
                 QuotePolicyEvaluation quotePolicyEvaluation) {
             return new ApprovalService(approvalRequestRepository, quoteRepository, approvalRoutingClient, true,
                     rampScheduleGuard, quotePolicyEvaluation);
-        }
-
-        @Override
-        public void extendMessageConverters(List<HttpMessageConverter<?>> converters) {
-            converters.add(0, new MappingJackson2HttpMessageConverter(
-                    new ObjectMapper().registerModule(new JavaTimeModule())));
         }
     }
 

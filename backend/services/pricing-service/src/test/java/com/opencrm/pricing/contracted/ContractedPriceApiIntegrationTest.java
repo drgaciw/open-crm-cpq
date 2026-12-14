@@ -12,7 +12,6 @@ import com.opencrm.pricing.config.PricingClockConfig;
 import com.opencrm.pricing.customer.Customer;
 import com.opencrm.pricing.customer.CustomerRepository;
 import com.opencrm.pricing.procedure.LineInputs;
-import com.opencrm.pricing.procedure.PriceElement;
 import com.opencrm.pricing.procedure.ProcedureDefinition;
 import com.opencrm.pricing.procedure.ProcedureStageType;
 import com.opencrm.pricing.procedure.WaterfallExecution;
@@ -33,7 +32,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -73,8 +72,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ContractedPriceApiIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -267,12 +269,12 @@ class ContractedPriceApiIntegrationTest {
         WaterfallExecution inside = price("ACC-CHAIN", LocalDate.of(2026, 6, 30));
         assertThat(inside.netUnitPrice()).isEqualByComparingTo("80");
         assertThat(inside.netLinePrice()).isEqualByComparingTo("800");
-        assertThat(inside.elements()).extracting(PriceElement::stage)
+        assertThat(inside.elements()).extracting(element -> element.stage())
                 .containsExactly(ProcedureStageType.LIST_PRICE, ProcedureStageType.CONTRACTED_PRICE);
 
         WaterfallExecution outside = price("ACC-CHAIN", LocalDate.of(2026, 7, 1));
         assertThat(outside.netUnitPrice()).isEqualByComparingTo("100");
-        assertThat(outside.elements()).extracting(PriceElement::stage)
+        assertThat(outside.elements()).extracting(element -> element.stage())
                 .containsExactly(ProcedureStageType.LIST_PRICE);
     }
 

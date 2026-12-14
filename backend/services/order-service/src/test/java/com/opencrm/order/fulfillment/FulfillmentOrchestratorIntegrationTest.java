@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -54,7 +54,7 @@ class FulfillmentOrchestratorIntegrationTest {
     private static final Path ROLLBACK_V1_6 = Path.of("src/main/resources/db/rollback/V1_6__drop_fulfillment_orchestrator.sql");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -81,7 +81,7 @@ class FulfillmentOrchestratorIntegrationTest {
                 .reduce("", (a, b) -> a + "\n" + b);
         assertThat(executableRollbackSql.toUpperCase()).doesNotContain("CASCADE");
 
-        try (var isolated = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var isolated = new PostgreSQLContainer("postgres:16-alpine")) {
             isolated.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(isolated.getJdbcUrl(), isolated.getUsername(), isolated.getPassword())

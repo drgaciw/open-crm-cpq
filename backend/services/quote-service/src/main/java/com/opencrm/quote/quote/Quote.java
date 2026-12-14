@@ -28,6 +28,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class Quote extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 4437536441915114515L;
 
     @Column(name = "quote_number", nullable = false, unique = true, length = 50)
     private String quoteNumber;

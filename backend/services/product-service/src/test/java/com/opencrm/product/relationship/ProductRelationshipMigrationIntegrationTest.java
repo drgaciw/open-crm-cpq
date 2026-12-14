@@ -75,11 +75,14 @@ class ProductRelationshipMigrationIntegrationTest {
     private static final String TENANT_A = "11111111-1111-4111-8111-111111111111";
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig()
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig()
                     .withMemory(256L * 1024 * 1024)
                     .withMemorySwap(256L * 1024 * 1024)
                     .withNanoCPUs(1_000_000_000L));
+    }
 
     private static AnnotationConfigApplicationContext appContext;
     private static JdbcTemplate jdbc;
@@ -313,7 +316,7 @@ class ProductRelationshipMigrationIntegrationTest {
         assertThat(resolved.disputeStatus()).isEqualTo(RelationshipDisputeStatus.RESOLVED);
 
         List<DisputeAuditResponse> trail = service.getDisputeAudit(active.id());
-        assertThat(trail).extracting(DisputeAuditResponse::eventType)
+        assertThat(trail).extracting(disputeAuditResponse -> disputeAuditResponse.eventType())
                 .containsExactly(
                         DisputeAuditEventType.DISPUTE_OPENED,
                         DisputeAuditEventType.RESOLVE_REFUSED,

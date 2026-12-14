@@ -5,9 +5,8 @@ import java.time.Instant;
 /**
  * One accept, dismiss, or automatic apply. The value is omitted: it may be an email.
  * <p>
- * TODO(BC-20-01): this is the audit hook. There is no BC-20 trail in crm-service yet.
- * {@link LoggingFactDecisionAudit} only logs. Replace that bean when the trail exists.
- * Do not drop the call.
+ * The BC-20-01 audit trail will consume this entry through {@link FactDecisionAudit}.
+ * Until then, {@link LoggingFactDecisionAudit} records the decision in the service log.
  */
 public record FactAuditEntry(
         String tenantId,

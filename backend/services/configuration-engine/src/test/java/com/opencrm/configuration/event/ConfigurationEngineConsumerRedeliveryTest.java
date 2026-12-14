@@ -34,7 +34,7 @@ class ConfigurationEngineConsumerRedeliveryTest {
         List<ConfigurationSession> store = new ArrayList<>(List.of(session(), session()));
         ConfigurationSessionRepository repository = mock(ConfigurationSessionRepository.class);
         when(repository.findByProductIdAndStatus(eq("P-1"), eq(ConfigurationStatus.IN_PROGRESS)))
-                .thenAnswer(call -> store.stream()
+                .thenAnswer(_ -> store.stream()
                         .filter(s -> s.getStatus() == ConfigurationStatus.IN_PROGRESS)
                         .collect(Collectors.toList()));
         List<Integer> savedBatchSizes = new ArrayList<>();

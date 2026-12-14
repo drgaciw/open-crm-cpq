@@ -54,9 +54,9 @@ class DocumentApplyMidLoopConflictTest {
         assertThat(result.replayed()).isFalse();
         assertThat(result.status()).isEqualTo(AmendmentDocumentStatus.PARTIALLY_APPLIED);
         assertThat(result.unitOutcomes()).extracting(
-                        ApplyResult.UnitOutcome::unitId,
-                        ApplyResult.UnitOutcome::outcome,
-                        ApplyResult.UnitOutcome::reason)
+                        unitOutcome -> unitOutcome.unitId(),
+                        unitOutcome -> unitOutcome.outcome(),
+                        unitOutcome -> unitOutcome.reason())
                 .containsExactly(
                         tuple(1, ApplicationUnitStatus.APPLIED.name(), null),
                         tuple(2, ApplicationUnitStatus.BLOCKED.name(), "DIGEST_CONFLICT"),
@@ -80,7 +80,7 @@ class DocumentApplyMidLoopConflictTest {
         assertThat(fixture.events.stream().filter(event -> "DIGEST_CONFLICT".equals(event.reasonCode()))).hasSize(1);
         assertThat(fixture.events.stream()
                 .filter(event -> DocumentApplyOrchestrator.EVENT_UNIT_APPLIED.equals(event.eventType()))
-                .map(AmendmentEventAppend::unitNo)).containsExactly(1, 3);
+                .map(amendmentEventAppend -> amendmentEventAppend.unitNo())).containsExactly(1, 3);
         assertThat(fixture.eventsOfType(DocumentApplyOrchestrator.EVENT_DOCUMENT_PARTIAL)).isEqualTo(1);
         assertThat(fixture.eventsOfType(DocumentApplyOrchestrator.EVENT_REFUSED)).isZero();
         assertThat(fixture.meters.counter(DocumentApplyOrchestrator.ALERT_METRIC, "status", "PARTIALLY_APPLIED").count())
@@ -149,8 +149,8 @@ class DocumentApplyMidLoopConflictTest {
         List<AmendmentEventAppend> chain = fixture.events.stream()
                 .filter(event -> DocumentApplyOrchestrator.EVENT_UNIT_BLOCKED.equals(event.eventType()))
                 .toList();
-        assertThat(chain).extracting(AmendmentEventAppend::unitNo, AmendmentEventAppend::reasonCode,
-                        AmendmentEventAppend::documentId)
+        assertThat(chain).extracting(amendmentEventAppend -> amendmentEventAppend.unitNo(), amendmentEventAppend -> amendmentEventAppend.reasonCode(),
+                        amendmentEventAppend -> amendmentEventAppend.documentId())
                 .containsExactly(
                         tuple(1, "DIGEST_CONFLICT", fixture.document.getId()),
                         tuple(2, "DIGEST_CONFLICT", fixture.document.getId()));

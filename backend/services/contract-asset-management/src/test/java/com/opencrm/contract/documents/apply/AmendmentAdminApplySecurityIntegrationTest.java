@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -68,8 +68,11 @@ class AmendmentAdminApplySecurityIntegrationTest {
     private static final String HASH = "ab".repeat(32);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -390,7 +393,7 @@ class AmendmentAdminApplySecurityIntegrationTest {
         UUID lifecycleId = UUID.randomUUID();
         UUID quoteId = UUID.randomUUID();
         UUID customer = UUID.randomUUID();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.update("""
                     insert into contracts (id, tenant_id, contract_number, customer_account_id, term_model, start_date, end_date,
                         status, last_executed_seq, created_by)

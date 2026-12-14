@@ -43,7 +43,7 @@ public record RenewalResolveRequest(
     public RenewalUpliftRequest toUpliftRequest() {
         List<RenewalUpliftRung> mapped = rungs == null
                 ? List.of()
-                : rungs.stream().map(RenewalResolveRung::toRung).toList();
+                : rungs.stream().map(renewalResolveRung -> renewalResolveRung.toRung()).toList();
         return new RenewalUpliftRequest(
                 currency, exitNet, quantity, termMonths, pins, mapped,
                 productExternalId, region, priceBookId, unitOfMeasure);

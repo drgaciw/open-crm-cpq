@@ -73,53 +73,57 @@ class JevAdvisoryRunnerTest {
     @Test
     @DisplayName("runs immediately when there is no transaction")
     void runsWithoutTransaction() {
-        new JevAdvisoryRunner(2, executor).submitAfterCommit("lead-score", ran::incrementAndGet);
+        try (var runner = new JevAdvisoryRunner(2, executor)) {
+            runner.submitAfterCommit("lead-score", ran::incrementAndGet);
 
-        assertThat(ran).hasValue(1);
+            assertThat(ran).hasValue(1);
+        }
     }
 
     @Test
     @DisplayName("waits for commit, and a rollback schedules nothing")
     void defersUntilCommit() {
-        TransactionSynchronizationManager.initSynchronization();
-        new JevAdvisoryRunner(2, executor).submitAfterCommit("lead-score", ran::incrementAndGet);
+        try (var runner = new JevAdvisoryRunner(2, executor)) {
+            TransactionSynchronizationManager.initSynchronization();
+            runner.submitAfterCommit("lead-score", ran::incrementAndGet);
 
-        assertThat(ran).hasValue(0);
-        List<TransactionSynchronization> registered = TransactionSynchronizationManager.getSynchronizations();
-        assertThat(registered).hasSize(1);
+            assertThat(ran).hasValue(0);
+            List<TransactionSynchronization> registered = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(registered).hasSize(1);
 
-        registered.get(0).afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-        assertThat(ran).hasValue(0);
+            registered.get(0).afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            assertThat(ran).hasValue(0);
 
-        registered.get(0).afterCommit();
-        assertThat(ran).hasValue(1);
+            registered.get(0).afterCommit();
+            assertThat(ran).hasValue(1);
+        }
     }
 
     @Test
     @DisplayName("a throwing task never reaches the caller and frees its permit")
     void swallowsFailures() {
-        JevAdvisoryRunner runner = new JevAdvisoryRunner(1, executor);
+        try (var runner = new JevAdvisoryRunner(1, executor)) {
+            assertThatCode(() -> runner.submitAfterCommit("lead-score", () -> {
+                throw new IllegalStateException("boom");
+            })).doesNotThrowAnyException();
 
-        assertThatCode(() -> runner.submitAfterCommit("lead-score", () -> {
-            throw new IllegalStateException("boom");
-        })).doesNotThrowAnyException();
-
-        runner.submitAfterCommit("lead-score", ran::incrementAndGet);
-        assertThat(ran).hasValue(1);
+            runner.submitAfterCommit("lead-score", ran::incrementAndGet);
+            assertThat(ran).hasValue(1);
+        }
     }
 
     @Test
     @DisplayName("drops work when saturated instead of queueing it")
     void dropsWhenSaturated() {
-        executor.hold = true;
-        JevAdvisoryRunner runner = new JevAdvisoryRunner(1, executor);
+        try (var runner = new JevAdvisoryRunner(1, executor)) {
+            executor.hold = true;
+            runner.submitAfterCommit("lead-score", ran::incrementAndGet);
+            runner.submitAfterCommit("lead-score", ran::incrementAndGet);
 
-        runner.submitAfterCommit("lead-score", ran::incrementAndGet);
-        runner.submitAfterCommit("lead-score", ran::incrementAndGet);
-
-        assertThat(executor.parked).hasSize(1);
-        executor.parked.forEach(Runnable::run);
-        assertThat(ran).hasValue(1);
+            assertThat(executor.parked).hasSize(1);
+            executor.parked.forEach(runnable -> runnable.run());
+            assertThat(ran).hasValue(1);
+        }
     }
 
     @Test

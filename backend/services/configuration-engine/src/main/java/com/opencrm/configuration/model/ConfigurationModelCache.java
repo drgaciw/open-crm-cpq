@@ -23,7 +23,7 @@ public class ConfigurationModelCache {
         if (key.tenantId() == null) {
             return compiler.compile(productId);
         }
-        return cache.computeIfAbsent(key, k -> compiler.compile(productId));
+        return cache.computeIfAbsent(key, _ -> compiler.compile(productId));
     }
 
     public Optional<ConfigurationModel> get(String productId) {

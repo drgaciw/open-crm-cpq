@@ -198,7 +198,7 @@ public class CommercialDecisionSnapshotService {
         }
         TransactionTemplate template = new TransactionTemplate(txManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        return template.execute(status -> repository.saveAndFlush(entity));
+        return template.execute(_ -> repository.saveAndFlush(entity));
     }
 
     private Optional<CommercialDecisionSnapshot> findExistingInFreshReadOnlyTx(
@@ -214,7 +214,7 @@ public class CommercialDecisionSnapshotService {
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.setReadOnly(true);
         Optional<CommercialDecisionSnapshot> found =
-                template.execute(status -> repository.findByTenantIdAndIdempotencyKey(tenantId, idempotencyKey));
+                template.execute(_ -> repository.findByTenantIdAndIdempotencyKey(tenantId, idempotencyKey));
         return found != null ? found : Optional.empty();
     }
 

@@ -112,7 +112,7 @@ public final class HttpJevTransport implements JevTransport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(body)
-                    .exchange((req, res) -> new RawReply(
+                    .exchange((_, res) -> new RawReply(
                             res.getStatusCode().value(),
                             res.getHeaders().getFirst(HttpHeaders.RETRY_AFTER),
                             readCapped(res.getBody())));

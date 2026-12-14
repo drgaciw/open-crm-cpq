@@ -86,8 +86,8 @@ public class WaterfallExplainService {
         }
         // ID breaks timestamp ties deterministically (fixed clocks can produce identical instants).
         return auditLogRepository.findByQuoteExternalIdOrderByExecutedAtDesc(quoteExternalId).stream()
-                .max(Comparator.comparing(PricingAuditLog::getExecutedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-                        .thenComparing(PricingAuditLog::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .max(Comparator.comparing((PricingAuditLog pricingAuditLog) -> pricingAuditLog.getExecutedAt(), Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(pricingAuditLog -> pricingAuditLog.getId(), Comparator.nullsFirst(Comparator.naturalOrder())))
                 .orElseThrow(() -> new ResourceNotFoundException("Pricing waterfall for quote " + quoteExternalId));
     }
 

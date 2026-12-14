@@ -53,7 +53,7 @@ class LicenseDeterminationServiceTest {
         sagaRepo = new InMemorySagaRepository();
         sagaEngine = new QuoteToRevenueSagaEngine(
                 sagaRepo,
-                (ns, key) -> true,
+                (_, _) -> true,
                 new FaultInjectingSagaCommandPort(),
                 new DefaultContractRequirementPolicy(),
                 new SagaProperties(),

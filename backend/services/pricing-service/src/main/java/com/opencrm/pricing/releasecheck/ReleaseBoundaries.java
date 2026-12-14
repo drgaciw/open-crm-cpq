@@ -35,9 +35,13 @@ final class ReleaseBoundaries {
         for (Terms t : List.of(line.baseline(), line.candidate())) {
             if (t.schedule() != null) {
                 var tiers = t.schedule().tiers();
-                require(tiers != null && !tiers.isEmpty() && tiers.size() <= 64, "INVALID_SCHEDULE");
+                if (tiers == null || tiers.isEmpty() || tiers.size() > 64) {
+                    throw invalidRelease("INVALID_SCHEDULE");
+                }
                 for (var tier : tiers) {
-                    require(tier != null, "INVALID_SCHEDULE");
+                    if (tier == null) {
+                        throw invalidRelease("INVALID_SCHEDULE");
+                    }
                     if (tier.upperBound() != null) quantities(probes, line, "TIER", tier.upperBound());
                 }
             }
@@ -57,7 +61,9 @@ final class ReleaseBoundaries {
     }
 
     private static void dates(List<Probe> probes, Line line, String kind, LocalDate date) {
-        require(date != null && date.isAfter(LocalDate.MIN) && date.isBefore(LocalDate.MAX), "INVALID_DATE");
+        if (date == null || !date.isAfter(LocalDate.MIN) || !date.isBefore(LocalDate.MAX)) {
+            throw invalidRelease("INVALID_DATE");
+        }
         String group = kind + ":" + date;
         for (int day = -1; day <= 1; day++) {
             probes.add(new Probe(line, group, date.plusDays(day), line.quantity(), day != -1));

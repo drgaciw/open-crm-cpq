@@ -171,7 +171,7 @@ class GatewayCircuitBreakerTimeoutTest {
     private static void throughGateway(String routeId, Duration upstreamDelay, Duration shortBudget,
                                        java.util.function.Consumer<WebTestClient> assertion) throws Exception {
         var upstream = reactor.netty.http.server.HttpServer.create().host("127.0.0.1").port(0)
-                .handle((request, response) -> Mono.delay(upstreamDelay)
+                .handle((_, response) -> Mono.delay(upstreamDelay)
                         .then(response.header("Content-Type", "text/plain")
                                 .sendString(Mono.just("calculated")).then())).bindNow();
         try {
@@ -210,7 +210,7 @@ class GatewayCircuitBreakerTimeoutTest {
                     // Shortcut `CircuitBreaker=name=...` used to create a literal "name=..." ID,
                     // silently missing these named limits and ignoring the fallback argument.
                     assertThat(context.getBean(TimeLimiterRegistry.class).getAllTimeLimiters())
-                            .extracting(io.github.resilience4j.timelimiter.TimeLimiter::getName)
+                            .extracting(timeLimiter -> timeLimiter.getName())
                             .noneMatch(name -> name.startsWith("name="))
                             .contains(breakerFor(routeId));
                 } finally {

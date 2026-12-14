@@ -119,7 +119,7 @@ class QuoteExpiredReplayIntegrationTest {
         Map<String, Object> written = row(due);
 
         relay(Instant.now()).publishPendingEvents();
-        assertThat(deliveries).extracting(ProducerRecord::topic).as("first delivery is the row under test")
+        assertThat(deliveries).extracting(producerRecord -> producerRecord.topic()).as("first delivery is the row under test")
                 .containsExactly(TOPIC);
         assertThat(row(due).get("status")).as("unacknowledged first delivery leaves the row pending")
                 .isEqualTo("PENDING");
@@ -179,7 +179,7 @@ class QuoteExpiredReplayIntegrationTest {
 
     private Quote quote(LocalDate validUntil) {
         String identity = UUID.randomUUID().toString().substring(0, 8);
-        return new TransactionTemplate(transactions).execute(s -> quotes.saveAndFlush(Quote.builder()
+        return new TransactionTemplate(transactions).execute(_ -> quotes.saveAndFlush(Quote.builder()
                 .quoteNumber("Q-946-" + identity)
                 .name("DRG-946 fixture")
                 .customerExternalId("CUST-946")

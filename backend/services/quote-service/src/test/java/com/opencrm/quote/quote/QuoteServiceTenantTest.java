@@ -28,7 +28,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -98,7 +97,7 @@ class QuoteServiceTenantTest {
                 outboxEventPublisher,
                 new CurrentActor("service:quote-service", false),
                 RampScheduleTestSupport.guard(quoteLineItemRepository, outboxEventPublisher));
-        quoteService.setPolicyEvaluation(q -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
+        quoteService.setPolicyEvaluation(_ -> new com.opencrm.quote.approval.QuotePolicyVerdict(true, "PASS", 1L, null));
     }
 
     @AfterEach
@@ -459,7 +458,7 @@ class QuoteServiceTenantTest {
     }
 
     private static List<String> fieldNames(Class<?> type) {
-        return Arrays.stream(type.getDeclaredFields()).map(Field::getName).toList();
+        return Arrays.stream(type.getDeclaredFields()).map(field -> field.getName()).toList();
     }
 
     private static int count(String text, String token) {

@@ -154,7 +154,7 @@ public class ContractPrecedenceService {
 
         // Fail closed if chain already has two precedence_flag=true headers or a successor already holds precedence
         List<ContractHeader> chain = collectChain(verifiedTenant, original);
-        long truePrecedenceCount = chain.stream().filter(ContractHeader::isPrecedenceFlag).count();
+        long truePrecedenceCount = chain.stream().filter(contractHeader -> contractHeader.isPrecedenceFlag()).count();
         if (truePrecedenceCount >= 2) {
             throw new BusinessException(
                     "Precedence chain invariant violated: multiple headers carry precedence_flag=true",
@@ -319,8 +319,8 @@ public class ContractPrecedenceService {
         }
 
         List<ContractHeader> result = new ArrayList<>(visited.values());
-        result.sort(Comparator.comparing(ContractHeader::getStartDate)
-                .thenComparing(ContractHeader::getContractNumber));
+        result.sort(Comparator.comparing((ContractHeader contractHeader) -> contractHeader.getStartDate())
+                .thenComparing(contractHeader -> contractHeader.getContractNumber()));
         return result;
     }
 

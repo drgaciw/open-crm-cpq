@@ -111,7 +111,7 @@ public record CommercialEnvelope(
 
     private JcsCanonicalizer.Value unitValues() {
         List<CommercialUnit> sorted = new ArrayList<>(units);
-        sorted.sort(Comparator.comparingInt(CommercialUnit::unitNo));
+        sorted.sort(Comparator.comparingInt(commercialUnit -> commercialUnit.unitNo()));
         List<JcsCanonicalizer.Value> values = new ArrayList<>();
         for (CommercialUnit unit : sorted) {
             values.add(new JcsCanonicalizer.Value.Obj(unit.fields()));

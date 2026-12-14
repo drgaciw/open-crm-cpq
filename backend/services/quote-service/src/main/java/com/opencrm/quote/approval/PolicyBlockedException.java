@@ -12,6 +12,8 @@ import java.util.List;
  */
 @Getter
 public class PolicyBlockedException extends BusinessException {
+    @java.io.Serial
+    private static final long serialVersionUID = -6854468903010397252L;
 
     private final List<String> reasonCodes;
 

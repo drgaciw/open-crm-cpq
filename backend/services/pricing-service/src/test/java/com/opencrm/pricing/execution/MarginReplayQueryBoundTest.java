@@ -33,9 +33,9 @@ class MarginReplayQueryBoundTest {
         assertThat(tree.isLimiting()).isTrue();
         assertThat(tree.getMaxResults()).isEqualTo(com.opencrm.pricing.execution.margin.MarginStage.REPLAY_WINDOW).isEqualTo(20);
         assertThat(tree.getSort().getOrderFor("executedAt")).isNotNull()
-                .extracting(Sort.Order::getDirection).isEqualTo(Sort.Direction.DESC);
+                .extracting(item -> item.getDirection()).isEqualTo(Sort.Direction.DESC);
         assertThat(tree.getSort().getOrderFor("id")).isNotNull()
-                .extracting(Sort.Order::getDirection).isEqualTo(Sort.Direction.DESC);
+                .extracting(item -> item.getDirection()).isEqualTo(Sort.Direction.DESC);
         assertThat(tree.getParts()).extracting(part -> part.getProperty().getSegment() + ":" + part.getType().name())
                 .containsExactly("quoteExternalId:SIMPLE_PROPERTY", "waterfallTrace:STARTING_WITH");
     }

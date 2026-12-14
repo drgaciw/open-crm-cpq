@@ -161,7 +161,7 @@ class AmendmentPricePolicyAcceptanceCriteriaTest {
         @Test
         @DisplayName("LIST mode fails closed with 422 UNRESOLVED_BASIS when price book cannot resolve (no fallback to contracted price)")
         void listModeFailsClosedWhenPriceBookUnresolved() {
-            PriceBookAsOfClient emptyClient = query -> Optional.empty();
+            PriceBookAsOfClient emptyClient = _ -> Optional.empty();
             AmendmentPricePolicyService service = AmendmentPricePolicyService.withPriceBookAsOfClient(emptyClient);
 
             AmendmentPricePolicyRequest request = new AmendmentPricePolicyRequest(
@@ -226,7 +226,7 @@ class AmendmentPricePolicyAcceptanceCriteriaTest {
         @DisplayName("OVERRIDE without legalOverridePermitted=true -> 422 OVERRIDE_LEGAL_PERMISSION_REQUIRED")
         void overrideWithoutLegalPermissionRejected() {
             AmendmentPricePolicyService service = AmendmentPricePolicyService.withApprovalRefVerifier(
-                    (ref, tenant) -> ApprovalRefVerificationResult.validApproved(10L, tenant));
+                    (_, tenant) -> ApprovalRefVerificationResult.validApproved(10L, tenant));
 
             assertUnprocessable(
                     AmendmentPricePolicyService.OVERRIDE_LEGAL_PERMISSION_REQUIRED,
@@ -240,7 +240,7 @@ class AmendmentPricePolicyAcceptanceCriteriaTest {
         @DisplayName("OVERRIDE missing actor, reason, value, or approvalRef -> 422 OVERRIDE_V14_FIELDS_REQUIRED")
         void overrideMissingAnyV14FieldRejected() {
             AmendmentPricePolicyService service = AmendmentPricePolicyService.withApprovalRefVerifier(
-                    (ref, tenant) -> ApprovalRefVerificationResult.validApproved(10L, tenant));
+                    (_, tenant) -> ApprovalRefVerificationResult.validApproved(10L, tenant));
 
             assertUnprocessable(
                     AmendmentPricePolicyService.OVERRIDE_V14_FIELDS_REQUIRED,
@@ -264,7 +264,7 @@ class AmendmentPricePolicyAcceptanceCriteriaTest {
 
             // Missing tenant fails closed
             AmendmentPricePolicyService approvingVerifier = AmendmentPricePolicyService.withApprovalRefVerifier(
-                    (ref, tenant) -> ApprovalRefVerificationResult.validApproved(901L, tenant));
+                    (_, tenant) -> ApprovalRefVerificationResult.validApproved(901L, tenant));
             assertUnprocessable(
                     AmendmentPricePolicyService.OVERRIDE_APPROVAL_TENANT_REQUIRED,
                     () -> approvingVerifier.evaluate(validShape, null));
@@ -273,29 +273,29 @@ class AmendmentPricePolicyAcceptanceCriteriaTest {
             assertUnprocessable(
                     AmendmentPricePolicyService.APPROVAL_REF_NOT_FOUND,
                     () -> AmendmentPricePolicyService.withApprovalRefVerifier(
-                            (ref, tenant) -> ApprovalRefVerificationResult.notFound()).evaluate(validShape, TENANT_A));
+                            (_, _) -> ApprovalRefVerificationResult.notFound()).evaluate(validShape, TENANT_A));
 
             // TENANT_MISMATCH (verifier status or mismatched response tenantId) -> 422 APPROVAL_REF_TENANT_MISMATCH
             assertUnprocessable(
                     AmendmentPricePolicyService.APPROVAL_REF_TENANT_MISMATCH,
                     () -> AmendmentPricePolicyService.withApprovalRefVerifier(
-                            (ref, tenant) -> ApprovalRefVerificationResult.tenantMismatch()).evaluate(validShape, TENANT_A));
+                            (_, _) -> ApprovalRefVerificationResult.tenantMismatch()).evaluate(validShape, TENANT_A));
             assertUnprocessable(
                     AmendmentPricePolicyService.APPROVAL_REF_TENANT_MISMATCH,
                     () -> AmendmentPricePolicyService.withApprovalRefVerifier(
-                            (ref, tenant) -> ApprovalRefVerificationResult.validApproved(901L, TENANT_B)).evaluate(validShape, TENANT_A));
+                            (_, _) -> ApprovalRefVerificationResult.validApproved(901L, TENANT_B)).evaluate(validShape, TENANT_A));
 
             // NOT_APPROVED (e.g. PENDING/REJECTED) -> 422 APPROVAL_REF_NOT_APPROVED
             assertUnprocessable(
                     AmendmentPricePolicyService.APPROVAL_REF_NOT_APPROVED,
                     () -> AmendmentPricePolicyService.withApprovalRefVerifier(
-                            (ref, tenant) -> ApprovalRefVerificationResult.notApproved(901L, "PENDING", TENANT_A)).evaluate(validShape, TENANT_A));
+                            (_, _) -> ApprovalRefVerificationResult.notApproved(901L, "PENDING", TENANT_A)).evaluate(validShape, TENANT_A));
 
             // SUPERSEDED -> 422 APPROVAL_REF_SUPERSEDED
             assertUnprocessable(
                     AmendmentPricePolicyService.APPROVAL_REF_SUPERSEDED,
                     () -> AmendmentPricePolicyService.withApprovalRefVerifier(
-                            (ref, tenant) -> ApprovalRefVerificationResult.superseded(901L, TENANT_A)).evaluate(validShape, TENANT_A));
+                            (_, _) -> ApprovalRefVerificationResult.superseded(901L, TENANT_A)).evaluate(validShape, TENANT_A));
 
             // Verifier absent or transport failure -> 422 APPROVAL_VERIFIER_UNAVAILABLE
             assertUnprocessable(
@@ -304,7 +304,7 @@ class AmendmentPricePolicyAcceptanceCriteriaTest {
             assertUnprocessable(
                     AmendmentPricePolicyService.APPROVAL_VERIFIER_UNAVAILABLE,
                     () -> AmendmentPricePolicyService.withApprovalRefVerifier(
-                            (ref, tenant) -> ApprovalRefVerificationResult.unavailable()).evaluate(validShape, TENANT_A));
+                            (_, _) -> ApprovalRefVerificationResult.unavailable()).evaluate(validShape, TENANT_A));
 
             // Valid APPROVED approval for same tenant succeeds and echoes V14 OverrideEvidence
             AmendmentPricePolicyResponse approved = approvingVerifier.evaluate(validShape, TENANT_A);
@@ -324,7 +324,7 @@ class AmendmentPricePolicyAcceptanceCriteriaTest {
         @DisplayName("ONE_TIME with negative quantity or negative overrideValue -> 422 NEGATIVE_ONE_TIME_FORBIDDEN")
         void negativeOneTimeForbidden() {
             AmendmentPricePolicyService service = AmendmentPricePolicyService.withApprovalRefVerifier(
-                    (ref, tenant) -> ApprovalRefVerificationResult.validApproved(10L, tenant));
+                    (_, tenant) -> ApprovalRefVerificationResult.validApproved(10L, tenant));
 
             AmendmentPricePolicyRequest negativeQty = new AmendmentPricePolicyRequest(
                     "USD",

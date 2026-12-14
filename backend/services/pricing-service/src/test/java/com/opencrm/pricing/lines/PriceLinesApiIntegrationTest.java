@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.audit.AuditTrailService;
 import com.opencrm.common.event.KafkaTopics;
-import com.opencrm.common.event.OutboxEvent;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.OutboxEventRepository;
 import com.opencrm.pricing.config.GlobalExceptionHandler;
@@ -40,7 +39,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -84,8 +83,11 @@ import static org.mockito.Mockito.when;
 class PriceLinesApiIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -166,7 +168,7 @@ class PriceLinesApiIntegrationTest {
         String pricingId = data.get("pricingId").asText();
 
         assertThat(outbox.findAll()).filteredOn(event -> KafkaTopics.LINES_PRICED.equals(event.getTopic()))
-                .extracting(OutboxEvent::getAggregateId).containsExactly(pricingId);
+                .extracting(outboxEvent -> outboxEvent.getAggregateId()).containsExactly(pricingId);
         assertThat(jdbc.queryForList(
                 "select details from pricing.audit_entries where aggregate_type = 'PricedLines' and aggregate_id = ?",
                 String.class, pricingId))
@@ -179,8 +181,8 @@ class PriceLinesApiIntegrationTest {
 
         // concurrent callers share one chain: each either records everything or nothing, and the chain stays whole
         List<CompletableFuture<Integer>> calls = IntStream.range(0, 6)
-                .mapToObj(i -> CompletableFuture.supplyAsync(() -> status("USD"))).toList();
-        List<Integer> statuses = calls.stream().map(CompletableFuture::join).toList();
+                .mapToObj(_ -> CompletableFuture.supplyAsync(() -> status("USD"))).toList();
+        List<Integer> statuses = calls.stream().map(completableFuture -> completableFuture.join()).toList();
         assertThat(statuses).allMatch(status -> status == 200 || status == 409).contains(200);
         long recorded = 1 + statuses.stream().filter(status -> status == 200).count();
         assertThat(pricingAudit.count()).isEqualTo(recorded);

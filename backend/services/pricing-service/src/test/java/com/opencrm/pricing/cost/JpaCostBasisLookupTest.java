@@ -37,7 +37,7 @@ class JpaCostBasisLookupTest {
                 anyString(), any(LocalDate.class))).thenAnswer(call -> stored.stream()
                 .filter(row -> row.getProductExternalId().equals(call.getArgument(0)))
                 .filter(row -> !row.getEffectiveFrom().isAfter(call.getArgument(1)))
-                .max(Comparator.comparing(CostBasisRow::getEffectiveFrom)));
+                .max(Comparator.comparing((CostBasisRow costBasisRow) -> costBasisRow.getEffectiveFrom())));
         when(repository.findByProductExternalIdAndEffectiveFrom(anyString(), any(LocalDate.class)))
                 .thenAnswer(call -> stored.stream()
                         .filter(row -> row.getProductExternalId().equals(call.getArgument(0)))

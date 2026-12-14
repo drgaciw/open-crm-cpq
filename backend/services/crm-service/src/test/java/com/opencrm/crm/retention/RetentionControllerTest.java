@@ -149,7 +149,7 @@ class RetentionControllerTest {
 
         mvc.perform(post("/api/v1/retention/legal-holds").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"recordType\":\"CONTACT\",\"recordId\":\"" + RECORD + "\",\"reason\":\" \"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
         verifyNoInteractions(legalHoldService);
     }
 

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,8 +33,11 @@ class ManagedSeedOptionalInputsIntegrationTest {
             "V9 rule-007 disable no-op: created_by is not system or the body is not the unedited seed";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
     private JdbcTemplate jdbc;
     private Flyway latest;
     private final DroolsRuleCompiler compiler = new DroolsRuleCompiler();
@@ -281,7 +284,7 @@ class ManagedSeedOptionalInputsIntegrationTest {
 
     private void fire(Object... facts) {
         List<RuleDefinition> rules = jdbc.query("select uuid, name, content from pricing.rules order by priority desc",
-                (row, index) -> RuleDefinition.builder().id(row.getString("uuid")).name(row.getString("name"))
+                (row, _) -> RuleDefinition.builder().id(row.getString("uuid")).name(row.getString("name"))
                         .content(row.getString("content")).build());
         assertThat(rules).hasSize(11);
         var session = compiler.compileRules(rules).newKieSession();

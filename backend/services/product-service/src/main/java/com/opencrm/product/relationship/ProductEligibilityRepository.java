@@ -3,7 +3,6 @@ package com.opencrm.product.relationship;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -11,7 +10,6 @@ import java.util.List;
 /**
  * Tenant-scoped repository for {@link ProductEligibility}.
  */
-@Repository
 public interface ProductEligibilityRepository extends JpaRepository<ProductEligibility, Long> {
 
     @Query("SELECT e FROM ProductEligibility e WHERE e.deleted = false "

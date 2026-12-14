@@ -41,6 +41,10 @@ public interface DealMapper {
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "renewalDedupeKey", ignore = true)
+    @Mapping(target = "renewalOpportunityId", ignore = true)
+    @Mapping(target = "sourceContractId", ignore = true)
+    @Mapping(target = "sourceTermEnd", ignore = true)
     Deal toEntity(DealCreateRequest request);
 
     /**
@@ -82,6 +86,10 @@ public interface DealMapper {
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "renewalDedupeKey", ignore = true)
+    @Mapping(target = "renewalOpportunityId", ignore = true)
+    @Mapping(target = "sourceContractId", ignore = true)
+    @Mapping(target = "sourceTermEnd", ignore = true)
     void updateEntity(DealUpdateRequest request, @MappingTarget Deal deal);
 
     /**

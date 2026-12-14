@@ -127,7 +127,7 @@ class PricingRoleSecurityTest {
     static class ProbeApp {
         @Bean
         RouterFunction<ServerResponse> catchAllProbe() {
-            return RouterFunctions.route(RequestPredicates.all(), request -> ServerResponse.ok().body("ok"));
+            return RouterFunctions.route(RequestPredicates.all(), _ -> ServerResponse.ok().body("ok"));
         }
     }
 
@@ -158,7 +158,7 @@ class PricingRoleSecurityTest {
     }
 
     private static List<Route> all() {
-        return Stream.of(EXECUTION, CUSTOMER_READS, RULE_READS, ADMIN_WRITES).flatMap(List::stream).toList();
+        return Stream.of(EXECUTION, CUSTOMER_READS, RULE_READS, ADMIN_WRITES).flatMap(list -> list.stream()).toList();
     }
 
     @Test

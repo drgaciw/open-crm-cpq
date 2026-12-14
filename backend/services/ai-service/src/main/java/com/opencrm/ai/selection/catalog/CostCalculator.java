@@ -27,7 +27,7 @@ public final class CostCalculator {
     public BigDecimal batchCost(PriceRates prices, List<Usage> attempts, BigDecimal evaluatorOverhead) {
         amount(evaluatorOverhead);
         return attempts.stream().map(usage -> usageCost(prices, usage))
-                .reduce(evaluatorOverhead, BigDecimal::add);
+                .reduce(evaluatorOverhead, (left, right) -> left.add(right));
     }
 
     public BigDecimal costPerSuccess(PriceRates prices, List<Usage> attempts,

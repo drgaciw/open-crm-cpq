@@ -199,7 +199,7 @@ class ContractedPriceServiceTest {
         when(repository.findEffective("CUST-1", "SKU-1", "USD", nextYear)).thenReturn(Optional.empty());
 
         assertThat(service.find("CUST-1", "SKU-1", "USD", endOfYear)).isPresent()
-                .get().extracting(ContractedPriceDto::validTo).isEqualTo(endOfYear);
+                .get().extracting(contractedPrice -> contractedPrice.validTo()).isEqualTo(endOfYear);
         assertThat(service.find("CUST-1", "SKU-1", "USD", nextYear)).isEmpty();
         assertThatThrownBy(() -> service.get("CUST-1", "SKU-1", "USD", nextYear))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -256,7 +256,7 @@ class ContractedPriceServiceTest {
             }
         }
         assertThat(ContractedPriceService.class.getDeclaredMethods())
-                .extracting(java.lang.reflect.Method::getName)
+                .extracting(method -> method.getName())
                 .doesNotContain("update", "delete", "remove", "mutate");
     }
 }

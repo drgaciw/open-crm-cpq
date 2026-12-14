@@ -12,6 +12,8 @@ import java.util.List;
  */
 @Getter
 public class RampScheduleException extends BusinessException {
+    @java.io.Serial
+    private static final long serialVersionUID = -5927110579696253698L;
 
     private final List<String> reasons;
 

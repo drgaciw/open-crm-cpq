@@ -48,8 +48,8 @@ class AssetHistoryBatchedReadTest {
         ArgumentCaptor<Collection<String>> batches = ArgumentCaptor.forClass(Collection.class);
         verify(repository, times(3)).findByAccountIdAndAssetIdIn(eq(ACCOUNT), batches.capture());
         assertThat(batches.getAllValues()).allSatisfy(batch -> assertThat(batch).hasSizeLessThanOrEqualTo(1_000));
-        assertThat(batches.getAllValues().stream().mapToInt(Collection::size).sum()).isEqualTo(2_500);
-        assertThat(rows).extracting(AssetHistoryEntry::getEventId)
+        assertThat(batches.getAllValues().stream().mapToInt(collection -> collection.size()).sum()).isEqualTo(2_500);
+        assertThat(rows).extracting(entry -> entry.getEventId())
                 .containsExactly("early", "same-1", "same-2", "late");
     }
 
@@ -72,7 +72,7 @@ class AssetHistoryBatchedReadTest {
         ArgumentCaptor<Collection<String>> batches = ArgumentCaptor.forClass(Collection.class);
         verify(repository, times(2)).findByEventTypeAndAssetIdIn(eq(AssetHistoryKind.SUPERSEDED), batches.capture());
         assertThat(batches.getAllValues()).allSatisfy(batch -> assertThat(batch).hasSizeLessThanOrEqualTo(1_000));
-        assertThat(rows).extracting(AssetHistoryEntry::getEventId).containsExactly("first", "second");
+        assertThat(rows).extracting(entry -> entry.getEventId()).containsExactly("first", "second");
     }
 
     @Test
@@ -91,7 +91,7 @@ class AssetHistoryBatchedReadTest {
         SupersedeChainDto chain = projection.chain(a, "both");
 
         verify(assets, times(1)).findAll(any(Specification.class));
-        assertThat(chain.getSuccessors()).extracting(SupersedeHopDto::getAssetId).containsExactly(b);
+        assertThat(chain.getSuccessors()).extracting(supersedeHop -> supersedeHop.getAssetId()).containsExactly(b);
         assertThat(chain.getPredecessors()).isEmpty();
     }
 

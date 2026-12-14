@@ -88,15 +88,14 @@ final class AcceptedRampSnapshots {
                 throw invalid("Reusable recurring rates require matching authoritative pricing product classification");
             return null; // Legacy NEW scalar pricing does not establish reusable fixed rate authority.
         }
-        List<PricedPeriodView> priced = null;
+        List<PricedPeriodView> priced;
         if (scheduled) {
             try {
                 priced = JSON.convertValue(RampPricingSnapshot.read(line.getPricingWaterfallJson()).get("pricedPeriods"),
                         new com.fasterxml.jackson.core.type.TypeReference<List<PricedPeriodView>>() {});
             } catch (IllegalArgumentException ex) { throw invalid("Malformed persisted priced ramp periods"); }
-        }
-        if (scheduled && (priced == null || priced.isEmpty())) throw invalid("Persisted ramp prices are missing");
-        if (!scheduled) {
+            if (priced == null || priced.isEmpty()) throw invalid("Persisted ramp prices are missing");
+        } else {
             if (line.getProductType() == null) return null; // Scalar legacy NEW facts do not establish reusable rate classification.
             if (proration(quote, line) != null) return null; // Explicit dated interval, not a made-up monthly ramp.
             BigDecimal unit = line.getNetPrice();
@@ -139,7 +138,7 @@ final class AcceptedRampSnapshots {
                     throw invalid("Unauthorized or inconsistent migration credit");
                 }
                 BigDecimal lineGross = priced.stream().map(p -> money(p.getNetMonthly().multiply(BigDecimal.valueOf(p.getMonths()))))
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                        .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
                 BigDecimal expected = money(context.bookValue().multiply(new BigDecimal("0.30"))).min(lineGross).min(gross);
                 if (expected.compareTo(period.getMigrationCredit()) != 0) throw invalid("Migration credit does not match the typed book value");
             } else if (gross.compareTo(period.getPeriodAmount()) != 0) throw invalid("Persisted amount does not match the monthly rate and term");
@@ -156,7 +155,7 @@ final class AcceptedRampSnapshots {
 
     static void validatePairs(Quote quote, List<QuoteLineItem> lines) {
         Map<String, List<QuoteLineItem>> pairs = new HashMap<>();
-        lines.stream().filter(l -> hybrid(l) != null).forEach(l -> pairs.computeIfAbsent(hybrid(l).pairId(), ignored -> new ArrayList<>()).add(l));
+        lines.stream().filter(l -> hybrid(l) != null).forEach(l -> pairs.computeIfAbsent(hybrid(l).pairId(), _ -> new ArrayList<>()).add(l));
         for (List<QuoteLineItem> pair : pairs.values()) {
             if (pair.size() != 2) throw invalid("Hybrid migration requires exactly one declining and one rising line");
             QuoteLineItem declining = pair.stream().filter(l -> "DECLINING".equals(hybrid(l).role())).findFirst().orElseThrow(() -> invalid("Missing declining line"));

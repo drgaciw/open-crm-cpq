@@ -31,6 +31,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class AssetLifecycleChange extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -6713251480446127246L;
 
     public static final int LAST_ERROR_LIMIT = 500;
 

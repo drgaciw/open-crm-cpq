@@ -75,7 +75,7 @@ public class OutboxRelayPublisher {
         int published = 0;
         int iterations = Math.max(1, properties.getMaxDrainIterations());
         for (int i = 0; i < iterations; i++) {
-            LeaseResult result = transactionTemplate.execute(status -> relayLease());
+            LeaseResult result = transactionTemplate.execute(_ -> relayLease());
             if (result == null) {
                 break;
             }
@@ -146,7 +146,7 @@ public class OutboxRelayPublisher {
     @Scheduled(cron = "${opencrm.outbox.relay.cleanup-cron:0 0 3 * * *}")
     public void cleanupOldEvents() {
         Instant cutoff = clock.instant().minus(properties.getRetention());
-        Integer deleted = transactionTemplate.execute(status -> repository.deletePublishedBefore(cutoff));
+        Integer deleted = transactionTemplate.execute(_ -> repository.deletePublishedBefore(cutoff));
         if (deleted != null && deleted > 0) {
             log.info("Cleaned up {} published outbox events older than {}", deleted, cutoff);
         }
@@ -190,13 +190,13 @@ public class OutboxRelayPublisher {
         Optional<EventContractRegistry.EventContract> contract = EventContractRegistry.forTopic(topic);
         Integer version = event.getEventVersion() != null
                 ? event.getEventVersion()
-                : contract.map(EventContractRegistry.EventContract::eventVersion).orElse(null);
+                : contract.map(eventContract -> eventContract.eventVersion()).orElse(null);
 
         ProducerRecord<String, String> record = new ProducerRecord<>(topic, event.getAggregateId(), event.getPayload());
         header(record, EventHeaders.EVENT_ID, event.getUuid());
         header(record, EventHeaders.OCCURRED_AT, event.getCreatedAt() == null ? null : event.getCreatedAt().toString());
         header(record, EventHeaders.PRODUCER, producerName);
-        header(record, EventHeaders.EVENT_TYPE, contract.map(EventContractRegistry.EventContract::eventType).orElse(null));
+        header(record, EventHeaders.EVENT_TYPE, contract.map(eventContract -> eventContract.eventType()).orElse(null));
         header(record, EventHeaders.EVENT_VERSION, version == null ? null : version.toString());
         header(record, EventHeaders.CORRELATION_ID,
                 event.getCorrelationId() != null ? event.getCorrelationId() : event.getUuid());

@@ -288,7 +288,7 @@ public class ApprovalMatrixBff {
     private static String highestPendingTier(List<RoutingApprovalDto> created) {
         return created.stream()
                 .filter(row -> "PENDING".equals(row.getStatus()))
-                .map(RoutingApprovalDto::getApprovalTier)
+                .map(routingApproval -> routingApproval.getApprovalTier())
                 .filter(TIER_RANK::contains)
                 .max(Comparator.comparingInt(TIER_RANK::indexOf))
                 .orElse(null);

@@ -103,7 +103,7 @@ class OutboxRelayLeasingIntegrationTest {
     }
 
     private long insert(String aggregateId, String payload) {
-        return tx.execute(status -> repository.save(OutboxEvent.builder()
+        return tx.execute(_ -> repository.save(OutboxEvent.builder()
                 .aggregateType("Quote")
                 .aggregateId(aggregateId)
                 .eventType(TOPIC)
@@ -112,11 +112,11 @@ class OutboxRelayLeasingIntegrationTest {
     }
 
     private List<Long> lease(Instant now, int limit) {
-        return tx.execute(status -> ids(repository.leaseDueBatch(now, limit)));
+        return tx.execute(_ -> ids(repository.leaseDueBatch(now, limit)));
     }
 
     private static List<Long> ids(List<OutboxEvent> rows) {
-        return rows.stream().map(OutboxEvent::getId).toList();
+        return rows.stream().map(outboxEvent -> outboxEvent.getId()).toList();
     }
 
     private OutboxEvent reload(long id) {
@@ -141,7 +141,7 @@ class OutboxRelayLeasingIntegrationTest {
         CountDownLatch firstLeased = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
 
-        Future<List<Long>> first = executor.submit(() -> tx.execute(status -> {
+        Future<List<Long>> first = executor.submit(() -> tx.execute(_ -> {
             List<Long> leased = ids(repository.leaseDueBatch(now, 8));
             firstLeased.countDown();
             try {
@@ -220,7 +220,7 @@ class OutboxRelayLeasingIntegrationTest {
         assertThat(row.getStatus()).isEqualTo(OutboxStatus.SKIPPED);
         assertThat(row.getErrorMessage()).startsWith("skipped: historic backlog");
         assertThat(lease(now, 10)).as("SKIPPED no longer blocks, and is never leased itself").containsExactly(x2);
-        Integer deleted = tx.execute(status -> repository.deletePublishedBefore(Instant.now().plusSeconds(60)));
+        Integer deleted = tx.execute(_ -> repository.deletePublishedBefore(Instant.now().plusSeconds(60)));
         assertThat(deleted).as("SKIPPED ages out with the published rows").isEqualTo(1);
         assertThat(repository.findById(x1)).isEmpty();
     }

@@ -113,7 +113,7 @@ class CrmModuleRepositoryBoundaryTest {
             throw new AssertionError("Missing repository boundary baseline " + resource);
         }
         try (var reader = new BufferedReader(new InputStreamReader(contents, StandardCharsets.UTF_8))) {
-            return reader.lines().map(String::strip)
+            return reader.lines().map(text -> text.strip())
                     .filter(line -> !line.isEmpty() && !line.startsWith("#"))
                     .collect(Collectors.toUnmodifiableSet());
         }

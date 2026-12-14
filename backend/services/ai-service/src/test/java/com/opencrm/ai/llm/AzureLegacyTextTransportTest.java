@@ -125,7 +125,7 @@ class AzureLegacyTextTransportTest {
         assertThat(fixture.requests).hasSize(1);
         assertThat(fixture.closed).isFalse();
         assertThat(chunks.collectList().block(Duration.ofSeconds(5)))
-                .extracting(LegacyTextClient.TextChunk::text)
+                .extracting(textChunk -> textChunk.text())
                 .containsExactly(null, null, null, null, "", " ", "ok");
         assertThat(fixture.closed).isTrue();
         fixture.assertLegacyRequest();
@@ -185,12 +185,12 @@ class AzureLegacyTextTransportTest {
         assertThat(body.path("temperature").asDouble()).isEqualTo(0.2);
         assertThat(body.path("max_tokens").asLong()).isEqualTo(80);
         assertThat(body.path("logit_bias").path("42").asInt()).isEqualTo(-2);
-        assertThat(body.path("stop").path(0).asText()).isEqualTo("STOP");
+        assertThat(body.path("stop").path(0).asString()).isEqualTo("STOP");
         assertThat(body.path("top_p").asDouble()).isEqualTo(0.9);
         assertThat(body.path("frequency_penalty").asDouble()).isEqualTo(0.1);
         assertThat(body.path("presence_penalty").asDouble()).isEqualTo(0.3);
         assertThat(body.path("n").asLong()).isEqualTo(2);
-        assertThat(body.path("user").asText()).isEqualTo("fixture-user");
+        assertThat(body.path("user").asString()).isEqualTo("fixture-user");
 
         var defaults = new Fixture(SUCCESS, 200, false);
         defaults.transport.generate(null, List.of("fixture"));
@@ -279,24 +279,24 @@ class AzureLegacyTextTransportTest {
             var mapper = JsonMapper.shared();
             var first = mapper.readTree(fixture.bodies.getFirst());
             var function = first.path("tools").path(0).path("function");
-            assertThat(function.path("name").asText()).isEqualTo("fixtureLookup");
-            assertThat(function.path("description").asText()).isEqualTo("Look up a synthetic label");
+            assertThat(function.path("name").asString()).isEqualTo("fixtureLookup");
+            assertThat(function.path("description").asString()).isEqualTo("Look up a synthetic label");
             assertThat(function.path("parameters").path("properties").has("sku")).isTrue();
 
             var followUp = mapper.readTree(fixture.bodies.get(1));
             assertThat(followUp.has("tools")).isFalse();
             assertThat(followUp).isEqualTo(mapper.readTree(fixture.bodies.get(2)));
             var messages = followUp.path("messages");
-            assertThat(messages).extracting(message -> message.path("role").asText())
+            assertThat(messages).extracting(message -> message.path("role").asString())
                     .containsExactly("user", "assistant", "tool");
-            assertThat(messages.path(1).path("content").asText()).isEmpty();
-            assertThat(messages.path(1).path("tool_calls").path(0).path("id").asText()).isEqualTo("fixture-call");
-            assertThat(messages.path(2).path("tool_call_id").asText()).isEqualTo("fixture-call");
-            assertThat(mapper.readTree(messages.path(2).path("content").asText()).path("label").asText())
+            assertThat(messages.path(1).path("content").asString()).isEmpty();
+            assertThat(messages.path(1).path("tool_calls").path(0).path("id").asString()).isEqualTo("fixture-call");
+            assertThat(messages.path(2).path("tool_call_id").asString()).isEqualTo("fixture-call");
+            assertThat(mapper.readTree(messages.path(2).path("content").asString()).path("label").asString())
                     .isEqualTo("fixture:DEMO");
 
             assertThat(fixture.transport.streamChunks(null, List.of("fixture")).collectList().block(Duration.ofSeconds(5)))
-                    .extracting(LegacyTextClient.TextChunk::text).containsExactly((String) null);
+                    .extracting(textChunk -> textChunk.text()).containsExactly((String) null);
             assertThat(executed).hasValue(1);
             assertThat(mapper.readTree(fixture.bodies.get(3)).path("tools")).isEqualTo(first.path("tools"));
         }
@@ -311,7 +311,7 @@ class AzureLegacyTextTransportTest {
                     defaultOptions(), new MockEnvironment(), tools);
             assertThat(fixture.transport.generate(null, List.of("fixture"))).isEqualTo("ok");
             var reply = JsonMapper.shared().readTree(fixture.bodies.get(1)).path("messages").path(2).path("content");
-            assertThat(reply.asText()).isEqualTo("\"fixture:DEMO\"");
+            assertThat(reply.asString()).isEqualTo("\"fixture:DEMO\"");
         }
     }
 
@@ -325,7 +325,7 @@ class AzureLegacyTextTransportTest {
             var tools = AzureLegacyTools.resolve(Set.of("fixtureLookup"), context);
             var mixed = completion("{\"index\":0,\"finish_reason\":\"tool_calls\",\"message\":{\"role\":\"assistant\",\"tool_calls\":["
                     + TOOL_CALL + "," + TOOL_CALL.replace("fixtureLookup", "unregistered").replace("fixture-call", "other-id") + "]}}");
-            var fixture = new Fixture(request -> new FixtureResponse(mixed, 200, false), defaultOptions(),
+            var fixture = new Fixture(_ -> new FixtureResponse(mixed, 200, false), defaultOptions(),
                     new MockEnvironment(), tools);
             assertThatThrownBy(() -> fixture.transport.generate(null, List.of("fixture")))
                     .isInstanceOf(IllegalStateException.class).hasMessage("Azure OpenAI requested a tool that is not configured");
@@ -399,7 +399,7 @@ class AzureLegacyTextTransportTest {
 
         Fixture(String response, int status, boolean stream, AzureLegacyChatOptions options,
                 MockEnvironment environment) {
-            this(request -> new FixtureResponse(response, status, stream), options,
+            this(_ -> new FixtureResponse(response, status, stream), options,
                     environment, new AzureLegacyTools(Map.of()));
         }
 
@@ -414,7 +414,8 @@ class AzureLegacyTextTransportTest {
                 requests.add(request);
                 bodies.add(body.readUtf8());
                 var response = responseFor.apply(requests.size());
-                var payload = new Buffer().writeUtf8(response.body());
+                var payload = new Buffer();
+                payload.writeUtf8(response.body());
                 var source = Okio.buffer(new ForwardingSource(payload) {
                     private final okio.Timeout readTimeout = new okio.Timeout();
 

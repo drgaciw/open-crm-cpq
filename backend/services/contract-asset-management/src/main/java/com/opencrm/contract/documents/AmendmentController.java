@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import com.opencrm.contract.security.CallerTenant;
 import com.opencrm.security.Caller;
@@ -28,6 +29,7 @@ import java.util.stream.Collectors;
  * or {@code X-Actor-*}. Contract or account ownership checks are not delivered, so these endpoints are not released.
  */
 @RestController
+@RequestMapping("/api/v1")
 public class AmendmentController {
 
     private final AmendmentDocumentService documents;
@@ -38,7 +40,7 @@ public class AmendmentController {
         this.revisions = revisions;
     }
 
-    @GetMapping("/api/v1/contracts/{contractId}/amendments")
+    @GetMapping("/contracts/{contractId}/amendments")
     public ApiResponse<AmendmentPageView> listByContract(@PathVariable UUID contractId,
                                                          @RequestParam(name = "page", defaultValue = "0") int page,
                                                          @RequestParam(name = "size", defaultValue = "20") int size,
@@ -46,7 +48,7 @@ public class AmendmentController {
         return ApiResponse.success(documents.listByContractForTenant(contractId, page, size, context(request, "read")));
     }
 
-    @PostMapping("/api/v1/contracts/{contractId}/amendments")
+    @PostMapping("/contracts/{contractId}/amendments")
     public ResponseEntity<ApiResponse<AmendmentView>> create(@PathVariable UUID contractId,
                                                              @RequestBody CreateAmendment body,
                                                              @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -55,12 +57,12 @@ public class AmendmentController {
         return respond(outcome, HttpStatus.CREATED);
     }
 
-    @GetMapping("/api/v1/amendments/{amendmentId}")
+    @GetMapping("/amendments/{amendmentId}")
     public ApiResponse<AmendmentView> get(@PathVariable UUID amendmentId, HttpServletRequest request) {
         return ApiResponse.success(documents.getForTenant(amendmentId, context(request, "read")));
     }
 
-    @PostMapping("/api/v1/amendments/{amendmentId}/revisions")
+    @PostMapping("/amendments/{amendmentId}/revisions")
     public ResponseEntity<ApiResponse<AmendmentView>> open(@PathVariable UUID amendmentId,
                                                            @RequestBody OpenRevision body,
                                                            @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -71,14 +73,14 @@ public class AmendmentController {
     // The priced-write HTTP route is held until pricing-owned decision evidence can be verified.
     // AmendmentRevisionService retains the unreleased workflow scaffold for integration development.
 
-    @PostMapping("/api/v1/amendments/{amendmentId}:submit")
+    @PostMapping("/amendments/{amendmentId}:submit")
     public ApiResponse<AmendmentView> submit(@PathVariable UUID amendmentId, @RequestBody VersionBody body,
                                              @RequestHeader("Idempotency-Key") String idempotencyKey,
                                              HttpServletRequest request) {
         return ApiResponse.success(documents.submit(amendmentId, body.version(), context(request, idempotencyKey)));
     }
 
-    @PostMapping("/api/v1/amendments/{amendmentId}:record-approval")
+    @PostMapping("/amendments/{amendmentId}:record-approval")
     public ApiResponse<AmendmentView> approve(@PathVariable UUID amendmentId, @RequestBody ApprovalBody body,
                                               @RequestHeader("Idempotency-Key") String idempotencyKey,
                                               HttpServletRequest request) {
@@ -91,28 +93,28 @@ public class AmendmentController {
                 approvalRef(body.approvalRef()), context));
     }
 
-    @PostMapping("/api/v1/amendments/{amendmentId}:accept")
+    @PostMapping("/amendments/{amendmentId}:accept")
     public ApiResponse<AmendmentView> accept(@PathVariable UUID amendmentId, @RequestBody VersionBody body,
                                              @RequestHeader("Idempotency-Key") String idempotencyKey,
                                              HttpServletRequest request) {
         return ApiResponse.success(documents.accept(amendmentId, body.version(), context(request, idempotencyKey)));
     }
 
-    @PostMapping("/api/v1/amendments/{amendmentId}:execute")
+    @PostMapping("/amendments/{amendmentId}:execute")
     public ApiResponse<AmendmentView> execute(@PathVariable UUID amendmentId, @RequestBody VersionBody body,
                                               @RequestHeader("Idempotency-Key") String idempotencyKey,
                                               HttpServletRequest request) {
         return ApiResponse.success(documents.execute(amendmentId, body.version(), context(request, idempotencyKey)));
     }
 
-    @PostMapping("/api/v1/amendments/{amendmentId}:withdraw")
+    @PostMapping("/amendments/{amendmentId}:withdraw")
     public ApiResponse<AmendmentView> withdraw(@PathVariable UUID amendmentId, @RequestBody VersionBody body,
                                                @RequestHeader("Idempotency-Key") String idempotencyKey,
                                                HttpServletRequest request) {
         return ApiResponse.success(documents.withdraw(amendmentId, body.version(), context(request, idempotencyKey)));
     }
 
-    @PostMapping("/api/v1/amendments/{amendmentId}:send-for-signature")
+    @PostMapping("/amendments/{amendmentId}:send-for-signature")
     public ApiResponse<AmendmentView> sendForSignature(@PathVariable UUID amendmentId, @RequestBody VersionBody body,
                                                        @RequestHeader("Idempotency-Key") String idempotencyKey,
                                                        HttpServletRequest request) {

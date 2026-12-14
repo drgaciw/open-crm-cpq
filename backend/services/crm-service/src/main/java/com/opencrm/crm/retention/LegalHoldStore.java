@@ -47,7 +47,7 @@ public class LegalHoldStore {
             released_by, released_at, release_reason
             """;
 
-    private static final RowMapper<HoldRow> MAPPER = (rs, rowNum) -> new HoldRow(
+    private static final RowMapper<HoldRow> MAPPER = (rs, _) -> new HoldRow(
             rs.getString("uuid"),
             rs.getString("tenant"),
             RetentionRecordType.valueOf(rs.getString("record_type")),

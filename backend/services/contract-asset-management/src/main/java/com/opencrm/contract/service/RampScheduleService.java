@@ -70,15 +70,15 @@ public class RampScheduleService {
         boolean hasCanonicalLink = internal && subscription.getContractLineId() != null;
         CanonicalLine canonical = hasCanonicalLink ? verifiedCanonicalLine(subscription) : null;
         Map<String, List<SubscriptionRatePeriod>> grouped = new LinkedHashMap<>();
-        stored.forEach(period -> grouped.computeIfAbsent(period.getAcceptedLineUuid(), ignored -> new ArrayList<>()).add(period));
+        stored.forEach(period -> grouped.computeIfAbsent(period.getAcceptedLineUuid(), _ -> new ArrayList<>()).add(period));
         List<RampScheduleDto.Line> lines = new ArrayList<>();
         BigDecimal activeMrr = BigDecimal.ZERO;
         BigDecimal activeArr = BigDecimal.ZERO;
         BigDecimal exitMrr = BigDecimal.ZERO;
         BigDecimal exitArr = BigDecimal.ZERO;
         for (var entry : grouped.entrySet()) {
-            List<SubscriptionRatePeriod> ordered = entry.getValue().stream().sorted(Comparator.comparing(SubscriptionRatePeriod::getStartDate)
-                    .thenComparing(SubscriptionRatePeriod::getSequence)).toList();
+            List<SubscriptionRatePeriod> ordered = entry.getValue().stream().sorted(Comparator.comparing((SubscriptionRatePeriod subscriptionRatePeriod) -> subscriptionRatePeriod.getStartDate())
+                    .thenComparing(subscriptionRatePeriod -> subscriptionRatePeriod.getSequence())).toList();
             var first = ordered.getFirst();
             var visible = ordered.stream().map(period -> new RampScheduleDto.Period(period.getSequence(), period.getStartMonth(),
                     period.getMonths(), period.getStartDate(), period.getEffectiveEndDate(), period.getEndDate(),
@@ -109,7 +109,8 @@ public class RampScheduleService {
         return new RampScheduleDto(subscription.getSubscriptionNumber(), subscription.getCustomerId(), subscription.getCurrencyCode(),
                 subscription.getStatus(), subscription.getStartDate(), subscription.getEndDate(), subscription.getCommercialRevision(),
                 List.copyOf(lines), activeMrr, activeArr, exitMrr, exitArr, internal ? subscription.getId() : null,
-                canonicalLinkageVerified, Boolean.TRUE.equals(canonicalLinkageVerified) ? canonical.customerAccountId() : null);
+                canonicalLinkageVerified, canonical != null && Boolean.TRUE.equals(canonicalLinkageVerified)
+                        ? canonical.customerAccountId() : null);
     }
 
     private CanonicalLine verifiedCanonicalLine(Subscription subscription) {
@@ -124,7 +125,7 @@ public class RampScheduleService {
                    AND s.customer_account_id = c.customer_account_id AND s.quote_id = l.quote_id
                    AND c.status = 'ACTIVE' AND l.status = 'ACTIVE'
                    AND btrim(l.accepted_line_uuid) NOT IN ('', 'legacy-aggregate')
-                """, (row, index) -> new CanonicalLine(row.getObject("id", UUID.class),
+                """, (row, _) -> new CanonicalLine(row.getObject("id", UUID.class),
                 row.getString("accepted_line_uuid"), row.getString("product_external_id"),
                 row.getObject("customer_account_id", UUID.class)), subscription.getId(),
                 subscription.getContractLineId(), subscription.getCommercialRevision()).stream().findFirst().orElse(null);

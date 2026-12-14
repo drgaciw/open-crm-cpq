@@ -6,7 +6,6 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -149,7 +148,7 @@ class QuoteAcceptedEventAmendmentFieldsTest {
     }
 
     private static List<String> namesOf(Class<?> type) {
-        return Stream.of(type.getDeclaredFields()).map(Field::getName).toList();
+        return Stream.of(type.getDeclaredFields()).map(field -> field.getName()).toList();
     }
 
     private static Path acceptedV1Dir() {

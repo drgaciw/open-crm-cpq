@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,7 +26,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void freshSchemaUsesTheNormalMigrationOrder() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(true);
             Flyway current = flyway(database);
@@ -40,7 +40,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void recoversBothLateMigrationsWithoutChangingAppliedHistory() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(false);
             Flyway initial = flyway(database);
@@ -61,7 +61,7 @@ class CrmFlywayMigrationIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"8", "9"})
     void recoversEitherLateMigrationIndependently(String missing) throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(true);
             try (Stream<Path> files = Files.list(migrations)) {
@@ -81,7 +81,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void neverRunsPastAnExplicitLowerTarget() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(false);
             flyway(database).migrate();
@@ -96,7 +96,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void validatesExistingChecksumsBeforeRecovering() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(false);
             flyway(database).migrate();
@@ -116,7 +116,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void concurrentRecoveriesOnOneSchemaAreSerializedByFlyway() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(false);
             flyway(database).migrate();
@@ -140,7 +140,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void conflictingManualSchemaChangesFailWithoutRecordingRecovery() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(false);
             flyway(database).migrate();
@@ -160,7 +160,7 @@ class CrmFlywayMigrationIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"8", "9", "15"})
     void refusesToAssumeThatABaselineContainsLateMigrationSchema(String version) throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(true);
             Flyway baseline = Flyway.configure().configuration(flyway(database).getConfiguration())
@@ -176,7 +176,7 @@ class CrmFlywayMigrationIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"8", "9", "15"})
     void refusesAutomaticBaselineThatCouldSkipTheLateMigrations(String version) throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(true);
             try (var connection = DriverManager.getConnection(database.getJdbcUrl(), database.getUsername(), database.getPassword());
@@ -199,7 +199,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void retriesOnlyTheUnappliedMigrationAfterPartialRecovery() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(false);
             flyway(database).migrate();
@@ -228,7 +228,7 @@ class CrmFlywayMigrationIntegrationTest {
 
     @Test
     void refusesAnyOtherIgnoredMigrationBeforeApplyingRecovery() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             copyMigrations(false);
             flyway(database).migrate();
@@ -254,7 +254,7 @@ class CrmFlywayMigrationIntegrationTest {
         }
     }
 
-    private Flyway flyway(PostgreSQLContainer<?> db) {
+    private Flyway flyway(PostgreSQLContainer db) {
         return Flyway.configure().dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
                 .schemas("crm").locations("filesystem:" + migrations)
                 .placeholders(Map.of("crm_base_currency", "USD"))

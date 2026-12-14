@@ -24,6 +24,6 @@ public class CatalogPublishLock {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void lock(String tenantKey) {
-        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(CAST(? AS text)))", rs -> null, tenantKey);
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(CAST(? AS text)))", _ -> null, tenantKey);
     }
 }

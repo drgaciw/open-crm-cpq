@@ -7,6 +7,7 @@ import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
 import com.opencrm.security.web.OpenCrmSecurityAutoConfiguration;
 import jakarta.servlet.Filter;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -41,7 +42,6 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -210,7 +210,7 @@ class AssetReadRoleMatrixSecurityTest {
 
     private static void stubAllowedAssetLookup() {
         Asset asset = Asset.builder().id(1L).build();
-        when(ASSETS.findOne(any(Specification.class))).thenReturn(Optional.of(asset));
+        when(ASSETS.findOne(ArgumentMatchers.<Specification<Asset>>notNull())).thenReturn(Optional.of(asset));
         when(MAPPER.toDto(asset)).thenReturn(AssetDto.builder().id(1L).build());
     }
 

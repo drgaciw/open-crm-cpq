@@ -33,7 +33,7 @@ public record ShadowAgreementReport(
         int[] binCorrect = new int[BINS];
         double[] binConfidence = new double[BINS];
         for (Observation o : observations) {
-            confusion.computeIfAbsent(o.authoritative(), k -> new TreeMap<>()).merge(o.answer(), 1, Integer::sum);
+            confusion.computeIfAbsent(o.authoritative(), _ -> new TreeMap<>()).merge(o.answer(), 1, (left, right) -> Integer.sum(left, right));
             boolean correct = o.authoritative().equals(o.answer());
             if (correct) {
                 agreed++;

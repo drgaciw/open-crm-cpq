@@ -170,8 +170,8 @@ public class PlaybookService {
         return activeSteps(playbook).stream()
                 .filter(step -> step.getStage() == stage)
                 .filter(step -> ignoreStepId == null || !ignoreStepId.equals(step.getId()))
-                .map(PlaybookStep::getSortOrder)
-                .max(Integer::compareTo)
+                .map(playbookStep -> playbookStep.getSortOrder())
+                .max((left, right) -> left.compareTo(right))
                 .orElse(-1) + 1;
     }
 
@@ -212,7 +212,7 @@ public class PlaybookService {
             }
             snapshots.add(new QuestionSnapshot(sortOrder, prompt));
         }
-        snapshots.sort(Comparator.comparingInt(QuestionSnapshot::sortOrder));
+        snapshots.sort(Comparator.comparingInt((QuestionSnapshot questionSnapshot) -> questionSnapshot.sortOrder()));
         return List.copyOf(snapshots);
     }
 
@@ -221,8 +221,8 @@ public class PlaybookService {
                 ? List.of()
                 : step.getQuestions().stream()
                 .filter(question -> question != null && !question.isDeleted())
-                .sorted(Comparator.comparingInt(PlaybookQuestion::getSortOrder)
-                        .thenComparing(PlaybookQuestion::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparingInt((PlaybookQuestion playbookQuestion) -> playbookQuestion.getSortOrder())
+                        .thenComparing(playbookQuestion -> playbookQuestion.getId(), Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         if (current.size() != incoming.size()) {
             return false;

@@ -92,7 +92,7 @@ class CrmEventReplayIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean apply(ConsumerRecord<String, String> record, Map<String, String> projection) {
-        Boolean claimed = transactionTemplate.execute(status -> {
+        Boolean claimed = transactionTemplate.execute(_ -> {
             boolean firstTime = inbox.claim(CONSUMER, record);
             if (firstTime) {
                 projection.put(eventId(record), record.value());

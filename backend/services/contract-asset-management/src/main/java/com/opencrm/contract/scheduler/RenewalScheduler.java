@@ -87,7 +87,7 @@ public class RenewalScheduler {
                 if (!kickoffDue(subscription, today)) {
                     continue;
                 }
-                publication.executeWithoutResult(status -> publishOnce(subscription));
+                publication.executeWithoutResult(_ -> publishOnce(subscription));
             } catch (RuntimeException failure) {
                 // A failed outbox write rolls its claim back before the next subscription is attempted.
                 log.error("Error publishing renewal eligibility for {}", subscription.getSubscriptionNumber(), failure);

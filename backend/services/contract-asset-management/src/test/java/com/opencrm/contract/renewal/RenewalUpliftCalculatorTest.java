@@ -199,7 +199,7 @@ class RenewalUpliftCalculatorTest {
         assertThat(calculator.selectEffectivePolicy(List.of(v1, v2, futureV3), on))
                 .isPresent()
                 .get()
-                .extracting(RenewalPolicyRecord::getPolicyVersion)
+                .extracting(renewalPolicyRecord -> renewalPolicyRecord.getPolicyVersion())
                 .isEqualTo(2);
     }
 

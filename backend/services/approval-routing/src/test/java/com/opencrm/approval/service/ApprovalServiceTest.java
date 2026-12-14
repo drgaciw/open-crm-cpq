@@ -489,7 +489,7 @@ class ApprovalServiceTest {
         List<ApprovalRequestDto> history = approvalService.getByQuoteId("Q-001");
 
         assertEquals(List.of(ApprovalStatus.PENDING, ApprovalStatus.APPROVED, ApprovalStatus.REJECTED),
-                history.stream().map(ApprovalRequestDto::getStatus).toList());
+                history.stream().map(approvalRequest -> approvalRequest.getStatus()).toList());
         assertTrue(history.stream().allMatch(row -> "Q-001".equals(row.getQuoteId())));
         verify(approvalRequestRepository, never()).findByStatus(any());
     }

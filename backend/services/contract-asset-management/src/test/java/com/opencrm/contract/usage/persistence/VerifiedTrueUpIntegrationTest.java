@@ -20,7 +20,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.*;
                 "opencrm.subscription-ramp.enabled=false", "opencrm.outbox.relay.enabled=false",
                 "opencrm.usage.verified-trueup.enabled=true"})
 class VerifiedTrueUpIntegrationTest {
-    @Container static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16-alpine");
+    @Container static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:16-alpine");
     @Autowired JdbcTemplate db;
     @LocalServerPort int port;
     static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -147,7 +147,7 @@ class VerifiedTrueUpIntegrationTest {
         verify(original,"CLIFF",null);
         var barrier = new CyclicBarrier(4);
         try (var pool = Executors.newFixedThreadPool(4)) {
-            var requests = IntStream.range(0,4).mapToObj(i -> pool.submit(() -> {
+            var requests = IntStream.range(0,4).mapToObj(_ -> pool.submit(() -> {
                 barrier.await(20,TimeUnit.SECONDS);
                 return assess(original);
             })).toList();

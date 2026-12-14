@@ -67,7 +67,7 @@ class EnrichmentSafeFetcherTest {
         InetAddress publicIp = InetAddress.getByName("93.184.216.34");
         AtomicInteger dnsCalls = new AtomicInteger();
         EnrichmentSafeFetcher fetcher = new EnrichmentSafeFetcher(
-                host -> {
+                _ -> {
                     dnsCalls.incrementAndGet();
                     return new InetAddress[]{publicIp};
                 },
@@ -129,8 +129,8 @@ class EnrichmentSafeFetcherTest {
     void deniesRedirectDowngradingFromHttpsToHttp() throws Exception {
         InetAddress publicIp = InetAddress.getByName("93.184.216.34");
         EnrichmentSafeFetcher fetcher = new EnrichmentSafeFetcher(
-                host -> new InetAddress[]{publicIp},
-                (uri, addr) -> new RawHttpResponse(301, "http://acme.example/plain", null, new byte[0]),
+                _ -> new InetAddress[]{publicIp},
+                (_, _) -> new RawHttpResponse(301, "http://acme.example/plain", null, new byte[0]),
                 3,
                 FIXED_CLOCK);
 
@@ -151,7 +151,7 @@ class EnrichmentSafeFetcherTest {
                     dnsLookups.incrementAndGet();
                     return new InetAddress[]{dns.get(host)};
                 },
-                (uri, addr) -> {
+                (uri, _) -> {
                     if ("start.example".equals(uri.getHost())) {
                         return new RawHttpResponse(301, "https://www.acme.example/company", null, new byte[0]);
                     }
@@ -176,8 +176,8 @@ class EnrichmentSafeFetcherTest {
         InetAddress publicIp = InetAddress.getByName("93.184.216.34");
         AtomicInteger hops = new AtomicInteger();
         EnrichmentSafeFetcher fetcher = new EnrichmentSafeFetcher(
-                host -> new InetAddress[]{publicIp},
-                (uri, addr) -> new RawHttpResponse(302, "https://loop.example/hop-" + hops.incrementAndGet(), null, new byte[0]),
+                _ -> new InetAddress[]{publicIp},
+                (_, _) -> new RawHttpResponse(302, "https://loop.example/hop-" + hops.incrementAndGet(), null, new byte[0]),
                 3,
                 FIXED_CLOCK);
 

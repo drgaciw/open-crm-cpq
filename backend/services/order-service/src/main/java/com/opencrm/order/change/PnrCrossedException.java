@@ -10,6 +10,8 @@ import java.util.UUID;
  * an order line that has already crossed its Point of No Return (DRG-467 / ADR-027 D-02).
  */
 public class PnrCrossedException extends RuntimeException {
+    @java.io.Serial
+    private static final long serialVersionUID = 1928975403365259295L;
 
     public static final String ERROR_CODE = "PNR_CROSSED";
     public static final HttpStatus HTTP_STATUS = HttpStatus.CONFLICT;

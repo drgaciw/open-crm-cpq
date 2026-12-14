@@ -135,7 +135,7 @@ public class RenewalOpportunityService {
             return List.of();
         }
 
-        List<UUID> contractIds = contracts.stream().map(ContractHeader::getId).toList();
+        List<UUID> contractIds = contracts.stream().map(contractHeader -> contractHeader.getId()).toList();
         Set<ContractTermKey> openOpportunityKeys = renewalOpportunityRepository
                 .findByTenantIdAndContractIdInAndStatus(tenantId, contractIds, RenewalOpportunityStatus.OPEN)
                 .stream()
@@ -154,12 +154,12 @@ public class RenewalOpportunityService {
             return List.of();
         }
 
-        List<UUID> eligibleIds = eligible.stream().map(ContractHeader::getId).toList();
+        List<UUID> eligibleIds = eligible.stream().map(contractHeader -> contractHeader.getId()).toList();
         Map<UUID, List<Subscription>> subscriptionsByContract = subscriptionRepository
                 .findByTenantIdAndContractIdInAndStatusAndDeletedFalse(tenantId, eligibleIds, SubscriptionStatus.ACTIVE)
                 .stream()
                 .filter(s -> s.getContractId() != null)
-                .collect(Collectors.groupingBy(Subscription::getContractId));
+                .collect(Collectors.groupingBy(subscription -> subscription.getContractId()));
 
         return eligible.stream()
                 .map(contract -> toCandidate(tenantId, contract,
@@ -311,7 +311,7 @@ public class RenewalOpportunityService {
                 .stream()
                 .filter(line -> line.getStatus() != ContractLineStatus.TERMINATED
                         && line.getStatus() != ContractLineStatus.SUPERSEDED)
-                .sorted(Comparator.comparing(ContractLine::getLineNo, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((ContractLine contractLine) -> contractLine.getLineNo(), Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
 
         Map<UUID, ContractLine> lineById = new LinkedHashMap<>();

@@ -17,7 +17,7 @@ class JdbcCommitmentLedger implements CommitmentLedger {
 
     @Override
     public void lock(UUID tenant, String agreement) {
-        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null,
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", _ -> null,
                 "minimum-spend:" + tenant + ":" + agreement);
     }
 
@@ -29,7 +29,7 @@ class JdbcCommitmentLedger implements CommitmentLedger {
                 WHERE requested.tenant_id = ? AND requested.agreement_id = ?
                   AND requested.agreement_version = ? AND requested.period_start = ?
                 ORDER BY candidate.agreement_version DESC LIMIT 1
-                """, (rs, row) -> JSON.readValue(rs.getString(1), RecordedAgreement.class),
+                """, (rs, _) -> JSON.readValue(rs.getString(1), RecordedAgreement.class),
                 tenant, agreement, version, start).stream().findFirst();
     }
 
@@ -60,7 +60,7 @@ class JdbcCommitmentLedger implements CommitmentLedger {
     }
 
     private Optional<Settlement> load(String sql, Object... args) {
-        return jdbc.query(sql, (rs, row) -> JSON.readValue(rs.getString(1), Settlement.class), args)
+        return jdbc.query(sql, (rs, _) -> JSON.readValue(rs.getString(1), Settlement.class), args)
                 .stream().findFirst();
     }
 
@@ -77,7 +77,7 @@ class JdbcCommitmentLedger implements CommitmentLedger {
 
         // Stable acquisition order across concurrent agreements. Carried balances already have a claim.
         if (input.revision() == 1) {
-            input.newCredits().stream().map(MinimumSpend.Credit::id).sorted()
+            input.newCredits().stream().map(credit -> credit.id()).sorted()
                     .forEach(id -> claim(row, "GRANT", id));
         }
         row.result().lines().stream().filter(line -> line.reason() == MinimumSpend.Reason.ELIGIBLE)

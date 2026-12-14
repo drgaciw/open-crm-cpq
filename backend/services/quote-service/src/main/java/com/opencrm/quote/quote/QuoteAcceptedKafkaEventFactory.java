@@ -82,7 +82,7 @@ final class QuoteAcceptedKafkaEventFactory {
         // What was sold, line by line, in the quote's order. Additive on v1: an empty list means a quote with no
         // lines, which is different from a missing field.
         event.setLineItems(lineItems.stream()
-                .sorted(Comparator.comparingInt(QuoteLineItem::getSortOrder))
+                .sorted(Comparator.comparingInt((QuoteLineItem quoteLineItem) -> quoteLineItem.getSortOrder()))
                 .map(line -> lineItemSnapshot(quote, line, applicationUnitNoByLineUuid))
                 .toList());
         event.setAmendmentDocumentId(blankToNull(amendmentDocumentId));

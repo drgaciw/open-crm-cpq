@@ -104,7 +104,7 @@ public class RecordArchiveService {
             rows = jdbcTemplate.query(
                     "SELECT id, uuid, archived_at, archived_by, is_deleted FROM " + table
                             + " WHERE uuid = ? OR id = ? LIMIT 1",
-                    (rs, rowNum) -> mapSubject(rs),
+                    (rs, _) -> mapSubject(rs),
                     key,
                     numericId
             );
@@ -112,7 +112,7 @@ public class RecordArchiveService {
             rows = jdbcTemplate.query(
                     "SELECT id, uuid, archived_at, archived_by, is_deleted FROM " + table
                             + " WHERE uuid = ? LIMIT 1",
-                    (rs, rowNum) -> mapSubject(rs),
+                    (rs, _) -> mapSubject(rs),
                     key
             );
         }

@@ -233,7 +233,7 @@ public class QuoteLineItemService {
         }
 
         String previousAuthoring = RampPricingSnapshot.authoringFingerprint(quote, currentLines);
-        selectedLines.forEach(QuoteLineItem::softDelete);
+        selectedLines.forEach(quoteLineItem -> quoteLineItem.softDelete());
         rampScheduleGuard.invalidateOnEdit(quote, previousAuthoring);
         // Mark the aggregate changed even when deleting zero-priced lines leaves its totals unchanged.
         quote.setUpdatedAt(Instant.now());
@@ -307,11 +307,11 @@ public class QuoteLineItemService {
 
         BigDecimal subtotal = items.stream()
                 .map(i -> i.getExtendedAmount() != null ? i.getExtendedAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         BigDecimal totalDiscount = items.stream()
                 .map(i -> i.getDiscountAmount() != null ? i.getDiscountAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         quote.setSubtotal(subtotal);
         quote.setTotalDiscount(totalDiscount);

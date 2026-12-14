@@ -251,7 +251,7 @@ class ApprovalMatrixBffTest {
                 RoutingApprovalDto.builder().id(2L).approvalType("QUOTE").approvalTier("DEAL_DESK").build()));
         try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
             tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
-            assertThat(bff.listPendingApprovals("DEAL_DESK")).extracting(RoutingApprovalDto::getId).containsExactly(2L);
+            assertThat(bff.listPendingApprovals("DEAL_DESK")).extracting(routingApproval -> routingApproval.getId()).containsExactly(2L);
         }
     }
 
@@ -349,7 +349,7 @@ class ApprovalMatrixBffTest {
 
         com.opencrm.security.test.TestCallers.clear();
         assertThat(devBff.listPendingApprovals(null))
-                .extracting(RoutingApprovalDto::getId)
+                .extracting(routingApproval -> routingApproval.getId())
                 .containsExactly(11L);
 
         com.opencrm.security.test.TestCallers.signInUserInTenant("desk-no-tid", null, null, "DealDesk");

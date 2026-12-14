@@ -3,7 +3,6 @@ package com.opencrm.contract.documents;
 import com.opencrm.contract.ContractAssetManagementApplication;
 import com.opencrm.contract.domain.documents.ActionCode;
 import com.opencrm.contract.domain.documents.ActorType;
-import com.opencrm.contract.domain.documents.AmendmentDocumentEvent;
 import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import com.opencrm.contract.domain.documents.AmendmentIntent;
 import com.opencrm.contract.domain.documents.ApplyTargetType;
@@ -34,7 +33,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -79,8 +78,11 @@ class AmendmentDocumentWorkflowIntegrationTest {
     private static final String HASH = "ab".repeat(32);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -196,7 +198,7 @@ class AmendmentDocumentWorkflowIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .headers(headers(fixture, "s4-sign-" + policy))
                             .content("{\"version\":" + approved.version() + "}"))
-                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.errorCode").value("SIGNATURE_NOT_SUPPORTED_IN_SLICE"));
             assertThat(documents.get(approved.id()).status()).isEqualTo(AmendmentDocumentStatus.APPROVED);
         }
@@ -600,9 +602,9 @@ class AmendmentDocumentWorkflowIntegrationTest {
         AmendmentView opened = revisions.open(priced.id(), new OpenRevision(priced.version(), fixture.lifecycleChangeId, 2,
                 newQuoteVersion, "caller-snap-2", LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-01"), null,
                 List.of(line(fixture))), context(fixture, "drg461-open"));
-        assertThat(opened.revisions()).extracting(RevisionView::revisionNo, RevisionView::targetQuoteId)
+        assertThat(opened.revisions()).extracting(revisionView -> revisionView.revisionNo(), revisionView -> revisionView.targetQuoteId())
                 .containsExactly(tuple(1, fixture.targetQuoteId), tuple(2, newQuoteVersion));
-        assertThat(documents.get(opened.id()).revisions()).extracting(RevisionView::targetQuoteId)
+        assertThat(documents.get(opened.id()).revisions()).extracting(revisionView -> revisionView.targetQuoteId())
                 .containsExactly(fixture.targetQuoteId, newQuoteVersion);
     }
 
@@ -943,21 +945,21 @@ class AmendmentDocumentWorkflowIntegrationTest {
     private List<String> eventTypes(UUID documentId) {
         return events.findAll().stream()
                 .filter(event -> documentId.equals(event.getDocumentId()))
-                .map(AmendmentDocumentEvent::getEventType)
+                .map(amendmentDocumentEvent -> amendmentDocumentEvent.getEventType())
                 .toList();
     }
 
     private List<String> reasonCodes(UUID documentId) {
         return events.findAll().stream()
                 .filter(event -> documentId.equals(event.getDocumentId()))
-                .map(AmendmentDocumentEvent::getReasonCode)
+                .map(amendmentDocumentEvent -> amendmentDocumentEvent.getReasonCode())
                 .toList();
     }
 
     private Fixture fixture(SignaturePolicy policy) {
         UUID tenant = UUID.randomUUID();
         UUID subscriptionId = UUID.randomUUID();
-        ContractHeader contract = new TransactionTemplate(transactions).execute(status -> contracts.saveAndFlush(ContractHeader.builder()
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(ContractHeader.builder()
                 .tenantId(tenant)
                 .contractNumber("C-" + subscriptionId.toString().substring(0, 8))
                 .customerAccountId(UUID.randomUUID())
@@ -1046,10 +1048,6 @@ class AmendmentDocumentWorkflowIntegrationTest {
 
     private record Fixture(ContractHeader contract, UUID tenant, UUID lifecycleChangeId, UUID targetQuoteId,
                            UUID subscriptionId, SignaturePolicy policy, UUID changeLineRef) {
-        Fixture(ContractHeader contract, UUID tenant, UUID lifecycleChangeId, UUID targetQuoteId, UUID subscriptionId) {
-            this(contract, tenant, lifecycleChangeId, targetQuoteId, subscriptionId, SignaturePolicy.NOT_REQUIRED, UUID.randomUUID());
-        }
-
         Fixture(ContractHeader contract, UUID tenant, UUID lifecycleChangeId, UUID targetQuoteId,
                 UUID subscriptionId, SignaturePolicy policy) {
             this(contract, tenant, lifecycleChangeId, targetQuoteId, subscriptionId, policy, UUID.randomUUID());

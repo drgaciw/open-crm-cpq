@@ -82,7 +82,7 @@ public class QuotePolicyEvaluationService {
                         facts.quoteId(), facts.quoteVersion(), actor.tenantId());
         List<PolicyExceptionGrant> exceptions = stored == null
                 ? List.of()
-                : stored.stream().map(PolicyException::toGrant).toList();
+                : stored.stream().map(policyException -> policyException.toGrant()).toList();
         QuotePolicyDecision decision = QuotePolicyEvaluator.evaluateQuote(
                 facts,
                 commercialPolicyRepository.findByStatusAndDeletedFalse(PolicyStatus.ACTIVE),

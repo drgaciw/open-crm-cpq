@@ -171,7 +171,7 @@ public class DeadLetterTriage {
              KafkaProducer<byte[], byte[]> producer = dryRun ? null : producer()) {
             for (ConsumerRecord<byte[], byte[]> record : next(consumer, dltTopic, max)) {
                 DeadLetter letter = describe(record);
-                if (!dryRun) {
+                if (producer != null) {
                     producer.send(new ProducerRecord<>(letter.originalTopic(), null, record.key(), record.value(),
                             replayHeaders(record))).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
                     commit(consumer, record);
@@ -195,7 +195,7 @@ public class DeadLetterTriage {
     }
 
     private long remaining(String dltTopic) throws InterruptedException, ExecutionException, TimeoutException {
-        return depth(dltTopic).values().stream().mapToLong(Long::longValue).sum();
+        return depth(dltTopic).values().stream().mapToLong(number -> number.longValue()).sum();
     }
 
     /** The next {@code max} records after the cursor, in offset order per partition, up to the current end. */
@@ -207,7 +207,7 @@ public class DeadLetterTriage {
         }
         List<TopicPartition> partitions = infos.stream()
                 .map(info -> new TopicPartition(dltTopic, info.partition()))
-                .sorted(Comparator.comparingInt(TopicPartition::partition))
+                .sorted(Comparator.comparingInt(topicPartition -> topicPartition.partition()))
                 .toList();
         consumer.assign(partitions);
         Map<TopicPartition, OffsetAndMetadata> committed = consumer.committed(Set.copyOf(partitions), timeout);
@@ -232,8 +232,8 @@ public class DeadLetterTriage {
             }
         }
         // Records of one partition must be handled in order; the cursor only ever moves forward over them.
-        records.sort(Comparator.<ConsumerRecord<byte[], byte[]>>comparingInt(ConsumerRecord::partition)
-                .thenComparingLong(ConsumerRecord::offset));
+        records.sort(Comparator.<ConsumerRecord<byte[], byte[]>>comparingInt(consumerRecord -> consumerRecord.partition())
+                .thenComparingLong(consumerRecord -> consumerRecord.offset()));
         return records;
     }
 

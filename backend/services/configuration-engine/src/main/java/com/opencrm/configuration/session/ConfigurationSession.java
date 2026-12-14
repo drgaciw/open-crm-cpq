@@ -29,6 +29,8 @@ import java.util.Set;
 @AllArgsConstructor
 @SuperBuilder
 public class ConfigurationSession extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -1349861520332484013L;
 
     /** Exactly one of {@code productId}/{@code bundleId} is set (DRG-424 StartSession; DB CHECK enforces it). */
     @Column(name = "product_id")

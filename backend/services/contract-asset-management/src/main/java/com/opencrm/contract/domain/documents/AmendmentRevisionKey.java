@@ -15,6 +15,8 @@ import java.util.UUID;
 @AllArgsConstructor
 @EqualsAndHashCode
 public class AmendmentRevisionKey implements Serializable {
+    @java.io.Serial
+    private static final long serialVersionUID = -3634718660079245350L;
 
     private UUID documentId;
     private Integer revisionNo;

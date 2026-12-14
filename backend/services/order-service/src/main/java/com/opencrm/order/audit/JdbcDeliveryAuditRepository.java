@@ -78,7 +78,7 @@ public class JdbcDeliveryAuditRepository implements DeliveryAuditRepository {
                 FROM orders.orders
                 WHERE id = ?
                 """,
-                (rs, rowNum) -> {
+                (rs, _) -> {
                     Timestamp fulfilledTs = rs.getTimestamp("fulfilled_at");
                     return new OrderHeaderSnapshot(
                             rs.getObject("id", UUID.class),
@@ -96,7 +96,7 @@ public class JdbcDeliveryAuditRepository implements DeliveryAuditRepository {
     public List<OrderLineState> findLineStates(UUID orderId) {
         return jdbc.query(
                 "SELECT state FROM orders.order_lines WHERE order_id = ? ORDER BY line_no ASC",
-                (rs, rowNum) -> OrderLineState.valueOf(rs.getString("state")),
+                (rs, _) -> OrderLineState.valueOf(rs.getString("state")),
                 orderId
         );
     }

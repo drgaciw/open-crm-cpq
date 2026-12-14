@@ -2,7 +2,6 @@ package com.opencrm.contract.asset;
 
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,7 +21,7 @@ class AssetAccountIdTest {
                 assertThat(asset.getAccountId()).isEqualTo(event.getCustomerId()));
         assertThat(world.createdEvents()).singleElement().satisfies(created ->
                 assertThat(created.accountId()).isEqualTo(event.getCustomerId()));
-        assertThat(Arrays.stream(Asset.class.getDeclaredFields()).map(Field::getName))
+        assertThat(Arrays.stream(Asset.class.getDeclaredFields()).map(field -> field.getName()))
                 .contains("accountId")
                 .doesNotContain("customerId");
     }

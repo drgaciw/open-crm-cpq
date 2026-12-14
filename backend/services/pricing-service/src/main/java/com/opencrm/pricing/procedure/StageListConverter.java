@@ -13,7 +13,7 @@ public class StageListConverter implements AttributeConverter<List<ProcedureStag
 
     @Override
     public String convertToDatabaseColumn(List<ProcedureStageType> stages) {
-        return stages.stream().map(Enum::name).collect(Collectors.joining(","));
+        return stages.stream().map(item -> item.name()).collect(Collectors.joining(","));
     }
 
     @Override

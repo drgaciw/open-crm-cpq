@@ -87,7 +87,7 @@ public class ContractVisibilityService {
         evaluateAccess(tenantId, caller, contractId, ContractVisibilityAction.READ);
         List<ContractOwnershipDto> rows = jdbc.query(
                 "SELECT contract_id, owner_actor_id, updated_at FROM contract_owners WHERE contract_id = ? AND tenant_id = ?",
-                (rs, rowNum) -> {
+                (rs, _) -> {
                     OffsetDateTime odt = rs.getObject("updated_at", OffsetDateTime.class);
                     return new ContractOwnershipDto(
                             rs.getObject("contract_id", UUID.class),
@@ -183,7 +183,7 @@ public class ContractVisibilityService {
                    AND contract_id = ?
                  ORDER BY created_at ASC, id ASC
                 """,
-                (rs, rowNum) -> {
+                (rs, _) -> {
                     OffsetDateTime odt = rs.getObject("created_at", OffsetDateTime.class);
                     return new OwnershipAuditEventDto(
                             rs.getObject("id", UUID.class),
@@ -208,7 +208,7 @@ public class ContractVisibilityService {
                    AND e.tenant_id = d.tenant_id
                  ORDER BY e.occurred_at ASC, e.seq_no ASC, e.event_id ASC
                 """,
-                (rs, rowNum) -> rs.getObject("event_id", UUID.class),
+                (rs, _) -> rs.getObject("event_id", UUID.class),
                 tenantId,
                 contractId);
         List<UUID> ids = new java.util.ArrayList<>(events.size() + amendmentEventIds.size());
@@ -228,7 +228,7 @@ public class ContractVisibilityService {
             return;
         }
         String lockKey = "cam:contract-ownership:" + tenantId + ":" + contractId;
-        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null, lockKey);
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", _ -> null, lockKey);
     }
 
     @Transactional
@@ -245,7 +245,7 @@ public class ContractVisibilityService {
     public String findOwnerActorId(UUID contractId) {
         List<String> owners = jdbc.query(
                 "SELECT owner_actor_id FROM contract_owners WHERE contract_id = ?",
-                (rs, rowNum) -> rs.getString("owner_actor_id"),
+                (rs, _) -> rs.getString("owner_actor_id"),
                 contractId);
         return owners.isEmpty() ? null : owners.getFirst();
     }
@@ -257,7 +257,7 @@ public class ContractVisibilityService {
         }
         List<UUID> tenants = jdbc.query(
                 "SELECT tenant_id FROM contracts WHERE id = ?",
-                (rs, rowNum) -> rs.getObject("tenant_id", UUID.class),
+                (rs, _) -> rs.getObject("tenant_id", UUID.class),
                 contractId);
         if (tenants.isEmpty()) {
             throw new BusinessException("Contract not found", HttpStatus.NOT_FOUND, CONTRACT_NOT_FOUND);

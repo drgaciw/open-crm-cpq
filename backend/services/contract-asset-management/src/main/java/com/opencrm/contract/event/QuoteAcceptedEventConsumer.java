@@ -12,6 +12,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -45,23 +46,14 @@ public class QuoteAcceptedEventConsumer {
     private final KafkaInbox inbox;
     private final AcceptedQuoteSubscriptionService acceptedQuotes;
 
-    /** Set when the context scans {@link AmendmentRoutingFlag}. Absent means the code default, OFF. */
-    @Autowired(required = false)
-    private AmendmentRoutingFlag injectedRoutingFlag;
+    private AmendmentRoutingFlag routingFlag = AmendmentRoutingFlag.off();
+    private @Nullable MeterRegistry meters;
 
-    /** Actuator supplies this in the running service. Tests that do not bind a registry skip the counters. */
-    @Autowired(required = false)
-    private MeterRegistry injectedMeters;
-
-    private AmendmentRoutingFlag routingFlagOverride;
-    private MeterRegistry meterOverride;
-
-    /**
-     * Test seam. Production leaves these unset and uses the injected beans.
-     */
-    void bindRouting(AmendmentRoutingFlag flag, MeterRegistry meters) {
-        this.routingFlagOverride = flag;
-        this.meterOverride = meters;
+    /** Routing defaults to off. Metrics are optional in contexts without Actuator. */
+    @Autowired
+    void bindRouting(@Nullable AmendmentRoutingFlag flag, @Nullable MeterRegistry meters) {
+        this.routingFlag = flag != null ? flag : AmendmentRoutingFlag.off();
+        this.meters = meters;
     }
 
     @KafkaListener(topics = KafkaTopics.QUOTE_STATUS_ACCEPTED, groupId = CONSUMER_GROUP)
@@ -84,8 +76,8 @@ public class QuoteAcceptedEventConsumer {
      * (DRG-631 top-level only) is passed for subscription row stamping (DRG-662); flags stay owner-gated off.
      */
     private void route(QuoteAcceptedEvent event, String provenanceTenantId) {
-        AmendmentRoutingDecision decision = routingFlag().decide(event);
-        MeterRegistry registry = meters();
+        AmendmentRoutingDecision decision = routingFlag.decide(event);
+        MeterRegistry registry = meters;
         if (registry != null) {
             registry.counter(AmendmentRoutingFlag.DOCUMENT_PATH_SELECTED);
         }
@@ -104,23 +96,6 @@ public class QuoteAcceptedEventConsumer {
                 && !event.getAmendmentDocumentId().isBlank();
         log.info("routed_legacy quoteId={} amendmentDocumentIdPresent={}", event.getQuoteId(), documentIdPresent);
         acceptedQuotes.apply(event, provenanceTenantId);
-    }
-
-    private AmendmentRoutingFlag routingFlag() {
-        if (routingFlagOverride != null) {
-            return routingFlagOverride;
-        }
-        if (injectedRoutingFlag != null) {
-            return injectedRoutingFlag;
-        }
-        return AmendmentRoutingFlag.off();
-    }
-
-    private MeterRegistry meters() {
-        if (meterOverride != null) {
-            return meterOverride;
-        }
-        return injectedMeters;
     }
 
     /**

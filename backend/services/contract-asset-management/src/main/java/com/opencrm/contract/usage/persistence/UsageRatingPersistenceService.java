@@ -405,8 +405,8 @@ public class UsageRatingPersistenceService {
                         verifiedTenant, sub);
 
         BigDecimal totalQuantity = records.stream()
-                .map(UsageRecord::getQuantity)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .map(usageRecord -> usageRecord.getQuantity())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right))
                 .setScale(4, RoundingMode.HALF_UP);
 
         List<RatedUsagePeriodDto> ratedPeriods = (metric != null

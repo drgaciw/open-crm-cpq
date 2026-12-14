@@ -125,7 +125,7 @@ class QuoteExpiredOutboxIntegrationTest {
     void outboxFailureRollsBackTheExpiry() {
         Quote sent = quote(QuoteStatus.SENT, LocalDate.now(ZoneOffset.UTC).minusDays(1), "tenant-a");
         // Occupy the expiry's stable envelope id, so the QuoteExpired outbox insert itself fails.
-        tx().executeWithoutResult(status -> outbox.publish("Decoy", "decoy-" + sent.getQuoteNumber(),
+        tx().executeWithoutResult(_ -> outbox.publish("Decoy", "decoy-" + sent.getQuoteNumber(),
                 EventContractRegistry.QUOTE_CREATED_V1, new QuoteCreatedEvent(),
                 QuoteService.expiredEventIdFor(sent.getUuid())));
 
@@ -153,7 +153,7 @@ class QuoteExpiredOutboxIntegrationTest {
 
     private Quote quote(QuoteStatus status, LocalDate validUntil, String tenant) {
         String identity = UUID.randomUUID().toString().substring(0, 8);
-        return tx().execute(s -> quotes.saveAndFlush(Quote.builder()
+        return tx().execute(_ -> quotes.saveAndFlush(Quote.builder()
                 .quoteNumber("Q-451-" + identity)
                 .name("DRG-451 fixture")
                 .customerExternalId("CUST-451")
@@ -166,7 +166,7 @@ class QuoteExpiredOutboxIntegrationTest {
     }
 
     private QuoteStatus status(Quote quote) {
-        return tx().execute(s -> quotes.findById(quote.getId()).orElseThrow().getStatus());
+        return tx().execute(_ -> quotes.findById(quote.getId()).orElseThrow().getStatus());
     }
 
     private long expiredRows(Quote quote) {

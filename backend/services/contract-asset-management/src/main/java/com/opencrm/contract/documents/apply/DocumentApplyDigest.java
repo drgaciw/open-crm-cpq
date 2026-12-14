@@ -18,7 +18,7 @@ public final class DocumentApplyDigest {
         StringBuilder raw = new StringBuilder();
         raw.append(documentId).append('|').append(unit.getUnitNo()).append('|')
                 .append(unit.getObservedCommercialRevision()).append('|').append(unit.getTargetRef());
-        lines.stream().sorted(Comparator.comparingInt(ApplyLine::lineNo)).forEach(line -> raw
+        lines.stream().sorted(Comparator.comparingInt((ApplyLine applyLine) -> applyLine.lineNo())).forEach(line -> raw
                 .append('|').append(line.lineNo())
                 .append('|').append(line.action())
                 .append('|').append(line.endQty() == null ? "" : line.endQty().toPlainString())

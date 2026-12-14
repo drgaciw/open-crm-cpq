@@ -13,7 +13,6 @@ import com.opencrm.ai.decision.DecisionModels.ProviderKind;
 import com.opencrm.ai.decision.DecisionModels.QuestionInput;
 import com.opencrm.ai.decision.DecisionModels.QuestionKind;
 import com.opencrm.ai.decision.DecisionModels.RawEvaluationPayload;
-import com.opencrm.ai.decision.DecisionModels.RubricLevel;
 import com.opencrm.ai.decision.DecisionModels.RubricQuestion;
 import com.opencrm.ai.decision.DecisionModels.RubricVersionRecord;
 import com.opencrm.ai.decision.DecisionModels.ScoreResponse;
@@ -149,7 +148,7 @@ public class DecisionEvaluationService {
         Instant now = clock.instant();
         UUID runId = UUID.randomUUID();
         List<String> criteriaOrder = rubric.definition().questions().stream()
-                .map(RubricQuestion::questionId).toList();
+                .map(rubricQuestion -> rubricQuestion.questionId()).toList();
 
         String approvedReleaseId = selectedProvider == null || rubric.capabilityProfile().approvedReleaseIds() == null
                 ? null
@@ -341,7 +340,7 @@ public class DecisionEvaluationService {
                     diagnostics.add(UNKNOWN_QUESTION_KEY + ":questionId=" + sr.questionId());
                     continue;
                 }
-                List<String> expectedOrder = q.levels().stream().map(RubricLevel::anchorId).toList();
+                List<String> expectedOrder = q.levels().stream().map(rubricLevel -> rubricLevel.anchorId()).toList();
                 if (!expectedOrder.equals(sr.returnedLevelOrder())) {
                     diagnostics.add(LEVEL_ORDER_MISMATCH + ":questionId=" + sr.questionId());
                     continue;

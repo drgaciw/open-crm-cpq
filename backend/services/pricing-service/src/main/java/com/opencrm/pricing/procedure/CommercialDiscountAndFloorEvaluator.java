@@ -32,17 +32,17 @@ public class CommercialDiscountAndFloorEvaluator {
             BigDecimal netUnitPrice) {
         Objects.requireNonNull(netUnitPrice, "netUnitPrice");
 
-        boolean totalApplicable = listUnitPrice != null && listUnitPrice.signum() > 0;
-        BigDecimal totalReductionPct = totalApplicable
+        BigDecimal totalReductionPct = listUnitPrice != null && listUnitPrice.signum() > 0
                 ? listUnitPrice.subtract(netUnitPrice).divide(listUnitPrice, RATIO_SCALE, RoundingMode.HALF_UP)
                 : null;
+        boolean totalApplicable = totalReductionPct != null;
         String totalReason = totalApplicable ? null : "NON_POSITIVE_LIST_BASE";
 
-        boolean discretionaryApplicable = eligibleBaseUnitPrice != null && eligibleBaseUnitPrice.signum() > 0;
-        BigDecimal discretionaryPct = discretionaryApplicable
+        BigDecimal discretionaryPct = eligibleBaseUnitPrice != null && eligibleBaseUnitPrice.signum() > 0
                 ? eligibleBaseUnitPrice.subtract(netUnitPrice)
                         .divide(eligibleBaseUnitPrice, RATIO_SCALE, RoundingMode.HALF_UP)
                 : null;
+        boolean discretionaryApplicable = discretionaryPct != null;
         String discretionaryReason = discretionaryApplicable ? null : "NON_POSITIVE_ELIGIBLE_BASE";
 
         return new DiscountBreakdown(

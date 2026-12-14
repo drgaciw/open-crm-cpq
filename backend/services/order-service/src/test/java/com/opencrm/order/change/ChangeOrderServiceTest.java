@@ -12,7 +12,6 @@ import com.opencrm.order.change.ChangeOrderService.ChangeOrderLineInput;
 import com.opencrm.order.change.ChangeOrderService.CreateChangeOrderRequest;
 import com.opencrm.order.change.ChangeOrderService.InFlightLineRevisionRequest;
 import com.opencrm.order.change.ChangeOrderService.InFlightRevisionResult;
-import com.opencrm.order.domain.OrderLine;
 import com.opencrm.order.domain.OrderLineState;
 import com.opencrm.order.domain.OrderSourceType;
 import com.opencrm.order.domain.OrderState;

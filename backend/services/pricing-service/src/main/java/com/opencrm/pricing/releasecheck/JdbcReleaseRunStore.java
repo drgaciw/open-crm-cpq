@@ -53,7 +53,7 @@ class JdbcReleaseRunStore implements ReleaseRunStore {
                 SELECT author, plan_json, evidence_json, digest, is_current,
                        (hold OR NOT is_current) AS effective_hold, reviewer, reason
                 FROM pricing.release_check_runs WHERE tenant_id = ? AND run_id = ?
-                """, (rs, row) -> new Entry(rs.getString("author"), rs.getString("plan_json"),
+                """, (rs, _) -> new Entry(rs.getString("author"), rs.getString("plan_json"),
                 rs.getString("evidence_json"), rs.getString("digest"), rs.getBoolean("is_current"),
                 rs.getBoolean("effective_hold"), rs.getString("reviewer"), rs.getString("reason")),
                 tenant, id).stream().findFirst();

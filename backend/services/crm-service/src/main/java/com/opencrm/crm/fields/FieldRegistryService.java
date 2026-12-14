@@ -51,7 +51,7 @@ public class FieldRegistryService {
         FieldRules.requirePosition(request.getPosition());
         String brief = FieldRules.normalizeBrief(request.getAgentBrief());
         List<FieldOptionWriteRequest> options = request.getOptions() == null ? List.of() : request.getOptions();
-        FieldRules.requireSelectOptions(request.getType(), options.stream().map(FieldOptionWriteRequest::getLabel).toList());
+        FieldRules.requireSelectOptions(request.getType(), options.stream().map(fieldOptionWriteRequest -> fieldOptionWriteRequest.getLabel()).toList());
         String actor = AgentFieldValueGuard.actorId(currentActor);
         FieldRows.Definition saved;
         try {
@@ -317,9 +317,9 @@ public class FieldRegistryService {
     }
 
     private List<FieldDefinitionResponse> toResponses(List<FieldRows.Definition> definitions) {
-        List<Long> ids = definitions.stream().map(FieldRows.Definition::id).toList();
+        List<Long> ids = definitions.stream().map(item -> item.id()).toList();
         Map<Long, List<FieldRows.Option>> options = store.listOptions(ids).stream()
-                .collect(Collectors.groupingBy(FieldRows.Option::definitionId));
+                .collect(Collectors.groupingBy(option -> option.definitionId()));
         return definitions.stream()
                 .map(definition -> toResponse(definition, options.getOrDefault(definition.id(), List.of())))
                 .toList();

@@ -83,7 +83,7 @@ class OutboxRelayKafkaIntegrationTest {
         String aggregateId = "it-" + UUID.randomUUID();
         String topic = KafkaTopics.QUOTE_STATUS_ACCEPTED;
 
-        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ ->
                 publisher.publish("Quote", aggregateId, EventContractRegistry.QUOTE_ACCEPTED_V1, acceptedEvent(aggregateId)));
 
         ConsumerRecord<String, String> record = awaitRecord(topic, aggregateId, Duration.ofSeconds(60));

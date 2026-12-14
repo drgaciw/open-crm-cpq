@@ -186,7 +186,7 @@ public final class OpenRouterCatalogClient {
         }
         JsonNode pricing = provider.path("pricing");
         if (!pricing.isObject()) throw new IllegalArgumentException("Missing provider pricing");
-        pricing.fields().forEachRemaining(field -> {
+        pricing.properties().forEach(field -> {
             if (!PRICE_FIELDS.contains(field.getKey()) && rate(field.getValue()).signum() != 0) {
                 throw new IllegalArgumentException("Unsupported price dimension: " + field.getKey());
             }

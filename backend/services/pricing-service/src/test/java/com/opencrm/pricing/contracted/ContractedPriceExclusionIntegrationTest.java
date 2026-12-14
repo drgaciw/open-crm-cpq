@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -32,8 +32,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ContractedPriceExclusionIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     private DataSource dataSource;
     private JdbcTemplate jdbc;
@@ -153,7 +156,7 @@ class ContractedPriceExclusionIntegrationTest {
 
     private static Optional<BigDecimal> lookup(ContractedPriceRepository repository, String product, String asOf) {
         return repository.findEffective("CUST-1", product, "USD", LocalDate.parse(asOf))
-                .map(ContractedPrice::getUnitPrice);
+                .map(contractedPrice -> contractedPrice.getUnitPrice());
     }
 
     /** Boots Hibernate over the migrated schema with {@code validate}, so the entity mapping is checked too. */

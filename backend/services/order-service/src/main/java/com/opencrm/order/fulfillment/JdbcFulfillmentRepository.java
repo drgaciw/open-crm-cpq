@@ -47,7 +47,7 @@ public class JdbcFulfillmentRepository implements FulfillmentRepository {
                 FROM orders.order_lines
                 WHERE order_id = ? AND id = ?
                 """,
-                (rs, rowNum) -> {
+                (rs, _) -> {
                     Timestamp pnrTs = rs.getTimestamp("pnr_crossed_at");
                     return new OrderLineSummary(
                             rs.getObject("id", UUID.class),

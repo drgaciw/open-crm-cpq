@@ -50,7 +50,7 @@ public class OptionSelectedEvent {
     private Instant occurredAt;
     private CorrelationSnapshot correlation;
 
-    @SuppressWarnings("java:S107") // a flat v1 factory mirrors the sibling configuration events
+    /** The flat v1 factory mirrors the other configuration events. */
     public static OptionSelectedEvent v1(
             String sessionId,
             String productId,

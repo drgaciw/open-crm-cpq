@@ -19,15 +19,15 @@ public class PriceLinesService {
     private final PriceLinesTransaction transaction;
 
     public PriceLinesResponse priceLines(PriceLinesRequest request) {
-        ConcurrencyFailureException conflict = null;
-        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+        for (int attempt = 1; ; attempt++) {
             try {
                 return transaction.price(request);
             } catch (ConcurrencyFailureException ex) {
-                conflict = ex;
+                if (attempt >= ATTEMPTS) {
+                    throw new BusinessException("Pricing conflicted with concurrent requests (" + ex.getClass().getSimpleName()
+                            + "); retry", HttpStatus.CONFLICT, "PRICE_LINES_CONFLICT");
+                }
             }
         }
-        throw new BusinessException("Pricing conflicted with concurrent requests (" + conflict.getClass().getSimpleName()
-                + "); retry", HttpStatus.CONFLICT, "PRICE_LINES_CONFLICT");
     }
 }

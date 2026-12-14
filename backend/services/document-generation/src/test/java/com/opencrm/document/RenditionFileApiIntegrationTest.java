@@ -48,7 +48,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -74,7 +74,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class RenditionFileApiIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -99,6 +99,9 @@ class RenditionFileApiIntegrationTest {
 
     /** Records the SQL Hibernate issues, to prove which columns a request reads. */
     public static class SqlRecorder implements StatementInspector {
+        @java.io.Serial
+        private static final long serialVersionUID = 2954928526121426730L;
+
         static final List<String> SQL = new CopyOnWriteArrayList<>();
 
         @Override

@@ -27,7 +27,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -84,8 +84,11 @@ class AmendmentApprovalCrossTenantIntegrationTest {
     }
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
@@ -163,7 +166,7 @@ class AmendmentApprovalCrossTenantIntegrationTest {
 
         TestCallers.signInServiceInTenant("approval-routing", TENANT_A, "CPQ.User");
 
-        assertThat(bff.list(tenantAQuoteId)).extracting(AmendmentRoutingView::getId).containsExactly(APPROVAL_ID);
+        assertThat(bff.list(tenantAQuoteId)).extracting(amendmentRoutingView -> amendmentRoutingView.getId()).containsExactly(APPROVAL_ID);
         verify(ROUTING).listAmendmentApprovals(id);
     }
 

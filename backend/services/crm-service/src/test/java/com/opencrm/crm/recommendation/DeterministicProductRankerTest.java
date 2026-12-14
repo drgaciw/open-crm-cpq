@@ -33,13 +33,13 @@ class DeterministicProductRankerTest {
         List<RecommendedProductDto> ranked = ranker.rank(deal, organization, account, peers);
 
         assertThat(deal.getStage()).isEqualTo(DealStage.PROPOSAL);
-        assertThat(account).extracting(Deal::getId).containsExactly(3L, 98L, 99L);
-        assertThat(ranked).extracting(RecommendedProductDto::productId).containsExactly(
+        assertThat(account).extracting(item -> item.getId()).containsExactly(3L, 98L, 99L);
+        assertThat(ranked).extracting(product -> product.productId()).containsExactly(
                 "addon-analytics",
                 "services-onboarding",
                 "subscription-platform",
                 "license-expansion");
-        assertThat(ranked).extracting(RecommendedProductDto::productId).doesNotContain("support-success-plan");
+        assertThat(ranked).extracting(product -> product.productId()).doesNotContain("support-success-plan");
         assertThat(confidence(ranked, "addon-analytics")).isEqualByComparingTo("1.00");
         assertThat(confidence(ranked, "services-onboarding")).isEqualByComparingTo("0.65");
         assertThat(confidence(ranked, "subscription-platform")).isEqualByComparingTo("0.65");
@@ -66,7 +66,7 @@ class DeterministicProductRankerTest {
 
         List<RecommendedProductDto> ranked = ranker.rank(deal, null, List.of(), List.of());
 
-        assertThat(ranked).extracting(RecommendedProductDto::productId).containsExactly(
+        assertThat(ranked).extracting(product -> product.productId()).containsExactly(
                 "services-onboarding",
                 "subscription-platform",
                 "support-success-plan");
@@ -83,7 +83,7 @@ class DeterministicProductRankerTest {
 
         List<RecommendedProductDto> ranked = ranker.rank(deal, null, List.of(), List.of());
 
-        assertThat(ranked).extracting(RecommendedProductDto::productId).containsExactly("support-success-plan");
+        assertThat(ranked).extracting(recommendedProduct -> recommendedProduct.productId()).containsExactly("support-success-plan");
         assertThat(ranked.get(0).confidence()).isEqualByComparingTo("0.50");
         assertThat(ranked.get(0).rationale()).contains("retention");
     }

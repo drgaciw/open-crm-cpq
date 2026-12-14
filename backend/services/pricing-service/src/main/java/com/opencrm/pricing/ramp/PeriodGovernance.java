@@ -168,7 +168,7 @@ public final class PeriodGovernance {
                         Map<String, Object> combined = new LinkedHashMap<>();
                         prior.forEach((key, value) -> combined.put(key.toString(), value));
                         combined.put("stepDown", true);
-                        List<String> combinedReasons = new ArrayList<>((List<String>) prior.get("reasons"));
+                        List<Object> combinedReasons = new ArrayList<>((List<?>) prior.get("reasons"));
                         if (!combinedReasons.contains("RAMP_STEP_DOWN")) combinedReasons.add("RAMP_STEP_DOWN");
                         combined.put("reasons", combinedReasons);
                         metadata.put("rampGovernance", combined);

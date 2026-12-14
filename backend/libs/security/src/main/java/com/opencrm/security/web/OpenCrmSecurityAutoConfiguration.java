@@ -22,7 +22,6 @@ import org.springframework.core.env.Profiles;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -81,7 +80,7 @@ public class OpenCrmSecurityAutoConfiguration {
                                                          Environment environment, JwtDecoder jwtDecoder,
                                                          ObjectProvider<OpenCrmSecurityCustomizer> customizers)
             throws Exception {
-        http.csrf(AbstractHttpConfigurer::disable)
+        http.csrf(abstractHttpConfigurer -> abstractHttpConfigurer.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         if (mode(properties, environment) == SecurityMode.DEV) {
             log.warn("opencrm.security.mode=dev: every request is permitted without authentication. "
@@ -125,7 +124,7 @@ public class OpenCrmSecurityAutoConfiguration {
         SecurityFilterChain openCrmManagementFilterChain(HttpSecurity http, OpenCrmSecurityProperties properties,
                                                         Environment environment) throws Exception {
             http.securityMatcher(ManagementPortConfiguration::isManagementRequest)
-                    .csrf(AbstractHttpConfigurer::disable)
+                    .csrf(abstractHttpConfigurer -> abstractHttpConfigurer.disable())
                     .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
             if (mode(properties, environment) == SecurityMode.DEV) {
                 return http.authorizeHttpRequests(rules -> rules.anyRequest().permitAll()).build();
@@ -147,7 +146,7 @@ public class OpenCrmSecurityAutoConfiguration {
     @ConditionalOnMissingBean
     public JwtDecoder openCrmJwtDecoder(OpenCrmSecurityProperties properties, Environment environment) {
         if (mode(properties, environment) == SecurityMode.DEV) {
-            return token -> {
+            return _ -> {
                 throw new org.springframework.security.oauth2.jwt.BadJwtException("opencrm.security.mode=dev");
             };
         }

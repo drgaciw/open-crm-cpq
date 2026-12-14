@@ -73,11 +73,11 @@ class InstalledBaseAsOfTest {
                 "amd-t", "1"), "evt-t");
 
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-07-31")).getData())
-                .extracting(InstalledAssetDto::getAssetId).containsExactly(ASSET);
+                .extracting(installedAsset -> installedAsset.getAssetId()).containsExactly(ASSET);
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-08-01")).getData()).isEmpty();
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-08-02")).getData()).isEmpty();
         assertThat(api.installedBase(OTHER_ACCOUNT, LocalDate.parse("2026-06-01")).getData())
-                .extracting(InstalledAssetDto::getAssetId).containsExactly(OTHER);
+                .extracting(installedAsset -> installedAsset.getAssetId()).containsExactly(OTHER);
     }
 
     @Test
@@ -113,9 +113,9 @@ class InstalledBaseAsOfTest {
                 "amd-s", "1"), "evt-s");
 
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-03-31")).getData())
-                .extracting(InstalledAssetDto::getAssetId).containsExactly(ASSET);
+                .extracting(asset -> asset.getAssetId()).containsExactly(ASSET);
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-04-01")).getData())
-                .extracting(InstalledAssetDto::getAssetId).containsExactly(SUCCESSOR);
+                .extracting(asset -> asset.getAssetId()).containsExactly(SUCCESSOR);
     }
 
     private static AssetCreatedEvent created(String assetId, String accountId, String lineId, long subscriptionId,

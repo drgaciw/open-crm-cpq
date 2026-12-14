@@ -40,7 +40,7 @@ public class IdempotentApprovalSubmission {
         // A receipt written before the key was scoped (sha256 of the key alone) still answers a retry that spans the
         // deploy. It is honoured only for the same caller and command (matching request hash) and only once completed.
         Receipt legacy = jdbc.query("SELECT request_hash, response_json FROM approval_submit_receipts WHERE key_hash = ?",
-                (rs, row) -> new Receipt(rs.getString(1), rs.getString(2)), digest(key)).stream().findFirst().orElse(null);
+                (rs, _) -> new Receipt(rs.getString(1), rs.getString(2)), digest(key)).stream().findFirst().orElse(null);
         if (legacy != null && fingerprint.equals(legacy.requestHash()) && legacy.response() != null) {
             return decode(legacy.response());
         }
@@ -48,7 +48,7 @@ public class IdempotentApprovalSubmission {
         jdbc.update("INSERT INTO approval_submit_receipts (key_hash, request_hash) VALUES (?, ?) ON CONFLICT DO NOTHING",
                 keyHash, fingerprint);
         Receipt receipt = jdbc.queryForObject("SELECT request_hash, response_json FROM approval_submit_receipts WHERE key_hash = ? FOR UPDATE",
-                (rs, row) -> new Receipt(rs.getString(1), rs.getString(2)), keyHash);
+                (rs, _) -> new Receipt(rs.getString(1), rs.getString(2)), keyHash);
         if (receipt == null || !fingerprint.equals(receipt.requestHash())) {
             throw new BusinessException("Idempotency key was used for a different approval command",
                     HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_CONFLICT");

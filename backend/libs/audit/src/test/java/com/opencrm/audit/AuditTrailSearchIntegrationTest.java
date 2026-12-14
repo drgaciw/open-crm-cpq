@@ -20,7 +20,7 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.time.Instant;
@@ -40,14 +40,14 @@ class AuditTrailSearchIntegrationTest {
     private static final Instant MIDDLE = Instant.parse("2026-06-01T00:00:00Z");
     private static final Instant LATE = Instant.parse("2026-12-01T00:00:00Z");
 
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
     private static EntityManagerFactory emf;
     private static TransactionTemplate tx;
     private static AuditTrailService service;
 
     @BeforeAll
     static void database() {
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres = new PostgreSQLContainer("postgres:16-alpine");
         postgres.start();
         DataSource data = new DriverManagerDataSource(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -103,7 +103,7 @@ class AuditTrailSearchIntegrationTest {
     /** A page smaller than the result forces the derived count query to run with the same null bounds. */
     @Test
     void pagedSearchWithNoBoundsCountsEveryMatch() {
-        Page<AuditEntryDto> page = tx.execute(status -> service.search(
+        Page<AuditEntryDto> page = tx.execute(_ -> service.search(
                 new SearchAuditTrailQuery("tenant-1", "Lead", null, "user:abc", null, null), PageRequest.of(0, 1)));
 
         assertThat(page.getContent()).hasSize(1);
@@ -111,14 +111,14 @@ class AuditTrailSearchIntegrationTest {
     }
 
     private static void append(String aggregateId, Instant occurredAt) {
-        tx.execute(status -> service.append(new AppendAuditEntryCommand(
+        tx.execute(_ -> service.append(new AppendAuditEntryCommand(
                 "tenant-1", "Lead", aggregateId, "user:abc", "CREATE", null, occurredAt)));
     }
 
     private static List<String> search(Instant from, Instant to) {
-        return tx.execute(status -> service.search(
+        return tx.execute(_ -> service.search(
                         new SearchAuditTrailQuery(null, null, null, null, from, to), PageRequest.of(0, 20))
-                .map(AuditEntryDto::getAggregateId)
+                .map(entry -> entry.getAggregateId())
                 .getContent());
     }
 }

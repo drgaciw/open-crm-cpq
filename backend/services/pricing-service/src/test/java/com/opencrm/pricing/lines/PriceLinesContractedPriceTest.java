@@ -90,7 +90,7 @@ class PriceLinesContractedPriceTest {
         PriceLinesResponse response = transaction(execution(null)).price(request(flat("P1", 50)));
 
         PriceLinesResponse.Line line = response.lines().get(0);
-        assertThat(line.steps()).extracting(PricingWaterfallStep::getDescription, step -> plain(step.getAmount()))
+        assertThat(line.steps()).extracting(pricingWaterfallStep -> pricingWaterfallStep.getDescription(), step -> plain(step.getAmount()))
                 .containsExactly(step("List price x quantity", "5000"),
                         step("Contracted price", "-1000"),
                         step("Net price", "4000"));
@@ -110,7 +110,7 @@ class PriceLinesContractedPriceTest {
         PriceLinesResponse response = transaction(execution(SUBTRACTING_DRL)).price(request(flat("P1", 50)));
 
         PriceLinesResponse.Line line = response.lines().get(0);
-        assertThat(line.steps()).extracting(PricingWaterfallStep::getDescription, step -> plain(step.getAmount()))
+        assertThat(line.steps()).extracting(pricingWaterfallStep -> pricingWaterfallStep.getDescription(), step -> plain(step.getAmount()))
                 .containsExactly(step("List price x quantity", "5000"),
                         step("Contracted price", "-1000"),
                         step("Rule adjustment", "-500"),
@@ -126,10 +126,10 @@ class PriceLinesContractedPriceTest {
         PriceLinesResponse response = transaction(execution(null)).price(request(flat("P1", 50)));
 
         PriceLinesResponse.Line line = response.lines().get(0);
-        assertThat(line.steps()).extracting(PricingWaterfallStep::getDescription, step -> plain(step.getAmount()))
+        assertThat(line.steps()).extracting(pricingWaterfallStep -> pricingWaterfallStep.getDescription(), step -> plain(step.getAmount()))
                 .containsExactly(step("List price x quantity", "5000"),
                         step("Net price", "5000"));
-        assertThat(line.steps()).extracting(PricingWaterfallStep::getStepType)
+        assertThat(line.steps()).extracting(pricingWaterfallStep -> pricingWaterfallStep.getStepType())
                 .doesNotContain(WaterfallStepType.BASE_PRICE);
         assertThat(response.total().amount()).isEqualByComparingTo("5000");
         // The request's pricing date, which is a day behind the clock.
@@ -172,7 +172,7 @@ class PriceLinesContractedPriceTest {
                 new PriceLinesRequest.Line("P1", 1, "SAAS_SEAT_NAMED", "MONTHLY", year)));
 
         PriceLinesResponse.Line line = response.lines().get(0);
-        assertThat(line.steps()).extracting(PricingWaterfallStep::getDescription)
+        assertThat(line.steps()).extracting(step -> step.getDescription())
                 .doesNotContain("Contracted price");
         assertThat(line.finalPrice().amount()).isEqualByComparingTo("100");
         assertThat(line.steps().getLast().getRunningTotal()).isEqualByComparingTo("1200");
@@ -232,8 +232,8 @@ class PriceLinesContractedPriceTest {
     private static BigDecimal sumOfNonNetSteps(PriceLinesResponse.Line line) {
         return line.steps().stream()
                 .filter(step -> step.getStepType() != WaterfallStepType.NET_PRICE)
-                .map(PricingWaterfallStep::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(pricingWaterfallStep -> pricingWaterfallStep.getAmount())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
     }
 
     private static Tuple step(String description, String amount) {

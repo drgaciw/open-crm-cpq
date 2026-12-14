@@ -90,7 +90,7 @@ public class AgentSpendMeteringService {
                 request.outputTokens(),
                 request.estimatedGatewayFeeUsd());
 
-        Object monitor = tenantLocks.computeIfAbsent(tenant, ignored -> new Object());
+        Object monitor = tenantLocks.computeIfAbsent(tenant, _ -> new Object());
         synchronized (monitor) {
             repository.acquireTenantBudgetLock(tenant);
 

@@ -29,6 +29,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class ScopedEligibilityRule extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -3751649999588187390L;
 
     @Column(name = "tenant_id", nullable = false, length = 128, updatable = false)
     private String tenantId;

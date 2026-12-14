@@ -63,17 +63,9 @@ class AbstractCpqAgentAuditChainTest {
     }
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         agent = new TestBenchAgent();
-        inject("llmAdapter", llmAdapter);
-        inject("auditLogger", auditLogger);
-        inject("objectMapper", objectMapper);
-    }
-
-    private void inject(String fieldName, Object value) throws Exception {
-        var f = AbstractCpqAgent.class.getDeclaredField(fieldName);
-        f.setAccessible(true);
-        f.set(agent, value);
+        agent.wireAgentServices(llmAdapter, auditLogger, objectMapper);
     }
 
     @Test

@@ -37,7 +37,7 @@ public class RetentionEvaluator {
         Map<RetentionRecordType, Integer> days = policies.effectiveDays(tenant);
         Map<RetentionRecordType, List<String>> idsByType = new EnumMap<>(RetentionRecordType.class);
         for (RetentionCandidate candidate : candidates) {
-            idsByType.computeIfAbsent(candidate.recordType(), type -> new ArrayList<>()).add(candidate.recordId());
+            idsByType.computeIfAbsent(candidate.recordType(), _ -> new ArrayList<>()).add(candidate.recordId());
         }
         Map<RetentionRecordType, Set<String>> held = new EnumMap<>(RetentionRecordType.class);
         idsByType.forEach((type, ids) -> held.put(type, holds.heldRecordIds(tenant, type, ids)));

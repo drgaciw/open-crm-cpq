@@ -1,10 +1,7 @@
 package com.opencrm.approval.analytics;
 
-import com.opencrm.approval.analytics.ApprovalAnalyticsDtos.ApproverComplianceSummary;
 import com.opencrm.approval.analytics.ApprovalAnalyticsDtos.PolicyComplianceResponse;
-import com.opencrm.approval.analytics.ApprovalAnalyticsDtos.PolicyReasonSummary;
 import com.opencrm.approval.analytics.ApprovalAnalyticsDtos.SlaMetricsResponse;
-import com.opencrm.approval.analytics.ApprovalAnalyticsDtos.TierSlaBreakdown;
 import com.opencrm.approval.domain.ApprovalRequest;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
@@ -120,9 +117,9 @@ class ApprovalAnalyticsServiceTest {
         assertThat(metrics.escalationRate()).isEqualByComparingTo(new BigDecimal("0.5000"));
 
         assertThat(metrics.byTier())
-                .extracting(TierSlaBreakdown::tier, TierSlaBreakdown::totalRequests, TierSlaBreakdown::decidedCount,
-                        TierSlaBreakdown::slaMetCount, TierSlaBreakdown::slaBreachedCount,
-                        TierSlaBreakdown::escalatedCount, TierSlaBreakdown::escalatedFromCount)
+                .extracting(tierSlaBreakdown -> tierSlaBreakdown.tier(), tierSlaBreakdown -> tierSlaBreakdown.totalRequests(), tierSlaBreakdown -> tierSlaBreakdown.decidedCount(),
+                        tierSlaBreakdown -> tierSlaBreakdown.slaMetCount(), tierSlaBreakdown -> tierSlaBreakdown.slaBreachedCount(),
+                        tierSlaBreakdown -> tierSlaBreakdown.escalatedCount(), tierSlaBreakdown -> tierSlaBreakdown.escalatedFromCount())
                 .containsExactly(
                         tuple("CFO", 1L, 0L, 0L, 1L, 1L, 0L),
                         tuple("DEAL_DESK", 2L, 2L, 2L, 0L, 0L, 1L),
@@ -229,14 +226,14 @@ class ApprovalAnalyticsServiceTest {
         assertThat(report.approvedCount()).isEqualTo(1);
         assertThat(report.rejectedCount()).isEqualTo(1);
         assertThat(report.byApprover())
-                .extracting(ApproverComplianceSummary::approverId, ApproverComplianceSummary::exceptionCount,
-                        ApproverComplianceSummary::approvalRequestCount, ApproverComplianceSummary::approvedCount,
-                        ApproverComplianceSummary::rejectedCount)
+                .extracting(approverComplianceSummary -> approverComplianceSummary.approverId(), approverComplianceSummary -> approverComplianceSummary.exceptionCount(),
+                        approverComplianceSummary -> approverComplianceSummary.approvalRequestCount(), approverComplianceSummary -> approverComplianceSummary.approvedCount(),
+                        approverComplianceSummary -> approverComplianceSummary.rejectedCount())
                 .containsExactly(
                         tuple("desk-1", 1L, 1L, 0L, 1L),
                         tuple("vp-1", 1L, 1L, 1L, 0L));
         assertThat(report.byPolicyAndReason())
-                .extracting(PolicyReasonSummary::category, PolicyReasonSummary::key, PolicyReasonSummary::count)
+                .extracting(policyReasonSummary -> policyReasonSummary.category(), policyReasonSummary -> policyReasonSummary.key(), policyReasonSummary -> policyReasonSummary.count())
                 .containsExactly(
                         tuple("POLICY_EXCEPTION", "POLICY:50", 2L),
                         tuple("APPROVAL_BREACH", "DISCOUNT_PERCENT", 2L),
@@ -248,7 +245,7 @@ class ApprovalAnalyticsServiceTest {
         assertThat(policyOnly.totalPolicyExceptions()).isEqualTo(1);
         assertThat(policyOnly.totalApprovalRequests()).isZero();
         assertThat(policyOnly.entries()).singleElement()
-                .extracting(ApprovalAnalyticsDtos.ComplianceDetailRow::recordId)
+                .extracting(complianceDetailRow -> complianceDetailRow.recordId())
                 .isEqualTo(101L);
     }
 

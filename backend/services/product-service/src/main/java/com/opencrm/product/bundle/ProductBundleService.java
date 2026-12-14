@@ -136,7 +136,7 @@ public class ProductBundleService {
             );
         }
         List<Long> components = new ArrayList<>(bundle.getItems().stream()
-                .filter(existing -> !existing.isDeleted()).map(BundleItem::getProductId).toList());
+                .filter(existing -> !existing.isDeleted()).map(bundleItem -> bundleItem.getProductId()).toList());
         if (components.size() >= BundleStructureRules.MAX_COMPONENTS) {
             throw new BusinessException("Bundle has reached the limit of "
                     + BundleStructureRules.MAX_COMPONENTS + " components", "BUNDLE_MAX_ITEMS_EXCEEDED");

@@ -17,7 +17,6 @@ import java.time.LocalDate;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 
 @Tag("unit")
 class QuoteHybridMigrationTest {
@@ -83,8 +82,9 @@ class QuoteHybridMigrationTest {
         when(lineRepository.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(1L)).thenReturn(items);
         when(pricing.executePricing(anyMap())).thenAnswer(inv -> {
             Map<String,Object> context=inv.getArgument(0);
-            var requestLines=(List<Map<String,Object>>)context.get("lineItems");
-            assertThat(((Map<?,?>)requestLines.getFirst().get("metadata")).get("hybridMigration")).isInstanceOf(HybridMigrationContext.class);
+            var requestLines = (List<?>) context.get("lineItems");
+            var firstLine = (Map<?, ?>) requestLines.getFirst();
+            assertThat(((Map<?,?>)firstLine.get("metadata")).get("hybridMigration")).isInstanceOf(HybridMigrationContext.class);
             return ApiResponse.success(response);
         });
         QuoteService service=new QuoteService(repository,Mappers.getMapper(QuoteMapper.class),mock(QuoteNumberGenerator.class),mock(QuoteEventPublisher.class),

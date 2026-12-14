@@ -63,10 +63,10 @@ class WaterfallExecutorTest {
         assertThat(result.netLinePrice()).isEqualByComparingTo("390");
         assertThat(result.procedureKey()).isEqualTo("standard");
         assertThat(result.procedureVersion()).isEqualTo(3);
-        assertThat(result.elements()).extracting(PriceElement::stepType).containsExactly(
+        assertThat(result.elements()).extracting(element -> element.stepType()).containsExactly(
                 WaterfallStepType.LIST_PRICE, WaterfallStepType.BASE_PRICE, WaterfallStepType.DISCOUNT,
                 WaterfallStepType.DISCOUNT, WaterfallStepType.SURCHARGE);
-        assertThat(result.elements().stream().map(PriceElement::amount).reduce(BigDecimal.ZERO, BigDecimal::add))
+        assertThat(result.elements().stream().map(element -> element.amount()).reduce(BigDecimal.ZERO, (left, right) -> left.add(right)))
                 .isEqualByComparingTo(result.netUnitPrice());
         // (39 - 50) / 39
         assertThat(result.margin().marginPct()).isEqualByComparingTo("-0.2821");
@@ -246,13 +246,13 @@ class WaterfallExecutorTest {
 
         WaterfallExecution result = run(FULL, line);
 
-        assertThat(result.elements()).extracting(PriceElement::runningUnitPrice)
+        assertThat(result.elements()).extracting(element -> element.runningUnitPrice())
                 .containsExactly(d("100.000000"), d("92.000000"), d("82.800000"), d("78.660000"));
         assertThat(result.netUnitPrice()).isEqualTo(d("78.660000"));
         assertThat(result.netLinePrice()).isEqualByComparingTo("9439.20");
         assertThat(new com.opencrm.pricing.currency.CurrencyRounding(java.math.RoundingMode.HALF_UP)
                 .round(result.netLinePrice(), "USD")).isEqualTo(d("9439.20"));
-        assertThat(result.elements().stream().map(PriceElement::amount).reduce(BigDecimal.ZERO, BigDecimal::add))
+        assertThat(result.elements().stream().map(element -> element.amount()).reduce(BigDecimal.ZERO, (left, right) -> left.add(right)))
                 .isEqualTo(result.netUnitPrice());
         assertThat(result.margin().marginPct()).isEqualTo(d("0.3008"));
         assertThat(result.margin().position()).isEqualTo(BandPosition.BELOW_TARGET);
@@ -272,7 +272,7 @@ class WaterfallExecutorTest {
 
         assertThat(ba.netUnitPrice()).isEqualTo(d("80.000000"));
         assertThat(ba).isEqualTo(ab);
-        assertThat(ba.elements()).extracting(PriceElement::ruleId).containsExactly(null, "rule-a", "rule-b");
+        assertThat(ba.elements()).extracting(element -> element.ruleId()).containsExactly(null, "rule-a", "rule-b");
     }
 
     @Test

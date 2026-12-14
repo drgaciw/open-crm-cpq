@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Testcontainers
 class QuoteNumberAllocationIntegrationTest {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     private static DriverManagerDataSource firstDataSource;
     private static JdbcTemplate jdbc;
@@ -91,7 +91,7 @@ class QuoteNumberAllocationIntegrationTest {
         var finishFirst = new CountDownLatch(1);
 
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> transactions.execute(status -> {
+            var first = pool.submit(() -> transactions.execute(_ -> {
                 String number = new QuoteNumberGenerator(jdbc).generate(day);
                 insert(jdbc, number, false);
                 firstInserted.countDown();
@@ -100,7 +100,7 @@ class QuoteNumberAllocationIntegrationTest {
             }));
             try {
                 assertThat(firstInserted.await(10, TimeUnit.SECONDS)).isTrue();
-                var second = pool.submit(() -> secondTransactions.execute(status -> {
+                var second = pool.submit(() -> secondTransactions.execute(_ -> {
                     secondJdbc.execute("set local application_name = 'quote-number-allocation-test-second'");
                     String number = new QuoteNumberGenerator(secondJdbc).generate(day);
                     insert(secondJdbc, number, false);
@@ -135,7 +135,7 @@ class QuoteNumberAllocationIntegrationTest {
     }
 
     private static String allocate(LocalDate day) {
-        return transactions.execute(status -> new QuoteNumberGenerator(jdbc).generate(day));
+        return transactions.execute(_ -> new QuoteNumberGenerator(jdbc).generate(day));
     }
 
     private static void insert(JdbcTemplate client, String number, boolean archived) {

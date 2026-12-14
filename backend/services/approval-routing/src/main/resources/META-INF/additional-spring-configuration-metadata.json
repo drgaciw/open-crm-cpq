@@ -1,0 +1,11 @@
+{
+  "properties": [
+    {"name": "opencrm.approvals.deciders.client-ids", "type": "java.util.List<java.lang.String>"},
+    {"name": "opencrm.approvals.escalation.sweep-delay-ms", "type": "java.lang.Long", "description": "Delay between approval escalation sweeps in milliseconds."},
+    {"name": "opencrm.approvals.escalation.sweep-enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.approvals.sla-window", "type": "java.lang.String", "description": "Approval response window as an ISO 8601 duration."},
+    {"name": "opencrm.approvals.submitters.client-ids", "type": "java.util.List<java.lang.String>"},
+    {"name": "services.contract-asset-management.url", "type": "java.lang.String"},
+    {"name": "services.quote.url", "type": "java.lang.String"}
+  ]
+}

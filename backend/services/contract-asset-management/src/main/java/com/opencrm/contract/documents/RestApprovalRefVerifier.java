@@ -90,7 +90,7 @@ public class RestApprovalRefVerifier implements ApprovalRefVerifier {
         String type = expectedApprovalType == null || expectedApprovalType.isBlank() ? null : expectedApprovalType.trim();
         List<String> quoteIds = expectedQuoteIds == null ? List.of() : expectedQuoteIds.stream()
                 .filter(Objects::nonNull)
-                .map(String::trim)
+                .map(text -> text.trim())
                 .filter(id -> !id.isEmpty())
                 .distinct()
                 .toList();

@@ -27,7 +27,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -39,7 +38,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /**
  * DRG-443 SubmitForApproval, re-pointed from #1071 off {@code NotImplementedApprovalMatrix}
@@ -106,8 +104,8 @@ class SubmitForApprovalMatrixTest {
 
         verify(matrices).findByIdAndDeletedFalse(MATRIX_ID);
         assertThat(created)
-                .extracting(ApprovalRequestDto::getQuoteId, ApprovalRequestDto::getApprovalTier,
-                        ApprovalRequestDto::getRoutingStep, ApprovalRequestDto::getStepMode, ApprovalRequestDto::getStatus)
+                .extracting(approvalRequest -> approvalRequest.getQuoteId(), approvalRequest -> approvalRequest.getApprovalTier(),
+                        approvalRequest -> approvalRequest.getRoutingStep(), approvalRequest -> approvalRequest.getStepMode(), approvalRequest -> approvalRequest.getStatus())
                 .containsExactly(
                         tuple(QUOTE_ID, "DEAL_DESK", 1, MatrixStepMode.SERIAL, ApprovalStatus.PENDING),
                         tuple(QUOTE_ID, "SALES_VP", 2, MatrixStepMode.SERIAL, ApprovalStatus.PENDING));
@@ -136,13 +134,13 @@ class SubmitForApprovalMatrixTest {
         assertThat(event.getValue().matrixId()).isEqualTo(MATRIX_ID);
         assertThat(event.getValue().matrixVersion()).isEqualTo(MATRIX_VERSION);
         assertThat(event.getValue().approvalRequestIds())
-                .containsExactlyElementsOf(created.stream().map(ApprovalRequestDto::getId).toList());
+                .containsExactlyElementsOf(created.stream().map(approvalRequest -> approvalRequest.getId()).toList());
     }
 
     @Test
     @DisplayName("the submit body has no approver tier for the client to pick")
     void submitBodyDoesNotLetTheClientPickTheTier() {
-        assertThat(java.util.Arrays.stream(SubmitForApprovalRequest.class.getDeclaredFields()).map(Field::getName))
+        assertThat(java.util.Arrays.stream(SubmitForApprovalRequest.class.getDeclaredFields()).map(field -> field.getName()))
                 .doesNotContain("tier", "approvalTier", "approverRole", "approver");
     }
 

@@ -29,6 +29,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductRelationship extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -2144449880947324922L;
 
     @Column(name = "tenant_id", length = 128, updatable = false)
     private String tenantId;

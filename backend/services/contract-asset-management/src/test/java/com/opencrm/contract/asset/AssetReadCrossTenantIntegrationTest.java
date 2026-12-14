@@ -14,7 +14,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -38,8 +38,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "opencrm.outbox.relay.enabled=false"})
 class AssetReadCrossTenantIntegrationTest {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -111,10 +114,10 @@ class AssetReadCrossTenantIntegrationTest {
         assertThat(uuids(AssetReadTenantFixture.ACCOUNT_A1,
                 world.subscriptionIds.get(AssetReadTenantFixture.SUCCESSOR), null)).isEmpty();
         SupersedeChainDto chain = queryApi.supersedeChain(AssetReadTenantFixture.PREDECESSOR, "both").getData();
-        assertThat(chain.getSuccessors()).extracting(SupersedeHopDto::getAssetId)
+        assertThat(chain.getSuccessors()).extracting(supersedeHop -> supersedeHop.getAssetId())
                 .containsExactly(AssetReadTenantFixture.SUCCESSOR);
         assertThat(queryApi.installedBase(AssetReadTenantFixture.ACCOUNT_A2, AssetReadTenantFixture.AS_OF).getData())
-                .extracting(InstalledAssetDto::getAssetId).contains(AssetReadTenantFixture.SUCCESSOR);
+                .extracting(asset -> asset.getAssetId()).contains(AssetReadTenantFixture.SUCCESSOR);
     }
 
     @Test
@@ -144,7 +147,7 @@ class AssetReadCrossTenantIntegrationTest {
 
     private List<String> uuids(String accountId, Long subscriptionId, String contractLineId) {
         return assetApi.list(accountId, subscriptionId, contractLineId).getData().stream()
-                .map(AssetDto::getUuid).toList();
+                .map(asset -> asset.getUuid()).toList();
     }
 
     private static String missingAssetMessage(Long id) {

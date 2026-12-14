@@ -2,7 +2,6 @@ package com.opencrm.contract.renewal;
 
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,6 +28,7 @@ import java.util.UUID;
  * DTO-only boundary per ADR-006; no gateway route registered.
  */
 @RestController
+@RequestMapping("/api/v1/contracts")
 @Tag(name = "Contract/Asset Management", description = "Renewal candidates and renewal opportunity creation")
 public class RenewalOpportunityController {
 
@@ -37,7 +38,7 @@ public class RenewalOpportunityController {
         this.renewalOpportunities = renewalOpportunities;
     }
 
-    @GetMapping("/api/v1/contracts/renewal-candidates")
+    @GetMapping("/renewal-candidates")
     @Operation(summary = "GetRenewalCandidates")
     public ApiResponse<List<RenewalCandidateDto>> getRenewalCandidates(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate windowStart,
@@ -46,7 +47,7 @@ public class RenewalOpportunityController {
         return ApiResponse.success(renewalOpportunities.getRenewalCandidates(tenantId, windowStart, windowEnd));
     }
 
-    @PostMapping("/api/v1/contracts/{contractId}/renewal-opportunity")
+    @PostMapping("/{contractId}/renewal-opportunity")
     @Operation(summary = "CreateRenewalOpportunity")
     public ResponseEntity<ApiResponse<RenewalOpportunityDto>> createRenewalOpportunity(
             @PathVariable UUID contractId,
@@ -74,7 +75,7 @@ public class RenewalOpportunityController {
 
     private static String actor() {
         return SecurityUtils.getCurrentCaller()
-                .map(Caller::actorId)
+                .map(caller -> caller.actorId())
                 .orElseThrow(RenewalOpportunityController::tenantRequired);
     }
 

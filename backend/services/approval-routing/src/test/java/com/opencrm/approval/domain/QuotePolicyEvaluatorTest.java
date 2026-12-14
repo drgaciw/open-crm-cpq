@@ -91,10 +91,10 @@ class QuotePolicyEvaluatorTest {
         QuotePolicyDecision both = QuotePolicyEvaluator.evaluateQuote(facts("32", "15", 12, List.of()),
                 List.of(policy(limits("25", "20", "36", null))));
         assertThat(both.verdict()).isEqualTo(PolicyVerdict.BLOCKED);
-        assertThat(both.explainPolicyBreaches()).extracting(PolicyBreach::thresholdType)
+        assertThat(both.explainPolicyBreaches()).extracting(policyBreach -> policyBreach.thresholdType())
                 .containsExactly(ThresholdType.DISCOUNT_PERCENT, ThresholdType.MARGIN_FLOOR);
-        assertThat(both.explainPolicyBreaches()).extracting(PolicyBreach::actual).containsExactly("32", "15");
-        assertThat(both.explainPolicyBreaches()).extracting(PolicyBreach::limit).containsExactly("25", "20");
+        assertThat(both.explainPolicyBreaches()).extracting(policyBreach -> policyBreach.actual()).containsExactly("32", "15");
+        assertThat(both.explainPolicyBreaches()).extracting(policyBreach -> policyBreach.limit()).containsExactly("25", "20");
     }
 
     @Test
@@ -109,9 +109,9 @@ class QuotePolicyEvaluatorTest {
             assertThat(breach.actual()).isEqualTo("unmeasured");
             assertThat(breach.effect()).isEqualTo(BreachEffect.BLOCKED);
         });
-        assertThat(decision.explainPolicyBreaches()).extracting(PolicyBreach::limit)
+        assertThat(decision.explainPolicyBreaches()).extracting(policyBreach -> policyBreach.limit())
                 .containsExactly("25", "20", "36");
-        assertThat(decision.explainPolicyBreaches()).extracting(PolicyBreach::reasonCode)
+        assertThat(decision.explainPolicyBreaches()).extracting(policyBreach -> policyBreach.reasonCode())
                 .containsExactly("DISCOUNT_UNKNOWN", "MARGIN_UNKNOWN", "TERM_UNKNOWN");
     }
 

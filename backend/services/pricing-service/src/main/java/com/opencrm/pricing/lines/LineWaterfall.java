@@ -85,8 +85,8 @@ public final class LineWaterfall {
                 // Flat managed lines have their own totals. Only ramp amounts and credits affect the period total.
                 .filter(step -> step.getStepType() == WaterfallStepType.PERIOD_SELECTION
                         || "hybrid-migration-credit".equals(step.getRuleId()))
-                .reduce((previous, next) -> next)
-                .map(PricingWaterfallStep::getRunningTotal)
+                .reduce((_, next) -> next)
+                .map(pricingWaterfallStep -> pricingWaterfallStep.getRunningTotal())
                 .orElse(null));
         return quoteSteps.stream()
                 .filter(step -> Integer.valueOf(lineIndex).equals(step.getLineIndex()))

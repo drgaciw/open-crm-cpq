@@ -50,9 +50,8 @@ class AmendmentIntentAndHeaderGateTest {
     @ParameterizedTest
     @ValueSource(strings = {"EXTEND", "EXPAND", "EXTENSION", "EXPANSION", "AMENDMENT", "RENEWAL", "UNKNOWN"})
     void parseCanonicalRejectsNonCanonicalAndLegacyTokens(String invalid) {
-        BusinessException ex = catchThrowableOfType(
-                () -> AmendmentIntentPolicy.parseCanonical(invalid),
-                BusinessException.class);
+        BusinessException ex = catchThrowableOfType(BusinessException.class,
+                () -> AmendmentIntentPolicy.parseCanonical(invalid));
         assertThat(ex).isNotNull();
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(ex.getErrorCode()).isEqualTo(AmendmentIntentPolicy.INVALID_AMENDMENT_INTENT);

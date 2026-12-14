@@ -30,7 +30,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -73,8 +73,11 @@ import static org.mockito.Mockito.when;
 class QuoteMultiLineContinuationIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -150,14 +153,14 @@ class QuoteMultiLineContinuationIntegrationTest {
         QuoteDto authored = continuations.author(request);
         assertThat(authored.getId()).isNotNull();
 
-        transactions.executeWithoutResult(status -> {
+        transactions.executeWithoutResult(_ -> {
             Quote reloaded = quotes.findByIdAndDeletedFalse(authored.getId()).orElseThrow();
             List<QuoteLineItem> persistedLines = lineItems.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(reloaded.getId());
             assertThat(persistedLines).hasSize(3);
-            assertThat(persistedLines).extracting(QuoteLineItem::getLineNumber).containsExactly(1, 2, 3);
-            assertThat(persistedLines).extracting(QuoteLineItem::getSourceSubscriptionLineUuid)
+            assertThat(persistedLines).extracting(line -> line.getLineNumber()).containsExactly(1, 2, 3);
+            assertThat(persistedLines).extracting(line -> line.getSourceSubscriptionLineUuid())
                     .containsExactly("pg-source-1", null, null);
-            assertThat(persistedLines).extracting(QuoteLineItem::getProductExternalId)
+            assertThat(persistedLines).extracting(line -> line.getProductExternalId())
                     .containsExactly("product-core", "addon-pg-sku", "addon-pg-sku");
 
             QuoteContinuationPolicy.Plan validated = continuations.validate(reloaded, persistedLines);
@@ -228,7 +231,7 @@ class QuoteMultiLineContinuationIntegrationTest {
                 .build();
 
         QuoteDto authored = continuations.author(withRemove);
-        transactions.executeWithoutResult(status -> {
+        transactions.executeWithoutResult(_ -> {
             Quote reloaded = quotes.findByIdAndDeletedFalse(authored.getId()).orElseThrow();
             List<QuoteLineItem> persistedLines = lineItems.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(reloaded.getId());
             assertThat(persistedLines).hasSize(2);

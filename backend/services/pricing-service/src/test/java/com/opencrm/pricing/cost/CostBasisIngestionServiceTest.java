@@ -48,7 +48,6 @@ import static org.mockito.Mockito.when;
 class CostBasisIngestionServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-10-15T09:00:00Z");
-    private static final LocalDate Q4 = LocalDate.of(2026, 10, 1);
 
     private final Map<String, PricingProduct> catalog = new HashMap<>();
     private final List<CostBasisRow> stored = new ArrayList<>();
@@ -160,7 +159,7 @@ class CostBasisIngestionServiceTest {
         CostBasisImportSummary v2 = service.ingest(HEADER + "\nP,DIRECT,seat,1.2000,USD,2026-10-01,2,Finance").audit();
 
         assertThat(v2.inserted()).isEqualTo(1);
-        assertThat(stored).extracting(CostBasisRow::getVersion).containsExactly(1L, 2L);
+        assertThat(stored).extracting(costBasisRow -> costBasisRow.getVersion()).containsExactly(1L, 2L);
     }
 
     @Test
@@ -185,8 +184,8 @@ class CostBasisIngestionServiceTest {
         CostBasisImportReport report = service.ingest(HEADER + "\nP,DIRECT,seat,9.0000,USD,2026-10-01,1,Finance");
 
         assertThat(report.rejections()).singleElement()
-                .extracting(RowRejection::reason).isEqualTo(RejectionReason.VERSION_CONFLICT);
-        assertThat(stored).singleElement().extracting(CostBasisRow::getUnitCost)
+                .extracting(rowRejection -> rowRejection.reason()).isEqualTo(RejectionReason.VERSION_CONFLICT);
+        assertThat(stored).singleElement().extracting(costBasisRow -> costBasisRow.getUnitCost())
                 .satisfies(cost -> assertThat((BigDecimal) cost).isEqualByComparingTo("1"));
     }
 
@@ -264,7 +263,7 @@ class CostBasisIngestionServiceTest {
                 + "\nP,DIRECT,seat,2,USD,2026-10-01,1,Finance"
                 + "\nP,COST_TO_SERVE,seat,1,USD,2026-10-01,1,Finance");
 
-        assertThat(report.rejections()).extracting(RowRejection::line, RowRejection::reason).containsExactly(
+        assertThat(report.rejections()).extracting(rowRejection -> rowRejection.line(), rowRejection -> rowRejection.reason()).containsExactly(
                 org.assertj.core.groups.Tuple.tuple(2, RejectionReason.DUPLICATE_KEY_IN_FILE),
                 org.assertj.core.groups.Tuple.tuple(3, RejectionReason.DUPLICATE_KEY_IN_FILE));
         assertThat(report.audit().inserted()).isEqualTo(1);
@@ -280,7 +279,7 @@ class CostBasisIngestionServiceTest {
                 + "\nP,COST_TO_SERVE,subscription,1,USD,2026-10-01,1,Finance"
                 + "\nQ,DIRECT,seat,1,USD,2026-10-01,1,Finance");
 
-        assertThat(report.rejections()).extracting(RowRejection::productExternalId, RowRejection::reason)
+        assertThat(report.rejections()).extracting(rowRejection -> rowRejection.productExternalId(), rowRejection -> rowRejection.reason())
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("P", RejectionReason.INCONSISTENT_GROUP),
                         org.assertj.core.groups.Tuple.tuple("P", RejectionReason.INCONSISTENT_GROUP));
@@ -296,7 +295,7 @@ class CostBasisIngestionServiceTest {
         CostBasisImportReport report = service.ingest(HEADER + "\nP,DIRECT,seat,1,USD,2026-10-01,1,Finance");
 
         assertThat(report.rejections()).singleElement()
-                .extracting(RowRejection::reason).isEqualTo(RejectionReason.CONFLICTS_WITH_STORED);
+                .extracting(rowRejection -> rowRejection.reason()).isEqualTo(RejectionReason.CONFLICTS_WITH_STORED);
     }
 
     @Test
@@ -307,7 +306,7 @@ class CostBasisIngestionServiceTest {
                 + "\nP,DIRECT,seat,1,USD,2026-10-01,1,Finance"
                 + "\nP,COST_TO_SERVE,seat,1,USD,2026-10-01,2,Finance"))
                 .isInstanceOfSatisfying(BusinessException.class, e -> {
-                    assertThat(e.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
                     assertThat(e.getErrorCode()).isEqualTo("COST_EXPORT_MIXED_VERSIONS");
                 });
         assertThatThrownBy(() -> service.ingest(HEADER

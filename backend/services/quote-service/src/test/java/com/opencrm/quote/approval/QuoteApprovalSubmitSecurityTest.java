@@ -211,7 +211,7 @@ class QuoteApprovalSubmitSecurityTest {
     void commentRouteIsTheOnlyOtherPostAndIsUnchanged() throws Exception {
         var mapping = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
         java.util.Set<String> posts = new java.util.TreeSet<>();
-        mapping.getHandlerMethods().forEach((info, method) -> {
+        mapping.getHandlerMethods().forEach((info, _) -> {
             if (info.getMethodsCondition().getMethods().contains(org.springframework.web.bind.annotation.RequestMethod.POST)
                     && info.getPathPatternsCondition() != null) {
                 for (String pattern : info.getPathPatternsCondition().getPatternValues()) {

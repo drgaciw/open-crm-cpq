@@ -4,10 +4,8 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.pricing.currency.CurrencyRounding;
 import com.opencrm.pricing.rebate.RebateDtos.AccrueRebateRequest;
-import com.opencrm.pricing.rebate.RebateDtos.CurrencyRebateBalance;
 import com.opencrm.pricing.rebate.RebateDtos.DefineRebateProgramRequest;
 import com.opencrm.pricing.rebate.RebateDtos.PartnerRebateBalanceDto;
-import com.opencrm.pricing.rebate.RebateDtos.ProgramBalanceSummary;
 import com.opencrm.pricing.rebate.RebateDtos.RebateAccrualDto;
 import com.opencrm.pricing.rebate.RebateDtos.RebateProgramDto;
 import com.opencrm.pricing.rebate.RebateDtos.RebateTier;
@@ -110,7 +108,7 @@ class RebateServiceTest {
                         new RebateTier(new BigDecimal("50000"), null, new BigDecimal("10")),
                         new RebateTier(BigDecimal.ZERO, new BigDecimal("50000"), new BigDecimal("5"))),
                 LocalDate.of(2026, 10, 1), null, RebateProgramStatus.ACTIVE));
-        assertThat(tiered.tiers()).extracting(RebateTier::minAmount)
+        assertThat(tiered.tiers()).extracting(rebateTier -> rebateTier.minAmount())
                 .containsExactly(BigDecimal.ZERO, new BigDecimal("50000"));
 
         RebateProgramDto flat = service.defineProgram(TENANT_A, ACTOR, new DefineRebateProgramRequest(
@@ -345,14 +343,14 @@ class RebateServiceTest {
         PartnerRebateBalanceDto balance = service.getPartnerBalance(TENANT_A, "partner-1");
 
         assertThat(balance.balancesByCurrency())
-                .extracting(CurrencyRebateBalance::currency, CurrencyRebateBalance::totalAccrued,
-                        CurrencyRebateBalance::accrualCount)
+                .extracting(currencyRebateBalance -> currencyRebateBalance.currency(), currencyRebateBalance -> currencyRebateBalance.totalAccrued(),
+                        currencyRebateBalance -> currencyRebateBalance.accrualCount())
                 .containsExactly(
                         tuple("JPY", new BigDecimal("500"), 1L),
                         tuple("USD", new BigDecimal("150.00"), 2L));
         assertThat(balance.balancesByCurrency().get(1).byProgram())
-                .extracting(ProgramBalanceSummary::programCode, ProgramBalanceSummary::accruedTotal,
-                        ProgramBalanceSummary::accrualCount)
+                .extracting(programBalanceSummary -> programBalanceSummary.programCode(), programBalanceSummary -> programBalanceSummary.accruedTotal(),
+                        programBalanceSummary -> programBalanceSummary.accrualCount())
                 .containsExactly(tuple("USD-Q4", new BigDecimal("150.00"), 2L));
     }
 
@@ -433,7 +431,7 @@ class RebateServiceTest {
 
         when(programRepository.findByIdAndTenantId(progId, TENANT_A)).thenReturn(Optional.of(usdProg));
         when(accrualRepository.findByTenantIdAndProgramIdAndIdempotencyKey(TENANT_A, progId, "concurrent-key"))
-                .thenAnswer(inv -> Optional.ofNullable(db.get("concurrent-key")));
+                .thenAnswer(_ -> Optional.ofNullable(db.get("concurrent-key")));
         when(accrualRepository.saveAndFlush(any(RebateAccrual.class))).thenAnswer(inv -> {
             bothPassedPreCheck.countDown();
             bothPassedPreCheck.await(3, TimeUnit.SECONDS);
@@ -494,6 +492,8 @@ class RebateServiceTest {
     }
 
     private static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
+        @java.io.Serial
+        private static final long serialVersionUID = 211957386926273020L;
 
         private final ThreadLocal<List<TxHandle>> stack = ThreadLocal.withInitial(ArrayList::new);
         private final AtomicInteger outerCommitted = new AtomicInteger();

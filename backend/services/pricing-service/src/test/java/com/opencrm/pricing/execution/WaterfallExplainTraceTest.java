@@ -46,7 +46,7 @@ class WaterfallExplainTraceTest {
 
         PricingWaterfall waterfall = service.explain("Q-1", 1L);
 
-        assertThat(waterfall.getSteps()).extracting(PricingWaterfallStep::getAmount)
+        assertThat(waterfall.getSteps()).extracting(step -> step.getAmount())
                 .containsExactly(new BigDecimal("7.25"));
         assertThat(service.explainLine("Q-1", 1L, 0).getSteps()).hasSize(1);
     }
@@ -152,11 +152,11 @@ class WaterfallExplainTraceTest {
         when(repository.findById(1L)).thenReturn(Optional.of(row));
 
         assertThat(service.explainLine("Q-1", 1L, 0).getSteps())
-                .extracting(PricingWaterfallStep::getStepType)
+                .extracting(step -> step.getStepType())
                 .containsExactly(WaterfallStepType.PERIOD_SELECTION);
 
         List<PricingWaterfallStep> derived = service.explainLine("Q-1", 1L, 1).getSteps();
-        assertThat(derived).extracting(PricingWaterfallStep::getStepType)
+        assertThat(derived).extracting(pricingWaterfallStep -> pricingWaterfallStep.getStepType())
                 .containsExactly(WaterfallStepType.LIST_PRICE, WaterfallStepType.DISCOUNT, WaterfallStepType.NET_PRICE);
         assertThat(derived).allSatisfy(step -> {
             assertThat(step.getLineIndex()).isEqualTo(1);
@@ -199,7 +199,7 @@ class WaterfallExplainTraceTest {
         when(repository.findById(2L)).thenReturn(Optional.of(row));
 
         List<PricingWaterfallStep> derived = service.explainLine("Q-1", 2L, 0).getSteps();
-        assertThat(derived).extracting(PricingWaterfallStep::getStepType)
+        assertThat(derived).extracting(pricingWaterfallStep -> pricingWaterfallStep.getStepType())
                 .containsExactly(WaterfallStepType.LIST_PRICE, WaterfallStepType.NET_PRICE);
         assertThat(derived.get(0).getAmount()).isEqualTo(new BigDecimal("30.00"));
         assertThat(derived.get(1).getRunningTotal()).isEqualTo(new BigDecimal("30.00"));

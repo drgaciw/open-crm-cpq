@@ -123,7 +123,7 @@ class RampScheduleControllerTest {
                 .thenThrow(RampScheduleException.invalid(List.of(RampReasons.TERM_MISMATCH)));
 
         mvc.perform(post(EXTEND).contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errorCode").value(RampReasons.SCHEDULE_INVALID))
                 .andExpect(jsonPath("$.message").value(RampReasons.TERM_MISMATCH));
     }

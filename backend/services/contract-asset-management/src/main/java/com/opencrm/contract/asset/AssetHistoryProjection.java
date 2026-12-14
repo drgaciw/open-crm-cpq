@@ -186,8 +186,8 @@ public class AssetHistoryProjection {
                 continue;
             }
             String predecessor = predecessorOf(link);
-            successorsOf.computeIfAbsent(predecessor, ignored -> new ArrayList<>()).add(link);
-            predecessorsOf.computeIfAbsent(link.getSuccessorAssetId(), ignored -> new ArrayList<>()).add(link);
+            successorsOf.computeIfAbsent(predecessor, _ -> new ArrayList<>()).add(link);
+            predecessorsOf.computeIfAbsent(link.getSuccessorAssetId(), _ -> new ArrayList<>()).add(link);
         }
         List<SupersedeHopDto> predecessors = List.of();
         List<SupersedeHopDto> successors = List.of();
@@ -213,18 +213,18 @@ public class AssetHistoryProjection {
         }
         Map<String, List<AssetHistoryEntry>> byAsset = new LinkedHashMap<>();
         for (AssetHistoryEntry row : loadAccount(scope, accountId)) {
-            byAsset.computeIfAbsent(row.getAssetId(), ignored -> new ArrayList<>()).add(row);
+            byAsset.computeIfAbsent(row.getAssetId(), _ -> new ArrayList<>()).add(row);
         }
         List<InstalledAssetDto> installed = new ArrayList<>();
         for (List<AssetHistoryEntry> events : byAsset.values()) {
-            events.sort(Comparator.comparing(AssetHistoryEntry::getEffectiveDate)
-                    .thenComparingLong(AssetHistoryEntry::getAppliedOrder));
+            events.sort(Comparator.comparing((AssetHistoryEntry entry) -> entry.getEffectiveDate())
+                    .thenComparingLong(entry -> entry.getAppliedOrder()));
             InstalledAssetDto current = fold(events, asOf);
             if (current != null) {
                 installed.add(current);
             }
         }
-        installed.sort(Comparator.comparing(InstalledAssetDto::getAssetId));
+        installed.sort(Comparator.comparing((InstalledAssetDto asset) -> asset.getAssetId()));
         return installed;
     }
 
@@ -289,8 +289,8 @@ public class AssetHistoryProjection {
         while (!queue.isEmpty()) {
             String current = queue.removeFirst();
             List<AssetHistoryEntry> next = new ArrayList<>(edges.getOrDefault(current, List.of()));
-            next.sort(Comparator.comparing(AssetHistoryEntry::getEffectiveDate)
-                    .thenComparingLong(AssetHistoryEntry::getAppliedOrder));
+            next.sort(Comparator.comparing((AssetHistoryEntry entry) -> entry.getEffectiveDate())
+                    .thenComparingLong(entry -> entry.getAppliedOrder()));
             for (AssetHistoryEntry link : next) {
                 String target = forward ? link.getSuccessorAssetId() : predecessorOf(link);
                 if (blank(target) || (visible != null && !visible.contains(target)) || !seen.add(target)) {

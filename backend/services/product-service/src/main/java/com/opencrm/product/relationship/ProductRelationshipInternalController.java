@@ -23,21 +23,21 @@ import java.time.LocalDate;
  * <p>Never mutates state and never returns any price, amount, or currency field.
  */
 @RestController
-@RequestMapping("/internal/v1/product-relationships")
+@RequestMapping("/internal/v1/product-relationships/allowed-transitions")
 @RequiredArgsConstructor
 @Tag(name = "Internal product relationships", description = "Service-to-service read-only relationship & hold evaluation")
 public class ProductRelationshipInternalController {
 
     private final ProductRelationshipService relationshipService;
 
-    @PostMapping("/allowed-transitions")
+    @PostMapping
     @Operation(summary = "Evaluate whether a SKU transition is allowed on effectiveDate (read-only, no prices)")
     public ApiResponse<AllowedTransitionResponse> evaluateAllowedTransitions(
             @RequestBody AllowedTransitionRequest request) {
         return ApiResponse.success(relationshipService.evaluateAllowedTransition(request));
     }
 
-    @GetMapping("/allowed-transitions")
+    @GetMapping
     @Operation(summary = "Evaluate whether a SKU transition is allowed on effectiveDate via query params (read-only)")
     public ApiResponse<AllowedTransitionResponse> evaluateAllowedTransitionsGet(
             @RequestParam String sourceSku,

@@ -29,7 +29,7 @@ public class GatewayJwtDecoderConfiguration {
     @ConditionalOnMissingBean
     public ReactiveJwtDecoder gatewayJwtDecoder(OpenCrmSecurityProperties security, Environment environment) {
         if (OpenCrmSecurityAutoConfiguration.mode(security, environment) == SecurityMode.DEV) {
-            return token -> Mono.error(new BadJwtException("opencrm.security.mode=dev"));
+            return _ -> Mono.error(new BadJwtException("opencrm.security.mode=dev"));
         }
         return create(security.getJwt(), OpenCrmSecurityAutoConfiguration.isProduction(environment));
     }
@@ -46,7 +46,7 @@ public class GatewayJwtDecoderConfiguration {
                         + "issuer) when the production marker is set (ADR-016)");
             }
             log.error("opencrm.security.jwt.issuer-uri is not set: the gateway rejects every bearer token (ADR-016).");
-            return token -> Mono.error(new BadJwtException("No token issuer is configured (opencrm.security.jwt.issuer-uri)"));
+            return _ -> Mono.error(new BadJwtException("No token issuer is configured (opencrm.security.jwt.issuer-uri)"));
         }
         NimbusReactiveJwtDecoder decoder = jwkSetUri != null
                 ? NimbusReactiveJwtDecoder.withJwkSetUri(jwkSetUri).build()

@@ -64,7 +64,7 @@ final class AssetActivationTestSupport {
             return saved;
         });
         AtomicReference<AppliedQuoteAcceptance> prior = new AtomicReference<>();
-        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(call -> Optional.ofNullable(prior.get()));
+        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(_ -> Optional.ofNullable(prior.get()));
         when(ledger.save(any())).thenAnswer(call -> {
             prior.set(call.getArgument(0));
             return prior.get();

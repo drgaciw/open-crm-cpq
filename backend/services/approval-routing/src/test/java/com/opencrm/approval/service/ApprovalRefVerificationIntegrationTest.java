@@ -20,7 +20,7 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.time.Instant;
@@ -45,7 +45,7 @@ class ApprovalRefVerificationIntegrationTest {
     private static final String TENANT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     private static final String CM = "CONTRACT_MODIFICATION";
 
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
     private static EntityManagerFactory emf;
     private static TransactionTemplate tx;
     private static ApprovalRequestRepository approvals;
@@ -53,7 +53,7 @@ class ApprovalRefVerificationIntegrationTest {
 
     @BeforeAll
     static void database() {
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres = new PostgreSQLContainer("postgres:16-alpine");
         postgres.start();
         DataSource data = new DriverManagerDataSource(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
@@ -143,12 +143,12 @@ class ApprovalRefVerificationIntegrationTest {
     }
 
     private static ApprovalRefVerificationDto verify(String ref, String tenant, String type, List<String> quoteIds) {
-        return tx.execute(status -> verifier.verify(ref, tenant, type, quoteIds));
+        return tx.execute(_ -> verifier.verify(ref, tenant, type, quoteIds));
     }
 
     private static ApprovalRequest save(String tenantId, String quoteId, ApprovalType type, ApprovalStatus status,
                                         Long supersededBy) {
-        return tx.execute(s -> {
+        return tx.execute(_ -> {
             ApprovalRequest request = ApprovalRequest.builder()
                     .tenantId(tenantId)
                     .quoteId(quoteId)

@@ -16,7 +16,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,9 +49,12 @@ class PriceBookEntryRepositoryIntegrationTest {
     static class RepositoryConfiguration {}
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024))
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024))
             .withInitScript("db/init-test.sql");
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -74,19 +77,19 @@ class PriceBookEntryRepositoryIntegrationTest {
         entries.saveAndFlush(entry(second, "shared", false));
 
         assertThat(entries.findByPriceBookIdAndProductExternalIdAndDeletedFalse(first.getId(), "shared"))
-                .get().extracting(PriceBookEntry::getId).isEqualTo(active.getId());
+                .get().extracting(priceBookEntry -> priceBookEntry.getId()).isEqualTo(active.getId());
         assertThat(entries.findByPriceBookIdAndProductExternalIdAndDeletedFalse(first.getId(), "missing")).isEmpty();
         assertThat(entries.findByPriceBookIdAndProductExternalIdAndDeletedFalse(first.getId(), "deleted")).isEmpty();
         assertThat(entries.findByIdAndPriceBookIdAndDeletedFalse(active.getId(), first.getId())).isPresent();
         assertThat(entries.findByIdAndPriceBookIdAndDeletedFalse(active.getId(), second.getId())).isEmpty();
         assertThat(entries.findByIdAndPriceBookIdAndDeletedFalse(deleted.getId(), first.getId())).isEmpty();
-        assertThat(entries.findByPriceBookIdAndDeletedFalse(first.getId())).extracting(PriceBookEntry::getId)
+        assertThat(entries.findByPriceBookIdAndDeletedFalse(first.getId())).extracting(priceBookEntry -> priceBookEntry.getId())
                 .containsExactlyInAnyOrder(active.getId(), extra.getId());
         var page = entries.findByPriceBookIdAndDeletedFalse(first.getId(), PageRequest.of(0, 1, Sort.by("id")));
         assertThat(page.getTotalElements()).isEqualTo(2);
-        assertThat(page.getContent()).extracting(PriceBookEntry::getId).containsExactly(active.getId());
+        assertThat(page.getContent()).extracting(priceBookEntry -> priceBookEntry.getId()).containsExactly(active.getId());
         assertThat(entries.findByPriceBookIdAndProductExternalIdInAndDeletedFalse(first.getId(),
-                List.of("shared", "extra", "deleted", "missing"))).extracting(PriceBookEntry::getId)
+                List.of("shared", "extra", "deleted", "missing"))).extracting(priceBookEntry -> priceBookEntry.getId())
                 .containsExactlyInAnyOrder(active.getId(), extra.getId());
     }
 

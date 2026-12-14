@@ -60,7 +60,7 @@ public final class TraceVersions {
                 .append(ruleSet.getRuleSetVersion()).append('|').append(ruleSet.getEngineType());
         (rules == null ? List.<Rule>of() : rules).stream()
                 .filter(Objects::nonNull)
-                .sorted(Comparator.comparing(Rule::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((Rule item) -> item.getId(), Comparator.nullsFirst(Comparator.naturalOrder())))
                 .forEach(rule -> canonical.append('\n')
                         .append(rule.getId()).append('\u0000')
                         .append(rule.getRuleType()).append('\u0000')

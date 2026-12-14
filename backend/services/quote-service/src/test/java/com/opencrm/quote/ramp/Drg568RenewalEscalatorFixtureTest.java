@@ -29,8 +29,8 @@ class Drg568RenewalEscalatorFixtureTest {
         List<RampStepDto> steps = expander.expand(36, percent("42.80", "7", 12, true), 200);
 
         assertThat(prices(steps)).containsExactly("42.8000", "45.7960", "49.0017");
-        assertThat(steps).extracting(RampStepDto::getMonths).containsExactly(12, 12, 12);
-        assertThat(steps).extracting(RampStepDto::getStartMonth).containsExactly(1, 13, 25);
+        assertThat(steps).extracting(rampStep -> rampStep.getMonths()).containsExactly(12, 12, 12);
+        assertThat(steps).extracting(rampStep -> rampStep.getStartMonth()).containsExactly(1, 13, 25);
 
         BigDecimal tcv = BigDecimal.ZERO;
         for (RampStepDto step : steps) {

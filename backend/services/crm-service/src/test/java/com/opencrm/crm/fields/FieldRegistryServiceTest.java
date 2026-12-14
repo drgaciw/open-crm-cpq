@@ -240,8 +240,8 @@ class FieldRegistryServiceTest {
                 .label("Blue")
                 .position(2)
                 .build());
-        assertThat(added.getOptions()).extracting(FieldOptionResponse::getLabel).containsExactly("Red", "Blue");
-        assertThat(added.getOptions()).extracting(FieldOptionResponse::getCreatedBy).containsOnly("person-create");
+        assertThat(added.getOptions()).extracting(fieldOptionResponse -> fieldOptionResponse.getLabel()).containsExactly("Red", "Blue");
+        assertThat(added.getOptions()).extracting(fieldOptionResponse -> fieldOptionResponse.getCreatedBy()).containsOnly("person-create");
 
         FieldDefinitionResponse text = service.create(FixtureTenants.A, createRequest());
         assertThatThrownBy(() -> service.addOption(FixtureTenants.A, text.getId(), FieldOptionWriteRequest.builder()
@@ -250,7 +250,7 @@ class FieldRegistryServiceTest {
                 .build()))
                 .isInstanceOfSatisfying(BusinessException.class, ex ->
                         assertThat(ex.getErrorCode()).isEqualTo("FIELD_OPTION_INVALID"));
-        assertThat(store.options).extracting(FieldRows.Option::label).containsExactly("Red", "Blue");
+        assertThat(store.options).extracting(option -> option.label()).containsExactly("Red", "Blue");
     }
 
     @Test
@@ -667,7 +667,7 @@ class FieldRegistryServiceTest {
         public List<String> textValues(long definitionId) {
             return values.stream()
                     .filter(value -> value.definitionId() == definitionId && value.text() != null)
-                    .map(FieldRows.Value::text)
+                    .map(item -> item.text())
                     .toList();
         }
 

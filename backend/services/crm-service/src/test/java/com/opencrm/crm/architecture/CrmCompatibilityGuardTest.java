@@ -67,7 +67,7 @@ class CrmCompatibilityGuardTest {
         SortedMap<String, SortedSet<String>> expected = new TreeMap<>();
         for (String line : lines("annotations.txt")) {
             String[] parts = line.split(" \\| ", 2);
-            SortedSet<String> entries = expected.computeIfAbsent(parts[0], ignored -> new TreeSet<>());
+            SortedSet<String> entries = expected.computeIfAbsent(parts[0], _ -> new TreeSet<>());
             if (parts.length == 2) {
                 entries.add(parts[1]);
             }
@@ -128,12 +128,12 @@ class CrmCompatibilityGuardTest {
             String type = main.relativize(file).toString().replace(File.separatorChar, '.')
                     .replaceAll("\\.class$", "");
             Class<?> loaded = ClassUtils.forName(type, loader);
-            SortedSet<String> entries = found.computeIfAbsent(type, ignored -> new TreeSet<>());
+            SortedSet<String> entries = found.computeIfAbsent(type, _ -> new TreeSet<>());
             boolean newType = !baselineTypes.contains(type);
             entries.addAll(guarded("class", loaded, newType, problems));
             for (Method method : loaded.getDeclaredMethods()) {
                 if (!method.isSynthetic()) {
-                    String parameters = Arrays.stream(method.getParameterTypes()).map(Class::getSimpleName)
+                    String parameters = Arrays.stream(method.getParameterTypes()).map(item -> item.getSimpleName())
                             .collect(Collectors.joining(","));
                     entries.addAll(guarded(method.getName() + "(" + parameters + ")", method, newType, problems));
                 }

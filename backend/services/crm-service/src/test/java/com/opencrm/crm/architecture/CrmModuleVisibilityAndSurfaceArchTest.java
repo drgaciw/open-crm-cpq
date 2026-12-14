@@ -151,7 +151,7 @@ class CrmModuleVisibilityAndSurfaceArchTest {
         TreeSet<String> endpoints = new TreeSet<>();
         List<JavaClass> controllers = classes.stream()
                 .filter(c -> c.isAnnotatedWith(RestController.class) || c.isAnnotatedWith(Controller.class))
-                .sorted(Comparator.comparing(JavaClass::getFullName))
+                .sorted(Comparator.comparing((JavaClass javaClass) -> javaClass.getFullName()))
                 .toList();
 
         for (JavaClass archClass : controllers) {
@@ -172,7 +172,7 @@ class CrmModuleVisibilityAndSurfaceArchTest {
                 RequestMethod[] httpMethods = methodMapping.method();
                 List<String> verbs = httpMethods.length == 0
                         ? List.of("ANY")
-                        : Arrays.stream(httpMethods).map(Enum::name).sorted().toList();
+                        : Arrays.stream(httpMethods).map(item -> item.name()).sorted().toList();
                 for (String basePath : classPaths) {
                     for (String subPath : pathsOf(methodMapping)) {
                         String fullPath = normalizePath(basePath, subPath);
@@ -199,7 +199,7 @@ class CrmModuleVisibilityAndSurfaceArchTest {
         }
         try (var reader = new BufferedReader(new InputStreamReader(contents, StandardCharsets.UTF_8))) {
             return reader.lines()
-                    .map(String::strip)
+                    .map(text -> text.strip())
                     .filter(line -> !line.isEmpty() && !line.startsWith("#"))
                     .toList();
         }

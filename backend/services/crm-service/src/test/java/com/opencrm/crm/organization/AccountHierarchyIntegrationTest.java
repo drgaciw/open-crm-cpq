@@ -64,7 +64,7 @@ class AccountHierarchyIntegrationTest extends BaseIntegrationTest {
         hierarchy.linkToParent(account(child),parent);
         var tree=hierarchy.resolveHierarchy(account(child));
         assertThat(tree.getParent().getId()).isEqualTo(parent);
-        assertThat(hierarchy.resolveHierarchy(account(parent)).getChildren()).extracting(AccountHierarchyNodeDto::getId).containsExactly(child);
+        assertThat(hierarchy.resolveHierarchy(account(parent)).getChildren()).extracting(accountHierarchyNode -> accountHierarchyNode.getId()).containsExactly(child);
     }
 
     @Test void preparedParentRequestDistinguishesMissingAndExplicitNull() throws Exception {
@@ -106,7 +106,7 @@ class AccountHierarchyIntegrationTest extends BaseIntegrationTest {
 
     @Test void sharedTransactionRetainsPendingAccountEditsWhenLinkRefreshes() {
         long parent=create("Parent"), child=create("Original"); AccountId id=account(child);
-        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(_ -> {
             Organization managed=repository.findById(child).orElseThrow();
             managed.setName("Pending name");
             hierarchy.linkToParent(id,parent);
@@ -117,7 +117,7 @@ class AccountHierarchyIntegrationTest extends BaseIntegrationTest {
 
     @Test void sharedTransactionRetainsPendingAccountEditsWhenArchiving() {
         long child=create("Original"); AccountId id=account(child);
-        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(_ -> {
             Organization managed=repository.findById(child).orElseThrow();
             managed.setName("Pending name");
             organizations.delete(id);

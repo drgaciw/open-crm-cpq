@@ -50,13 +50,14 @@ public final class MinimumSpend {
 
     static Result calculate(Agreement terms, List<Charge> charges, List<Credit> credits) {
         validate(terms);
-        require(charges != null && credits != null, "Charges and credits are required");
+        if (charges == null || credits == null) throw invalid("Charges and credits are required");
         var ids = new HashSet<String>();
         var lines = new ArrayList<Line>();
         BigDecimal gross = ZERO;
         BigDecimal excluded = ZERO;
         for (Charge c : charges) {
-            require(c != null && key(c.id()) && ids.add(c.id()) && key(c.sku()) && key(c.fee())
+            if (c == null) throw invalid("Invalid or duplicate charge");
+            require(key(c.id()) && ids.add(c.id()) && key(c.sku()) && key(c.fee())
                     && c.serviceDate() != null, "Invalid or duplicate charge");
             require(terms.currency().equals(c.currency()) && key(c.scheduleId()) && c.scheduleVersion() > 0
                     && c.tiers() != null && !c.tiers().isEmpty(), "Local versioned tier evidence required");
@@ -101,11 +102,12 @@ public final class MinimumSpend {
     }
 
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
-    private static final Comparator<Credit> CREDIT_ORDER = Comparator.comparingInt(Credit::priority)
-            .thenComparing(Credit::expiresOn).thenComparing(Credit::id);
+    private static final Comparator<Credit> CREDIT_ORDER = Comparator.comparingInt((Credit item) -> item.priority())
+            .thenComparing(item -> item.expiresOn()).thenComparing(item -> item.id());
 
     static void validate(Agreement a) {
-        require(a != null && key(a.id()) && a.version() > 0 && a.start() != null && a.end() != null
+        if (a == null) throw invalid("Versioned agreement, minimum, billing, carry and valid service window required");
+        require(key(a.id()) && a.version() > 0 && a.start() != null && a.end() != null
                 && !a.end().isBefore(a.start()) && a.billing() != null && a.carry() != null && money(a.minimum()),
                 "Versioned agreement, minimum, billing, carry and valid service window required");
         require(a.eligibleSkus() != null && !a.eligibleSkus().isEmpty() && a.excludedFees() != null
@@ -135,6 +137,10 @@ public final class MinimumSpend {
     }
 
     static void require(boolean valid, String message) {
-        if (!valid) throw new BusinessException(message, HttpStatus.BAD_REQUEST, "INVALID_MINIMUM_SPEND");
+        if (!valid) throw invalid(message);
+    }
+
+    static BusinessException invalid(String message) {
+        return new BusinessException(message, HttpStatus.BAD_REQUEST, "INVALID_MINIMUM_SPEND");
     }
 }

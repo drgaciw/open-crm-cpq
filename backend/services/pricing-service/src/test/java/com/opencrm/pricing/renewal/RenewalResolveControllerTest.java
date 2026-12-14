@@ -112,7 +112,7 @@ class RenewalResolveControllerTest {
             mvc.perform(post(RenewalResolveController.PATH)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(fixture().replace("SAME", mode)))
-                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.errorCode").value("MODE_OUT_OF_SLICE"))
                     .andExpect(jsonPath("$.message").value("Mode is outside this slice"));
         }
@@ -134,7 +134,7 @@ class RenewalResolveControllerTest {
                 "\"mode\": \"SAME\"",
                 "\"mode\": \"UPLIFT_PCT\", \"upliftPercentPoints\": 100.01");
         mvc.perform(post(RenewalResolveController.PATH).contentType(MediaType.APPLICATION_JSON).content(percent))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
         MvcResult unknown = mvc.perform(post(RenewalResolveController.PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(fixture().replace("\"currency\"", "\"tenantId\": \"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\", \"currency\"")))

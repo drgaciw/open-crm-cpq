@@ -28,8 +28,8 @@ import java.util.regex.Pattern;
  * Tenant is the verified JWT {@code tid} ({@link FactTenantResolver}), never a free-form
  * query value alone. Subject ownership is checked before load/mutate.
  * A tenant-wide inbox is not this slice: list is per subject.
- * Accept and dismiss call {@link FactDecisionAudit}. BC-20-01 is not landed, so the
- * bean only logs. TODO(BC-20-01): keep the call when the trail replaces the log.
+ * Accept and dismiss always notify {@link FactDecisionAudit}, including while the
+ * logging adapter stands in for the BC-20-01 audit trail.
  */
 @Service
 @Transactional
@@ -109,8 +109,8 @@ public class FactLedgerService {
         recordFields.requireSubject(subjectType, subjectId, tenant);
         return factRepository.findInbox(tenant, subjectType, Long.toString(subjectId), FactStatus.inbox())
                 .stream()
-                .sorted(Comparator.comparing(CrmFact::getObservedAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                        .thenComparing(CrmFact::getId, Comparator.nullsLast(Comparator.reverseOrder())))
+                .sorted(Comparator.comparing((CrmFact crmFact) -> crmFact.getObservedAt(), Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(crmFact -> crmFact.getId(), Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(fact -> toResponse(fact, false, false))
                 .toList();
     }
@@ -267,8 +267,8 @@ public class FactLedgerService {
     private FactPrincipalKind principal() {
         return currentActor.caller()
                 .map(caller -> switch (caller) {
-                    case Caller.Service ignored -> FactPrincipalKind.AGENT;
-                    case Caller.User ignored -> FactPrincipalKind.HUMAN;
+                    case Caller.Service _ -> FactPrincipalKind.AGENT;
+                    case Caller.User _ -> FactPrincipalKind.HUMAN;
                 })
                 .orElse(FactPrincipalKind.HUMAN);
     }
@@ -352,7 +352,7 @@ public class FactLedgerService {
                 .map(item -> new FactScoreCalculator.WeightedObservation(item.primaryObservationKey(), item.weight()))
                 .toList());
         Instant observedAt = evidence.stream()
-                .map(ScoredEvidence::observedAt)
+                .map(scoredEvidence -> scoredEvidence.observedAt())
                 .filter(instant -> instant != null)
                 .max(Comparator.naturalOrder())
                 .orElseGet(clock::instant);

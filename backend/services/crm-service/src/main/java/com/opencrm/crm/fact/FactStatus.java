@@ -26,6 +26,6 @@ public enum FactStatus {
     }
 
     public static List<FactStatus> inbox() {
-        return Arrays.stream(values()).filter(FactStatus::shownInInbox).toList();
+        return Arrays.stream(values()).filter(factStatus -> factStatus.shownInInbox()).toList();
     }
 }

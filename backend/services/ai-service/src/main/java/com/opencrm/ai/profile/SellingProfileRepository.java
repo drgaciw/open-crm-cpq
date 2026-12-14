@@ -11,7 +11,7 @@ import java.util.Optional;
 public class SellingProfileRepository {
     private final JdbcTemplate jdbc;
     public SellingProfileRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
-    static final RowMapper<SellingProfile> MAPPER = (r,n) -> new SellingProfile(new SellingProfile.Fields(
+    static final RowMapper<SellingProfile> MAPPER = (r,_) -> new SellingProfile(new SellingProfile.Fields(
             r.getString("company_overview"), r.getString("product_overview"), r.getString("value_propositions"),
             r.getString("target_segments"), r.getString("differentiators_competitors"),
             r.getString("commercial_guardrails"), r.getString("tone_guidelines")), r.getString("company_url"),

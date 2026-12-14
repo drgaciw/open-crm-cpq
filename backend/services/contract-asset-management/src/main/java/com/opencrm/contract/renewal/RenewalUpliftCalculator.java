@@ -202,7 +202,7 @@ public class RenewalUpliftCalculator {
         }
 
         // ADR D-04: mode is resolved strictly from CLAUSE > LINE > AGREEMENT > ACCOUNT (RULES never supplies mode).
-        FieldWin<String> modeWin = firstNonBlank(policyRungs, RenewalPolicyRung::mode);
+        FieldWin<String> modeWin = firstNonBlank(policyRungs, renewalPolicyRung -> renewalPolicyRung.mode());
         if (modeWin == null) {
             throw new BusinessException(
                     "Renewal mode is unresolved across CLAUSE, LINE, AGREEMENT, and ACCOUNT rungs",
@@ -216,8 +216,8 @@ public class RenewalUpliftCalculator {
 
         // Keep genuine START_FROM_SCRATCH renewals (DRG-593 / DRG-1016) strictly distinct from term-inheriting renewals.
         if (MODE_START_FROM_SCRATCH.equals(mode)) {
-            FieldWin<String> basisWin = firstNonBlank(policyRungs, RenewalPolicyRung::basis);
-            FieldWin<String> priceAsOfWin = firstNonBlank(policyRungs, RenewalPolicyRung::priceAsOf);
+            FieldWin<String> basisWin = firstNonBlank(policyRungs, renewalPolicyRung -> renewalPolicyRung.basis());
+            FieldWin<String> priceAsOfWin = firstNonBlank(policyRungs, renewalPolicyRung -> renewalPolicyRung.priceAsOf());
             String scratchBasis = basisWin != null ? basisWin.value().trim().toUpperCase(Locale.ROOT) : BASIS_CURRENT_LIST;
             String priceAsOf = priceAsOfWin != null
                     ? priceAsOfWin.value().trim().toUpperCase(Locale.ROOT)
@@ -249,21 +249,21 @@ public class RenewalUpliftCalculator {
                     HttpStatus.UNPROCESSABLE_CONTENT, "MODE_OUT_OF_SLICE");
         }
 
-        FieldWin<String> basisWin = firstNonBlank(policyRungs, RenewalPolicyRung::basis);
+        FieldWin<String> basisWin = firstNonBlank(policyRungs, renewalPolicyRung -> renewalPolicyRung.basis());
         String resolvedBasis = basisWin != null
                 ? normalizeBasis(basisWin.value())
                 : BASIS_CONTRACTED_NET;
 
-        FieldWin<String> priceAsOfWin = firstNonBlank(policyRungs, RenewalPolicyRung::priceAsOf);
+        FieldWin<String> priceAsOfWin = firstNonBlank(policyRungs, rung -> rung.priceAsOf());
         String resolvedPriceAsOf = priceAsOfWin != null
                 ? priceAsOfWin.value().trim().toUpperCase(Locale.ROOT)
                 : PRICE_AS_OF_EFFECTIVE_DATE;
 
         // Protection bounds resolved strictly from CLAUSE > LINE > AGREEMENT > ACCOUNT (never RULES).
-        FieldWin<BigDecimal> maxIncreaseWin = firstNonNull(policyRungs, RenewalPolicyRung::maxIncreasePct);
-        FieldWin<BigDecimal> minIncreaseWin = firstNonNull(policyRungs, RenewalPolicyRung::minIncreasePct);
-        FieldWin<BigDecimal> minUnitWin = firstNonNull(policyRungs, RenewalPolicyRung::minUnitAmount);
-        FieldWin<Boolean> notBelowExitNetWin = firstNonNull(policyRungs, RenewalPolicyRung::notBelowExitNet);
+        FieldWin<BigDecimal> maxIncreaseWin = firstNonNull(policyRungs, rung -> rung.maxIncreasePct());
+        FieldWin<BigDecimal> minIncreaseWin = firstNonNull(policyRungs, rung -> rung.minIncreasePct());
+        FieldWin<BigDecimal> minUnitWin = firstNonNull(policyRungs, rung -> rung.minUnitAmount());
+        FieldWin<Boolean> notBelowExitNetWin = firstNonNull(policyRungs, rung -> rung.notBelowExitNet());
         boolean notBelowExitNet = notBelowExitNetWin == null || Boolean.TRUE.equals(notBelowExitNetWin.value());
 
         // D-02 step 2: directionally normalize caps (FLOOR) and floors (CEILING) at scale 4.
@@ -304,7 +304,7 @@ public class RenewalUpliftCalculator {
         }
 
         // T05: explicit override outside protection bounds fails closed with PRICE_PROTECTION_CONFLICT.
-        FieldWin<BigDecimal> overrideWin = firstNonNull(policyRungs, RenewalPolicyRung::overrideUnitAmount);
+        FieldWin<BigDecimal> overrideWin = firstNonNull(policyRungs, rung -> rung.overrideUnitAmount());
         if (overrideWin != null) {
             BigDecimal overrideUnit = overrideWin.value().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
             if ((normalizedCap != null && overrideUnit.compareTo(normalizedCap) > 0)
@@ -318,7 +318,7 @@ public class RenewalUpliftCalculator {
         }
 
         // T06: inclusive price lock until date D holds price fixed while effectiveOn <= D; allows change on D + 1.
-        FieldWin<LocalDate> lockWin = firstNonNull(policyRungs, RenewalPolicyRung::priceLockUntil);
+        FieldWin<LocalDate> lockWin = firstNonNull(policyRungs, rung -> rung.priceLockUntil());
         boolean priceLocked = lockWin != null && effectiveOn != null && !effectiveOn.isAfter(lockWin.value());
 
         // T06: idempotency guard ensures first renewal uplift is applied exactly once (never double-uplifted).
@@ -371,7 +371,7 @@ public class RenewalUpliftCalculator {
             appliedPercentPoints = ZERO_PCT;
         } else {
             // UPLIFT_PCT: percentage may come from CLAUSE > LINE > AGREEMENT > ACCOUNT > RULES.
-            FieldWin<BigDecimal> pctWin = firstNonNull(allRungs, RenewalPolicyRung::upliftPercentPoints);
+            FieldWin<BigDecimal> pctWin = firstNonNull(allRungs, rung -> rung.upliftPercentPoints());
             if (pctWin == null) {
                 throw new BusinessException(
                         "Renewal uplift percent is missing for UPLIFT_PCT mode",

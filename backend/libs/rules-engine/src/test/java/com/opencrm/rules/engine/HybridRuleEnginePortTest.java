@@ -38,11 +38,11 @@ class HybridRuleEnginePortTest {
         assertThat(openL.executedRuleIds).containsExactly("volume-discount");
         assertThat(drools.executedRuleIds).containsExactly("margin-guardrail");
         assertThat(result.getFiredRuleNames()).containsExactly("Volume Discount", "Margin Guardrail");
-        assertThat(result.getTrace()).extracting(RuleExecutionTraceEntry::getSequence)
+        assertThat(result.getTrace()).extracting(ruleExecutionTraceEntry -> ruleExecutionTraceEntry.getSequence())
                 .containsExactly(1, 2);
-        assertThat(result.getTrace()).extracting(RuleExecutionTraceEntry::getEngineType)
+        assertThat(result.getTrace()).extracting(ruleExecutionTraceEntry -> ruleExecutionTraceEntry.getEngineType())
                 .containsExactly(RulesEngineType.OPENL_TABLETS, RulesEngineType.DROOLS);
-        assertThat(result.getTrace()).extracting(RuleExecutionTraceEntry::getRuleId)
+        assertThat(result.getTrace()).extracting(ruleExecutionTraceEntry -> ruleExecutionTraceEntry.getRuleId())
                 .containsExactly("volume-discount", "margin-guardrail");
     }
 
@@ -62,13 +62,13 @@ class HybridRuleEnginePortTest {
         @Override
         public RuleExecutionResult execute(RuleExecutionContext context, List<RuleDefinition> rules) {
             executedRuleIds = rules.stream()
-                    .map(RuleDefinition::getId)
+                    .map(ruleDefinition -> ruleDefinition.getId())
                     .toList();
 
             return RuleExecutionResult.builder()
                     .success(true)
                     .rulesFired(rules.size())
-                    .firedRuleNames(rules.stream().map(RuleDefinition::getName).toList())
+                    .firedRuleNames(rules.stream().map(ruleDefinition -> ruleDefinition.getName()).toList())
                     .build();
         }
 

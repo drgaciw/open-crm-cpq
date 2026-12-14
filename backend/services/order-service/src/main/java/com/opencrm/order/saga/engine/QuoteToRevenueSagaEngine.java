@@ -188,7 +188,7 @@ public class QuoteToRevenueSagaEngine {
             return reloadExistingOrFail(quoteId, tenantId);
         }
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(quoteId, effectiveCausation)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(quoteId, effectiveCausation)) {
             if (!contractRequired) {
                 repository.appendStepLog(new SagaStepLogEntry(
                         UUID.randomUUID(),
@@ -401,7 +401,7 @@ public class QuoteToRevenueSagaEngine {
                 saved, activeStep, SagaStepOutcome.HOLD_RELEASED, null, actor,
                 blankToNull(reason) != null ? reason : "Hold released", now));
         if (needsInitialDispatch) {
-            try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), "hold-release:" + saved.id())) {
+            try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), "hold-release:" + saved.id())) {
                 dispatchCommand(saved, activeStep, SagaStepDirection.FORWARD, 1, restoredDeadline,
                         "hold-release:" + saved.id(), now);
             }
@@ -475,7 +475,7 @@ public class QuoteToRevenueSagaEngine {
             SagaInstance saved = repository.updateWithOptimisticLock(resumed, saga.version());
             repository.appendStepLog(lifecycleLog(
                     saved, step, SagaStepOutcome.MANUAL_RESUMED, causationId, verifiedActor, verifiedReason, now));
-            try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+            try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
                 dispatchCommand(saved, step, SagaStepDirection.COMPENSATION, nextAttempt, nextDeadline, causationId, now);
             }
             return saved;
@@ -516,7 +516,7 @@ public class QuoteToRevenueSagaEngine {
         SagaInstance saved = repository.updateWithOptimisticLock(resumed, saga.version());
         repository.appendStepLog(lifecycleLog(
                 saved, step, SagaStepOutcome.MANUAL_RESUMED, causationId, verifiedActor, verifiedReason, now));
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             dispatchCommand(saved, step, SagaStepDirection.FORWARD, nextAttempt, nextDeadline, causationId, now);
         }
         return saved;
@@ -623,7 +623,7 @@ public class QuoteToRevenueSagaEngine {
                 saved, firstCompStep, SagaStepDirection.COMPENSATION, firstCompStep.compensationCommand(), null, 1,
                 SagaStepOutcome.COMPENSATION_STARTED, causationId, null,
                 "Manual reverse compensation plan: " + plan, now));
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             dispatchCommand(saved, firstCompStep, SagaStepDirection.COMPENSATION, 1, compDeadline, causationId, now);
         }
         return saved;
@@ -697,7 +697,7 @@ public class QuoteToRevenueSagaEngine {
                 null
         );
         SagaInstance saved = repository.updateWithOptimisticLock(dispatched, leasedSaga.version());
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             dispatchCommand(saved, step, direction, attempt, nextDeadline, causationId, now);
         }
         return saved;
@@ -711,7 +711,7 @@ public class QuoteToRevenueSagaEngine {
         Instant now = clock.instant();
         String causationId = "sweeper:" + leasedSaga.id();
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(leasedSaga.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(leasedSaga.correlationId(), causationId)) {
             if (leasedSaga.state() == SagaState.RUNNING) {
                 Q2rSagaStep step = leasedSaga.currentStep();
                 int attempt = leasedSaga.currentAttempt();
@@ -829,7 +829,7 @@ public class QuoteToRevenueSagaEngine {
         Q2rSagaStep step = reply.step();
         String causationId = blankToNull(reply.causationId());
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saga.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saga.correlationId(), causationId)) {
             if (reply.status() == SagaStepReply.ReplyStatus.SUCCEEDED) {
                 List<Q2rSagaStep> updatedCompleted = appendUnique(saga.completedSteps(), step);
                 Optional<Q2rSagaStep> nextStepOpt = Q2rSagaDefinition.nextStep(step);
@@ -963,7 +963,7 @@ public class QuoteToRevenueSagaEngine {
         Q2rSagaStep step = reply.step();
         String causationId = blankToNull(reply.causationId());
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saga.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saga.correlationId(), causationId)) {
             if (reply.status() == SagaStepReply.ReplyStatus.SUCCEEDED) {
                 List<Q2rSagaStep> updatedCompensated = appendUnique(saga.compensatedSteps(), step);
                 Optional<Q2rSagaStep> nextCompOpt = Q2rSagaDefinition.nextCompensationStep(
@@ -1242,7 +1242,7 @@ public class QuoteToRevenueSagaEngine {
         repository.appendStepLog(lifecycleLog(
                 saved, firstStep, SagaStepOutcome.HOLD_RELEASED, causationId, null,
                 "Re-emitted QuoteAccepted supplied missing lineItems (ADR-024 D-04)", now));
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             if (!contractRequired) {
                 repository.appendStepLog(new SagaStepLogEntry(
                         UUID.randomUUID(),

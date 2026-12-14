@@ -27,6 +27,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class Organization extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 6080891928732077811L;
 
     @Column(name = "name", nullable = false)
     private String name;

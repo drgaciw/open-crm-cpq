@@ -47,25 +47,25 @@ public final class CapacityTrueUpPolicyCalculator {
 
     private static final Comparator<TrueUpPolicyRule> POLICY_PRECEDENCE = Comparator
             .comparingInt((TrueUpPolicyRule r) -> r.scope().ordinal())
-            .thenComparing(Comparator.comparingInt(TrueUpPolicyRule::policyVersion).reversed())
-            .thenComparing(TrueUpPolicyRule::policyId, Comparator.nullsLast(Comparator.naturalOrder()));
+            .thenComparing(Comparator.comparingInt((TrueUpPolicyRule trueUpPolicyRule) -> trueUpPolicyRule.policyVersion()).reversed())
+            .thenComparing(trueUpPolicyRule -> trueUpPolicyRule.policyId(), Comparator.nullsLast(Comparator.naturalOrder()));
 
     private static final Comparator<UsageObservation> CANONICAL_OBSERVATION_ORDER = Comparator
-            .comparing(UsageObservation::usageRecordId, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::windowStart, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::windowEnd, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::quantity, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::lateArrival);
+            .comparing((UsageObservation usageObservation) -> usageObservation.usageRecordId(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(usageObservation -> usageObservation.windowStart(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(usageObservation -> usageObservation.windowEnd(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(usageObservation -> usageObservation.quantity(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(usageObservation -> usageObservation.lateArrival());
 
     private static final Comparator<UsageObservation> CHRONOLOGICAL_OBSERVATION_ORDER = Comparator
-            .comparing(UsageObservation::windowStart, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::windowEnd, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(UsageObservation::usageRecordId, Comparator.nullsLast(Comparator.naturalOrder()));
+            .comparing((UsageObservation usageObservation) -> usageObservation.windowStart(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(usageObservation -> usageObservation.windowEnd(), Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(usageObservation -> usageObservation.usageRecordId(), Comparator.nullsLast(Comparator.naturalOrder()));
 
     private static final Comparator<UsageObservation> END_OF_PERIOD_ORDER = Comparator
-            .comparing(UsageObservation::windowEnd, Comparator.nullsLast(Comparator.reverseOrder()))
-            .thenComparing(UsageObservation::windowStart, Comparator.nullsLast(Comparator.reverseOrder()))
-            .thenComparing(UsageObservation::usageRecordId, Comparator.nullsLast(Comparator.naturalOrder()));
+            .comparing((UsageObservation usageObservation) -> usageObservation.windowEnd(), Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(usageObservation -> usageObservation.windowStart(), Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(usageObservation -> usageObservation.usageRecordId(), Comparator.nullsLast(Comparator.naturalOrder()));
 
     private CapacityTrueUpPolicyCalculator() {
     }
@@ -303,7 +303,7 @@ public final class CapacityTrueUpPolicyCalculator {
                 for (UsageObservation obs : included) {
                     quantities.add(obs.quantity().setScale(QUANTITY_SCALE, ROUNDING));
                 }
-                quantities.sort(BigDecimal::compareTo);
+                quantities.sort((left, right) -> left.compareTo(right));
                 int n = quantities.size();
                 int rank = (95 * n + 99) / 100;
                 int index = Math.min(n - 1, Math.max(0, rank - 1));

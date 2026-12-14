@@ -107,13 +107,13 @@ public class MetricsCalculator {
         // Sum of line final prices is the quote monthlyPrice basis (execute waterfall).
         BigDecimal monthlyPrice = result.getLineResults().stream()
                 .map(line -> line.getFinalPrice() != null ? line.getFinalPrice() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         BigDecimal listPrice = result.getLineResults().stream()
                 .map(line -> line.getListPrice() != null
                         ? line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity() != null ? line.getQuantity() : 0))
                         : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         // ARR = monthlyPrice * 12 (source Calculate ARR)
         BigDecimal arr = money(monthlyPrice.multiply(BigDecimal.valueOf(12)));
@@ -132,11 +132,11 @@ public class MetricsCalculator {
 
         BigDecimal totalDiscount = result.getLineResults().stream()
                 .map(line -> line.getDiscountAmount() != null ? line.getDiscountAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         BigDecimal totalSurcharge = result.getLineResults().stream()
                 .map(line -> line.getSurchargeAmount() != null ? line.getSurchargeAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         BigDecimal discountRate = listPrice.compareTo(BigDecimal.ZERO) > 0
                 ? totalDiscount.divide(listPrice, 4, MONEY_ROUNDING)
@@ -204,15 +204,15 @@ public class MetricsCalculator {
 
         BigDecimal totalDiscount = result.getLineResults().stream()
                 .map(line -> line.getDiscountAmount() != null ? line.getDiscountAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal totalSurcharge = result.getLineResults().stream()
                 .map(line -> line.getSurchargeAmount() != null ? line.getSurchargeAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal listPrice = result.getLineResults().stream()
                 .map(line -> line.getListPrice() != null
                         ? line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity() != null ? line.getQuantity() : 0))
                         : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal discountRate = listPrice.compareTo(BigDecimal.ZERO) > 0
                 ? totalDiscount.divide(listPrice, 4, MONEY_ROUNDING)
                 : BigDecimal.ZERO;

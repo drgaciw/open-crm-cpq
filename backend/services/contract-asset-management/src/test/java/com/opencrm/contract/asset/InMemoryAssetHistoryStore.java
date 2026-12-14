@@ -80,8 +80,8 @@ public final class InMemoryAssetHistoryStore implements AssetHistoryStore {
     }
 
     private static Comparator<AssetHistoryEntry> byEffectiveDate() {
-        return Comparator.comparing(AssetHistoryEntry::getEffectiveDate)
-                .thenComparingLong(AssetHistoryEntry::getAppliedOrder);
+        return Comparator.comparing((AssetHistoryEntry entry) -> entry.getEffectiveDate())
+                .thenComparingLong(entry -> entry.getAppliedOrder());
     }
 
     private static AssetHistoryEntry copy(AssetHistoryEntry row) {

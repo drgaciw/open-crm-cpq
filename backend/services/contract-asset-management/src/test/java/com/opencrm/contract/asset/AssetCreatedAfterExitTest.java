@@ -73,19 +73,19 @@ class AssetCreatedAfterExitTest {
 
         assertRecorded("CREATED", "TERMINATED", "CREATED", "TERMINATED");
         AssetChurnReport report = reports.churn(ACCOUNT, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"));
-        assertThat(report.getEvents()).extracting(AssetChurnEventDto::getEffectiveDate)
+        assertThat(report.getEvents()).extracting(event -> event.getEffectiveDate())
                 .containsExactly(LocalDate.parse("2026-03-01"));
         assertThat(report.getQuantityChurned()).isEqualByComparingTo("10");
     }
 
     private void assertInstalledOnlyBefore(String beforeExit, String createdAgain) {
         assertThat(projection.installedBase(ACCOUNT, LocalDate.parse(beforeExit)))
-                .extracting(InstalledAssetDto::getAssetId).containsExactly(ASSET);
+                .extracting(asset -> asset.getAssetId()).containsExactly(ASSET);
         assertThat(projection.installedBase(ACCOUNT, LocalDate.parse(createdAgain))).isEmpty();
     }
 
     private void assertRecorded(String... kinds) {
-        assertThat(projection.history(ASSET)).extracting(AssetHistoryEntryDto::getEventType).containsExactly(kinds);
+        assertThat(projection.history(ASSET)).extracting(entry -> entry.getEventType()).containsExactly(kinds);
     }
 
     private void created(String eventId, String start, String quantity) {

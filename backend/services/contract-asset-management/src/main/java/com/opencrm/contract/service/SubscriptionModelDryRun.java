@@ -37,7 +37,7 @@ public class SubscriptionModelDryRun {
                 ) rp ON TRUE
                 WHERE s.is_deleted = FALSE AND s.subscription_model IS NULL
                 GROUP BY rp.product_type
-                """, (rs, rowNum) -> Map.entry(
+                """, (rs, _) -> Map.entry(
                 rs.getString("product_type"),
                 rs.getLong("cnt")));
 
@@ -53,14 +53,14 @@ public class SubscriptionModelDryRun {
             total += count;
             String productType = row.getKey();
             if (productType == null || productType.isBlank()) {
-                counts.merge("NULL_PRODUCT_TYPE", count, Long::sum);
+                counts.merge("NULL_PRODUCT_TYPE", count, (left, right) -> Long.sum(left, right));
                 continue;
             }
             var mapped = SubscriptionModelClassifier.map(productType);
             if (mapped.isEmpty()) {
-                counts.merge("UNMAPPED", count, Long::sum);
+                counts.merge("UNMAPPED", count, (left, right) -> Long.sum(left, right));
             } else {
-                counts.merge(mapped.get().name(), count, Long::sum);
+                counts.merge(mapped.get().name(), count, (left, right) -> Long.sum(left, right));
             }
         }
         counts.put("TOTAL_LEGACY", total);

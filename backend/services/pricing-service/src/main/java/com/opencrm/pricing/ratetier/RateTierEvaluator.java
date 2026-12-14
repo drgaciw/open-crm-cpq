@@ -116,7 +116,7 @@ public final class RateTierEvaluator {
         }
 
         List<TierSpec> sorted = rawTiers.stream()
-                .sorted(Comparator.comparingInt(TierSpec::tierOrder))
+                .sorted(Comparator.comparingInt((TierSpec tierSpec) -> tierSpec.tierOrder()))
                 .map(t -> new TierSpec(
                         t.tierOrder(),
                         t.lowerBound().setScale(QUANTITY_SCALE, ROUNDING),

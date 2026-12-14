@@ -113,7 +113,7 @@ public class SellerReadinessService {
         List<SellerReadinessAssessment> assessments = dealRepository.findAllByDeletedFalse().stream()
                 .filter(d -> d != null && !d.isDeleted())
                 .filter(d -> d.getStage() != DealStage.WON && d.getStage() != DealStage.LOST)
-                .sorted(Comparator.comparing(Deal::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((Deal item) -> item.getId(), Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(d -> assessDeal(d, horizon, now))
                 .toList();
 

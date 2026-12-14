@@ -27,6 +27,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class PlaybookQuestion extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 2568093130645330877L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "step_id", nullable = false)

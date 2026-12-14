@@ -122,7 +122,6 @@ class RecordArchiveAndPurgeServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void legalHoldBlocksOnDemandErasureAndDeletesNothing() throws Exception {
         when(currentActor.id()).thenReturn("admin-oid");
         stubPurgeSubject(CONTACT_UUID, null, "alice@acme.example", null, null, null);
@@ -142,7 +141,6 @@ class RecordArchiveAndPurgeServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void parentOrganizationLegalHoldBlocksChildContactPurge() throws Exception {
         when(currentActor.id()).thenReturn("admin-oid");
         stubPurgeSubject(CONTACT_UUID, null, "alice@acme.example", null, null, ORG_UUID);
@@ -158,7 +156,6 @@ class RecordArchiveAndPurgeServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void retentionDuePurgeRefusesRecordNotYetEligibleWith409RetentionNotDue() throws Exception {
         when(currentActor.id()).thenReturn("admin-oid");
         Instant recentArchive = Instant.parse("2026-12-01T00:00:00Z");
@@ -180,7 +177,6 @@ class RecordArchiveAndPurgeServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void onDemandPurgeRecordsSuppressionDeletesDependentsAndAppendsPiiFreeAudit() throws Exception {
         when(currentActor.id()).thenReturn("admin-oid");
         stubPurgeSubject(CONTACT_UUID, null, "alice@acme.example", null, null, null);
@@ -210,7 +206,6 @@ class RecordArchiveAndPurgeServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void organizationPurgeNullsContactCaptureSuggestionsInferredOrgAndCleansPartnerTablesBeforeDelete() throws Exception {
         when(currentActor.id()).thenReturn("admin-oid");
         stubPurgeSubject(ORG_UUID, null, null, "acme.example", "https://acme.example", null);
@@ -242,7 +237,6 @@ class RecordArchiveAndPurgeServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void atomicRaceHoldDetectedByZeroDeleteRowCountThrows409LegalHoldActive() throws Exception {
         when(currentActor.id()).thenReturn("admin-oid");
         stubPurgeSubject(CONTACT_UUID, null, "alice@acme.example", null, null, null);

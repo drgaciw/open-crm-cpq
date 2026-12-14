@@ -7,7 +7,6 @@ import com.opencrm.approval.amendment.AmendmentApprovalDtos.EvaluateAndSubmitRes
 import com.opencrm.approval.amendment.AmendmentApprovalDtos.SupersedePendingResponse;
 import com.opencrm.approval.domain.ApprovalStatus;
 import com.opencrm.approval.domain.ApprovalType;
-import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.event.EventContractRegistry;
@@ -31,7 +30,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -67,7 +66,7 @@ class AmendmentApprovalIntegrationTest {
     private static final String TENANT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -83,9 +82,6 @@ class AmendmentApprovalIntegrationTest {
 
     @Autowired
     private ScriptedAmendmentFacts facts;
-
-    @Autowired
-    private ApprovalRequestRepository repository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -279,7 +275,7 @@ class AmendmentApprovalIntegrationTest {
         TestCallers.signInUserInTenant("vp-acct-a", TENANT_A, "acct-a", "SalesVP");
         try {
             assertThat(service.listByQuoteId("Q-AMEND-ACCT-A"))
-                    .extracting(AmendmentApprovalView::id)
+                    .extracting(amendmentApprovalView -> amendmentApprovalView.id())
                     .containsExactly(rowA.approvalId());
             assertThat(service.listByQuoteId("Q-AMEND-ACCT-B")).isEmpty();
             assertThat(service.listByQuoteId("Q-AMEND-ACCT-NULL")).isEmpty();

@@ -26,7 +26,7 @@ public class ApprovalSubmitters {
                               Environment environment) {
         this.clientIds = properties.getClientIds().stream()
                 .filter(id -> id != null && !id.isBlank())
-                .map(String::trim)
+                .map(text -> text.trim())
                 .toList();
         this.devMode = OpenCrmSecurityAutoConfiguration.mode(securityProperties, environment) == SecurityMode.DEV;
     }

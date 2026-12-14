@@ -325,13 +325,13 @@ class AssetRenewalDraftsTest {
     @Test
     void previewDoesNotOpenAQuoteAndValidateFollowsTheSameAssets() {
         QuoteContinuationPolicy.Plan preview = continuations.preview(assetRequest());
-        assertThat(preview.periods()).extracting(QuoteContinuationPolicy.Period::quantity).containsExactly(7, 4);
+        assertThat(preview.periods()).extracting(period -> period.quantity()).containsExactly(7, 4);
         verify(repository, never()).save(any());
         verifyNoInteractions(jdbc);
 
         QuoteDto draft = continuations.author(assetRequest());
         assertThat(continuations.validate(saved, saved.getLineItems()).periods())
-                .extracting(QuoteContinuationPolicy.Period::unitPrice)
+                .extracting(period -> period.unitPrice())
                 .containsExactly(draft.getLineItems().getFirst().getUnitPrice(), draft.getLineItems().get(1).getUnitPrice());
 
         when(assets.installedBase("synthetic-customer", TERM_END)).thenReturn(List.of(installed().get(4)));

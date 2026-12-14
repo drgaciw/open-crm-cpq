@@ -153,7 +153,7 @@ class QuoteAcceptedEventRoutingTest {
         bind(AmendmentRoutingFlag.off());
         AtomicBoolean claimed = new AtomicBoolean(false);
         when(inbox.claim(eq(QuoteAcceptedEventConsumer.CONSUMER_GROUP), any()))
-                .thenAnswer(invocation -> claimed.compareAndSet(false, true));
+                .thenAnswer(_ -> claimed.compareAndSet(false, true));
         ConsumerRecord<String, String> delivery = record("Q-LEGACY", LEGACY);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);

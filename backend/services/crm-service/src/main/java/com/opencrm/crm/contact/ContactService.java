@@ -10,7 +10,6 @@ import com.opencrm.crm.organization.OrganizationAccountIds;
 import com.opencrm.crm.organization.OrganizationRepository;
 import com.opencrm.crm.outbox.CrmDomainEvents;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -229,7 +228,7 @@ public class ContactService {
             return;
         }
         SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(user -> user.getTenantId())
                 .filter(tid -> tid != null && !tid.isBlank())
                 .ifPresent(tenantId -> {
                     if (suppressionPort.isEmailSuppressed(tenantId, email)) {

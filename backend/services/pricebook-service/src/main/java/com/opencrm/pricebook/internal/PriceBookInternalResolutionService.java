@@ -56,7 +56,7 @@ public class PriceBookInternalResolutionService {
         priceBookEntryRepository
                 .findByPriceBookIdAndProductExternalIdInAndDeletedFalse(priceBook.getId(), productExternalIds)
                 .stream()
-                .collect(Collectors.groupingBy(PriceBookEntry::getProductExternalId))
+                .collect(Collectors.groupingBy(priceBookEntry -> priceBookEntry.getProductExternalId()))
                 .forEach((productExternalId, candidates) -> {
                     PriceBookEntry best = bestEffectiveEntry(candidates, today, defaultCurrency);
                     if (best != null) {
@@ -105,7 +105,7 @@ public class PriceBookInternalResolutionService {
                 .filter(entry -> DEFAULT_UNIT_OF_MEASURE.equals(entry.getUnitOfMeasure()))
                 .filter(entry -> defaultCurrency == null || defaultCurrency.equals(entry.getCurrency()))
                 .filter(entry -> entry.isEffectiveOn(asOfDate))
-                .max(Comparator.comparing(PriceBookEntry::getEffectiveStartDate,
+                .max(Comparator.comparing((PriceBookEntry priceBookEntry) -> priceBookEntry.getEffectiveStartDate(),
                         Comparator.nullsFirst(Comparator.naturalOrder())))
                 .orElse(null);
     }

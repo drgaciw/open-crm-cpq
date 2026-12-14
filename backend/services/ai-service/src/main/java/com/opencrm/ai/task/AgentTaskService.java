@@ -54,9 +54,9 @@ public class AgentTaskService {
     public AgentTask enqueue(AgentTaskEnqueue request) {
         validate(request);
         try {
-            return transactions.execute(status -> insertOrReturn(request));
+            return transactions.execute(_ -> insertOrReturn(request));
         } catch (DataIntegrityViolationException ex) {
-            AgentTask winner = transactions.execute(status -> findUnfinished(request).orElse(null));
+            AgentTask winner = transactions.execute(_ -> findUnfinished(request).orElse(null));
             if (winner == null) {
                 throw ex;
             }
@@ -93,7 +93,7 @@ public class AgentTaskService {
 
     public AgentTaskEnqueueOutcome enqueueWithSaturationGuard(AgentTaskEnqueue request, int maxPendingPerTenant) {
         validate(request);
-        Optional<AgentTask> existing = transactions.execute(status -> findUnfinished(request));
+        Optional<AgentTask> existing = transactions.execute(_ -> findUnfinished(request));
         if (existing != null && existing.isPresent()) {
             return AgentTaskEnqueueOutcome.deduplicated(existing.get());
         }
@@ -134,7 +134,7 @@ public class AgentTaskService {
             throw new IllegalArgumentException("leaseOwner is required");
         }
         int bounded = AgentTaskLimits.clampClaimLimit(limit);
-        return transactions.execute(status -> {
+        return transactions.execute(_ -> {
             Instant now = now();
             List<AgentTask> due = repository.lockDue(now, bounded);
             Instant until = now.plus(AgentTaskLimits.clampLease(properties.getDispatcher().getLease()));
@@ -150,7 +150,7 @@ public class AgentTaskService {
     }
 
     public AgentTask complete(UUID id, String leaseOwner) {
-        return transactions.execute(status -> {
+        return transactions.execute(_ -> {
             AgentTask task = locked(id);
             requireLiveLease(task, leaseOwner);
             task.setOutcome(Outcome.SUCCEEDED);
@@ -162,7 +162,7 @@ public class AgentTaskService {
     }
 
     public AgentTask fail(UUID id, String leaseOwner, String error) {
-        return transactions.execute(status -> {
+        return transactions.execute(_ -> {
             AgentTask task = locked(id);
             requireLiveLease(task, leaseOwner);
             int attempts = task.getAttempts() + 1;
@@ -186,7 +186,7 @@ public class AgentTaskService {
     }
 
     public AgentTask extendLease(UUID id, String leaseOwner, Duration extension) {
-        return transactions.execute(status -> {
+        return transactions.execute(_ -> {
             AgentTask task = locked(id);
             requireLiveLease(task, leaseOwner);
             task.setLeasedUntil(task.getLeasedUntil().plus(AgentTaskLimits.clampLease(extension)));
