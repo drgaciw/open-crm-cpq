@@ -38,5 +38,4 @@ python infra/jenkins/ai-assist/drift_sentinel.py --output ci-reports/ai-drift-ch
 
 ## Rules
 
-- `backend-integration` GHA `needs`: **only** `shared-libraries`, `backend-unit`.
 - No `ai-assist` in GHA workflow.
