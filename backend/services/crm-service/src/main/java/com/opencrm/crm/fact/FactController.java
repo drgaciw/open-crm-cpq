@@ -140,7 +140,11 @@ public class FactController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> unreadable(HttpMessageNotReadableException ex) {
         String detail = ex.getMostSpecificCause() == null ? null : ex.getMostSpecificCause().getMessage();
-        boolean clientScore = detail != null && (detail.contains("score") || detail.contains("weight"));
+        String lowerDetail = detail == null ? "" : detail.toLowerCase(java.util.Locale.ROOT);
+        boolean clientScore = lowerDetail.contains("score")
+                || lowerDetail.contains("weight")
+                || lowerDetail.contains("confidence")
+                || lowerDetail.contains("band");
         String code = clientScore ? "FACT_SCORE_NOT_CLIENT_SUPPLIED" : "FACT_BODY_UNREADABLE";
         String message = clientScore
                 ? "The service computes the score and evidence weights. Do not send them."

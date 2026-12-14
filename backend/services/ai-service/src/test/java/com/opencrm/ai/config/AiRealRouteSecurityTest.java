@@ -3,7 +3,10 @@ package com.opencrm.ai.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.ai.decision.DecisionController;
 import com.opencrm.ai.decision.DecisionEvaluationService;
+import com.opencrm.ai.decision.DecisionGovernanceController;
 import com.opencrm.ai.decision.DecisionRubricService;
+import com.opencrm.ai.decision.OutcomeValidationService;
+import com.opencrm.ai.decision.RubricSimulationService;
 import com.opencrm.ai.enrichment.EnrichmentController;
 import com.opencrm.ai.enrichment.EnrichmentEventTrigger;
 import com.opencrm.ai.enrichment.EnrichmentProperties;
@@ -128,7 +131,9 @@ class AiRealRouteSecurityTest {
             "POST /api/v1/ai/decisions/rubrics/1/approve",
             "POST /api/v1/ai/decisions/rubrics/1/activate",
             "POST /api/v1/ai/decisions/rubrics/1/rollback",
-            "POST /api/v1/ai/decisions/evaluate");
+            "POST /api/v1/ai/decisions/evaluate",
+            "POST /api/v1/ai/decisions/simulations",
+            "POST /api/v1/ai/decisions/outcomes/validate");
 
     @EnableWebMvc
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
@@ -187,6 +192,14 @@ class AiRealRouteSecurityTest {
             return new DecisionController(
                     mock(DecisionRubricService.class),
                     mock(DecisionEvaluationService.class),
+                    false);
+        }
+
+        @Bean
+        DecisionGovernanceController decisionGovernanceController() {
+            return new DecisionGovernanceController(
+                    mock(RubricSimulationService.class),
+                    mock(OutcomeValidationService.class),
                     false);
         }
     }
@@ -249,7 +262,7 @@ class AiRealRouteSecurityTest {
         Set<String> declared = new TreeSet<>(DECLARED_OPEN);
         declared.addAll(DECLARED_GATED);
         assertEquals(declared, discoveredRoutes());
-        assertEquals(29, declared.size(), "declared route count");
+        assertEquals(31, declared.size(), "declared route count");
         assertEquals(0, context.getBeansOfType(RouterFunction.class).size(),
                 "functional routes cannot be enumerated here; add them to the inventory first");
     }
@@ -342,5 +355,21 @@ class AiRealRouteSecurityTest {
                 .andReturn();
         assertEquals(403, result.getResponse().getStatus());
         assertTrue(result.getResponse().getContentAsString().contains(DecisionController.DECISION_SERVICE_DISABLED));
+
+        var simResult = mvc.perform(MockMvcRequestBuilders.post("/api/v1/ai/decisions/simulations")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "Admin").tenant(TENANT_A).bearer())
+                        .contentType("application/json")
+                        .content("{}"))
+                .andReturn();
+        assertEquals(403, simResult.getResponse().getStatus());
+        assertTrue(simResult.getResponse().getContentAsString().contains(DecisionController.DECISION_SERVICE_DISABLED));
+
+        var outcomeResult = mvc.perform(MockMvcRequestBuilders.post("/api/v1/ai/decisions/outcomes/validate")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.user("alice", "Admin").tenant(TENANT_A).bearer())
+                        .contentType("application/json")
+                        .content("{}"))
+                .andReturn();
+        assertEquals(403, outcomeResult.getResponse().getStatus());
+        assertTrue(outcomeResult.getResponse().getContentAsString().contains(DecisionController.DECISION_SERVICE_DISABLED));
     }
 }

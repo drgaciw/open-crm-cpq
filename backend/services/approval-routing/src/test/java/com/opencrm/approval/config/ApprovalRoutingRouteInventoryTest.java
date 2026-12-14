@@ -7,6 +7,8 @@ import com.opencrm.approval.controller.ApprovalMatrixController;
 import com.opencrm.approval.controller.CommercialPolicyController;
 import com.opencrm.approval.controller.InternalApprovalVerificationController;
 import com.opencrm.approval.controller.PolicyExceptionController;
+import com.opencrm.approval.inbox.DecisionInboxController;
+import com.opencrm.approval.inbox.DecisionInboxService;
 import com.opencrm.approval.service.ApprovalHistoryService;
 import com.opencrm.approval.service.ApprovalMatrixService;
 import com.opencrm.approval.service.ApprovalRefVerificationService;
@@ -71,7 +73,8 @@ class ApprovalRoutingRouteInventoryTest {
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
     @Import({TestJwtDecoderConfiguration.class, ApprovalController.class, ApprovalMatrixController.class,
             CommercialPolicyController.class, PolicyExceptionController.class,
-            InternalApprovalVerificationController.class, ApprovalAnalyticsController.class})
+            InternalApprovalVerificationController.class, ApprovalAnalyticsController.class,
+            DecisionInboxController.class})
     @ComponentScan(basePackages = "com.opencrm.approval", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*SecurityConfiguration"))
     static class App {
@@ -84,6 +87,7 @@ class ApprovalRoutingRouteInventoryTest {
         @Bean PolicyExceptionService policyExceptionService() { return Mockito.mock(PolicyExceptionService.class); }
         @Bean ApprovalRefVerificationService approvalRefVerificationService() { return Mockito.mock(ApprovalRefVerificationService.class); }
         @Bean ApprovalAnalyticsService approvalAnalyticsService() { return Mockito.mock(ApprovalAnalyticsService.class); }
+        @Bean DecisionInboxService decisionInboxService() { return Mockito.mock(DecisionInboxService.class); }
     }
 
     @Autowired

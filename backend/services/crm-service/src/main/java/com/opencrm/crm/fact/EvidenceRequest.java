@@ -29,11 +29,33 @@ public class EvidenceRequest {
     private String assertedValue;
 
     /**
-     * DRG-513 A4.1: optional canonical primary-observation key so repeated syndications of one original source
-     * are counted once before {@code 1 − Π(1 − wᵢ)} scoring.
+     * DRG-512 / DRG-513 A4.1: optional canonical primary-observation key so repeated syndications of one original
+     * source are counted once before {@code 1 − Π(1 − wᵢ)} scoring.
      */
     @Size(max = 256)
     private String primaryObservationKey;
+
+    /** Optional canonical primary origin-source identifier alias (DRG-512 A4.1). */
+    @Size(max = 256)
+    private String originSource;
+
+    /** Optional canonical provenance identifier alias (DRG-512 A4.1). */
+    @Size(max = 256)
+    private String provenanceId;
+
+    /** Resolves the first non-blank primary provenance identifier supplied for this observation. */
+    public String resolvedObservationKey() {
+        if (primaryObservationKey != null && !primaryObservationKey.isBlank()) {
+            return primaryObservationKey.trim();
+        }
+        if (provenanceId != null && !provenanceId.isBlank()) {
+            return provenanceId.trim();
+        }
+        if (originSource != null && !originSource.isBlank()) {
+            return originSource.trim();
+        }
+        return null;
+    }
 
     @JsonAnySetter
     public void rejectClientSuppliedProperty(String name, Object ignored) {

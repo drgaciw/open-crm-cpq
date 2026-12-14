@@ -21,7 +21,7 @@ public final class StandardFactFields {
 
     public static boolean sensitive(String fieldKey) {
         return switch (canonical(fieldKey)) {
-            case "email", "organizationid", "parentorganizationid" -> true;
+            case "email", "organizationid", "parentorganizationid", "accountid", "ownerid" -> true;
             default -> false;
         };
     }

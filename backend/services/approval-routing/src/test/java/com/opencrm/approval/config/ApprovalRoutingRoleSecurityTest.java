@@ -101,6 +101,12 @@ class ApprovalRoutingRoleSecurityTest {
             r(HttpMethod.GET, "/api/v1/approvals/analytics/sla-metrics"),
             r(HttpMethod.GET, "/api/v1/approvals/analytics/policy-compliance"));
 
+    /** DRG-1074 (N6.1..N6.3): evidence-based decision inbox for sellers (CPQ.User) and approval tiers. */
+    private static final List<Route> DECISION_INBOX = List.of(
+            r(HttpMethod.GET, "/api/v1/approvals/decision-inbox"),
+            r(HttpMethod.GET, "/api/v1/approvals/decision-inbox/1"),
+            r(HttpMethod.POST, "/api/v1/approvals/decision-inbox/1/actions"));
+
     /** History, comments, decisions, inbox and policy exceptions: the deal-desk deciders only. */
     private static final List<Route> DECIDERS = List.of(
             r(HttpMethod.GET, "/api/v1/approvals/quote/Q-1/history"),
@@ -155,7 +161,7 @@ class ApprovalRoutingRoleSecurityTest {
 
     private static List<Route> all() {
         return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, INTERNAL_VERIFY,
-                        MATRIX_ADMIN, ANALYTICS_READS, DECIDERS)
+                        MATRIX_ADMIN, ANALYTICS_READS, DECISION_INBOX, DECIDERS)
                 .flatMap(List::stream).toList();
     }
 
@@ -275,6 +281,18 @@ class ApprovalRoutingRoleSecurityTest {
         }
         assertEquals(403, call(r(HttpMethod.POST, "/api/v1/approvals/analytics/sla-metrics"), user("Admin")));
         assertEquals(403, call(r(HttpMethod.DELETE, "/api/v1/approvals/analytics/policy-compliance"), user("CFO")));
+    }
+
+    @Test
+    @DisplayName("DRG-1074 decision inbox: CPQ.User and tiers pass; Admin, service tokens, and unmapped methods do not")
+    void decisionInboxRoles() throws Exception {
+        for (String role : new String[]{"CPQ.User", "DealDesk", "SalesVP", "CFO"}) {
+            expect(DECISION_INBOX, user(role), 200, role);
+        }
+        expect(DECISION_INBOX, user("Admin"), 403, "Admin");
+        expect(DECISION_INBOX, service(), 403, "service");
+        assertEquals(403, call(r(HttpMethod.DELETE, "/api/v1/approvals/decision-inbox/1"), user("CFO")));
+        assertEquals(403, call(r(HttpMethod.POST, "/api/v1/approvals/decision-inbox"), user("DealDesk")));
     }
 
     @Test

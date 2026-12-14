@@ -50,6 +50,32 @@ public interface CrmFactRepository extends JpaRepository<CrmFact, Long> {
             @Param("subjectId") String subjectId,
             @Param("statuses") Collection<FactStatus> statuses);
 
+    @Query("""
+            SELECT DISTINCT f FROM CrmFact f
+            LEFT JOIN FETCH f.evidence
+            WHERE f.tenantId = :tenantId
+              AND f.supersededAt IS NULL
+              AND f.deleted = false
+              AND f.status IN :statuses
+            """)
+    List<CrmFact> findTenantInbox(
+            @Param("tenantId") String tenantId,
+            @Param("statuses") Collection<FactStatus> statuses);
+
+    @Query("""
+            SELECT DISTINCT f FROM CrmFact f
+            LEFT JOIN FETCH f.evidence
+            WHERE f.tenantId = :tenantId
+              AND f.subjectType = :subjectType
+              AND f.supersededAt IS NULL
+              AND f.deleted = false
+              AND f.status IN :statuses
+            """)
+    List<CrmFact> findTenantInboxBySubjectType(
+            @Param("tenantId") String tenantId,
+            @Param("subjectType") FactSubjectType subjectType,
+            @Param("statuses") Collection<FactStatus> statuses);
+
     /**
      * True when this subject already has ledger rows under a different tenant.
      * Interim ownership signal until ADR-036 account→tenant mapping exists.
