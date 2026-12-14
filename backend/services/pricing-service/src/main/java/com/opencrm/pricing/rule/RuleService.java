@@ -10,12 +10,19 @@ import com.opencrm.rules.drools.DroolsCompilationResult;
 import com.opencrm.rules.drools.DroolsRuleCompiler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.stream.Collectors;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Service for managing rules.
@@ -31,6 +38,9 @@ public class RuleService {
     private final PricingAuditLogRepository pricingAuditLogRepository;
     private final RuleMapper ruleMapper;
     private final DroolsRuleCompiler droolsRuleCompiler;
+
+    @Value("${opencrm.pricing.line-rules.enabled:false}")
+    boolean linesEnabled;
 
     /**
      * Create a new rule. Rejects with 400 {@code RULE_PRIORITY_INVALID} / {@code RULE_CONFLICT_POLICY_INVALID}
@@ -153,6 +163,57 @@ public class RuleService {
     }
 
     /**
+     * Search rules across sets. Readiness is computed from status, content, and the parent set.
+     * Reviewed summaries are attached only when content matches a seeded template exactly.
+     */
+    @Transactional(readOnly = true)
+    public RuleLibraryPageDto library(
+            String q,
+            RuleStatus status,
+            RuleType ruleType,
+            Long ruleSetId,
+            RuleReadiness readiness,
+            String applicability,
+            String owner,
+            LocalDate effectiveDate,
+            Pageable pageable) {
+        LocalDate day = effectiveDate != null ? effectiveDate : LocalDate.now(ZoneOffset.UTC);
+        Long selected = RuleLibraryCounts.selectedSet(ruleSetRepository, day);
+        RuleLibraryFilter filter = RuleLibraryFilter.of(q, status, ruleType, ruleSetId, readiness, day,
+                effectiveDate != null, selected, linesEnabled, applicability, owner);
+        Page<Rule> page = ruleRepository.searchLibrary(filter, pageable);
+        long distinctRuleSets = ruleRepository.countLibraryRuleSets(filter);
+        List<RuleSet> sets = ruleSetRepository.findAllById(page.stream().map(Rule::getRuleSetId).distinct().toList());
+        Map<Long, RuleSet> byId = sets.stream().collect(Collectors.toMap(RuleSet::getId, set -> set));
+        var counts = RuleLibraryCounts.load(ruleRepository, sets, day, selected, linesEnabled);
+        List<RuleLibraryEntryDto> rows = new ArrayList<>();
+        for (Rule rule : page.getContent()) {
+            Long setId = rule.getRuleSetId();
+            var tally = counts.get(setId);
+            rows.add(RuleLibraryEntries.toEntry(rule, byId.get(setId), tally.total(), tally.active(), tally.ready(),
+                    day, setId.equals(selected), linesEnabled));
+        }
+        return RuleLibraryPageDto.builder()
+                .content(rows)
+                .totalElements(page.getTotalElements())
+                .totalPages(page.getTotalPages())
+                .number(page.getNumber())
+                .size(page.getSize())
+                .distinctRuleSetCount(distinctRuleSets)
+                .build();
+    }
+
+    static String likeQuery(String q) {
+        if (q == null || q.isBlank()) {
+            return null;
+        }
+        return q.trim()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+
+    /**
      * Validate DRL syntax without executing.
      */
     public void validate(Long id) {
@@ -221,6 +282,8 @@ public class RuleService {
                 .activeRulesInRuleSet(activeRules)
                 .pricingExecutionsWithRuleSet(executions)
                 .pricingExecutionsWithRuleSetLast30Days(executionsLast30Days)
+                .countScope(RuleImpactDto.COUNT_SCOPE_RULE_SET)
+                .countScopeNote(RuleImpactDto.COUNT_SCOPE_NOTE)
                 .build();
     }
 }

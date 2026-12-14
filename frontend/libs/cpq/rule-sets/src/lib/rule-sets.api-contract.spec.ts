@@ -48,6 +48,8 @@ describe('rule-sets API contract', () => {
       'lib/rule-set-create-dialog/rule-set-create-dialog.component.ts',
       'lib/rule-dialog/rule-dialog.component.ts',
       'lib/rule-impact-dialog/rule-impact-dialog.component.ts',
+      'lib/rule-library/rule-library.component.ts',
+      'lib/rule-inspect-dialog/rule-inspect-dialog.component.ts',
       'lib/rule-sets.routes.ts',
       'index.ts',
     ];

@@ -55,6 +55,8 @@ public interface QuoteMapper {
     @Mapping(target = "pricedPeriods", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.pricedPeriods(lineItem))")
     @Mapping(target = "hybridMigration", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.hybridMigration(lineItem))")
     @Mapping(target = "initialProration", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.initialProration(lineItem))")
+    @Mapping(target = "pricingRevision", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedRevision(lineItem))")
+    @Mapping(target = "pricingReason", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedReason(lineItem))")
     QuoteLineItemDto toLineItemDto(QuoteLineItem lineItem);
 
     @Mapping(target = "id", ignore = true)

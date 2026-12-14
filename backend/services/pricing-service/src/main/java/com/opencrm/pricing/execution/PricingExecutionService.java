@@ -29,6 +29,10 @@ import com.opencrm.pricing.customer.CustomerRepository;
 import com.opencrm.pricing.integration.pricebook.PriceBookResolutionClient;
 import com.opencrm.pricing.integration.pricebook.ProductEntryResolveDto;
 import com.opencrm.pricing.integration.pricebook.ResolveBatchResponse;
+import com.opencrm.pricing.lines.LineWaterfall;
+import com.opencrm.pricing.managed.PolicyCompiler;
+import com.opencrm.pricing.managed.PolicyRegistry;
+import com.opencrm.pricing.managed.PolicyRevision;
 import com.opencrm.pricing.product.PricingProduct;
 import com.opencrm.pricing.product.PricingProductRepository;
 import com.opencrm.pricing.rule.Rule;
@@ -168,6 +172,14 @@ public class PricingExecutionService {
 
     /** Null while {@code opencrm.pricing.line-rules.enabled} is false: turning it on changes quoted prices. */
     private LineFactRuleStage lineFactRuleStage;
+    private PolicyRegistry policyRegistry;
+    private PolicyCompiler policyCompiler;
+
+    @Autowired
+    public void setManagedPolicy(PolicyRegistry registry, PolicyCompiler compiler) {
+        this.policyRegistry = registry;
+        this.policyCompiler = compiler;
+    }
 
     @Autowired
     public void setLineRulesEnabled(@Value("${opencrm.pricing.line-rules.enabled:false}") boolean enabled) {
@@ -274,6 +286,11 @@ public class PricingExecutionService {
         RuleSet ruleSet;
         List<Rule> rules = List.of();
         Map<String, ContractedUnitPrice> contractedPrices = Map.of();
+        // Both halves of an authorized preview use the same commercial inputs and as-of clock.
+        Customer customer;
+        Map<String, PricingProduct> products;
+        PolicyRevision published;
+        PolicyRevision candidate;
 
         private Run(Clock clock, String configurationHash, boolean replay, ResolveBatchResponse recordedPriceBook) {
             this.clock = clock;
@@ -289,6 +306,35 @@ public class PricingExecutionService {
         static Run replay(Clock clock, ResolveBatchResponse recordedPriceBook) {
             return new Run(clock, null, true, recordedPriceBook);
         }
+    }
+
+    record PolicyComparison(PricingResult baseline, PricingResult candidate, boolean matched) {}
+
+    /** Only the authorized comparison controller can supply a preview. No draft selector exists on PricingContext. */
+    @Transactional(readOnly = true)
+    PolicyComparison comparePolicy(PricingContext context, PolicyRevision revision) {
+        Run run = Run.live(Clock.fixed(clock.instant(), clock.getZone()), null);
+        // Rules and churn stamping can mutate a context. Isolate both simulations from each other and the request.
+        var baseline = executeInternal(objectMapper.convertValue(context, PricingContext.class), false, null, Map.of(), run);
+        if (run.published != null && policyRegistry.wouldBeShadowed(revision, run.published)) {
+            return new PolicyComparison(baseline, baseline, false);
+        }
+        run.candidate = Objects.requireNonNull(revision);
+        var candidate = executeInternal(objectMapper.convertValue(context, PricingContext.class), false, null, Map.of(), run);
+        if (candidate.getLineResults() == null || candidate.getLineResults().isEmpty()) {
+            throw new BusinessException("At least one priced line is required", "INVALID_CONTEXT");
+        }
+        boolean matched = false;
+        for (var line : candidate.getLineResults()) {
+            if (line.getMetadata() == null) continue;
+            // Scope and window skips are quote-wide. An out-of-scope control retains the current pricing.
+            Object skip = line.getMetadata().get("policySkipReason");
+            if ("SCOPE".equals(skip) || "OUT_OF_WINDOW".equals(skip)) {
+                return new PolicyComparison(baseline, baseline, false);
+            }
+            matched |= line.getMetadata().get("policyRule") != null;
+        }
+        return new PolicyComparison(baseline, candidate, matched);
     }
 
     /**
@@ -399,9 +445,11 @@ public class PricingExecutionService {
 
             // 2. Look up Customer
             boolean pooling = QuantityPooling.requested(context);
-            Customer customer = customerRepository.findByExternalIdAndDeletedFalse(context.getCustomerExternalId())
+            boolean preview = run.candidate != null;
+            Customer customer = preview ? run.customer : customerRepository.findByExternalIdAndDeletedFalse(context.getCustomerExternalId())
                     .orElseThrow(() -> pooling ? PooledQuote.miss() : new ResourceNotFoundException(
                             "Customer with external ID: " + context.getCustomerExternalId()));
+            run.customer = customer;
             PoolSchedule poolPolicy = null;
             if (pooling) {
                 if (quantityPooling == null || (!run.replay && contractedPrices != null && !contractedPrices.isEmpty())) {
@@ -412,68 +460,47 @@ public class PricingExecutionService {
 
             // 3. Find active RuleSet
             LocalDate pricingDate = context.getPricingDate() != null ? context.getPricingDate() : LocalDate.now(clock);
-            if (!pooling) {
+            if (!pooling && !preview) {
                 run.contractedPrices = resolveEffectiveContractedPrices(context, pricingDate, contractedPrices, run);
+            }
+            String segment = customer.getSegment() == null ? null : customer.getSegment().name();
+            String dealType = exactDealType(context) == null ? context.getSubscriptionType() : exactDealType(context);
+            PolicyRevision policy = run.candidate;
+            if (!preview && lineFactRuleStage != null && policyRegistry != null) {
+                policy = policyRegistry.resolve(pricingDate, context.getRegion(), segment, dealType).orElse(null);
+                run.published = policy;
             }
             LocalDate periodAnchorDate = context.getTermStartDate() != null
                     ? context.getTermStartDate()
                     : pricingDate;
-            List<RuleSet> activeRuleSets = ruleSetRepository.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(
-                    RuleSetStatus.ACTIVE, pricingDate);
-
-            if (activeRuleSets.isEmpty()) {
-                log.warn("No active rule sets found, executing with default pricing");
-            }
-
-            RuleSet ruleSet = activeRuleSets.isEmpty() ? null : activeRuleSets.get(0);
-
-            // 4. Load active Rules if rule set exists
-            List<Rule> activeRules = ruleSet != null
-                    ? ruleRepository.findByRuleSetIdAndStatusAndDeletedFalseOrderByPriorityDesc(
-                            ruleSet.getId(), RuleStatus.ACTIVE)
-                    : new ArrayList<>();
-
-            // 5. Resolve price book entries (batch) for list pricing
-            LinkedHashSet<String> productsToResolve = new LinkedHashSet<>();
-            for (PricingLineRequest lineRequest : context.getLineItems()) {
-                if (lineRequest.getListPriceOverride() == null) {
-                    productsToResolve.add(lineRequest.getProductExternalId());
+            if (!preview) {
+                run.ruleSet = ruleSetRepository.findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(
+                        RuleSetStatus.ACTIVE, pricingDate).stream().findFirst().orElse(null);
+                if (run.ruleSet != null) {
+                    run.rules = ruleRepository.findByRuleSetIdAndStatusAndDeletedFalseOrderByPriorityDesc(
+                            run.ruleSet.getId(), RuleStatus.ACTIVE);
+                }
+                var productsToResolve = new LinkedHashSet<String>();
+                Set<String> productIds = new HashSet<>();
+                for (PricingLineRequest line : context.getLineItems()) {
+                    productIds.add(line.getProductExternalId());
+                    if (line.getListPriceOverride() == null) productsToResolve.add(line.getProductExternalId());
+                }
+                // A replay uses the recorded resolution, never today's price book (DRG-311).
+                run.priceBook = run.replay
+                        ? (run.recordedPriceBook != null ? run.recordedPriceBook
+                                : ResolveBatchResponse.builder().entries(Map.of()).build())
+                        : priceBookResolutionClient.resolveBatch(context.getRegion(), new ArrayList<>(productsToResolve));
+                // Catalog classifications are authoritative even for resolved price book entries.
+                run.products = new HashMap<>();
+                for (PricingProduct product : pricingProductRepository.findByExternalIdInAndDeletedFalse(productIds)) {
+                    run.products.put(product.getExternalId(), product);
                 }
             }
-            // A replay uses the resolution recorded in its trace, never today's price book (DRG-311).
-            ResolveBatchResponse priceBookBatch = run.replay
-                    ? (run.recordedPriceBook != null ? run.recordedPriceBook
-                            : ResolveBatchResponse.builder().entries(Map.of()).build())
-                    : priceBookResolutionClient.resolveBatch(context.getRegion(), new ArrayList<>(productsToResolve));
-            run.priceBook = priceBookBatch;
-            run.ruleSet = ruleSet;
-            run.rules = activeRules;
-
-            // 5b. Pre-fetch any products that failed resolution (fallback for list prices)
-            // This prevents an N+1 query problem inside the getListPrice loop.
-            Set<String> unresolvedProductIds = new HashSet<>();
-            for (PricingLineRequest lineRequest : context.getLineItems()) {
-                if (lineRequest.getListPriceOverride() == null) {
-                    String extId = lineRequest.getProductExternalId();
-                    ProductEntryResolveDto resolved = priceBookBatch.getEntries() != null
-                            ? priceBookBatch.getEntries().get(extId) : null;
-                    if (resolved == null || !resolved.isEntryMatched() || resolved.getListPrice() == null) {
-                        unresolvedProductIds.add(extId);
-                    }
-                }
-            }
-
-            Map<String, PricingProduct> fallbackProducts = new HashMap<>();
-            // Reusable rate classification must come from catalog data even when the price book matches.
-            context.getLineItems().stream()
-                    .map(PricingLineRequest::getProductExternalId).forEach(unresolvedProductIds::add);
-            if (!unresolvedProductIds.isEmpty()) {
-                List<PricingProduct> products = pricingProductRepository
-                        .findByExternalIdInAndDeletedFalse(unresolvedProductIds);
-                for (PricingProduct p : products) {
-                    fallbackProducts.put(p.getExternalId(), p);
-                }
-            }
+            RuleSet ruleSet = run.ruleSet;
+            List<Rule> activeRules = run.rules;
+            ResolveBatchResponse priceBookBatch = run.priceBook;
+            Map<String, PricingProduct> fallbackProducts = run.products;
 
             if (priceCheck != null) {
                 priceCheck.check(priceBookBatch, fallbackProducts);
@@ -517,6 +544,7 @@ public class PricingExecutionService {
                 Map<String, Object> serverMetadata = new HashMap<>();
                 if (lineRequest.getMetadata() != null) serverMetadata.putAll(lineRequest.getMetadata());
                 serverMetadata.remove("authoritativeProductType");
+                serverMetadata.keySet().removeIf(key -> key != null && key.startsWith("policy"));
 
                 PricingLineResult lineResult = PricingLineResult.builder()
                         .productExternalId(lineRequest.getProductExternalId())
@@ -592,7 +620,17 @@ public class PricingExecutionService {
                 log.info("No active rules to execute for customer {}", customer.getExternalId());
             }
 
-            if (lineFactRuleStage != null) {
+            if (policy != null) {
+                // A contract at exactly list is still a contract. The compiler also skips schedules, pools
+                // and lines already adjusted in the main pass.
+                for (PricingLineResult line : lineResults) {
+                    line.setContractedPrice(run.contractedPrices.get(line.getProductExternalId()));
+                }
+                var scope = PricingContext.builder().pricingDate(pricingDate).currency(context.getCurrency())
+                        .quoteExternalId(context.getQuoteExternalId()).durationInMonths(context.getDurationInMonths())
+                        .region(context.getRegion()).subscriptionType(dealType).build();
+                policyCompiler.apply(policy.definition(), policy.version(), scope, segment, lineResults, droolsRulesEngine);
+            } else if (lineFactRuleStage != null) {
                 lineFactRuleStage.apply(context, lineResults, activeRules, droolsRulesEngine);
             }
             enforceContractedPriceModes(lineResults, run.contractedPrices, activeRules);
@@ -636,6 +674,7 @@ public class PricingExecutionService {
                 Map<String, Object> metadata = new HashMap<>();
                 if (lineResult.getMetadata() != null) metadata.putAll(lineResult.getMetadata());
                 metadata.remove("authoritativeProductType");
+                if (policy == null) metadata.keySet().removeIf(key -> key != null && key.startsWith("policy"));
                 PricingProduct authoritativeProduct = fallbackProducts.get(lineResult.getProductExternalId());
                 if (authoritativeProduct != null && authoritativeProduct.getProductType() != null)
                     metadata.put("authoritativeProductType", authoritativeProduct.getProductType().name());
@@ -822,8 +861,9 @@ public class PricingExecutionService {
     }
 
     private PricingWaterfall buildWaterfall(List<PricingLineResult> lineResults) {
+        boolean managed = lineResults.stream().anyMatch(line -> WaterfallAttribution.revision(line) != null);
         BigDecimal totalListPrice = lineResults.stream()
-                .map(line -> line.getPool() == null ? line.getListPrice()
+                .map(line -> !managed && line.getPool() == null ? line.getListPrice()
                         : line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -832,10 +872,15 @@ public class PricingExecutionService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         List<PricingWaterfallStep> steps = new ArrayList<>();
+        Set<String> codes = new LinkedHashSet<>();
         BigDecimal runningPeriods = BigDecimal.ZERO;
         for (int lineIndex = 0; lineIndex < lineResults.size(); lineIndex++) {
             PricingLineResult line = lineResults.get(lineIndex);
             if (line.getPricedPeriods() == null) {
+                if (managed) {
+                    steps.addAll(LineWaterfall.steps(lineIndex, line, List.of()));
+                    if (line.getExplanationCodes() != null) codes.addAll(line.getExplanationCodes());
+                }
                 continue;
             }
             for (PricedPeriod period : line.getPricedPeriods()) {
@@ -882,7 +927,7 @@ public class PricingExecutionService {
                 .netPrice(totalFinalPrice)
                 .steps(steps)
                 .approvalState("APPROVED")
-                .explanationCodes(new ArrayList<>())
+                .explanationCodes(new ArrayList<>(codes))
                 .build();
     }
 

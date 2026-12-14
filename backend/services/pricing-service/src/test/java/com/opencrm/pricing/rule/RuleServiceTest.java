@@ -248,6 +248,10 @@ class RuleServiceTest {
         assertThat(impact.getRuleId()).isEqualTo(1L);
         assertThat(impact.isActiveRuleSet()).isTrue();
         assertThat(impact.getTotalRulesInRuleSet()).isEqualTo(4L);
+        assertThat(impact.getCountScope()).isEqualTo(RuleImpactDto.COUNT_SCOPE_RULE_SET);
+        assertThat(impact.getCountScopeNote())
+                .contains("whole rule set")
+                .contains("not for this rule alone");
     }
 
     // ---- DRG-435: conflicting rules / conflictPolicy / priority range ----

@@ -19,6 +19,9 @@ const IMPACT: RuleImpactDto = {
   activeRulesInRuleSet: 2,
   pricingExecutionsWithRuleSet: 42,
   pricingExecutionsWithRuleSetLast30Days: 7,
+  countScope: 'RULE_SET',
+  countScopeNote:
+    'Rule counts and pricing execution counts are for the whole rule set, not for this rule alone.',
 };
 
 describe('RuleImpactDialogComponent', () => {
@@ -54,14 +57,23 @@ describe('RuleImpactDialogComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('explains that impact counts are for the whole rule set', async () => {
+    await setup({ ruleId: 10, ruleName: 'List price floor' });
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('whole rule set, not this rule alone');
+    expect(text).toContain('not for this rule alone');
+    expect(text).toContain('Pricing executions of this set (all-time)');
+    expect(text).toContain('Rules in this set with status Active');
+  });
+
   it('loads impact via RuleService.analyzeImpact on init', async () => {
     await setup({ ruleId: 10, ruleName: 'List price floor' });
     expect(analyzeImpactSpy).toHaveBeenCalledWith(10);
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('List price floor');
-    expect(compiled.textContent).toContain('Pricing executions (all-time)');
+    expect(compiled.textContent).toContain('Pricing executions of this set (all-time)');
     expect(compiled.textContent).toContain('42');
-    expect(compiled.textContent).toContain('Pricing executions (last 30d)');
+    expect(compiled.textContent).toContain('Pricing executions of this set (last 30 days)');
     expect(compiled.textContent).toContain('7');
     expect(compiled.textContent).toContain('Active rule set');
     expect(compiled.textContent).toContain('Yes');

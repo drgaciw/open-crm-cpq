@@ -143,9 +143,17 @@ describe('RuleSetDetailComponent', () => {
     expect(dialogOpen).toHaveBeenCalledWith(
       ConfirmDialogComponent,
       expect.objectContaining({
-        data: expect.objectContaining({ confirmText: 'Activate' }),
+        data: expect.objectContaining({
+          confirmText: 'Activate',
+          message: expect.stringContaining('does not bulk-activate'),
+        }),
       }),
     );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="activate-scope-note"]',
+      )?.textContent,
+    ).toContain('does not change managed policies');
     expect(activateSpy).toHaveBeenCalledWith(1);
     expect(selectedRuleSet()?.status).toBe('ACTIVE');
   });
@@ -192,7 +200,9 @@ describe('RuleSetDetailComponent', () => {
       afterClosed: () => of(MOCK_RULES[0]),
     });
     listByRuleSetSpy.mockClear();
+    getByIdSpy.mockClear();
     component.openCreateRule();
+    expect(getByIdSpy).toHaveBeenCalledWith(1);
     expect(dialogOpen).toHaveBeenCalledWith(
       RuleDialogComponent,
       expect.objectContaining({
@@ -218,6 +228,7 @@ describe('RuleSetDetailComponent', () => {
 
   it('deletes a rule via ConfirmDialog + RuleService.delete', () => {
     listByRuleSetSpy.mockClear();
+    getByIdSpy.mockClear();
     component.confirmDeleteRule(component.ruleRows()[0]);
     expect(dialogOpen).toHaveBeenCalledWith(
       ConfirmDialogComponent,
@@ -226,12 +237,20 @@ describe('RuleSetDetailComponent', () => {
       }),
     );
     expect(deleteRuleSpy).toHaveBeenCalledWith(10);
+    expect(getByIdSpy).toHaveBeenCalledWith(1);
     expect(listByRuleSetSpy).toHaveBeenCalled();
   });
 
-  it('navigates back to /rule-sets', () => {
+  it('shows the server counts and a link to the filtered rule library', () => {
+    selectedRuleSet.set({ ...MOCK_RULE_SETS[0], rulesInSet: 11, activeRulesInSet: 10, readyRulesInSet: 7 });
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a[href="/rule-sets?ruleSetId=1"]');
+    expect(link?.textContent).toContain('11 total · 10 active · 7 ready');
+  });
+
+  it('returns to the Rule sets tab from the detail page', () => {
     component.goBack();
-    expect(navigateSpy).toHaveBeenCalledWith(['/rule-sets']);
+    expect(navigateSpy).toHaveBeenCalledWith(['/rule-sets'], { queryParams: { tab: 'sets' } });
   });
 
   it('shows not-found empty state for missing rule set', () => {

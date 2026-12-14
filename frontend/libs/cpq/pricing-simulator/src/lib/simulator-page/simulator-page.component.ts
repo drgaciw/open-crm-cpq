@@ -17,6 +17,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
+import { RouterLink } from '@angular/router';
 import {
   CurrencyFormatPipe,
   EmptyStateComponent,
@@ -24,7 +25,10 @@ import {
 } from '@frontend/shared-ui';
 import {
   CUSTOMER_REGION_LABELS,
+  PRICING_PRODUCT_TYPE_LABELS,
+  PRICING_PRODUCT_TYPES,
   PricingContext,
+  PricingProductType,
   PricingResult,
   SUBSCRIPTION_TYPE_LABELS,
   SubscriptionType,
@@ -63,6 +67,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
     MatInputModule,
     MatSelectModule,
     MatTabsModule,
+    RouterLink,
     PageHeaderComponent,
     EmptyStateComponent,
     CurrencyFormatPipe,
@@ -72,7 +77,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
   template: `
     <app-page-header
       title="Pricing Simulator"
-      subtitle="What-if sandbox — POST /api/v1/pricing/execute or POST /api/v1/pricing/simulate/bulk"
+      subtitle="What-if sandbox — POST /api/v1/pricing/simulate does not persist. Bulk uses POST /api/v1/pricing/simulate/bulk."
     >
       @if (selectedMode() === 0) {
         <div actions>
@@ -80,12 +85,25 @@ function httpErrorMessage(err: unknown, fallback: string): string {
             mat-flat-button
             color="primary"
             type="button"
+            data-testid="simulator-simulate"
             [disabled]="form.invalid || loading()"
             (click)="onSimulate()"
           >
             <mat-icon>play_arrow</mat-icon>
             Simulate
           </button>
+          <button
+            mat-stroked-button
+            type="button"
+            data-testid="simulator-audited-execute"
+            [disabled]="form.invalid || loading()"
+            (click)="onAuditedExecute()"
+          >
+            Audited execute
+          </button>
+          <a mat-button routerLink="/rule-sets" data-testid="simulator-compare-link">
+            Compare on rule sets
+          </a>
         </div>
       }
     </app-page-header>
@@ -100,7 +118,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       <mat-card class="panel form-panel" appearance="outlined">
         <mat-card-header>
           <mat-card-title>Pricing context</mat-card-title>
-          <mat-card-subtitle>Build a PricingContext and run pricing execute</mat-card-subtitle>
+          <mat-card-subtitle>Named seat, term, and price book region. Simulate does not persist.</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
           <form class="form-grid" [formGroup]="form" (ngSubmit)="onSimulate()">
@@ -112,6 +130,15 @@ function httpErrorMessage(err: unknown, fallback: string): string {
             <mat-form-field appearance="outline">
               <mat-label>Product external ID</mat-label>
               <input matInput formControlName="productExternalId" autocomplete="off" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline" data-testid="simulator-line-type">
+              <mat-label>Line type</mat-label>
+              <mat-select formControlName="lineItemType">
+                @for (t of lineTypes; track t) {
+                  <mat-option [value]="t">{{ lineTypeLabels[t] }}</mat-option>
+                }
+              </mat-select>
             </mat-form-field>
 
             <mat-form-field appearance="outline">
@@ -128,7 +155,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
               <mat-hint>Optional; default list is server-side</mat-hint>
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
+            <mat-form-field appearance="outline" data-testid="simulator-region">
               <mat-label>Region</mat-label>
               <mat-select formControlName="region">
                 @for (r of regions; track r) {
@@ -146,9 +173,10 @@ function httpErrorMessage(err: unknown, fallback: string): string {
               </mat-select>
             </mat-form-field>
 
-            <mat-form-field appearance="outline">
-              <mat-label>Duration (months)</mat-label>
+            <mat-form-field appearance="outline" data-testid="simulator-term">
+              <mat-label>Term (months)</mat-label>
               <input matInput type="number" formControlName="durationInMonths" min="1" />
+              <mat-hint>Sent as durationInMonths</mat-hint>
               @if (form.controls.durationInMonths.hasError('wholeNumber')) {
                 <mat-error>Enter a whole number of months.</mat-error>
               }
@@ -169,7 +197,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       <mat-card class="panel result-panel" appearance="outlined">
         <mat-card-header>
           <mat-card-title>Result</mat-card-title>
-          <mat-card-subtitle>PricingResult from execute</mat-card-subtitle>
+          <mat-card-subtitle>PricingResult from the last run</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
           @if (error()) {
@@ -184,13 +212,17 @@ function httpErrorMessage(err: unknown, fallback: string): string {
             <app-empty-state
               icon="science"
               title="No simulation yet"
-              message="Fill the form and click Simulate to run pricing execute."
+              message="Fill the form and click Simulate. That posts /api/v1/pricing/simulate and does not write an audit."
             />
           } @else {
             <div class="success-banner" role="status">
               <mat-icon>check_circle</mat-icon>
               <span>
-                Execute OK — approval {{ result()!.approvalState ?? 'APPROVED' }}
+                @if (lastRun() === 'execute') {
+                  Audited execute OK — approval {{ result()!.approvalState ?? 'APPROVED' }}
+                } @else {
+                  Simulation OK — not audited — approval {{ result()!.approvalState ?? 'APPROVED' }}
+                }
                 @if (result()!.executionTimeMs !== null && result()!.executionTimeMs !== undefined) {
                   · {{ result()!.executionTimeMs }} ms
                 }
@@ -414,14 +446,34 @@ export class SimulatorPageComponent {
   private readonly fb = inject(FormBuilder);
   private readonly pricingExecution = inject(PricingExecutionService);
 
-  readonly regions = ['NA', 'EMEA', 'APAC', 'LATAM'] as const;
+  readonly lineTypes = PRICING_PRODUCT_TYPES;
+  readonly lineTypeLabels = PRICING_PRODUCT_TYPE_LABELS;
+  readonly regions = [
+    'NA',
+    'EMEA',
+    'APAC',
+    'LATAM',
+    'DEMO-NA',
+    'DEMO-EMEA',
+    'DEMO-APAC',
+    'DEMO-LATAM',
+    'DEMO-GLOBAL',
+  ] as const;
   readonly currencies = ['USD', 'EUR', 'GBP'] as const;
   readonly subscriptionTypes: SubscriptionType[] = ['NEW', 'AMENDMENT', 'RENEWAL'];
-  readonly regionLabels: Record<string, string> = CUSTOMER_REGION_LABELS;
+  readonly regionLabels: Record<string, string> = {
+    ...CUSTOMER_REGION_LABELS,
+    'DEMO-NA': 'DEMO-NA',
+    'DEMO-EMEA': 'DEMO-EMEA',
+    'DEMO-APAC': 'DEMO-APAC',
+    'DEMO-LATAM': 'DEMO-LATAM',
+    'DEMO-GLOBAL': 'DEMO-GLOBAL',
+  };
   readonly subscriptionTypeLabels: Record<string, string> = SUBSCRIPTION_TYPE_LABELS;
 
   readonly selectedMode = signal(0);
   readonly loading = signal(false);
+  readonly lastRun = signal<'simulate' | 'execute' | null>(null);
   readonly result = signal<PricingResult | null>(null);
   readonly error = signal<string | null>(null);
   protected readonly currencyCode = signal('USD');
@@ -435,6 +487,7 @@ export class SimulatorPageComponent {
       MOCK_PRICING_CONTEXT.lineItems[0]?.productExternalId ?? 'PROD-001',
       [Validators.required, Validators.pattern(/\S/)],
     ],
+    lineItemType: ['SAAS_SEAT_NAMED' as PricingProductType, Validators.required],
     quantity: [
       MOCK_PRICING_CONTEXT.lineItems[0]?.quantity ?? 1,
       [Validators.required, Validators.min(1), wholeNumber],
@@ -453,6 +506,15 @@ export class SimulatorPageComponent {
   });
 
   onSimulate(): void {
+    this.run('simulate');
+  }
+
+  /** Writes an audit record. The default Simulate action does not call this. */
+  onAuditedExecute(): void {
+    this.run('execute');
+  }
+
+  private run(mode: 'simulate' | 'execute'): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -460,26 +522,66 @@ export class SimulatorPageComponent {
     this.loading.set(true);
     this.error.set(null);
     const context = this.toContext();
-    this.pricingExecution.execute(context).subscribe({
+    this.requestFor(mode, context).subscribe({
       next: (pricingResult) => {
         if (pricingResult.success) {
           this.currencyCode.set(context.currency ?? 'USD');
+          this.lastRun.set(mode);
           this.result.set(pricingResult);
           this.error.set(null);
         } else {
           this.result.set(null);
-          this.error.set(
-            pricingResult.errorMessage ?? 'Pricing execute returned success=false',
-          );
+          this.lastRun.set(null);
+          this.error.set(pricingResult.errorMessage ?? this.failureFallback(mode));
         }
         this.loading.set(false);
       },
       error: (err: unknown) => {
         this.result.set(null);
-        this.error.set(httpErrorMessage(err, 'Failed to execute pricing'));
+        this.lastRun.set(null);
+        this.error.set(httpErrorMessage(err, this.transportFallback(mode)));
         this.loading.set(false);
       },
     });
+  }
+
+  private requestFor(mode: 'simulate' | 'execute', context: PricingContext) {
+    switch (mode) {
+      case 'simulate':
+        return this.pricingExecution.simulate(context);
+      case 'execute':
+        return this.pricingExecution.execute(context);
+      default: {
+        const unexpected: never = mode;
+        return unexpected;
+      }
+    }
+  }
+
+  private failureFallback(mode: 'simulate' | 'execute'): string {
+    switch (mode) {
+      case 'simulate':
+        return 'Pricing simulate returned success=false';
+      case 'execute':
+        return 'Pricing execute returned success=false';
+      default: {
+        const unexpected: never = mode;
+        return unexpected;
+      }
+    }
+  }
+
+  private transportFallback(mode: 'simulate' | 'execute'): string {
+    switch (mode) {
+      case 'simulate':
+        return 'Failed to simulate pricing';
+      case 'execute':
+        return 'Failed to execute pricing';
+      default: {
+        const unexpected: never = mode;
+        return unexpected;
+      }
+    }
   }
 
   clearError(): void {
@@ -513,7 +615,7 @@ export class SimulatorPageComponent {
       lineItems: [
         {
           productExternalId: v.productExternalId.trim(),
-          lineItemType: 'SUBSCRIPTION',
+          lineItemType: v.lineItemType,
           quantity: v.quantity,
           ...(override != null && !Number.isNaN(override)
             ? { listPriceOverride: Number(override) }

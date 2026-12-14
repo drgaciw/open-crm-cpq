@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { RuleService } from './rule.service';
-import { RuleDto, RuleImpactDto, SpringPageResponse } from '@frontend/shared-models';
+import { RuleDto, RuleImpactDto, RuleLibraryPage, SpringPageResponse } from '@frontend/shared-models';
 
 function rule(
   partial: Partial<RuleDto> & Pick<RuleDto, 'id' | 'ruleSetId' | 'name' | 'ruleType' | 'status'>,
@@ -84,6 +84,60 @@ describe('RuleService', () => {
     expect(req.request.method).toBe('POST');
     req.flush(null);
     await expect(promise).resolves.toBeNull();
+  });
+
+  it('searchLibrary GETs /api/v1/rules/library with filters and set counts', () => {
+    service.searchLibrary({
+      q: 'seat',
+      owner: '  Pricing Operations ',
+      applicability: ' SEAT ',
+      effectiveDate: '2026-06-01',
+      status: 'ACTIVE',
+      ruleType: 'PRICING',
+      ruleSetId: 4,
+      readiness: 'READY',
+      page: 1,
+      size: 10,
+    });
+    const req = httpMock.expectOne(
+      (r) => r.url === '/api/v1/rules/library',
+    );
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('q')).toBe('seat');
+    expect(req.request.params.get('status')).toBe('ACTIVE');
+    expect(req.request.params.get('ruleType')).toBe('PRICING');
+    expect(req.request.params.get('ruleSetId')).toBe('4');
+    expect(req.request.params.get('readiness')).toBe('READY');
+    expect(req.request.params.get('owner')).toBe('Pricing Operations');
+    expect(req.request.params.get('applicability')).toBe('SEAT');
+    expect(req.request.params.get('effectiveDate')).toBe('2026-06-01');
+    expect(req.request.params.get('page')).toBe('1');
+    expect(req.request.params.get('size')).toBe('10');
+    const page: RuleLibraryPage = {
+      content: [
+        {
+          id: 8,
+          name: 'Named Seat Volume Discount',
+          status: 'ACTIVE',
+          ruleSetId: 4,
+          rulesInSet: 11,
+          activeRulesInSet: 9,
+          readyRulesInSet: 8,
+          readiness: 'READY',
+          summaryReviewed: true,
+        },
+      ],
+      number: 1,
+      size: 10,
+      totalElements: 11,
+      totalPages: 2,
+      distinctRuleSetCount: 3,
+    };
+    req.flush(page);
+    expect(service.libraryEntries()).toHaveLength(1);
+    expect(service.libraryDistinctRuleSets()).toBe(3);
+    expect(service.libraryPagination().totalElements).toBe(11);
+    expect(service.rules()).toEqual([]);
   });
 
   it('analyzeImpact GETs /api/v1/rules/:id/impact', async () => {
