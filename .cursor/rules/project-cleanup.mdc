@@ -31,7 +31,6 @@ Do **not** trigger on single-file fixes, focused feature work, or incident respo
 
 ## Cleanup phases (execute in order, checkpoint between each)
 
-6. **Changelog & release** — validate Conventional Commits, derive semver bump, prepend Keep-a-Changelog sections.
 7. **Docs & onboarding** — refresh `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`.
 
 ## Prioritization
