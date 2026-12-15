@@ -26,8 +26,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 
 /**
  * DRG-573 deterministic on-prem-to-SaaS conversion pricing evaluator.
@@ -159,7 +161,8 @@ public class ConversionPricingService {
 
         // Opt-in credit stack (default empty)
         boolean capAtGross = request.capTotalCreditAtGross() == null || request.capTotalCreditAtGross();
-        List<EvaluatedCreditItem> evaluatedCredits = evaluateCredits(request.credits(), currencyCode);
+        List<EvaluatedCreditItem> evaluatedCredits = evaluateCredits(
+                request.credits(), currencyCode, creditTransfer, grossAnnualAmount);
 
         BigDecimal requestedTotalCredit = zeroMoney;
         for (EvaluatedCreditItem item : evaluatedCredits) {
@@ -227,6 +230,44 @@ public class ConversionPricingService {
     }
 
     /**
+     * Read-only tenant-scoped conversion preview used by {@link ConversionPricingController#evaluate}.
+     * Never writes to {@link MigrationCreditConsumptionLedger}, yet enforces tenant identity and
+     * rejects already-consumed credits (409) when any positive credit entry supplies a {@code creditRef}.
+     */
+    @Transactional(readOnly = true)
+    public ConversionPricingResponse evaluateForTenant(String tenantId, ConversionPricingRequest request) {
+        ConversionPricingResponse evaluated = evaluate(request);
+        List<EvaluatedCreditItem> referencedPositiveCredits = evaluated.credits().stream()
+                .filter(item -> item.effectiveAmount().signum() > 0 && item.creditRef() != null)
+                .toList();
+        if (referencedPositiveCredits.isEmpty()) {
+            return evaluated;
+        }
+        if (creditLedger == null) {
+            throw new BusinessException(
+                    "Migration credit consumption ledger is unavailable",
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    MigrationCreditConsumptionLedger.ERR_LEDGER_UNAVAILABLE);
+        }
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new BusinessException(
+                    "Verified tenant identity is required to preview conversion credits",
+                    HttpStatus.FORBIDDEN,
+                    MigrationCreditConsumptionLedger.ERR_IDENTITY_REQUIRED);
+        }
+        String normalizedTenant = tenantId.trim();
+        for (EvaluatedCreditItem item : referencedPositiveCredits) {
+            if (creditLedger.isConsumed(normalizedTenant, item.creditRef())) {
+                throw new BusinessException(
+                        "Migration credit '" + item.creditRef() + "' was already consumed",
+                        HttpStatus.CONFLICT,
+                        MigrationCreditConsumptionLedger.ERR_CREDIT_ALREADY_CONSUMED);
+            }
+        }
+        return evaluated;
+    }
+
+    /**
      * Evaluates an immediate conversion and atomically claims every positive credit with a {@code creditRef}
      * in the shared persistent {@link MigrationCreditConsumptionLedger} ({@code pricing.migration_credit_consumptions})
      * so neither repeated immediate conversions nor phased hybrid migration retries can double-consume credits.
@@ -237,22 +278,25 @@ public class ConversionPricingService {
             String actorId,
             ConversionPricingRequest request) {
         if (creditLedger == null) {
-            throw new IllegalStateException("MigrationCreditConsumptionLedger is not configured");
+            throw new BusinessException(
+                    "Migration credit consumption ledger is unavailable",
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    MigrationCreditConsumptionLedger.ERR_LEDGER_UNAVAILABLE);
         }
-        if (tenantId == null || tenantId.isBlank() || actorId == null || actorId.isBlank()) {
-            throw unprocessable("Non-blank tenantId and actorId are required to consume conversion credits",
-                    INVALID_CONVERSION_INPUT);
+        if (tenantId == null || tenantId.isBlank() || MigrationCreditConsumptionLedger.isForbiddenActor(actorId)) {
+            throw new BusinessException(
+                    "Verified tenant and actor identity are required to consume conversion credits",
+                    HttpStatus.FORBIDDEN,
+                    MigrationCreditConsumptionLedger.ERR_IDENTITY_REQUIRED);
         }
         ConversionPricingResponse evaluated = evaluate(request);
         if (evaluated.appliedTotalCredit().signum() <= 0) {
             return evaluated;
         }
-        if (evaluated.creditTransfer() == null) {
-            throw unprocessable(
-                    "creditTransfer (sourceAgreement and targetAgreement) is required when consuming conversion credits",
-                    INVALID_CREDIT_TRANSFER);
-        }
+        String normalizedTenant = tenantId.trim();
+        String normalizedActor = actorId.trim();
         BigDecimal remainingBudget = evaluated.appliedTotalCredit();
+        Set<String> seenCreditRefs = new HashSet<>();
         for (EvaluatedCreditItem item : evaluated.credits()) {
             if (item.effectiveAmount().signum() <= 0 || remainingBudget.signum() <= 0) {
                 continue;
@@ -260,28 +304,53 @@ public class ConversionPricingService {
             if (item.creditRef() == null || item.creditRef().isBlank()) {
                 throw unprocessable(
                         "Explicit creditRef is required on each positive credit entry when committing consumption",
-                        INVALID_CONVERSION_INPUT);
+                        MigrationCreditConsumptionLedger.ERR_CREDIT_REF_REQUIRED);
+            }
+            String creditRef = item.creditRef().trim();
+            if (!seenCreditRefs.add(creditRef)) {
+                throw new BusinessException(
+                        "Migration credit '" + creditRef + "' cannot be claimed more than once in the same conversion",
+                        HttpStatus.CONFLICT,
+                        MigrationCreditConsumptionLedger.ERR_CREDIT_ALREADY_CONSUMED);
+            }
+            String sourceAgreement = item.source() != null
+                    ? item.source()
+                    : (evaluated.creditTransfer() != null ? evaluated.creditTransfer().sourceAgreement() : null);
+            String targetAgreement = item.target() != null
+                    ? item.target()
+                    : (evaluated.creditTransfer() != null ? evaluated.creditTransfer().targetAgreement() : null);
+            if (sourceAgreement == null || sourceAgreement.isBlank()
+                    || targetAgreement == null || targetAgreement.isBlank()) {
+                throw unprocessable(
+                        "Source and target agreements (per-credit or creditTransfer) are required when consuming conversion credits",
+                        INVALID_CREDIT_TRANSFER);
             }
             BigDecimal claimAmount = item.effectiveAmount().min(remainingBudget);
             remainingBudget = money(remainingBudget.subtract(claimAmount), evaluated.currencyCode());
             creditLedger.consumeOnce(new CreditConsumptionClaim(
-                    tenantId,
-                    item.creditRef(),
-                    evaluated.creditTransfer().sourceAgreement(),
-                    evaluated.creditTransfer().targetAgreement(),
+                    normalizedTenant,
+                    creditRef,
+                    sourceAgreement,
+                    targetAgreement,
                     claimAmount,
                     evaluated.currencyCode(),
                     MigrationCreditConsumptionLedger.CHANNEL_IMMEDIATE_CONVERSION,
-                    actorId));
+                    normalizedActor));
         }
         return evaluated;
     }
 
-    private List<EvaluatedCreditItem> evaluateCredits(List<CreditEntryInput> credits, String currencyCode) {
+    private List<EvaluatedCreditItem> evaluateCredits(
+            List<CreditEntryInput> credits,
+            String currencyCode,
+            CreditTransferSnapshot creditTransfer,
+            BigDecimal grossAnnualAmount) {
         if (credits == null || credits.isEmpty()) {
             return List.of();
         }
         List<EvaluatedCreditItem> result = new ArrayList<>(credits.size());
+        Set<String> seenCreditRefs = new HashSet<>();
+        BigDecimal remainingGrossBudget = money(grossAnnualAmount, currencyCode);
         for (CreditEntryInput entry : credits) {
             if (entry == null || entry.type() == null) {
                 throw unprocessable("Credit entry and credit type must not be null", INVALID_CONVERSION_INPUT);
@@ -320,7 +389,26 @@ public class ConversionPricingService {
             String creditRef = (entry.creditRef() == null || entry.creditRef().isBlank())
                     ? null
                     : entry.creditRef().trim();
-            result.add(new EvaluatedCreditItem(entry.type(), label, rawAmount, cap, effective, creditRef));
+            if (creditRef != null && !seenCreditRefs.add(creditRef)) {
+                throw new BusinessException(
+                        "Migration credit '" + creditRef + "' cannot appear more than once in the same conversion",
+                        HttpStatus.CONFLICT,
+                        MigrationCreditConsumptionLedger.ERR_CREDIT_ALREADY_CONSUMED);
+            }
+            String source = (entry.sourceAgreement() != null && !entry.sourceAgreement().isBlank())
+                    ? entry.sourceAgreement().trim()
+                    : (creditTransfer != null ? creditTransfer.sourceAgreement() : null);
+            String target = (entry.targetAgreement() != null && !entry.targetAgreement().isBlank())
+                    ? entry.targetAgreement().trim()
+                    : (creditTransfer != null ? creditTransfer.targetAgreement() : null);
+            if (source != null && target != null && source.equals(target)) {
+                throw unprocessable("Per-credit source and target agreements must differ", INVALID_CREDIT_TRANSFER);
+            }
+            BigDecimal appliedForItem = effective.min(remainingGrossBudget);
+            remainingGrossBudget = money(remainingGrossBudget.subtract(appliedForItem), currencyCode);
+            BigDecimal remainingValue = money(effective.subtract(appliedForItem), currencyCode);
+            result.add(new EvaluatedCreditItem(
+                    entry.type(), label, rawAmount, cap, effective, creditRef, source, target, remainingValue));
         }
         return result;
     }
@@ -432,6 +520,13 @@ public class ConversionPricingService {
                     .append(':').append(c.effectiveAmount().toPlainString());
             if (c.creditRef() != null) {
                 sb.append(':').append(c.creditRef());
+            }
+            if (c.source() != null || c.target() != null) {
+                sb.append(':').append(c.source() == null ? "" : c.source())
+                        .append("->").append(c.target() == null ? "" : c.target());
+            }
+            if (c.remainingValue() != null) {
+                sb.append(":rem=").append(c.remainingValue().toPlainString());
             }
             sb.append(';');
         }

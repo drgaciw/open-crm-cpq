@@ -65,7 +65,7 @@ public class JdbcMigrationCreditConsumptionLedger implements MigrationCreditCons
 
     @Override
     public CreditConsumptionRecord consumeOnce(CreditConsumptionClaim claim) {
-        validate(claim);
+        MigrationCreditConsumptionLedger.validateClaim(claim);
         UUID id = UUID.randomUUID();
         String tenantId = claim.tenantId().trim();
         String creditRef = claim.creditRef().trim();
@@ -91,9 +91,21 @@ public class JdbcMigrationCreditConsumptionLedger implements MigrationCreditCons
                     consumedBy,
                     Timestamp.from(now));
         } catch (DataIntegrityViolationException ex) {
-            throw alreadyConsumed(tenantId, creditRef);
+            // Never issue a follow-up SELECT after a SQL error on the same transaction:
+            // PostgreSQL marks the transaction aborted (SQLSTATE 25P02) on any raised SQL error.
+            if (isUniqueViolation(ex)) {
+                throw new BusinessException(
+                        "Migration credit '" + creditRef + "' was already consumed",
+                        HttpStatus.CONFLICT,
+                        ERR_CREDIT_ALREADY_CONSUMED);
+            }
+            throw new BusinessException(
+                    "Invalid migration credit consumption claim",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    ERR_INVALID_CREDIT_CLAIM);
         }
 
+        // Atomic conditional insert (ON CONFLICT DO NOTHING) returned 0 without aborting the transaction.
         if (inserted == 0) {
             throw alreadyConsumed(tenantId, creditRef);
         }
@@ -126,18 +138,14 @@ public class JdbcMigrationCreditConsumptionLedger implements MigrationCreditCons
         return new BusinessException(detail, HttpStatus.CONFLICT, ERR_CREDIT_ALREADY_CONSUMED);
     }
 
-    private static void validate(CreditConsumptionClaim claim) {
-        if (claim == null
-                || claim.tenantId() == null || claim.tenantId().isBlank()
-                || claim.creditRef() == null || claim.creditRef().isBlank()
-                || claim.sourceContractId() == null || claim.sourceContractId().isBlank()
-                || claim.targetContractId() == null || claim.targetContractId().isBlank()
-                || claim.consumedAmount() == null || claim.consumedAmount().signum() < 0
-                || claim.currency() == null || !claim.currency().trim().matches("^[A-Z]{3}$")
-                || claim.consumptionChannel() == null || claim.consumptionChannel().isBlank()
-                || claim.consumedBy() == null || claim.consumedBy().isBlank()) {
-            throw new BusinessException("Invalid migration credit consumption claim",
-                    HttpStatus.UNPROCESSABLE_CONTENT, ERR_INVALID_CREDIT_CLAIM);
+    private static boolean isUniqueViolation(Throwable error) {
+        Throwable cursor = error;
+        while (cursor != null) {
+            if (cursor instanceof java.sql.SQLException sqlEx && "23505".equals(sqlEx.getSQLState())) {
+                return true;
+            }
+            cursor = cursor.getCause();
         }
+        return false;
     }
 }

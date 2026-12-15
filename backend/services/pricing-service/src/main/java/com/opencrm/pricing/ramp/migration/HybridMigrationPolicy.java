@@ -177,7 +177,7 @@ public final class HybridMigrationPolicy {
             adjustments.add(new Adjustment(pair, first, grossTcv, credit));
         }
         // Claim or pre-check shared persistent credit ledger BEFORE mutating any priced output.
-        if (creditLedger != null && consumptionContext != null) {
+        if (consumptionContext != null) {
             enforceSharedCreditLedger(adjustments, consumptionContext);
         }
         // All pairs must be fresh and internally consistent before any priced output or audit changes.
@@ -220,15 +220,80 @@ public final class HybridMigrationPolicy {
         }
     }
 
+    /**
+     * Atomically claims positive migration credits already applied to {@code lines} at settlement time
+     * (for example right alongside audit persistence inside {@code PricingExecutionService}'s
+     * {@code @Transactional} boundary). Uses the exact credit amounts stamped by {@link #apply}.
+     */
+    public void consumeAppliedCredits(Plan plan, List<PricingLineResult> lines, CreditConsumptionContext consumptionContext) {
+        if (plan == null || plan.pairs.isEmpty() || consumptionContext == null || !consumptionContext.persistConsumption()) {
+            return;
+        }
+        List<Adjustment> adjustments = new ArrayList<>();
+        for (Pair pair : plan.pairs) {
+            PricingLineResult declining = lines.get(pair.declining.index);
+            List<PricedPeriod> periods = declining.getPricedPeriods();
+            if (periods == null || periods.isEmpty()) {
+                throw invalid("Migration priced periods missing");
+            }
+            PricedPeriod first = periods.getFirst();
+            BigDecimal effectiveCredit = first.getMigrationCredit() == null ? BigDecimal.ZERO : first.getMigrationCredit();
+            BigDecimal gross = first.getGrossPeriodAmount() == null ? first.getPeriodAmount() : first.getGrossPeriodAmount();
+            MigrationCreditPolicy.Credit credit = new MigrationCreditPolicy.Credit(
+                    effectiveCredit,
+                    effectiveCredit,
+                    BigDecimal.ZERO,
+                    gross.subtract(effectiveCredit));
+            adjustments.add(new Adjustment(pair, first, gross, credit));
+        }
+        enforceSharedCreditLedger(adjustments, consumptionContext);
+    }
+
     private void enforceSharedCreditLedger(List<Adjustment> adjustments, CreditConsumptionContext ctx) {
+        boolean hasPositiveCredit = adjustments.stream()
+                .anyMatch(adjustment -> adjustment.credit.effectiveCredit().signum() > 0);
+        if (!hasPositiveCredit) {
+            return;
+        }
+        if (creditLedger == null) {
+            throw new BusinessException(
+                    "Migration credit consumption ledger is unavailable",
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    MigrationCreditConsumptionLedger.ERR_LEDGER_UNAVAILABLE);
+        }
+        if (ctx.tenantId() == null || ctx.tenantId().isBlank()) {
+            throw new BusinessException(
+                    "Verified tenant identity is required to enforce migration credit consumption",
+                    HttpStatus.FORBIDDEN,
+                    MigrationCreditConsumptionLedger.ERR_IDENTITY_REQUIRED);
+        }
+        if (ctx.persistConsumption() && MigrationCreditConsumptionLedger.isForbiddenActor(ctx.actorId())) {
+            throw new BusinessException(
+                    "Verified actor identity is required to consume migration credits",
+                    HttpStatus.FORBIDDEN,
+                    MigrationCreditConsumptionLedger.ERR_IDENTITY_REQUIRED);
+        }
+        Set<String> seenCreditRefs = new HashSet<>();
         for (Adjustment adjustment : adjustments) {
             if (adjustment.credit.effectiveCredit().signum() <= 0) {
                 continue;
             }
             Member declining = adjustment.pair.declining;
-            String creditRef = declining.creditRef != null ? declining.creditRef : declining.pairId;
+            if (declining.creditRef == null || declining.creditRef.isBlank()) {
+                throw new BusinessException(
+                        "Explicit creditRef is required on declining hybrid migration lines with positive credit",
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        MigrationCreditConsumptionLedger.ERR_CREDIT_REF_REQUIRED);
+            }
+            String creditRef = declining.creditRef.trim();
+            if (!seenCreditRefs.add(creditRef)) {
+                throw new BusinessException(
+                        "Migration credit '" + creditRef + "' cannot be claimed more than once in the same quote",
+                        HttpStatus.CONFLICT,
+                        MigrationCreditConsumptionLedger.ERR_CREDIT_ALREADY_CONSUMED);
+            }
             if (!ctx.persistConsumption()) {
-                if (creditLedger.isConsumed(ctx.tenantId(), creditRef)) {
+                if (creditLedger.isConsumed(ctx.tenantId().trim(), creditRef)) {
                     throw new BusinessException(
                             "Migration credit '" + creditRef + "' was already consumed",
                             HttpStatus.CONFLICT,
@@ -240,15 +305,23 @@ public final class HybridMigrationPolicy {
                     ? declining.sourceContractId : ctx.defaultSourceContractId();
             String targetContract = declining.targetContractId != null
                     ? declining.targetContractId : ctx.defaultTargetContractId();
+            if (sourceContract == null || sourceContract.isBlank()
+                    || targetContract == null || targetContract.isBlank()
+                    || sourceContract.trim().equals(targetContract.trim())) {
+                throw new BusinessException(
+                        "Actual distinct sourceContractId and targetContractId contract evidence is required to settle migration credits",
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        MigrationCreditConsumptionLedger.ERR_INVALID_CREDIT_CLAIM);
+            }
             creditLedger.consumeOnce(new MigrationCreditConsumptionLedger.CreditConsumptionClaim(
-                    ctx.tenantId(),
+                    ctx.tenantId().trim(),
                     creditRef,
-                    sourceContract,
-                    targetContract,
+                    sourceContract.trim(),
+                    targetContract.trim(),
                     adjustment.credit.effectiveCredit(),
                     declining.currency,
                     MigrationCreditConsumptionLedger.CHANNEL_PHASED_MIGRATION,
-                    ctx.actorId()));
+                    ctx.actorId().trim()));
         }
     }
 

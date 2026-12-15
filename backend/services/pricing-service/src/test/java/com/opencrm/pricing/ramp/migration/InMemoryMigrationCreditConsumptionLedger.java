@@ -28,7 +28,7 @@ public final class InMemoryMigrationCreditConsumptionLedger implements Migration
 
     @Override
     public CreditConsumptionRecord consumeOnce(CreditConsumptionClaim claim) {
-        validate(claim);
+        MigrationCreditConsumptionLedger.validateClaim(claim);
         String key = key(claim.tenantId(), claim.creditRef());
         CreditConsumptionRecord candidate = new CreditConsumptionRecord(
                 UUID.randomUUID(),
@@ -69,22 +69,11 @@ public final class InMemoryMigrationCreditConsumptionLedger implements Migration
         return store.size();
     }
 
-    private static String key(String tenantId, String creditRef) {
-        return tenantId.trim() + "|" + creditRef.trim();
+    public void clear() {
+        store.clear();
     }
 
-    private static void validate(CreditConsumptionClaim claim) {
-        if (claim == null
-                || claim.tenantId() == null || claim.tenantId().isBlank()
-                || claim.creditRef() == null || claim.creditRef().isBlank()
-                || claim.sourceContractId() == null || claim.sourceContractId().isBlank()
-                || claim.targetContractId() == null || claim.targetContractId().isBlank()
-                || claim.consumedAmount() == null || claim.consumedAmount().signum() < 0
-                || claim.currency() == null || !claim.currency().trim().matches("^[A-Z]{3}$")
-                || claim.consumptionChannel() == null || claim.consumptionChannel().isBlank()
-                || claim.consumedBy() == null || claim.consumedBy().isBlank()) {
-            throw new BusinessException("Invalid migration credit consumption claim",
-                    HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_MIGRATION_CREDIT_CLAIM");
-        }
+    private static String key(String tenantId, String creditRef) {
+        return tenantId.trim() + "|" + creditRef.trim();
     }
 }

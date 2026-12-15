@@ -44,6 +44,7 @@ import com.opencrm.pricing.ramp.PricedPeriod;
 import com.opencrm.pricing.ramp.RampPeriodPricer;
 import com.opencrm.pricing.ramp.RampPricingProperties;
 import com.opencrm.pricing.ramp.migration.HybridMigrationPolicy;
+import com.opencrm.pricing.ramp.migration.MigrationCreditConsumptionLedger;
 import com.opencrm.pricing.ramp.migration.MigrationWindowProperties;
 import com.opencrm.pricing.ruleset.RuleSetStatus;
 import com.opencrm.pricing.waterfall.*;
@@ -193,6 +194,14 @@ public class PricingExecutionService {
         this.contractedPriceLookup = contractedPriceLookup;
     }
 
+    /** Shared V23 migration credit consumption ledger enforced on hybrid migration flows (DRG-573 / DRG-1026). */
+    private MigrationCreditConsumptionLedger migrationCreditConsumptionLedger;
+
+    @Autowired(required = false)
+    public void setMigrationCreditConsumptionLedger(MigrationCreditConsumptionLedger migrationCreditConsumptionLedger) {
+        this.migrationCreditConsumptionLedger = migrationCreditConsumptionLedger;
+    }
+
     /**
      * Execute pricing with full audit trail.
      */
@@ -223,6 +232,31 @@ public class PricingExecutionService {
     public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck,
                                  Map<String, ContractedUnitPrice> contractedPrices, String configurationHash) {
         return executeInternal(context, true, priceCheck, contractedPrices, Run.live(clock, configurationHash));
+    }
+
+    /**
+     * Explicit authorized settlement path for hybrid migration credits (DRG-573 / DRG-1026).
+     *
+     * <p>Ordinary {@link #execute} performs live read-only ledger checks without burning credits so draft
+     * quote repricing cannot prematurely exhaust credits. Only this explicit settlement entry point atomically
+     * claims credits once alongside audit persistence, requiring {@code Admin} authority, verified JWT tenant
+     * and actor identity, explicit {@code creditRef}, and actual distinct {@code sourceContractId} and
+     * {@code targetContractId} contract evidence.</p>
+     */
+    public PricingResult executeAndSettleMigrationCredits(PricingContext context) {
+        return executeAndSettleMigrationCredits(context, null, Map.of(), null);
+    }
+
+    /**
+     * As {@link #executeAndSettleMigrationCredits(PricingContext)}, with optional price check, contracted prices,
+     * and configuration hash.
+     */
+    public PricingResult executeAndSettleMigrationCredits(
+            PricingContext context,
+            ResolvedPriceCheck priceCheck,
+            Map<String, ContractedUnitPrice> contractedPrices,
+            String configurationHash) {
+        return executeInternal(context, true, priceCheck, contractedPrices, Run.liveSettlement(clock, configurationHash));
     }
 
     /**
@@ -279,6 +313,7 @@ public class PricingExecutionService {
         final Clock clock;
         final String configurationHash;
         final boolean replay;
+        final boolean settleMigrationCredits;
         final ResolveBatchResponse recordedPriceBook;
         Instant startedAt;
         ResolveBatchResponse priceBook;
@@ -291,19 +326,25 @@ public class PricingExecutionService {
         PolicyRevision published;
         PolicyRevision candidate;
 
-        private Run(Clock clock, String configurationHash, boolean replay, ResolveBatchResponse recordedPriceBook) {
+        private Run(Clock clock, String configurationHash, boolean replay, boolean settleMigrationCredits,
+                    ResolveBatchResponse recordedPriceBook) {
             this.clock = clock;
             this.configurationHash = configurationHash;
             this.replay = replay;
+            this.settleMigrationCredits = settleMigrationCredits;
             this.recordedPriceBook = recordedPriceBook;
         }
 
         static Run live(Clock clock, String configurationHash) {
-            return new Run(clock, configurationHash, false, null);
+            return new Run(clock, configurationHash, false, false, null);
+        }
+
+        static Run liveSettlement(Clock clock, String configurationHash) {
+            return new Run(clock, configurationHash, false, true, null);
         }
 
         static Run replay(Clock clock, ResolveBatchResponse recordedPriceBook) {
-            return new Run(clock, null, true, recordedPriceBook);
+            return new Run(clock, null, true, false, recordedPriceBook);
         }
     }
 
@@ -433,6 +474,9 @@ public class PricingExecutionService {
         long startTime = run.startedAt.toEpochMilli();
 
         try {
+            if (run.settleMigrationCredits) {
+                requireMigrationSettlementAuthority();
+            }
             // 1. Validate context
             contextValidator.validate(context);
             if (requestsRamp(context) && !rampEnabled) {
@@ -512,7 +556,8 @@ public class PricingExecutionService {
                 run.contractedPrices = pool.contracts();
             }
 
-            HybridMigrationPolicy migrationPolicy = new HybridMigrationPolicy(migrationWindowMonths);
+            HybridMigrationPolicy migrationPolicy = new HybridMigrationPolicy(
+                    migrationWindowMonths, migrationCreditConsumptionLedger);
             HybridMigrationPolicy.Plan migrationPlan = migrationPolicy.prepare(context, fallbackProducts, priceBookBatch);
 
             // 6. Initialize line results with list prices
@@ -643,7 +688,10 @@ public class PricingExecutionService {
                     .approvalState("APPROVED")
                     .build();
 
-            migrationPolicy.apply(migrationPlan, lineResults);
+            HybridMigrationPolicy.CreditConsumptionContext migrationPreCheckContext = run.replay
+                    ? null
+                    : buildMigrationCreditContext(false);
+            migrationPolicy.apply(migrationPlan, lineResults, migrationPreCheckContext);
             FinancialMetrics metrics = metricsCalculator.calculate(result, context.getDurationInMonths(), customer);
             result.setFinancialMetrics(metrics);
             // Customer churn is authoritative. A request value cannot choose the 8% or 3% branch.
@@ -694,8 +742,13 @@ public class PricingExecutionService {
             long executionTime = Math.max(0L, clock.millis() - startTime);
             result.setExecutionTimeMs(executionTime);
 
-            // 13. Persist audit log for execute mode only
-            if (persistAudit) {
+            // 13. Persist audit log for execute mode; settle migration credits atomically ONLY on explicit
+            // authorized settlement (never during ordinary repricing, simulations, previews, or historical replay).
+            if (persistAudit && !run.replay && !preview) {
+                if (run.settleMigrationCredits) {
+                    migrationPolicy.consumeAppliedCredits(
+                            migrationPlan, lineResults, buildMigrationCreditContext(true));
+                }
                 persistAuditLog(context, result, ruleSet, executionTime, marginAssessment, run);
             }
 
@@ -710,6 +763,51 @@ public class PricingExecutionService {
                     "An unexpected error occurred during pricing calculation",
                     "PRICING_EXECUTION_ERROR");
         }
+    }
+
+    private HybridMigrationPolicy.CreditConsumptionContext buildMigrationCreditContext(boolean persistConsumption) {
+        String tenantId = resolveVerifiedTenantId();
+        String actorId = resolveVerifiedActorId();
+        // Never fabricate source/target contract IDs from customerExternalId or quoteExternalId:
+        // persistent settlement claims must carry actual sourceContractId/targetContractId contract evidence.
+        return new HybridMigrationPolicy.CreditConsumptionContext(
+                tenantId, actorId, null, null, persistConsumption);
+    }
+
+    private static void requireMigrationSettlementAuthority() {
+        String adminAuthority = com.opencrm.security.web.EntraRoleAuthorities.authorityFor("Admin");
+        boolean authorized = com.opencrm.security.SecurityUtils.getCurrentCaller()
+                .map(caller -> caller.hasAuthority(adminAuthority))
+                .orElse(false);
+        if (!authorized) {
+            throw new BusinessException(
+                    "Admin authority is required to settle migration credits",
+                    HttpStatus.FORBIDDEN,
+                    MigrationCreditConsumptionLedger.ERR_SETTLEMENT_FORBIDDEN);
+        }
+    }
+
+    private static String resolveVerifiedTenantId() {
+        org.springframework.security.core.Authentication authentication =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt
+                && jwt.isAuthenticated()) {
+            String tid = jwt.getToken().getClaimAsString("tid");
+            if (tid != null && !tid.isBlank()) {
+                return tid.trim();
+            }
+        }
+        return null;
+    }
+
+    private static String resolveVerifiedActorId() {
+        return com.opencrm.security.SecurityUtils.getCurrentCaller()
+                .filter(caller -> !(caller instanceof com.opencrm.security.Caller.Service svc)
+                        || (svc.clientId() != null && !svc.clientId().isBlank()))
+                .map(caller -> caller.actorId())
+                .filter(id -> !MigrationCreditConsumptionLedger.isForbiddenActor(id))
+                .map(String::trim)
+                .orElse(null);
     }
 
     private Map<String, ContractedUnitPrice> resolveEffectiveContractedPrices(

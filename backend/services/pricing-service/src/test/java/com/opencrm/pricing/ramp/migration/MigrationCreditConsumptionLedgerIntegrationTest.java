@@ -9,7 +9,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -84,5 +86,23 @@ class MigrationCreditConsumptionLedgerIntegrationTest {
                 "SELECT COUNT(*) FROM pricing.migration_credit_consumptions WHERE credit_ref = 'CRED-PREPAID-5000'",
                 Integer.class);
         assertThat(rowCount).isEqualTo(2);
+
+        // 4. Inside an explicit PostgreSQL transaction, an atomic conditional insert collision MUST NOT abort
+        // the transaction (no SQLSTATE 25P02) so follow-up queries on the same tx succeed cleanly.
+        TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+        Integer postCollisionCount = tx.execute(_ -> {
+            assertThatThrownBy(() -> ledger.consumeOnce(new CreditConsumptionClaim(
+                    "tenant-a", "CRED-PREPAID-5000", "CTR-ONPREM-1", "CTR-SAAS-3",
+                    new BigDecimal("5000.00"), "USD",
+                    MigrationCreditConsumptionLedger.CHANNEL_PHASED_MIGRATION, "user:ops-3")))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(ex.getErrorCode()).isEqualTo(MigrationCreditConsumptionLedger.ERR_CREDIT_ALREADY_CONSUMED);
+                    });
+            return jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM pricing.migration_credit_consumptions WHERE tenant_id = 'tenant-a'",
+                    Integer.class);
+        });
+        assertThat(postCollisionCount).isEqualTo(1);
     }
 }

@@ -37,7 +37,7 @@ public final class ConversionPricingDtos {
         FIXED
     }
 
-    /** Single explicit opt-in credit entry with optional persistent credit identity ({@code creditRef}). */
+    /** Single explicit opt-in credit entry with optional persistent credit identity and agreement provenance. */
     public record CreditEntryInput(
             @NotNull ConversionCreditType type,
             String label,
@@ -45,9 +45,11 @@ public final class ConversionPricingDtos {
             BigDecimal bookValue,
             BigDecimal tradeInPct,
             BigDecimal maxCapAmount,
-            String creditRef
+            String creditRef,
+            String sourceAgreement,
+            String targetAgreement
     ) {
-        /** Backward-compatible 6-argument constructor for stateless evaluations without a persistent creditRef. */
+        /** Backward-compatible 6-argument constructor for stateless evaluations without persistent credit metadata. */
         public CreditEntryInput(
                 ConversionCreditType type,
                 String label,
@@ -55,7 +57,19 @@ public final class ConversionPricingDtos {
                 BigDecimal bookValue,
                 BigDecimal tradeInPct,
                 BigDecimal maxCapAmount) {
-            this(type, label, amount, bookValue, tradeInPct, maxCapAmount, null);
+            this(type, label, amount, bookValue, tradeInPct, maxCapAmount, null, null, null);
+        }
+
+        /** Backward-compatible 7-argument constructor with {@code creditRef} inheriting request-level transfer agreements. */
+        public CreditEntryInput(
+                ConversionCreditType type,
+                String label,
+                BigDecimal amount,
+                BigDecimal bookValue,
+                BigDecimal tradeInPct,
+                BigDecimal maxCapAmount,
+                String creditRef) {
+            this(type, label, amount, bookValue, tradeInPct, maxCapAmount, creditRef, null, null);
         }
     }
 
@@ -93,14 +107,20 @@ public final class ConversionPricingDtos {
     ) {
     }
 
-    /** Itemized credit line in the evaluated conversion credit stack preserving individual credit identity. */
+    /**
+     * Itemized credit line in the evaluated conversion credit stack preserving individual credit identity,
+     * per-credit agreement provenance ({@code source}, {@code target}), and unapplied {@code remainingValue}.
+     */
     public record EvaluatedCreditItem(
             ConversionCreditType type,
             String label,
             BigDecimal rawAmount,
             BigDecimal maxCapAmount,
             BigDecimal effectiveAmount,
-            String creditRef
+            String creditRef,
+            String source,
+            String target,
+            BigDecimal remainingValue
     ) {
         /** Backward-compatible 5-argument constructor. */
         public EvaluatedCreditItem(
@@ -109,7 +129,18 @@ public final class ConversionPricingDtos {
                 BigDecimal rawAmount,
                 BigDecimal maxCapAmount,
                 BigDecimal effectiveAmount) {
-            this(type, label, rawAmount, maxCapAmount, effectiveAmount, null);
+            this(type, label, rawAmount, maxCapAmount, effectiveAmount, null, null, null, null);
+        }
+
+        /** Backward-compatible 6-argument constructor. */
+        public EvaluatedCreditItem(
+                ConversionCreditType type,
+                String label,
+                BigDecimal rawAmount,
+                BigDecimal maxCapAmount,
+                BigDecimal effectiveAmount,
+                String creditRef) {
+            this(type, label, rawAmount, maxCapAmount, effectiveAmount, creditRef, null, null, null);
         }
     }
 

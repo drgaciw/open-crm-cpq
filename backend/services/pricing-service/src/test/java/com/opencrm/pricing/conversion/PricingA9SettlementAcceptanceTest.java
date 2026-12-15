@@ -161,8 +161,43 @@ class PricingA9SettlementAcceptanceTest {
         assertThat(res.netConversionAmount()).isEqualByComparingTo("41500.00");
         assertThat(res.ongoingRecurringAnnualAmount()).isEqualByComparingTo("50000.00");
         assertThat(res.credits())
-                .extracting(c -> c.creditRef() + ":" + c.effectiveAmount().toPlainString())
-                .containsExactly("CRED-PREPAID-5000:5000.00", "CRED-TRADEIN-3500:3500.00");
+                .extracting(c -> c.creditRef() + ":" + c.effectiveAmount().toPlainString()
+                        + ":" + c.source() + "->" + c.target() + ":rem=" + c.remainingValue().toPlainString())
+                .containsExactly(
+                        "CRED-PREPAID-5000:5000.00:CONTRACT-ONPREM-1->CONTRACT-SAAS-1:rem=0.00",
+                        "CRED-TRADEIN-3500:3500.00:CONTRACT-ONPREM-1->CONTRACT-SAAS-1:rem=0.00");
+
+        // T21 per-credit source/target override + partial gross cap remainingValue reconciliation
+        ConversionPricingRequest partialCapReq = new ConversionPricingRequest(
+                "USD",
+                LocalDate.of(2026, 12, 15),
+                ConversionBasis.SPEND_PARITY,
+                new BigDecimal("100"),
+                new BigDecimal("1.6"),
+                QuantityRoundingMode.HALF_UP,
+                1,
+                new BigDecimal("2400.00"),
+                new BigDecimal("2.5"),
+                null,
+                null,
+                List.of(
+                        new CreditEntryInput(ConversionCreditType.UNUSED_PREPAID, "Unused Prepaid Maintenance",
+                                new BigDecimal("5000.00"), null, null, null, "CRED-PREPAID-PART",
+                                "CONTRACT-MAINT-A", "CONTRACT-SAAS-1"),
+                        new CreditEntryInput(ConversionCreditType.TRADE_IN_PCT_OF_BOOK, "Perpetual Trade-In",
+                                null, new BigDecimal("10000.00"), new BigDecimal("40"), new BigDecimal("3500.00"),
+                                "CRED-TRADEIN-PART", "CONTRACT-PERP-B", "CONTRACT-SAAS-1")),
+                true,
+                new CreditTransferInput("CONTRACT-ONPREM-1", "CONTRACT-SAAS-1", LocalDate.of(2027, 6, 30)));
+        ConversionPricingResponse partialCap = conversionService.evaluate(partialCapReq);
+        assertThat(partialCap.grossAnnualAmount()).isEqualByComparingTo("6000.00");
+        assertThat(partialCap.appliedTotalCredit()).isEqualByComparingTo("6000.00");
+        assertThat(partialCap.unusedCredit()).isEqualByComparingTo("2500.00");
+        assertThat(partialCap.credits())
+                .extracting(c -> c.source() + "->" + c.target() + ":rem=" + c.remainingValue().toPlainString())
+                .containsExactly(
+                        "CONTRACT-MAINT-A->CONTRACT-SAAS-1:rem=0.00",
+                        "CONTRACT-PERP-B->CONTRACT-SAAS-1:rem=2500.00");
 
         // T22 explicit display-to-authoritative reconciliation: 160 * $26.04 * 12 = $49,996.80 vs $50,000.00 -> $3.20
         assertThat(res.effectiveAnnualUnitPrice()).isEqualByComparingTo("312.5000");
