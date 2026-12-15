@@ -19,8 +19,10 @@ import com.opencrm.pricing.integration.pricebook.PriceBookResolutionClient;
 import com.opencrm.pricing.integration.pricebook.ProductEntryResolveDto;
 import com.opencrm.pricing.integration.pricebook.ResolveBatchResponse;
 import com.opencrm.pricing.pooling.PoolLine;
+import com.opencrm.pricing.pooling.PoolSchedule;
 import com.opencrm.pricing.pooling.PoolingProperties;
 import com.opencrm.pricing.pooling.QuantityPooling;
+import com.opencrm.pricing.procedure.LineInputs.VolumeTier;
 import com.opencrm.pricing.procedure.PricingProcedureService;
 import com.opencrm.pricing.procedure.WaterfallExecutor;
 import com.opencrm.pricing.product.PricingProduct;
@@ -34,6 +36,7 @@ import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.drools.DroolsSessionFactory;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -45,9 +48,11 @@ import org.springframework.context.annotation.FilterType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -152,6 +157,79 @@ class QuantityPoolingInertBeanTest {
                     assertThat(ctx.getBean(PoolingProperties.class).isEnabled()).isFalse();
                     assertThat(ctx.getBean(PoolingProperties.class).getSchedules()).isEmpty();
                 });
+    }
+
+    @Test
+    void drg1086_policyCompleteValidationIsNullSafeWithoutNpe() {
+        PoolSchedule complete = PoolSchedule.builder()
+                .tenantId("tenant-a").account("AC").channel("DIRECT").region("NA").currency("USD")
+                .version("v1").procedureKey("standard").procedureVersion(3).unit("SEAT")
+                .qualifiers(Set.of(ProductCategory.SUBSCRIPTION)).recipients(Set.of(ProductCategory.SUBSCRIPTION))
+                .tiers(List.of(new VolumeTier("T100", 100, new BigDecimal("0.10"))))
+                .ceiling(new BigDecimal("0.40")).minimumMargin(new BigDecimal("0.10"))
+                .build();
+        PoolSchedule missingCeiling = PoolSchedule.builder()
+                .tenantId("tenant-a").account("AC").channel("DIRECT").region("NA").currency("USD")
+                .version("v1").procedureKey("standard").procedureVersion(3).unit("SEAT")
+                .qualifiers(Set.of(ProductCategory.SUBSCRIPTION)).recipients(Set.of(ProductCategory.SUBSCRIPTION))
+                .tiers(List.of(new VolumeTier("T100", 100, new BigDecimal("0.10"))))
+                .minimumMargin(new BigDecimal("0.10"))
+                .build();
+
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+
+            // Enabled with null schedules fails @AssertTrue constraint cleanly without NPE.
+            PoolingProperties nullSchedules = new PoolingProperties();
+            nullSchedules.setEnabled(true);
+            nullSchedules.setQuoteClientId("quote-app");
+            nullSchedules.setSchedules(null);
+            assertThat(validator.validate(nullSchedules))
+                    .extracting(v -> v.getPropertyPath().toString())
+                    .containsExactly("policyComplete");
+
+            // Enabled with a null element in schedules fails @AssertTrue constraint cleanly without NPE.
+            PoolingProperties nullElement = new PoolingProperties();
+            nullElement.setEnabled(true);
+            nullElement.setQuoteClientId("quote-app");
+            nullElement.setSchedules(Collections.singletonList(null));
+            assertThat(validator.validate(nullElement))
+                    .extracting(v -> v.getPropertyPath().toString())
+                    .containsExactly("policyComplete");
+
+            // Enabled with empty schedules, incomplete schedule, or missing quoteClientId fails constraint.
+            PoolingProperties emptySchedules = new PoolingProperties();
+            emptySchedules.setEnabled(true);
+            emptySchedules.setQuoteClientId("quote-app");
+            emptySchedules.setSchedules(List.of());
+            assertThat(validator.validate(emptySchedules)).hasSize(1);
+
+            PoolingProperties incompleteSchedule = new PoolingProperties();
+            incompleteSchedule.setEnabled(true);
+            incompleteSchedule.setQuoteClientId("quote-app");
+            incompleteSchedule.setSchedules(List.of(missingCeiling));
+            assertThat(validator.validate(incompleteSchedule)).hasSize(1);
+
+            PoolingProperties missingClient = new PoolingProperties();
+            missingClient.setEnabled(true);
+            missingClient.setQuoteClientId("   ");
+            missingClient.setSchedules(List.of(complete));
+            assertThat(validator.validate(missingClient)).hasSize(1);
+
+            // Complete enabled policy passes validation cleanly.
+            PoolingProperties validEnabled = new PoolingProperties();
+            validEnabled.setEnabled(true);
+            validEnabled.setQuoteClientId("quote-app");
+            validEnabled.setSchedules(List.of(complete));
+            assertThat(validator.validate(validEnabled)).isEmpty();
+
+            // Disabled policy stays valid even with null schedules and blank clientId.
+            PoolingProperties disabled = new PoolingProperties();
+            disabled.setEnabled(false);
+            disabled.setQuoteClientId(null);
+            disabled.setSchedules(null);
+            assertThat(validator.validate(disabled)).isEmpty();
+        }
     }
 
     private static PricingResult price(QuantityPooling pooling, PricingLineRequest line) {
