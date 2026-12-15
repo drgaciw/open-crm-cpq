@@ -37,7 +37,8 @@ public class PriceBookInternalResolutionService {
 
     @Transactional(readOnly = true)
     public ResolveBatchResponse resolveBatch(String region, List<String> productExternalIds) {
-        PriceBook priceBook = findPriceBook(region);
+        LocalDate today = LocalDate.now();
+        PriceBook priceBook = findPriceBook(region, today);
         Map<String, ProductEntryResolveDto> entries = new LinkedHashMap<>();
         if (productExternalIds == null || productExternalIds.isEmpty()) {
             return ResolveBatchResponse.builder()
@@ -46,23 +47,21 @@ public class PriceBookInternalResolutionService {
                     .entries(entries)
                     .build();
         }
-        // Single IN query — avoids N+1 per productExternalId (GitHub #456 family). A product may now have
-        // several date-ranged entries (DRG-431); group them and pick, per product, the one effective today
-        // in the book's own currency and the default unit of measure (see DEFAULT_UNIT_OF_MEASURE) — other
-        // currency/UOM variants for the same SKU are deliberately ignored here, not compared against it.
-        LocalDate today = LocalDate.now();
-        String defaultCurrency = priceBook.getCurrency();
-        Map<String, PriceBookEntry> entryByProductId = new LinkedHashMap<>();
-        priceBookEntryRepository
-                .findByPriceBookIdAndProductExternalIdInAndDeletedFalse(priceBook.getId(), productExternalIds)
-                .stream()
-                .collect(Collectors.groupingBy(priceBookEntry -> priceBookEntry.getProductExternalId()))
-                .forEach((productExternalId, candidates) -> {
-                    PriceBookEntry best = bestEffectiveEntry(candidates, today, defaultCurrency);
-                    if (best != null) {
-                        entryByProductId.put(productExternalId, best);
-                    }
-                });
+        Map<String, PriceBookEntry> entryByProductId = effectiveEntries(priceBook, productExternalIds, today);
+        // DRG-1028. Preserve the selected book and every regional match. Only a published
+        // regional book can fill gaps from a published default in its own currency.
+        if (region != null && region.equals(priceBook.getRegion()) && priceBook.isPublished()
+                && !Boolean.TRUE.equals(priceBook.getIsDefault()) && priceBook.getCurrency() != null) {
+            List<String> missing = productExternalIds.stream().distinct()
+                    .filter(id -> !entryByProductId.containsKey(id)).toList();
+            if (!missing.isEmpty()) {
+                priceBookRepository.findByIsDefaultTrueAndDeletedFalse()
+                        .filter(PriceBook::isPublished)
+                        .filter(book -> isEffective(book, today))
+                        .filter(book -> priceBook.getCurrency().equals(book.getCurrency()))
+                        .ifPresent(book -> effectiveEntries(book, missing, today).forEach(entryByProductId::putIfAbsent));
+            }
+        }
         for (String productExternalId : productExternalIds) {
             PriceBookEntry e = entryByProductId.get(productExternalId);
             if (e != null) {
@@ -84,6 +83,21 @@ public class PriceBookInternalResolutionService {
                 .priceBookCurrency(priceBook.getCurrency())
                 .entries(entries)
                 .build();
+    }
+
+    /** One IN query per book, regardless of batch size. */
+    private Map<String, PriceBookEntry> effectiveEntries(PriceBook book, List<String> ids, LocalDate asOf) {
+        Map<String, PriceBookEntry> matches = new LinkedHashMap<>();
+        priceBookEntryRepository.findByPriceBookIdAndProductExternalIdInAndDeletedFalse(book.getId(), ids)
+                .stream()
+                .collect(Collectors.groupingBy(PriceBookEntry::getProductExternalId))
+                .forEach((id, candidates) -> {
+                    PriceBookEntry best = bestEffectiveEntry(candidates, asOf, book.getCurrency());
+                    if (best != null) {
+                        matches.put(id, best);
+                    }
+                });
+        return matches;
     }
 
     /**
@@ -110,20 +124,19 @@ public class PriceBookInternalResolutionService {
                 .orElse(null);
     }
 
-    private PriceBook findPriceBook(String region) {
+    private PriceBook findPriceBook(String region, LocalDate today) {
         if (region != null) {
             Optional<PriceBook> regionalBook = priceBookRepository.findByRegionAndDeletedFalse(region);
-            if (regionalBook.filter(this::isEffective).isPresent()) {
+            if (regionalBook.filter(book -> isEffective(book, today)).isPresent()) {
                 return regionalBook.get();
             }
         }
         return priceBookRepository.findByIsDefaultTrueAndDeletedFalse()
-                .filter(this::isEffective)
+                .filter(book -> isEffective(book, today))
                 .orElseThrow(() -> new BusinessException("No price book found", "NO_PRICE_BOOK"));
     }
 
-    private boolean isEffective(PriceBook priceBook) {
-        LocalDate today = LocalDate.now();
+    private boolean isEffective(PriceBook priceBook, LocalDate today) {
         LocalDate effectiveDate = priceBook.getEffectiveDate();
         LocalDate expirationDate = priceBook.getExpirationDate();
         return (effectiveDate == null || !effectiveDate.isAfter(today))

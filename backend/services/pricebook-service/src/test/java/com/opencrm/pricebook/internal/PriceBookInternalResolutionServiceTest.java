@@ -42,6 +42,61 @@ class PriceBookInternalResolutionServiceTest {
     private PriceBookInternalResolutionService service;
 
     @Test
+    void publishedRegionalEntryWinsAndOnlyMissingSkusUseThePublishedSameCurrencyDefault() {
+        PriceBook regional = PriceBook.builder().id(42L).region("EMEA").currency("EUR")
+                .status(PriceBookStatus.PUBLISHED).build();
+        PriceBook global = PriceBook.builder().id(7L).isDefault(true).currency("EUR")
+                .status(PriceBookStatus.PUBLISHED).build();
+        when(priceBookRepository.findByRegionAndDeletedFalse("EMEA")).thenReturn(Optional.of(regional));
+        when(priceBookRepository.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.of(global));
+        List<String> products = List.of("BOTH", "EXPIRED", "WRONG-CURRENCY", "WRONG-UNIT");
+        when(priceBookEntryRepository.findByPriceBookIdAndProductExternalIdInAndDeletedFalse(42L, products))
+                .thenReturn(List.of(
+                        PriceBookEntry.builder().priceBook(regional).productExternalId("BOTH").currency("EUR")
+                                .listPrice(new BigDecimal("80")).floorPrice(new BigDecimal("65")).build(),
+                        PriceBookEntry.builder().priceBook(regional).productExternalId("EXPIRED").currency("EUR")
+                                .effectiveEndDate(LocalDate.now().minusDays(1)).listPrice(BigDecimal.ONE).build()));
+        List<String> missing = products.subList(1, 4);
+        when(priceBookEntryRepository.findByPriceBookIdAndProductExternalIdInAndDeletedFalse(7L, missing))
+                .thenReturn(List.of(
+                        PriceBookEntry.builder().priceBook(global).productExternalId("EXPIRED").currency("EUR")
+                                .listPrice(new BigDecimal("95")).floorPrice(new BigDecimal("70")).build(),
+                        PriceBookEntry.builder().priceBook(global).productExternalId("WRONG-CURRENCY")
+                                .currency("USD").listPrice(BigDecimal.ONE).build(),
+                        PriceBookEntry.builder().priceBook(global).productExternalId("WRONG-UNIT")
+                                .currency("EUR").unitOfMeasure("CASE").listPrice(BigDecimal.ONE).build()));
+
+        ResolveBatchResponse response = service.resolveBatch("EMEA", products);
+
+        assertThat(response.getPriceBookId()).isEqualTo(42L);
+        assertThat(response.getEntries().get("BOTH").getListPrice()).isEqualByComparingTo("80");
+        assertThat(response.getEntries().get("BOTH").getFloorPrice()).isEqualByComparingTo("65");
+        assertThat(response.getEntries().get("EXPIRED").getListPrice()).isEqualByComparingTo("95");
+        assertThat(response.getEntries().get("EXPIRED").getFloorPrice()).isEqualByComparingTo("70");
+        assertThat(response.getEntries().get("WRONG-CURRENCY").isEntryMatched()).isFalse();
+        assertThat(response.getEntries().get("WRONG-UNIT").isEntryMatched()).isFalse();
+        verify(priceBookEntryRepository).findByPriceBookIdAndProductExternalIdInAndDeletedFalse(7L, missing);
+    }
+
+    @Test
+    void missingRegionalEntryNeverUsesAnotherCurrencyOrAnUnpublishedOrExpiredDefault() {
+        PriceBook regional = PriceBook.builder().id(42L).region("EMEA").currency("EUR")
+                .status(PriceBookStatus.PUBLISHED).build();
+        when(priceBookRepository.findByRegionAndDeletedFalse("EMEA")).thenReturn(Optional.of(regional));
+        for (PriceBook invalid : List.of(
+                PriceBook.builder().id(7L).currency("USD").status(PriceBookStatus.PUBLISHED).build(),
+                PriceBook.builder().id(7L).currency("EUR").status(PriceBookStatus.DRAFT).build(),
+                PriceBook.builder().id(7L).currency("EUR").status(PriceBookStatus.PUBLISHED)
+                        .expirationDate(LocalDate.now().minusDays(1)).build())) {
+            when(priceBookRepository.findByIsDefaultTrueAndDeletedFalse()).thenReturn(Optional.of(invalid));
+            assertThat(service.resolveBatch("EMEA", List.of("SKU")).getEntries().get("SKU").isEntryMatched())
+                    .isFalse();
+        }
+        verify(priceBookEntryRepository, never())
+                .findByPriceBookIdAndProductExternalIdInAndDeletedFalse(eq(7L), anyCollection());
+    }
+
+    @Test
     void resolveBatchUsesOnlyEffectivePriceBook() {
         PriceBook priceBook = PriceBook.builder()
                 .id(42L)
