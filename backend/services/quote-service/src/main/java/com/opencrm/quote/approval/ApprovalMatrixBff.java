@@ -90,12 +90,13 @@ public class ApprovalMatrixBff {
             throw new BusinessException("Quote pricing is stale; recalculate before continuing",
                     HttpStatus.CONFLICT, "STALE_PRICE");
         }
-        if (quote.getPoolVersion() != null) {
-            poolPricing.verifySubmission(quote);
-            if (quote.getApprovalTier() != null) {
-                throw new BusinessException("Submit pooled quote for tiered approval", HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
-            }
+        // Once saved, the version and the projected tier belong to the combined matrix route.
+        // Repricing that state as a new pooled submission would compare different authorities.
+        if (quote.getPoolVersion() != null && quote.getStatus() == QuoteStatus.PENDING_APPROVAL) {
+            throw new BusinessException("An approval route is already open for this quote",
+                    HttpStatus.CONFLICT, "APPROVAL_ALREADY_OPEN");
         }
+        var pool = quote.getPoolVersion() == null ? null : poolPricing.verifySubmission(quote);
         QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
         if (!verdict.configured()) {
             throw new BusinessException("Commercial policy evaluation is not available",
@@ -111,9 +112,10 @@ public class ApprovalMatrixBff {
                 && !quote.getCommercialDependencyDigest().isBlank()
                 ? quote.getCommercialDependencyDigest()
                 : CommercialDependencyDigest.compute(quote, quote.getLineItems());
+        String submittedVersion = String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion());
         List<RoutingApprovalDto> created = approvalRoutingClient.submitMatrix(RoutingMatrixSubmitRequest.builder()
                 .quoteId(String.valueOf(quoteId))
-                .quoteVersion(String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion()))
+                .quoteVersion(submittedVersion)
                 .verdict(verdict.verdict())
                 .quoteTenantId(quote.getTenantId())
                 .quoteAccountId(quote.getCustomerExternalId())
@@ -121,12 +123,28 @@ public class ApprovalMatrixBff {
                 .policyVersion(verdict.resolvedPolicyVersion())
                 .matrixId(request.getMatrixId())
                 .breaches(breaches)
+                .poolFacts(pool == null ? null : pool.facts())
                 .build());
+        String pooledTier = null;
+        if (pool != null) {
+            var covered = created.stream()
+                    .filter(row -> row != null && String.valueOf(quoteId).equals(row.getQuoteId()))
+                    .filter(row -> submittedVersion.equals(row.getQuoteVersion()))
+                    .filter(row -> "PENDING".equals(row.getStatus()) || "APPROVED".equals(row.getStatus()))
+                    .map(RoutingApprovalDto::getApprovalTier)
+                    .filter(tier -> tier != null && TIER_RANK.contains(tier)).toList();
+            if (covered.size() != created.size() || !covered.containsAll(pool.requiredTiers())
+                    || ("REQUIRES_APPROVAL".equals(verdict.verdict()) && covered.isEmpty())) {
+                throw new BusinessException("Approval route did not cover all pool requirements",
+                        HttpStatus.CONFLICT, "POOL_APPROVAL_INCOMPLETE");
+            }
+            pooledTier = covered.stream().max(Comparator.comparingInt(TIER_RANK::indexOf)).orElse(null);
+        }
         boolean pending = created.stream().anyMatch(row -> "PENDING".equals(row.getStatus()));
         if (pending) {
             quote.setStatus(QuoteStatus.PENDING_APPROVAL);
             quote.setApprovalState(ApprovalState.PENDING);
-            quote.setApprovalTier(highestPendingTier(created));
+            quote.setApprovalTier(pool == null ? highestPendingTier(created) : pooledTier);
             // The matrix route replaces any earlier single submission; its recovery sweep must not approve the quote.
             quote.setApprovalSubmissionId(null);
             quote.setApprovalSubmissionVersion(null);

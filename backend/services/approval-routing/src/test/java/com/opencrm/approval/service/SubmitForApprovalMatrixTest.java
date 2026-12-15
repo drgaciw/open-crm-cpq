@@ -12,11 +12,13 @@ import com.opencrm.approval.dto.ApprovalRequestDto;
 import com.opencrm.approval.dto.PolicyBreachRequest;
 import com.opencrm.approval.dto.SubmitForApprovalRequest;
 import com.opencrm.approval.mapper.ApprovalRequestMapper;
+import com.opencrm.approval.pooling.PoolApprovalRouting;
 import com.opencrm.approval.repository.ApprovalMatrixRepository;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.ApprovalRequestedEvent;
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.security.CurrentActor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +35,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -142,6 +145,82 @@ class SubmitForApprovalMatrixTest {
     void submitBodyDoesNotLetTheClientPickTheTier() {
         assertThat(java.util.Arrays.stream(SubmitForApprovalRequest.class.getDeclaredFields()).map(field -> field.getName()))
                 .doesNotContain("tier", "approvalTier", "approverRole", "approver");
+    }
+
+    @Test
+    void pooledGuidanceStillRoutesOnCommercialPass() {
+        var request = command(PolicyVerdict.PASS);
+        request.setBreaches(List.of());
+        request.setPoolFacts(new PoolApprovalRouting.Facts("APPROVED", null, List.of("MARGIN_GUIDANCE_BREACH")));
+        assertThat(service.submitForApproval(request)).extracting(ApprovalRequestDto::getApprovalTier)
+                .containsExactly("DEAL_DESK");
+    }
+
+    @Test
+    void poolingPreservesMatrixOrderAndAddsOnlyMissingRoles() {
+        var request = command(PolicyVerdict.REQUIRES_APPROVAL);
+        request.setPoolFacts(new PoolApprovalRouting.Facts("PENDING", "CFO",
+                List.of("MARGIN_GUIDANCE_BREACH", "DISCOUNT_CEILING")));
+        assertThat(service.submitForApproval(request)).extracting(ApprovalRequestDto::getApprovalTier)
+                .containsExactly("DEAL_DESK", "SALES_VP", "CFO");
+    }
+
+    @Test
+    void unknownPoolReasonAndCommercialBlockDominateBeforeAnyWrite() {
+        var request = command(PolicyVerdict.PASS);
+        request.setPoolFacts(new PoolApprovalRouting.Facts("APPROVED", null, List.of("NEW_REASON")));
+        assertThatThrownBy(() -> service.submitForApproval(request)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo("POLICY_BLOCKED"));
+        var blocked = command(PolicyVerdict.BLOCKED);
+        blocked.setPoolFacts(new PoolApprovalRouting.Facts("APPROVED", null, List.of("DISCOUNT_CEILING")));
+        assertThatThrownBy(() -> service.submitForApproval(blocked)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo("POLICY_BLOCKED"));
+        verify(requests, never()).save(any());
+        verify(outbox, never()).publish(any(), any(), any(), any());
+    }
+
+    @Test
+    void approvalForAnotherRoleCannotSatisfyTheCurrentPoolRequirement() {
+        var request = command(PolicyVerdict.PASS);
+        request.setCalculationDigest("digest");
+        request.setPoolFacts(new PoolApprovalRouting.Facts("APPROVED", null, List.of("MARGIN_GUIDANCE_BREACH")));
+        var prior = ApprovalRequest.builder().quoteId(QUOTE_ID).quoteVersion(QUOTE_VERSION_ID)
+                .tenantId(MatrixSessions.TENANT_A).approvalTier("CFO").calculationDigest("digest")
+                .status(ApprovalStatus.APPROVED).build();
+        org.mockito.Mockito.when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(
+                QUOTE_ID, java.util.EnumSet.of(ApprovalStatus.APPROVED))).thenReturn(List.of(prior));
+        assertThatThrownBy(() -> service.submitForApproval(request)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo("POOL_APPROVAL_INCOMPLETE"));
+        verify(requests, never()).save(any());
+    }
+
+    @Test
+    void pooledReplayFiltersOtherMatricesAndRefusesPreviouslyRejectedRoutes() {
+        var request = command(PolicyVerdict.PASS);
+        request.setCalculationDigest("digest");
+        request.setPoolFacts(new PoolApprovalRouting.Facts("APPROVED", null, List.of("MARGIN_GUIDANCE_BREACH")));
+        var desk = approved(42L, "DEAL_DESK");
+        var other = approved(43L, "CFO");
+        var rejected = approved(42L, "CFO");
+        rejected.setStatus(ApprovalStatus.REJECTED);
+        rejected.setRejectedAt(desk.getSubmittedAt().plusSeconds(60));
+        org.mockito.Mockito.when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(
+                QUOTE_ID, java.util.EnumSet.of(ApprovalStatus.APPROVED))).thenReturn(List.of(desk, other));
+        org.mockito.Mockito.when(requests.findByQuoteIdAndQuoteVersionAndDeletedFalse(QUOTE_ID, QUOTE_VERSION_ID))
+                .thenReturn(List.of(desk)).thenReturn(List.of(desk, rejected));
+        assertThat(service.submitForApproval(request)).extracting(ApprovalRequestDto::getApprovalTier)
+                .containsExactly("DEAL_DESK");
+        assertThatThrownBy(() -> service.submitForApproval(request)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo("POOL_APPROVAL_INCOMPLETE"));
+        verify(requests, never()).save(any());
+    }
+
+    private static ApprovalRequest approved(long matrix, String tier) {
+        return ApprovalRequest.builder().quoteId(QUOTE_ID).quoteVersion(QUOTE_VERSION_ID)
+                .tenantId(MatrixSessions.TENANT_A).approvalTier(tier).calculationDigest("digest")
+                .matrixId(matrix).matrixVersion(MATRIX_VERSION).routingStep(1)
+                .submittedAt(java.time.Instant.parse("2026-12-14T00:00:00Z"))
+                .status(ApprovalStatus.APPROVED).build();
     }
 
     private static SubmitForApprovalRequest command(PolicyVerdict verdict) {

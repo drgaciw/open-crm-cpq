@@ -18,6 +18,7 @@ import com.opencrm.approval.dto.MatrixStepDto;
 import com.opencrm.approval.dto.PolicyBreachRequest;
 import com.opencrm.approval.dto.SubmitForApprovalRequest;
 import com.opencrm.approval.mapper.ApprovalRequestMapper;
+import com.opencrm.approval.pooling.PoolApprovalRouting;
 import com.opencrm.approval.repository.ApprovalMatrixRepository;
 import com.opencrm.approval.repository.ApprovalRequestRepository;
 import com.opencrm.common.event.EventContractRegistry;
@@ -122,7 +123,8 @@ public class ApprovalMatrixService {
     }
 
     /**
-     * {@code SubmitForApproval}. The matrix chooses every approver role. Pass creates nothing and emits nothing.
+     * {@code SubmitForApproval}. Matrix and pool requirements are combined before any write.
+     * A commercial pass creates nothing unless pool governance independently requires approval.
      * Blocked is refused. RequiresApproval creates one {@link ApprovalStatus#PENDING} request per resolved role,
      * including later steps, which stay unlisted and undecidable until the earlier ones are approved
      * ({@link MatrixRoute}). Only the first step's SLA window opens here.
@@ -139,14 +141,14 @@ public class ApprovalMatrixService {
         String quoteId = request.getQuoteId().trim();
         String quoteVersion = request.getQuoteVersion().trim();
         ApprovalMatrix matrix = selectMatrix(tenantId, request.getMatrixId(), request.getMatrixVersion());
-        if (request.getVerdict() == PolicyVerdict.PASS) {
-            return List.of();
-        }
-        if (request.getVerdict() == PolicyVerdict.BLOCKED) {
+        var pool = request.getPoolFacts() == null ? null : PoolApprovalRouting.evaluate(request.getPoolFacts());
+        boolean needsPoolApproval = pool != null && pool.verdict() == PolicyVerdict.REQUIRES_APPROVAL;
+        if (request.getVerdict() == PolicyVerdict.BLOCKED || (pool != null && pool.verdict() == PolicyVerdict.BLOCKED)) {
             throw new BusinessException("The verdict is Blocked; the quote is not routed for approval",
                     HttpStatus.CONFLICT, "POLICY_BLOCKED");
         }
-        if (request.getVerdict() != PolicyVerdict.REQUIRES_APPROVAL) {
+        if (request.getVerdict() == PolicyVerdict.PASS && !needsPoolApproval) return List.of();
+        if (request.getVerdict() != PolicyVerdict.REQUIRES_APPROVAL && request.getVerdict() != PolicyVerdict.PASS) {
             throw new BusinessException("Unsupported verdict", "INVALID_VERDICT");
         }
 
@@ -170,28 +172,45 @@ public class ApprovalMatrixService {
                 throw new BusinessException("An approval route is already open for this quote",
                         HttpStatus.CONFLICT, "APPROVAL_ALREADY_OPEN");
             }
-            return approvalRequestMapper.toDtoList(open);
+            if (!needsPoolApproval) return approvalRequestMapper.toDtoList(open);
         }
 
+        List<ApprovalRequest> existing = new ArrayList<>(open);
         if (calculationDigest != null) {
-            List<ApprovalRequest> matchingApproved = approvalRequestRepository
+            existing.addAll(approvalRequestRepository
                     .findByQuoteIdAndDeletedFalseAndStatusIn(quoteId, APPROVED).stream()
                     .filter(row -> tenantId.equals(row.getTenantId()))
                     .filter(row -> row.getApprovalType() != ApprovalType.CONTRACT_MODIFICATION)
                     .filter(row -> quoteVersion.equals(row.getQuoteVersion()))
                     .filter(row -> quoteAccountId == null || quoteAccountId.equals(row.getAccountId()))
                     .filter(row -> bindingMatches(row, policyVersion, lifecycleRevision, calculationDigest))
-                    .toList();
-            if (!matchingApproved.isEmpty()) {
-                return approvalRequestMapper.toDtoList(matchingApproved);
-            }
+                    .toList());
         }
+        if (!existing.isEmpty() && !needsPoolApproval) return approvalRequestMapper.toDtoList(existing);
 
-        ApprovalMatrixResolver.ResolvedRoute route = ApprovalMatrixResolver.resolve(
-                matrix.getId(),
-                matrix.getMatrixVersion(),
-                matrix.getRules().stream().map(ApprovalMatrixService::toResolverRule).toList(),
-                toBreaches(request.getBreaches()));
+        ApprovalMatrixResolver.ResolvedRoute route = request.getVerdict() == PolicyVerdict.PASS
+                ? new ApprovalMatrixResolver.ResolvedRoute(matrix.getId(), matrix.getMatrixVersion(), List.of())
+                : ApprovalMatrixResolver.resolve(matrix.getId(), matrix.getMatrixVersion(),
+                        matrix.getRules().stream().map(ApprovalMatrixService::toResolverRule).toList(),
+                        toBreaches(request.getBreaches()));
+        if (needsPoolApproval) route = PoolApprovalRouting.union(route, pool, request.getPoolFacts());
+
+        // A matching digest alone cannot stand in for a missing reviewer, even on retry.
+        if (!existing.isEmpty()) {
+            var history = MatrixRoute.rows(approvalRequestRepository, existing.getFirst());
+            var matching = existing.stream()
+                    .filter(MatrixRoute::routed)
+                    .filter(row -> matrix.getId().equals(row.getMatrixId()))
+                    .filter(row -> matrix.getMatrixVersion().equals(row.getMatrixVersion()))
+                    .filter(row -> !MatrixRoute.rejected(row, history))
+                    .toList();
+            var covered = matching.stream().map(ApprovalRequest::getApprovalTier).toList();
+            if (!matching.containsAll(open) || route.requiredTiers().stream().anyMatch(role -> !covered.contains(role.name()))) {
+                throw new BusinessException("Existing approval route lacks required pool coverage",
+                        HttpStatus.CONFLICT, "POOL_APPROVAL_INCOMPLETE");
+            }
+            return approvalRequestMapper.toDtoList(matching);
+        }
 
         List<ApprovalRequest> created = new ArrayList<>();
         Instant submittedAt = Instant.now();
