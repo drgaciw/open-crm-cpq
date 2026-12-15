@@ -94,7 +94,9 @@ class OrderServiceScaffoldIntegrationTest {
                 "audit_entries",
                 "delivery_audit_entries",
                 "flyway_schema_history",
+                "fulfillment_handoff_effects",
                 "fulfillment_requests",
+                "fulfillment_sku_mappings",
                 "fulfillment_step_log",
                 "licence_rules",
                 "order_cancellation_fences",
@@ -103,6 +105,7 @@ class OrderServiceScaffoldIntegrationTest {
                 "orders",
                 "outbox_events",
                 "processed_events",
+                "reconciliation_events",
                 "saga_held_replies",
                 "saga_instance",
                 "saga_step_log"
