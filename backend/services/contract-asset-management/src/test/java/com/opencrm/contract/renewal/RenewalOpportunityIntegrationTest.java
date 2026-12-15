@@ -456,6 +456,7 @@ class RenewalOpportunityIntegrationTest {
         LocalDate docEffectiveDate = "APPLIED".equals(status)
                 ? LocalDate.of(2026, 1, 1)
                 : LocalDate.of(2027, 1, 1);
+        LocalDate actionDate = "APPLIED".equals(status) ? docEffectiveDate : LocalDate.of(2026, 11, 1);
         new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.update("""
                     INSERT INTO amendment_documents (
@@ -465,10 +466,11 @@ class RenewalOpportunityIntegrationTest {
                         currency_code, tcv_delta, arr_delta, one_time_total, credit_total, content_digest,
                         evidence_class, legal_hold, is_deleted, created_by, version)
                     VALUES (?, ?, ?, ?, 1, 'RENEW', 'MANUAL', ?, ?, 'RENEWAL', ?,
-                        1, 'CLICK_THROUGH', DATE '2026-11-01', ?,
+                        1, 'CLICK_THROUGH', ?, ?,
                         'USD', 0, 0, 0, 0, ?,
                         'STANDARD', false, false, 'it', 0)
-                    """, id, tenantId, contractId, UUID.randomUUID(), "REQ-" + id, "PROV-" + id, status, docEffectiveDate, digest);
+                    """, id, tenantId, contractId, UUID.randomUUID(), "REQ-" + id, "PROV-" + id,
+                    status, actionDate, docEffectiveDate, digest);
             jdbc.update("""
                     INSERT INTO amendment_document_revisions (
                         document_id, revision_no, tenant_id, lifecycle_change_revision, target_quote_id,
