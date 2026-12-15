@@ -62,6 +62,130 @@ class RenewalL6R03ExtensionsTest {
                 .build();
     }
 
+    private org.springframework.test.web.servlet.ResultActions preview(String pins, String fields, String rungs)
+            throws Exception {
+        return mvc.perform(post(RenewalResolveController.PATH).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"currency":"USD","exitNet":100,"quantity":1,"termMonths":12,
+                         "pins":{%s}, %s "rungs":[%s]}
+                        """.formatted(pins, fields, rungs)));
+    }
+
+    private static final String EFFECTIVE = """
+            "effectiveDate":"2027-04-01","effectivePriceBookVersionId":"v1"
+            """;
+
+    @Test
+    void lowerOverridesCannotReplaceModeOrRateOrProvideAMissingRate() throws Exception {
+        preview(EFFECTIVE, "", """
+                {"kind":"CLAUSE","sourceId":"mode","mode":"UPLIFT_PCT"},
+                {"kind":"LINE","sourceId":"amount","overrideUnitAmount":106},
+                {"kind":"AGREEMENT","sourceId":"rate","upliftPercentPoints":7}
+                """).andExpect(jsonPath("$.data.resolution.unitPrice").value(107))
+                .andExpect(jsonPath("$.data.resolution.appliedRuleOrPolicyId").value("rate"));
+        preview(EFFECTIVE, "", """
+                {"kind":"CLAUSE","sourceId":"rate","upliftPercentPoints":7},
+                {"kind":"LINE","sourceId":"amount","overrideUnitAmount":106},
+                {"kind":"AGREEMENT","sourceId":"mode","mode":"UPLIFT_PCT"}
+                """).andExpect(jsonPath("$.data.resolution.unitPrice").value(107));
+        preview(EFFECTIVE, "", """
+                {"kind":"CLAUSE","sourceId":"mode","mode":"UPLIFT_PCT"},
+                {"kind":"LINE","sourceId":"amount","overrideUnitAmount":106}
+                """).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("UNRESOLVED_UPLIFT"));
+    }
+
+    @Test
+    void sameNeedsStrictlyHigherOverrideAndTheActualSourceIsRecorded() throws Exception {
+        preview(EFFECTIVE, "", """
+                {"kind":"LINE","sourceId":"mode","mode":"SAME","overrideUnitAmount":106}
+                """).andExpect(jsonPath("$.data.resolution.unitPrice").value(100))
+                .andExpect(jsonPath("$.data.resolution.overrideUnitAmount").doesNotExist());
+        for (String mode : List.of("SAME", "UPLIFT_PCT")) {
+            preview(EFFECTIVE, "", """
+                    {"kind":"CLAUSE","sourceId":"amount","overrideUnitAmount":106},
+                    {"kind":"LINE","sourceId":"mode","mode":"%s","upliftPercentPoints":7}
+                    """.formatted(mode)).andExpect(jsonPath("$.data.resolution.unitPrice").value(106))
+                    .andExpect(jsonPath("$.data.resolution.appliedRuleOrPolicyId").value("amount"));
+        }
+    }
+
+    @Test
+    void heldExitNetStillRespectsPriceCapAndAbsoluteMinimumWithoutAnotherIncrease() throws Exception {
+        for (String hold : List.of("lock", "already")) {
+            String fields = hold.equals("already") ? "\"upliftAlreadyApplied\":true," : "";
+            String lock = hold.equals("lock") ? "\"priceLockUntil\":\"2027-04-01\"," : "";
+            String rungs = """
+                    {"kind":"CLAUSE","sourceId":"mode","mode":"UPLIFT_PCT",%s"minIncreasePct":8,"maxIncreasePct":5},
+                    {"kind":"RULES","sourceId":"unapplied","upliftPercentPoints":7}
+                    """.formatted(lock);
+            preview(EFFECTIVE, fields, rungs).andExpect(jsonPath("$.data.resolution.unitPrice").value(100))
+                    .andExpect(jsonPath("$.data.resolution.rulesSuppliedPercent").value(false))
+                    .andExpect(jsonPath("$.data.resolution.explanationCode").doesNotExist())
+                    .andExpect(jsonPath("$.data.resolution.appliedRuleOrPolicyId").value("mode"));
+            for (String mode : List.of("UPLIFT_PCT", "SAME")) {
+                preview(EFFECTIVE, fields, """
+                        {"kind":"CLAUSE","sourceId":"guard","mode":"%s",%s"minUnitAmount":101,"upliftPercentPoints":5}
+                        """.formatted(mode, lock))
+                        .andExpect(jsonPath("$.data.resolution.resolution").value("PRICE_PROTECTION_CONFLICT"));
+                preview(EFFECTIVE + ",\"effectiveListUnit\":95", fields, """
+                        {"kind":"CLAUSE","sourceId":"guard","mode":"%s",%s"notAboveList":true,
+                         "notBelowExitNet":false,"upliftPercentPoints":5,"overrideUnitAmount":90}
+                        """.formatted(mode, lock))
+                        .andExpect(jsonPath("$.data.resolution.resolution").value("PRICE_PROTECTION_CONFLICT"));
+            }
+        }
+    }
+
+    @Test
+    void selectedLineStartEvaluatesLocksAndWindowsWithoutAnEffectiveDate() throws Exception {
+        String rungs = """
+                {"kind":"CLAUSE","sourceId":"future","mode":"UPLIFT_PCT","upliftPercentPoints":8,"effectiveFrom":"2027-04-01"},
+                {"kind":"LINE","sourceId":"line","mode":"UPLIFT_PCT","priceAsOf":"LINE_START",
+                 "priceLockUntil":"2027-03-31","upliftPercentPoints":6}
+                """;
+        String pins = """
+                "actionDate":"2027-04-02","lineStart":"2027-03-31","lineStartPriceBookVersionId":"line-v1"
+                """;
+        preview(pins, "", rungs).andExpect(jsonPath("$.data.resolution.unitPrice").value(100))
+                .andExpect(jsonPath("$.data.resolution.priceLocked").value(true))
+                .andExpect(jsonPath("$.data.resolution.mode.sourceId").value("line"));
+        preview(pins, "\"effectiveOn\":\"2027-04-01\",", rungs)
+                .andExpect(jsonPath("$.data.resolution.unitPrice").value(108));
+        preview("", "", """
+                {"kind":"CLAUSE","sourceId":"mode","mode":"START_FROM_SCRATCH","effectiveFrom":"2027-04-01"}
+                """).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("UNRESOLVED_BASIS"));
+        preview("", "", """
+                {"kind":"CLAUSE","sourceId":"mode","mode":"UPLIFT_PCT","priceLockUntil":"2027-04-01"}
+                """).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("UNRESOLVED_BASIS"));
+    }
+
+    @Test
+    void conflictingPinSelectionsCannotReviveAnExpiredClause() throws Exception {
+        preview("""
+                "actionDate":"2027-04-02","actionPriceBookVersionId":"action-v1",
+                "lineStart":"2027-03-31","lineStartPriceBookVersionId":"line-v1"
+                """, "", """
+                {"kind":"CLAUSE","sourceId":"expired","priceAsOf":"ACTION_DATE","effectiveTo":"2027-04-01",
+                 "mode":"UPLIFT_PCT","upliftPercentPoints":8},
+                {"kind":"LINE","sourceId":"line","mode":"SAME","priceAsOf":"LINE_START"}
+                """).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("UNRESOLVED_BASIS"));
+    }
+
+    @Test
+    void nullRungIsAValidationErrorAtBothBoundaries() throws Exception {
+        preview(EFFECTIVE, "", "null").andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+        var request = new RenewalResolveRequest("USD", BigDecimal.TEN, BigDecimal.ONE, 12, PINS,
+                java.util.Collections.singletonList(null));
+        assertThatThrownBy(() -> RenewalResolveService.withoutPriceBookClient().resolve(request))
+                .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo("VALIDATION_ERROR"));
+    }
+
     @Nested
     @DisplayName("L6-R03 core scenario: $100 with CLAUSE UPLIFT_PCT, LINE 7%, AGREEMENT cap 5%, ACCOUNT SAME -> $105.0000")
     class L6R03CoreScenario {
@@ -326,10 +450,12 @@ class RenewalL6R03ExtensionsTest {
                     12,
                     PINS,
                     List.of(new RenewalUpliftRung(
-                            RenewalUpliftRungKind.LINE, "line-ovr-lo",
-                            RenewalUpliftMode.SAME, null, null,
+                            RenewalUpliftRungKind.CLAUSE, "clause-ovr-lo",
+                            null, null, null,
                             null, null, null, null, null, null, null,
-                            new BigDecimal("95.00"), null, null, null))));
+                            new BigDecimal("95.00"), null, null, null),
+                            new RenewalUpliftRung(RenewalUpliftRungKind.LINE, "line-same", RenewalUpliftMode.SAME,
+                                    null, null, null, null, null, null, null, null, null))));
 
             assertThat(belowFloor.resolution()).isEqualTo(RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT);
             assertThat(belowFloor.unitPrice()).isNull();

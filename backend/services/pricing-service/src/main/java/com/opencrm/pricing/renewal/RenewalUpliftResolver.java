@@ -57,11 +57,12 @@ public final class RenewalUpliftResolver {
             throw new IllegalArgumentException("Term months must be at least 1");
         }
 
-        LocalDate effectiveDate = request.effectiveOn() != null
-                ? request.effectiveOn()
-                : (request.pins() != null ? request.pins().effectiveDate() : null);
-
-        Map<RenewalUpliftRungKind, RenewalUpliftRung> rungs = index(request.rungs(), effectiveDate);
+        LocalDate effectiveDate = evaluationDate(request);
+        boolean missingDate = effectiveDate == null && request.rungs() != null
+                && request.rungs().stream().anyMatch(rung -> rung != null && (rung.effectiveFrom() != null
+                        || rung.effectiveTo() != null || rung.priceLockUntil() != null));
+        // Undated evaluation must not accidentally merge expired, future or overlapping clauses.
+        Map<RenewalUpliftRungKind, RenewalUpliftRung> rungs = missingDate ? Map.of() : index(request.rungs(), effectiveDate);
         FieldSource<RenewalUpliftMode> mode = findFirst(rungs, rung -> rung.mode(), false);
         if (mode != null) {
             if (mode.value() != RenewalUpliftMode.UPLIFT_PCT
@@ -79,7 +80,7 @@ public final class RenewalUpliftResolver {
         FieldSource<BigDecimal> minIncrease = first(rungs, renewalUpliftRung -> renewalUpliftRung.minIncreasePct(), false);
         FieldSource<BigDecimal> minUnit = first(rungs, renewalUpliftRung -> renewalUpliftRung.minUnitAmount(), false);
         FieldSource<RenewalPriceAsOf> priceAsOf = first(rungs, renewalUpliftRung -> renewalUpliftRung.priceAsOf(), false);
-        FieldSource<BigDecimal> overrideUnitAmount = first(rungs, renewalUpliftRung -> renewalUpliftRung.overrideUnitAmount(), false);
+        FieldSource<BigDecimal> overrideUnitAmount = winningOverride(rungs, mode, percent);
         FieldSource<LocalDate> priceLockUntil = first(rungs, renewalUpliftRung -> renewalUpliftRung.priceLockUntil(), false);
 
         boolean startFromScratchMode = mode != null && mode.value() == RenewalUpliftMode.START_FROM_SCRATCH;
@@ -111,6 +112,12 @@ public final class RenewalUpliftResolver {
                 retention(rungs));
         Pin pin = selectPin(merged.priceAsOf().value(), request.pins());
 
+        // A window cannot switch the fallback pin to a date on which that window is no longer valid.
+        boolean conflictingPin = effectiveDate != null && request.effectiveOn() == null
+                && request.pins().effectiveDate() == null && !effectiveDate.equals(pin.date());
+        if (missingDate || conflictingPin) {
+            return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null);
+        }
         if (mode == null) {
             return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_RENEWAL_MODE, null, null, null, null, null);
         }
@@ -148,6 +155,39 @@ public final class RenewalUpliftResolver {
         }
 
         return applyBoundsAndPrice(merged, pin, request.exitNet(), listRequired ? pin.listUnit() : null);
+    }
+
+    private static LocalDate evaluationDate(RenewalUpliftRequest request) {
+        if (request.effectiveOn() != null) return request.effectiveOn();
+        if (request.pins() == null) return null;
+        if (request.pins().effectiveDate() != null) return request.pins().effectiveDate();
+        if (request.rungs() == null) return null;
+        // A selected action or line-start date can supply the window clock when the effective pin is absent.
+        for (var kind : PRECEDENCE) {
+            if (kind == RenewalUpliftRungKind.RULES) continue;
+            for (var rung : request.rungs()) {
+                if (rung == null || rung.kind() != kind || rung.priceAsOf() == null) continue;
+                LocalDate date = selectPin(rung.priceAsOf(), request.pins()).date();
+                if (date == null || activeOn(rung, date)) return date;
+            }
+        }
+        return null;
+    }
+
+    private static FieldSource<BigDecimal> winningOverride(
+            Map<RenewalUpliftRungKind, RenewalUpliftRung> rungs,
+            FieldSource<RenewalUpliftMode> mode,
+            FieldSource<BigDecimal> percent) {
+        var amount = findFirst(rungs, RenewalUpliftRung::overrideUnitAmount, false);
+        if (amount == null || mode == null || mode.value() == RenewalUpliftMode.START_FROM_SCRATCH) return null;
+        int rank = PRECEDENCE.indexOf(amount.rung());
+        int modeRank = PRECEDENCE.indexOf(mode.rung());
+        if (rank > modeRank || (mode.value() == RenewalUpliftMode.SAME && rank == modeRank)
+                || (percent != null && rank > PRECEDENCE.indexOf(percent.rung()))) {
+            return null;
+        }
+        requiredSourceId(rungs.get(amount.rung()));
+        return amount;
     }
 
     private static RenewalUpliftResult resolveCurrentList(
@@ -266,35 +306,24 @@ public final class RenewalUpliftResolver {
             BigDecimal basisAmount,
             BigDecimal listForCap) {
         RenewalUpliftRequest request = merged.request();
+        boolean held = merged.priceLocked() || merged.upliftAlreadyApplied();
         Side cap = cap(request.exitNet(), merged.maxIncreasePct(), listForCap);
         Side floor = floor(request.exitNet(), merged.notBelowExitNet().value(),
-                merged.minIncreasePct(), merged.minUnitAmount());
+                held ? null : merged.minIncreasePct(), merged.minUnitAmount());
         if (cap != null && floor != null && floor.normalized().compareTo(cap.normalized()) > 0) {
             return finish(merged, effectivePin, RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT,
                     bound(cap), bound(floor), null, null, null, basisAmount);
         }
 
-        if (merged.overrideUnitAmount() != null) {
-            BigDecimal overrideNormalized = merged.overrideUnitAmount().value().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
-            if ((cap != null && overrideNormalized.compareTo(cap.normalized()) > 0)
-                    || (floor != null && overrideNormalized.compareTo(floor.normalized()) < 0)) {
+        // Check the actual fixed unit, never a displaced amount. Only a computed uplift may be clamped.
+        if (held || merged.overrideUnitAmount() != null || merged.mode().value() == RenewalUpliftMode.SAME) {
+            BigDecimal fixed = held || merged.overrideUnitAmount() == null
+                    ? request.exitNet() : merged.overrideUnitAmount().value();
+            BigDecimal unit = fixed.setScale(UNIT_SCALE, RoundingMode.HALF_UP);
+            if ((cap != null && unit.compareTo(cap.normalized()) > 0)
+                    || (floor != null && unit.compareTo(floor.normalized()) < 0)) {
                 return finish(merged, effectivePin, RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT,
                         bound(cap), bound(floor), null, null, null, basisAmount);
-            }
-            BigDecimal unit = (merged.priceLocked() || merged.upliftAlreadyApplied())
-                    ? request.exitNet().setScale(UNIT_SCALE, RoundingMode.HALF_UP)
-                    : overrideNormalized;
-            if (unit.signum() < 0) {
-                throw new IllegalArgumentException("Renewal unit price cannot be negative");
-            }
-            return finish(merged, effectivePin, RenewalUpliftResolution.PRICED,
-                    bound(cap), bound(floor), null, null, unit, basisAmount);
-        }
-
-        if (merged.priceLocked() || merged.upliftAlreadyApplied()) {
-            BigDecimal unit = request.exitNet().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
-            if (unit.signum() < 0) {
-                throw new IllegalArgumentException("Renewal unit price cannot be negative");
             }
             return finish(merged, effectivePin, RenewalUpliftResolution.PRICED,
                     bound(cap), bound(floor), null, null, unit, basisAmount);
@@ -333,37 +362,8 @@ public final class RenewalUpliftResolver {
                 || (listRequired && (pin.listUnit() == null || pin.listUnit().signum() < 0))) {
             return finish(merged, pin, RenewalUpliftResolution.UNRESOLVED_BASIS, null, null, null, null, null);
         }
-        Side cap = cap(request.exitNet(), merged.maxIncreasePct(), listRequired ? pin.listUnit() : null);
-        Side floor = floor(request.exitNet(), merged.notBelowExitNet().value(), merged.minIncreasePct(), merged.minUnitAmount());
-        if (cap != null && floor != null && floor.normalized().compareTo(cap.normalized()) > 0) {
-            return finish(merged, pin, RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT,
-                    bound(cap), bound(floor), null, null, null);
-        }
-        if (merged.overrideUnitAmount() != null) {
-            BigDecimal overrideNormalized = merged.overrideUnitAmount().value().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
-            if ((cap != null && overrideNormalized.compareTo(cap.normalized()) > 0)
-                    || (floor != null && overrideNormalized.compareTo(floor.normalized()) < 0)) {
-                return finish(merged, pin, RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT,
-                        bound(cap), bound(floor), null, null, null);
-            }
-            BigDecimal unit = (merged.priceLocked() || merged.upliftAlreadyApplied())
-                    ? request.exitNet().setScale(UNIT_SCALE, RoundingMode.HALF_UP)
-                    : overrideNormalized;
-            if (unit.signum() < 0) {
-                throw new IllegalArgumentException("Renewal unit price cannot be negative");
-            }
-            return finish(merged, pin, RenewalUpliftResolution.PRICED, bound(cap), bound(floor), null, null, unit);
-        }
-        BigDecimal unit = request.exitNet().setScale(UNIT_SCALE, RoundingMode.HALF_UP);
-        if ((cap != null && unit.compareTo(cap.normalized()) > 0)
-                || (floor != null && unit.compareTo(floor.normalized()) < 0)) {
-            return finish(merged, pin, RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT,
-                    bound(cap), bound(floor), null, null, null);
-        }
-        if (unit.signum() < 0) {
-            throw new IllegalArgumentException("Renewal unit price cannot be negative");
-        }
-        return finish(merged, pin, RenewalUpliftResolution.PRICED, bound(cap), bound(floor), null, null, unit);
+        BigDecimal basisAmount = merged.basis().value() == RenewalUpliftBasis.CONTRACTED_NET ? request.exitNet() : null;
+        return applyBoundsAndPrice(merged, pin, basisAmount, listRequired ? pin.listUnit() : null);
     }
 
     private static RenewalUpliftResult finish(
@@ -400,6 +400,7 @@ public final class RenewalUpliftResolver {
         boolean startFromScratch = resolution == RenewalUpliftResolution.START_FROM_SCRATCH;
         boolean rulesSupplied = !same
                 && !startFromScratch
+                && !merged.priceLocked() && !merged.upliftAlreadyApplied()
                 && merged.overrideUnitAmount() == null
                 && merged.percentPoints() != null
                 && merged.percentPoints().rung() == RenewalUpliftRungKind.RULES
@@ -453,8 +454,11 @@ public final class RenewalUpliftResolver {
         if (resolution == RenewalUpliftResolution.UNRESOLVED_RENEWAL_MODE || merged.mode() == null) {
             return null;
         }
-        if (merged.mode().value() == RenewalUpliftMode.SAME
-                || merged.mode().value() == RenewalUpliftMode.START_FROM_SCRATCH) {
+        if (merged.mode().value() == RenewalUpliftMode.START_FROM_SCRATCH) return merged.mode().sourceId();
+        if (merged.priceLocked()) return merged.priceLockUntil().sourceId();
+        if (merged.upliftAlreadyApplied()) return merged.mode().sourceId();
+        if (merged.overrideUnitAmount() != null) return merged.overrideUnitAmount().sourceId();
+        if (merged.mode().value() == RenewalUpliftMode.SAME) {
             return merged.mode().sourceId();
         }
         if (merged.percentPoints() != null && resolution != RenewalUpliftResolution.UNRESOLVED_UPLIFT) {
@@ -550,6 +554,11 @@ public final class RenewalUpliftResolver {
         return monthly.multiply(BigDecimal.valueOf(termMonths)).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
     }
 
+    private static boolean activeOn(RenewalUpliftRung rung, LocalDate date) {
+        return (rung.effectiveFrom() == null || !date.isBefore(rung.effectiveFrom()))
+                && (rung.effectiveTo() == null || !date.isAfter(rung.effectiveTo()));
+    }
+
     private static Map<RenewalUpliftRungKind, RenewalUpliftRung> index(
             List<RenewalUpliftRung> rungs,
             LocalDate effectiveDate) {
@@ -561,9 +570,7 @@ public final class RenewalUpliftResolver {
             if (rung == null || rung.kind() == null) {
                 throw new IllegalArgumentException("Each renewal uplift rung needs a kind");
             }
-            if (effectiveDate != null
-                    && ((rung.effectiveFrom() != null && effectiveDate.isBefore(rung.effectiveFrom()))
-                        || (rung.effectiveTo() != null && effectiveDate.isAfter(rung.effectiveTo())))) {
+            if (effectiveDate != null && !activeOn(rung, effectiveDate)) {
                 continue;
             }
             if (indexed.put(rung.kind(), rung) != null) {

@@ -25,7 +25,7 @@ public record RenewalResolveRequest(
         @NotNull @DecimalMin("0") @Digits(integer = 18, fraction = 6) BigDecimal quantity,
         @NotNull @Min(1) @Max(RenewalResolveLimits.MAX_TERM_MONTHS) Integer termMonths,
         @NotNull @Valid RenewalPriceAsOfPins pins,
-        @NotNull @Size(max = RenewalResolveLimits.MAX_RUNGS) List<@Valid RenewalResolveRung> rungs,
+        @NotNull @Size(max = RenewalResolveLimits.MAX_RUNGS) List<@NotNull @Valid RenewalResolveRung> rungs,
         String productExternalId,
         String region,
         Long priceBookId,

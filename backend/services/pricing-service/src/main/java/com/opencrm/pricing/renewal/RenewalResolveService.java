@@ -62,6 +62,10 @@ public class RenewalResolveService {
             return;
         }
         for (RenewalResolveRung rung : request.rungs()) {
+            if (rung == null) {
+                throw new BusinessException("Renewal rung must not be null",
+                        HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_ERROR");
+            }
             BigDecimal percent = rung.upliftPercentPoints();
             if (percent != null && (percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0)) {
                 throw new BusinessException(
