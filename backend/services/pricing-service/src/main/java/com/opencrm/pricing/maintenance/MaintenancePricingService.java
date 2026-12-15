@@ -6,6 +6,7 @@ import com.opencrm.pricing.maintenance.MaintenancePricingDtos.FieldSource;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.MaintenanceBasis;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.MaintenancePricingRequest;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.MaintenancePricingResponse;
+import com.opencrm.pricing.maintenance.MaintenancePricingDtos.PerpetualLicenceProvenance;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.PolicyRungInput;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.PrecedenceRung;
 import com.opencrm.pricing.maintenance.MaintenancePricingDtos.ReinstatementBreakdown;
@@ -100,6 +101,25 @@ public class MaintenancePricingService {
         if (lapsedDays < 0) {
             throw unprocessable("lapsedDays must be >= 0", INVALID_MAINTENANCE_INPUT);
         }
+        Integer forwardRemainingDays = request.forwardRemainingDays();
+        int prorationDaysInYear = request.prorationDaysInYear() == null
+                ? DEFAULT_DAYS_IN_YEAR : request.prorationDaysInYear();
+        if (forwardRemainingDays != null) {
+            if (prorationDaysInYear < 360 || prorationDaysInYear > 366) {
+                throw unprocessable("prorationDaysInYear must be between 360 and 366", INVALID_MAINTENANCE_INPUT);
+            }
+            if (forwardRemainingDays < 0 || forwardRemainingDays > prorationDaysInYear) {
+                throw unprocessable("forwardRemainingDays must be between 0 and " + prorationDaysInYear,
+                        INVALID_MAINTENANCE_INPUT);
+            }
+        }
+        BigDecimal rawArrears = request.arrearsAmount();
+        if (rawArrears != null && rawArrears.signum() < 0) {
+            throw unprocessable("arrearsAmount must be >= 0 when supplied", INVALID_MAINTENANCE_INPUT);
+        }
+        BigDecimal arrearsAmount = rawArrears == null
+                ? money(BigDecimal.ZERO, currencyCode) : money(rawArrears, currencyCode);
+        PerpetualLicenceProvenance provenance = request.perpetualProvenance();
 
         List<PolicyRungInput> orderedRungs = normalizeAndSortRungs(request.rungs());
 
@@ -210,13 +230,37 @@ public class MaintenancePricingService {
                 reinstatementEnabled, lapsedDays, reinstatementFeePct, maxLapseDays, daysInYear,
                 upliftBase, currencyCode);
 
-        BigDecimal totalDue = money(renewedAnnual.add(reinstatement.totalReinstatementAmount()), currencyCode);
+        // 8. Mid-term forward proration & separated charge breakdown (DRG-571 T20)
+        BigDecimal deltaQuantity = (recalcOnLicenceChange && newPerpetualQty != null)
+                ? newPerpetualQty.subtract(linkedPerpetualQty)
+                : BigDecimal.ZERO;
+        BigDecimal deltaAnnualMaintenance = money(licenceNetUnitPrice
+                .multiply(deltaQuantity, MathContext.DECIMAL128)
+                .multiply(rateFraction, MathContext.DECIMAL128), currencyCode);
+        BigDecimal forwardMaintenanceAmount;
+        if (forwardRemainingDays != null) {
+            BigDecimal prorationBasis = deltaQuantity.signum() > 0
+                    ? licenceNetUnitPrice.multiply(deltaQuantity, MathContext.DECIMAL128)
+                            .multiply(rateFraction, MathContext.DECIMAL128)
+                    : renewedAnnual;
+            forwardMaintenanceAmount = money(prorationBasis
+                    .multiply(BigDecimal.valueOf(forwardRemainingDays), MathContext.DECIMAL128)
+                    .divide(BigDecimal.valueOf(prorationDaysInYear), MathContext.DECIMAL128), currencyCode);
+        } else {
+            forwardMaintenanceAmount = renewedAnnual;
+        }
+        BigDecimal reinstatementFeeAmount = reinstatement.reinstatementFeeAmount();
+
+        BigDecimal totalDue = money(forwardMaintenanceAmount
+                .add(arrearsAmount)
+                .add(reinstatement.totalReinstatementAmount()), currencyCode);
 
         String traceDigest = computeDigest(
                 currencyCode, basis, licenceNetUnitPrice, linkedPerpetualQty, newPerpetualQty,
                 explicitMaintenanceQty, priorAnnual, lapsedDays, orderedRungs, fieldSources,
                 effectiveLinkedQty, unitMaintenanceAnnual, baseMaintenanceAnnual,
-                upliftAmount, renewedAnnual, reinstatement, totalDue);
+                upliftAmount, renewedAnnual, reinstatement, totalDue,
+                forwardRemainingDays, prorationDaysInYear, forwardMaintenanceAmount, arrearsAmount, provenance);
 
         return new MaintenancePricingResponse(
                 currencyCode,
@@ -234,7 +278,13 @@ public class MaintenancePricingService {
                 reinstatement,
                 totalDue,
                 fieldSources,
-                traceDigest
+                traceDigest,
+                deltaQuantity,
+                deltaAnnualMaintenance,
+                forwardMaintenanceAmount,
+                arrearsAmount,
+                reinstatementFeeAmount,
+                provenance
         );
     }
 
@@ -359,7 +409,12 @@ public class MaintenancePricingService {
             BigDecimal upliftAmount,
             BigDecimal renewedAnnual,
             ReinstatementBreakdown reinstatement,
-            BigDecimal totalDue) {
+            BigDecimal totalDue,
+            Integer forwardRemainingDays,
+            int prorationDaysInYear,
+            BigDecimal forwardMaintenanceAmount,
+            BigDecimal arrearsAmount,
+            PerpetualLicenceProvenance provenance) {
         StringBuilder sb = new StringBuilder(512);
         sb.append("v1|maintenance")
                 .append("|ccy=").append(currencyCode)
@@ -399,6 +454,14 @@ public class MaintenancePricingService {
                 .append(",reinstFee=").append(reinstatement.reinstatementFeeAmount().toPlainString())
                 .append(",reinstTotal=").append(reinstatement.totalReinstatementAmount().toPlainString())
                 .append(",totalDue=").append(totalDue.toPlainString());
+        if (forwardRemainingDays != null || arrearsAmount.signum() > 0 || provenance != null) {
+            sb.append("|fwdDays=").append(forwardRemainingDays)
+                    .append("/").append(prorationDaysInYear)
+                    .append(",fwdAmt=").append(forwardMaintenanceAmount.toPlainString())
+                    .append(",arrears=").append(arrearsAmount.toPlainString())
+                    .append(",prov=").append(provenance == null ? "null"
+                            : provenance.perpetualLineId() + ":" + provenance.statePeriodId() + ":" + provenance.driverReference());
+        }
         return sha256(sb.toString());
     }
 

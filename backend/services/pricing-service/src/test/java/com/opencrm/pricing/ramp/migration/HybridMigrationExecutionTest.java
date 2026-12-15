@@ -11,8 +11,13 @@ import com.opencrm.pricing.ruleset.RuleSetRepository;
 import com.opencrm.pricing.waterfall.*;
 import com.opencrm.rules.drools.*;
 import org.junit.jupiter.api.*;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.*;
@@ -32,6 +37,7 @@ class HybridMigrationExecutionTest {
     @BeforeEach
     void setUp() throws Exception {
         context = MAPPER.readValue(getClass().getResourceAsStream("/fixtures/pricing/ramp/migration/request.json"), PricingContext.class);
+        migration(0).put("creditRef", "R4-SYNTHETIC-CREDIT-001");
         authoritative = new ArrayList<>(Arrays.asList(MAPPER.readValue(getClass().getResourceAsStream("/fixtures/pricing/ramp/migration/authoritative-products.json"), PricingProduct[].class)));
         var customers = mock(CustomerRepository.class);
         when(customers.findByExternalIdAndDeletedFalse(anyString())).thenReturn(Optional.of(Customer.builder()
@@ -54,6 +60,23 @@ class HybridMigrationExecutionTest {
                 audit, new PricingContextValidator(), new MetricsCalculator(acv), MAPPER,
                 new DroolsRulesEngine(new DroolsSessionFactory(new DroolsRuleCompiler())));
         service.setRampEnabled(true);
+        service.setMigrationCreditConsumptionLedger(new InMemoryMigrationCreditConsumptionLedger());
+        Jwt jwt = Jwt.withTokenValue("tok-r4-test")
+                .header("alg", "none")
+                .subject("oid-r4-test")
+                .claim("oid", "oid-r4-test")
+                .claim("tid", "tenant-r4-test")
+                .claim("scp", "api.access")
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(300))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_CPQ_USER"))));
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -272,6 +295,7 @@ class HybridMigrationExecutionTest {
         @SuppressWarnings("unchecked") var secondDeclineInput = (Map<String, Object>) secondDecline.getMetadata().get("hybridMigration");
         @SuppressWarnings("unchecked") var secondRiseInput = (Map<String, Object>) secondRise.getMetadata().get("hybridMigration");
         secondDeclineInput.put("pairId", "R4-SYNTHETIC-PAIR-002");
+        secondDeclineInput.put("creditRef", "R4-SYNTHETIC-CREDIT-002");
         secondRiseInput.put("pairId", "R4-SYNTHETIC-PAIR-002");
         context.setLineItems(List.of(context.getLineItems().getFirst(), context.getLineItems().get(1), secondDecline, secondRise));
         for (int index = 0; index < 2; index++) {

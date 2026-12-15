@@ -47,6 +47,12 @@ public class RateTierService {
                     HttpStatus.BAD_REQUEST, RateTierEvaluator.INVALID_SCHEDULE_CODE);
         }
 
+        String product = request.productExternalId().trim();
+        String metric = request.metricCode().trim();
+        String currency = request.currencyCode().trim();
+        String roundingPolicyVersion = RateTierEvaluator.normalizeRoundingPolicyVersion(request.roundingPolicyVersion());
+        int amountScale = RateTierEvaluator.resolveNewScheduleAmountScale(currency, roundingPolicyVersion);
+
         List<RateTierEvaluator.TierSpec> validatedTiers = RateTierEvaluator.validateAndNormalizeTiers(
                 request.tiers().stream()
                         .map(t -> new RateTierEvaluator.TierSpec(
@@ -55,11 +61,8 @@ public class RateTierService {
                                 t.upperBound(),
                                 t.unitRate(),
                                 t.flatFee()))
-                        .toList());
-
-        String product = request.productExternalId().trim();
-        String metric = request.metricCode().trim();
-        String currency = request.currencyCode().trim();
+                        .toList(),
+                amountScale);
 
         boolean overlapping = repository.findLiveByKey(normalizedTenant, product, metric, currency)
                 .stream()
@@ -79,6 +82,7 @@ public class RateTierService {
                 .validTo(request.validTo())
                 .scheduleVersion(request.scheduleVersion() == null ? 1 : request.scheduleVersion())
                 .description(trimToNull(request.description()))
+                .roundingPolicyVersion(roundingPolicyVersion)
                 .build();
 
         for (RateTierEvaluator.TierSpec tierSpec : validatedTiers) {
@@ -214,7 +218,10 @@ public class RateTierService {
                 schedule.getScheduleVersion(),
                 schedule.getDescription(),
                 tierDtos,
-                schedule.getCreatedAt());
+                schedule.getCreatedAt(),
+                schedule.getRoundingPolicyVersion() == null
+                        ? RateTierEvaluator.DEFAULT_ROUNDING_POLICY_VERSION
+                        : schedule.getRoundingPolicyVersion());
     }
 
     private static RateTierEvaluator.ScheduleSnapshot toSnapshot(RateTierSchedule schedule) {
@@ -237,7 +244,8 @@ public class RateTierService {
                 schedule.getUnitOfMeasure(),
                 schedule.getValidFrom(),
                 schedule.getValidTo(),
-                specs);
+                specs,
+                schedule.getRoundingPolicyVersion());
     }
 
     private static String requireTenant(String tenantId) {

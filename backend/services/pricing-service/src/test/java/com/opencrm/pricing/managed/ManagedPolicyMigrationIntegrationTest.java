@@ -89,6 +89,7 @@ class ManagedPolicyMigrationIntegrationTest {
                 .schemas("pricing")
                 .defaultSchema("pricing")
                 .locations("classpath:db/migration")
+                .target("26")
                 .load()
                 .migrate();
     }

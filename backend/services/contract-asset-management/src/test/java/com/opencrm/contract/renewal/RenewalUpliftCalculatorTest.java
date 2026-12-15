@@ -22,24 +22,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 class RenewalUpliftCalculatorTest {
 
-    private final RenewalUpliftCalculator calculator = new RenewalUpliftCalculator();
+    private final RenewalUpliftCalculator calculator =
+            new RenewalUpliftCalculator(FakePricingResolveHttpServer.client(false));
 
     @Test
-    void defaultsToSameZeroPctContractedNetWhenNoPolicyExists() {
-        RenewalUpliftDecision decision = calculator.calculateForArr(
-                new BigDecimal("96000.005"), null, null, null);
-
-        assertThat(decision.priorArr()).isEqualByComparingTo("96000.01");
-        assertThat(decision.upliftedArr()).isEqualByComparingTo("96000.01");
-        assertThat(decision.upliftMode()).isEqualTo("SAME");
-        assertThat(decision.upliftPercentPoints()).isEqualByComparingTo("0.0000");
-        assertThat(decision.upliftPercentPoints().scale()).isEqualTo(4);
-        assertThat(decision.upliftBasis()).isEqualTo("CONTRACTED_NET");
-        assertThat(decision.upliftPrecedenceLevel()).isEqualTo("DEFAULT");
-        assertThat(decision.capApplied()).isFalse();
-        assertThat(decision.floorApplied()).isFalse();
-        assertThat(decision.renewalPolicyId()).isNull();
-        assertThat(decision.renewalPolicyVersion()).isNull();
+    void missingPolicyFailsClosedWithUnresolvedRenewalMode() {
+        assertThatThrownBy(() -> calculator.calculateForArr(
+                new BigDecimal("96000.005"), null, null, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_RENEWAL_MODE");
+                });
     }
 
     @Test
@@ -370,6 +363,36 @@ class RenewalUpliftCalculatorTest {
         assertThat(decision.modeSource()).isEqualTo("CLAUSE");
         assertThat(decision.resolvedUnitPrice()).isNull();
         assertThat(decision.upliftBasis()).isEqualTo("CURRENT_LIST");
+    }
+
+    @Test
+    void undatedRequestWithLockedOrDatedRungFailsClosedUnresolvedBasis() {
+        RenewalPolicyRung locked = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_CLAUSE)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .upliftPercentPoints(new BigDecimal("5.0000"))
+                .priceLockUntil(LocalDate.of(2027, 3, 31))
+                .build();
+
+        assertThatThrownBy(() -> calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, null,
+                locked, null, null, null, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_BASIS");
+                });
+
+        RenewalPolicyRung dated = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_ACCOUNT)
+                .mode(RenewalUpliftCalculator.MODE_SAME)
+                .effectiveFrom(LocalDate.of(2027, 1, 1))
+                .build();
+
+        assertThatThrownBy(() -> calculator.resolveFiveRung(
+                new BigDecimal("100.0000"), BigDecimal.ONE, 1, null,
+                null, null, null, dated, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_BASIS");
+                });
     }
 
     private static RenewalPolicyRecord policy(

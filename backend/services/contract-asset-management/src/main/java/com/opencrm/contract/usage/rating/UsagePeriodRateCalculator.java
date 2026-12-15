@@ -9,9 +9,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Currency;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,6 +38,13 @@ import java.util.UUID;
  */
 public final class UsagePeriodRateCalculator {
 
+    /** Signed REQ-PRC-002 per-tier scale-2 HALF_UP rounding (default for backward compatibility). */
+    public static final String ROUNDING_POLICY_V1 = "v1";
+    /** ISO 4217 per-currency minor-unit per-tier HALF_UP rounding matching pricing-service {@code CurrencyRounding}. */
+    public static final String ROUNDING_POLICY_V2 = "v2";
+    public static final String DEFAULT_ROUNDING_POLICY_VERSION = ROUNDING_POLICY_V1;
+    public static final int MAX_SUPPORTED_AMOUNT_SCALE = 4;
+
     public static final int UNIT_RATE_SCALE = 4;
     public static final int QUANTITY_SCALE = 4;
     public static final int AMOUNT_SCALE = 2;
@@ -43,7 +52,6 @@ public final class UsagePeriodRateCalculator {
 
     private static final BigDecimal ZERO_QTY = BigDecimal.ZERO.setScale(QUANTITY_SCALE, ROUNDING);
     private static final BigDecimal ZERO_UNIT = BigDecimal.ZERO.setScale(UNIT_RATE_SCALE, ROUNDING);
-    private static final BigDecimal ZERO_AMOUNT = BigDecimal.ZERO.setScale(AMOUNT_SCALE, ROUNDING);
 
     private static final Comparator<UsageObservation> CANONICAL_OBSERVATION_ORDER = Comparator
             .comparing((UsageObservation observation) -> observation.usageRecordId(), Comparator.nullsLast(Comparator.naturalOrder()))
@@ -55,12 +63,67 @@ public final class UsagePeriodRateCalculator {
     private UsagePeriodRateCalculator() {
     }
 
+    /** Normalizes a rounding policy version ({@code null} defaults to {@code v1}; unknown or blank fails closed). */
+    public static String normalizeRoundingPolicyVersion(String rawVersion) {
+        if (rawVersion == null) {
+            return DEFAULT_ROUNDING_POLICY_VERSION;
+        }
+        String trimmed = rawVersion.trim();
+        if (ROUNDING_POLICY_V1.equals(trimmed) || ROUNDING_POLICY_V2.equals(trimmed)) {
+            return trimmed;
+        }
+        throw UsageRatingException.invalidSchedule(
+                "Unsupported roundingPolicyVersion: '" + rawVersion + "'; supported versions are 'v1', 'v2'");
+    }
+
+    /**
+     * Resolves the authoritative monetary scale for evaluating / replaying a pinned schedule under
+     * {@code (currencyCode, roundingPolicyVersion)} with exact parity to {@code pricing-service}'s
+     * {@code RateTierEvaluator#resolveAmountScale}.
+     *
+     * <p>Persisted pre-V27/V1_46 legacy {@code v1} schedules ({@code currencyCode ~ '^[A-Z]{3}$'}, including
+     * legacy {@code JPY}/{@code KWD} schedules) continue to replay byte-for-byte with signed scale-2
+     * {@code HALF_UP} rounding; {@code v2} requires a valid ISO 4217 currency with {@code 0..4} minor units.</p>
+     */
+    public static int resolveAmountScale(String currencyCode, String roundingPolicyVersion) {
+        String version = normalizeRoundingPolicyVersion(roundingPolicyVersion);
+        if (currencyCode == null || !currencyCode.trim().matches("^[A-Z]{3}$")) {
+            throw UsageRatingException.invalidSchedule("currencyCode must be three upper-case letters, got: " + currencyCode);
+        }
+        if (ROUNDING_POLICY_V1.equals(version)) {
+            return AMOUNT_SCALE;
+        }
+        Currency currency;
+        try {
+            currency = Currency.getInstance(currencyCode.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw UsageRatingException.invalidSchedule("Unknown ISO 4217 currencyCode: " + currencyCode);
+        }
+        int isoDigits = currency.getDefaultFractionDigits();
+        if (isoDigits < 0 || isoDigits > MAX_SUPPORTED_AMOUNT_SCALE) {
+            throw UsageRatingException.invalidSchedule("Currency " + currencyCode + " minor units (" + isoDigits
+                    + ") are not supported for usage rating");
+        }
+        return isoDigits;
+    }
+
     /**
      * Validates and normalizes a pinned tier list into ascending {@code tierOrder} order.
      *
      * @throws UsageRatingException HTTP 400 {@value UsageRatingException#INVALID_SCHEDULE} on invalid tiers.
      */
     public static List<PinnedRateTier> validateAndNormalizeTiers(List<PinnedRateTier> rawTiers) {
+        return validateAndNormalizeTiers(rawTiers, AMOUNT_SCALE);
+    }
+
+    /**
+     * Validates and normalizes a pinned tier list into ascending {@code tierOrder} order with {@code flatFee}
+     * scaled to {@code amountScale}.
+     */
+    public static List<PinnedRateTier> validateAndNormalizeTiers(List<PinnedRateTier> rawTiers, int amountScale) {
+        if (amountScale < 0 || amountScale > MAX_SUPPORTED_AMOUNT_SCALE) {
+            throw UsageRatingException.invalidSchedule("Unsupported amount scale: " + amountScale);
+        }
         if (rawTiers == null || rawTiers.isEmpty()) {
             throw UsageRatingException.invalidSchedule("Rate tier schedule must define at least one tier");
         }
@@ -101,7 +164,7 @@ public final class UsagePeriodRateCalculator {
                         t.lowerBound().setScale(QUANTITY_SCALE, ROUNDING),
                         t.upperBound() == null ? null : t.upperBound().setScale(QUANTITY_SCALE, ROUNDING),
                         t.unitRate().setScale(UNIT_RATE_SCALE, ROUNDING),
-                        (t.flatFee() == null ? BigDecimal.ZERO : t.flatFee()).setScale(AMOUNT_SCALE, ROUNDING)))
+                        (t.flatFee() == null ? BigDecimal.ZERO : t.flatFee()).setScale(amountScale, ROUNDING)))
                 .toList();
 
         if (sorted.getFirst().lowerBound().compareTo(BigDecimal.ZERO) != 0) {
@@ -158,7 +221,11 @@ public final class UsagePeriodRateCalculator {
             throw UsageRatingException.invalidSchedule("currencyCode is required");
         }
 
-        List<PinnedRateTier> tiers = validateAndNormalizeTiers(schedule.tiers());
+        String roundingPolicyVersion = normalizeRoundingPolicyVersion(schedule.roundingPolicyVersion());
+        int amountScale = resolveAmountScale(schedule.currencyCode(), roundingPolicyVersion);
+        BigDecimal zeroAmount = BigDecimal.ZERO.setScale(amountScale, ROUNDING);
+
+        List<PinnedRateTier> tiers = validateAndNormalizeTiers(schedule.tiers(), amountScale);
 
         Instant periodStartInstant = input.billingPeriodStart().atStartOfDay(ZoneOffset.UTC).toInstant();
         Instant periodEndExclusive = input.billingPeriodEnd().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
@@ -204,7 +271,7 @@ public final class UsagePeriodRateCalculator {
 
         switch (schedule.tierModel()) {
             case GRADUATED -> {
-                BigDecimal runningTotal = ZERO_AMOUNT;
+                BigDecimal runningTotal = zeroAmount;
                 for (PinnedRateTier tier : tiers) {
                     if (totalQuantity.compareTo(tier.lowerBound()) <= 0) {
                         continue;
@@ -219,8 +286,8 @@ public final class UsagePeriodRateCalculator {
                     }
                     BigDecimal tierAmount = sliceQty.multiply(tier.unitRate())
                             .add(tier.flatFee())
-                            .setScale(AMOUNT_SCALE, ROUNDING);
-                    runningTotal = runningTotal.add(tierAmount).setScale(AMOUNT_SCALE, ROUNDING);
+                            .setScale(amountScale, ROUNDING);
+                    runningTotal = runningTotal.add(tierAmount).setScale(amountScale, ROUNDING);
                     slices.add(new RatedTierSlice(
                             tier.tierOrder(),
                             tier.lowerBound(),
@@ -237,7 +304,7 @@ public final class UsagePeriodRateCalculator {
                 PinnedRateTier matched = findMatchingBracket(tiers, totalQuantity);
                 BigDecimal tierAmount = totalQuantity.multiply(matched.unitRate())
                         .add(matched.flatFee())
-                        .setScale(AMOUNT_SCALE, ROUNDING);
+                        .setScale(amountScale, ROUNDING);
                 ratedAmount = tierAmount;
                 effectiveUnitRate = computeEffectiveUnitRate(ratedAmount, totalQuantity);
                 slices.add(new RatedTierSlice(
@@ -251,7 +318,7 @@ public final class UsagePeriodRateCalculator {
             }
             case STAIRSTEP -> {
                 PinnedRateTier matched = findMatchingBracket(tiers, totalQuantity);
-                BigDecimal tierAmount = matched.flatFee().setScale(AMOUNT_SCALE, ROUNDING);
+                BigDecimal tierAmount = matched.flatFee().setScale(amountScale, ROUNDING);
                 ratedAmount = tierAmount;
                 effectiveUnitRate = computeEffectiveUnitRate(ratedAmount, totalQuantity);
                 slices.add(new RatedTierSlice(
@@ -268,7 +335,7 @@ public final class UsagePeriodRateCalculator {
 
         List<RatedTierSlice> immutableSlices = List.copyOf(slices);
         String traceDigest = computeTraceDigest(
-                input, schedule, tiers, included, excludedLateCount,
+                input, schedule, roundingPolicyVersion, tiers, included, excludedLateCount,
                 totalQuantity, ratedAmount, effectiveUnitRate, immutableSlices);
 
         return new UsageRatingResult(
@@ -282,7 +349,8 @@ public final class UsagePeriodRateCalculator {
                 schedule.rateScheduleUuid(),
                 schedule.rateScheduleVersion(),
                 immutableSlices,
-                traceDigest);
+                traceDigest,
+                roundingPolicyVersion);
     }
 
     private static void validateObservation(UsageObservation obs) {
@@ -325,6 +393,7 @@ public final class UsagePeriodRateCalculator {
     private static String computeTraceDigest(
             UsageRatingInput input,
             PinnedRateSchedule schedule,
+            String roundingPolicyVersion,
             List<PinnedRateTier> tiers,
             List<UsageObservation> sortedIncluded,
             int excludedLateCount,
@@ -333,7 +402,7 @@ public final class UsagePeriodRateCalculator {
             BigDecimal effectiveUnitRate,
             List<RatedTierSlice> slices) {
         StringBuilder canonical = new StringBuilder(512);
-        canonical.append("drg471-v1|")
+        canonical.append("drg471-").append(roundingPolicyVersion).append('|')
                 .append(uuidOrEmpty(input.tenantId())).append('|')
                 .append(nullSafe(input.subscriptionId())).append('|')
                 .append(nullSafe(input.contractId())).append('|')
