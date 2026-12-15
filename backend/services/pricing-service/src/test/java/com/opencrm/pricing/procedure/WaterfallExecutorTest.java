@@ -1,5 +1,7 @@
 package com.opencrm.pricing.procedure;
 
+import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.procedure.LineInputs.Adjustment;
 import com.opencrm.pricing.procedure.LineInputs.Guidance;
 import com.opencrm.pricing.procedure.LineInputs.VolumeTier;
@@ -290,5 +292,120 @@ class WaterfallExecutorTest {
         assertThat(precisionResult.netLinePrice()).isEqualTo(d("99.999999"));
         assertThat(new com.opencrm.pricing.currency.CurrencyRounding(java.math.RoundingMode.HALF_UP)
                 .round(precisionResult.netLinePrice(), "USD")).isEqualTo(d("100.00"));
+    }
+
+    @Test
+    @DisplayName("DRG-1098 characterization: BASE permissions across blanket, kind, untrimmed ID, trimmed name, blank/empty, legacy no-mode and tierVolume")
+    void drg1098CharacterizeBasePermissionsAcrossAllFormsBlankEntriesAndLegacyNoMode() {
+        Adjustment pct = new Adjustment("R-10", "  Loyalty Bonus  ", Adjustment.Kind.PERCENT_DISCOUNT, d("0.10"), 10);
+        Adjustment paddedId = new Adjustment(" R-10", null, Adjustment.Kind.PERCENT_DISCOUNT, d("0.20"), 20);
+        Adjustment surcharge = new Adjustment("FEE-1", "Handling Fee", Adjustment.Kind.AMOUNT_SURCHARGE, d("5.00"), 1);
+
+        // Blanket ADJUSTMENTS (trimmed/mixed case) allows all adjustment kinds; TIER_VOLUME remains separate.
+        LineInputs blanket = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                List.of(new VolumeTier("t10", 10, d("0.10"))), List.of(pct, surcharge), null, null,
+                ContractedPriceApplicationMode.BASE, List.of(" ", " adjustments "));
+        WaterfallExecution blanketResult = run(FULL, blanket);
+        assertThat(blanketResult.elements()).extracting(PriceElement::ruleId).containsExactly(null, null, "R-10", "FEE-1");
+        assertThat(blanketResult.netUnitPrice()).isEqualByComparingTo("77");
+
+        // Exact kind name allows matching kind only.
+        LineInputs byKind = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                List.of(), List.of(pct, surcharge), null, null,
+                ContractedPriceApplicationMode.BASE, List.of(" percent_discount "));
+        assertThat(run(FULL, byKind).elements()).extracting(PriceElement::ruleId).containsExactly(null, null, "R-10");
+
+        // Trimmed allow-list entry matches uppercase untrimmed ruleId, NOT a padded ruleId.
+        LineInputs byId = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                List.of(), List.of(pct, paddedId), null, null,
+                ContractedPriceApplicationMode.BASE, List.of(" r-10 "));
+        assertThat(run(FULL, byId).elements()).extracting(PriceElement::ruleId).containsExactly(null, null, "R-10");
+
+        // Trimmed uppercase optional ruleName matches.
+        LineInputs byName = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                List.of(), List.of(pct, surcharge), null, null,
+                ContractedPriceApplicationMode.BASE, List.of(" loyalty bonus "));
+        assertThat(run(FULL, byName).elements()).extracting(PriceElement::ruleId).containsExactly(null, null, "R-10");
+
+        // Blank-only and empty allow-lists suppress all adjustments and volume tiers under BASE.
+        for (List<String> disallowed : List.of(List.<String>of(), List.of(" ", "\t"))) {
+            LineInputs denied = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                    List.of(new VolumeTier("t10", 10, d("0.10"))), List.of(pct, surcharge), null, null,
+                    ContractedPriceApplicationMode.BASE, disallowed);
+            assertThat(run(FULL, denied).netUnitPrice()).isEqualByComparingTo("80");
+        }
+
+        // TIER_VOLUME permits TIER_VOLUME token or matching tierId (trimmed/uppercased), unchanged.
+        for (String tierToken : List.of(" tier_volume ", " t10 ")) {
+            LineInputs tierAllowed = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                    List.of(new VolumeTier("t10", 10, d("0.10"))), List.of(pct), null, null,
+                    ContractedPriceApplicationMode.BASE, List.of(tierToken));
+            WaterfallExecution tierResult = run(FULL, tierAllowed);
+            assertThat(tierResult.elements()).extracting(PriceElement::ruleId).containsExactly(null, null, "t10");
+            assertThat(tierResult.netUnitPrice()).isEqualByComparingTo("72");
+        }
+
+        // Legacy no-mode (mode == null) applies all tiers and adjustments even with empty allowedAdjustments.
+        LineInputs legacyNoMode = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                List.of(new VolumeTier("t10", 10, d("0.10"))), List.of(pct, surcharge), null, null,
+                null, List.of());
+        assertThat(run(FULL, legacyNoMode).elements()).extracting(PriceElement::ruleId)
+                .containsExactly(null, null, "t10", "R-10", "FEE-1");
+
+        // Direct helper check: null list and null/blank entries are ignored safely without NPE.
+        assertThat(BaseAdjustmentPermissions.normalize(null)).isEmpty();
+        BaseAdjustmentPermissions withNullEntry = BaseAdjustmentPermissions.of(
+                java.util.Arrays.asList(null, " ", "\t", " r-10 "));
+        assertThat(withNullEntry.allows(pct)).isTrue();
+        assertThat(withNullEntry.allows(paddedId)).isFalse();
+        assertThat(withNullEntry.allows(Adjustment.Kind.PERCENT_DISCOUNT, "R-10", null)).isTrue();
+        assertThat(withNullEntry.allows(Adjustment.Kind.PERCENT_DISCOUNT, " R-10", null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("DRG-1098 characterization: exclusivity best-price winner at first slot, ties, rejected first choice, FINAL suppression and reset refusal")
+    void drg1098CharacterizeExclusivityGroupsTiesFinalSuppressionAndResetRefusal() {
+        // Rejected higher-priority first choice under BASE lets allowed lower-priority sibling win the exclusivity group.
+        Adjustment blockedFirst = new Adjustment("g-high", null, Adjustment.Kind.PERCENT_DISCOUNT, d("0.30"), 20, "promo");
+        Adjustment allowedSibling = new Adjustment("g-low", null, Adjustment.Kind.PERCENT_DISCOUNT, d("0.10"), 10, "promo");
+        LineInputs siblingLine = new LineInputs("SKU-1", 1, d("100"), d("80"), List.of(),
+                List.of(blockedFirst, allowedSibling), null, null,
+                ContractedPriceApplicationMode.BASE, List.of("g-low"));
+        WaterfallExecution siblingResult = run(List.of(LIST_PRICE, CONTRACTED_PRICE, ADJUSTMENTS), siblingLine);
+        assertThat(siblingResult.elements()).extracting(PriceElement::ruleId).containsExactly(null, null, "g-low");
+        assertThat(siblingResult.netUnitPrice()).isEqualByComparingTo("72");
+
+        // Procedure picks best commercial price in exclusivity group and executes it in the group's first slot; ties break lexically.
+        Adjustment weakHigh = new Adjustment("g-1", null, Adjustment.Kind.PERCENT_DISCOUNT, d("0.10"), 30, "promo");
+        Adjustment ungroupedMid = new Adjustment("mid-fee", null, Adjustment.Kind.AMOUNT_SURCHARGE, d("10"), 20);
+        Adjustment strongLowB = new Adjustment("g-b", null, Adjustment.Kind.PERCENT_DISCOUNT, d("0.20"), 10, "promo");
+        Adjustment strongLowA = new Adjustment("g-a", null, Adjustment.Kind.PERCENT_DISCOUNT, d("0.20"), 5, "promo");
+        LineInputs groupLine = new LineInputs("SKU-1", 1, d("100"), d("100"), List.of(),
+                List.of(weakHigh, ungroupedMid, strongLowB, strongLowA), null, null,
+                ContractedPriceApplicationMode.BASE, List.of("ADJUSTMENTS"));
+        WaterfallExecution groupResult = run(List.of(LIST_PRICE, CONTRACTED_PRICE, ADJUSTMENTS), groupLine);
+        // g-a beats g-b on lexical ruleId tie at 20% off, executes in slot 30 (before mid-fee at slot 20): 100 -> 80 -> 90.
+        assertThat(groupResult.elements()).extracting(PriceElement::ruleId)
+                .containsExactly(null, null, "g-a", "mid-fee");
+        assertThat(groupResult.netUnitPrice()).isEqualByComparingTo("90");
+
+        // FINAL suppresses discounts (not surcharges) and refuses RESET_TO_LIST with 422.
+        Adjustment finalDiscount = adjustment("d1", Adjustment.Kind.PERCENT_DISCOUNT, "0.20", 10);
+        Adjustment finalSurcharge = adjustment("s1", Adjustment.Kind.AMOUNT_SURCHARGE, "5", 5);
+        LineInputs finalLine = new LineInputs("SKU-1", 10, d("100"), d("80"),
+                List.of(new VolumeTier("t10", 10, d("0.10"))), List.of(finalDiscount, finalSurcharge), null, null,
+                ContractedPriceApplicationMode.FINAL, List.of("ADJUSTMENTS", "TIER_VOLUME"));
+        WaterfallExecution finalResult = run(FULL, finalLine);
+        assertThat(finalResult.elements()).extracting(PriceElement::ruleId).containsExactly(null, null, "s1");
+        assertThat(finalResult.netUnitPrice()).isEqualByComparingTo("85");
+
+        Adjustment reset = adjustment("reset-1", Adjustment.Kind.RESET_TO_LIST, "0", 1);
+        LineInputs finalReset = new LineInputs("SKU-1", 1, d("100"), d("80"), List.of(), List.of(reset), null, null,
+                ContractedPriceApplicationMode.FINAL, List.of("ADJUSTMENTS"));
+        assertThatThrownBy(() -> run(List.of(LIST_PRICE, CONTRACTED_PRICE, ADJUSTMENTS), finalReset))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(422);
+                    assertThat(ex.getErrorCode()).isEqualTo(PricingStages.CONTRACTED_PRICE_FINAL_RESET_FORBIDDEN);
+                });
     }
 }

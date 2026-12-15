@@ -21,7 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * The stage implementations. Unit prices are carried at {@link #SCALE} decimals, HALF_UP; currency minor-unit
@@ -80,7 +79,7 @@ final class PricingStages {
                 return Output.unchanged(state);
             }
             if (inputs.contractedApplicationMode() == ContractedPriceApplicationMode.BASE) {
-                Set<String> allowed = normalizedAllowedSet(inputs.allowedAdjustments());
+                Set<String> allowed = BaseAdjustmentPermissions.normalize(inputs.allowedAdjustments());
                 boolean permitted = allowed.contains("TIER_VOLUME")
                         || allowed.contains(tier.get().tierId().toUpperCase(Locale.ROOT));
                 if (!permitted) {
@@ -104,7 +103,9 @@ final class PricingStages {
         ContractedPriceApplicationMode mode = inputs.contractedUnitPrice() != null
                 ? inputs.contractedApplicationMode()
                 : null;
-        Set<String> allowed = normalizedAllowedSet(inputs.allowedAdjustments());
+        BaseAdjustmentPermissions basePermissions = mode == ContractedPriceApplicationMode.BASE
+                ? BaseAdjustmentPermissions.of(inputs.allowedAdjustments())
+                : null;
 
         List<Adjustment> ordered = inputs.adjustments().stream()
                 .sorted(Comparator.comparingInt((Adjustment item) -> item.priority()).reversed().thenComparing(item -> item.ruleId()))
@@ -124,12 +125,7 @@ final class PricingStages {
                     continue;
                 }
             } else if (mode == ContractedPriceApplicationMode.BASE) {
-                boolean explicitlyAllowed = allowed.contains("ADJUSTMENTS")
-                        || allowed.contains(adjustment.ruleId().toUpperCase(Locale.ROOT))
-                        || allowed.contains(adjustment.kind().name())
-                        || (adjustment.ruleName() != null
-                                && allowed.contains(adjustment.ruleName().trim().toUpperCase(Locale.ROOT)));
-                if (!explicitlyAllowed) {
+                if (!basePermissions.allows(adjustment)) {
                     continue;
                 }
             }
@@ -234,16 +230,6 @@ final class PricingStages {
             return BandPosition.ABOVE_CEILING;
         }
         return BandPosition.WITHIN_BAND;
-    }
-
-    private static Set<String> normalizedAllowedSet(List<String> allowedAdjustments) {
-        if (allowedAdjustments == null || allowedAdjustments.isEmpty()) {
-            return Set.of();
-        }
-        return allowedAdjustments.stream()
-                .filter(s -> s != null && !s.isBlank())
-                .map(s -> s.trim().toUpperCase(Locale.ROOT))
-                .collect(Collectors.toSet());
     }
 
     private static BigDecimal scaled(BigDecimal value) {

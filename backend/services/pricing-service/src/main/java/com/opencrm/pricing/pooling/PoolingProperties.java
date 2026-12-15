@@ -25,6 +25,7 @@ public class PoolingProperties {
     @AssertTrue(message = "Pooling requires quote-client-id and a ceiling and minimum margin per schedule")
     public boolean isPolicyComplete() {
         return !enabled || (quoteClientId != null && !quoteClientId.isBlank()
-                && !schedules.isEmpty() && schedules.stream().allMatch(s -> s.ceiling() != null && s.minimumMargin() != null));
+                && schedules != null && !schedules.isEmpty()
+                && schedules.stream().allMatch(s -> s != null && s.ceiling() != null && s.minimumMargin() != null));
     }
 }
