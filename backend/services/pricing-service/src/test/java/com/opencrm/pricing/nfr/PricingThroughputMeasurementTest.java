@@ -55,7 +55,8 @@ class PricingThroughputMeasurementTest {
 
     @Test
     void measureOfflinePricing() throws Exception {
-        assertThat(new ReleasePlan("book", "v1", "v2", true, List.of()).promotionsEnabled()).isFalse();
+        assertThat(new ReleasePlan("book", "v1", "v2", false, List.of()).promotionsEnabled()).isFalse();
+        assertThat(new ReleasePlan("book", "v1", "v2", true, List.of()).promotionsEnabled()).isTrue();
 
         var audits = mock(PricingAuditLogRepository.class);
         var pricing = offlinePricing(audits);
