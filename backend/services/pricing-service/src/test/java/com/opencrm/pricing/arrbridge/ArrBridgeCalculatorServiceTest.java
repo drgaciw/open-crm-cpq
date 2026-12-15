@@ -662,26 +662,29 @@ class ArrBridgeCalculatorServiceTest {
     @Test
     @DisplayName("Conversion + continuingRecurring=true + any non-null renewalDisposition is 422 INVALID_RENEWAL_DISPOSITION before churn or standard maths: REPLACE with and without the pinned map, NON_RENEW (complete or missing inputs), RENEW")
     void continuingConversionRejectsEveryRenewalDisposition() {
-        record Case(String name, RenewalDisposition disposition, String p0, String q0, String p1, String q1,
-                    Map<String, BigDecimal> map) {}
-        List<Case> cases = List.of(
-                new Case("REPLACE unmapped", RenewalDisposition.REPLACE, "100", "10", "60", "25", Map.of()),
-                new Case("REPLACE mapped", RenewalDisposition.REPLACE, "100", "10", "60", "25",
-                        Map.of("L-DISP", new BigDecimal("20"))),
-                new Case("NON_RENEW complete inputs", RenewalDisposition.NON_RENEW, "100", "4", "100", "4", Map.of()),
-                new Case("NON_RENEW missing inputs", RenewalDisposition.NON_RENEW, "100", "4", null, null, Map.of()),
-                new Case("RENEW", RenewalDisposition.RENEW, "100", "10", "108", "12", Map.of()));
-        for (Case c : cases) {
-            ArrBridgeLineInput line = withDisposition(c.disposition(), true, c.p0(), c.q0(), c.p1(), c.q1());
-            assertThatThrownBy(() -> service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
-                    "USD", List.of(), c.map(), false, List.of(line))))
-                    .as(c.name())
-                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
-                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-                        assertThat(ex.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.INVALID_RENEWAL_DISPOSITION);
-                        assertThat(ex.getMessage()).contains("L-DISP");
-                    });
-        }
+        assertContinuingDispositionRejected("REPLACE unmapped", RenewalDisposition.REPLACE,
+                new String[] {"100", "10", "60", "25"}, Map.of());
+        assertContinuingDispositionRejected("REPLACE mapped", RenewalDisposition.REPLACE,
+                new String[] {"100", "10", "60", "25"}, Map.of("L-DISP", new BigDecimal("20")));
+        assertContinuingDispositionRejected("NON_RENEW complete inputs", RenewalDisposition.NON_RENEW,
+                new String[] {"100", "4", "100", "4"}, Map.of());
+        assertContinuingDispositionRejected("NON_RENEW missing inputs", RenewalDisposition.NON_RENEW,
+                new String[] {"100", "4", null, null}, Map.of());
+        assertContinuingDispositionRejected("RENEW", RenewalDisposition.RENEW,
+                new String[] {"100", "10", "108", "12"}, Map.of());
+    }
+
+    private void assertContinuingDispositionRejected(String label, RenewalDisposition disposition, String[] inputs,
+                                                     Map<String, BigDecimal> replacedQuantityMap) {
+        ArrBridgeLineInput line = withDisposition(disposition, true, inputs[0], inputs[1], inputs[2], inputs[3]);
+        assertThatThrownBy(() -> service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
+                "USD", List.of(), replacedQuantityMap, false, List.of(line))))
+                .as(label)
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.INVALID_RENEWAL_DISPOSITION);
+                    assertThat(ex.getMessage()).contains("L-DISP");
+                });
     }
 
     @Test
