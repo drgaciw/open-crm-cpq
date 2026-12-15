@@ -1,5 +1,6 @@
 package com.opencrm.pricing.ssp;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.pricing.config.GlobalExceptionHandler;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
@@ -46,7 +47,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "opencrm.pricing.ssp.releases[0].entries[0].currency-code=USD",
         "opencrm.pricing.ssp.releases[0].entries[0].valid-from=2026-01-01",
         "opencrm.pricing.ssp.releases[0].entries[0].ssp=600.00",
-        "opencrm.pricing.ssp.releases[0].entries[0].source=study-A"
+        "opencrm.pricing.ssp.releases[0].entries[0].source=study-A",
+        "opencrm.pricing.ssp.releases[1].tenant-id=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "opencrm.pricing.ssp.releases[1].version=v2",
+        "opencrm.pricing.ssp.releases[1].finance-approved=true",
+        "opencrm.pricing.ssp.releases[1].approval-ref=FIN-2",
+        "opencrm.pricing.ssp.releases[1].entries[0].product-external-id=license",
+        "opencrm.pricing.ssp.releases[1].entries[0].unit=seat",
+        "opencrm.pricing.ssp.releases[1].entries[0].currency-code=USD",
+        "opencrm.pricing.ssp.releases[1].entries[0].valid-from=2026-01-01",
+        "opencrm.pricing.ssp.releases[1].entries[0].ssp=600.00",
+        "opencrm.pricing.ssp.releases[1].entries[0].source=study-A",
+        "opencrm.pricing.ssp.releases[1].entries[1].product-external-id=license",
+        "opencrm.pricing.ssp.releases[1].entries[1].unit=seat",
+        "opencrm.pricing.ssp.releases[1].entries[1].currency-code=EUR",
+        "opencrm.pricing.ssp.releases[1].entries[1].valid-from=2026-01-01",
+        "opencrm.pricing.ssp.releases[1].entries[1].ssp=550.00",
+        "opencrm.pricing.ssp.releases[1].entries[1].source=study-B"
 })
 class SspSecurityTest {
     private static final String A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -155,5 +172,93 @@ class SspSecurityTest {
         mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, token)
                         .contentType(MediaType.APPLICATION_JSON).content(BODY.replace("v1", " ")))
                 .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void currencyChangingRevisionOverHttpReturns409CurrencyChangeWithoutLeakingAmounts() throws Exception {
+        String cfoToken = TestTokens.user("finance", "CFO").tenant(A).bearer();
+        String basisV1 = resolveBasisId(cfoToken, "v1");
+        String basisV2 = resolveBasisId(cfoToken, "v2");
+
+        // Same-currency revisions succeed for both legacy (omitted original.currencyCode) and explicit JSON.
+        for (String originalCurrencyField : new String[]{"", ",\"currencyCode\":\"USD\""}) {
+            String sameCurrencyBody = revisionBody("USD", "v1", basisV1, "v1", originalCurrencyField);
+            mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, cfoToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(sameCurrencyBody))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.originalBasisId").value(basisV1))
+                    .andExpect(jsonPath("$.data.currencyCode").value("USD"));
+        }
+
+        // Currency change returns 409 FINANCE_SSP_CURRENCY_CHANGE both when EUR is absent (v1) and present (v2).
+        for (String[] pair : new String[][]{{"v1", basisV1}, {"v2", basisV2}}) {
+            String version = pair[0];
+            String basisId = pair[1];
+            for (String originalCurrencyField : new String[]{"", ",\"currencyCode\":\"USD\""}) {
+                String changedBody = revisionBody("EUR", version, basisId, version, originalCurrencyField);
+                String responseBody = mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, cfoToken)
+                                .contentType(MediaType.APPLICATION_JSON).content(changedBody))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.errorCode").value("FINANCE_SSP_CURRENCY_CHANGE"))
+                        .andExpect(jsonPath("$.data").doesNotExist())
+                        .andReturn().getResponse().getContentAsString();
+                assertThat(responseBody).doesNotContain("600").doesNotContain("550");
+            }
+        }
+
+        // Tampered pin returns 409 FINANCE_SSP_BASIS_MISMATCH, never CURRENCY_CHANGE.
+        String tampered = (basisV2.startsWith("0") ? "1" : "0") + basisV2.substring(1);
+        for (String originalCurrencyField : new String[]{"", ",\"currencyCode\":\"USD\""}) {
+            mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, cfoToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(revisionBody("EUR", "v2", tampered, "v2", originalCurrencyField)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("FINANCE_SSP_BASIS_MISMATCH"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        // Invalid original.currencyCode fails Bean Validation with 422.
+        for (String badCurrency : new String[]{"usd", "US", ""}) {
+            mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, cfoToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(revisionBody("USD", "v1", basisV1, "v1", ",\"currencyCode\":\"" + badCurrency + "\"")))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        // Tenant B cannot probe Tenant A's basis over HTTP, and unauthorized callers still receive 403.
+        String tenantBToken = TestTokens.user("finance-b", "CFO").tenant(B).bearer();
+        mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, tenantBToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(revisionBody("EUR", "v1", basisV1, "v1", ",\"currencyCode\":\"USD\"")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("FINANCE_SSP_MISSING"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+
+        String cpqUserToken = TestTokens.user("rep", "CPQ.User").tenant(A).bearer();
+        mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, cpqUserToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(revisionBody("EUR", "v1", basisV1, "v1", ",\"currencyCode\":\"USD\"")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    private String resolveBasisId(String bearer, String version) throws Exception {
+        String content = mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY.replace("\"v1\"", "\"" + version + "\"")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return new ObjectMapper().readTree(content).path("data").path("basisId").asText();
+    }
+
+    private static String revisionBody(String currencyCode, String currentVersion, String originalBasisId,
+                                       String originalVersion, String originalCurrencyField) {
+        return """
+                {"contractId":"C1","revision":1,"currencyCode":"%s",
+                 "inputs":{"version":"%s","asOfDate":"2026-03-01",
+                   "obligations":[{"obligationId":"o1","productExternalId":"license","unit":"seat"}]},
+                 "original":{"basisId":"%s","inputs":{"version":"%s","asOfDate":"2026-03-01",
+                   "obligations":[{"obligationId":"o1","productExternalId":"license","unit":"seat"}]}%s}}
+                """.formatted(currencyCode, currentVersion, originalBasisId, originalVersion, originalCurrencyField);
     }
 }
