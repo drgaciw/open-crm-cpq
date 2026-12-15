@@ -26,5 +26,10 @@ public record SspRequest(
                              @NotBlank String unit, @Pattern(regexp = "(?s).*\\S.*") String segment) {}
 
     public record Original(@NotNull @Pattern(regexp = "[0-9a-f]{64}") String basisId,
-                           @NotNull @Valid Inputs inputs) {}
+                           @NotNull @Valid Inputs inputs,
+                           @Pattern(regexp = "[A-Z]{3}") String currencyCode) {
+        public Original(String basisId, Inputs inputs) {
+            this(basisId, inputs, null);
+        }
+    }
 }

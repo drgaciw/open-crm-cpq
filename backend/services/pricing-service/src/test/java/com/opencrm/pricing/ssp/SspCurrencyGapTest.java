@@ -76,16 +76,155 @@ class SspCurrencyGapTest {
     }
 
     @Test
-    void currencyChangingRevisionIsAFinanceBasisMismatch409() {
-        // Both currencies exist for v1, so the hold is the pin mismatch and not a missing price.
+    void currencyChangingRevisionReturnsFinanceSspCurrencyChange409WhenBothCurrenciesExist() {
+        // Both currencies exist for v1; a verified original pin in USD must classify the EUR revision as a currency change.
         SspResolver resolver = catalogue(entry("USD", "600"), entry("EUR", "550"));
         SspBasis usd = resolver.resolve("A", request("USD"));
-        SspRequest changed = new SspRequest("C1", 1, "EUR", INITIAL, new Original(usd.basisId(), INITIAL), null);
-        var error = assertThrows(BusinessException.class, () -> resolver.resolve("A", changed));
-        assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_BASIS_MISMATCH");
-        // Control: the same revision link in the original currency resolves.
-        SspRequest same = new SspRequest("C1", 1, "USD", INITIAL, new Original(usd.basisId(), INITIAL), null);
-        assertThat(resolver.resolve("A", same).originalBasisId()).isEqualTo(usd.basisId());
+        for (Original original : List.of(
+                new Original(usd.basisId(), INITIAL),
+                new Original(usd.basisId(), INITIAL, "USD"))) {
+            SspRequest changed = new SspRequest("C1", 1, "EUR", INITIAL, original, null);
+            var error = assertThrows(BusinessException.class, () -> resolver.resolve("A", changed));
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_CURRENCY_CHANGE");
+            assertThat(error.getMessage()).doesNotContain("600").doesNotContain("550");
+            // Control: the same revision link in the original currency resolves.
+            SspRequest same = new SspRequest("C1", 1, "USD", INITIAL, original, null);
+            assertThat(resolver.resolve("A", same).originalBasisId()).isEqualTo(usd.basisId());
+        }
+    }
+
+    @Test
+    void currencyChangingRevisionReturnsFinanceSspCurrencyChange409WhenNewCurrencyIsAbsentFromOriginalRelease() {
+        SspResolver withV2Eur = new SspResolver(new SspProperties(true, List.of(
+                new Release("A", "v1", true, "FIN-1", List.of(entry("USD", "600"))),
+                new Release("A", "v2", true, "FIN-2", List.of(entry("EUR", "550"))))));
+        SspResolver onlyUsd = catalogue(entry("USD", "600"));
+        SspBasis usd = withV2Eur.resolve("A", request("USD"));
+        Inputs v2Inputs = new Inputs("v2", START, List.of(LICENSE));
+        for (Original original : List.of(
+                new Original(usd.basisId(), INITIAL),
+                new Original(usd.basisId(), INITIAL, "USD"))) {
+            for (SspRequest changed : List.of(
+                    new SspRequest("C1", 1, "EUR", v2Inputs, original, null),
+                    new SspRequest("C1", 1, "EUR", INITIAL, original, null))) {
+                SspResolver resolver = changed.inputs().version().equals("v2") ? withV2Eur : onlyUsd;
+                var error = assertThrows(BusinessException.class, () -> resolver.resolve("A", changed));
+                assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_CURRENCY_CHANGE");
+                assertThat(error.getMessage()).doesNotContain("600").doesNotContain("550");
+            }
+        }
+    }
+
+    @Test
+    void tamperedPinWrongContractOrWrongExplicitOriginalCurrencyNeverClassifiesAsCurrencyChange() {
+        SspResolver both = catalogue(entry("USD", "600"), entry("EUR", "550"));
+        SspBasis usd = both.resolve("A", request("USD"));
+        String tampered = (usd.basisId().startsWith("0") ? "1" : "0") + usd.basisId().substring(1);
+
+        // Tampered pin with both currencies present -> BASIS_MISMATCH for both legacy and explicit original currency.
+        for (Original original : List.of(
+                new Original(tampered, INITIAL),
+                new Original(tampered, INITIAL, "USD"),
+                new Original(usd.basisId(), INITIAL, "EUR"))) {
+            var error = assertThrows(BusinessException.class, () -> both.resolve("A",
+                    new SspRequest("C1", 1, "EUR", INITIAL, original, null)));
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_BASIS_MISMATCH");
+        }
+
+        // Wrong contractId -> BASIS_MISMATCH, never CURRENCY_CHANGE.
+        for (Original original : List.of(
+                new Original(usd.basisId(), INITIAL),
+                new Original(usd.basisId(), INITIAL, "USD"))) {
+            var error = assertThrows(BusinessException.class, () -> both.resolve("A",
+                    new SspRequest("C2", 1, "EUR", INITIAL, original, null)));
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_BASIS_MISMATCH");
+        }
+
+        // New currency absent from original release with tampered pin: explicit USD fails mismatch, legacy fails missing.
+        SspResolver onlyUsd = catalogue(entry("USD", "600"));
+        var explicitTampered = assertThrows(BusinessException.class, () -> onlyUsd.resolve("A",
+                new SspRequest("C1", 1, "EUR", INITIAL, new Original(tampered, INITIAL, "USD"), null)));
+        assertThat(explicitTampered.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(explicitTampered.getErrorCode()).isEqualTo("FINANCE_SSP_BASIS_MISMATCH");
+
+        var legacyTampered = assertThrows(BusinessException.class, () -> onlyUsd.resolve("A",
+                new SspRequest("C1", 1, "EUR", INITIAL, new Original(tampered, INITIAL), null)));
+        assertThat(legacyTampered.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(legacyTampered.getErrorCode()).isEqualTo("FINANCE_SSP_MISSING");
+    }
+
+    @Test
+    void currencyProbeIsStrictlyTenantAndApprovedReleaseScoped() {
+        Release tenantAV1 = new Release("A", "v1", true, "FIN-1", List.of(entry("USD", "600"), entry("EUR", "550")));
+        Release tenantBV1 = new Release("B", "v1", true, "FIN-1", List.of(entry("USD", "600"), entry("EUR", "550")));
+        SspResolver multiTenant = new SspResolver(new SspProperties(true, List.of(tenantAV1, tenantBV1)));
+        SspBasis tenantAUsd = multiTenant.resolve("A", request("USD"));
+
+        // Tenant B cannot classify Tenant A's basisId as a currency change even with identical catalogue rows.
+        for (Original original : List.of(
+                new Original(tenantAUsd.basisId(), INITIAL),
+                new Original(tenantAUsd.basisId(), INITIAL, "USD"))) {
+            var error = assertThrows(BusinessException.class, () -> multiTenant.resolve("B",
+                    new SspRequest("C1", 1, "EUR", INITIAL, original, null)));
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_BASIS_MISMATCH");
+        }
+
+        // Tenant B without v1 gets FINANCE_SSP_MISSING and never probes Tenant A's release.
+        SspResolver tenantAOnly = new SspResolver(new SspProperties(true, List.of(tenantAV1)));
+        for (Original original : List.of(
+                new Original(tenantAUsd.basisId(), INITIAL),
+                new Original(tenantAUsd.basisId(), INITIAL, "USD"))) {
+            var error = assertThrows(BusinessException.class, () -> tenantAOnly.resolve("B",
+                    new SspRequest("C1", 1, "EUR", INITIAL, original, null)));
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_MISSING");
+        }
+
+        // Unapproved release is never probed; other approved release versions (v2) are never probed for v1 inputs.
+        SspResolver unapprovedAndV2Only = new SspResolver(new SspProperties(true, List.of(
+                new Release("A", "v1", false, null, List.of(entry("USD", "600"))),
+                new Release("A", "v2", true, "FIN-1", List.of(entry("USD", "600"))))));
+        for (Original original : List.of(
+                new Original(tenantAUsd.basisId(), INITIAL),
+                new Original(tenantAUsd.basisId(), INITIAL, "USD"))) {
+            var error = assertThrows(BusinessException.class, () -> unapprovedAndV2Only.resolve("A",
+                    new SspRequest("C1", 1, "EUR", INITIAL, original, null)));
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getErrorCode()).isEqualTo("FINANCE_SSP_MISSING");
+        }
+    }
+
+    @Test
+    void ambiguousOriginalEvidenceAndDuplicateOriginalObligationsPreserveExactErrorCodes() {
+        SspBasis usd = catalogue(entry("USD", "600")).resolve("A", request("USD"));
+        Entry duplicateUsd = new Entry("license", "seat", "USD", null, START, START, new BigDecimal("600"), "study-B");
+        Entry duplicateEur = new Entry("license", "seat", "EUR", null, START, START, new BigDecimal("550"), "study-C");
+
+        // Ambiguous original USD release/entries fail FINANCE_SSP_AMBIGUOUS, never CURRENCY_CHANGE.
+        SspResolver ambiguousUsd = catalogue(entry("USD", "600"), duplicateUsd, entry("EUR", "550"));
+        var ambigExplicit = assertThrows(BusinessException.class, () -> ambiguousUsd.resolve("A",
+                new SspRequest("C1", 1, "EUR", INITIAL, new Original(usd.basisId(), INITIAL, "USD"), null)));
+        assertThat(ambigExplicit.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ambigExplicit.getErrorCode()).isEqualTo("FINANCE_SSP_AMBIGUOUS");
+
+        // Ambiguous current currency with an unverified pin preserves FINANCE_SSP_AMBIGUOUS.
+        SspResolver ambiguousEur = catalogue(entry("USD", "600"), entry("EUR", "550"), duplicateEur);
+        String tampered = "0".repeat(64);
+        var ambigLegacy = assertThrows(BusinessException.class, () -> ambiguousEur.resolve("A",
+                new SspRequest("C1", 1, "EUR", INITIAL, new Original(tampered, INITIAL), null)));
+        assertThat(ambigLegacy.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ambigLegacy.getErrorCode()).isEqualTo("FINANCE_SSP_AMBIGUOUS");
+
+        // Duplicate obligation IDs in original inputs still fail 422 SSP_DUPLICATE_OBLIGATION.
+        Inputs duplicateInputs = new Inputs("v1", START, List.of(LICENSE, LICENSE));
+        var dupError = assertThrows(BusinessException.class, () -> catalogue(entry("USD", "600")).resolve("A",
+                new SspRequest("C1", 1, "EUR", INITIAL, new Original(usd.basisId(), duplicateInputs), null)));
+        assertThat(dupError.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(dupError.getErrorCode()).isEqualTo("SSP_DUPLICATE_OBLIGATION");
     }
 }
