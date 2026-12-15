@@ -67,6 +67,10 @@ public class RateTierSchedule extends BaseEntity {
     @Column(name = "description", updatable = false, length = 500)
     private String description;
 
+    @Column(name = "rounding_policy_version", nullable = false, updatable = false, length = 16)
+    @Builder.Default
+    private String roundingPolicyVersion = RateTierEvaluator.DEFAULT_ROUNDING_POLICY_VERSION;
+
     @OneToMany(mappedBy = "schedule", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("tierOrder ASC")
     @Builder.Default

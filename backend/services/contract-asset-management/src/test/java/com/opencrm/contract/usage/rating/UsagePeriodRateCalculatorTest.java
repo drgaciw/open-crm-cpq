@@ -1,5 +1,6 @@
 package com.opencrm.contract.usage.rating;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -251,6 +252,86 @@ class UsagePeriodRateCalculatorTest {
             assertThat(replay.ratedAmount()).isEqualByComparingTo(gradResult.ratedAmount());
             assertThat(replay.traceDigest()).isEqualTo(gradResult.traceDigest());
         }
+    }
+
+    @Test
+    @DisplayName("W66.1 (DRG-1024/1022 L6-R06 T15/T16): CAM parity with pricing-service for v1 per-tier ($0.005+$0.005=$0.02), v2 ISO 4217 (JPY->3023, KWD->12.346), and unsupported combos fail closed")
+    void versionedRoundingParityV1AndV2AndFailClosedUnsupportedCombos() {
+        UsageObservation qty2 = obs("00000000-0000-4000-8000-000000002001", "2",
+                "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false);
+        UsageObservation qty1 = obs("00000000-0000-4000-8000-000000002002", "1",
+                "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false);
+
+        // 1. T15 signed v1 per-tier scale-2 rounding: two $0.005 USD slices -> $0.01 + $0.01 = $0.02
+        List<PinnedRateTier> twoHalfCentTiers = List.of(
+                new PinnedRateTier(1, BigDecimal.ZERO, BigDecimal.ONE, new BigDecimal("0.0050"), BigDecimal.ZERO),
+                new PinnedRateTier(2, BigDecimal.ONE, null, new BigDecimal("0.0050"), BigDecimal.ZERO));
+        PinnedRateSchedule v1Usd = new PinnedRateSchedule(
+                "cam-t15-v1", 1, "API_CALL", "USD", UsageTierModel.GRADUATED, twoHalfCentTiers);
+        UsageRatingResult v1Res = UsagePeriodRateCalculator.rate(input(v1Usd, List.of(qty2), false, false));
+        assertThat(v1Res.roundingPolicyVersion()).isEqualTo(UsagePeriodRateCalculator.ROUNDING_POLICY_V1);
+        assertThat(v1Res.slices()).extracting(RatedTierSlice::tierAmount)
+                .containsExactly(new BigDecimal("0.01"), new BigDecimal("0.01"));
+        assertThat(v1Res.ratedAmount()).isEqualTo(new BigDecimal("0.02"));
+
+        // 2. T16 v2 JPY (0 minor units): 3023.4875 -> 3023
+        PinnedRateSchedule v2Jpy = new PinnedRateSchedule(
+                "cam-t16-jpy", 1, "API_CALL", "JPY", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("3023.4875"), BigDecimal.ZERO)),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        UsageRatingResult jpyRes = UsagePeriodRateCalculator.rate(input(v2Jpy, List.of(qty1), false, false));
+        assertThat(jpyRes.roundingPolicyVersion()).isEqualTo(UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        assertThat(jpyRes.ratedAmount()).isEqualTo(new BigDecimal("3023"));
+        assertThat(jpyRes.ratedAmount().scale()).isZero();
+
+        // 3. T16 v2 KWD (3 minor units): 12.3456 -> 12.346 (graduated & stairstep)
+        PinnedRateSchedule v2Kwd = new PinnedRateSchedule(
+                "cam-t16-kwd", 1, "API_CALL", "KWD", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        UsageRatingResult kwdRes = UsagePeriodRateCalculator.rate(input(v2Kwd, List.of(qty1), false, false));
+        assertThat(kwdRes.roundingPolicyVersion()).isEqualTo(UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        assertThat(kwdRes.ratedAmount()).isEqualTo(new BigDecimal("12.346"));
+        assertThat(kwdRes.ratedAmount().scale()).isEqualTo(3);
+
+        PinnedRateSchedule v2KwdStair = new PinnedRateSchedule(
+                "cam-t16-kwd-stair", 1, "API_CALL", "KWD", UsageTierModel.STAIRSTEP,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, BigDecimal.ZERO, new BigDecimal("12.346"))),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        UsageRatingResult kwdStairRes = UsagePeriodRateCalculator.rate(input(v2KwdStair, List.of(qty2), false, false));
+        assertThat(kwdStairRes.ratedAmount()).isEqualTo(new BigDecimal("12.346"));
+        assertThat(kwdStairRes.ratedAmount().scale()).isEqualTo(3);
+
+        // 4. Persisted pre-V27/V1_46 legacy v1 JPY/KWD schedules MUST still replay with signed scale-2 parity
+        PinnedRateSchedule legacyJpyV1 = new PinnedRateSchedule("legacy-jpy-v1", 1, "API_CALL", "JPY", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("3023.4875"), BigDecimal.ZERO)),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V1);
+        UsageRatingResult legacyJpyRes = UsagePeriodRateCalculator.rate(input(legacyJpyV1, List.of(qty1), false, false));
+        assertThat(legacyJpyRes.roundingPolicyVersion()).isEqualTo(UsagePeriodRateCalculator.ROUNDING_POLICY_V1);
+        assertThat(legacyJpyRes.ratedAmount()).isEqualTo(new BigDecimal("3023.49"));
+        assertThat(legacyJpyRes.ratedAmount().scale()).isEqualTo(2);
+
+        PinnedRateSchedule legacyKwdV1 = new PinnedRateSchedule("legacy-kwd-v1", 1, "API_CALL", "KWD", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V1);
+        UsageRatingResult legacyKwdRes = UsagePeriodRateCalculator.rate(input(legacyKwdV1, List.of(qty1), false, false));
+        assertThat(legacyKwdRes.roundingPolicyVersion()).isEqualTo(UsagePeriodRateCalculator.ROUNDING_POLICY_V1);
+        assertThat(legacyKwdRes.ratedAmount()).isEqualTo(new BigDecimal("12.35"));
+        assertThat(legacyKwdRes.ratedAmount().scale()).isEqualTo(2);
+
+        // 5. Unsupported version & unsupported v2 currency combos fail closed 400 INVALID_USAGE_SCHEDULE
+        assertInvalid(input(new PinnedRateSchedule("bad-ver", 1, "API_CALL", "USD", UsageTierModel.GRADUATED,
+                twoHalfCentTiers, "v3"), List.of(qty1), false, false),
+                UsageRatingException.INVALID_SCHEDULE);
+        assertInvalid(input(new PinnedRateSchedule("blank-ver", 1, "API_CALL", "USD", UsageTierModel.GRADUATED,
+                twoHalfCentTiers, "   "), List.of(qty1), false, false),
+                UsageRatingException.INVALID_SCHEDULE);
+        assertInvalid(input(new PinnedRateSchedule("bad-ccy", 1, "API_CALL", "ZZZ", UsageTierModel.GRADUATED,
+                twoHalfCentTiers, UsagePeriodRateCalculator.ROUNDING_POLICY_V2), List.of(qty1), false, false),
+                UsageRatingException.INVALID_SCHEDULE);
+        assertInvalid(input(new PinnedRateSchedule("bad-xau", 1, "API_CALL", "XAU", UsageTierModel.GRADUATED,
+                twoHalfCentTiers, UsagePeriodRateCalculator.ROUNDING_POLICY_V2), List.of(qty1), false, false),
+                UsageRatingException.INVALID_SCHEDULE);
     }
 
     private static void assertInvalid(UsageRatingInput input, String expectedCode) {

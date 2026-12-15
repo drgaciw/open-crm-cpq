@@ -327,4 +327,127 @@ class RateTierSecurityTest {
                         .content(EVALUATE_BODY_BY_KEY))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("W66.1: POST /rate-tiers & /evaluate round-trip v2 KWD (12.346) / JPY (3023) and reject KWD under v1")
+    void versionedRoundingHttpRoundTripAndFailClosedUnsupportedCombo() throws Exception {
+        String tenantAAdmin = TestTokens.user("admin-a", "Admin").tenant(TENANT_A).bearer();
+        String tenantARep = TestTokens.user("rep-a", "CPQ.User").tenant(TENANT_A).bearer();
+
+        // 1. KWD under default v1 fails closed 400 INVALID_RATE_TIER_SCHEDULE
+        mvc.perform(post(BASE)
+                        .header(HttpHeaders.AUTHORIZATION, tenantAAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productExternalId": "SKU-KWD-V1",
+                                  "metricCode": "API_CALL",
+                                  "currencyCode": "KWD",
+                                  "tierModel": "GRADUATED",
+                                  "validFrom": "2026-01-01",
+                                  "tiers": [{"tierOrder":1,"lowerBound":0,"unitRate":12.3456,"flatFee":0}]
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value(RateTierEvaluator.INVALID_SCHEDULE_CODE));
+
+        // 2. KWD under v2 creates cleanly and evaluates 12.3456 -> 12.346
+        mvc.perform(post(BASE)
+                        .header(HttpHeaders.AUTHORIZATION, tenantAAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productExternalId": "SKU-KWD-V2",
+                                  "metricCode": "API_CALL",
+                                  "currencyCode": "KWD",
+                                  "tierModel": "GRADUATED",
+                                  "validFrom": "2026-01-01",
+                                  "roundingPolicyVersion": "v2",
+                                  "tiers": [{"tierOrder":1,"lowerBound":0,"unitRate":12.3456,"flatFee":0}]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.roundingPolicyVersion").value("v2"));
+
+        mvc.perform(post(BASE + "/evaluate")
+                        .header(HttpHeaders.AUTHORIZATION, tenantARep)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productExternalId": "SKU-KWD-V2",
+                                  "metricCode": "API_CALL",
+                                  "currencyCode": "KWD",
+                                  "asOfDate": "2026-06-15",
+                                  "estimatedQuantity": 1
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roundingPolicyVersion").value("v2"))
+                .andExpect(jsonPath("$.data.totalAmount").value(12.346));
+
+        // 3. JPY under v2 creates cleanly and evaluates 3023.4875 -> 3023
+        mvc.perform(post(BASE)
+                        .header(HttpHeaders.AUTHORIZATION, tenantAAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productExternalId": "SKU-JPY-V2",
+                                  "metricCode": "API_CALL",
+                                  "currencyCode": "JPY",
+                                  "tierModel": "GRADUATED",
+                                  "validFrom": "2026-01-01",
+                                  "roundingPolicyVersion": "v2",
+                                  "tiers": [{"tierOrder":1,"lowerBound":0,"unitRate":3023.4875,"flatFee":0}]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.roundingPolicyVersion").value("v2"));
+
+        mvc.perform(post(BASE + "/evaluate")
+                        .header(HttpHeaders.AUTHORIZATION, tenantARep)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "productExternalId": "SKU-JPY-V2",
+                                  "metricCode": "API_CALL",
+                                  "currencyCode": "JPY",
+                                  "asOfDate": "2026-06-15",
+                                  "estimatedQuantity": 1
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roundingPolicyVersion").value("v2"))
+                .andExpect(jsonPath("$.data.totalAmount").value(3023));
+
+        // 4. Persisted pre-V27 legacy v1 JPY schedule in repository MUST still replay signed scale-2 (3023.49)
+        String legacyJpyUuid = "33333333-3333-4333-8333-333333333333";
+        RateTierSchedule legacyJpy = RateTierSchedule.builder()
+                .uuid(legacyJpyUuid)
+                .tenantId(TENANT_A)
+                .productExternalId("SKU-LEGACY-JPY")
+                .metricCode("API_CALL")
+                .currencyCode("JPY")
+                .tierModel(RateTierModel.GRADUATED)
+                .validFrom(LocalDate.of(2026, 1, 1))
+                .scheduleVersion(1)
+                .roundingPolicyVersion(RateTierEvaluator.ROUNDING_POLICY_V1)
+                .build();
+        legacyJpy.addTier(RateTier.builder()
+                .tierOrder(1)
+                .lowerBound(BigDecimal.ZERO)
+                .unitRate(new BigDecimal("3023.4875"))
+                .flatFee(BigDecimal.ZERO.setScale(2))
+                .build());
+        App.STORE.put(legacyJpyUuid, legacyJpy);
+
+        mvc.perform(post(BASE + "/evaluate")
+                        .header(HttpHeaders.AUTHORIZATION, tenantARep)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"scheduleUuid":"%s","asOfDate":"2026-06-15","estimatedQuantity":1}
+                                """.formatted(legacyJpyUuid)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roundingPolicyVersion").value("v1"))
+                .andExpect(jsonPath("$.data.totalAmount").value(3023.49));
+    }
 }
