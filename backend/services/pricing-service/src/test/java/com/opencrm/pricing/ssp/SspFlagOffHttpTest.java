@@ -1,5 +1,7 @@
 package com.opencrm.pricing.ssp;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.web.CorrelationIdAutoConfiguration;
 import com.opencrm.common.web.CorrelationIdFilter;
 import com.opencrm.pricing.config.GlobalExceptionHandler;
@@ -30,7 +32,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SspFlagOffHttpTest {
     private static final String PATH = "/api/v1/pricing/ssp/resolve";
     private static final String UNRELATED_MISSING_PATH = "/api/v1/pricing/nonexistent-route/internal-probe-999";
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String BODY = """
             {"contractId":"C1","revision":0,"currencyCode":"USD",
              "inputs":{"version":"v1","asOfDate":"2026-03-01",
@@ -136,19 +141,33 @@ class SspFlagOffHttpTest {
                     .doesNotContain("allocations")
                     .doesNotContain("license");
 
-            if (status == 404) {
-                mvc.perform(post(PATH)
-                                .header(HttpHeaders.AUTHORIZATION, entry.getValue())
-                                .header(CorrelationIdFilter.HEADER, traceId)
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(BODY))
-                        .andExpect(status().isNotFound())
-                        .andExpect(header().string(CorrelationIdFilter.HEADER, traceId))
-                        .andExpect(jsonPath("$.success").value(false))
-                        .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"))
-                        .andExpect(jsonPath("$.message").value("Resource not found"))
-                        .andExpect(jsonPath("$.traceId").value(traceId))
-                        .andExpect(jsonPath("$.data").doesNotExist());
+            if (status == 403) {
+                if (!responseBody.isBlank()) {
+                    JsonNode json = OBJECT_MAPPER.readTree(responseBody);
+                    assertThat(json.has("data"))
+                            .as("role %s 403 response must not contain a data field", role)
+                            .isFalse();
+                }
+            } else {
+                assertThat(responseBody)
+                        .as("role %s 404 response must carry sanitized JSON error body", role)
+                        .isNotBlank();
+                JsonNode json = OBJECT_MAPPER.readTree(responseBody);
+                assertThat(json.isObject()).isTrue();
+                assertThat(json.has("success") && json.get("success").isBoolean() && !json.get("success").booleanValue())
+                        .as("role %s 404 response must have success=false", role)
+                        .isTrue();
+                assertThat(json.path("errorCode").asText()).isEqualTo("RESOURCE_NOT_FOUND");
+                assertThat(json.path("message").asText()).isEqualTo("Resource not found");
+                assertThat(json.path("traceId").asText()).isEqualTo(traceId);
+                assertThat(json.has("data"))
+                        .as("role %s 404 response must not contain a data field", role)
+                        .isFalse();
+                List<String> fields = new ArrayList<>();
+                json.fieldNames().forEachRemaining(fields::add);
+                assertThat(fields)
+                        .as("role %s 404 response must expose only sanitized error fields", role)
+                        .containsExactlyInAnyOrder("success", "message", "errorCode", "traceId", "timestamp");
             }
         }
     }
