@@ -1,6 +1,7 @@
 package com.opencrm.pricing.execution.margin;
 
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.execution.PricingAuditViews;
 import com.opencrm.pricing.waterfall.PricingLineResult;
 import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.rules.engine.RuleDefinition;
@@ -200,81 +201,84 @@ public final class MarginGovernance {
     }
 
     /**
-     * Produces observe-only BC-04 handoff facts for downstream approval evaluation (DRG-1023 A6.2).
+     * Produces role-filtered observe-only BC-04 handoff facts for downstream approval evaluation (DRG-1023 A6.2).
      *
      * <p>When {@code source} is {@link MarginSource#PLACEHOLDER} (or null), the emitted fact explicitly labels the
-     * source {@value #PLACEHOLDER_SOURCE_LABEL} with {@code authoritative = false} and {@code placeholderFallback = true},
-     * never presenting placeholder margin as authoritative Finance cost-basis evidence.
+     * source {@value #PLACEHOLDER_SOURCE_LABEL} with {@code authoritative = false}, {@code placeholderFallback = true},
+     * {@code marginFloorProven = false}, and {@code canRouteMarginApproval = false} — placeholder margin can never
+     * prove a margin floor or route an approval. Commercial authority stays strictly in BC-04.
+     *
+     * <p>Cost visibility is derived solely from the trusted security context ({@link PricingAuditViews#isAdminCaller()}).
      */
     public Bc04ObserveOnlyHandoffFact toObserveOnlyBc04Facts(
             MarginAssessment assessment,
             MarginSource source,
-            List<String> approvalReasons,
-            String approvalTier) {
+            List<String> approvalReasons) {
         MarginSource resolved = source == null ? MarginSource.PLACEHOLDER : source;
         boolean authoritative = resolved == MarginSource.COST_BASIS;
+        boolean isAdmin = PricingAuditViews.isAdminCaller();
         String sourceLabel = authoritative ? COST_BASIS_SOURCE_LABEL : PLACEHOLDER_SOURCE_LABEL;
-        List<String> safeReasons = approvalReasons == null ? List.of() : List.copyOf(approvalReasons);
+
+        List<String> safeReasons = new ArrayList<>();
+        if (approvalReasons != null) {
+            for (String reason : approvalReasons) {
+                if (reason == null || reason.isBlank()) {
+                    continue;
+                }
+                if (!authoritative && PricingAuditViews.isCostOrMarginReason(reason)) {
+                    // Placeholder margin cannot route a margin approval (DRG-1023 AC-MG-5).
+                    continue;
+                }
+                String filtered = isAdmin ? reason : PricingAuditViews.sanitizeReasonForNonAdmin(reason);
+                if (filtered != null && !safeReasons.contains(filtered)) {
+                    safeReasons.add(filtered);
+                }
+            }
+        }
+
+        boolean anyMissingCost = false;
         List<LineHandoffFact> lineFacts = new ArrayList<>();
         if (assessment != null && assessment.getLines() != null) {
             for (LineMargin line : assessment.getLines()) {
-                boolean lineBelowFloor = safeReasons.contains(BELOW_FLOOR)
-                        || (line.getMissingCostReason() != null && !line.getMissingCostReason().isBlank());
+                boolean missingCost = line.getMissingCostReason() != null && !line.getMissingCostReason().isBlank();
+                anyMissingCost |= missingCost;
+                boolean lineBelowFloor = authoritative && (safeReasons.contains(BELOW_FLOOR)
+                        || safeReasons.contains("POLICY_REVIEW_REQUIRED") || missingCost);
                 lineFacts.add(new LineHandoffFact(
                         line.getLineIndex(),
                         line.getProductExternalId(),
-                        line.getMarginFraction(),
-                        line.getMissingCostReason(),
+                        isAdmin ? line.getMarginFraction() : null,
+                        isAdmin ? line.getMissingCostReason() : null,
                         lineBelowFloor));
             }
         }
+
+        boolean marginFloorProven = authoritative && assessment != null
+                && assessment.getLines() != null && !assessment.getLines().isEmpty() && !anyMissingCost;
         return new Bc04ObserveOnlyHandoffFact(
                 sourceLabel,
                 authoritative,
                 true,
+                "BC-04",
                 !authoritative,
-                assessment == null ? null : assessment.getQuoteMarginFraction(),
-                safeReasons,
-                approvalTier,
+                marginFloorProven,
+                authoritative && !safeReasons.isEmpty(),
+                isAdmin && assessment != null ? assessment.getQuoteMarginFraction() : null,
+                List.copyOf(safeReasons),
                 List.copyOf(lineFacts),
-                false);
-    }
-
-    /**
-     * Redacts cost-derived margin fractions and cost-basis reasons for callers without cost visibility (DRG-1023).
-     */
-    public Bc04ObserveOnlyHandoffFact redactCostForRole(Bc04ObserveOnlyHandoffFact fact, boolean allowCost) {
-        if (fact == null || allowCost) {
-            return fact;
-        }
-        List<LineHandoffFact> redactedLines = fact.lines().stream()
-                .map(line -> new LineHandoffFact(
-                        line.lineIndex(),
-                        line.productExternalId(),
-                        null,
-                        null,
-                        line.belowFloor()))
-                .toList();
-        return new Bc04ObserveOnlyHandoffFact(
-                fact.marginSource(),
-                fact.authoritative(),
-                fact.observeOnly(),
-                fact.placeholderFallback(),
-                null,
-                fact.approvalReasons(),
-                fact.approvalTier(),
-                redactedLines,
-                true);
+                !isAdmin);
     }
 
     public record Bc04ObserveOnlyHandoffFact(
             String marginSource,
             boolean authoritative,
             boolean observeOnly,
+            String approvalAuthorityOwner,
             boolean placeholderFallback,
+            boolean marginFloorProven,
+            boolean canRouteMarginApproval,
             BigDecimal quoteMarginFraction,
             List<String> approvalReasons,
-            String approvalTier,
             List<LineHandoffFact> lines,
             boolean costRedacted) {
     }

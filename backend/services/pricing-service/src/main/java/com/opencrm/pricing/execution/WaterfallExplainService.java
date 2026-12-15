@@ -103,6 +103,9 @@ public class WaterfallExplainService {
             List<PricingWaterfallStep> steps = attributed.isEmpty()
                     ? LineWaterfall.steps(lineIdx, line, waterfall.getSteps())
                     : attributed;
+            List<PricingWaterfallStep> roleSafeSteps = PricingAuditViews.isAdminCaller()
+                    ? steps
+                    : steps.stream().map(WaterfallExplainService::sanitizeStepForNonAdmin).toList();
             String discriminator = CalculationReplayService.extractLineDiscriminator(line);
             String lineKey = CalculationReplayService.lineKey(lineIdx, line);
             results.add(new DisambiguatedLineWaterfall(
@@ -110,9 +113,35 @@ public class WaterfallExplainService {
                     lineKey,
                     line.getProductExternalId(),
                     discriminator,
-                    PricingWaterfall.builder().steps(steps).build()));
+                    PricingWaterfall.builder().steps(roleSafeSteps).build()));
         }
         return List.copyOf(results);
+    }
+
+    private static PricingWaterfallStep sanitizeStepForNonAdmin(PricingWaterfallStep step) {
+        if (step == null) {
+            return null;
+        }
+        String safeDescription = step.getDescription() != null
+                && PricingAuditViews.isCostOrMarginReason(step.getDescription())
+                ? PricingAuditViews.SANITIZED_POLICY_REASON
+                : step.getDescription();
+        String safeReason = step.getReason() != null
+                && PricingAuditViews.isCostOrMarginReason(step.getReason())
+                ? PricingAuditViews.SANITIZED_POLICY_REASON
+                : step.getReason();
+        return PricingWaterfallStep.builder()
+                .stepType(step.getStepType())
+                .description(safeDescription)
+                .amount(step.getAmount())
+                .runningTotal(step.getRunningTotal())
+                .ruleId(step.getRuleId())
+                .ruleName(step.getRuleName())
+                .lineIndex(step.getLineIndex())
+                .productExternalId(step.getProductExternalId())
+                .revision(step.getRevision())
+                .reason(safeReason)
+                .build();
     }
 
     public record DisambiguatedLineWaterfall(

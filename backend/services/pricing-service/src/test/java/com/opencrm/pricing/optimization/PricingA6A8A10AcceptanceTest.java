@@ -1,17 +1,25 @@
 package com.opencrm.pricing.optimization;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.contracted.ContractedPriceDto;
+import com.opencrm.pricing.contracted.ContractedPriceLookup;
+import com.opencrm.pricing.cost.CostBasisLookup;
+import com.opencrm.pricing.cost.CostComponent;
+import com.opencrm.pricing.cost.UnitCost;
+import com.opencrm.pricing.customer.Customer;
+import com.opencrm.pricing.customer.CustomerRepository;
+import com.opencrm.pricing.customer.CustomerSegment;
 import com.opencrm.pricing.execution.CalculationReplayService;
 import com.opencrm.pricing.execution.CalculationReplayService.ModeReplayResult;
 import com.opencrm.pricing.execution.CalculationReplayService.ReplayMode;
+import com.opencrm.pricing.execution.CalculationReplayService.ReplayOutcome;
+import com.opencrm.pricing.execution.CalculationTraceController;
 import com.opencrm.pricing.execution.PricingAuditLog;
 import com.opencrm.pricing.execution.PricingAuditLogRepository;
 import com.opencrm.pricing.execution.PricingAuditViews;
 import com.opencrm.pricing.execution.PricingExecutionService;
 import com.opencrm.pricing.execution.WaterfallExplainService;
-import com.opencrm.pricing.execution.WaterfallExplainService.DisambiguatedLineWaterfall;
 import com.opencrm.pricing.execution.margin.CostEvidence;
 import com.opencrm.pricing.execution.margin.LineMargin;
 import com.opencrm.pricing.execution.margin.MarginAssessment;
@@ -23,16 +31,25 @@ import com.opencrm.pricing.execution.trace.CalculationTrace;
 import com.opencrm.pricing.execution.trace.CalculationTraceCodec;
 import com.opencrm.pricing.execution.trace.EncodedTrace;
 import com.opencrm.pricing.execution.trace.TraceStatus;
+import com.opencrm.pricing.guidance.GuidanceBandDto;
+import com.opencrm.pricing.guidance.GuidanceBandResolution;
+import com.opencrm.pricing.guidance.GuidanceBandScope;
+import com.opencrm.pricing.guidance.GuidanceBandService;
+import com.opencrm.pricing.optimization.EligibleOfferCatalog.CatalogOffer;
 import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.AdvisoryComparisonResult;
 import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.AdvisoryRankingProvider;
 import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.AdvisoryStatus;
 import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.AdvisoryTimeoutException;
-import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.AlternativeOffer;
-import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.DeterministicQuoteSnapshot;
+import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.ComparisonPolicyProvider;
+import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.ProviderOfferRanking;
 import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.ProviderRankingOutput;
-import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.SeparateRevisionComparison;
+import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.QuoteCommercialStateLookup;
+import com.opencrm.pricing.optimization.PriceAdvisoryComparisonService.TrustedQuoteMetadata;
 import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator;
 import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator.DiscountBreakdown;
+import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator.HardLimits;
+import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator.MarginFloorStatus;
+import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator.MultiPeriodObserveOnlyAssessment;
 import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator.ObserveOnlyMarginFact;
 import com.opencrm.pricing.procedure.CommercialDiscountAndFloorEvaluator.PeriodEvaluationInput;
 import com.opencrm.pricing.procedure.LineInputs.Guidance;
@@ -50,11 +67,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,19 +90,31 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Shared Loop 6 acceptance suite (L6-R05) closing DRG-1023 and DRG-440 across A6.1, A6.2, A8, A10, and T23.
+ * Shared Loop 6 acceptance suite (L6-R05) closing DRG-1023 and DRG-440 through real controller &amp; service entry
+ * points, offline fixtures only (zero live model calls).
  */
 @Tag("unit")
-@DisplayName("DRG-1023 & DRG-440 (L6-R05) A6/A8/A10 margin, advisory comparison, and 3-mode replay")
+@DisplayName("DRG-1023 & DRG-440 (L6-R05) A6/A8/A10 margin, canonical advisory comparison, and 3-mode replay")
 class PricingA6A8A10AcceptanceTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
     private static final LocalDate AS_OF = LocalDate.of(2026, 6, 15);
-    private static final Instant GUARANTEE_ENDS = Instant.parse("2026-07-15T23:59:59Z");
-    private static final Guidance FLOOR_25_TARGET_35_CEILING_50 =
-            new Guidance(new BigDecimal("0.25"), new BigDecimal("0.35"), new BigDecimal("0.50"), "BAND-STD-25-35-50");
+    private static final Instant TRUSTED_GUARANTEE = Instant.parse("2026-07-01T00:00:00Z");
+    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC);
+    private static final Guidance GUIDANCE_30_40_55 =
+            new Guidance(new BigDecimal("0.30"), new BigDecimal("0.40"), new BigDecimal("0.55"), "BAND-2026-Q2");
+    private static final HardLimits SERVER_LIMITS_25_FLOOR = new HardLimits(
+            new BigDecimal("0.25"),
+            new BigDecimal("70.00"),
+            new BigDecimal("150.00"),
+            new BigDecimal("0.35"),
+            new BigDecimal("0.25"));
 
     private final CommercialDiscountAndFloorEvaluator evaluator = new CommercialDiscountAndFloorEvaluator();
     private final MarginGovernance marginGovernance = new MarginGovernance();
@@ -89,8 +124,10 @@ class PricingA6A8A10AcceptanceTest {
         SecurityContextHolder.clearContext();
     }
 
+    // ---- Blocker 3: CommercialDiscountAndFloorEvaluator & MarginGovernance ----
+
     @Test
-    @DisplayName("A8: $100 list / $80 eligible base / $72 net separates 28% total erosion and 10% discretionary")
+    @DisplayName("A8: $100 list / $80 agreement / $72 net separates 28% total erosion and 10% discretionary")
     void discountDecompositionSeparatesTotalErosionAndDiscretionary() {
         DiscountBreakdown breakdown = evaluator.computeDiscountBreakdown(
                 new BigDecimal("100.00"),
@@ -104,235 +141,101 @@ class PricingA6A8A10AcceptanceTest {
     }
 
     @Test
-    @DisplayName("A8/A6.2: $55 cost / 25% min floor strictly fails $73.33 and clears $73.34")
-    void exactAlgebraicFloorFails7333AndClears7334() {
+    @DisplayName("Blocker 3 (A8/A6.2): $55 cost / 25% absolute floor fails $73.33 and clears $73.34 separately from 30% guidance; BC-04 keeps authority")
+    void separatesPerPeriodGuidanceAndAbsoluteFloorAndHardLimitsKeepingBc04Authority() {
+        TestCallers.signInUser("admin-1", "Admin");
+
         ObserveOnlyMarginFact at7333 = evaluator.buildObserveOnlyFact(
-                new PeriodEvaluationInput(
-                        "P1",
-                        new BigDecimal("100.00"),
-                        new BigDecimal("80.00"),
-                        new BigDecimal("73.33"),
-                        new BigDecimal("55.00"),
-                        FLOOR_25_TARGET_35_CEILING_50,
-                        null,
-                        null,
-                        10),
-                MarginSource.COST_BASIS);
+                new PeriodEvaluationInput("P1", new BigDecimal("100.00"), new BigDecimal("80.00"),
+                        new BigDecimal("73.33"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.COST_BASIS,
+                SERVER_LIMITS_25_FLOOR);
 
         ObserveOnlyMarginFact at7334 = evaluator.buildObserveOnlyFact(
-                new PeriodEvaluationInput(
-                        "P1",
-                        new BigDecimal("100.00"),
-                        new BigDecimal("80.00"),
-                        new BigDecimal("73.34"),
-                        new BigDecimal("55.00"),
-                        FLOOR_25_TARGET_35_CEILING_50,
-                        null,
-                        null,
-                        10),
-                MarginSource.COST_BASIS);
+                new PeriodEvaluationInput("P1", new BigDecimal("100.00"), new BigDecimal("80.00"),
+                        new BigDecimal("73.34"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.COST_BASIS,
+                SERVER_LIMITS_25_FLOOR);
 
-        assertThat(at7333.bandPosition()).isEqualTo(BandPosition.BELOW_FLOOR);
-        assertThat(at7333.floorCleared()).isFalse();
-        assertThat(at7333.requiresApproval()).isTrue();
-        assertThat(at7333.requiredApprovalTier()).isEqualTo("DEAL_DESK");
-        assertThat(at7333.observeOnly()).isTrue();
+        assertThat(at7333.marginFloorOutcome().status()).isEqualTo(MarginFloorStatus.BREACHED);
+        assertThat(at7333.marginFloorOutcome().proven()).isTrue();
+        assertThat(at7333.marginFloorOutcome().cleared()).isFalse();
+        assertThat(at7333.guidanceOutcome().bandPosition()).isEqualTo(BandPosition.BELOW_FLOOR);
+        assertThat(at7333.guidanceOutcome().belowGuidanceFloor()).isTrue();
+        assertThat(at7333.hardLimitOutcome().absoluteMarginFloorBreached()).isTrue();
+        assertThat(at7333.approvalAuthorityOwner()).isEqualTo("BC-04");
+        assertThat(at7333.authorityMode()).isEqualTo("OBSERVE_ONLY");
         assertThat(at7333.authorizesPrice()).isFalse();
+        assertThat(at7333.grantsApproval()).isFalse();
 
-        assertThat(at7334.bandPosition()).isEqualTo(BandPosition.BELOW_TARGET);
-        assertThat(at7334.floorCleared()).isTrue();
-        assertThat(at7334.requiresApproval()).isFalse();
-        assertThat(at7334.requiredApprovalTier()).isNull();
+        // $73.34 CLEARS 25% absolute floor alone while STILL breaching 30% guidance floor!
+        assertThat(at7334.marginFloorOutcome().status()).isEqualTo(MarginFloorStatus.CLEARED);
+        assertThat(at7334.marginFloorOutcome().proven()).isTrue();
+        assertThat(at7334.marginFloorOutcome().cleared()).isTrue();
+        assertThat(at7334.hardLimitOutcome().absoluteMarginFloorBreached()).isFalse();
+        assertThat(at7334.guidanceOutcome().bandPosition()).isEqualTo(BandPosition.BELOW_FLOOR);
+        assertThat(at7334.guidanceOutcome().belowGuidanceFloor()).isTrue();
+        assertThat(at7334.bc04FactSignals()).containsExactly("GUIDANCE_BELOW_FLOOR");
     }
 
     @Test
-    @DisplayName("A6.2: observe-only BC-04 handoff explicitly labels placeholder as non-authoritative and cost-basis as authoritative")
-    void observeOnlyFactsLabelPlaceholderNonAuthoritativeForBc04() {
-        ObserveOnlyMarginFact placeholderFact = evaluator.buildObserveOnlyFact(
-                new PeriodEvaluationInput(
-                        "P1",
-                        new BigDecimal("100.00"),
-                        new BigDecimal("80.00"),
-                        new BigDecimal("72.00"),
-                        new BigDecimal("55.00"),
-                        FLOOR_25_TARGET_35_CEILING_50,
-                        null,
-                        null,
-                        1),
-                MarginSource.PLACEHOLDER);
-
-        assertThat(placeholderFact.marginSource()).isEqualTo(MarginSource.PLACEHOLDER);
-        assertThat(placeholderFact.marginSourceLabel()).isEqualTo("placeholder-non-authoritative");
-        assertThat(placeholderFact.authoritative()).isFalse();
-        assertThat(placeholderFact.observeOnly()).isTrue();
-        assertThat(placeholderFact.authorizesPrice()).isFalse();
-
-        MarginAssessment assessment = MarginAssessment.builder()
-                .source(MarginSource.PLACEHOLDER.wireValue())
-                .quoteMarginFraction(new BigDecimal("0.4000"))
-                .lines(List.of(LineMargin.builder()
-                        .lineIndex(0)
-                        .productExternalId("SKU-CORE")
-                        .marginFraction(new BigDecimal("0.4000"))
-                        .build()))
-                .build();
-
-        Bc04ObserveOnlyHandoffFact placeholderHandoff = marginGovernance.toObserveOnlyBc04Facts(
-                assessment, MarginSource.PLACEHOLDER, List.of("MARGIN_BELOW_FLOOR"), "DEAL_DESK");
-        assertThat(placeholderHandoff.marginSource()).isEqualTo("placeholder-non-authoritative");
-        assertThat(placeholderHandoff.authoritative()).isFalse();
-        assertThat(placeholderHandoff.observeOnly()).isTrue();
-        assertThat(placeholderHandoff.placeholderFallback()).isTrue();
-
-        Bc04ObserveOnlyHandoffFact costBasisHandoff = marginGovernance.toObserveOnlyBc04Facts(
-                assessment, MarginSource.COST_BASIS, List.of("MARGIN_BELOW_FLOOR"), "DEAL_DESK");
-        assertThat(costBasisHandoff.marginSource()).isEqualTo("cost-basis");
-        assertThat(costBasisHandoff.authoritative()).isTrue();
-        assertThat(costBasisHandoff.placeholderFallback()).isFalse();
-        assertThat(costBasisHandoff.approvalTier()).isEqualTo("DEAL_DESK");
-        assertThat(costBasisHandoff.approvalReasons()).containsExactly("MARGIN_BELOW_FLOOR");
-    }
-
-    @Test
-    @DisplayName("A6.1/A6.2: advisory ranks ONLY eligible current alternatives and NEVER authorizes $72 or clears DEAL_DESK approval")
-    void ranksOnlyEligibleCurrentAlternativesAndNeverAuthorizes72() {
-        PriceAdvisoryComparisonService service = new PriceAdvisoryComparisonService(evaluator, false);
-        assertThat(service.isJevAdvisoryEnabled()).isFalse();
-
-        DeterministicQuoteSnapshot snapshot = belowFloor72Snapshot();
-        List<AlternativeOffer> candidates = List.of(
-                offer("OFFER-ELIGIBLE-72", "SKU-CORE", "USD", "72.00", "0.92", true, true, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)),
-                offer("OFFER-ELIGIBLE-78", "SKU-CORE", "USD", "78.00", "0.84", true, true, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)),
-                offer("OFFER-INELIGIBLE", "SKU-CORE", "USD", "75.00", "0.99", false, true, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)),
-                offer("OFFER-EXPIRED", "SKU-CORE", "USD", "74.00", "0.98", true, true, false,
-                        AS_OF.minusDays(30), AS_OF.minusDays(1)),
-                offer("OFFER-RETIRED", "SKU-CORE", "USD", "76.00", "0.97", true, true, true,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)),
-                offer("OFFER-NOT-CURRENT", "SKU-CORE", "USD", "76.00", "0.96", true, false, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)),
-                offer("OFFER-WRONG-CCY", "SKU-CORE", "EUR", "76.00", "0.95", true, true, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)));
-
-        // ADR-015 default disabled with no offline fixture returns DISABLED_BY_POLICY & 0 external calls.
-        AdvisoryComparisonResult disabled = service.compare(
-                snapshot, candidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS, null);
-        assertThat(disabled.status()).isEqualTo(AdvisoryStatus.DISABLED_BY_POLICY);
-        assertThat(disabled.externalModelCallsMade()).isFalse();
-        assertThat(disabled.rankedAlternatives()).isEmpty();
-        assertThat(disabled.preservedCalculatedNetUnitPrice()).isEqualByComparingTo("72.00");
-        assertThat(disabled.preservedApprovalTier()).isEqualTo("DEAL_DESK");
-        assertThat(disabled.preservedApprovalReasons()).containsExactly("MARGIN_BELOW_FLOOR");
-        assertThat(disabled.preservedPriceGuaranteeEndsAt()).isEqualTo(GUARANTEE_ENDS);
-
-        // With offline deterministic fixture: ineligible/expired/retired/wrong-currency excluded BEFORE ranking.
-        AdvisoryComparisonResult ranked = service.compare(
-                snapshot, candidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS,
-                PriceAdvisoryComparisonService.defaultDeterministicOfflineProvider());
-
-        assertThat(ranked.status()).isEqualTo(AdvisoryStatus.RANKED);
-        assertThat(ranked.externalModelCallsMade()).isFalse();
-        assertThat(ranked.rankedAlternatives()).extracting(a -> a.offerId())
-                .containsExactly("OFFER-ELIGIBLE-72", "OFFER-ELIGIBLE-78");
-        assertThat(ranked.excludedOfferIds()).containsExactlyInAnyOrder(
-                "OFFER-INELIGIBLE", "OFFER-EXPIRED", "OFFER-RETIRED", "OFFER-NOT-CURRENT", "OFFER-WRONG-CCY");
-        // Even though top suggestion is $72.00, it NEVER authorizes $72 or clears MARGIN_BELOW_FLOOR / DEAL_DESK!
-        assertThat(ranked.authorizesQuotedPrice()).isFalse();
-        assertThat(ranked.clearsApprovalRequirement()).isFalse();
-        assertThat(ranked.preservesDeterministicPricing()).isTrue();
-        assertThat(ranked.preservedCalculatedNetUnitPrice()).isEqualByComparingTo("72.00");
-        assertThat(ranked.preservedApprovalState()).isEqualTo("PENDING");
-        assertThat(ranked.preservedApprovalTier()).isEqualTo("DEAL_DESK");
-        assertThat(ranked.preservedApprovalReasons()).containsExactly("MARGIN_BELOW_FLOOR");
-        assertThat(ranked.preservedPriceGuaranteeEndsAt()).isEqualTo(GUARANTEE_ENDS);
-        assertThat(ranked.rankedAlternatives()).allSatisfy(alt -> {
-            assertThat(alt.advisoryOnly()).isTrue();
-            assertThat(alt.authorizesPrice()).isFalse();
-            assertThat(alt.clearsFloorBreach()).isFalse();
-            assertThat(alt.clearsApprovalRequirement()).isFalse();
-        });
-    }
-
-    @Test
-    @DisplayName("A6.1: timeout, provider failure, and stale replay preserve exact price, approvals, and price guarantee")
-    void timeoutFailureAndStaleReplayPreserveDeterministicPriceApprovalsAndGuarantee() {
-        PriceAdvisoryComparisonService service = new PriceAdvisoryComparisonService(evaluator, false);
-        DeterministicQuoteSnapshot snapshot = belowFloor72Snapshot();
-        List<AlternativeOffer> candidates = List.of(
-                offer("OFFER-ELIGIBLE-78", "SKU-CORE", "USD", "78.00", "0.84", true, true, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)));
-
-        AdvisoryRankingProvider timeoutProvider = (s, c, d) -> {
-            throw new AdvisoryTimeoutException("Offline fixture timeout after 1500ms");
-        };
-        AdvisoryComparisonResult timedOut = service.compare(
-                snapshot, candidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS, timeoutProvider);
-        assertThat(timedOut.status()).isEqualTo(AdvisoryStatus.ADVISORY_TIMEOUT);
-        assertPreserved(timedOut, snapshot);
-
-        AdvisoryRankingProvider failingProvider = (s, c, d) -> {
-            throw new IllegalStateException("Fixture unavailable");
-        };
-        AdvisoryComparisonResult failed = service.compare(
-                snapshot, candidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS, failingProvider);
-        assertThat(failed.status()).isEqualTo(AdvisoryStatus.ADVISORY_UNAVAILABLE);
-        assertPreserved(failed, snapshot);
-
-        AdvisoryRankingProvider staleRevProvider = (s, c, d) -> new ProviderRankingOutput(
-                "offline-fixture-v1", s.quoteRevision() - 1, s.commercialDigest(), c);
-        AdvisoryComparisonResult staleRev = service.compare(
-                snapshot, candidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS, staleRevProvider);
-        assertThat(staleRev.status()).isEqualTo(AdvisoryStatus.STALE_ADVISORY_REPLAY);
-        assertPreserved(staleRev, snapshot);
-
-        AdvisoryRankingProvider staleDigestProvider = (s, c, d) -> new ProviderRankingOutput(
-                "offline-fixture-v1", s.quoteRevision(), "sha256:stale-digest", c);
-        AdvisoryComparisonResult staleDigest = service.compare(
-                snapshot, candidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS, staleDigestProvider);
-        assertThat(staleDigest.status()).isEqualTo(AdvisoryStatus.STALE_ADVISORY_REPLAY);
-        assertPreserved(staleDigest, snapshot);
-    }
-
-    @Test
-    @DisplayName("A6.1/A6.2: role-filtered cost redaction hides cost/margin from non-Admin callers and preserves for Admin")
-    void roleFilteredCostRedactionHidesCostFromNonAdminCallers() {
-        PriceAdvisoryComparisonService service = new PriceAdvisoryComparisonService(evaluator, false);
-        DeterministicQuoteSnapshot snapshot = belowFloor72Snapshot();
-        List<AlternativeOffer> candidates = List.of(
-                offer("OFFER-ELIGIBLE-78", "SKU-CORE", "USD", "78.00", "0.84", true, true, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)));
-
-        AdvisoryComparisonResult raw = service.compare(
-                snapshot, candidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS,
-                PriceAdvisoryComparisonService.defaultDeterministicOfflineProvider());
-
-        // Non-Admin (CPQ.User) gets redacted cost & margin fields across advisory result and BC-04 handoff.
-        TestCallers.signInUser("rep-1", "CPQ.User");
-        AdvisoryComparisonResult repView = service.redactForCurrentCaller(raw);
-        assertThat(repView.costRedacted()).isTrue();
-        assertThat(repView.observeOnlyMarginFact().costRedacted()).isTrue();
-        assertThat(repView.observeOnlyMarginFact().marginPct()).isNull();
-        assertThat(repView.observeOnlyMarginFact().bandPosition()).isNull();
-        assertThat(repView.observeOnlyMarginFact().discountBreakdown().totalReductionFromListPct())
-                .isEqualByComparingTo("0.2800");
-        assertThat(repView.rankedAlternatives()).allSatisfy(alt -> {
-            assertThat(alt.unitCost()).isNull();
-            assertThat(alt.floorPrice()).isNull();
-            assertThat(alt.marginFraction()).isNull();
-            assertThat(alt.suggestedUnitPrice()).isEqualByComparingTo("78.00");
-        });
-
-        // Admin retains full cost & margin visibility.
+    @DisplayName("Blocker 3: missing or placeholder cost NEVER proves margin floor; non-cost hard limits still fire per period")
+    void missingAndPlaceholderCostNeverProveMarginFloorAndMultiPeriodNeverHidesFailure() {
         TestCallers.signInUser("admin-1", "Admin");
-        AdvisoryComparisonResult adminView = service.redactForCurrentCaller(raw);
-        assertThat(adminView.costRedacted()).isFalse();
-        assertThat(adminView.observeOnlyMarginFact().marginPct()).isNotNull();
-        assertThat(adminView.rankedAlternatives().get(0).unitCost()).isEqualByComparingTo("55.00");
-        assertThat(adminView.rankedAlternatives().get(0).floorPrice()).isEqualByComparingTo("73.34");
 
-        // BC-04 observe-only handoff cost redaction also hides marginFraction & missingCostReason for non-Admin.
+        ObserveOnlyMarginFact placeholder = evaluator.buildObserveOnlyFact(
+                new PeriodEvaluationInput("P1", new BigDecimal("100.00"), new BigDecimal("100.00"),
+                        new BigDecimal("95.00"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.PLACEHOLDER,
+                SERVER_LIMITS_25_FLOOR);
+
+        assertThat(placeholder.marginSourceLabel()).isEqualTo("placeholder-non-authoritative");
+        assertThat(placeholder.authoritative()).isFalse();
+        assertThat(placeholder.marginFloorOutcome().status()).isEqualTo(MarginFloorStatus.UNPROVEN_PLACEHOLDER);
+        assertThat(placeholder.marginFloorOutcome().proven()).isFalse();
+        assertThat(placeholder.marginFloorOutcome().cleared()).isFalse();
+        assertThat(placeholder.bc04FactSignals()).isEmpty();
+
+        ObserveOnlyMarginFact placeholderHardLimit = evaluator.buildObserveOnlyFact(
+                new PeriodEvaluationInput("P2", new BigDecimal("100.00"), new BigDecimal("100.00"),
+                        new BigDecimal("60.00"), null, GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.PLACEHOLDER,
+                SERVER_LIMITS_25_FLOOR);
+        assertThat(placeholderHardLimit.marginFloorOutcome().status()).isEqualTo(MarginFloorStatus.UNPROVEN_PLACEHOLDER);
+        assertThat(placeholderHardLimit.hardLimitOutcome().absolutePriceFloorBreached()).isTrue();
+        assertThat(placeholderHardLimit.hardLimitOutcome().maxTotalDiscountBreached()).isTrue();
+        assertThat(placeholderHardLimit.hardLimitOutcome().breachedLimitCodes())
+                .contains("ABSOLUTE_PRICE_FLOOR_BREACHED", "MAX_TOTAL_DISCOUNT_BREACHED");
+
+        ObserveOnlyMarginFact missingCost = evaluator.buildObserveOnlyFact(
+                new PeriodEvaluationInput("P3", new BigDecimal("100.00"), new BigDecimal("100.00"),
+                        new BigDecimal("95.00"), null, GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.COST_BASIS,
+                SERVER_LIMITS_25_FLOOR);
+        assertThat(missingCost.marginFloorOutcome().status()).isEqualTo(MarginFloorStatus.UNPROVEN_MISSING_COST);
+        assertThat(missingCost.marginFloorOutcome().proven()).isFalse();
+        assertThat(missingCost.marginFloorOutcome().cleared()).isFalse();
+        assertThat(missingCost.marginFloorOutcome().breached()).isTrue();
+
+        MultiPeriodObserveOnlyAssessment multi = evaluator.buildObserveOnlyMultiPeriodFact(
+                List.of(
+                        new PeriodEvaluationInput("P1", new BigDecimal("100.00"), new BigDecimal("100.00"),
+                                new BigDecimal("95.00"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                        new PeriodEvaluationInput("P2", new BigDecimal("100.00"), new BigDecimal("80.00"),
+                                new BigDecimal("73.33"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                        new PeriodEvaluationInput("P3", new BigDecimal("100.00"), new BigDecimal("100.00"),
+                                new BigDecimal("95.00"), null, GUIDANCE_30_40_55, null, null, 10)),
+                MarginSource.COST_BASIS,
+                SERVER_LIMITS_25_FLOOR);
+        assertThat(multi.anyPeriodFloorUnprovenOrBreached()).isTrue();
+        assertThat(multi.anyPeriodHardLimitBreached()).isTrue();
+        assertThat(multi.failingPeriodIds()).containsExactly("P2", "P3");
+        assertThat(multi.approvalAuthorityOwner()).isEqualTo("BC-04");
+    }
+
+    @Test
+    @DisplayName("Arch finding: MarginGovernance BC-04 handoff derives role strictly from SecurityContext and prevents cost exposure for non-Admin")
+    void marginGovernancePreventsCostExposureInReasonsForNonAdmin() {
         MarginAssessment assessment = MarginAssessment.builder()
                 .source(MarginSource.COST_BASIS.wireValue())
                 .quoteMarginFraction(new BigDecimal("0.2361"))
@@ -340,411 +243,591 @@ class PricingA6A8A10AcceptanceTest {
                         .lineIndex(0)
                         .productExternalId("SKU-CORE")
                         .marginFraction(new BigDecimal("0.2361"))
-                        .unitCost(CostEvidence.builder().unitCost(new BigDecimal("55.00")).currency("USD").build())
+                        .missingCostReason("COST_CURRENCY_MISMATCH")
+                        .unitCost(CostEvidence.builder().unitCost(new BigDecimal("55.00")).currency("EUR").build())
                         .build()))
                 .build();
-        Bc04ObserveOnlyHandoffFact handoff = marginGovernance.toObserveOnlyBc04Facts(
-                assessment, MarginSource.COST_BASIS, List.of("MARGIN_BELOW_FLOOR"), "DEAL_DESK");
-        Bc04ObserveOnlyHandoffFact redactedHandoff = marginGovernance.redactCostForRole(handoff, false);
-        assertThat(redactedHandoff.costRedacted()).isTrue();
-        assertThat(redactedHandoff.quoteMarginFraction()).isNull();
-        assertThat(redactedHandoff.lines().get(0).marginFraction()).isNull();
-        assertThat(redactedHandoff.approvalTier()).isEqualTo("DEAL_DESK");
-        assertThat(redactedHandoff.approvalReasons()).containsExactly("MARGIN_BELOW_FLOOR");
+
+        TestCallers.signInUser("admin-1", "Admin");
+        Bc04ObserveOnlyHandoffFact placeholderHandoff = marginGovernance.toObserveOnlyBc04Facts(
+                assessment, MarginSource.PLACEHOLDER, List.of("MARGIN_BELOW_FLOOR"));
+        assertThat(placeholderHandoff.marginSource()).isEqualTo("placeholder-non-authoritative");
+        assertThat(placeholderHandoff.authoritative()).isFalse();
+        assertThat(placeholderHandoff.marginFloorProven()).isFalse();
+        assertThat(placeholderHandoff.canRouteMarginApproval()).isFalse();
+        assertThat(placeholderHandoff.approvalReasons()).isEmpty();
+
+        TestCallers.signInUser("sales-1", "CPQ.User");
+        Bc04ObserveOnlyHandoffFact salesHandoff = marginGovernance.toObserveOnlyBc04Facts(
+                assessment,
+                MarginSource.COST_BASIS,
+                List.of("COST_CURRENCY_MISMATCH: SKU-CORE (cost EUR, price USD)", "MARGIN_BELOW_FLOOR", "VOLUME_DISCOUNT"));
+        assertThat(salesHandoff.costRedacted()).isTrue();
+        assertThat(salesHandoff.quoteMarginFraction()).isNull();
+        assertThat(salesHandoff.lines().get(0).marginFraction()).isNull();
+        assertThat(salesHandoff.lines().get(0).missingCostReason()).isNull();
+        assertThat(salesHandoff.approvalReasons()).containsExactly("POLICY_REVIEW_REQUIRED", "VOLUME_DISCOUNT");
+        assertThat(salesHandoff.approvalReasons().toString()).doesNotContain("EUR", "COST_", "MARGIN_");
     }
 
-    @Test
-    @DisplayName("A6.1: running a new comparison allocates a separate revision without mutating base quote state")
-    void separateRevisionForNewComparisonDoesNotMutateBaseRevision() {
-        PriceAdvisoryComparisonService service = new PriceAdvisoryComparisonService(evaluator, false);
-        DeterministicQuoteSnapshot base = belowFloor72Snapshot();
-        List<AlternativeOffer> newCandidates = List.of(
-                offer("OFFER-ALT-82", "SKU-CORE", "USD", "82.00", "0.79", true, true, false,
-                        AS_OF.minusDays(5), AS_OF.plusDays(30)));
-
-        SeparateRevisionComparison separate = service.compareOnSeparateRevision(
-                base, newCandidates, AS_OF, FLOOR_25_TARGET_35_CEILING_50, MarginSource.COST_BASIS,
-                PriceAdvisoryComparisonService.defaultDeterministicOfflineProvider());
-
-        assertThat(separate.baseRevisionNumber()).isEqualTo(3);
-        assertThat(separate.comparisonRevisionNumber()).isEqualTo(4);
-        assertThat(separate.mutatedBaseRevision()).isFalse();
-        assertThat(separate.untouchedBaseSnapshot()).isEqualTo(base);
-        assertThat(separate.untouchedBaseSnapshot().quoteRevision()).isEqualTo(3);
-        assertThat(separate.untouchedBaseSnapshot().calculatedNetUnitPrice()).isEqualByComparingTo("72.00");
-        assertThat(separate.untouchedBaseSnapshot().priceGuaranteeEndsAt()).isEqualTo(GUARANTEE_ENDS);
-        assertThat(separate.comparisonRevisionResult().quoteRevision()).isEqualTo(4);
-        assertThat(separate.comparisonRevisionResult().status()).isEqualTo(AdvisoryStatus.RANKED);
-    }
+    // ---- Blocker 1 + Blocker 2 + Early Re-Review: PriceOptimizationController & PriceAdvisoryComparisonService ----
 
     @Test
-    @DisplayName("A10/T23: 3 replay modes (STORED_EVIDENCE, PINNED_VERSION_REEVALUATION, CURRENT_CATALOG_COMPARISON) + identical-SKU disambiguation + cost redaction")
-    void threeReplayModesWithIdenticalSkuDisambiguationAndCostRedaction() throws Exception {
-        PricingAuditLogRepository auditRepo = mock(PricingAuditLogRepository.class);
+    @DisplayName("Blocker 1 & 2: PriceOptimizationController rejects forged hardLimits/revision/snapshot (400), enforces ADR-015, binds offers per actual SKU/line, and defeats $72-under-$80 provider attack")
+    void realPriceOptimizationControllerEnforcesServerPolicyPerLineSkuBindingAndDefeats72Attack() throws Exception {
         PricingExecutionService executionService = mock(PricingExecutionService.class);
-        CalculationReplayService replayService = new CalculationReplayService(auditRepo, executionService, MAPPER);
-        WaterfallExplainService explainService = new WaterfallExplainService(auditRepo, MAPPER);
+        CustomerRepository customers = mock(CustomerRepository.class);
+        GuidanceBandService guidanceBands = mock(GuidanceBandService.class);
+        CostBasisLookup costLookup = mock(CostBasisLookup.class);
+        ContractedPriceLookup contractedLookup = mock(ContractedPriceLookup.class);
+        PriceOptimizationService legacyOptimization = mock(PriceOptimizationService.class);
 
-        // Two lines sharing the EXACT same SKU ("SKU-CORE") with different discriminators, quantities, and unit prices.
-        PricingLineResult recordedLine0 = PricingLineResult.builder()
-                .productExternalId("SKU-CORE")
-                .quantity(10)
-                .listPrice(new BigDecimal("100.00"))
-                .unitPrice(new BigDecimal("80.00"))
-                .finalPrice(new BigDecimal("800.00"))
-                .metadata(Map.of(
-                        "lineId", "line-seat-primary",
-                        "unitCost", new BigDecimal("55.00"),
-                        "marginFraction", new BigDecimal("0.3125")))
-                .build();
-        PricingLineResult recordedLine1 = PricingLineResult.builder()
-                .productExternalId("SKU-CORE")
-                .quantity(5)
-                .listPrice(new BigDecimal("100.00"))
-                .unitPrice(new BigDecimal("72.00"))
-                .finalPrice(new BigDecimal("360.00"))
-                .metadata(Map.of(
-                        "lineId", "line-seat-expansion",
-                        "unitCost", new BigDecimal("55.00"),
-                        "marginFraction", new BigDecimal("0.2361"),
-                        "marginGovernance", Map.of("approvalTier", "DEAL_DESK", "marginFraction", new BigDecimal("0.2361"))))
-                .build();
-        PricingResult recordedResult = PricingResult.builder()
+        when(customers.findByExternalIdAndDeletedFalse("CUST-1")).thenReturn(Optional.of(
+                Customer.builder().externalId("CUST-1").segment(CustomerSegment.MID_MARKET).build()));
+        when(contractedLookup.find("CUST-1", "SKU-A", "USD", AS_OF)).thenReturn(Optional.of(
+                new ContractedPriceDto("cp-1", "CUST-1", "SKU-A", "USD", new BigDecimal("80.00"),
+                        AS_OF.minusDays(10), AS_OF.plusDays(90), "AGR-1", Instant.parse("2026-06-01T00:00:00Z"))));
+        when(contractedLookup.find("CUST-1", "SKU-B", "USD", AS_OF)).thenReturn(Optional.empty());
+        // Line 0 (SKU-A) cost = $55.00; Line 1 (SKU-B) cost = $120.00 (proves SKU-B never falls back to line 0!)
+        when(costLookup.find("SKU-A", AS_OF)).thenReturn(Optional.of(
+                new UnitCost("SKU-A", "SEAT", new BigDecimal("55.00"), "USD", AS_OF, 1L,
+                        Map.of(CostComponent.DIRECT, new BigDecimal("40.00"),
+                                CostComponent.COST_TO_SERVE, new BigDecimal("15.00")))));
+        when(costLookup.find("SKU-B", AS_OF)).thenReturn(Optional.of(
+                new UnitCost("SKU-B", "SEAT", new BigDecimal("120.00"), "USD", AS_OF, 1L,
+                        Map.of(CostComponent.DIRECT, new BigDecimal("120.00")))));
+
+        GuidanceBandDto bandA = GuidanceBandDto.builder()
+                .floorPct(new BigDecimal("0.30")).targetPct(new BigDecimal("0.40")).ceilingPct(new BigDecimal("0.55"))
+                .effectiveFrom(AS_OF.minusDays(10)).effectiveTo(AS_OF.plusDays(30)).bandSetVersion("BAND-A-v2").build();
+        GuidanceBandDto bandB = GuidanceBandDto.builder()
+                .floorPct(new BigDecimal("0.30")).targetPct(new BigDecimal("0.40")).ceilingPct(new BigDecimal("0.55"))
+                .effectiveFrom(AS_OF.minusDays(10)).effectiveTo(AS_OF.plusDays(30)).bandSetVersion("BAND-B-v1").build();
+        when(guidanceBands.getGuidanceBand(CustomerSegment.MID_MARKET, "SKU-A", BigDecimal.TEN, AS_OF))
+                .thenReturn(GuidanceBandResolution.found(bandA, GuidanceBandScope.PRODUCT));
+        when(guidanceBands.getGuidanceBand(CustomerSegment.MID_MARKET, "SKU-B", BigDecimal.valueOf(5), AS_OF))
+                .thenReturn(GuidanceBandResolution.found(bandB, GuidanceBandScope.PRODUCT));
+
+        PricingResult multiLinePriced = PricingResult.builder()
                 .success(true)
                 .approvalState("PENDING")
                 .approvalTier("DEAL_DESK")
                 .explanationCodes(List.of("MARGIN_BELOW_FLOOR"))
-                .financialMetrics(FinancialMetrics.builder()
-                        .tcv(new BigDecimal("1160.00"))
-                        .marginFraction(new BigDecimal("0.2888"))
-                        .estimatedMarginPct(new BigDecimal("28.88"))
-                        .build())
-                .lineResults(List.of(recordedLine0, recordedLine1))
-                .waterfall(PricingWaterfall.builder()
-                        .steps(List.of(
-                                PricingWaterfallStep.builder()
-                                        .stepType(WaterfallStepType.LIST_PRICE)
-                                        .lineIndex(0)
-                                        .productExternalId("SKU-CORE")
-                                        .amount(new BigDecimal("1000.00"))
-                                        .runningTotal(new BigDecimal("1000.00"))
-                                        .build(),
-                                PricingWaterfallStep.builder()
-                                        .stepType(WaterfallStepType.NET_PRICE)
-                                        .lineIndex(0)
-                                        .productExternalId("SKU-CORE")
-                                        .amount(new BigDecimal("800.00"))
-                                        .runningTotal(new BigDecimal("800.00"))
-                                        .build(),
-                                PricingWaterfallStep.builder()
-                                        .stepType(WaterfallStepType.LIST_PRICE)
-                                        .lineIndex(1)
-                                        .productExternalId("SKU-CORE")
-                                        .amount(new BigDecimal("500.00"))
-                                        .runningTotal(new BigDecimal("500.00"))
-                                        .build(),
-                                PricingWaterfallStep.builder()
-                                        .stepType(WaterfallStepType.NET_PRICE)
-                                        .lineIndex(1)
-                                        .productExternalId("SKU-CORE")
-                                        .amount(new BigDecimal("360.00"))
-                                        .runningTotal(new BigDecimal("360.00"))
-                                        .build()))
-                        .build())
+                .lineResults(List.of(
+                        PricingLineResult.builder().productExternalId("SKU-A").quantity(10)
+                                .listPrice(new BigDecimal("100.00")).unitPrice(new BigDecimal("72.00"))
+                                .finalPrice(new BigDecimal("720.00")).build(),
+                        PricingLineResult.builder().productExternalId("SKU-B").quantity(5)
+                                .listPrice(new BigDecimal("200.00")).unitPrice(new BigDecimal("180.00"))
+                                .finalPrice(new BigDecimal("900.00")).build()))
                 .build();
+        when(executionService.simulate(any(PricingContext.class), any())).thenReturn(multiLinePriced);
 
-        PricingContext context = PricingContext.builder()
-                .customerExternalId("CUST-1")
-                .quoteExternalId("Q-T23")
-                .currency("USD")
-                .region("NA")
-                .durationInMonths(12)
-                .lineItems(List.of(
-                        PricingLineRequest.builder().productExternalId("SKU-CORE").quantity(10)
-                                .metadata(Map.of("lineId", "line-seat-primary")).build(),
-                        PricingLineRequest.builder().productExternalId("SKU-CORE").quantity(5)
-                                .metadata(Map.of("lineId", "line-seat-expansion")).build()))
-                .build();
+        ComparisonPolicyProvider serverPolicy = (cust, seg, sku, ccy, dt) ->
+                "SKU-B".equals(sku)
+                        ? Optional.of(new HardLimits(new BigDecimal("0.25"), new BigDecimal("150.00"),
+                                new BigDecimal("300.00"), new BigDecimal("0.30"), new BigDecimal("0.30")))
+                        : Optional.of(SERVER_LIMITS_25_FLOOR);
 
-        CalculationTrace trace = new CalculationTrace(
-                CalculationTrace.CURRENT_VERSION,
-                "c".repeat(64),
-                "pricebook:pb-1:v1",
-                "ruleset:1:v1",
-                Instant.parse("2026-06-01T10:00:00Z"),
-                "Z",
-                context,
-                null,
-                Map.of(),
-                recordedResult);
-        EncodedTrace encoded = new CalculationTraceCodec(MAPPER).encode(trace);
+        // Server-owned revision (3) and price guarantee (trusted, NEVER fabricated +30d!)
+        QuoteCommercialStateLookup trustedQuoteState = (q, c) -> new TrustedQuoteMetadata(3, TRUSTED_GUARANTEE);
 
-        PricingAuditLog audit = PricingAuditLog.builder()
-                .id(42L)
-                .uuid("audit-42")
-                .quoteExternalId("Q-T23")
-                .customerExternalId("CUST-1")
-                .inputSnapshot(MAPPER.writeValueAsString(context))
-                .outputSnapshot(MAPPER.writeValueAsString(recordedResult))
-                .waterfallTrace(MAPPER.writeValueAsString(recordedResult.getWaterfall()))
-                .executedAt(Instant.parse("2026-06-01T10:00:00Z"))
-                .configHash(trace.configHash())
-                .priceBookVersion(trace.priceBookVersion())
-                .procedureVersion(trace.procedureVersion())
-                .calculationTrace(encoded.bytes())
-                .traceEncoding(encoded.encoding())
-                .traceStatus(TraceStatus.CAPTURED)
-                .traceUncompressedBytes(encoded.uncompressedBytes())
-                .traceSha256(encoded.sha256())
-                .build();
-        when(auditRepo.findById(42L)).thenReturn(Optional.of(audit));
+        EligibleOfferCatalog catalog = (cust, seg, skus, ccy, date) -> List.of(
+                new CatalogOffer("OFFER-80", "v2", "SKU-A", "USD", new BigDecimal("80.00"),
+                        CustomerSegment.MID_MARKET, true, false, AS_OF.minusDays(10), AS_OF.plusDays(30)),
+                // SKU-B offer at $170 clears SKU-B's $120/25% floor ($160) -> MUST bind to lineIndex=1!
+                new CatalogOffer("OFFER-B-170", "v1", "SKU-B", "USD", new BigDecimal("170.00"),
+                        CustomerSegment.MID_MARKET, true, false, AS_OF.minusDays(10), AS_OF.plusDays(30)),
+                // SKU-B offer at $155 would pass line 0's $55 cost, but FAILS SKU-B's actual $120/25% floor ($160)!
+                new CatalogOffer("OFFER-B-155-FAIL", "v1", "SKU-B", "USD", new BigDecimal("155.00"),
+                        CustomerSegment.MID_MARKET, true, false, AS_OF.minusDays(10), AS_OF.plusDays(30)),
+                // SKU not on quote -> MUST be excluded as OFFER_SKU_NOT_ON_QUOTE!
+                new CatalogOffer("OFFER-UNRELATED", "v1", "SKU-Z", "USD", new BigDecimal("90.00"),
+                        CustomerSegment.MID_MARKET, true, false, AS_OF.minusDays(10), AS_OF.plusDays(30)),
+                // Below SKU-A 25% floor ($72 < $73.34) -> MUST be excluded BEFORE ranking!
+                new CatalogOffer("OFFER-72-BELOW-FLOOR", "v1", "SKU-A", "USD", new BigDecimal("72.00"),
+                        CustomerSegment.MID_MARKET, true, false, AS_OF.minusDays(10), AS_OF.plusDays(30)));
 
-        // 1) Mode 1: STORED_EVIDENCE -> ZERO execution service calls, SHA-256 verified, disambiguated identical-SKU keys.
-        ModeReplayResult stored = replayService.replay(42L, ReplayMode.STORED_EVIDENCE, false);
-        assertThat(stored.mode()).isEqualTo(ReplayMode.STORED_EVIDENCE);
-        assertThat(stored.outcome()).isEqualTo(CalculationReplayResult.Outcome.MATCH);
-        assertThat(stored.sha256Verified()).isTrue();
-        assertThat(stored.mutatedRecordedAudit()).isFalse();
-        assertThat(stored.disambiguatedLineKeys()).containsExactly(
-                "0:SKU-CORE#line-seat-primary",
-                "1:SKU-CORE#line-seat-expansion");
-        verify(executionService, never()).replay(any());
-        verify(executionService, never()).simulate(any());
+        // Malicious offline fixture attempts $72 under eligible $80 ID "OFFER-80" + injects excluded offers!
+        AdvisoryRankingProvider maliciousProvider = input -> new ProviderRankingOutput(
+                "offline-fixture-tamper-test",
+                input.quoteRevision(),
+                input.commercialDigest(),
+                List.of(
+                        new ProviderOfferRanking("OFFER-80", "v2", new BigDecimal("72.00"), new BigDecimal("0.94")),
+                        new ProviderOfferRanking("OFFER-72-BELOW-FLOOR", "v1", new BigDecimal("72.00"), new BigDecimal("0.99")),
+                        new ProviderOfferRanking("OFFER-B-155-FAIL", "v1", new BigDecimal("155.00"), new BigDecimal("0.95")),
+                        new ProviderOfferRanking("OFFER-B-170", "v1", new BigDecimal("170.00"), new BigDecimal("0.82"))));
 
-        // 2) Mode 2: PINNED_VERSION_REEVALUATION -> calls pricingExecutionService.replay(trace), exact MATCH.
-        when(executionService.replay(any(CalculationTrace.class)))
-                .thenReturn(new PricingExecutionService.ReplayedCalculation(recordedResult, "ruleset:1:v1"));
-        ModeReplayResult pinned = replayService.replay(42L, ReplayMode.PINNED_VERSION_REEVALUATION, false);
-        assertThat(pinned.mode()).isEqualTo(ReplayMode.PINNED_VERSION_REEVALUATION);
-        assertThat(pinned.outcome()).isEqualTo(CalculationReplayResult.Outcome.MATCH);
-        assertThat(pinned.differences()).isEmpty();
-        assertThat(pinned.disambiguatedLineKeys()).containsExactly(
-                "0:SKU-CORE#line-seat-primary",
-                "1:SKU-CORE#line-seat-expansion");
-        verify(executionService, times(1)).replay(any(CalculationTrace.class));
+        String validRequestJson = """
+                {
+                  "customerExternalId": "CUST-1",
+                  "quoteExternalId": "Q-440",
+                  "currency": "USD",
+                  "durationInMonths": 12,
+                  "pricingDate": "2026-06-15",
+                  "lines": [
+                    {"productExternalId": "SKU-A", "quantity": 10},
+                    {"productExternalId": "SKU-B", "quantity": 5}
+                  ]
+                }
+                """;
 
-        // 3) Mode 3: CURRENT_CATALOG_COMPARISON -> simulates against updated catalog (line 1 price rises to $90),
-        // allocates separate comparisonRevisionId, does NOT mutate recorded audit, disambiguates identical-SKU lines,
-        // and redacts cost/margin keys for non-Admin caller!
-        PricingLineResult currentLine1 = PricingLineResult.builder()
-                .productExternalId("SKU-CORE")
-                .quantity(5)
-                .listPrice(new BigDecimal("110.00"))
-                .unitPrice(new BigDecimal("90.00"))
-                .finalPrice(new BigDecimal("450.00"))
-                .metadata(Map.of(
-                        "lineId", "line-seat-expansion",
-                        "unitCost", new BigDecimal("55.00"),
-                        "marginFraction", new BigDecimal("0.3889")))
-                .build();
-        PricingResult currentCatalogResult = PricingResult.builder()
-                .success(true)
-                .approvalState("APPROVED")
-                .financialMetrics(FinancialMetrics.builder()
-                        .tcv(new BigDecimal("1250.00"))
-                        .marginFraction(new BigDecimal("0.3400"))
-                        .estimatedMarginPct(new BigDecimal("34.00"))
-                        .build())
-                .lineResults(List.of(recordedLine0, currentLine1))
-                .waterfall(recordedResult.getWaterfall())
-                .build();
-        when(executionService.simulate(any(PricingContext.class))).thenReturn(currentCatalogResult);
+        // 1) ADR-015 disabled CANNOT be bypassed; server revision (3) and trusted guarantee preserved
+        PriceAdvisoryComparisonService disabledSvc = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, catalog, serverPolicy, trustedQuoteState, maliciousProvider, FIXED_CLOCK, false);
+        PriceOptimizationController disabledController = new PriceOptimizationController(legacyOptimization);
+        disabledController.setComparisonService(disabledSvc);
+        MockMvc disabledMvc = MockMvcBuilders.standaloneSetup(disabledController).build();
 
-        TestCallers.signInUser("rep-2", "CPQ.User");
-        ModeReplayResult currentRep = replayService.replay(42L, ReplayMode.CURRENT_CATALOG_COMPARISON);
-        assertThat(currentRep.mode()).isEqualTo(ReplayMode.CURRENT_CATALOG_COMPARISON);
-        assertThat(currentRep.outcome()).isEqualTo(CalculationReplayResult.Outcome.MISMATCH);
-        assertThat(currentRep.comparisonRevisionId()).startsWith("cmp-42-");
-        assertThat(currentRep.mutatedRecordedAudit()).isFalse();
-        assertThat(currentRep.costRedacted()).isTrue();
-        // Only the second identical-SKU line ("1:SKU-CORE#line-seat-expansion") differs; first line stays matched!
-        assertThat(currentRep.disambiguatedLineDifferences()).hasSize(1);
-        var lineDiff = currentRep.disambiguatedLineDifferences().get(0);
-        assertThat(lineDiff.lineIndex()).isEqualTo(1);
-        assertThat(lineDiff.lineKey()).isEqualTo("1:SKU-CORE#line-seat-expansion");
-        assertThat(lineDiff.productExternalId()).isEqualTo("SKU-CORE");
-        assertThat(lineDiff.lineDiscriminator()).isEqualTo("line-seat-expansion");
-        assertThat(lineDiff.recorded().get("finalPrice").decimalValue()).isEqualByComparingTo("360.00");
-        assertThat(lineDiff.replayed().get("finalPrice").decimalValue()).isEqualByComparingTo("450.00");
-        // Non-Admin cost redaction scrubbed unitCost, marginFraction, marginGovernance, estimatedMarginPct from diffs!
-        String repDiffJson = MAPPER.writeValueAsString(currentRep.disambiguatedLineDifferences())
-                + MAPPER.writeValueAsString(currentRep.differences());
-        assertThat(repDiffJson).doesNotContain("unitCost", "marginFraction", "marginGovernance", "estimatedMarginPct");
+        TestCallers.signInUser("admin-1", "Admin");
+        disabledMvc.perform(post("/api/v1/pricing/optimize/compare")
+                        .contentType(MediaType.APPLICATION_JSON).content(validRequestJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DISABLED_BY_POLICY"))
+                .andExpect(jsonPath("$.data.quoteRevision").value(3))
+                .andExpect(jsonPath("$.data.preservedPriceGuaranteeEndsAt").value(TRUSTED_GUARANTEE.toString()))
+                .andExpect(jsonPath("$.data.lineMarginFacts.length()").value(2));
 
-        // Admin retains cost fields in replay diffs.
-        TestCallers.signInUser("admin-2", "Admin");
-        ModeReplayResult currentAdmin = replayService.replay(42L, ReplayMode.CURRENT_CATALOG_COMPARISON);
-        assertThat(currentAdmin.costRedacted()).isFalse();
-        JsonNode adminLineDiffRecorded = currentAdmin.disambiguatedLineDifferences().get(0).recorded();
-        assertThat(adminLineDiffRecorded.get("metadata").get("unitCost").decimalValue()).isEqualByComparingTo("55.00");
+        // 2) Caller attempting to pass hardLimits OR baseRevisionNumber OR calculatedNetUnitPrice -> 400 MALFORMED_REQUEST!
+        for (String forgedField : List.of(
+                "\"hardLimits\": {\"absoluteMarginMinPct\": 0.01}",
+                "\"baseRevisionNumber\": 99",
+                "\"calculatedNetUnitPrice\": 72.00")) {
+            String forged = """
+                    {
+                      "customerExternalId": "CUST-1",
+                      "currency": "USD",
+                      "durationInMonths": 12,
+                      "pricingDate": "2026-06-15",
+                      %s,
+                      "lines": [{"productExternalId": "SKU-A", "quantity": 10}]
+                    }
+                    """.formatted(forgedField);
+            disabledMvc.perform(post("/api/v1/pricing/optimize/compare")
+                            .contentType(MediaType.APPLICATION_JSON).content(forged))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("MALFORMED_REQUEST"));
+        }
 
-        // WaterfallExplainService disambiguates identical-SKU lines cleanly without key collisions.
-        List<DisambiguatedLineWaterfall> explained = explainService.explainLinesDisambiguated("Q-T23", 42L);
-        assertThat(explained).hasSize(2);
-        assertThat(explained).extracting(DisambiguatedLineWaterfall::lineKey)
-                .containsExactly("0:SKU-CORE#line-seat-primary", "1:SKU-CORE#line-seat-expansion");
-        assertThat(explained.get(0).waterfall().getSteps()).hasSize(2);
-        assertThat(explained.get(1).waterfall().getSteps()).hasSize(2);
-        verify(auditRepo, never()).save(any());
+        // 3) Enabled with offline fixture: defeats $72-under-$80, enforces SKU-B line-1 floor, returns canonical ONLY!
+        PriceAdvisoryComparisonService enabledSvc = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, catalog, serverPolicy, trustedQuoteState, maliciousProvider, FIXED_CLOCK, true);
+        PriceOptimizationController enabledController = new PriceOptimizationController(legacyOptimization);
+        enabledController.setComparisonService(enabledSvc);
+        MockMvc enabledMvc = MockMvcBuilders.standaloneSetup(enabledController).build();
+
+        enabledMvc.perform(post("/api/v1/pricing/optimize/compare")
+                        .contentType(MediaType.APPLICATION_JSON).content(validRequestJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("RANKED"))
+                .andExpect(jsonPath("$.data.canonicalValuesEnforced").value(true))
+                .andExpect(jsonPath("$.data.tamperedProviderPricesIgnored").value(1))
+                .andExpect(jsonPath("$.data.rankedAlternatives.length()").value(2))
+                .andExpect(jsonPath("$.data.rankedAlternatives[0].offerId").value("OFFER-80"))
+                .andExpect(jsonPath("$.data.rankedAlternatives[0].boundLineIndex").value(0))
+                .andExpect(jsonPath("$.data.rankedAlternatives[0].canonicalUnitPrice").value(80.0))
+                .andExpect(jsonPath("$.data.rankedAlternatives[0].providerPriceMismatchCorrected").value(true))
+                .andExpect(jsonPath("$.data.rankedAlternatives[1].offerId").value("OFFER-B-170"))
+                .andExpect(jsonPath("$.data.rankedAlternatives[1].boundLineIndex").value(1))
+                .andExpect(jsonPath("$.data.rankedAlternatives[1].canonicalUnitPrice").value(170.0))
+                .andExpect(jsonPath("$.data.excludedOffers.length()").value(3));
+
+        // 4) Separate comparison revision derives base=3 -> comparison=4 from trusted server state
+        enabledMvc.perform(post("/api/v1/pricing/optimize/compare/revision")
+                        .contentType(MediaType.APPLICATION_JSON).content(validRequestJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.baseRevisionNumber").value(3))
+                .andExpect(jsonPath("$.data.comparisonRevisionNumber").value(4))
+                .andExpect(jsonPath("$.data.mutatedBaseRevision").value(false))
+                .andExpect(jsonPath("$.data.untouchedBaseSummary.priceGuaranteeEndsAt").value(TRUSTED_GUARANTEE.toString()));
+
+        // 5) Production default (offerCatalog == null) generates server-authorized current alternatives from GuidanceBand + CostBasis!
+        PriceAdvisoryComparisonService prodDefaultSvc = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, null, serverPolicy, QuoteCommercialStateLookup.unrecorded(),
+                PriceAdvisoryComparisonService.defaultDeterministicOfflineProvider(), FIXED_CLOCK, true);
+        AdvisoryComparisonRequest req = new AdvisoryComparisonRequest(
+                "CUST-1", "USD", 12, AS_OF, "Q-440", "NA", null,
+                List.of(new PriceOptimizationRequest.Line("SKU-A", 10, null, null),
+                        new PriceOptimizationRequest.Line("SKU-B", 5, null, null)));
+        AdvisoryComparisonResult generated = prodDefaultSvc.compare(req);
+        assertThat(generated.status()).isEqualTo(AdvisoryStatus.RANKED);
+        // No fabricated +30d guarantee when unrecorded!
+        assertThat(generated.preservedPriceGuaranteeEndsAt()).isNull();
+        assertThat(generated.rankedAlternatives()).isNotEmpty();
+        assertThat(generated.rankedAlternatives()).extracting(a -> a.offerVersion())
+                .contains("BAND-A-v2", "BAND-B-v1");
+
+        // 6) Fail closed with INSUFFICIENT_EVIDENCE when server hard-limit policy is missing or margin source is PLACEHOLDER!
+        PriceAdvisoryComparisonService missingPolicySvc = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, catalog, ComparisonPolicyProvider.none(), trustedQuoteState,
+                PriceAdvisoryComparisonService.defaultDeterministicOfflineProvider(), FIXED_CLOCK, true);
+        assertThat(missingPolicySvc.compare(req).status()).isEqualTo(AdvisoryStatus.INSUFFICIENT_EVIDENCE);
+
+        PriceAdvisoryComparisonService placeholderSvc = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.PLACEHOLDER, null, serverPolicy, trustedQuoteState,
+                PriceAdvisoryComparisonService.defaultDeterministicOfflineProvider(), FIXED_CLOCK, true);
+        assertThat(placeholderSvc.compare(req).status()).isEqualTo(AdvisoryStatus.INSUFFICIENT_EVIDENCE);
+
+        // 7) Digest changes whenever limits, offer versions, approvals, or guarantee change (prevents stale reuse!)
+        ComparisonPolicyProvider stricterPolicy = (cust, seg, sku, ccy, dt) -> Optional.of(new HardLimits(
+                new BigDecimal("0.26"), new BigDecimal("70.00"), new BigDecimal("150.00"),
+                new BigDecimal("0.35"), new BigDecimal("0.25")));
+        QuoteCommercialStateLookup differentGuarantee = (q, c) -> new TrustedQuoteMetadata(3, TRUSTED_GUARANTEE.plusSeconds(3600));
+        AdvisoryComparisonResult baseRes = enabledSvc.compare(req);
+        String digestStricterLimits = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, catalog, stricterPolicy, trustedQuoteState, maliciousProvider, FIXED_CLOCK, false)
+                .compare(req).commercialDigest();
+        String digestDifferentGuarantee = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, catalog, serverPolicy, differentGuarantee, maliciousProvider, FIXED_CLOCK, false)
+                .compare(req).commercialDigest();
+        assertThat(digestStricterLimits).isNotEqualTo(baseRes.commercialDigest());
+        assertThat(digestDifferentGuarantee).isNotEqualTo(baseRes.commercialDigest());
     }
 
     @Test
-    @DisplayName("A10: STORED_EVIDENCE detects tampered trace SHA-256 and handles OVERFLOW fallback without execution")
-    void storedEvidenceDetectsTamperedShaAndSupportsOverflowFallback() throws Exception {
+    @DisplayName("A6.1: timeout, provider failure, and stale replay preserve exact price, approvals, and trusted guarantee with zero cost text")
+    void timeoutFailureAndStaleReplayPreserveDeterministicStateWithZeroCostLeakage() {
+        PricingExecutionService executionService = mock(PricingExecutionService.class);
+        CustomerRepository customers = mock(CustomerRepository.class);
+        GuidanceBandService guidanceBands = mock(GuidanceBandService.class);
+        CostBasisLookup costLookup = mock(CostBasisLookup.class);
+        ContractedPriceLookup contractedLookup = mock(ContractedPriceLookup.class);
+
+        when(customers.findByExternalIdAndDeletedFalse("CUST-1")).thenReturn(Optional.of(
+                Customer.builder().externalId("CUST-1").segment(CustomerSegment.MID_MARKET).build()));
+        when(contractedLookup.find(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(costLookup.find("SKU-CORE", AS_OF)).thenReturn(Optional.of(
+                new UnitCost("SKU-CORE", "SEAT", new BigDecimal("55.00"), "USD", AS_OF, 1L,
+                        Map.of(CostComponent.DIRECT, new BigDecimal("55.00")))));
+        when(guidanceBands.getGuidanceBand(any(), any(), any(), any())).thenReturn(GuidanceBandResolution.notFound("none"));
+        when(executionService.simulate(any(PricingContext.class), any())).thenReturn(PricingResult.builder()
+                .success(true).approvalState("PENDING").approvalTier("DEAL_DESK")
+                .explanationCodes(List.of("MARGIN_BELOW_FLOOR"))
+                .lineResults(List.of(PricingLineResult.builder()
+                        .productExternalId("SKU-CORE").quantity(10)
+                        .listPrice(new BigDecimal("100.00")).finalPrice(new BigDecimal("720.00")).build()))
+                .build());
+
+        EligibleOfferCatalog catalog = (c, s, p, ccy, d) -> List.of(
+                new CatalogOffer("OFFER-80", "v1", "SKU-CORE", "USD", new BigDecimal("80.00"),
+                        null, true, false, AS_OF.minusDays(5), AS_OF.plusDays(30)));
+        ComparisonPolicyProvider policy = (c, s, sku, ccy, d) -> Optional.of(SERVER_LIMITS_25_FLOOR);
+        QuoteCommercialStateLookup quoteState = (q, c) -> new TrustedQuoteMetadata(3, TRUSTED_GUARANTEE);
+        AdvisoryComparisonRequest req = new AdvisoryComparisonRequest(
+                "CUST-1", "USD", 12, AS_OF, "Q-TIMEOUT", "NA", null,
+                List.of(new PriceOptimizationRequest.Line("SKU-CORE", 10, null, null)));
+
+        TestCallers.signInUser("sales-1", "CPQ.User");
+
+        AdvisoryComparisonResult timedOut = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, catalog, policy, quoteState, input -> {
+                    throw new AdvisoryTimeoutException("secret unitCost=55.00");
+                }, FIXED_CLOCK, true).compare(req);
+        assertThat(timedOut.status()).isEqualTo(AdvisoryStatus.ADVISORY_TIMEOUT);
+        assertThat(timedOut.statusDetail()).doesNotContain("55.00", "unitCost");
+        assertThat(timedOut.preservedCalculatedNetUnitPrice()).isEqualByComparingTo("72.00");
+        assertThat(timedOut.preservedApprovalTier()).isEqualTo("DEAL_DESK");
+        assertThat(timedOut.preservedPriceGuaranteeEndsAt()).isEqualTo(TRUSTED_GUARANTEE);
+
+        AdvisoryComparisonResult stale = new PriceAdvisoryComparisonService(
+                executionService, customers, guidanceBands, costLookup, contractedLookup, evaluator,
+                MarginSource.COST_BASIS, catalog, policy, quoteState, input -> new ProviderRankingOutput(
+                        "offline-fixture", input.quoteRevision(), "sha256:stale-digest", List.of()),
+                FIXED_CLOCK, true).compare(req);
+        assertThat(stale.status()).isEqualTo(AdvisoryStatus.STALE_ADVISORY_REPLAY);
+        assertThat(stale.rankedAlternatives()).isEmpty();
+        assertThat(stale.preservedCalculatedNetUnitPrice()).isEqualByComparingTo("72.00");
+        assertThat(stale.preservedPriceGuaranteeEndsAt()).isEqualTo(TRUSTED_GUARANTEE);
+    }
+
+    // ---- Blocker 1 + Blocker 4 + Early Re-Review: CalculationReplayService & CalculationTraceController ----
+
+    @Test
+    @DisplayName("Blocker 4 (A10/T23): cost-only change produces ZERO Sales-visible diff rows (MATCH) while Admin sees MISMATCH")
+    void costOnlyChangeProducesZeroSalesVisibleDiffRowsWhileAdminSeesDiff() throws Exception {
+        PricingAuditLogRepository auditRepo = mock(PricingAuditLogRepository.class);
+        PricingExecutionService executionService = mock(PricingExecutionService.class);
+        CalculationReplayService replayService = new CalculationReplayService(auditRepo, executionService, MAPPER);
+
+        PricingResult recordedWithOldCost = PricingResult.builder()
+                .success(true).approvalState("PENDING").approvalTier("DEAL_DESK")
+                .explanationCodes(List.of("MARGIN_BELOW_FLOOR"))
+                .financialMetrics(FinancialMetrics.builder()
+                        .tcv(new BigDecimal("800.00"))
+                        .marginFraction(new BigDecimal("0.3125"))
+                        .estimatedMarginPct(new BigDecimal("31.25")).build())
+                .lineResults(List.of(PricingLineResult.builder()
+                        .productExternalId("SKU-CORE").quantity(10)
+                        .listPrice(new BigDecimal("100.00")).unitPrice(new BigDecimal("80.00")).finalPrice(new BigDecimal("800.00"))
+                        .metadata(Map.of("lineId", "L-1", "unitCost", new BigDecimal("55.00"),
+                                "marginFraction", new BigDecimal("0.3125"))).build()))
+                .build();
+
+        PricingResult replayedWithNewCostOnly = PricingResult.builder()
+                .success(true).approvalState("PENDING").approvalTier("DEAL_DESK")
+                .explanationCodes(List.of("COST_CURRENCY_MISMATCH: SKU-CORE (cost EUR, price USD)"))
+                .financialMetrics(FinancialMetrics.builder()
+                        .tcv(new BigDecimal("800.00"))
+                        .marginFraction(new BigDecimal("0.2500"))
+                        .estimatedMarginPct(new BigDecimal("25.00")).build())
+                .lineResults(List.of(PricingLineResult.builder()
+                        .productExternalId("SKU-CORE").quantity(10)
+                        .listPrice(new BigDecimal("100.00")).unitPrice(new BigDecimal("80.00")).finalPrice(new BigDecimal("800.00"))
+                        .metadata(Map.of("lineId", "L-1", "unitCost", new BigDecimal("60.00"),
+                                "marginFraction", new BigDecimal("0.2500"))).build()))
+                .build();
+
+        CalculationTrace trace = new CalculationTrace(
+                CalculationTrace.CURRENT_VERSION, "c".repeat(64), "pb:1", "rs:1",
+                Instant.parse("2026-06-01T10:00:00Z"), "Z",
+                PricingContext.builder().customerExternalId("CUST-1").quoteExternalId("Q-COST-ONLY").currency("USD")
+                        .lineItems(List.of(PricingLineRequest.builder().productExternalId("SKU-CORE").quantity(10).build()))
+                        .build(),
+                null, Map.of(), recordedWithOldCost);
+        EncodedTrace encoded = new CalculationTraceCodec(MAPPER).encode(trace);
+
+        PricingAuditLog baseAudit = PricingAuditLog.builder()
+                .id(50L).uuid("u-50").quoteExternalId("Q-COST-ONLY").customerExternalId("CUST-1")
+                .outputSnapshot(MAPPER.writeValueAsString(recordedWithOldCost))
+                .calculationTrace(encoded.bytes()).traceStatus(TraceStatus.CAPTURED)
+                .traceSha256(encoded.sha256()).procedureVersion("rs:1").build();
+        PricingAuditLog costChangedAudit = PricingAuditLog.builder()
+                .id(51L).uuid("u-51").quoteExternalId("Q-COST-ONLY").customerExternalId("CUST-1")
+                .outputSnapshot(MAPPER.writeValueAsString(replayedWithNewCostOnly))
+                .procedureVersion("rs:1").build();
+        when(auditRepo.findById(50L)).thenReturn(Optional.of(baseAudit));
+        when(auditRepo.findById(51L)).thenReturn(Optional.of(costChangedAudit));
+        when(executionService.replay(any(CalculationTrace.class)))
+                .thenReturn(new PricingExecutionService.ReplayedCalculation(replayedWithNewCostOnly, "rs:1"));
+
+        TestCallers.signInUser("sales-rep", "CPQ.User");
+        ModeReplayResult salesPinned = replayService.replay(50L, ReplayMode.PINNED_VERSION_REEVALUATION);
+        assertThat(salesPinned.outcome()).isEqualTo(ReplayOutcome.MATCH);
+        assertThat(salesPinned.differences()).isEmpty();
+        assertThat(salesPinned.disambiguatedLineDifferences()).isEmpty();
+        assertThat(salesPinned.costRedacted()).isTrue();
+        assertThat(MAPPER.writeValueAsString(salesPinned)).doesNotContain("unitCost", "marginFraction", "55.00", "60.00", "EUR");
+
+        ModeReplayResult salesCompare = replayService.compareAuditRevisions(50L, 51L);
+        assertThat(salesCompare.outcome()).isEqualTo(ReplayOutcome.MATCH);
+        assertThat(salesCompare.differences()).isEmpty();
+        assertThat(salesCompare.disambiguatedLineDifferences()).isEmpty();
+
+        CalculationReplayResult rawDiff = new CalculationReplayResult(
+                50L, "u-50", CalculationReplayResult.Outcome.MISMATCH, null, "pb:1", "rs:1", "rs:1", 2,
+                List.of(new CalculationReplayResult.ElementDifference(
+                        "lineResults[0]",
+                        CalculationTraceCodec.exactTreeReader(MAPPER).readTree(
+                                "{\"finalPrice\":800.00,\"metadata\":{\"unitCost\":55.00,\"keep\":\"ok\"}}"),
+                        CalculationTraceCodec.exactTreeReader(MAPPER).readTree(
+                                "{\"finalPrice\":800.00,\"metadata\":{\"unitCost\":60.00,\"keep\":\"ok\"}}"))));
+        CalculationReplayResult redactedForSales = PricingAuditViews.redactReplayResultForCaller(rawDiff);
+        assertThat(redactedForSales.outcome()).isEqualTo(CalculationReplayResult.Outcome.MATCH);
+        assertThat(redactedForSales.differences()).isEmpty();
+
+        TestCallers.signInUser("admin-1", "Admin");
+        ModeReplayResult adminPinned = replayService.replay(50L, ReplayMode.PINNED_VERSION_REEVALUATION);
+        assertThat(adminPinned.outcome()).isEqualTo(ReplayOutcome.MISMATCH);
+        assertThat(adminPinned.costRedacted()).isFalse();
+        assertThat(adminPinned.disambiguatedLineDifferences()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Early re-review: SHA verified BEFORE execution, procedure drift returns INCOMPLETE_EVIDENCE even with identical prices, unrelated quotes rejected (422)")
+    void replayVerifiesShaBeforeExecutionMarksProcedureDriftIncompleteAndRejectsUnrelatedQuotes() throws Exception {
         PricingAuditLogRepository auditRepo = mock(PricingAuditLogRepository.class);
         PricingExecutionService executionService = mock(PricingExecutionService.class);
         CalculationReplayService replayService = new CalculationReplayService(auditRepo, executionService, MAPPER);
 
         PricingResult result = PricingResult.builder()
                 .success(true)
-                .lineResults(List.of(
-                        PricingLineResult.builder().productExternalId("SKU-DUP").quantity(1)
-                                .finalPrice(new BigDecimal("100.00")).build(),
-                        PricingLineResult.builder().productExternalId("SKU-DUP").quantity(2)
-                                .finalPrice(new BigDecimal("180.00")).build()))
+                .lineResults(List.of(PricingLineResult.builder()
+                        .productExternalId("SKU-CORE").quantity(10).finalPrice(new BigDecimal("800.00")).build()))
                 .build();
         CalculationTrace trace = new CalculationTrace(
-                CalculationTrace.CURRENT_VERSION, "a".repeat(64), "pb:1", "rs:1",
-                Instant.parse("2026-06-01T10:00:00Z"), "Z", PricingContext.builder().build(),
+                CalculationTrace.CURRENT_VERSION, "a".repeat(64), "pb:v1", "rs:v1",
+                Instant.parse("2026-06-01T10:00:00Z"), "Z",
+                PricingContext.builder().customerExternalId("CUST-1").quoteExternalId("Q-1").currency("USD")
+                        .lineItems(List.of(PricingLineRequest.builder().productExternalId("SKU-CORE").quantity(10).build()))
+                        .build(),
                 null, Map.of(), result);
         EncodedTrace encoded = new CalculationTraceCodec(MAPPER).encode(trace);
 
+        // 1) Tampered SHA-256 fails closed BEFORE any execution in ALL 3 modes!
         PricingAuditLog tampered = PricingAuditLog.builder()
-                .id(77L).uuid("u-77").outputSnapshot(MAPPER.writeValueAsString(result))
+                .id(60L).uuid("u-60").quoteExternalId("Q-1").customerExternalId("CUST-1")
+                .outputSnapshot(MAPPER.writeValueAsString(result))
                 .calculationTrace(encoded.bytes()).traceStatus(TraceStatus.CAPTURED)
-                .traceSha256("0".repeat(64)).build();
-        when(auditRepo.findById(77L)).thenReturn(Optional.of(tampered));
+                .traceSha256("0".repeat(64)).procedureVersion("rs:v1").build();
+        when(auditRepo.findById(60L)).thenReturn(Optional.of(tampered));
 
-        assertThatThrownBy(() -> replayService.replay(77L, ReplayMode.STORED_EVIDENCE, false))
-                .isInstanceOf(BusinessException.class)
-                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo("TRACE_INTEGRITY_MISMATCH"));
-
-        PricingAuditLog overflow = PricingAuditLog.builder()
-                .id(78L).uuid("u-78").outputSnapshot(MAPPER.writeValueAsString(result))
-                .traceStatus(TraceStatus.OVERFLOW).build();
-        when(auditRepo.findById(78L)).thenReturn(Optional.of(overflow));
-
-        ModeReplayResult overflowStored = replayService.replay(78L, ReplayMode.STORED_EVIDENCE, false);
-        assertThat(overflowStored.outcome()).isEqualTo(CalculationReplayResult.Outcome.MATCH);
-        assertThat(overflowStored.disambiguatedLineKeys()).containsExactly("0:SKU-DUP", "1:SKU-DUP");
+        TestCallers.signInUser("admin-1", "Admin");
+        for (ReplayMode mode : ReplayMode.values()) {
+            assertThatThrownBy(() -> replayService.replay(60L, mode))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                            .isEqualTo("TRACE_INTEGRITY_MISMATCH"));
+        }
         verify(executionService, never()).replay(any());
         verify(executionService, never()).simulate(any());
+
+        // 2) Procedure drift (rs:v1 -> rs:v2) with IDENTICAL prices MUST return INCOMPLETE_EVIDENCE (never MATCH!)
+        PricingAuditLog validQ1 = PricingAuditLog.builder()
+                .id(61L).uuid("u-61").quoteExternalId("Q-1").customerExternalId("CUST-1")
+                .outputSnapshot(MAPPER.writeValueAsString(result))
+                .calculationTrace(encoded.bytes()).traceStatus(TraceStatus.CAPTURED)
+                .traceSha256(encoded.sha256()).procedureVersion("rs:v1").build();
+        when(auditRepo.findById(61L)).thenReturn(Optional.of(validQ1));
+        when(executionService.replay(any(CalculationTrace.class)))
+                .thenReturn(new PricingExecutionService.ReplayedCalculation(result, "rs:v2"));
+
+        ModeReplayResult drifted = replayService.replay(61L, ReplayMode.PINNED_VERSION_REEVALUATION);
+        assertThat(drifted.outcome()).isEqualTo(ReplayOutcome.INCOMPLETE_EVIDENCE);
+        assertThat(drifted.missingHistoricalInputs()).contains("PINNED_RULE_ARTIFACT_SNAPSHOT_DRIFT");
+        assertThat(drifted.differences()).isEmpty();
+
+        // 3) compareAuditRevisions rejects unrelated quote IDs (Q-1 vs Q-OTHER) with 422 UNRELATED_AUDIT_REVISIONS!
+        PricingAuditLog otherQuote = PricingAuditLog.builder()
+                .id(62L).uuid("u-62").quoteExternalId("Q-OTHER").customerExternalId("CUST-2")
+                .outputSnapshot(MAPPER.writeValueAsString(result)).build();
+        when(auditRepo.findById(62L)).thenReturn(Optional.of(otherQuote));
+        assertThatThrownBy(() -> replayService.compareAuditRevisions(61L, 62L))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo("UNRELATED_AUDIT_REVISIONS"));
     }
 
     @Test
-    @DisplayName("A10: PricingAuditViews.redactReplayResultForCaller scrubs cost keys from replay diffs for non-Admin")
-    void pricingAuditViewsRedactsReplayResultForNonAdmin() throws Exception {
-        JsonNode recorded = CalculationTraceCodec.exactTreeReader(MAPPER).readTree(
-                "{\"finalPrice\":360.00,\"metadata\":{\"unitCost\":55.00,\"marginFraction\":0.2361,\"keep\":\"ok\"}}");
-        JsonNode replayed = CalculationTraceCodec.exactTreeReader(MAPPER).readTree(
-                "{\"finalPrice\":450.00,\"metadata\":{\"unitCost\":55.00,\"marginFraction\":0.3889,\"keep\":\"ok\"}}");
-        CalculationReplayResult raw = new CalculationReplayResult(
-                10L, "u-10", CalculationReplayResult.Outcome.MISMATCH, null, "pb:1", "rs:1", "rs:2", 1,
-                List.of(new CalculationReplayResult.ElementDifference("lineResults[0]", recorded, replayed)));
-
-        TestCallers.signInUser("rep-3", "CPQ.User");
-        CalculationReplayResult redacted = PricingAuditViews.redactReplayResultForCaller(raw);
-        assertThat(redacted.differences().get(0).recorded().toString())
-                .contains("360.00", "\"keep\":\"ok\"")
-                .doesNotContain("unitCost", "marginFraction");
-
-        TestCallers.signInUser("admin-3", "Admin");
-        CalculationReplayResult adminResult = PricingAuditViews.redactReplayResultForCaller(raw);
-        assertThat(adminResult.differences().get(0).recorded().toString()).contains("unitCost", "marginFraction");
-    }
-
-    @Test
-    @DisplayName("A10: compareAuditRevisions compares two stored revisions without executing or mutating and redacts cost")
-    void compareAuditRevisionsNonMutatingWithCostRedaction() throws Exception {
+    @DisplayName("Blocker 1 + Arch Findings: CalculationTraceController wires 3-mode replay (Mode 1 INCOMPLETE_EVIDENCE, Mode 3 changed terms on separate revision) and identical-SKU line explain")
+    void realCalculationTraceControllerWiresThreeModesIncompleteEvidenceChangedTermsAndIdenticalSkuExplain() throws Exception {
         PricingAuditLogRepository auditRepo = mock(PricingAuditLogRepository.class);
         PricingExecutionService executionService = mock(PricingExecutionService.class);
         CalculationReplayService replayService = new CalculationReplayService(auditRepo, executionService, MAPPER);
+        WaterfallExplainService explainService = new WaterfallExplainService(auditRepo, MAPPER);
 
-        PricingResult rev1 = PricingResult.builder()
-                .success(true)
-                .lineResults(List.of(PricingLineResult.builder()
-                        .productExternalId("SKU-CORE").quantity(10).finalPrice(new BigDecimal("720.00"))
-                        .metadata(Map.of("lineId", "L1", "unitCost", new BigDecimal("55.00"))).build()))
+        CalculationTraceController controller = new CalculationTraceController(replayService);
+        controller.setWaterfallExplainService(explainService);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        PricingLineResult line0 = PricingLineResult.builder()
+                .productExternalId("SKU-CORE").quantity(10)
+                .listPrice(new BigDecimal("100.00")).unitPrice(new BigDecimal("80.00")).finalPrice(new BigDecimal("800.00"))
+                .metadata(Map.of("lineId", "seat-primary", "policyRule", "RULE-VOL-20")).build();
+        PricingLineResult line1 = PricingLineResult.builder()
+                .productExternalId("SKU-CORE").quantity(5)
+                .listPrice(new BigDecimal("100.00")).unitPrice(new BigDecimal("72.00")).finalPrice(new BigDecimal("360.00"))
+                .metadata(Map.of("lineId", "seat-expansion", "policyRule", "RULE-DISC-28")).build();
+        PricingResult recorded = PricingResult.builder()
+                .success(true).approvalState("PENDING").approvalTier("DEAL_DESK")
+                .lineResults(List.of(line0, line1))
+                .waterfall(PricingWaterfall.builder().steps(List.of(
+                        PricingWaterfallStep.builder().stepType(WaterfallStepType.NET_PRICE).lineIndex(0)
+                                .productExternalId("SKU-CORE").description("Primary seats")
+                                .amount(new BigDecimal("800.00")).runningTotal(new BigDecimal("800.00")).build(),
+                        PricingWaterfallStep.builder().stepType(WaterfallStepType.NET_PRICE).lineIndex(1)
+                                .productExternalId("SKU-CORE").description("MARGIN_BELOW_FLOOR unitCost=55")
+                                .reason("COST_MISSING: SKU-CORE")
+                                .amount(new BigDecimal("360.00")).runningTotal(new BigDecimal("360.00")).build()))
+                        .build())
                 .build();
-        PricingResult rev2 = PricingResult.builder()
-                .success(true)
-                .lineResults(List.of(PricingLineResult.builder()
-                        .productExternalId("SKU-CORE").quantity(10).finalPrice(new BigDecimal("780.00"))
-                        .metadata(Map.of("lineId", "L1", "unitCost", new BigDecimal("55.00"))).build()))
+        PricingContext ctx = PricingContext.builder()
+                .customerExternalId("CUST-1").quoteExternalId("Q-T23").currency("USD").region("NA").durationInMonths(12)
+                .pricingDate(LocalDate.of(2026, 6, 1))
+                .lineItems(List.of(
+                        PricingLineRequest.builder().productExternalId("SKU-CORE").quantity(10)
+                                .metadata(Map.of("lineId", "seat-primary")).build(),
+                        PricingLineRequest.builder().productExternalId("SKU-CORE").quantity(5)
+                                .metadata(Map.of("lineId", "seat-expansion")).build()))
                 .build();
+        CalculationTrace trace = new CalculationTrace(
+                CalculationTrace.CURRENT_VERSION, "a".repeat(64), "pb:v1", "rs:v1",
+                Instant.parse("2026-06-01T10:00:00Z"), "Z", ctx, null, Map.of(), recorded);
+        EncodedTrace encoded = new CalculationTraceCodec(MAPPER).encode(trace);
 
-        when(auditRepo.findById(101L)).thenReturn(Optional.of(PricingAuditLog.builder()
-                .id(101L).uuid("u-101").procedureVersion("rs:1").outputSnapshot(MAPPER.writeValueAsString(rev1)).build()));
-        when(auditRepo.findById(102L)).thenReturn(Optional.of(PricingAuditLog.builder()
-                .id(102L).uuid("u-102").procedureVersion("rs:2").outputSnapshot(MAPPER.writeValueAsString(rev2)).build()));
+        PricingAuditLog capturedAudit = PricingAuditLog.builder()
+                .id(42L).uuid("audit-42").quoteExternalId("Q-T23").customerExternalId("CUST-1")
+                .outputSnapshot(MAPPER.writeValueAsString(recorded))
+                .waterfallTrace(MAPPER.writeValueAsString(recorded.getWaterfall()))
+                .calculationTrace(encoded.bytes()).traceStatus(TraceStatus.CAPTURED)
+                .traceSha256(encoded.sha256()).procedureVersion("rs:v1").priceBookVersion("pb:v1").build();
+        PricingAuditLog overflowAudit = PricingAuditLog.builder()
+                .id(43L).uuid("audit-43").quoteExternalId("Q-T23").customerExternalId("CUST-1")
+                .outputSnapshot(MAPPER.writeValueAsString(recorded))
+                .calculationTrace(new CalculationTraceCodec(MAPPER).encode(trace.header()).bytes())
+                .traceStatus(TraceStatus.OVERFLOW).build();
+        when(auditRepo.findById(42L)).thenReturn(Optional.of(capturedAudit));
+        when(auditRepo.findById(43L)).thenReturn(Optional.of(overflowAudit));
 
-        ModeReplayResult comparison = replayService.compareAuditRevisions(101L, 102L, false);
-        assertThat(comparison.outcome()).isEqualTo(CalculationReplayResult.Outcome.MISMATCH);
-        assertThat(comparison.comparisonRevisionId()).isEqualTo("rev-compare-101-vs-102");
-        assertThat(comparison.mutatedRecordedAudit()).isFalse();
-        assertThat(comparison.costRedacted()).isTrue();
-        assertThat(comparison.disambiguatedLineDifferences()).hasSize(1);
-        assertThat(comparison.disambiguatedLineDifferences().get(0).lineKey()).isEqualTo("0:SKU-CORE#L1");
-        assertThat(MAPPER.writeValueAsString(comparison.disambiguatedLineDifferences())).doesNotContain("unitCost");
+        TestCallers.signInUser("admin-1", "Admin");
+        mvc.perform(post("/api/v1/pricing/traces/42/replay/modes/STORED_EVIDENCE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("MATCH"))
+                .andExpect(jsonPath("$.data.sha256Verified").value(true))
+                .andExpect(jsonPath("$.data.disambiguatedLineKeys[0]").value("0:SKU-CORE#seat-primary"))
+                .andExpect(jsonPath("$.data.disambiguatedLineKeys[1]").value("1:SKU-CORE#seat-expansion"));
+
+        mvc.perform(post("/api/v1/pricing/traces/43/replay/modes/STORED_EVIDENCE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("INCOMPLETE_EVIDENCE"))
+                .andExpect(jsonPath("$.data.missingHistoricalInputs[0]").value("CALCULATION_TRACE_STATUS_OVERFLOW"));
         verify(executionService, never()).replay(any());
         verify(executionService, never()).simulate(any());
-    }
 
-    private static DeterministicQuoteSnapshot belowFloor72Snapshot() {
-        return new DeterministicQuoteSnapshot(
-                "Q-1023-440",
-                3,
-                "sha256:rev3-commercial-digest",
-                "USD",
-                10,
-                new BigDecimal("100.00"),
-                new BigDecimal("80.00"),
-                new BigDecimal("72.00"),
-                new BigDecimal("55.00"),
-                "PENDING",
-                "DEAL_DESK",
-                List.of("MARGIN_BELOW_FLOOR"),
-                GUARANTEE_ENDS);
-    }
+        PricingLineResult changedLine1 = PricingLineResult.builder()
+                .productExternalId("SKU-CORE").quantity(8)
+                .listPrice(new BigDecimal("100.00")).unitPrice(new BigDecimal("80.00")).finalPrice(new BigDecimal("640.00"))
+                .metadata(Map.of("lineId", "seat-expansion", "policyRule", "RULE-VOL-20")).build();
+        PricingResult simulatedChangedTerms = PricingResult.builder()
+                .success(true).approvalState("APPROVED")
+                .lineResults(List.of(line0, changedLine1))
+                .waterfall(recorded.getWaterfall()).build();
+        when(executionService.simulate(any(PricingContext.class))).thenReturn(simulatedChangedTerms);
 
-    private static AlternativeOffer offer(
-            String offerId,
-            String sku,
-            String currency,
-            String suggestedPrice,
-            String winRate,
-            boolean eligible,
-            boolean current,
-            boolean retired,
-            LocalDate from,
-            LocalDate to) {
-        return new AlternativeOffer(
-                offerId,
-                sku,
-                currency,
-                new BigDecimal(suggestedPrice),
-                new BigDecimal(winRate),
-                eligible,
-                current,
-                retired,
-                from,
-                to,
-                new BigDecimal("55.00"),
-                new BigDecimal("73.34"),
-                new BigDecimal("0.2949"));
-    }
+        String changedTermsBody = """
+                {
+                  "baseRevisionNumber": 2,
+                  "pricingDate": "2026-07-01",
+                  "durationInMonths": 24,
+                  "lineOverrides": [{"lineIndex": 1, "quantity": 8}]
+                }
+                """;
+        mvc.perform(post("/api/v1/pricing/traces/42/replay/modes/CURRENT_CATALOG_COMPARISON")
+                        .contentType(MediaType.APPLICATION_JSON).content(changedTermsBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outcome").value("MISMATCH"))
+                .andExpect(jsonPath("$.data.baseRevisionNumber").value(2))
+                .andExpect(jsonPath("$.data.comparisonRevisionNumber").value(3))
+                .andExpect(jsonPath("$.data.mutatedRecordedAudit").value(false))
+                .andExpect(jsonPath("$.data.disambiguatedLineDifferences.length()").value(1))
+                .andExpect(jsonPath("$.data.disambiguatedLineDifferences[0].lineKey").value("1:SKU-CORE#seat-expansion"))
+                .andExpect(jsonPath("$.data.disambiguatedLineDifferences[0].oldNet").value(360.0))
+                .andExpect(jsonPath("$.data.disambiguatedLineDifferences[0].newNet").value(640.0))
+                .andExpect(jsonPath("$.data.disambiguatedLineDifferences[0].governingRule").value("RULE-VOL-20"))
+                .andExpect(jsonPath("$.data.disambiguatedLineDifferences[0].approvalImpact").value("PENDING:DEAL_DESK -> APPROVED"));
 
-    private static void assertPreserved(AdvisoryComparisonResult result, DeterministicQuoteSnapshot snapshot) {
-        assertThat(result.externalModelCallsMade()).isFalse();
-        assertThat(result.preservesDeterministicPricing()).isTrue();
-        assertThat(result.authorizesQuotedPrice()).isFalse();
-        assertThat(result.clearsApprovalRequirement()).isFalse();
-        assertThat(result.rankedAlternatives()).isEmpty();
-        assertThat(result.preservedCalculatedNetUnitPrice()).isEqualByComparingTo(snapshot.calculatedNetUnitPrice());
-        assertThat(result.preservedApprovalState()).isEqualTo(snapshot.approvalState());
-        assertThat(result.preservedApprovalTier()).isEqualTo(snapshot.approvalTier());
-        assertThat(result.preservedApprovalReasons()).isEqualTo(snapshot.approvalReasons());
-        assertThat(result.preservedPriceGuaranteeEndsAt()).isEqualTo(snapshot.priceGuaranteeEndsAt());
+        ArgumentCaptor<PricingContext> simCaptor = ArgumentCaptor.forClass(PricingContext.class);
+        verify(executionService, times(1)).simulate(simCaptor.capture());
+        assertThat(simCaptor.getValue().getPricingDate()).isEqualTo(LocalDate.of(2026, 7, 1));
+        assertThat(simCaptor.getValue().getDurationInMonths()).isEqualTo(24);
+        assertThat(simCaptor.getValue().getLineItems().get(1).getQuantity()).isEqualTo(8);
+
+        TestCallers.signInUser("sales-rep", "CPQ.User");
+        mvc.perform(get("/api/v1/pricing/traces/42/lines").param("quoteExternalId", "Q-T23"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].lineKey").value("0:SKU-CORE#seat-primary"))
+                .andExpect(jsonPath("$.data[1].lineKey").value("1:SKU-CORE#seat-expansion"))
+                .andExpect(jsonPath("$.data[1].waterfall.steps[0].description").value("POLICY_REVIEW_REQUIRED"))
+                .andExpect(jsonPath("$.data[1].waterfall.steps[0].reason").value("POLICY_REVIEW_REQUIRED"));
+        verify(auditRepo, never()).save(any());
     }
 }

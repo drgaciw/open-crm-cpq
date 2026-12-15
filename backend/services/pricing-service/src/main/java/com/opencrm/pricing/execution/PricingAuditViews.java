@@ -2,6 +2,7 @@ package com.opencrm.pricing.execution;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.opencrm.pricing.execution.trace.CalculationReplayResult;
 import com.opencrm.security.SecurityUtils;
@@ -9,20 +10,22 @@ import com.opencrm.security.web.EntraRoleAuthorities;
 import org.springframework.stereotype.Component;
 
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
- * DRG-972: picks the audit shape for the caller. Admin gets the stored record as before. Every other caller, a service
- * token and a request with no verified caller included, gets {@link PricingAuditEntryDto}, which has no cost basis,
- * no unit cost and no margin. The DTO is built by omission: the waterfall of a cost-basis trace is kept and its
- * {@code margin} part dropped, and cost and margin keys are removed from the snapshots. A snapshot that cannot be
- * parsed is withheld rather than passed through. The raw calculation trace is not part of either shape.
+ * DRG-972 / DRG-1023 / DRG-440: picks the audit and replay view shape solely from the trusted security context.
+ * {@code Admin} gets cost-bearing evidence; every other caller (including {@code CPQ.User}, approval tiers, service
+ * tokens, and anonymous/missing callers) gets cost-free views with zero cost leakage in snapshots, diffs,
+ * explanations, approval reasons, or error text. No caller-supplied boolean can authorize cost disclosure.
  */
 @Component
 public class PricingAuditViews {
 
     private static final String ADMIN_AUTHORITY = EntraRoleAuthorities.authorityFor("Admin");
+    public static final String SANITIZED_POLICY_REASON = "POLICY_REVIEW_REQUIRED";
 
     /**
      * Keys that are cost or cost-derived margin wherever they appear in a snapshot. The generic names {@code cost}
@@ -31,7 +34,8 @@ public class PricingAuditViews {
      */
     static final Set<String> COST_KEYS = Set.of("margin", "marginGovernance", "marginFraction",
             "marginPercent", "estimatedMarginPct", "marginSource", "quoteMarginFraction", "unitCost",
-            "costAsOf", "costBasisAsOf", "missingCostReason");
+            "costAsOf", "costBasisAsOf", "missingCostReason", "floorPrice", "marginPct", "marginImpact",
+            "costComponents", "absoluteFloorPrice");
 
     /**
      * An allowlist for {@code financialMetrics}, the one snapshot object that mixes cost-derived and ordinary
@@ -39,6 +43,8 @@ public class PricingAuditViews {
      */
     static final Set<String> FINANCIAL_METRICS_ALLOWED = Set.of("arr", "tcv", "acv", "exitArr", "clv", "churnScore",
             "discountRate", "totalDiscount", "totalSurcharge", "priceMultiplier");
+
+    private static final Set<String> REASON_ARRAY_KEYS = Set.of("explanationCodes", "approvalReasons", "reasons");
 
     private static final ObjectMapper MAPPER = com.fasterxml.jackson.databind.json.JsonMapper.builder()
             .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -53,50 +59,90 @@ public class PricingAuditViews {
         return logs.stream().map(PricingAuditViews::withoutCost).toList();
     }
 
-    /** True only when the verified caller holds {@code Admin} authority (DRG-972 / DRG-1023). */
+    /** True ONLY when the verified security-context caller holds {@code Admin} authority. */
     public static boolean isAdminCaller() {
         return SecurityUtils.getCurrentCaller().map(c -> c.hasAuthority(ADMIN_AUTHORITY)).orElse(false);
     }
 
-    /**
-     * Deep-copies and strips cost/margin keys from a JSON tree when {@code allowCost} is {@code false}, preserving
-     * exact BigDecimal scale (DRG-1023 / DRG-440 role-filtered replay and advisory views).
-     */
-    public static JsonNode redactJsonNode(JsonNode node, boolean allowCost) {
-        if (node == null || node.isNull() || allowCost) {
-            return node;
+    /** True if a reason/explanation string references cost basis, unit cost, or margin floors. */
+    public static boolean isCostOrMarginReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return false;
         }
-        JsonNode copy = node.deepCopy();
-        strip(copy);
-        return copy;
+        String upper = reason.toUpperCase(Locale.ROOT);
+        return upper.contains("COST_MISSING")
+                || upper.contains("COST_CURRENCY_MISMATCH")
+                || upper.contains("COST_BASIS")
+                || upper.contains("UNIT_COST")
+                || upper.contains("UNITCOST")
+                || upper.contains("MARGIN_BELOW_FLOOR")
+                || upper.contains("ABSOLUTE_MARGIN_FLOOR")
+                || upper.contains("MARGIN_FLOOR")
+                || upper.contains("MARGIN_FRACTION")
+                || upper.contains("GUIDANCE_BELOW_FLOOR")
+                || upper.contains("GUIDANCE_ABOVE_CEILING")
+                || upper.contains("(COST ")
+                || upper.contains("MARGIN");
     }
 
-    /** Redacts cost/margin fields in a {@link CalculationReplayResult} according to the current caller's role. */
+    /**
+     * Sanitizes an explanation or approval reason for non-Admin callers so cost/margin details never leak.
+     * Non-cost commercial reasons (e.g. discount or volume codes) pass through unchanged.
+     */
+    public static String sanitizeReasonForNonAdmin(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return null;
+        }
+        return isCostOrMarginReason(reason) ? SANITIZED_POLICY_REASON : reason;
+    }
+
+    /**
+     * Deep-copies and strips cost/margin keys and cost-bearing reason strings from a JSON tree when the current
+     * trusted security-context caller is not {@code Admin}. Preserves exact BigDecimal scale.
+     */
+    public static JsonNode redactJsonNodeForCaller(JsonNode node) {
+        return redactJsonNodeInternal(node, isAdminCaller());
+    }
+
+    /**
+     * Redacts cost/margin fields in a {@link CalculationReplayResult} using the trusted security context ONLY,
+     * dropping any diff row whose role-filtered {@code recorded} and {@code replayed} payloads are identical so
+     * cost-only changes never surface as Sales-visible trace/diff rows.
+     */
     public static CalculationReplayResult redactReplayResultForCaller(CalculationReplayResult result) {
-        return redactReplayResult(result, isAdminCaller());
-    }
-
-    /** Redacts cost/margin fields in every diff entry of a {@link CalculationReplayResult} when {@code !allowCost}. */
-    public static CalculationReplayResult redactReplayResult(CalculationReplayResult result, boolean allowCost) {
-        if (result == null || allowCost) {
+        if (result == null || isAdminCaller()) {
             return result;
         }
-        List<CalculationReplayResult.ElementDifference> redacted = result.differences().stream()
+        List<CalculationReplayResult.ElementDifference> filtered = result.differences().stream()
                 .map(diff -> new CalculationReplayResult.ElementDifference(
                         diff.element(),
-                        redactJsonNode(diff.recorded(), false),
-                        redactJsonNode(diff.replayed(), false)))
+                        redactJsonNodeInternal(diff.recorded(), false),
+                        redactJsonNodeInternal(diff.replayed(), false)))
+                .filter(diff -> !CalculationReplayService.exactlyEqual(diff.recorded(), diff.replayed()))
                 .toList();
+        CalculationReplayResult.Outcome outcome = filtered.isEmpty()
+                ? CalculationReplayResult.Outcome.MATCH
+                : CalculationReplayResult.Outcome.MISMATCH;
         return new CalculationReplayResult(
                 result.auditId(),
                 result.auditUuid(),
-                result.outcome(),
+                outcome,
                 result.configHash(),
                 result.priceBookVersion(),
                 result.procedureVersion(),
                 result.replayedProcedureVersion(),
                 result.elementsCompared(),
-                redacted);
+                filtered);
+    }
+
+    /** Package-private internal helper invoked only after evaluating {@link #isAdminCaller()}. */
+    static JsonNode redactJsonNodeInternal(JsonNode node, boolean isAdmin) {
+        if (node == null || node.isNull() || isAdmin) {
+            return node;
+        }
+        JsonNode copy = node.deepCopy();
+        strip(copy);
+        return copy;
     }
 
     static PricingAuditEntryDto withoutCost(PricingAuditLog log) {
@@ -142,6 +188,23 @@ public class PricingAuditViews {
             JsonNode metrics = object.get("financialMetrics");
             if (metrics != null && metrics.isObject()) {
                 ((ObjectNode) metrics).retain(FINANCIAL_METRICS_ALLOWED);
+            }
+            for (String reasonKey : REASON_ARRAY_KEYS) {
+                JsonNode arr = object.get(reasonKey);
+                if (arr != null && arr.isArray()) {
+                    Set<String> sanitized = new LinkedHashSet<>();
+                    for (JsonNode entry : arr) {
+                        if (entry != null && entry.isTextual()) {
+                            String clean = sanitizeReasonForNonAdmin(entry.asText());
+                            if (clean != null) {
+                                sanitized.add(clean);
+                            }
+                        }
+                    }
+                    ArrayNode replacement = object.arrayNode();
+                    sanitized.forEach(replacement::add);
+                    object.set(reasonKey, replacement);
+                }
             }
             for (Iterator<JsonNode> it = object.elements(); it.hasNext(); ) {
                 strip(it.next());
