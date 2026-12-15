@@ -63,8 +63,7 @@ public class RenewalOpportunityService {
     private static final String DEFAULT_CURRENCY = "USD";
     private static final int MIN_DEFAULT_TERM_MONTHS = 12;
     private static final Set<String> UPLIFT_APPLIED_EXPLANATION_CODES = Set.of(
-            "RENEWAL_UPLIFT_APPLIED",
-            "RENEWAL_UPLIFT_POLICY");
+            "RENEWAL_UPLIFT_APPLIED");
     private static final Set<String> V1_29_ALLOWED_MODES = Set.of(
             RenewalUpliftCalculator.MODE_SAME,
             RenewalUpliftCalculator.MODE_UPLIFT_PCT);
@@ -756,10 +755,10 @@ public class RenewalOpportunityService {
     }
 
     /**
-     * Derives {@code priorListUnit} strictly from real exit-period discount/gross evidence
-     * ({@code discountRate} in {@code [0, 1)} or {@code grossPeriodAmount / periodAmount}).
-     * Returns {@code null} when no real list/discount evidence exists so {@code pricing-service}
-     * preserves fail-closed unresolved behavior rather than fabricating a list price.
+     * Derives {@code priorListUnit} strictly from real exit-period {@code discountRate} in {@code [0, 1)}.
+     * Never derives list price from {@code grossPeriodAmount / periodAmount} (which reflects migration credits,
+     * not commercial discount). Returns {@code null} when no real discount evidence exists so
+     * {@code pricing-service} preserves fail-closed unresolved behavior rather than fabricating a list price.
      */
     private static BigDecimal derivePriorListUnit(SubscriptionRatePeriod exit, BigDecimal exitUnit) {
         if (exitUnit == null || exitUnit.signum() <= 0) {
@@ -771,11 +770,6 @@ public class RenewalOpportunityService {
             if (netFactor.signum() > 0) {
                 return exitUnit.divide(netFactor, 4, RoundingMode.HALF_UP);
             }
-        }
-        BigDecimal gross = exit.getGrossPeriodAmount();
-        BigDecimal netPeriod = exit.getPeriodAmount();
-        if (gross != null && gross.signum() > 0 && netPeriod != null && netPeriod.signum() > 0) {
-            return exitUnit.multiply(gross).divide(netPeriod, 4, RoundingMode.HALF_UP);
         }
         return null;
     }

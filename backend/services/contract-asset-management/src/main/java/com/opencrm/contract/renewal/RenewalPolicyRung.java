@@ -1,6 +1,8 @@
 package com.opencrm.contract.renewal;
 
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.contract.domain.documents.RenewalPolicyRecord;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -113,38 +115,66 @@ public record RenewalPolicyRung(
     }
 
     private static BigDecimal extractDecimalMarker(String marker, String prefix) {
-        String raw = extractMarkerValue(marker, prefix);
+        String raw = findMarkerValue(marker, prefix);
         if (raw == null) {
             return null;
         }
+        if (raw.isEmpty()) {
+            throw new BusinessException(
+                    "Malformed " + prefix + " marker in retentionMarker: value is blank",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNRESOLVED_BASIS");
+        }
         try {
-            return new BigDecimal(raw);
+            BigDecimal parsed = new BigDecimal(raw);
+            if (parsed.signum() < 0) {
+                throw new BusinessException(
+                        "Malformed " + prefix + " marker in retentionMarker: value must be non-negative",
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "UNRESOLVED_BASIS");
+            }
+            return parsed;
         } catch (NumberFormatException ex) {
-            return null;
+            throw new BusinessException(
+                    "Malformed " + prefix + " marker in retentionMarker: " + raw,
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNRESOLVED_BASIS");
         }
     }
 
     private static LocalDate extractDateMarker(String marker, String prefix) {
-        String raw = extractMarkerValue(marker, prefix);
+        String raw = findMarkerValue(marker, prefix);
         if (raw == null) {
             return null;
+        }
+        if (raw.isEmpty()) {
+            throw new BusinessException(
+                    "Malformed " + prefix + " marker in retentionMarker: date is blank",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNRESOLVED_BASIS");
         }
         try {
             return LocalDate.parse(raw);
         } catch (Exception ex) {
-            return null;
+            throw new BusinessException(
+                    "Malformed " + prefix + " marker in retentionMarker: " + raw,
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNRESOLVED_BASIS");
         }
     }
 
-    private static String extractMarkerValue(String marker, String prefix) {
+    /**
+     * Returns {@code null} when {@code prefix} is absent, {@code ""} when {@code prefix} is present with an
+     * empty value (which callers reject fail-closed), or the trimmed value when present.
+     */
+    private static String findMarkerValue(String marker, String prefix) {
         if (marker == null || marker.isBlank()) {
             return null;
         }
         for (String token : marker.split("[;,]")) {
             String trimmed = token.trim();
             if (trimmed.startsWith(prefix)) {
-                String value = trimmed.substring(prefix.length()).trim();
-                return value.isEmpty() ? null : value;
+                return trimmed.substring(prefix.length()).trim();
             }
         }
         return null;
