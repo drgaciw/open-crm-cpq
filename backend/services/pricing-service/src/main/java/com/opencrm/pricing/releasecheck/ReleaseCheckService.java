@@ -3,6 +3,7 @@ package com.opencrm.pricing.releasecheck;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.pricing.execution.PricingExecutionService;
 import com.opencrm.pricing.releasecheck.ReleaseReport.*;
+import com.opencrm.pricing.releasecheck.ReleaseSimulation.ComparisonVersion;
 import com.opencrm.pricing.releasecheck.ReleaseSimulation.Evidence;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,7 @@ class ReleaseCheckService {
     private final ReleaseRunStore store;
 
     private record Run(UUID id, String author, ReleasePlan plan, Evidence evidence, String digest,
-                       boolean current, String reviewer, String reason) {
+                       ComparisonVersion version, boolean current, String reviewer, String reason) {
         boolean blocked() {
             return !current || !evidence.failed().isEmpty() || evidence.currencies().isEmpty()
                     || rows().anyMatch(row -> !row.candidate().permitted());
@@ -49,13 +50,19 @@ class ReleaseCheckService {
         if (plan == null || !named(plan.book())) {
             throw invalidRelease("INVALID_RELEASE");
         }
+        if (plan.promotionsEnabled()) {
+            throw new BusinessException("Promotions are disabled for offline release checks",
+                    HttpStatus.BAD_REQUEST, "PROMOTIONS_DISABLED");
+        }
         UUID id = UUID.randomUUID();
         String planJson = json.writeValueAsString(plan);
         // Commit invalidation before bulk simulation: a failed or slower run must not restore an old pass.
         store.begin(properties.tenantId(), id, plan.book(), author, planJson);
         var snapshot = json.readValue(planJson, ReleasePlan.class);
-        var evidence = new ReleaseSimulation(properties.tenantId()).simulate(snapshot, bulk, null);
-        var run = new Run(id, author, snapshot, evidence, digest(snapshot, evidence), true, null, null);
+        var evidence = new ReleaseSimulation(properties.tenantId(), ComparisonVersion.V2)
+                .simulate(snapshot, bulk, null);
+        var run = new Run(id, author, snapshot, evidence,
+                digest(ComparisonVersion.V2, snapshot, evidence), ComparisonVersion.V2, true, null, null);
         require(store.complete(properties.tenantId(), id, json.writeValueAsString(evidence), run.digest(), run.hold()),
                 "RELEASE_SUPERSEDED");
         return report(run, caller);
@@ -83,9 +90,9 @@ class ReleaseCheckService {
     ReleaseReport replay(Authentication caller, UUID id) {
         authorizeReader(caller);
         Run run = recorded(id);
-        var evidence = new ReleaseSimulation(properties.tenantId())
+        var evidence = new ReleaseSimulation(properties.tenantId(), run.version())
                 .simulate(run.plan(), null, run.evidence().observations());
-        require(run.digest().equals(digest(run.plan(), evidence)), "INCOMPLETE_EVIDENCE");
+        require(run.digest().equals(digest(run.version(), run.plan(), evidence)), "INCOMPLETE_EVIDENCE");
         return report(run, caller);
     }
 
@@ -94,7 +101,7 @@ class ReleaseCheckService {
         authorizeReader(caller);
         var run = recorded(id);
         if (!properties.recordedAdviceEnabled() || fixture == null || fixture.outcome() != Outcome.SELECTED
-                || !id.equals(fixture.runId()) || run.blocked() || !run.digest().equals(fixture.digest())
+                || !id.equals(fixture.runId()) || run.hold() || !run.digest().equals(fixture.digest())
                 || !run.plan().candidateVersion().equals(fixture.version())) return Optional.empty();
         return run.rows().filter(row -> "REQUEST".equals(row.kind()) && row.caseId().equals(fixture.caseId())
                         && row.candidate().permitted() && row.candidate().approvals().isEmpty())
@@ -107,15 +114,29 @@ class ReleaseCheckService {
                         "INCOMPLETE_EVIDENCE"));
         var plan = json.readValue(entry.planJson(), ReleasePlan.class);
         var evidence = json.readValue(entry.evidenceJson(), Evidence.class);
-        var run = new Run(id, entry.author(), plan, evidence, entry.digest(), entry.current(),
+        ComparisonVersion version = verifyDigestVersion(plan, evidence, entry.digest());
+        var run = new Run(id, entry.author(), plan, evidence, entry.digest(), version, entry.current(),
                 entry.reviewer(), entry.reason());
-        require(run.hold() == entry.hold() && digest(plan, evidence).equals(entry.digest()), "INCOMPLETE_EVIDENCE");
+        require(run.hold() == entry.hold(), "INCOMPLETE_EVIDENCE");
         return run;
     }
 
-    private String digest(ReleasePlan plan, Evidence evidence) {
+    private ComparisonVersion verifyDigestVersion(ReleasePlan plan, Evidence evidence, String expectedDigest) {
+        if (expectedDigest == null) {
+            throw invalidRelease("INCOMPLETE_EVIDENCE");
+        }
+        if (digest(ComparisonVersion.V2, plan, evidence).equals(expectedDigest)) {
+            return ComparisonVersion.V2;
+        }
+        if (digest(ComparisonVersion.V1, plan, evidence).equals(expectedDigest)) {
+            return ComparisonVersion.V1;
+        }
+        throw invalidRelease("INCOMPLETE_EVIDENCE");
+    }
+
+    private String digest(ComparisonVersion version, ReleasePlan plan, Evidence evidence) {
         try {
-            var bytes = json.writeValueAsBytes(List.of("release-check-v1", properties.tenantId(), plan, evidence));
+            var bytes = json.writeValueAsBytes(List.of(version.digestTag(), properties.tenantId(), plan, evidence));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);
