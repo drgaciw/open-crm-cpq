@@ -60,7 +60,19 @@ Given identical pinned commercial inputs (line items, quantities, effective/as-o
 ## 3. `NFR-PRC-2` — ISO 4217 Rounding Matrix & Currency Integrity
 
 ### Requirement
-Every monetary output MUST round to the active currency's ISO 4217 minor-unit precision (`Currency.getDefaultFractionDigits()`) using `RoundingMode.HALF_UP` by default (configurable via `opencrm.pricing.currency.rounding-mode`), while preserving higher intermediate precision (`scale 4` or `scale 6`) for unit rates and percentages prior to final monetary rounding. Unknown, blank, or minor-unit-less ISO currency codes MUST fail closed. Pricing MUST NEVER silently convert across currencies.
+Apply the rounding policy pinned to the pricing strategy and version. For ISO-based amounts use `Currency.getDefaultFractionDigits()` and the configured rounding mode (default `HALF_UP`). Preserve intermediate unit prices and rates until the applicable rounding point. Reject blank, unknown or minor-unit-less currencies and unsupported currency/version combinations. A rounding policy never authorizes currency conversion.
+
+### Usage-tier precision and replay (DRG-1022 and DRG-1024, Dec 11 amendment)
+
+Pricing and Contract Asset Management (CAM) must use the same schedule, currency and rounding policy for an estimate and its actual usage. Keep the signed version on existing schedules and periods. Never reinterpret their history by applying a newer policy during replay.
+
+| Strategy | Policy | Currency and precision | Rounding point and expected result |
+|---|---|---|---|
+| Graduated usage | `v1`, signed REQ-PRC-002 | USD, unit rates scale 4, amounts scale 2 | Round each tier `HALF_UP` before summing. Two USD 0.005 slices give USD 0.02. Rounding the aggregate would give USD 0.01. |
+| Volume and stairstep usage | `v1`, signed REQ-PRC-002 | USD, unit rates scale 4, amounts scale 2 | Round the selected tier charge or flat fee `HALF_UP`. At 6,500 units the signed fixtures yield USD 325.00 volume, USD 250.00 stairstep and USD 495.00 graduated. |
+| Graduated, volume and stairstep usage | `v2`, ISO minor units | JPY scale 0, USD scale 2, KWD scale 3 | Apply the currency precision to the tier amount. JPY 3023.4875 becomes 3023 and KWD 12.3456 becomes 12.346 with `HALF_UP`. |
+
+The persistence contract for pricing V27 and CAM V1_46 uses `rounding_policy_version` on the schedule and rated period. Preserve 17 integer digits and four fractional digits in `rate_tiers.flat_fee` and `rated_usage_periods.rated_amount` using `numeric(21,4)`. Storage scale does not determine the rounding point. Refuse rollback to `numeric(19,2)` if a row has a non-`v1` policy or would lose precision. See [usage-tier rating](./REQ-usage-tier-rating.md) for the schedule contract.
 
 ### ISO 4217 Rounding Matrix (`CurrencyRounding`)
 
@@ -79,7 +91,7 @@ Every monetary output MUST round to the active currency's ISO 4217 minor-unit pr
   - `backend/services/pricing-service/src/main/java/com/opencrm/pricing/conversion/ConversionPricingService.java:50-65` and `backend/services/pricing-service/src/main/java/com/opencrm/pricing/conversion/ConversionPricingService.java:299`, verified in `backend/services/pricing-service/src/test/java/com/opencrm/pricing/conversion/ConversionPricingServiceTest.java:375-388`.
 - **Stage & Rate-Tier Precision Notes (Honest As-Built Disclosure):**
   - `backend/services/pricing-service/src/main/java/com/opencrm/pricing/procedure/PricingStages.java:19-25` intentionally leaves currency minor-unit rounding to the caller while carrying unit prices at scale `6` (`HALF_UP`).
-  - `backend/services/pricing-service/src/main/java/com/opencrm/pricing/ratetier/RateTierEvaluator.java:46-52` and `backend/services/pricing-service/src/main/java/com/opencrm/pricing/renewal/RenewalUpliftResolver.java:24-25` still use fixed `AMOUNT_SCALE = 2` (`UNIT_RATE_SCALE = 4` / `UNIT_SCALE = 4`); extending `CurrencyRounding` to those two pure evaluators for non-2-decimal currencies (`JPY`/`KWD`) is a tracked follow-up when non-USD rate tiers or renewal uplifts are enabled.
+  - The historical usage-tier scale-2 rule is preserved by the signed version above. Renewal uplift has a separate precision contract.
 - **No Silent Currency Conversion:**
   - `backend/services/pricing-service/src/main/java/com/opencrm/pricing/lines/PriceLinesCurrencyCheck.java:16-45` fails closed (`422`) on any list-price currency mismatch.
   - `backend/services/pricing-service/src/main/java/com/opencrm/pricing/amendment/AmendmentPricePolicyService.java:186-191` fails closed (`422 PRICEBOOK_CURRENCY_MISMATCH`) if a resolved as-of price book currency differs from the request currency.
@@ -129,11 +141,32 @@ Every live pricing execution and every confirmed commercial decision MUST write 
 | Metric | Target | Status | Existing Implementation Guard (`2f514f62`) |
 |---|---|---|---|
 | Single-quote `POST /api/v1/pricing/execute` latency | `p95 <= ___ ms`, `p99 <= ___ ms` | **`NEEDS_OWNER (drg)`** | Execution time recorded per call in `PricingAuditLog.executionTimeMs` (`backend/services/pricing-service/src/main/java/com/opencrm/pricing/execution/PricingAuditLog.java:55-56`) |
-| Large 500-line quote evaluation latency | `<= ___ s` | **`NEEDS_OWNER (drg)`** | No automated 500-line benchmark harness wired in CI yet |
+| Large 500-line quote evaluation latency | `<= ___ s` | **`NEEDS_OWNER (drg)`** | See the offline service measurements below |
 | Peak concurrent pricing users / sustained RPS | `___ concurrent users` / `___ req/s` | **`NEEDS_OWNER (drg)`** | Stateless JVM services; connection pool & container sizing await owner capacity target |
 | Bulk simulation (`POST /api/v1/pricing/simulate/bulk`) batch cap & latency | `max ___ contexts`, `<= ___ s` | **`NEEDS_OWNER (drg)`** | `backend/services/pricing-service/src/main/java/com/opencrm/pricing/execution/PricingExecutionService.java:272-305` runs read-only with per-context isolation and sums `totalExecutionTime` |
 | Calculation trace compressed size ceiling | Configured via `maxTraceCompressedBytes` (`TRACE_OVERFLOW` header-only fallback) | Guard implemented; production byte cap **`NEEDS_OWNER (drg)`** | `backend/services/pricing-service/src/main/java/com/opencrm/pricing/execution/PricingExecutionService.java:728-732` logs `TRACE_OVERFLOW` and preserves header metadata when exceeded |
 | Outbound verification timeout budget (`DRG-1007`) | Connect `2s` / Read `3s` (implemented safety bound; SLA alignment **`NEEDS_OWNER (drg)`**) | Safety bound landed | `backend/services/pricing-service/src/main/java/com/opencrm/pricing/amendment/RestApprovalRefVerifier.java:33-34` |
+
+### Observations from 2026-12-15 (DRG-1022)
+
+The [offline benchmark](../../backend/services/pricing-service/src/test/java/com/opencrm/pricing/nfr/PricingThroughputMeasurementTest.java) ran against service code at `dfa6a294f` on a shared Linux x86-64 host (AMD Ryzen AI Max+ 395, 32 logical CPUs, Temurin 25.0.5.1). Each case used 10 serial warmups followed by 100 calls on two worker threads. Peak counts overlap of service calls. The percentile values are nearest ranks in milliseconds per call, including the entire batch for bulk.
+
+| Service method | Quotes × lines per call | Observed peak in flight | p50 ms | p95 ms | p99 ms |
+|---|---:|---:|---:|---:|---:|
+| `execute` | 1 × 1 | 2 | 0.655 | 1.664 | 3.236 |
+| `execute` | 1 × 500 | 2 | 1.898 | 4.896 | 7.615 |
+| `simulateBulk` | 10 × 50 | 2 | 0.939 | 1.672 | 5.043 |
+
+Each quote uses distinct subscription SKUs at USD 100 × 5 units, a 12-month term, a pinned Dec 11 UTC clock and no active rules. The test checks that even a requested promotion leaves `promotionsEnabled=false`. Promotion eligibility, stacking, duration and reversal terms remain open.
+
+The timer uses `System.nanoTime()` around pricing, excluding request construction, queueing and assertions. Validation, waterfall calculation, financial metrics and execute trace generation run locally. Customer, catalog, price book and audit storage use test doubles. Bulk writes no audits. These observations exclude HTTP, database I/O, network latency and live rule evaluation. They establish no production latency, user capacity or batch limit. Decision 13 remains `NEEDS_OWNER`. CI checks prices, result counts, audit writes and promotion exclusion without any timing threshold.
+
+Reproduce with JDK 25 and a populated local Maven cache from the repository root. Read the three `DRG-1022` lines from the focused test run.
+
+```sh
+cd backend
+./mvnw -o -B -ntp -Punit-tests -pl services/pricing-service -am -Dtest=PricingThroughputMeasurementTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
 
 ---
 
