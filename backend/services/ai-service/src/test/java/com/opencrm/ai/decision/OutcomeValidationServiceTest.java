@@ -312,4 +312,41 @@ class OutcomeValidationServiceTest {
         assertThat(docRow.calibrationBrierScore()).isEqualByComparingTo("0.010000");
         assertThat(docRow.totalCostUnits()).isEqualByComparingTo("0.080000");
     }
+
+    @Test
+    void promotionRequiresComparableMatureDeterministicEvidenceAndStrictLift() {
+        var service = newService(null);
+        var model = obs("c1", EvaluationProvider.JEV, InputModality.TEXT_ONLY, "ENTERPRISE",
+                true, "0.85", false, ReviewerDisposition.ACCEPTED, "PURSUE", BusinessOutcome.WON, 40, 30, "0.01");
+        var wrongRule = obs("c1", EvaluationProvider.DETERMINISTIC_RULE, InputModality.TEXT_ONLY, "ENTERPRISE",
+                false, "0.15", false, ReviewerDisposition.DISMISSED, "DEFER", BusinessOutcome.WON, 40, 30, "0.00");
+        var unmatchedRule = obs("c2", EvaluationProvider.DETERMINISTIC_RULE, InputModality.TEXT_ONLY, "ENTERPRISE",
+                false, "0.15", false, ReviewerDisposition.DISMISSED, "DEFER", BusinessOutcome.WON, 40, 30, "0.00");
+        var immatureRule = obs("c1", EvaluationProvider.DETERMINISTIC_RULE, InputModality.TEXT_ONLY, "ENTERPRISE",
+                false, "0.15", false, ReviewerDisposition.DISMISSED, "DEFER", BusinessOutcome.WON, 5, 30, "0.00");
+
+        for (List<OutcomeObservation> evidence : List.of(List.<OutcomeObservation>of(), List.of(model),
+                List.of(model, unmatchedRule), List.of(model, immatureRule), List.of(model, model, wrongRule))) {
+            var report = service.validate(TENANT, "reviewer-1", new OutcomeValidationRequest(
+                    "deal-priority", "v2-jev", "rule-v1", "reviewer-1", AS_OF, evidence, List.of(), false));
+            assertThat(report.guardrailAction()).isEqualTo(ProfileGuardrailAction.RETAIN_BASELINE);
+            assertThat(report.providerComparison().winner()).isNull();
+            assertThat(report.immutableGuardrailAudit().reasonCode())
+                    .isEqualTo(OutcomeValidationService.INSUFFICIENT_MATCHED_DATA);
+        }
+
+        var report = service.validate(TENANT, "reviewer-1", new OutcomeValidationRequest(
+                "deal-priority", "v2-jev", "rule-v1", "reviewer-1", AS_OF, List.of(model, wrongRule), List.of(), false));
+        assertThat(report.guardrailAction()).isEqualTo(ProfileGuardrailAction.PROMOTED);
+        assertThat(report.providerComparison().winner()).isEqualTo(EvaluationProvider.JEV);
+        assertThat(report.providerComparison().providerReplacementRequiresEvidenceReview()).isTrue();
+
+        var underSampled = service.validate(TENANT, "reviewer-1", new OutcomeValidationRequest(
+                "deal-priority", "v2-jev", "rule-v1", "reviewer-1", AS_OF, List.of(model, wrongRule),
+                List.of(new SegmentGuardrail("ENTERPRISE", null, null, 2)), false));
+        assertThat(underSampled.guardrailAction()).isEqualTo(ProfileGuardrailAction.RETAIN_BASELINE);
+        assertThat(underSampled.immutableGuardrailAudit().reasonCode())
+                .isEqualTo(OutcomeValidationService.INSUFFICIENT_MATCHED_DATA);
+    }
+
 }

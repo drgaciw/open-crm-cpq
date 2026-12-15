@@ -162,6 +162,10 @@ public class OutcomeValidationService {
         } else if (NO_MODEL_WINNER.equals(providerComparison.winnerDecisionCode())) {
             action = ProfileGuardrailAction.RETAIN_BASELINE;
             reasonCode = RETAIN_BASELINE_NO_IMPROVEMENT;
+        } else if (!MODEL_CANDIDATE_WINS.equals(providerComparison.winnerDecisionCode())
+                || lacksSegmentEvidence(nonMediaMature, request.segmentGuardrails(), providerComparison.winner())) {
+            action = ProfileGuardrailAction.RETAIN_BASELINE;
+            reasonCode = INSUFFICIENT_MATCHED_DATA;
         } else {
             action = ProfileGuardrailAction.PROMOTED;
             reasonCode = PROMOTION_ELIGIBLE;
@@ -314,10 +318,9 @@ public class OutcomeValidationService {
                         m -> m.accuracyRate() == null ? BigDecimal.ZERO : m.accuracyRate()))
                 .orElse(null);
 
-        if (baseline != null && bestModel != null) {
-            BigDecimal baseAcc = baseline.accuracyRate() == null ? BigDecimal.ZERO : baseline.accuracyRate();
-            BigDecimal modelAcc = bestModel.accuracyRate() == null ? BigDecimal.ZERO : bestModel.accuracyRate();
-            if (modelAcc.compareTo(baseAcc) > 0) {
+        if (hasCompleteMatchedEvidence(baseline, matchedCaseIds.size())
+                && hasCompleteMatchedEvidence(bestModel, matchedCaseIds.size())) {
+            if (bestModel.accuracyRate().compareTo(baseline.accuracyRate()) > 0) {
                 winner = bestModel.provider();
                 winnerCode = MODEL_CANDIDATE_WINS;
             } else {
@@ -326,12 +329,6 @@ public class OutcomeValidationService {
                 winner = EvaluationProvider.DETERMINISTIC_RULE;
                 winnerCode = NO_MODEL_WINNER;
             }
-        } else if (baseline != null) {
-            winner = EvaluationProvider.DETERMINISTIC_RULE;
-            winnerCode = NO_MODEL_WINNER;
-        } else if (bestModel != null) {
-            winner = bestModel.provider();
-            winnerCode = MODEL_CANDIDATE_WINS;
         }
 
         boolean requiresEvidenceReview = !mediaRuns.isEmpty() || matchedMetrics.size() >= 2;
@@ -346,6 +343,37 @@ public class OutcomeValidationService {
                 winnerCode,
                 requiresEvidenceReview,
                 List.copyOf(exclusionNotes));
+    }
+
+    private static boolean hasCompleteMatchedEvidence(ProviderMetricSummary summary, int caseCount) {
+        return caseCount > 0 && summary != null && summary.sampleSize() == caseCount
+                && summary.evaluatedCount() == caseCount && summary.accuracyRate() != null;
+    }
+
+    private static boolean lacksSegmentEvidence(
+            List<OutcomeObservation> mature, List<SegmentGuardrail> guardrails, EvaluationProvider candidate) {
+        if (guardrails == null) {
+            return false;
+        }
+        for (SegmentGuardrail guardrail : guardrails) {
+            Set<String> incumbentCases = new LinkedHashSet<>();
+            Set<String> candidateCases = new LinkedHashSet<>();
+            for (OutcomeObservation observation : mature) {
+                if (guardrail.segment().equalsIgnoreCase(observation.segment())
+                        && observation.modelAdvice() != null && !observation.modelAdvice().abstained()) {
+                    if (observation.provider() == EvaluationProvider.DETERMINISTIC_RULE) {
+                        incumbentCases.add(observation.caseId());
+                    } else if (observation.provider() == candidate) {
+                        candidateCases.add(observation.caseId());
+                    }
+                }
+            }
+            incumbentCases.retainAll(candidateCases);
+            if (incumbentCases.size() < Math.max(1, guardrail.minSampleSize())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<SegmentComparisonResult> evaluateSegmentGuardrails(
