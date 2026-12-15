@@ -76,42 +76,43 @@ All calculations MUST use deterministic `BigDecimal` arithmetic (zero `double`/`
   - Distinguishes general `HALF_UP` display/total rounding from minimum compliant minor-unit enforcement (`CEILING`).
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
-### `AC-FL-2` — Net Below Guidance Floor Classification & Governance Routing (`T18`–`T19`)
-- **Inputs (illustrative, nonbinding):** Server-side `unitCost = USD 55.00`, illustrative `floorMargin = 0.25`, proposed line net unit price `USD 70.00` (and aligned with `A8` `T18` total erosion vs. discretionary discount separation: `$100` list → `$80` agreement → `$72` net = `28%` total erosion and `10%` discretionary discount).
+### `AC-FL-2` — Discount Separation (`T18`), Positive Denominator & Guidance Breach Routing (`A8` / `T19`)
+- **Inputs (illustrative, nonbinding):**
+  - `T18` discount separation: `$100.00` list → `$80.00` agreement → `$72.00` net.
+  - Floor evaluation: Server-side `unitCost = USD 55.00`, illustrative `floorMargin = 0.25`, proposed line net unit price `USD 70.00`.
 - **Expected Outputs:**
-  - Computed margin: `(70.00 - 55.00) / 70.00 = 0.2143` (scale 4, `RoundingMode.HALF_UP`), strictly below `0.25` (`BELOW_FLOOR`).
-  - BC-03 supplies floor/margin facts; BC-04 applies the union of required approvals (`[Pricing F13]`, [drg-1025-pricing-approver-threshold-matrix.md](../plans/drg-1025-pricing-approver-threshold-matrix.md) `§2` rows 2–3) and observe-only guidance semantics ([REQ-pricing-margin-guidance.md](./REQ-pricing-margin-guidance.md) `§3` `AC-MG-1`, `AC-MG-6`).
-  - Whether a floor breach **blocks submission vs. routes for approval** is explicitly **`NEEDS_OWNER (drg only)`** (Decision 11).
+  - **Total erosion vs. discretionary discount (`T18`):** `$100 → $80 → $72` yields **`28%` total erosion from list** (`(100 - 72) / 100 = 0.2800`) and **`10%` discretionary discount on the eligible agreement base** (`(80 - 72) / 80 = 0.1000`). Both discount and margin ratios MUST require a **positive denominator or return an explicit non-applicable (`N/A`) result** (e.g., `MARGIN_NOT_APPLICABLE_ZERO_NET` / `MARGIN_NET_NOT_POSITIVE`).
+  - **Guidance breach routing (`A8`):** Computed margin `(70.00 - 55.00) / 70.00 = 0.2143` (scale 4, `RoundingMode.HALF_UP`) is strictly below `0.25` (`BELOW_FLOOR`). Under Dec 11 `A8`, **BC-03 supplies floor and margin facts**, **BC-04 combines the union of required approvals per period**, and a **guidance-floor breach MUST route to Deal Desk** (`[Pricing F13]`, [drg-1025-pricing-approver-threshold-matrix.md](../plans/drg-1025-pricing-approver-threshold-matrix.md) `§2` rows 2–3; observe-only guidance semantics in [REQ-pricing-margin-guidance.md](./REQ-pricing-margin-guidance.md) `§3` `AC-MG-1`, `AC-MG-6`).
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
 ### `AC-FL-3` — Per-Period Independence & Quote-Level Floor Roll-Up Rule (`A8` / `T19`)
-- **Requirement:** Guidance floors, absolute floors, and ceiling breaches MUST be evaluated **independently per period**. **No higher-margin line (or period) may mask or hide a failing period.** By default, the quote-level floor MUST be the exact sum of the extended line floors (`sum(lineFloor * quantity)`) unless **`drg`** explicitly adopts a quote-level roll-up rule under Decision 11 (without relaxing per-period failure visibility).
+- **Requirement:** Guidance floors, absolute floors, and ceiling breaches MUST be evaluated **independently per period**, with **BC-03 supplying facts and BC-04 combining the union of required approvals per period**. **No higher-margin line (or period) may mask or hide a failing period.** By default, the quote-level floor MUST be the exact sum of the extended line floors (`sum(lineFloor * quantity)`) unless **`drg`** explicitly adopts a quote-level summary roll-up rule under Decision 11 (without relaxing per-period failure visibility).
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
 ### `AC-FL-4` — Strict Server-Side Cost Basis Authority & No Placeholder/Missing Cost Pass (`BC-03-13` / `A8` / `T19`)
 - **Requirement:** Every `unitCost` input to the floor calculator MUST be loaded strictly from the server-side Finance cost basis (`BC-03-13`: `backend/services/pricing-service/src/main/java/com/opencrm/pricing/cost/CostBasisLookup.java:22-29`, `backend/services/pricing-service/src/main/java/com/opencrm/pricing/cost/JpaCostBasisLookup.java:53-98`) and NEVER accepted from client request payloads, and hosting or support costs MUST never be double-counted. **A placeholder or missing cost cannot pass** (nor a stale, mixed-unit, or mixed-currency cost): the calculator MUST fail closed rather than substituting a zero or placeholder cost.
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
-### `AC-FL-5` — Two-Tier Floor Separation (Guidance Floor vs. Absolute Floor)
-- **Requirement:** The calculator MUST distinguish two separate floor thresholds:
-  1. **Below `guidanceFloor` (and at or above `absoluteFloor`):** Routes to `DEAL_DESK` approval (`[Pricing F13]`, `docs/plans/drg-1025-pricing-approver-threshold-matrix.md:33`).
-  2. **Below `absoluteFloor`:** Requires **owner-level, non-delegable approval** (hard-stop / executive exception path; exact role restriction — e.g., `CFO`-only vs. hard block — and non-delegation mechanics are gated on Decision 11 and `DRG-1025` `§2` row 3 & `§3` Decision 2).
+### `AC-FL-5` — Two-Tier Floor Separation (Mandatory Guidance Routing vs. Absolute-Floor Block, `A8`)
+- **Requirement:** Under Dec 11 `A8`, **BC-03 supplies floor facts and BC-04 combines the union of required approvals per period**, strictly distinguishing two separate floor tiers:
+  1. **Below `guidanceFloor` (and at or above `absoluteFloor`):** Mandatory routing to **`DEAL_DESK`** approval (`[Pricing F13]`, `docs/plans/drg-1025-pricing-approver-threshold-matrix.md:33`).
+  2. **Below `absoluteFloor`:** **Blocks by default unless an independently authorized exception applies** (exact non-delegable exception authority / Entra role — e.g., `CFO`-only — and exception mechanics remain **`NEEDS_OWNER (drg only)`** under Decision 11 item 6 and `DRG-1025` `§2` row 3 & `§3` Decision 2).
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
 ---
 
 ## 5. Explicit Unresolved Owner Decisions — `NEEDS_OWNER (drg only)`
 
-Per `DEC-034` / `DEC-030` (strict non-invention rule), **ZERO** numeric floor percentages, markup ratios, FX buffers, hardware exclusions, or approver roles are adopted in this document. All of the following remain **strictly UNRESOLVED** until **`drg`** signs off:
+Per `DEC-034` / `DEC-030` (strict non-invention rule), **ZERO** numeric floor percentages, markup ratios, FX buffers, hardware exclusions, or exception-authority roles are adopted in this document. While Dec 11 `A8` settles the structural enforcement contract (guidance breach routes to Deal Desk; absolute-floor breach blocks unless independently authorized; BC-03 supplies facts and BC-04 combines approvals per period), all seven parameters and exception authority below remain **strictly UNRESOLVED** until **`drg`** signs off:
 
-### Decision 11 — Floor Price Calculator Parameters & Governance Policy (`NEEDS_OWNER (drg only)`)
+### Decision 11 — Floor Price Calculator Parameters & Exception Authority (`NEEDS_OWNER (drg only)`)
 1. **Numeric `floorMargin`:** Exact guidance-floor margin percentage(s) (`0 <= floorMargin < 1`).
 2. **Numeric `minMarkup`:** Exact absolute-floor minimum markup percentage(s) (`minMarkup >= 0`).
 3. **Numeric `fxBuffer` & FX Rate Date:** Exact FX volatility buffer percentage and governing `asOf` date for `rate(asOf)` (coordinated with `FX-1` in [REQ-pricing-multicurrency-fx.md](./REQ-pricing-multicurrency-fx.md)).
 4. **Per-Deployment-Model Values:** Whether `floorMargin` and `minMarkup` vary by deployment model (`SAAS_*`, `ONPREM_*`, `SUPPORT_*` / `MAINTENANCE`, `HYBRID_*`, `PROFESSIONAL_SERVICES`).
 5. **Pass-Through Hardware Rule:** Whether `HARDWARE` remains excluded (as in `backend/services/pricing-service/src/main/java/com/opencrm/pricing/execution/margin/MarginFloorScope.java:8-9`, `14`) or receives a separate lower floor/markup schedule.
-6. **Block vs. Route Semantics:** Whether crossing `guidanceFloor` routes vs. warns, whether crossing `absoluteFloor` hard-blocks (`BLOCKED`) or permits an owner-level non-delegable exception, and which Entra role holds non-delegable authority (coordinated with `DRG-1025` `§3` Decision 2).
-7. **Quote-Level Roll-Up Rule:** Confirm strict sum-of-line-floors (`AC-FL-3` default) vs. allowing blended quote-level margin offset.
+6. **Absolute-Floor Exception Authority:** Which Entra role holds independent, non-delegable authority to authorize an exception to the mandatory `absoluteFloor` block (and exact exception-granting mechanics, coordinated with `DRG-1025` `§3` Decision 2; settled `A8` routing for `guidanceFloor` → Deal Desk and default blocking for `absoluteFloor` remain mandatory).
+7. **Quote-Level Roll-Up Rule:** Confirm strict sum-of-line-floors (`AC-FL-3` default) vs. a quote-level summary roll-up rule (without ever allowing a higher-margin line or period to mask a failing period).
 
 ### Tracking Hygiene
 1. **Story Code Assigned (Resolved — Dec 11):** **`BC-03-17`** is the approved floor calculator design code (`DRG-1032`), replacing the colliding Notion `BC-03-16` reference; **`BC-03-16`** remains allocated in Linear to **`DRG-943`** (waterfall attribution).
