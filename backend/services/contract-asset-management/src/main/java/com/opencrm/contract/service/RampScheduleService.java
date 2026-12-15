@@ -83,7 +83,8 @@ public class RampScheduleService {
             var visible = ordered.stream().map(period -> new RampScheduleDto.Period(period.getSequence(), period.getStartMonth(),
                     period.getMonths(), period.getStartDate(), period.getEffectiveEndDate(), period.getEndDate(),
                     period.getQuantity(), period.getNetUnitPrice(), period.getNetMonthly(), period.getPeriodAmount(),
-                    period.getGrossPeriodAmount(), period.getMigrationCredit(), period.isApplied(), period.isRetired())).toList();
+                    period.getGrossPeriodAmount(), period.getMigrationCredit(), period.isApplied(), period.isRetired(),
+                    internal ? period.getDiscountRate() : null, internal ? period.getExplanationCodes() : null)).toList();
             UUID canonicalId = canonical != null && canonical.acceptedLineUuid().equals(entry.getKey())
                     && ordered.stream().filter(period -> !period.isRetired()).allMatch(period ->
                             "ACCEPTED_PRICED".equals(period.getProvenance())
