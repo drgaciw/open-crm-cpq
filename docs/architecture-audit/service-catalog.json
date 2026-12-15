@@ -262,7 +262,7 @@
     "unbounded": []
   },
   "quote-service": {
-    "controllers": 17,
+    "controllers": 18,
     "dockerfile": true,
     "imports": [
       "common",
@@ -274,7 +274,7 @@
       "jev-decision",
       "security"
     ],
-    "operations": 73,
+    "operations": 76,
     "package": "quote",
     "path": "services/quote-service",
     "port": 8084,

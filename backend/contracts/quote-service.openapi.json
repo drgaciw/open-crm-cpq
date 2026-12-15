@@ -184,6 +184,108 @@
           }
         }
       },
+      "ApiResponseCommercialDecisionAuditModelsCommercialDecisionAuditRecord" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/CommercialDecisionAuditModelsCommercialDecisionAuditRecord"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseCommercialDecisionAuditModelsImmutableAuditTraceView" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/CommercialDecisionAuditModelsImmutableAuditTraceView"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseCommercialDecisionAuditModelsStoredEvidenceReplayView" : {
+        "required" : [ "success", "timestamp" ],
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "$ref" : "#/components/schemas/CommercialDecisionAuditModelsStoredEvidenceReplayView"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "errors" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "pagination" : {
+            "$ref" : "#/components/schemas/ApiResponsePageInfo"
+          },
+          "success" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
       "ApiResponseCommercialReleaseModelsCommercialReleaseRecord" : {
         "required" : [ "success", "timestamp" ],
         "type" : "object",
@@ -1723,6 +1825,454 @@
             "type" : "string"
           },
           "targetSubscriptionId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsCapabilityEvidenceBinding" : {
+        "type" : "object",
+        "properties" : {
+          "accountTier" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "approvedReleaseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "canonicalEvidenceDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "capabilityProfileVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "mediaEvidence" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsMediaEvidenceRef"
+            }
+          },
+          "observedReleaseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "releaseIdentityObserved" : {
+            "type" : "boolean"
+          },
+          "requestedModelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "returnedModelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "transport" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsCommercialDecisionAuditRecord" : {
+        "type" : "object",
+        "properties" : {
+          "advisoryEvaluationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "appliedLineId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "authorizationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "authorizedScope" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "businessRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "businessSubjectMutated" : {
+            "type" : "boolean"
+          },
+          "calibrationVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "capabilityBinding" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsCapabilityEvidenceBinding"
+            } ]
+          },
+          "correlationTraceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "effectiveTime" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "evaluationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "evaluatorId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "featureHash" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "governanceVerdictId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "idempotentDuplicate" : {
+            "type" : "boolean"
+          },
+          "intent" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "pricingLineage" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsPricingRuleOutcomeLineage"
+            } ]
+          },
+          "quarantineReason" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "recordedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "recordedBy" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "requalificationRequired" : {
+            "type" : "boolean"
+          },
+          "rubricDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rubricVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "status" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ACTIVE", "SUPERSEDED", "QUARANTINED_RELEASE_DRIFT", null ]
+          },
+          "subjectId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsImmutableAuditTraceView" : {
+        "type" : "object",
+        "properties" : {
+          "activeRecord" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsCommercialDecisionAuditRecord"
+            } ]
+          },
+          "businessRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "complete" : {
+            "type" : "boolean"
+          },
+          "correlationTraceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "missingLinks" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsMissingEvidenceLink"
+            }
+          },
+          "offlineModelCallsMade" : {
+            "type" : "boolean"
+          },
+          "records" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsCommercialDecisionAuditRecord"
+            }
+          },
+          "subjectId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectType" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "verdictFabricated" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsMediaEvidenceRef" : {
+        "type" : "object",
+        "properties" : {
+          "assetDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "authorizedRange" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "transformationVersion" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsMissingEvidenceLink" : {
+        "type" : "object",
+        "properties" : {
+          "linkType" : {
+            "type" : "string",
+            "nullable" : true,
+            "enum" : [ "ADVISORY_EVALUATION", "PRICING_CALCULATION", "WATERFALL_TRACE_DIGEST", "INPUTS_SNAPSHOT_DIGEST", "GOVERNANCE_VERDICT", "AUTHORIZATION", "APPLIED_LINE", null ]
+          },
+          "reason" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsPricingRuleOutcomeLineage" : {
+        "type" : "object",
+        "properties" : {
+          "inputsSnapshotDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "mode" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "policyId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "policyVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "pricingCalculationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rulesFired" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "waterfallTraceDigest" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsRecordCommercialDecisionCommand" : {
+        "type" : "object",
+        "properties" : {
+          "advisoryEvaluationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "appliedLineId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "authorizationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "authorizedScope" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "businessRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "calibrationVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "capabilityBinding" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsCapabilityEvidenceBinding"
+            } ]
+          },
+          "correlationTraceId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "effectiveTime" : {
+            "type" : "string",
+            "format" : "date-time",
+            "nullable" : true
+          },
+          "evaluationId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "evaluatorId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "featureHash" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "governanceVerdictId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "intent" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "pricingLineage" : {
+            "type" : "object",
+            "nullable" : true,
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsPricingRuleOutcomeLineage"
+            } ]
+          },
+          "rubricDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "rubricVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectType" : {
+            "type" : "string",
+            "nullable" : true
+          }
+        }
+      },
+      "CommercialDecisionAuditModelsStoredEvidenceReplayView" : {
+        "type" : "object",
+        "properties" : {
+          "accountTier" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "approvedReleaseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "auditRecordId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "nullable" : true
+          },
+          "businessRevision" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "canonicalEvidenceDigest" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "capabilityProfileVersion" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "mediaEvidence" : {
+            "type" : "array",
+            "nullable" : true,
+            "items" : {
+              "$ref" : "#/components/schemas/CommercialDecisionAuditModelsMediaEvidenceRef"
+            }
+          },
+          "observedReleaseId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "releaseIdentityObserved" : {
+            "type" : "boolean"
+          },
+          "requestedModelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "resentRawEvidence" : {
+            "type" : "boolean"
+          },
+          "returnedModelId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "subjectId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "tenantId" : {
+            "type" : "string",
+            "nullable" : true
+          },
+          "transport" : {
             "type" : "string",
             "nullable" : true
           }
@@ -5325,6 +5875,92 @@
               "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiResponseContinuationRelationshipModelsAmendmentLineMapping"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-decision-audits" : {
+      "post" : {
+        "operationId" : "CommercialDecisionAuditController_record",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CommercialDecisionAuditModelsRecordCommercialDecisionCommand"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCommercialDecisionAuditModelsCommercialDecisionAuditRecord"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-decision-audits/subjects/{subjectId}/revisions/{businessRevision}/trace" : {
+      "get" : {
+        "operationId" : "CommercialDecisionAuditController_trace",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "subjectId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "businessRevision",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCommercialDecisionAuditModelsImmutableAuditTraceView"
+                }
+              }
+            },
+            "description" : "Success"
+          }
+        }
+      }
+    },
+    "/api/v1/commercial-decision-audits/{auditRecordId}/replay" : {
+      "get" : {
+        "operationId" : "CommercialDecisionAuditController_replay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "auditRecordId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCommercialDecisionAuditModelsStoredEvidenceReplayView"
                 }
               }
             },
