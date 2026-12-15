@@ -24,15 +24,18 @@ import com.opencrm.security.web.EntraRoleAuthorities;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -230,16 +233,278 @@ class ReleaseCheckTest {
     }
 
     @Test
+    void drg1080_identicalSmallerEqualScaleAndRisingCliffsDoNotHold_whileWorsenedCliffReportsFullCandidateDrop() {
+        Terms volume = tier(RateTierModel.VOLUME);
+
+        // 1. Identical volume schedules crossing the same cliff -> no drop, no hold.
+        var identical = run(line(volume, volume));
+        assertThat(identical.hold()).isFalse();
+        assertThat(identical.currencies().get("USD")).allMatch(row -> row.drop() == null);
+
+        // 2. Equal cliff amounts with different BigDecimal scales -> no drop, no hold.
+        Terms scaledVolume = volume.toBuilder().schedule(new Schedule("meter", 2, RateTierModel.VOLUME, List.of(
+                new TierSpec(1, d("0"), d("1000"), d(".100"), null),
+                new TierSpec(2, d("1000"), null, d(".080"), null)))).build();
+        var equalScale = run(line(volume, scaledVolume));
+        assertThat(equalScale.hold()).isFalse();
+        assertThat(equalScale.currencies().get("USD")).allMatch(row -> row.drop() == null);
+
+        // 3. Smaller candidate cliff (baseline drops 30.00 -> 100.00 to 70.07, candidate drops 19.92 -> 100.00 to 80.08):
+        // no cliff finding; flat/rising candidate also produces no drop.
+        Terms steeperBaseline = volume.toBuilder().schedule(new Schedule("meter", 1, RateTierModel.VOLUME, List.of(
+                new TierSpec(1, d("0"), d("1000"), d(".10"), null),
+                new TierSpec(2, d("1000"), null, d(".07"), null)))).build();
+        var smallerCliff = run(line(steeperBaseline, volume));
+        assertThat(smallerCliff.currencies().get("USD")).allMatch(row -> row.drop() == null);
+        assertThat(smallerCliff.hold()).isFalse();
+
+        // Smaller candidate cliff that is still cheaper than baseline at the same probe -> no drop, but negative change holds.
+        Terms highDropBaseline = volume.toBuilder().schedule(new Schedule("meter", 1, RateTierModel.VOLUME, List.of(
+                new TierSpec(1, d("0"), d("1000"), d(".12"), null),
+                new TierSpec(2, d("1000"), null, d(".09"), null)))).build();
+        Terms lowerSmallerDropCandidate = volume.toBuilder().schedule(new Schedule("meter", 2, RateTierModel.VOLUME, List.of(
+                new TierSpec(1, d("0"), d("1000"), d(".10"), null),
+                new TierSpec(2, d("1000"), null, d(".08"), null)))).build();
+        var negativeChangeNoCliff = run(line(highDropBaseline, lowerSmallerDropCandidate));
+        assertThat(negativeChangeNoCliff.currencies().get("USD")).allMatch(row -> row.drop() == null);
+        assertThat(negativeChangeNoCliff.hold()).isTrue();
+        var at1001 = negativeChangeNoCliff.currencies().get("USD").stream()
+                .filter(row -> row.quantity().compareTo(d("1001")) == 0).findFirst().orElseThrow();
+        assertThat(at1001.change()).isNegative();
+
+        // Rising candidate when baseline rises more steeply (baselineDrop < candidateDrop <= 0) -> no drop.
+        Terms steepGraduated = volume.toBuilder().schedule(new Schedule("meter", 1, RateTierModel.GRADUATED, List.of(
+                new TierSpec(1, d("0"), d("1000"), d(".10"), null),
+                new TierSpec(2, d("1000"), null, d(".15"), null)))).build();
+        Terms gentleGraduated = tier(RateTierModel.GRADUATED);
+        var risingCandidate = run(line(steepGraduated, gentleGraduated));
+        assertThat(risingCandidate.currencies().get("USD")).allMatch(row -> row.drop() == null);
+
+        // Flat candidate (same net 500.00 across pack qty 4 -> 5 while baseline rises 400 -> 500):
+        // candidateDrop == 0 > baselineDrop (-100), so candidateDrop > 0 guard must keep drop == null.
+        Terms flatPack = flat("100").toBuilder().packSize(d("5")).build();
+        var flatCandidate = run(line(flat("100"), flatPack));
+        assertThat(flatCandidate.failed()).isEmpty();
+        assertThat(flatCandidate.currencies().get("USD")).isNotEmpty().allMatch(row -> row.drop() == null);
+
+        // Smaller candidate cliff with changed approvals (ceiling discount added on candidate) -> no drop, still holds on approvals.
+        Terms ceilingCandidate = discount(volume, "seller", "25").toBuilder()
+                .policy(new Policy("tier-policy", d(".01"), "ERP", d("25"), null, d("20"), null)).build();
+        var smallerWithApproval = run(line(steeperBaseline, ceilingCandidate));
+        assertThat(smallerWithApproval.currencies().get("USD")).allMatch(row -> row.drop() == null);
+        assertThat(smallerWithApproval.hold()).isTrue();
+        assertThat(smallerWithApproval.currencies().get("USD")).anyMatch(Row::approvalsChanged);
+
+        // 4. Worsened positive cliff: baseline drops 100.00 -> 90.09 (positive baseline drop = 9.91),
+        // candidate drops 100.00 -> 80.08 (candidate drop = 19.92 > 9.91) -> report full candidate drop 19.92 & hold.
+        Terms milderBaseline = volume.toBuilder().schedule(new Schedule("meter", 1, RateTierModel.VOLUME, List.of(
+                new TierSpec(1, d("0"), d("1000"), d(".10"), null),
+                new TierSpec(2, d("1000"), null, d(".09"), null)))).build();
+        var worsened = run(line(milderBaseline, volume));
+        var worsenedCliff = worsened.currencies().get("USD").stream()
+                .filter(row -> row.drop() != null).findFirst().orElseThrow();
+        assertThat(worsenedCliff.quantity()).isEqualByComparingTo("1001");
+        assertThat(worsenedCliff.baseline().net()).isEqualByComparingTo("90.09");
+        assertThat(worsenedCliff.candidate().net()).isEqualByComparingTo("80.08");
+        assertThat(worsenedCliff.change()).isEqualByComparingTo("-10.01");
+        assertThat(worsenedCliff.drop().previousNet()).isEqualByComparingTo("100.00");
+        assertThat(worsenedCliff.drop().amount()).isEqualByComparingTo("19.92");
+        assertThat(worsened.hold()).isTrue();
+    }
+
+    @Test
+    void drg1080_doesNotCompareAcrossFailedPairDifferentLineOrDifferentProbeKind() {
+        Terms graduated = tier(RateTierModel.GRADUATED);
+        Terms volume = tier(RateTierModel.VOLUME);
+
+        // Two distinct lines in one plan: line 1 high flat price, line 2 lower flat price -> never compared across lines.
+        var lineA = line(flat("500"), flat("500")).toBuilder().lineId("L-A").build();
+        var lineB = line(flat("10"), flat("10")).toBuilder().lineId("L-B").build();
+        var multiLine = run(lineA, lineB);
+        assertThat(multiLine.hold()).isFalse();
+        assertThat(multiLine.currencies().get("USD")).allMatch(row -> row.drop() == null);
+
+        // Different probe kinds on the same line (REQUEST + LOCK_EXPIRY) never compare across kinds.
+        var multiKindTerms = flat("100").toBuilder().lock(new Lock(DATE.plusDays(10), d("50"))).build();
+        var multiKindLine = line(multiKindTerms, multiKindTerms).toBuilder().quantity(d("5")).build();
+        var multiKind = run(multiKindLine);
+        assertThat(multiKind.currencies().get("USD")).extracting(Row::kind)
+                .contains("REQUEST")
+                .anyMatch(kind -> kind.startsWith("LOCK_EXPIRY:"));
+        assertThat(multiKind.currencies().get("USD")).allMatch(row -> row.drop() == null);
+        assertThat(multiKind.hold()).isFalse();
+
+        // Failed probe right before the 1001 boundary resets previous pair so no drop is synthesized across failure.
+        var failAt1000 = new boolean[]{false};
+        when(bulk.simulate(any(PricingContext.class), isNull(), eq(Map.of()))).thenAnswer(call -> {
+            PricingContext context = call.getArgument(0);
+            submitted.add(context);
+            var item = context.getLineItems().getFirst();
+            if (item.getQuantity() == null) throw new BusinessException("Quantity required", "INVALID_CONTEXT");
+            if (item.getQuantity() == 1000 && !failAt1000[0]) {
+                failAt1000[0] = true;
+                throw new BusinessException("Simulated failure at 1000", "FAILED");
+            }
+            var total = item.getListPriceOverride().multiply(BigDecimal.valueOf(item.getQuantity()));
+            return PricingResult.builder().success(true).approvalState("APPROVED")
+                    .lineResults(List.of(PricingLineResult.builder().productExternalId(item.getProductExternalId())
+                            .quantity(item.getQuantity()).finalPrice(total).build()))
+                    .build();
+        });
+        var failedBoundary = run(line(graduated, volume));
+        assertThat(failedBoundary.failed()).isNotEmpty();
+        assertThat(failedBoundary.currencies().get("USD")).allMatch(row -> row.drop() == null);
+    }
+
+    @Test
+    void drg1080_historicalV1EvidenceReplaysWithOriginalDigestAndHold_andCrossVersionTagTamperFailsClosed() throws Exception {
+        Terms volume = tier(RateTierModel.VOLUME);
+        var equalCliffLine = line(volume, volume);
+        var v2Plan = new ReleasePlan("book-v2", "v1", "v2", false, List.of(equalCliffLine));
+        var v2Report = service.run(ADMIN, v2Plan);
+        assertThat(v2Report.hold()).isFalse();
+        assertThat(v2Report.currencies().get("USD")).allMatch(row -> row.drop() == null);
+        assertThat(service.replay(ADMIN, v2Report.runId())).isEqualTo(v2Report);
+
+        // Build historical v1 evidence for the exact same equal-cliff input: v1 flagged Drop(100.00, 19.92) at qty 1001.
+        var v2Entry = store.find("t", v2Report.runId()).orElseThrow();
+        assertThat(v2Entry.planJson())
+                .startsWith("{\"book\":\"book-v2\",\"baselineVersion\":\"v1\",\"candidateVersion\":\"v2\",\"promotionsEnabled\":false,\"lines\":[");
+        var v2Evidence = json.readValue(v2Entry.evidenceJson(), ReleaseSimulation.Evidence.class);
+        var v1Rows = v2Evidence.currencies().get("USD").stream()
+                .map(row -> row.quantity().compareTo(d("1001")) == 0
+                        ? new Row(row.caseId(), row.lineId(), row.period(), row.population(), row.kind(),
+                        row.date(), row.quantity(), row.baseline(), row.candidate(), row.change(),
+                        row.approvalsChanged(), new Drop(d("100.00"), d("19.92")))
+                        : row)
+                .toList();
+        var v1Evidence = new ReleaseSimulation.Evidence(Map.of("USD", v1Rows), v2Evidence.failed(),
+                v2Evidence.skipped(), v2Evidence.observations());
+        var v1Plan = new ReleasePlan("book-v1", "v1", "v2", false, List.of(equalCliffLine));
+        String v1Digest = sha256Digest("release-check-v1", "t", v1Plan, v1Evidence);
+        UUID v1Id = UUID.randomUUID();
+        store.begin("t", v1Id, v1Plan.book(), "author", json.writeValueAsString(v1Plan));
+        store.complete("t", v1Id, json.writeValueAsString(v1Evidence), v1Digest, true);
+
+        // Restarted service reads & replays historical v1 without bulk calls, retaining original drop, hold, and v1 digest.
+        var restarted = new ReleaseCheckService(new ReleaseCheckProperties(true, "t", true), bulk, json, store);
+        clearInvocations(bulk);
+        var readV1 = restarted.read(ADMIN, v1Id);
+        var replayV1 = restarted.replay(ADMIN, v1Id);
+        assertThat(readV1.digest()).isEqualTo(v1Digest);
+        assertThat(readV1.hold()).isTrue();
+        assertThat(readV1.currencies().get("USD").stream().filter(r -> r.drop() != null).findFirst().orElseThrow()
+                .drop().amount()).isEqualByComparingTo("19.92");
+        assertThat(replayV1).isEqualTo(readV1);
+        verifyNoInteractions(bulk);
+
+        // Independent review persists cleanly on historical v1 run.
+        var reviewedV1 = restarted.review(REVIEWER, v1Id, new Review(v1Digest, "Historical v1 accepted"));
+        assertThat(reviewedV1.hold()).isFalse();
+        assertThat(reviewedV1.reviewer()).isEqualTo("finance");
+        assertThat(restarted.replay(ADMIN, v1Id)).isEqualTo(reviewedV1);
+
+        // Unchanged non-cliff historical v1 run replays cleanly under v1 too.
+        var nonCliffPlan = new ReleasePlan("book-v1-flat", "v1", "v2", false, List.of(line(flat("100"), flat("100"))));
+        var flatRun = service.run(ADMIN, nonCliffPlan);
+        var flatEvidence = json.readValue(store.find("t", flatRun.runId()).orElseThrow().evidenceJson(),
+                ReleaseSimulation.Evidence.class);
+        String flatV1Digest = sha256Digest("release-check-v1", "t", nonCliffPlan, flatEvidence);
+        UUID flatV1Id = UUID.randomUUID();
+        store.begin("t", flatV1Id, "book-v1-flat-hist", "author", json.writeValueAsString(nonCliffPlan));
+        store.complete("t", flatV1Id, json.writeValueAsString(flatEvidence), flatV1Digest, false);
+        assertThat(restarted.replay(ADMIN, flatV1Id).digest()).isEqualTo(flatV1Digest);
+
+        // Tamper cases: altered digest, altered evidence, inconsistent hold, and cross-version tag mismatch fail closed.
+        UUID badDigestId = UUID.randomUUID();
+        store.begin("t", badDigestId, "tamper-1", "author", json.writeValueAsString(v1Plan));
+        store.complete("t", badDigestId, json.writeValueAsString(v1Evidence), "0".repeat(64), true);
+        assertThatThrownBy(() -> restarted.read(ADMIN, badDigestId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo("INCOMPLETE_EVIDENCE");
+
+        UUID badHoldId = UUID.randomUUID();
+        store.begin("t", badHoldId, "tamper-2", "author", json.writeValueAsString(v1Plan));
+        store.complete("t", badHoldId, json.writeValueAsString(v1Evidence), v1Digest, false);
+        assertThatThrownBy(() -> restarted.read(ADMIN, badHoldId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo("INCOMPLETE_EVIDENCE");
+
+        // Altered stored planJson with original v1 digest -> fails closed.
+        UUID tamperedPlanId = UUID.randomUUID();
+        var alteredPlan = new ReleasePlan("book-v1", "v1", "v2-tampered", false, v1Plan.lines());
+        store.begin("t", tamperedPlanId, "tamper-plan", "author", json.writeValueAsString(alteredPlan));
+        store.complete("t", tamperedPlanId, json.writeValueAsString(v1Evidence), v1Digest, true);
+        assertThatThrownBy(() -> restarted.read(ADMIN, tamperedPlanId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo("INCOMPLETE_EVIDENCE");
+
+        // Altered stored evidenceJson with original v1 digest -> fails closed.
+        UUID tamperedEvidenceId = UUID.randomUUID();
+        store.begin("t", tamperedEvidenceId, "tamper-evidence", "author", json.writeValueAsString(v1Plan));
+        store.complete("t", tamperedEvidenceId, json.writeValueAsString(v2Evidence), v1Digest, false);
+        assertThatThrownBy(() -> restarted.read(ADMIN, tamperedEvidenceId))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo("INCOMPLETE_EVIDENCE");
+
+        // Cross-version trap 1: v2 rows signed with release-check-v1 tag -> replay simulates v1 and MUST fail closed!
+        UUID v2RowsWithV1Tag = UUID.randomUUID();
+        String forgedV1DigestOnV2Rows = sha256Digest("release-check-v1", "t", v2Plan, v2Evidence);
+        store.begin("t", v2RowsWithV1Tag, "tamper-3", "author", json.writeValueAsString(v2Plan));
+        store.complete("t", v2RowsWithV1Tag, json.writeValueAsString(v2Evidence), forgedV1DigestOnV2Rows, false);
+        assertThatThrownBy(() -> restarted.replay(ADMIN, v2RowsWithV1Tag))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo("INCOMPLETE_EVIDENCE");
+
+        // Cross-version trap 2: v1 rows signed with release-check-v2 tag -> replay simulates v2 and MUST fail closed!
+        UUID v1RowsWithV2Tag = UUID.randomUUID();
+        String forgedV2DigestOnV1Rows = sha256Digest("release-check-v2", "t", v1Plan, v1Evidence);
+        store.begin("t", v1RowsWithV2Tag, "tamper-4", "author", json.writeValueAsString(v1Plan));
+        store.complete("t", v1RowsWithV2Tag, json.writeValueAsString(v1Evidence), forgedV2DigestOnV1Rows, true);
+        assertThatThrownBy(() -> restarted.replay(ADMIN, v1RowsWithV2Tag))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode()).isEqualTo("INCOMPLETE_EVIDENCE");
+    }
+
+    @Test
     void drg1022_requestCannotEnablePromotionPricingOrExpiryProbes() {
         var promo = flat("100").toBuilder().promotion(new Promotion(DATE.plusDays(20), d("50"))).build();
         var input = line(flat("100"), promo);
         var off = run(input);
-        var requested = service.run(ADMIN, new ReleasePlan("book", "v1", "v2", true, List.of(input)));
-        assertThat(primary(requested).candidate().net()).isEqualByComparingTo("100");
-        assertThat(requested.currencies()).isEqualTo(off.currencies());
-        assertThat(requested.digest()).isEqualTo(off.digest());
-        assertThat(requested.skipped()).extracting(problem -> problem.code()).contains("PROMOTIONS_DISABLED");
-        assertThat(service.replay(ADMIN, requested.runId())).isEqualTo(requested);
+        assertThat(primary(off).candidate().net()).isEqualByComparingTo("100");
+        assertThat(off.skipped()).extracting(problem -> problem.code()).contains("PROMOTIONS_DISABLED");
+        assertThat(service.replay(ADMIN, off.runId())).isEqualTo(off);
+
+        clearInvocations(bulk);
+        var optInPlan = new ReleasePlan("book", "v1", "v2", true, List.of(input));
+        assertThat(optInPlan.promotionsEnabled()).isTrue();
+        assertThatThrownBy(() -> service.run(ADMIN, optInPlan))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo("PROMOTIONS_DISABLED");
+                });
+        // Rejected opt-in must not invoke bulk pricing or invalidate the prior current run.
+        verifyNoInteractions(bulk);
+        assertThat(store.find("t", off.runId()).orElseThrow().current()).isTrue();
+        assertThat(service.read(ADMIN, off.runId())).isEqualTo(off);
+
+        // Authorization runs before promotionsEnabled validation.
+        assertThatThrownBy(() -> service.run(SALES, optInPlan))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo("RELEASE_CHECK_DENIED");
+                });
+        assertThatThrownBy(() -> service.run(token("other", "author", "Admin"), optInPlan))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getErrorCode()).isEqualTo("RELEASE_CHECK_DENIED");
+                });
     }
 
     @Test
@@ -330,18 +595,38 @@ class ReleaseCheckTest {
     @Test
     void a62_timeoutReplayAndDraftNeverChangePriceApprovalsGuaranteeOrHold() {
         var r = run(line(flat("100"), flat("90")));
+        assertThat(r.hold()).isTrue();
         assertThat(service.draft(SALES, r.runId(), null)).isEmpty();
         var timeout = new Fixture(r.runId(), r.digest(), "v2", primary(r).caseId(), Outcome.TIMEOUT);
         assertThat(service.draft(SALES, r.runId(), timeout)).isEmpty();
         var advice = new Fixture(r.runId(), r.digest(), "v2", primary(r).caseId(), Outcome.SELECTED);
+        // DRG-1091: while held (unreviewed), draft must return empty even for SELECTED.
+        assertThat(service.draft(SALES, r.runId(), advice)).isEmpty();
+        assertThat(service.draft(ADMIN, r.runId(), advice)).isEmpty();
+
+        // After independent authorized review clears the hold, the same selection yields a redacted DRAFT at 90.
+        var reviewed = service.review(REVIEWER, r.runId(), new Review(r.digest(), "Approved launch discount"));
+        assertThat(reviewed.hold()).isFalse();
+        assertThat(service.draft(SALES, r.runId(),
+                new Fixture(r.runId(), "wrong-digest", "v2", primary(r).caseId(), Outcome.SELECTED))).isEmpty();
+        assertThat(service.draft(SALES, r.runId(),
+                new Fixture(r.runId(), r.digest(), "v3", primary(r).caseId(), Outcome.SELECTED))).isEmpty();
+        assertThat(service.draft(SALES, r.runId(),
+                new Fixture(r.runId(), r.digest(), "v2", "wrong-case", Outcome.SELECTED))).isEmpty();
+        var disabledAdvice = new ReleaseCheckService(new ReleaseCheckProperties(true, "t", false), bulk, json, store);
+        assertThat(disabledAdvice.draft(SALES, r.runId(), advice)).isEmpty();
+
         var draft = service.draft(SALES, r.runId(), advice).orElseThrow();
         assertThat(draft.status()).isEqualTo("DRAFT");
         assertThat(draft.price().margin()).isNull();
         assertThat(draft.price().net()).isEqualByComparingTo("90");
-        assertThat(service.read(ADMIN, r.runId())).isEqualTo(r);
+        assertThat(service.read(ADMIN, r.runId())).isEqualTo(reviewed);
+
+        // Superseding run makes prior run held/non-current and rejects old fixture on both runs.
         var next = run(line(flat("100"), flat("89")));
         assertThat(next.runId()).isNotEqualTo(r.runId());
         assertThat(service.draft(SALES, next.runId(), advice)).isEmpty();
+        assertThat(service.draft(SALES, r.runId(), advice)).isEmpty();
         assertThat(service.read(ADMIN, next.runId())).isEqualTo(next);
         var bad = run(line(flat("100"), flat("1")));
         assertThat(service.draft(ADMIN, bad.runId(),
@@ -420,6 +705,12 @@ class ReleaseCheckTest {
         assertThat(r.hold()).isTrue();
         assertThatThrownBy(() -> service.read(token("other", "seller", "CPQ.User"), r.runId()))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    private String sha256Digest(String tag, String tenantId, ReleasePlan plan, ReleaseSimulation.Evidence evidence)
+            throws Exception {
+        byte[] bytes = json.writeValueAsBytes(List.of(tag, tenantId, plan, evidence));
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 
     private BigDecimal currencyPrice(String currency, String value) {

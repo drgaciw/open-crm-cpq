@@ -17,6 +17,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,6 +33,8 @@ public class GlobalExceptionHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private static final String TRACE_ID_KEY = "traceId";
+    private static final String ROUTE_NOT_FOUND_MESSAGE = "Resource not found";
+    private static final String RESOURCE_NOT_FOUND_CODE = "RESOURCE_NOT_FOUND";
 
     /**
      * Handles ResourceNotFoundException - typically when a requested entity is not found.
@@ -45,7 +49,44 @@ public class GlobalExceptionHandler {
 
         ApiResponse<Void> response = ApiResponse.error(
                 ex.getMessage(),
-                "RESOURCE_NOT_FOUND",
+                RESOURCE_NOT_FOUND_CODE,
+                traceId
+        );
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+    }
+
+    /**
+     * Handles unmapped MVC routes ({@link NoHandlerFoundException}) with a static, sanitized 404 response.
+     * Never echoes raw request paths, query strings, exception details, or stack traces.
+     *
+     * @param ex the exception
+     * @return 404 Not Found response
+     */
+    @ExceptionHandler(NoHandlerFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoHandlerFoundException(NoHandlerFoundException ex) {
+        return routeNotFound(ex);
+    }
+
+    /**
+     * Handles Spring Boot's {@link NoResourceFoundException} for unmapped routes with a static, sanitized 404 response.
+     * Never echoes raw request paths, query strings, exception details, or stack traces.
+     *
+     * @param ex the exception
+     * @return 404 Not Found response
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoResourceFoundException(NoResourceFoundException ex) {
+        return routeNotFound(ex);
+    }
+
+    private ResponseEntity<ApiResponse<Void>> routeNotFound(Exception ex) {
+        String traceId = MDC.get(TRACE_ID_KEY);
+        logger.warn("Route not found ({}) [traceId={}]", ex.getClass().getSimpleName(), traceId);
+
+        ApiResponse<Void> response = ApiResponse.error(
+                ROUTE_NOT_FOUND_MESSAGE,
+                RESOURCE_NOT_FOUND_CODE,
                 traceId
         );
 

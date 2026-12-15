@@ -1,6 +1,7 @@
 package com.opencrm.pricing.pooling;
 
 import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
+import com.opencrm.pricing.procedure.BaseAdjustmentPermissions;
 import com.opencrm.pricing.procedure.LineInputs.Adjustment;
 import com.opencrm.pricing.procedure.LineInputs.VolumeTier;
 import com.opencrm.pricing.product.ProductCategory;
@@ -69,19 +70,18 @@ public record PoolSchedule(String tenantId, String account, String channel, Stri
 
     List<Adjustment> adjustments(Terms agreement, ContractedUnitPrice contract) {
         // Match the procedure's BASE permissions before a discount claims its exclusive group.
-        Set<String> allowed = new HashSet<>();
-        boolean restricted = false;
-        if (contract != null && contract.applicationMode() == ContractedPriceApplicationMode.BASE) {
-            for (String id : contract.allowedAdjustments()) {
-                allowed.add(id.trim().toUpperCase(Locale.ROOT));
-            }
-            restricted = !allowed.contains("ADJUSTMENTS") && !allowed.contains(Adjustment.Kind.PERCENT_DISCOUNT.name());
-        }
+        BaseAdjustmentPermissions basePermissions = contract != null
+                && contract.applicationMode() == ContractedPriceApplicationMode.BASE
+                ? BaseAdjustmentPermissions.of(contract.allowedAdjustments())
+                : null;
         Set<String> taken = new HashSet<>();
         List<Adjustment> winners = new ArrayList<>();
         for (Discount discount : discounts) {
             if (agreement != null && !agreement.allowed().contains(discount.id())) continue;
-            if (restricted && !allowed.contains(discount.id().toUpperCase(Locale.ROOT))) continue;
+            if (basePermissions != null
+                    && !basePermissions.allows(Adjustment.Kind.PERCENT_DISCOUNT, discount.id(), null)) {
+                continue;
+            }
             String group = discount.exclusiveGroup();
             if (group == null || group.isBlank() || taken.add(group)) {
                 winners.add(new Adjustment(discount.id(), null, Adjustment.Kind.PERCENT_DISCOUNT,

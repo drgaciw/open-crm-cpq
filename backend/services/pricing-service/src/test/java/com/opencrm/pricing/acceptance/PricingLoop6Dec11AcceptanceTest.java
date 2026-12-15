@@ -224,9 +224,10 @@ class PricingLoop6Dec11AcceptanceTest {
 
     // PricingThroughputMeasurementTest#measureOfflinePricing records 1-line, 500-line and bulk observations.
     @Test
-    @DisplayName("DRG-1022 T24 | Offline price comparisons ignore a client promotion opt-in")
+    @DisplayName("DRG-1022 T24 / DRG-1091 | Offline release plans preserve opt-in flag for HTTP 400 rejection while defaulting absent/false off")
     void promotionsStayDisabled() {
-        assertThat(new ReleasePlan("book", "v1", "v2", true, List.of()).promotionsEnabled()).isFalse();
+        assertThat(new ReleasePlan("book", "v1", "v2", false, List.of()).promotionsEnabled()).isFalse();
+        assertThat(new ReleasePlan("book", "v1", "v2", true, List.of()).promotionsEnabled()).isTrue();
     }
 
     @Test

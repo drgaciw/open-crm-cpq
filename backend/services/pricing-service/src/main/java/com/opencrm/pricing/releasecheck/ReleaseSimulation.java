@@ -7,6 +7,7 @@ import com.opencrm.pricing.releasecheck.ReleasePlan.Line;
 import com.opencrm.pricing.releasecheck.ReleaseReport.*;
 import com.opencrm.pricing.waterfall.PricingContext;
 import com.opencrm.pricing.waterfall.PricingLineRequest;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -16,6 +17,21 @@ import static com.opencrm.pricing.releasecheck.ReleasePricing.*;
 
 /** Run-local state. Only the minimal, ordered bulk observations are needed for offline replay. */
 final class ReleaseSimulation {
+    enum ComparisonVersion {
+        V1("release-check-v1"),
+        V2("release-check-v2");
+
+        private final String digestTag;
+
+        ComparisonVersion(String digestTag) {
+            this.digestTag = digestTag;
+        }
+
+        String digestTag() {
+            return digestTag;
+        }
+    }
+
     record Observation(String failure, String state, String approvalTier) {}
     record Evidence(Map<String, List<Row>> currencies, List<Problem> failed, List<Problem> skipped,
                     List<Observation> observations) {}
@@ -29,9 +45,15 @@ final class ReleaseSimulation {
     private final List<Problem> failed = new ArrayList<>();
     private final List<Problem> skipped = new ArrayList<>();
     private final String tenant;
+    private final ComparisonVersion version;
 
     ReleaseSimulation(String tenant) {
+        this(tenant, ComparisonVersion.V2);
+    }
+
+    ReleaseSimulation(String tenant, ComparisonVersion version) {
         this.tenant = tenant;
+        this.version = Objects.requireNonNull(version, "version");
     }
 
     Evidence simulate(ReleasePlan plan, PricingExecutionService bulk, List<Observation> recorded) {
@@ -39,6 +61,10 @@ final class ReleaseSimulation {
                 || plan.candidateVersion().equals(plan.baselineVersion()) || plan.lines() == null
                 || plan.lines().isEmpty() || plan.lines().size() > 100) {
             throw invalidRelease("INVALID_RELEASE");
+        }
+        if (plan.promotionsEnabled()) {
+            throw new BusinessException("Promotions are disabled for offline release checks",
+                    HttpStatus.BAD_REQUEST, "PROMOTIONS_DISABLED");
         }
         var identities = new HashSet<Identity>();
         int count = 0;
@@ -93,8 +119,18 @@ final class ReleaseSimulation {
             Drop drop = null;
             if (probe.adjacent() && previous != null && previous.probe().line() == probe.line()
                     && previous.probe().kind().equals(probe.kind())) {
-                BigDecimal prior = previous.candidate().net();
-                if (prior.compareTo(after.net()) > 0) drop = new Drop(prior, prior.subtract(after.net()));
+                BigDecimal previousCandidateNet = previous.candidate().net();
+                BigDecimal candidateDrop = previousCandidateNet.subtract(after.net());
+                if (version == ComparisonVersion.V1) {
+                    if (candidateDrop.signum() > 0) {
+                        drop = new Drop(previousCandidateNet, candidateDrop);
+                    }
+                } else {
+                    BigDecimal baselineDrop = previous.baseline().net().subtract(before.net());
+                    if (candidateDrop.signum() > 0 && candidateDrop.compareTo(baselineDrop) > 0) {
+                        drop = new Drop(previousCandidateNet, candidateDrop);
+                    }
+                }
             }
             previous = pair;
             Line line = probe.line();

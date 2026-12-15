@@ -1,10 +1,12 @@
 package com.opencrm.pricing.lines;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.audit.AuditTrailService;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.dto.PooledQuote;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.config.GlobalExceptionHandler;
 import com.opencrm.pricing.contracted.ContractedPriceApplicationMode;
 import com.opencrm.pricing.contracted.ContractedPriceDto;
 import com.opencrm.pricing.contracted.ContractedPriceLookup;
@@ -31,14 +33,21 @@ import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.drools.DroolsSessionFactory;
 import com.opencrm.security.CurrentActor;
+import jakarta.validation.Validation;
 import org.junit.jupiter.api.*;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.MDC;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -50,6 +59,9 @@ import static com.opencrm.pricing.procedure.ProcedureStageType.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Tag("unit")
 class QuantityPoolingTest {
@@ -783,6 +795,144 @@ class QuantityPoolingTest {
         trace.result().getLineResults().get(1).setPool(drifted.getLineResults().get(1).getPool());
         assertThatThrownBy(() -> execution.replay(trace)).isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+    }
+
+    @Test
+    void drg1098_blankEntriesCaseSensitiveAgreementIntersectionAndLexicalTieBreakUnderBase() {
+        // Blank-only BASE allow-list permits no discounts.
+        b1Scenario(ContractedPriceApplicationMode.BASE, List.of("   ", "\t"),
+                new Discount("disc-a", 2, "promo", decimal(".20")));
+        var blankResult = price(line("1", "A", 10));
+        assertThat(adjustmentRuleIds(blankResult)).isEmpty();
+        assertThat(total(blankResult)).isEqualByComparingTo("800");
+
+        // Agreement allowed IDs stay strictly case-sensitive even when BASE contract allows case-insensitively.
+        b1Scenario(ContractedPriceApplicationMode.BASE, List.of("disc-a"),
+                new Discount("DISC-A", 2, "promo", decimal(".20")));
+        schedule.terms(Map.of("id-A", new Terms("deal", Mode.BASE, Set.of("disc-a"))));
+        var caseMismatch = price(line("1", "A", 10));
+        assertThat(adjustmentRuleIds(caseMismatch)).isEmpty();
+        assertThat(total(caseMismatch)).isEqualByComparingTo("800");
+
+        schedule.terms(Map.of("id-A", new Terms("deal", Mode.BASE, Set.of("DISC-A"))));
+        var caseMatch = price(line("1", "A", 10));
+        assertThat(adjustmentRuleIds(caseMatch)).containsExactly("DISC-A");
+        assertThat(total(caseMatch)).isEqualByComparingTo("640");
+
+        // Equal-priority pooled discounts break ties by lexical ID (not best price): "a" (10%) beats "z" (50%).
+        b1Scenario(ContractedPriceApplicationMode.BASE, List.of("ADJUSTMENTS"),
+                new Discount("z", 5, "promo", decimal(".50")),
+                new Discount("a", 5, "promo", decimal(".10")));
+        var tieResult = price(line("1", "A", 10));
+        assertThat(adjustmentRuleIds(tieResult)).containsExactly("a");
+        assertThat(total(tieResult)).isEqualByComparingTo("720");
+    }
+
+    @Test
+    void drg1086_invalidNestedPooledQuoteOverHttpMatchesMalformedAndOrdinaryMiss404() throws Exception {
+        properties.setSchedules(List.of(schedule.build()));
+        PricingExecutionService pricingSpy = spy(execution);
+        LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
+        validator.afterPropertiesSet();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new PoolExecutionController(pricingSpy, properties))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setValidator(validator)
+                .setMessageConverters(new JacksonJsonHttpMessageConverter())
+                .build();
+        var wireJson = new tools.jackson.databind.ObjectMapper();
+
+        // Parseable invalid nested PooledQuote.Line payloads (bad lineId and quantity > 1_000_000).
+        PooledQuote badLineId = new PooledQuote("tenant-a", "Q", "AC", "NA", "USD", JAN, 12, "seats-v1", null, "NEW",
+                List.of(new PooledQuote.Line("bad\nline", "A", 120, "SEAT", null, "b", "g", JAN, MAR)));
+        PooledQuote overMaxQty = new PooledQuote("tenant-a", "Q", "AC", "NA", "USD", JAN, 12, "seats-v1", null, "NEW",
+                List.of(new PooledQuote.Line("1", "A", PooledQuote.MAX_QUANTITY + 1, "SEAT", null, "b", "g", JAN, MAR)));
+        PooledQuote wrongTenantMiss = snapshot("tenant-b", "SEAT");
+
+        String controlledTraceId = "trace-pool-404-controlled";
+        MDC.put("traceId", controlledTraceId);
+        try {
+            for (String payload : List.of(
+                    wireJson.writeValueAsString(badLineId),
+                    wireJson.writeValueAsString(overMaxQty),
+                    "{malformed-json",
+                    wireJson.writeValueAsString(wrongTenantMiss))) {
+                String content = mvc.perform(post("/internal/v1/pricing/pooled-quotes")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(payload))
+                        .andExpect(status().isNotFound())
+                        .andExpect(jsonPath("$.success").value(false))
+                        .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"))
+                        .andExpect(jsonPath("$.message").value("Quote not found"))
+                        .andExpect(jsonPath("$.traceId").value(controlledTraceId))
+                        .andExpect(jsonPath("$.data").doesNotExist())
+                        .andExpect(jsonPath("$.errors").doesNotExist())
+                        .andExpect(jsonPath("$.pagination").doesNotExist())
+                        .andReturn().getResponse().getContentAsString();
+                JsonNode body = JSON.readTree(content);
+                assertThat(body.fieldNames()).toIterable()
+                        .containsOnly("success", "message", "errorCode", "traceId", "timestamp");
+                assertThat(body.path("message").asText())
+                        .doesNotContain("bad\nline").doesNotContain("lineId").doesNotContain("quantity");
+            }
+        } finally {
+            MDC.remove("traceId");
+        }
+        verify(pricingSpy, never()).execute(any());
+        verifyNoInteractions(audits);
+
+        // Valid request still succeeds with 200 OK; unauthorized caller still receives 403 POOL_FORBIDDEN.
+        mvc.perform(post("/internal/v1/pricing/pooled-quotes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(wireJson.writeValueAsString(snapshot("tenant-a", "SEAT"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.waterfall.netPrice").value(1080));
+
+        Jwt deskJwt = Jwt.withTokenValue("fixture").header("alg", "none").subject("desk").claim("tid", "tenant-a").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(deskJwt, List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DEAL_DESK"))));
+        mvc.perform(post("/internal/v1/pricing/pooled-quotes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(wireJson.writeValueAsString(snapshot("tenant-a", "SEAT"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("POOL_FORBIDDEN"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+        validator.destroy();
+    }
+
+    @Test
+    void drg1086_pricingLineRequestValidatesNestedPoolLineDirectly() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+
+            PricingLineRequest invalidNewline = PricingLineRequest.builder()
+                    .productExternalId("A").quantity(10)
+                    .pool(new PoolLine("bad\nline", "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, MAR))
+                    .build();
+            assertThat(validator.validate(invalidNewline))
+                    .extracting(v -> v.getPropertyPath().toString())
+                    .contains("pool.lineId");
+
+            PricingLineRequest tooLongLineId = PricingLineRequest.builder()
+                    .productExternalId("A").quantity(10)
+                    .pool(new PoolLine("x".repeat(129), "seats-v1", "DIRECT", "b", "g", "SEAT", JAN, MAR))
+                    .build();
+            assertThat(validator.validate(tooLongLineId))
+                    .extracting(v -> v.getPropertyPath().toString())
+                    .contains("pool.lineId");
+
+            PricingLineRequest validBoundary = PricingLineRequest.builder()
+                    .productExternalId("A").quantity(10)
+                    .pool(new PoolLine("x".repeat(128), "seats-v1", "DIRECT", "b", "g".repeat(100), "u".repeat(50), JAN, MAR))
+                    .build();
+            assertThat(validator.validate(validBoundary)).isEmpty();
+
+            PricingLineRequest absentPool = PricingLineRequest.builder()
+                    .productExternalId("A").quantity(10)
+                    .pool(null)
+                    .build();
+            assertThat(validator.validate(absentPool)).isEmpty();
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

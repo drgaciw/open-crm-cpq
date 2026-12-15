@@ -90,8 +90,29 @@ class SspResolverTest {
         assertThat(revised.lines().getFirst().ssp()).isEqualByComparingTo("750.00");
         assertThat(revised.lines()).extracting(line -> line.version()).containsOnly("v2");
         assertThat(later.resolve("A", amendment)).isEqualTo(revised);
+        SspRequest explicitSameCurrency = new SspRequest("C1", 1, "USD", current,
+                new Original(accepted.basisId(), INITIAL, "USD"), null);
+        assertThat(later.resolve("A", explicitSameCurrency)).isEqualTo(revised);
         hold(later, new SspRequest("C2", 1, "USD", current, original, null), "FINANCE_SSP_BASIS_MISMATCH");
         hold(later, new SspRequest("C1", 0, "USD", current, null, accepted.basisId()), "FINANCE_SSP_BASIS_MISMATCH");
+    }
+
+    @Test
+    void multiObligationCurrencyChangeWithPartialNewCurrencyReturnsCurrencyChangeAndDriftedReleaseStaysMismatch() {
+        SspBasis accepted = catalogue(V1).resolve("A", REQUEST);
+        Entry partialEur = new Entry("license", "seat", "EUR", "enterprise", START, END,
+                new BigDecimal("550.00"), "study-E");
+        SspResolver withPartialEur = catalogue(new Release("A", "v1", true, "FIN-1", List.of(SEAT, YEAR, partialEur)));
+        for (Original original : List.of(
+                new Original(accepted.basisId(), INITIAL),
+                new Original(accepted.basisId(), INITIAL, "USD"))) {
+            hold(withPartialEur, new SspRequest("C1", 1, "EUR", INITIAL, original, null),
+                    "FINANCE_SSP_CURRENCY_CHANGE");
+        }
+        // Historical release drift must fail fingerprint verification before classifying a currency change.
+        SspResolver drifted = catalogue(new Release("A", "v1", true, "FIN-9", List.of(SEAT, YEAR)));
+        hold(drifted, new SspRequest("C1", 1, "EUR", INITIAL,
+                new Original(accepted.basisId(), INITIAL, "USD"), null), "FINANCE_SSP_BASIS_MISMATCH");
     }
 
     @Test

@@ -24,19 +24,19 @@ class JdbcCommitmentLedger implements CommitmentLedger {
     @Override
     public Optional<RecordedAgreement> recorded(UUID tenant, String agreement, int version, LocalDate start) {
         return jdbc.query("""
-                SELECT candidate.snapshot FROM commitment_agreements requested
+                SELECT candidate.snapshot, candidate.snapshot_version FROM commitment_agreements requested
                 JOIN commitment_agreements candidate USING (tenant_id, agreement_id, period_start)
                 WHERE requested.tenant_id = ? AND requested.agreement_id = ?
                   AND requested.agreement_version = ? AND requested.period_start = ?
                 ORDER BY candidate.agreement_version DESC LIMIT 1
-                """, (rs, _) -> JSON.readValue(rs.getString(1), RecordedAgreement.class),
+                """, (rs, _) -> decode(rs.getString(1), rs.getString(2), RecordedAgreement.class),
                 tenant, agreement, version, start).stream().findFirst();
     }
 
     @Override
     public Optional<Settlement> latest(UUID tenant, String agreement) {
         return load("""
-                SELECT evidence FROM commitment_settlements
+                SELECT evidence, evidence_version FROM commitment_settlements
                 WHERE tenant_id = ? AND agreement_id = ?
                 ORDER BY period_start DESC, revision DESC LIMIT 1
                 """, tenant, agreement);
@@ -45,7 +45,7 @@ class JdbcCommitmentLedger implements CommitmentLedger {
     @Override
     public Optional<Settlement> latestForPeriod(UUID tenant, String agreement, LocalDate start) {
         return load("""
-                SELECT evidence FROM commitment_settlements
+                SELECT evidence, evidence_version FROM commitment_settlements
                 WHERE tenant_id = ? AND agreement_id = ? AND period_start = ?
                 ORDER BY revision DESC LIMIT 1
                 """, tenant, agreement, start);
@@ -54,26 +54,33 @@ class JdbcCommitmentLedger implements CommitmentLedger {
     @Override
     public Optional<Settlement> find(UUID tenant, String agreement, LocalDate start, int revision) {
         return load("""
-                SELECT evidence FROM commitment_settlements
+                SELECT evidence, evidence_version FROM commitment_settlements
                 WHERE tenant_id = ? AND agreement_id = ? AND period_start = ? AND revision = ?
                 """, tenant, agreement, start, revision);
     }
 
     private Optional<Settlement> load(String sql, Object... args) {
-        return jdbc.query(sql, (rs, _) -> JSON.readValue(rs.getString(1), Settlement.class), args)
+        return jdbc.query(sql, (rs, _) -> decode(rs.getString(1), rs.getString(2), Settlement.class), args)
                 .stream().findFirst();
+    }
+
+    private static <T> T decode(String json, String version, Class<T> type) {
+        if (!"v1".equals(version)) throw new IllegalStateException("Unsupported commitment evidence version");
+        return JSON.readValue(json, type);
     }
 
     @Override
     public void append(Settlement row) {
         var input = row.input();
         var agreement = input.agreement();
-        jdbc.update("""
+        int inserted = jdbc.update("""
                 INSERT INTO commitment_settlements
-                (tenant_id, agreement_id, period_start, revision, settlement_id, supersedes, evidence)
-                VALUES (?, ?, ?, ?, ?, ?, CAST(? AS json))
+                (tenant_id, agreement_id, period_start, revision, settlement_id, supersedes, evidence, evidence_version)
+                VALUES (?, ?, ?, ?, ?, ?, CAST(? AS json), 'v1')
+                ON CONFLICT DO NOTHING
                 """, row.tenant(), agreement.id(), agreement.start(), input.revision(), row.id(),
                 input.supersedes(), JSON.writeValueAsString(row));
+        if (inserted == 0) throw CommitmentLedger.conflict();
 
         // Stable acquisition order across concurrent agreements. Carried balances already have a claim.
         if (input.revision() == 1) {
@@ -96,7 +103,7 @@ class JdbcCommitmentLedger implements CommitmentLedger {
                 SELECT EXISTS (SELECT 1 FROM commitment_source_claims
                 WHERE tenant_id = ? AND kind = ? AND source_id = ? AND agreement_id = ? AND period_start = ?)
                 """, Boolean.class, row.tenant(), kind, source, a.id(), a.start()))) {
-            throw MinimumSpendService.conflict();
+            throw CommitmentLedger.conflict();
         }
     }
 }
