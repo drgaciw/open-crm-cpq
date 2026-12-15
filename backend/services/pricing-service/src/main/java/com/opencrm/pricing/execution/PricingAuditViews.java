@@ -3,6 +3,7 @@ package com.opencrm.pricing.execution;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.opencrm.pricing.execution.trace.CalculationReplayResult;
 import com.opencrm.security.SecurityUtils;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import org.springframework.stereotype.Component;
@@ -46,11 +47,56 @@ public class PricingAuditViews {
             .build();
 
     public List<?> forCaller(List<PricingAuditLog> logs) {
-        boolean admin = SecurityUtils.getCurrentCaller().map(c -> c.hasAuthority(ADMIN_AUTHORITY)).orElse(false);
-        if (admin) {
+        if (isAdminCaller()) {
             return logs;
         }
         return logs.stream().map(PricingAuditViews::withoutCost).toList();
+    }
+
+    /** True only when the verified caller holds {@code Admin} authority (DRG-972 / DRG-1023). */
+    public static boolean isAdminCaller() {
+        return SecurityUtils.getCurrentCaller().map(c -> c.hasAuthority(ADMIN_AUTHORITY)).orElse(false);
+    }
+
+    /**
+     * Deep-copies and strips cost/margin keys from a JSON tree when {@code allowCost} is {@code false}, preserving
+     * exact BigDecimal scale (DRG-1023 / DRG-440 role-filtered replay and advisory views).
+     */
+    public static JsonNode redactJsonNode(JsonNode node, boolean allowCost) {
+        if (node == null || node.isNull() || allowCost) {
+            return node;
+        }
+        JsonNode copy = node.deepCopy();
+        strip(copy);
+        return copy;
+    }
+
+    /** Redacts cost/margin fields in a {@link CalculationReplayResult} according to the current caller's role. */
+    public static CalculationReplayResult redactReplayResultForCaller(CalculationReplayResult result) {
+        return redactReplayResult(result, isAdminCaller());
+    }
+
+    /** Redacts cost/margin fields in every diff entry of a {@link CalculationReplayResult} when {@code !allowCost}. */
+    public static CalculationReplayResult redactReplayResult(CalculationReplayResult result, boolean allowCost) {
+        if (result == null || allowCost) {
+            return result;
+        }
+        List<CalculationReplayResult.ElementDifference> redacted = result.differences().stream()
+                .map(diff -> new CalculationReplayResult.ElementDifference(
+                        diff.element(),
+                        redactJsonNode(diff.recorded(), false),
+                        redactJsonNode(diff.replayed(), false)))
+                .toList();
+        return new CalculationReplayResult(
+                result.auditId(),
+                result.auditUuid(),
+                result.outcome(),
+                result.configHash(),
+                result.priceBookVersion(),
+                result.procedureVersion(),
+                result.replayedProcedureVersion(),
+                result.elementsCompared(),
+                redacted);
     }
 
     static PricingAuditEntryDto withoutCost(PricingAuditLog log) {

@@ -1,5 +1,6 @@
 package com.opencrm.pricing.procedure;
 
+import com.opencrm.pricing.execution.margin.MarginSource;
 import com.opencrm.pricing.procedure.LineInputs.Guidance;
 import com.opencrm.pricing.procedure.MarginFacts.BandPosition;
 import org.springframework.stereotype.Component;
@@ -11,7 +12,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * DRG-1030 (A8) pure commercial discount decomposition and independent per-period floor/ceiling evaluator.
+ * DRG-1030 / DRG-1023 (A8) pure commercial discount decomposition and independent per-period floor/ceiling evaluator.
  *
  * <ul>
  *   <li>Separates total reduction from list vs discretionary discount on the eligible base, guarding against
@@ -19,11 +20,16 @@ import java.util.Objects;
  *   <li>Evaluates margin floor/target/ceiling using exact algebraic multiplication (no rounding-up grace, e.g.
  *       $55 cost at 25% floor strictly fails at $73.33 and passes at $73.34).</li>
  *   <li>Evaluates every period independently so a higher-margin period never hides a failing period.</li>
+ *   <li>Emits observe-only margin facts with an explicit {@code placeholder-non-authoritative} source label when
+ *       running on placeholder margin (ADR-023 D-06), and supports role-filtered cost redaction.</li>
  * </ul>
  */
 @Component
 public class CommercialDiscountAndFloorEvaluator {
 
+    public static final String PLACEHOLDER_NON_AUTHORITATIVE_LABEL = "placeholder-non-authoritative";
+    public static final String COST_BASIS_AUTHORITATIVE_LABEL = "cost-basis";
+    private static final String DEAL_DESK = "DEAL_DESK";
     private static final int RATIO_SCALE = 4;
 
     public DiscountBreakdown computeDiscountBreakdown(
@@ -153,9 +159,82 @@ public class CommercialDiscountAndFloorEvaluator {
             boolean anyBreach) {
     }
 
+    /**
+     * Builds an observe-only margin fact for BC-04 handoff (DRG-1023 A6.2 / A8).
+     *
+     * <p>When {@code marginSource} is {@link MarginSource#PLACEHOLDER} (or null), the fact is explicitly labeled
+     * {@value #PLACEHOLDER_NON_AUTHORITATIVE_LABEL} with {@code authoritative = false} so downstream approval logic
+     * never mistakes placeholder margin for Finance cost-basis evidence. Observe-only facts never authorize a price.
+     */
+    public ObserveOnlyMarginFact buildObserveOnlyFact(PeriodEvaluationInput input, MarginSource marginSource) {
+        Objects.requireNonNull(input, "input");
+        PeriodGovernanceOutcome outcome = evaluatePeriod(input);
+        MarginSource resolvedSource = marginSource == null ? MarginSource.PLACEHOLDER : marginSource;
+        boolean authoritative = resolvedSource == MarginSource.COST_BASIS;
+        String sourceLabel = authoritative ? COST_BASIS_AUTHORITATIVE_LABEL : PLACEHOLDER_NON_AUTHORITATIVE_LABEL;
+        boolean floorCleared = !outcome.guidanceFloorBreached() && !outcome.absoluteFloorBreached();
+        boolean requiresApproval = outcome.anyBreach();
+        String requiredApprovalTier = requiresApproval ? DEAL_DESK : null;
+        return new ObserveOnlyMarginFact(
+                outcome.periodId(),
+                resolvedSource,
+                sourceLabel,
+                authoritative,
+                true,
+                false,
+                outcome.discountBreakdown(),
+                outcome.marginPct(),
+                outcome.bandPosition(),
+                floorCleared,
+                requiresApproval,
+                requiredApprovalTier,
+                false);
+    }
+
+    /**
+     * Redacts cost-derived margin metrics for callers without cost visibility (DRG-1023 / DRG-972), preserving
+     * commercial discount breakdown, approval state, and the non-authoritative placeholder label.
+     */
+    public ObserveOnlyMarginFact redactCostForRole(ObserveOnlyMarginFact fact, boolean allowCost) {
+        Objects.requireNonNull(fact, "fact");
+        if (allowCost) {
+            return fact;
+        }
+        return new ObserveOnlyMarginFact(
+                fact.periodId(),
+                fact.marginSource(),
+                fact.marginSourceLabel(),
+                fact.authoritative(),
+                fact.observeOnly(),
+                fact.authorizesPrice(),
+                fact.discountBreakdown(),
+                null,
+                null,
+                fact.floorCleared(),
+                fact.requiresApproval(),
+                fact.requiredApprovalTier(),
+                true);
+    }
+
     public record MultiPeriodGovernanceResult(
             boolean anyBreach,
             List<PeriodGovernanceOutcome> periodOutcomes,
             List<String> breachedPeriodIds) {
+    }
+
+    public record ObserveOnlyMarginFact(
+            String periodId,
+            MarginSource marginSource,
+            String marginSourceLabel,
+            boolean authoritative,
+            boolean observeOnly,
+            boolean authorizesPrice,
+            DiscountBreakdown discountBreakdown,
+            BigDecimal marginPct,
+            BandPosition bandPosition,
+            boolean floorCleared,
+            boolean requiresApproval,
+            String requiredApprovalTier,
+            boolean costRedacted) {
     }
 }

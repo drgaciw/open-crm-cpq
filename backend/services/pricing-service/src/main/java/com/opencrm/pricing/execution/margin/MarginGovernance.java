@@ -39,6 +39,8 @@ import java.util.Map;
 public final class MarginGovernance {
 
     public static final String BELOW_FLOOR = "MARGIN_BELOW_FLOOR";
+    public static final String PLACEHOLDER_SOURCE_LABEL = "placeholder-non-authoritative";
+    public static final String COST_BASIS_SOURCE_LABEL = "cost-basis";
     static final String MARGIN_KEY = "margin";
     static final String GOVERNANCE_KEY = "marginGovernance";
     /** Present on a line the floor does not govern, naming its product type (owner decision 2). */
@@ -195,6 +197,94 @@ public final class MarginGovernance {
             case "MANAGER", "DEAL_DESK" -> 1;
             default -> 0;
         };
+    }
+
+    /**
+     * Produces observe-only BC-04 handoff facts for downstream approval evaluation (DRG-1023 A6.2).
+     *
+     * <p>When {@code source} is {@link MarginSource#PLACEHOLDER} (or null), the emitted fact explicitly labels the
+     * source {@value #PLACEHOLDER_SOURCE_LABEL} with {@code authoritative = false} and {@code placeholderFallback = true},
+     * never presenting placeholder margin as authoritative Finance cost-basis evidence.
+     */
+    public Bc04ObserveOnlyHandoffFact toObserveOnlyBc04Facts(
+            MarginAssessment assessment,
+            MarginSource source,
+            List<String> approvalReasons,
+            String approvalTier) {
+        MarginSource resolved = source == null ? MarginSource.PLACEHOLDER : source;
+        boolean authoritative = resolved == MarginSource.COST_BASIS;
+        String sourceLabel = authoritative ? COST_BASIS_SOURCE_LABEL : PLACEHOLDER_SOURCE_LABEL;
+        List<String> safeReasons = approvalReasons == null ? List.of() : List.copyOf(approvalReasons);
+        List<LineHandoffFact> lineFacts = new ArrayList<>();
+        if (assessment != null && assessment.getLines() != null) {
+            for (LineMargin line : assessment.getLines()) {
+                boolean lineBelowFloor = safeReasons.contains(BELOW_FLOOR)
+                        || (line.getMissingCostReason() != null && !line.getMissingCostReason().isBlank());
+                lineFacts.add(new LineHandoffFact(
+                        line.getLineIndex(),
+                        line.getProductExternalId(),
+                        line.getMarginFraction(),
+                        line.getMissingCostReason(),
+                        lineBelowFloor));
+            }
+        }
+        return new Bc04ObserveOnlyHandoffFact(
+                sourceLabel,
+                authoritative,
+                true,
+                !authoritative,
+                assessment == null ? null : assessment.getQuoteMarginFraction(),
+                safeReasons,
+                approvalTier,
+                List.copyOf(lineFacts),
+                false);
+    }
+
+    /**
+     * Redacts cost-derived margin fractions and cost-basis reasons for callers without cost visibility (DRG-1023).
+     */
+    public Bc04ObserveOnlyHandoffFact redactCostForRole(Bc04ObserveOnlyHandoffFact fact, boolean allowCost) {
+        if (fact == null || allowCost) {
+            return fact;
+        }
+        List<LineHandoffFact> redactedLines = fact.lines().stream()
+                .map(line -> new LineHandoffFact(
+                        line.lineIndex(),
+                        line.productExternalId(),
+                        null,
+                        null,
+                        line.belowFloor()))
+                .toList();
+        return new Bc04ObserveOnlyHandoffFact(
+                fact.marginSource(),
+                fact.authoritative(),
+                fact.observeOnly(),
+                fact.placeholderFallback(),
+                null,
+                fact.approvalReasons(),
+                fact.approvalTier(),
+                redactedLines,
+                true);
+    }
+
+    public record Bc04ObserveOnlyHandoffFact(
+            String marginSource,
+            boolean authoritative,
+            boolean observeOnly,
+            boolean placeholderFallback,
+            BigDecimal quoteMarginFraction,
+            List<String> approvalReasons,
+            String approvalTier,
+            List<LineHandoffFact> lines,
+            boolean costRedacted) {
+    }
+
+    public record LineHandoffFact(
+            int lineIndex,
+            String productExternalId,
+            BigDecimal marginFraction,
+            String missingCostReason,
+            boolean belowFloor) {
     }
 
     private static String classpathRule(String path) {
