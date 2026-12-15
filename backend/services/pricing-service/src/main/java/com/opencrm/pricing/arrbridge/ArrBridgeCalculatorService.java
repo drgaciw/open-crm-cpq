@@ -37,7 +37,9 @@ import java.util.regex.Pattern;
  *   <li>{@code CONVERSION} anchors arriving SaaS {@code C2-D} recurring delta into {@code conversion}.
  *       A non-anchor recurring line is a retiring source (zero components) unless the caller supplies explicit
  *       {@code continuingRecurring=true} evidence, in which case it keeps its own price and quantity effects
- *       and never changes the anchor's {@code conversion}.</li>
+ *       and never changes the anchor's {@code conversion}. It requires all four price/quantity inputs (else
+ *       {@code CONTINUING_INPUTS_REQUIRED}), agreeing ARR overrides (else {@code CONTINUING_OVERRIDE_CONFLICT}),
+ *       and cannot also be an anchor or a new product ({@code 422}).</li>
  *   <li>Emits immutable {@code LIST_DISCOUNT_RESET} warning when {@code listDiscountReset=true}.</li>
  *   <li>Invalidates bridge to {@code null} with {@code OVERRIDE_RECOMPUTE_REQUIRED} when an override was
  *       applied after compute.</li>
@@ -53,6 +55,10 @@ public class ArrBridgeCalculatorService {
     public static final String REPLACE_QUANTITY_MAP_REQUIRED = "REPLACE_QUANTITY_MAP_REQUIRED";
     public static final String OVERRIDE_RECOMPUTE_REQUIRED = "OVERRIDE_RECOMPUTE_REQUIRED";
     public static final String LIST_DISCOUNT_RESET_WARNING = "LIST_DISCOUNT_RESET";
+    /** A continuing conversion line needs all four price and quantity inputs (zero is valid, absent is not). */
+    public static final String CONTINUING_INPUTS_REQUIRED = "CONTINUING_INPUTS_REQUIRED";
+    /** A continuing line's ARR overrides disagree with its own price x quantity at the currency's minor unit. */
+    public static final String CONTINUING_OVERRIDE_CONFLICT = "CONTINUING_OVERRIDE_CONFLICT";
 
     private static final Pattern CURRENCY_PATTERN = Pattern.compile("^[A-Z]{3}$");
 
@@ -318,6 +324,11 @@ public class ArrBridgeCalculatorService {
                     "Conversion line " + line.lineRef() + " cannot be both the anchor and a continuing recurring line",
                     HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
         }
+        if (Boolean.TRUE.equals(line.continuingRecurring()) && Boolean.TRUE.equals(line.newProduct())) {
+            throw new BusinessException(
+                    "Conversion line " + line.lineRef() + " cannot be both a continuing recurring line and a new product",
+                    HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+        }
         if (Boolean.TRUE.equals(line.conversionAnchor())) {
             // A6 / C2-D: arriving SaaS line anchors base = prior recurring ARR and conversion = ending - base
             BigDecimal base = round(priorArr(line), currency);
@@ -348,7 +359,7 @@ public class ArrBridgeCalculatorService {
         // Dec 11 A9: a recurring line that continues through the conversion (explicit evidence) keeps its own
         // price and quantity effects; it never moves the anchor's conversion and is never churn or a new sale.
         if (Boolean.TRUE.equals(line.continuingRecurring())) {
-            return evaluateStandardLine(line, currency, warnings);
+            return evaluateContinuingLine(line, currency, warnings);
         }
         // Retiring source perpetual/maintenance lines already accounted for by the C2-D anchor contribute zero (A3 / A6)
         return new ArrBridgeLineResult(
@@ -360,6 +371,42 @@ public class ArrBridgeCalculatorService {
                 null,
                 warnings
         );
+    }
+
+    /**
+     * A continuing line must be decomposable into price and quantity, so all four inputs are required: a missing
+     * value is never defaulted to zero (an explicit zero is a real input). ARR overrides cannot stand in for them
+     * and, when supplied, must agree with price x quantity. Otherwise the line is uncomputed and withholds the rollup.
+     */
+    private ArrBridgeLineResult evaluateContinuingLine(
+            ArrBridgeLineInput line,
+            String currency,
+            List<String> warnings) {
+        if (line.priorAnnualizedUnitPrice() == null || line.priorQuantity() == null
+                || line.newAnnualizedUnitPrice() == null || line.newQuantity() == null) {
+            return uncomputed(line, currency, CONTINUING_INPUTS_REQUIRED, warnings);
+        }
+        BigDecimal base = round(line.priorAnnualizedUnitPrice().multiply(line.priorQuantity()), currency);
+        BigDecimal ending = round(line.newAnnualizedUnitPrice().multiply(line.newQuantity()), currency);
+        if ((line.priorRecurringArrOverride() != null
+                && round(line.priorRecurringArrOverride(), currency).compareTo(base) != 0)
+                || (line.newRecurringArrOverride() != null
+                && round(line.newRecurringArrOverride(), currency).compareTo(ending) != 0)) {
+            return uncomputed(line, currency, CONTINUING_OVERRIDE_CONFLICT, warnings);
+        }
+        return evaluateStandardLine(line, currency, warnings);
+    }
+
+    private static ArrBridgeLineResult uncomputed(
+            ArrBridgeLineInput line, String currency, String reason, List<String> warnings) {
+        return new ArrBridgeLineResult(
+                line.lineRef(),
+                line.lineKind(),
+                line.renewalDisposition(),
+                currency,
+                null,
+                reason,
+                warnings);
     }
 
     private static BigDecimal priorArr(ArrBridgeLineInput line) {

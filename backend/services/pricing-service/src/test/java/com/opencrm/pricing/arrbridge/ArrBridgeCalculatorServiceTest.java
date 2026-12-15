@@ -543,6 +543,121 @@ class ArrBridgeCalculatorServiceTest {
         assertThat(resp.rollup().priceEffect()).isEqualByComparingTo("1.00");
     }
 
+    // ------------------------------------------------ W69.3a rework (CHANGES_REQUESTED at 74164faf3)
+
+    private static ArrBridgeLineInput continuing(String p0, String q0, String p1, String q1,
+                                                 String priorOverride, String newOverride, boolean newProduct) {
+        return new ArrBridgeLineInput("L-CONT", ArrBridgeLineKind.RECURRING, "USD", null,
+                dec(p0), dec(q0), dec(p1), dec(q1), dec(priorOverride), dec(newOverride),
+                false, newProduct, false, false, true);
+    }
+
+    private ArrBridgeEvaluationResponse convert(ArrBridgeLineInput... lines) {
+        return service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION, "USD", List.of(),
+                Map.of(), false, List.of(lines)));
+    }
+
+    @Test
+    @DisplayName("continuingRecurring=true with newProduct=true is contradictory (a continuing line was already held): 422, never a 1,296 cross-sell that drops the prior 1,000")
+    void continuingAndNewProductAreRejected() {
+        ArrBridgeLineInput both = continuing("100", "10", "108", "12", null, null, true);
+        assertThatThrownBy(() -> convert(both))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("VALIDATION_ERROR");
+                    assertThat(ex.getMessage()).contains("L-CONT");
+                });
+    }
+
+    @Test
+    @DisplayName("A continuing line with only ARR overrides (1,000 -> 1,296) is uncomputed with CONTINUING_INPUTS_REQUIRED, not an all-zero bridge; the rollup is withheld")
+    void continuingWithOnlyOverridesIsUncomputedNotAllZero() {
+        ArrBridgeEvaluationResponse resp = convert(continuing(null, null, null, null, "1000", "1296", false));
+        ArrBridgeLineResult line = resp.lineResults().get(0);
+        assertThat(line.bridge()).isNull();
+        assertThat(line.uncomputedReason()).isEqualTo("CONTINUING_INPUTS_REQUIRED");
+        assertThat(resp.rollup()).isNull();
+        assertThat(resp.uncomputedReason()).isEqualTo("CONTINUING_INPUTS_REQUIRED");
+        assertThat(resp.crmPushPerformed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Each missing price/quantity input is insufficient (null is not zero), including a half-supplied prior or new side")
+    void everyMissingContinuingInputIsInsufficient() {
+        List<ArrBridgeLineInput> partial = List.of(
+                continuing(null, "10", "108", "12", null, null, false),
+                continuing("100", null, "108", "12", null, null, false),
+                continuing("100", "10", null, "12", null, null, false),
+                continuing("100", "10", "108", null, null, null, false),
+                continuing("100", "10", null, null, null, null, false),
+                continuing(null, null, "108", "12", "1000", null, false));
+        for (ArrBridgeLineInput input : partial) {
+            ArrBridgeLineResult line = convert(input).lineResults().get(0);
+            assertThat(line.bridge()).as(input.toString()).isNull();
+            assertThat(line.uncomputedReason()).as(input.toString()).isEqualTo("CONTINUING_INPUTS_REQUIRED");
+        }
+    }
+
+    @Test
+    @DisplayName("Overrides that disagree with price x quantity are uncomputed CONTINUING_OVERRIDE_CONFLICT; overrides that agree (after ISO rounding) are accepted")
+    void conflictingContinuingOverridesAreUncomputedAndAgreeingOnesPass() {
+        assertThat(convert(continuing("100", "10", "108", "12", "999", null, false)).lineResults().get(0))
+                .satisfies(r -> {
+                    assertThat(r.bridge()).isNull();
+                    assertThat(r.uncomputedReason()).isEqualTo("CONTINUING_OVERRIDE_CONFLICT");
+                });
+        assertThat(convert(continuing("100", "10", "108", "12", null, "1300", false)).lineResults().get(0))
+                .satisfies(r -> {
+                    assertThat(r.bridge()).isNull();
+                    assertThat(r.uncomputedReason()).isEqualTo("CONTINUING_OVERRIDE_CONFLICT");
+                });
+
+        ArrBridgeComponents ok = convert(continuing("100", "10", "108", "12", "1000.00", "1296", false))
+                .lineResults().get(0).bridge();
+        assertThat(ok.base()).isEqualByComparingTo("1000.00");
+        assertThat(ok.priceEffect()).isEqualByComparingTo("80.00");
+        assertThat(ok.qtyEffect()).isEqualByComparingTo("216.00");
+        assertThat(ok.endingArr()).isEqualByComparingTo("1296.00");
+        assertReconciles(ok);
+    }
+
+    @Test
+    @DisplayName("Valid explicit zeroes are not 'missing': a line ending at quantity 0, a free new price, a zero prior and zero overrides all compute and reconcile")
+    void explicitZeroesAreValidContinuingInputs() {
+        ArrBridgeComponents ended = convert(continuing("100", "10", "100", "0", "1000", "0", false))
+                .lineResults().get(0).bridge();
+        assertThat(ended.base()).isEqualByComparingTo("1000.00");
+        assertThat(ended.endingArr()).isEqualByComparingTo("0.00");
+        assertThat(ended.priceEffect()).isEqualByComparingTo("0.00");
+        assertThat(ended.qtyEffect()).isEqualByComparingTo("-1000.00");
+        assertThat(ended.churn()).isEqualByComparingTo("0.00");
+        assertReconciles(ended);
+
+        ArrBridgeComponents free = convert(continuing("100", "10", "0", "10", null, null, false))
+                .lineResults().get(0).bridge();
+        assertThat(free.priceEffect()).isEqualByComparingTo("-1000.00");
+        assertThat(free.endingArr()).isEqualByComparingTo("0.00");
+        assertReconciles(free);
+
+        ArrBridgeComponents fromZero = convert(continuing("0", "0", "108", "12", "0", "1296", false))
+                .lineResults().get(0).bridge();
+        assertThat(fromZero.base()).isEqualByComparingTo("0.00");
+        assertThat(fromZero.endingArr()).isEqualByComparingTo("1296.00");
+        assertReconciles(fromZero);
+    }
+
+    @Test
+    @DisplayName("One uncomputed continuing line withholds the rollup, so a partial conversion total is never presented; the anchor line itself still computes")
+    void uncomputedContinuingLineWithholdsTheRollup() {
+        ArrBridgeLineInput anchor = conversionLine("L-SAAS", ArrBridgeLineKind.RECURRING, "USD", null,
+                null, null, null, null, "20000.00", "50000.00", true, null);
+        ArrBridgeEvaluationResponse resp = convert(anchor, continuing(null, null, null, null, "1000", "1296", false));
+        assertThat(resp.lineResults().get(0).bridge().conversion()).isEqualByComparingTo("30000.00");
+        assertThat(resp.lineResults().get(1).bridge()).isNull();
+        assertThat(resp.rollup()).isNull();
+        assertThat(resp.uncomputedReason()).isEqualTo("CONTINUING_INPUTS_REQUIRED");
+    }
+
     private static void assertReconciles(ArrBridgeComponents c) {
         BigDecimal sum = c.base()
                 .add(c.priceEffect())
