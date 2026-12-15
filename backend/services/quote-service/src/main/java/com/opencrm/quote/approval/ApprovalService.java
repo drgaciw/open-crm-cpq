@@ -153,7 +153,7 @@ public class ApprovalService {
             );
         }
 
-        if (quote.getPoolVersion() != null) poolPricing.verifySubmission(quote);
+        var pool = quote.getPoolVersion() == null ? null : poolPricing.verifySubmission(quote);
         String fingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote);
         com.opencrm.quote.ramp.RampGovernanceDto governance = com.opencrm.quote.ramp.RampPricingSnapshot.governance(quote);
         if (governance != null) {
@@ -172,6 +172,17 @@ public class ApprovalService {
         QuotePolicyVerdict policyVerdict = quotePolicyEvaluation.evaluate(quote);
         if (policyVerdict.refusesSubmission()) {
             throw new PolicyBlockedException(policyVerdict.summary(), policyVerdict.reasonCodes());
+        }
+
+        if (pool != null) {
+            if (!policyVerdict.configured() || !"PASS".equals(policyVerdict.verdict()) || pool.requiredTiers().size() > 1) {
+                throw new BusinessException("Pooled quote requires matrix submission",
+                        HttpStatus.CONFLICT, "POOL_MATRIX_REQUIRED");
+            }
+            if (pool.requiredTiers().isEmpty()) {
+                throw new BusinessException("Pooled quote requires no approval",
+                        HttpStatus.CONFLICT, "APPROVAL_NOT_REQUIRED");
+            }
         }
 
         // DRG-960 AC-4: the tier priced for this quote is the tier submitted. The quote mapper never takes

@@ -7,7 +7,10 @@ import com.opencrm.quote.client.*;
 import com.opencrm.quote.lineitem.*;
 import org.junit.jupiter.api.*;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
@@ -18,6 +21,9 @@ import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.client.ExpectedCount.manyTimes;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class QuotePoolPricingTest {
     private static final LocalDate JAN = LocalDate.of(2026, 1, 1);
@@ -25,7 +31,10 @@ class QuotePoolPricingTest {
     private final QuoteRepository quotes = mock(QuoteRepository.class);
     private final PoolBundleCatalog catalog = mock(PoolBundleCatalog.class);
     private final PoolPricingClient client = mock(PoolPricingClient.class);
-    private final QuotePoolPricing service = new QuotePoolPricing(quotes, catalog, client);
+    private static final String URL = "http://routing.test/api/v1/approvals/internal/pool-evaluation";
+    private final RestClient.Builder builder = RestClient.builder().baseUrl("http://routing.test");
+    private final MockRestServiceServer routing = MockRestServiceServer.bindTo(builder).build();
+    private final QuotePoolPricing service = new QuotePoolPricing(quotes, catalog, client, builder.build());
     private final Quote quote = Quote.builder().id(2L).tenantId("A").quoteNumber("Q2").customerExternalId("AC")
             .region("NA").currency("USD").startDate(JAN).durationInMonths(12).poolVersion("v1").build();
     private final QuoteLineItem line = item(1L, "A");
@@ -35,7 +44,10 @@ class QuotePoolPricingTest {
         quote.getLineItems().add(line);
         when(quotes.findByQuoteNumberAndTenantIdAndDeletedFalse("Q2", "A")).thenReturn(Optional.of(quote));
         when(catalog.contains("A", "bundle", "A")).thenReturn(true);
-        when(client.price(any())).thenReturn(result(HASH));
+        when(client.price(any())).thenAnswer(_ -> result(HASH));
+        routing.expect(manyTimes(), requestTo(URL)).andRespond(withSuccess("""
+                {"success":true,"data":{"verdict":"PASS","requiredTiers":[]}}
+                """, MediaType.APPLICATION_JSON));
     }
 
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -55,7 +67,7 @@ class QuotePoolPricingTest {
     private PricingExecuteView result(String hash) {
         var row = PricingLineResultView.builder().productExternalId("A").quantity(60).listPrice(BigDecimal.TEN)
                 .unitPrice(new BigDecimal("9")).discountRate(new BigDecimal(".1")).discountAmount(new BigDecimal("60"))
-                .finalPrice(new BigDecimal("540")).pool(new ObjectMapper().valueToTree(Map.of("lineId", "1", "inputHash", hash))).build();
+                .finalPrice(new BigDecimal("540")).pool(new ObjectMapper().valueToTree(Map.of("lineId", "1", "inputHash", hash, "reasons", List.of("NO_CONTRACT")))).build();
         return PricingExecuteView.builder().success(true).approvalState("APPROVED").lineResults(List.of(row)).build();
     }
 
@@ -74,6 +86,47 @@ class QuotePoolPricingTest {
         assertThat(new ObjectMapper().findAndRegisterModules().valueToTree(sent).toString())
                 .doesNotContain("unitPrice", "listPrice", "discount", "channel");
         assertThat(quote.getPoolInputHash()).isEqualTo(HASH);
+    }
+
+    @Test void replayUsesBc04TierAndRefusesAChangedDecision() {
+        when(client.price(any())).thenAnswer(_ -> {
+            var priced = result(HASH);
+            priced.getLineResults().getFirst().setPool(new ObjectMapper().valueToTree(Map.of(
+                    "lineId", "1", "inputHash", HASH, "reasons", List.of("MARGIN_GUIDANCE_BREACH"))));
+            return priced;
+        });
+        routing.reset();
+        routing.expect(requestTo(URL)).andExpect(jsonPath("$.reasons[0]").value("MARGIN_GUIDANCE_BREACH"))
+                .andRespond(withSuccess("""
+                    {"success":true,"data":{"verdict":"REQUIRES_APPROVAL","requiredTiers":["DEAL_DESK"]}}
+                    """, MediaType.APPLICATION_JSON));
+        routing.expect(requestTo(URL)).andRespond(withSuccess("""
+                {"success":true,"data":{"verdict":"REQUIRES_APPROVAL","requiredTiers":["SALES_VP"]}}
+                """, MediaType.APPLICATION_JSON));
+        var priced = service.calculate(quote, List.of(line));
+        assertThat(priced.getApprovalTier()).isEqualTo("DEAL_DESK");
+        assertThat(priced.getApprovalState()).isEqualTo("PENDING");
+        quote.setApprovalTier(priced.getApprovalTier());
+        assertThatThrownBy(() -> service.verifySubmission(quote)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo("POOL_REPLAY_MISMATCH"));
+        routing.verify();
+    }
+
+    @Test void malformedBlockedAndUnavailableDecisionsCannotPersistAnApproval() {
+        routing.reset();
+        routing.expect(requestTo(URL)).andRespond(withSuccess("""
+                {"success":true,"data":{"verdict":"REQUIRES_APPROVAL","requiredTiers":[]}}
+                """, MediaType.APPLICATION_JSON));
+        routing.expect(requestTo(URL)).andRespond(withSuccess("""
+                {"success":true,"data":{"verdict":"BLOCKED","requiredTiers":[]}}
+                """, MediaType.APPLICATION_JSON));
+        routing.expect(requestTo(URL)).andRespond(withServerError());
+        for (String code : List.of("POOL_APPROVAL_UNAVAILABLE", "POLICY_BLOCKED", "POOL_APPROVAL_UNAVAILABLE")) {
+            assertThatThrownBy(() -> service.calculate(quote, List.of(line))).isInstanceOfSatisfying(BusinessException.class,
+                    ex -> assertThat(ex.getErrorCode()).isEqualTo(code));
+            assertThat(quote.getPoolInputHash()).isNull();
+        }
+        routing.verify();
     }
 
     @Test void unknownTenantAndAccountMissAreIdentical() {

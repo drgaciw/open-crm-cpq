@@ -286,6 +286,10 @@ public class QuantityPooling {
             }
         }
         if (member.cost() == null) {
+            if (policy.minimumMargin() == null) {
+                throw new BusinessException("Pooled pricing blocked without a verified cost",
+                        HttpStatus.UNPROCESSABLE_CONTENT, "POOL_MARGIN_COST_MISSING");
+            }
             reasons.add("MARGIN_COST_MISSING");
         } else if (policy.guidanceMargin() != null && belowMargin(net, member.cost(), policy.guidanceMargin())) {
             reasons.add("MARGIN_GUIDANCE_BREACH");

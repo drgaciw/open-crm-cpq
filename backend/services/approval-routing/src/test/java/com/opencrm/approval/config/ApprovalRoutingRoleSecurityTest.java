@@ -87,10 +87,11 @@ class ApprovalRoutingRoleSecurityTest {
             r(HttpMethod.POST, "/api/v1/approvals/matrices"),
             r(HttpMethod.GET, "/api/v1/approvals/matrices/1"));
 
-    /** DRG-980: both submit routes are service-only. */
+    /** DRG-980: both submit routes and the pool evaluation are service-only. */
     private static final List<Route> SERVICE_SUBMIT = List.of(
             r(HttpMethod.POST, "/api/v1/approvals"),
-            r(HttpMethod.POST, "/api/v1/approvals/matrix-submissions"));
+            r(HttpMethod.POST, "/api/v1/approvals/matrix-submissions"),
+            r(HttpMethod.POST, "/api/v1/approvals/internal/pool-evaluation"));
 
     /** DRG-1007: internal approval reference verification is Internal.Invoke app-only service callers only. */
     private static final List<Route> INTERNAL_VERIFY = List.of(

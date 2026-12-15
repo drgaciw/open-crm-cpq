@@ -90,12 +90,7 @@ public class ApprovalMatrixBff {
             throw new BusinessException("Quote pricing is stale; recalculate before continuing",
                     HttpStatus.CONFLICT, "STALE_PRICE");
         }
-        if (quote.getPoolVersion() != null) {
-            poolPricing.verifySubmission(quote);
-            if (quote.getApprovalTier() != null) {
-                throw new BusinessException("Submit pooled quote for tiered approval", HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
-            }
-        }
+        var pool = quote.getPoolVersion() == null ? null : poolPricing.verifySubmission(quote);
         QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
         if (!verdict.configured()) {
             throw new BusinessException("Commercial policy evaluation is not available",
@@ -121,7 +116,18 @@ public class ApprovalMatrixBff {
                 .policyVersion(verdict.resolvedPolicyVersion())
                 .matrixId(request.getMatrixId())
                 .breaches(breaches)
+                .poolFacts(pool == null ? null : pool.facts())
                 .build());
+        if (pool != null && !pool.requiredTiers().isEmpty()) {
+            var covered = created.stream()
+                    .filter(row -> String.valueOf(quoteId).equals(row.getQuoteId()))
+                    .filter(row -> "PENDING".equals(row.getStatus()) || "APPROVED".equals(row.getStatus()))
+                    .map(RoutingApprovalDto::getApprovalTier).toList();
+            if (!covered.containsAll(pool.requiredTiers())) {
+                throw new BusinessException("Approval route did not cover all pool requirements",
+                        HttpStatus.CONFLICT, "POOL_APPROVAL_INCOMPLETE");
+            }
+        }
         boolean pending = created.stream().anyMatch(row -> "PENDING".equals(row.getStatus()));
         if (pending) {
             quote.setStatus(QuoteStatus.PENDING_APPROVAL);
