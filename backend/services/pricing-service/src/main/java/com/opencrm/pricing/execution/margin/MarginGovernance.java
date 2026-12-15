@@ -215,9 +215,9 @@ public final class MarginGovernance {
             MarginSource source,
             List<String> approvalReasons) {
         MarginSource resolved = source == null ? MarginSource.PLACEHOLDER : source;
-        boolean authoritative = resolved == MarginSource.COST_BASIS;
+        boolean costBasisConfigured = resolved == MarginSource.COST_BASIS;
         boolean isAdmin = PricingAuditViews.isAdminCaller();
-        String sourceLabel = authoritative ? COST_BASIS_SOURCE_LABEL : PLACEHOLDER_SOURCE_LABEL;
+        String sourceLabel = costBasisConfigured ? COST_BASIS_SOURCE_LABEL : PLACEHOLDER_SOURCE_LABEL;
 
         List<String> safeReasons = new ArrayList<>();
         if (approvalReasons != null) {
@@ -225,7 +225,7 @@ public final class MarginGovernance {
                 if (reason == null || reason.isBlank()) {
                     continue;
                 }
-                if (!authoritative && PricingAuditViews.isCostOrMarginReason(reason)) {
+                if (!costBasisConfigured && PricingAuditViews.isCostOrMarginReason(reason)) {
                     // Placeholder margin cannot route a margin approval (DRG-1023 AC-MG-5).
                     continue;
                 }
@@ -240,10 +240,11 @@ public final class MarginGovernance {
         List<LineHandoffFact> lineFacts = new ArrayList<>();
         if (assessment != null && assessment.getLines() != null) {
             for (LineMargin line : assessment.getLines()) {
-                boolean missingCost = line.getMissingCostReason() != null && !line.getMissingCostReason().isBlank();
+                boolean missingCost = (line.getMissingCostReason() != null && !line.getMissingCostReason().isBlank())
+                        || (costBasisConfigured && line.getMarginFraction() == null);
                 anyMissingCost |= missingCost;
-                boolean lineBelowFloor = authoritative && (safeReasons.contains(BELOW_FLOOR)
-                        || safeReasons.contains("POLICY_REVIEW_REQUIRED") || missingCost);
+                boolean lineBelowFloor = isAdmin && costBasisConfigured && (safeReasons.contains(BELOW_FLOOR)
+                        || missingCost);
                 lineFacts.add(new LineHandoffFact(
                         line.getLineIndex(),
                         line.getProductExternalId(),
@@ -253,16 +254,17 @@ public final class MarginGovernance {
             }
         }
 
-        boolean marginFloorProven = authoritative && assessment != null
-                && assessment.getLines() != null && !assessment.getLines().isEmpty() && !anyMissingCost;
+        boolean hasAssessmentLines = assessment != null
+                && assessment.getLines() != null && !assessment.getLines().isEmpty();
+        boolean authoritativeEvidence = costBasisConfigured && hasAssessmentLines && !anyMissingCost;
         return new Bc04ObserveOnlyHandoffFact(
-                sourceLabel,
-                authoritative,
+                isAdmin ? sourceLabel : null,
+                isAdmin && authoritativeEvidence,
                 true,
                 "BC-04",
-                !authoritative,
-                marginFloorProven,
-                authoritative && !safeReasons.isEmpty(),
+                isAdmin && !costBasisConfigured,
+                isAdmin && authoritativeEvidence,
+                isAdmin && costBasisConfigured && !safeReasons.isEmpty(),
                 isAdmin && assessment != null ? assessment.getQuoteMarginFraction() : null,
                 List.copyOf(safeReasons),
                 List.copyOf(lineFacts),

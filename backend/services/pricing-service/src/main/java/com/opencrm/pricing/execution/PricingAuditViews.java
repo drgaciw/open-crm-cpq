@@ -32,10 +32,10 @@ public class PricingAuditViews {
      * and {@code components} are deliberately absent: they occur only inside the {@code margin} subtree (removed
      * whole) and can also be caller input, such as bundle components, which must survive.
      */
-    static final Set<String> COST_KEYS = Set.of("margin", "marginGovernance", "marginFraction",
+    static final Set<String> COST_KEYS = Set.of("margin", "marginGovernance", "marginFloor", "marginFraction",
             "marginPercent", "estimatedMarginPct", "marginSource", "quoteMarginFraction", "unitCost",
-            "costAsOf", "costBasisAsOf", "missingCostReason", "floorPrice", "marginPct", "marginImpact",
-            "costComponents", "absoluteFloorPrice");
+            "costAsOf", "costBasisAsOf", "missingCostReason", "floorPrice", "ceilingPrice", "floorPct",
+            "targetPct", "ceilingPct", "marginPct", "marginImpact", "costComponents", "absoluteFloorPrice");
 
     /**
      * An allowlist for {@code financialMetrics}, the one snapshot object that mixes cost-derived and ordinary
@@ -114,10 +114,11 @@ public class PricingAuditViews {
             return result;
         }
         List<CalculationReplayResult.ElementDifference> filtered = result.differences().stream()
+                .filter(diff -> !isCostElement(diff.element()))
                 .map(diff -> new CalculationReplayResult.ElementDifference(
                         diff.element(),
-                        redactJsonNodeInternal(diff.recorded(), false),
-                        redactJsonNodeInternal(diff.replayed(), false)))
+                        redactDiffElementNode(diff.element(), diff.recorded()),
+                        redactDiffElementNode(diff.element(), diff.replayed())))
                 .filter(diff -> !CalculationReplayService.exactlyEqual(diff.recorded(), diff.replayed()))
                 .toList();
         CalculationReplayResult.Outcome outcome = filtered.isEmpty()
@@ -133,6 +134,45 @@ public class PricingAuditViews {
                 result.replayedProcedureVersion(),
                 result.elementsCompared(),
                 filtered);
+    }
+
+    private static boolean isCostElement(String element) {
+        if (element == null || element.isBlank()) {
+            return false;
+        }
+        String root = element.split("[.\\[]", 2)[0];
+        return COST_KEYS.contains(element) || COST_KEYS.contains(root);
+    }
+
+    private static JsonNode redactDiffElementNode(String element, JsonNode node) {
+        if (node == null || node.isNull()) {
+            return node;
+        }
+        if ("financialMetrics".equals(element) && node.isObject()) {
+            JsonNode copy = node.deepCopy();
+            strip(copy);
+            ((ObjectNode) copy).retain(FINANCIAL_METRICS_ALLOWED);
+            return copy;
+        }
+        if (REASON_ARRAY_KEYS.contains(element) && node.isArray()) {
+            return sanitizeReasonArrayNode((ArrayNode) node);
+        }
+        return redactJsonNodeInternal(node, false);
+    }
+
+    private static ArrayNode sanitizeReasonArrayNode(ArrayNode array) {
+        Set<String> sanitized = new LinkedHashSet<>();
+        for (JsonNode entry : array) {
+            if (entry != null && entry.isTextual()) {
+                String clean = sanitizeReasonForNonAdmin(entry.asText());
+                if (clean != null) {
+                    sanitized.add(clean);
+                }
+            }
+        }
+        ArrayNode replacement = MAPPER.createArrayNode();
+        sanitized.forEach(replacement::add);
+        return replacement;
     }
 
     /** Package-private internal helper invoked only after evaluating {@link #isAdminCaller()}. */

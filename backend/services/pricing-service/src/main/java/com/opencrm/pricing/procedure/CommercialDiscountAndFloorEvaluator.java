@@ -308,7 +308,7 @@ public class CommercialDiscountAndFloorEvaluator {
                 input.periodId(),
                 resolvedSource,
                 sourceLabel,
-                authoritative,
+                hasAuthoritativeCost,
                 true,
                 OBSERVE_ONLY_AUTHORITY,
                 APPROVAL_AUTHORITY_OWNER,
@@ -330,15 +330,17 @@ public class CommercialDiscountAndFloorEvaluator {
 
     /**
      * Evaluates every period independently so a higher-margin period never hides a failing or unproven period
-     * (DRG-1023 A8/T18-T19). Redacts cost-derived fields from the trusted security context.
+     * (DRG-1023 A8/T18-T19). Redacts cost-derived fields and floor/guidance oracles from the trusted security context.
      */
     public MultiPeriodObserveOnlyAssessment buildObserveOnlyMultiPeriodFact(
             List<PeriodEvaluationInput> periods,
             MarginSource marginSource,
             HardLimits hardLimits) {
+        boolean isAdmin = PricingAuditViews.isAdminCaller();
+        MarginSource resolvedSource = marginSource == null ? MarginSource.PLACEHOLDER : marginSource;
         if (periods == null || periods.isEmpty()) {
             return new MultiPeriodObserveOnlyAssessment(
-                    marginSource == null ? MarginSource.PLACEHOLDER : marginSource,
+                    isAdmin ? resolvedSource : null,
                     OBSERVE_ONLY_AUTHORITY,
                     APPROVAL_AUTHORITY_OWNER,
                     false,
@@ -346,7 +348,7 @@ public class CommercialDiscountAndFloorEvaluator {
                     false,
                     List.of(),
                     List.of(),
-                    !PricingAuditViews.isAdminCaller());
+                    !isAdmin);
         }
         List<ObserveOnlyMarginFact> assessments = new ArrayList<>(periods.size());
         List<String> failingPeriods = new ArrayList<>();
@@ -356,9 +358,9 @@ public class CommercialDiscountAndFloorEvaluator {
         for (PeriodEvaluationInput period : periods) {
             ObserveOnlyMarginFact fact = buildObserveOnlyFact(period, marginSource, hardLimits);
             assessments.add(fact);
-            boolean guidanceBreach = fact.guidanceOutcome() != null
+            boolean guidanceBreach = isAdmin && fact.guidanceOutcome() != null
                     && (fact.guidanceOutcome().belowGuidanceFloor() || fact.guidanceOutcome().aboveGuidanceCeiling());
-            boolean floorIssue = fact.marginFloorOutcome() != null
+            boolean floorIssue = isAdmin && fact.marginFloorOutcome() != null
                     && (fact.marginFloorOutcome().breached()
                     || fact.marginFloorOutcome().status() == MarginFloorStatus.UNPROVEN_PLACEHOLDER
                     || fact.marginFloorOutcome().status() == MarginFloorStatus.UNPROVEN_MISSING_COST);
@@ -371,7 +373,7 @@ public class CommercialDiscountAndFloorEvaluator {
             }
         }
         return new MultiPeriodObserveOnlyAssessment(
-                marginSource == null ? MarginSource.PLACEHOLDER : marginSource,
+                isAdmin ? resolvedSource : null,
                 OBSERVE_ONLY_AUTHORITY,
                 APPROVAL_AUTHORITY_OWNER,
                 anyGuidanceBreach,
@@ -379,54 +381,29 @@ public class CommercialDiscountAndFloorEvaluator {
                 anyHardLimitBreach,
                 List.copyOf(failingPeriods),
                 List.copyOf(assessments),
-                !PricingAuditViews.isAdminCaller());
+                !isAdmin);
     }
 
     /**
-     * Redacts cost-derived margin metrics, guidance band positions, and cost-derived signals when the current
-     * trusted security-context caller is not {@code Admin}. Never accepts a caller-controlled boolean.
+     * Redacts cost-derived margin metrics, source labels, guidance/floor breach oracles, and placeholder-cost
+     * markers when the current trusted security-context caller is not {@code Admin}, preserving non-cost commercial
+     * outcomes ({@code absolutePriceFloor}, {@code absolutePriceCeiling}, discount limits).
      */
     public ObserveOnlyMarginFact redactForCurrentCaller(ObserveOnlyMarginFact fact) {
         Objects.requireNonNull(fact, "fact");
         if (PricingAuditViews.isAdminCaller()) {
             return fact;
         }
-        GuidanceOutcome redactedGuidance = fact.guidanceOutcome() == null
-                ? null
-                : new GuidanceOutcome(
-                        fact.guidanceOutcome().evaluated(),
-                        null,
-                        false,
-                        false,
-                        false,
-                        fact.guidanceOutcome().bandSetVersion(),
-                        fact.authoritative() ? "guidance-support-redacted"
-                                : "guidance-support-" + PLACEHOLDER_NON_AUTHORITATIVE_LABEL);
-        MarginFloorOutcome redactedFloor = fact.marginFloorOutcome() == null
-                ? null
-                : new MarginFloorOutcome(
-                        fact.marginFloorOutcome().status() == MarginFloorStatus.UNPROVEN_PLACEHOLDER
-                                ? MarginFloorStatus.UNPROVEN_PLACEHOLDER
-                                : (fact.marginFloorOutcome().cleared() ? MarginFloorStatus.CLEARED
-                                : (fact.marginFloorOutcome().status() == MarginFloorStatus.NOT_CONFIGURED
-                                        ? MarginFloorStatus.NOT_CONFIGURED
-                                        : MarginFloorStatus.BREACHED)),
-                        fact.marginFloorOutcome().proven(),
-                        fact.marginFloorOutcome().cleared(),
-                        fact.marginFloorOutcome().breached(),
-                        fact.marginFloorOutcome().breached() ? "POLICY_REVIEW_REQUIRED"
-                                : (fact.marginFloorOutcome().status() == MarginFloorStatus.UNPROVEN_PLACEHOLDER
-                                        ? "PLACEHOLDER_COST_NON_AUTHORITATIVE" : null));
         List<String> commercialOnlyHardLimits = fact.hardLimitOutcome() == null
                 ? List.of()
                 : fact.hardLimitOutcome().breachedLimitCodes().stream()
-                        .map(code -> "ABSOLUTE_MARGIN_FLOOR_BREACHED".equals(code) ? "POLICY_REVIEW_REQUIRED" : code)
+                        .filter(code -> !PricingAuditViews.isCostOrMarginReason(code))
                         .distinct()
                         .toList();
         HardLimitOutcome redactedHardLimits = fact.hardLimitOutcome() == null
                 ? null
                 : new HardLimitOutcome(
-                        fact.hardLimitOutcome().anyBreached(),
+                        !commercialOnlyHardLimits.isEmpty(),
                         false,
                         fact.hardLimitOutcome().absolutePriceFloorBreached(),
                         fact.hardLimitOutcome().absolutePriceCeilingBreached(),
@@ -434,25 +411,24 @@ public class CommercialDiscountAndFloorEvaluator {
                         fact.hardLimitOutcome().maxDiscretionaryDiscountBreached(),
                         commercialOnlyHardLimits);
         List<String> safeSignals = fact.bc04FactSignals().stream()
-                .map(PricingAuditViews::sanitizeReasonForNonAdmin)
-                .filter(Objects::nonNull)
+                .filter(sig -> !PricingAuditViews.isCostOrMarginReason(sig))
                 .distinct()
                 .toList();
         return new ObserveOnlyMarginFact(
                 fact.periodId(),
-                fact.marginSource(),
-                fact.marginSourceLabel(),
-                fact.authoritative(),
+                null,
+                null,
+                false,
                 fact.observeOnly(),
                 fact.authorityMode(),
                 fact.approvalAuthorityOwner(),
                 fact.authorizesPrice(),
                 fact.grantsApproval(),
-                fact.bc04ReviewSignaled(),
+                !commercialOnlyHardLimits.isEmpty(),
                 fact.discountBreakdown(),
                 null,
-                redactedGuidance,
-                redactedFloor,
+                null,
+                null,
                 redactedHardLimits,
                 safeSignals,
                 true);

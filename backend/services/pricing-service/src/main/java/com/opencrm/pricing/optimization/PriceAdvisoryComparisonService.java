@@ -42,12 +42,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * DRG-440 &amp; DRG-1023 (A6.1 / A6.2) server-authoritative advisory price-comparison coordinator.
@@ -269,6 +271,7 @@ public class PriceAdvisoryComparisonService {
             }
 
             List<RankedAlternative> ranked = new ArrayList<>();
+            Set<String> seenOfferIds = new HashSet<>();
             int tamperedPricesIgnored = 0;
             int rank = 1;
             for (ProviderOfferRanking entry : output.rankings()) {
@@ -280,6 +283,9 @@ public class PriceAdvisoryComparisonService {
                     continue;
                 }
                 CatalogOffer canonical = validated.offer();
+                if (!seenOfferIds.add(canonical.offerId())) {
+                    continue;
+                }
                 LineCommercialState line = validated.boundLine();
                 boolean priceMismatch = entry.providerReportedPrice() != null
                         && entry.providerReportedPrice().compareTo(canonical.canonicalUnitPrice()) != 0;

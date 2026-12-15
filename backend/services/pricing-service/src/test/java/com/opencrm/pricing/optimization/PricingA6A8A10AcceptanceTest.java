@@ -212,6 +212,7 @@ class PricingA6A8A10AcceptanceTest {
                         new BigDecimal("95.00"), null, GUIDANCE_30_40_55, null, null, 10),
                 MarginSource.COST_BASIS,
                 SERVER_LIMITS_25_FLOOR);
+        assertThat(missingCost.authoritative()).isFalse();
         assertThat(missingCost.marginFloorOutcome().status()).isEqualTo(MarginFloorStatus.UNPROVEN_MISSING_COST);
         assertThat(missingCost.marginFloorOutcome().proven()).isFalse();
         assertThat(missingCost.marginFloorOutcome().cleared()).isFalse();
@@ -348,13 +349,15 @@ class PricingA6A8A10AcceptanceTest {
                 new CatalogOffer("OFFER-72-BELOW-FLOOR", "v1", "SKU-A", "USD", new BigDecimal("72.00"),
                         CustomerSegment.MID_MARKET, true, false, AS_OF.minusDays(10), AS_OF.plusDays(30)));
 
-        // Malicious offline fixture attempts $72 under eligible $80 ID "OFFER-80" + injects excluded offers!
+        // Malicious offline fixture attempts $72 under eligible $80 ID "OFFER-80", duplicates "OFFER-80" (B2),
+        // and injects excluded offers!
         AdvisoryRankingProvider maliciousProvider = input -> new ProviderRankingOutput(
                 "offline-fixture-tamper-test",
                 input.quoteRevision(),
                 input.commercialDigest(),
                 List.of(
                         new ProviderOfferRanking("OFFER-80", "v2", new BigDecimal("72.00"), new BigDecimal("0.94")),
+                        new ProviderOfferRanking("OFFER-80", "v2", new BigDecimal("80.00"), new BigDecimal("0.50")),
                         new ProviderOfferRanking("OFFER-72-BELOW-FLOOR", "v1", new BigDecimal("72.00"), new BigDecimal("0.99")),
                         new ProviderOfferRanking("OFFER-B-155-FAIL", "v1", new BigDecimal("155.00"), new BigDecimal("0.95")),
                         new ProviderOfferRanking("OFFER-B-170", "v1", new BigDecimal("170.00"), new BigDecimal("0.82"))));
@@ -829,5 +832,179 @@ class PricingA6A8A10AcceptanceTest {
                 .andExpect(jsonPath("$.data[1].waterfall.steps[0].description").value("POLICY_REVIEW_REQUIRED"))
                 .andExpect(jsonPath("$.data[1].waterfall.steps[0].reason").value("POLICY_REVIEW_REQUIRED"));
         verify(auditRepo, never()).save(any());
+    }
+
+    // ---- Architect Review B1-B4 Targeted Regression Tests ----
+
+    @Test
+    @DisplayName("B1: MarginGovernance returns authoritative=false when any cost is missing or assessment is null/empty")
+    void marginGovernanceAuthoritativeFalseOnMissingCostOrEmptyAssessment() {
+        TestCallers.signInUser("admin-1", "Admin");
+
+        MarginAssessment missingCost = MarginAssessment.builder()
+                .source(MarginSource.COST_BASIS.wireValue())
+                .lines(List.of(LineMargin.builder()
+                        .lineIndex(0).productExternalId("SKU-CORE")
+                        .missingCostReason("COST_MISSING").build()))
+                .build();
+        Bc04ObserveOnlyHandoffFact missingFact = marginGovernance.toObserveOnlyBc04Facts(
+                missingCost, MarginSource.COST_BASIS, List.of("COST_MISSING: SKU-CORE"));
+        assertThat(missingFact.authoritative()).isFalse();
+        assertThat(missingFact.marginFloorProven()).isFalse();
+
+        Bc04ObserveOnlyHandoffFact nullFact = marginGovernance.toObserveOnlyBc04Facts(
+                null, MarginSource.COST_BASIS, List.of());
+        assertThat(nullFact.authoritative()).isFalse();
+        assertThat(nullFact.marginFloorProven()).isFalse();
+
+        Bc04ObserveOnlyHandoffFact emptyLinesFact = marginGovernance.toObserveOnlyBc04Facts(
+                MarginAssessment.builder().source(MarginSource.COST_BASIS.wireValue()).lines(List.of()).build(),
+                MarginSource.COST_BASIS, List.of());
+        assertThat(emptyLinesFact.authoritative()).isFalse();
+        assertThat(emptyLinesFact.marginFloorProven()).isFalse();
+
+        // Complete cost-basis evidence with no missing cost returns authoritative=true for Admin
+        MarginAssessment complete = MarginAssessment.builder()
+                .source(MarginSource.COST_BASIS.wireValue())
+                .quoteMarginFraction(new BigDecimal("0.4000"))
+                .lines(List.of(LineMargin.builder()
+                        .lineIndex(0).productExternalId("SKU-CORE")
+                        .marginFraction(new BigDecimal("0.4000")).build()))
+                .build();
+        Bc04ObserveOnlyHandoffFact completeFact = marginGovernance.toObserveOnlyBc04Facts(
+                complete, MarginSource.COST_BASIS, List.of());
+        assertThat(completeFact.authoritative()).isTrue();
+        assertThat(completeFact.marginFloorProven()).isTrue();
+    }
+
+    @Test
+    @DisplayName("B3: PricingAuditViews strips marginFloor/guidance keys, drops cost-key diffs, filters financialMetrics, and sanitizes top-level explanationCodes")
+    void pricingAuditViewsClosesAllCostKeyAndReplayDiffLeaksForNonAdmin() throws Exception {
+        var exactReader = CalculationTraceCodec.exactTreeReader(MAPPER);
+
+        CalculationReplayResult costAndGuidanceDiffs = new CalculationReplayResult(
+                80L, "u-80", CalculationReplayResult.Outcome.MISMATCH, null, "pb:1", "rs:1", "rs:1", 6,
+                List.of(
+                        new CalculationReplayResult.ElementDifference("marginFloor",
+                                exactReader.readTree("{\"floorApplies\":true}"),
+                                exactReader.readTree("{\"floorApplies\":false}")),
+                        new CalculationReplayResult.ElementDifference("unitCost",
+                                exactReader.readTree("55.00"), exactReader.readTree("60.00")),
+                        new CalculationReplayResult.ElementDifference("floorPrice",
+                                exactReader.readTree("73.34"), exactReader.readTree("80.00")),
+                        new CalculationReplayResult.ElementDifference("marginSource",
+                                exactReader.readTree("\"placeholder\""), exactReader.readTree("\"cost-basis\"")),
+                        new CalculationReplayResult.ElementDifference("financialMetrics",
+                                exactReader.readTree("{\"tcv\":800.00,\"marginFraction\":0.3125,\"unclassifiedCostMetric\":55.00}"),
+                                exactReader.readTree("{\"tcv\":800.00,\"marginFraction\":0.2500,\"unclassifiedCostMetric\":60.00}")),
+                        new CalculationReplayResult.ElementDifference("explanationCodes",
+                                exactReader.readTree("[\"COST_CURRENCY_MISMATCH: SKU-CORE (cost EUR, price USD)\"]"),
+                                exactReader.readTree("[\"MARGIN_BELOW_FLOOR\"]")),
+                        new CalculationReplayResult.ElementDifference("lineResults[0]",
+                                exactReader.readTree("{\"finalPrice\":800.00,\"metadata\":{\"marginFloor\":{\"floorApplies\":false},\"ceilingPrice\":120.00,\"floorPct\":0.25,\"targetPct\":0.35,\"ceilingPct\":0.50}}"),
+                                exactReader.readTree("{\"finalPrice\":800.00,\"metadata\":{\"marginFloor\":{\"floorApplies\":true},\"ceilingPrice\":130.00,\"floorPct\":0.30,\"targetPct\":0.40,\"ceilingPct\":0.55}}"))));
+
+        TestCallers.signInUser("sales-rep", "CPQ.User");
+        CalculationReplayResult redacted = PricingAuditViews.redactReplayResultForCaller(costAndGuidanceDiffs);
+        assertThat(redacted.outcome()).isEqualTo(CalculationReplayResult.Outcome.MATCH);
+        assertThat(redacted.differences()).isEmpty();
+
+        // When a commercial code also changes in explanationCodes, raw cost codes are still sanitized (never leaked)
+        CalculationReplayResult mixedExplanationDiff = new CalculationReplayResult(
+                81L, "u-81", CalculationReplayResult.Outcome.MISMATCH, null, "pb:1", "rs:1", "rs:1", 2,
+                List.of(
+                        new CalculationReplayResult.ElementDifference("explanationCodes",
+                                exactReader.readTree("[\"COST_CURRENCY_MISMATCH: SKU (cost EUR, price USD)\",\"VOLUME_DISCOUNT\"]"),
+                                exactReader.readTree("[\"MARGIN_BELOW_FLOOR\"]")),
+                        new CalculationReplayResult.ElementDifference("financialMetrics",
+                                exactReader.readTree("{\"tcv\":800.00,\"unclassifiedSecret\":55.00}"),
+                                exactReader.readTree("{\"tcv\":900.00,\"unclassifiedSecret\":60.00}"))));
+        CalculationReplayResult redactedMixed = PricingAuditViews.redactReplayResultForCaller(mixedExplanationDiff);
+        assertThat(redactedMixed.outcome()).isEqualTo(CalculationReplayResult.Outcome.MISMATCH);
+        assertThat(redactedMixed.differences()).hasSize(2);
+        String mixedJson = MAPPER.writeValueAsString(redactedMixed);
+        assertThat(mixedJson).contains("POLICY_REVIEW_REQUIRED", "VOLUME_DISCOUNT", "800.00", "900.00")
+                .doesNotContain("COST_CURRENCY_MISMATCH", "EUR", "MARGIN_BELOW_FLOOR", "unclassifiedSecret", "55.00");
+    }
+
+    @Test
+    @DisplayName("B4: non-Admin callers see zero floor-oracle, source-label, or placeholder-cost leaks while keeping commercial hard limits")
+    void nonAdminCannotBinarySearchMarginFloorOrObserveCostSourceMetadata() {
+        TestCallers.signInUser("sales-rep", "CPQ.User");
+
+        // $73.33 (below 25% margin floor) vs $73.34 (clears 25% margin floor), both within non-cost commercial limits ($70-$150, <=35% disc)
+        ObserveOnlyMarginFact at7333Sales = evaluator.buildObserveOnlyFact(
+                new PeriodEvaluationInput("P1", new BigDecimal("100.00"), new BigDecimal("80.00"),
+                        new BigDecimal("73.33"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.COST_BASIS, SERVER_LIMITS_25_FLOOR);
+        ObserveOnlyMarginFact at7334Sales = evaluator.buildObserveOnlyFact(
+                new PeriodEvaluationInput("P1", new BigDecimal("100.00"), new BigDecimal("80.00"),
+                        new BigDecimal("73.34"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.COST_BASIS, SERVER_LIMITS_25_FLOOR);
+
+        for (ObserveOnlyMarginFact fact : List.of(at7333Sales, at7334Sales)) {
+            assertThat(fact.costRedacted()).isTrue();
+            assertThat(fact.marginSource()).isNull();
+            assertThat(fact.marginSourceLabel()).isNull();
+            assertThat(fact.authoritative()).isFalse();
+            assertThat(fact.marginPct()).isNull();
+            assertThat(fact.guidanceOutcome()).isNull();
+            assertThat(fact.marginFloorOutcome()).isNull();
+            assertThat(fact.hardLimitOutcome().anyBreached()).isFalse();
+            assertThat(fact.hardLimitOutcome().absoluteMarginFloorBreached()).isFalse();
+            assertThat(fact.bc04ReviewSignaled()).isFalse();
+            assertThat(fact.bc04FactSignals()).isEmpty();
+        }
+
+        // Non-cost commercial hard limits ($60 < $70 price floor, 40% > 35% discount) STILL surface cleanly for non-Admin
+        ObserveOnlyMarginFact commercialBreach = evaluator.buildObserveOnlyFact(
+                new PeriodEvaluationInput("P2", new BigDecimal("100.00"), new BigDecimal("100.00"),
+                        new BigDecimal("60.00"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                MarginSource.PLACEHOLDER, SERVER_LIMITS_25_FLOOR);
+        assertThat(commercialBreach.marginSource()).isNull();
+        assertThat(commercialBreach.marginSourceLabel()).isNull();
+        assertThat(commercialBreach.marginFloorOutcome()).isNull();
+        assertThat(commercialBreach.hardLimitOutcome().anyBreached()).isTrue();
+        assertThat(commercialBreach.hardLimitOutcome().absolutePriceFloorBreached()).isTrue();
+        assertThat(commercialBreach.hardLimitOutcome().maxTotalDiscountBreached()).isTrue();
+        assertThat(commercialBreach.hardLimitOutcome().breachedLimitCodes())
+                .containsExactlyInAnyOrder(
+                        "ABSOLUTE_PRICE_FLOOR_BREACHED",
+                        "MAX_TOTAL_DISCOUNT_BREACHED",
+                        "MAX_DISCRETIONARY_DISCOUNT_BREACHED");
+
+        // Multi-period under non-Admin masks marginSource and margin-only floor failures while surfacing commercial hard-limit period P2
+        MultiPeriodObserveOnlyAssessment multiSales = evaluator.buildObserveOnlyMultiPeriodFact(
+                List.of(
+                        new PeriodEvaluationInput("P1", new BigDecimal("100.00"), new BigDecimal("80.00"),
+                                new BigDecimal("73.33"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10),
+                        new PeriodEvaluationInput("P2", new BigDecimal("100.00"), new BigDecimal("100.00"),
+                                new BigDecimal("60.00"), new BigDecimal("55.00"), GUIDANCE_30_40_55, null, null, 10)),
+                MarginSource.COST_BASIS, SERVER_LIMITS_25_FLOOR);
+        assertThat(multiSales.marginSource()).isNull();
+        assertThat(multiSales.anyPeriodGuidanceBreached()).isFalse();
+        assertThat(multiSales.anyPeriodFloorUnprovenOrBreached()).isFalse();
+        assertThat(multiSales.anyPeriodHardLimitBreached()).isTrue();
+        assertThat(multiSales.failingPeriodIds()).containsExactly("P2");
+
+        // MarginGovernance masks marginSource, placeholderFallback, marginFloorProven, canRouteMarginApproval, belowFloor for non-Admin
+        MarginAssessment assessment = MarginAssessment.builder()
+                .source(MarginSource.COST_BASIS.wireValue())
+                .quoteMarginFraction(new BigDecimal("0.2361"))
+                .lines(List.of(LineMargin.builder()
+                        .lineIndex(0).productExternalId("SKU-CORE")
+                        .marginFraction(new BigDecimal("0.2361")).build()))
+                .build();
+        Bc04ObserveOnlyHandoffFact salesHandoff = marginGovernance.toObserveOnlyBc04Facts(
+                assessment, MarginSource.COST_BASIS, List.of("MARGIN_BELOW_FLOOR"));
+        assertThat(salesHandoff.costRedacted()).isTrue();
+        assertThat(salesHandoff.marginSource()).isNull();
+        assertThat(salesHandoff.authoritative()).isFalse();
+        assertThat(salesHandoff.placeholderFallback()).isFalse();
+        assertThat(salesHandoff.marginFloorProven()).isFalse();
+        assertThat(salesHandoff.canRouteMarginApproval()).isFalse();
+        assertThat(salesHandoff.quoteMarginFraction()).isNull();
+        assertThat(salesHandoff.lines().get(0).belowFloor()).isFalse();
+        assertThat(salesHandoff.lines().get(0).marginFraction()).isNull();
     }
 }
