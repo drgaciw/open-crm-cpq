@@ -6,6 +6,7 @@ import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeEvaluationRequest;
 import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeEvaluationResponse;
 import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeLineInput;
 import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeLineResult;
+import com.opencrm.pricing.currency.CurrencyRounding;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -28,11 +29,15 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>Refuses mixed-currency line sets without an explicit FX contract ({@code 422 MIXED_CURRENCY_AGGREGATION}).</li>
  *   <li>Excludes {@code ONE_TIME}, {@code CREDIT}, and {@code FEE} lines from ARR annualization ({@code 0.00}).</li>
- *   <li>Price-then-quantity decomposition with {@code HALF_UP} scale-2 rounding residual explicitly
+ *   <li>Price-then-quantity decomposition with {@code HALF_UP} rounding to the currency's ISO 4217 minor units
+ *       ({@link CurrencyRounding}: JPY 0, USD 2, KWD 3), residual explicitly
  *       assigned to {@code qtyEffect} so {@code base + priceEffect + qtyEffect + crossSell + conversion + churn == endingArr}.</li>
  *   <li>{@code REPLACE} requires a pinned {@code replacedQuantityMap} entry (else {@code bridge=null}
  *       with {@code REPLACE_QUANTITY_MAP_REQUIRED}).</li>
- *   <li>{@code CONVERSION} anchors arriving SaaS {@code C2-D} recurring delta into {@code conversion}.</li>
+ *   <li>{@code CONVERSION} anchors arriving SaaS {@code C2-D} recurring delta into {@code conversion}.
+ *       A non-anchor recurring line is a retiring source (zero components) unless the caller supplies explicit
+ *       {@code continuingRecurring=true} evidence, in which case it keeps its own price and quantity effects
+ *       and never changes the anchor's {@code conversion}.</li>
  *   <li>Emits immutable {@code LIST_DISCOUNT_RESET} warning when {@code listDiscountReset=true}.</li>
  *   <li>Invalidates bridge to {@code null} with {@code OVERRIDE_RECOMPUTE_REQUIRED} when an override was
  *       applied after compute.</li>
@@ -49,7 +54,6 @@ public class ArrBridgeCalculatorService {
     public static final String OVERRIDE_RECOMPUTE_REQUIRED = "OVERRIDE_RECOMPUTE_REQUIRED";
     public static final String LIST_DISCOUNT_RESET_WARNING = "LIST_DISCOUNT_RESET";
 
-    private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final Pattern CURRENCY_PATTERN = Pattern.compile("^[A-Z]{3}$");
 
     private final Clock clock;
@@ -95,13 +99,14 @@ public class ArrBridgeCalculatorService {
         boolean allComputed = true;
         String firstUncomputedReason = null;
 
-        BigDecimal sumBase = ZERO;
-        BigDecimal sumPrice = ZERO;
-        BigDecimal sumQty = ZERO;
-        BigDecimal sumCrossSell = ZERO;
-        BigDecimal sumConversion = ZERO;
-        BigDecimal sumChurn = ZERO;
-        BigDecimal sumEnding = ZERO;
+        BigDecimal zero = zero(resolvedCurrency);
+        BigDecimal sumBase = zero;
+        BigDecimal sumPrice = zero;
+        BigDecimal sumQty = zero;
+        BigDecimal sumCrossSell = zero;
+        BigDecimal sumConversion = zero;
+        BigDecimal sumChurn = zero;
+        BigDecimal sumEnding = zero;
 
         for (ArrBridgeLineInput line : request.lines()) {
             ArrBridgeLineResult result = evaluateLine(
@@ -154,6 +159,7 @@ public class ArrBridgeCalculatorService {
             Map<String, BigDecimal> replacedQuantityMap,
             boolean requestOverrideInvalidated) {
 
+        BigDecimal zero = zero(currency);
         List<String> warnings = Boolean.TRUE.equals(line.listDiscountReset())
                 ? List.of(LIST_DISCOUNT_RESET_WARNING)
                 : List.of();
@@ -178,7 +184,7 @@ public class ArrBridgeCalculatorService {
                     line.lineKind(),
                     line.renewalDisposition(),
                     currency,
-                    zeroComponents(),
+                    zeroComponents(currency),
                     null,
                     warnings
             );
@@ -196,13 +202,13 @@ public class ArrBridgeCalculatorService {
         }
 
         if (operation == ArrBridgeOperation.RENEWAL && line.renewalDisposition() == RenewalDisposition.NON_RENEW) {
-            BigDecimal base = round2(priorArr(line));
+            BigDecimal base = round(priorArr(line), currency);
             return new ArrBridgeLineResult(
                     line.lineRef(),
                     line.lineKind(),
                     line.renewalDisposition(),
                     currency,
-                    new ArrBridgeComponents(base, ZERO, ZERO, ZERO, ZERO, base.negate(), ZERO),
+                    new ArrBridgeComponents(base, zero, zero, zero, zero, base.negate(), zero),
                     null,
                     warnings
             );
@@ -212,15 +218,27 @@ public class ArrBridgeCalculatorService {
             return evaluateReplaceLine(line, currency, replacedQuantityMap, warnings);
         }
 
+        return evaluateStandardLine(line, currency, warnings);
+    }
+
+    /**
+     * Recurring {@code RENEW}/{@code AMENDMENT} movement, also used for a {@code CONVERSION} line carrying explicit
+     * {@code continuingRecurring} evidence: a new product is cross-sell, otherwise price-then-quantity.
+     */
+    private ArrBridgeLineResult evaluateStandardLine(
+            ArrBridgeLineInput line,
+            String currency,
+            List<String> warnings) {
+        BigDecimal zero = zero(currency);
         // New recurring product -> crossSell (A9 / A11)
         if (Boolean.TRUE.equals(line.newProduct())) {
-            BigDecimal ending = round2(newArr(line));
+            BigDecimal ending = round(newArr(line), currency);
             return new ArrBridgeLineResult(
                     line.lineRef(),
                     line.lineKind(),
                     line.renewalDisposition(),
                     currency,
-                    new ArrBridgeComponents(ZERO, ZERO, ZERO, ending, ZERO, ZERO, ending),
+                    new ArrBridgeComponents(zero, zero, zero, ending, zero, zero, ending),
                     null,
                     warnings
             );
@@ -232,10 +250,10 @@ public class ArrBridgeCalculatorService {
         BigDecimal p1 = zeroIfNull(line.newAnnualizedUnitPrice());
         BigDecimal q1 = zeroIfNull(line.newQuantity());
 
-        BigDecimal base = round2(p0.multiply(q0));
-        BigDecimal ending = round2(p1.multiply(q1));
-        BigDecimal priceEffect = round2(p1.subtract(p0).multiply(q0));
-        // Exact reconciliation: qtyEffect = round2(p1*(q1-q0)) + roundingResidual == ending - base - priceEffect
+        BigDecimal base = round(p0.multiply(q0), currency);
+        BigDecimal ending = round(p1.multiply(q1), currency);
+        BigDecimal priceEffect = round(p1.subtract(p0).multiply(q0), currency);
+        // Exact reconciliation: qtyEffect = round(p1*(q1-q0), currency) + roundingResidual == ending - base - priceEffect
         BigDecimal qtyEffect = ending.subtract(base).subtract(priceEffect);
 
         return new ArrBridgeLineResult(
@@ -243,7 +261,7 @@ public class ArrBridgeCalculatorService {
                 line.lineKind(),
                 line.renewalDisposition(),
                 currency,
-                new ArrBridgeComponents(base, priceEffect, qtyEffect, ZERO, ZERO, ZERO, ending),
+                new ArrBridgeComponents(base, priceEffect, qtyEffect, zero, zero, zero, ending),
                 null,
                 warnings
         );
@@ -268,14 +286,15 @@ public class ArrBridgeCalculatorService {
             );
         }
 
+        BigDecimal zero = zero(currency);
         BigDecimal baseRaw = priorArr(line);
         BigDecimal p1 = zeroIfNull(line.newAnnualizedUnitPrice());
         BigDecimal q1 = zeroIfNull(line.newQuantity());
         BigDecimal p0Normalized = baseRaw.divide(mappedPriorQty, MathContext.DECIMAL128);
 
-        BigDecimal base = round2(baseRaw);
-        BigDecimal ending = round2(p1.multiply(q1));
-        BigDecimal priceEffect = round2(p1.subtract(p0Normalized).multiply(mappedPriorQty));
+        BigDecimal base = round(baseRaw, currency);
+        BigDecimal ending = round(p1.multiply(q1), currency);
+        BigDecimal priceEffect = round(p1.subtract(p0Normalized).multiply(mappedPriorQty), currency);
         BigDecimal qtyEffect = ending.subtract(base).subtract(priceEffect);
 
         return new ArrBridgeLineResult(
@@ -283,7 +302,7 @@ public class ArrBridgeCalculatorService {
                 line.lineKind(),
                 line.renewalDisposition(),
                 currency,
-                new ArrBridgeComponents(base, priceEffect, qtyEffect, ZERO, ZERO, ZERO, ending),
+                new ArrBridgeComponents(base, priceEffect, qtyEffect, zero, zero, zero, ending),
                 null,
                 warnings
         );
@@ -293,32 +312,43 @@ public class ArrBridgeCalculatorService {
             ArrBridgeLineInput line,
             String currency,
             List<String> warnings) {
+        BigDecimal zero = zero(currency);
+        if (Boolean.TRUE.equals(line.conversionAnchor()) && Boolean.TRUE.equals(line.continuingRecurring())) {
+            throw new BusinessException(
+                    "Conversion line " + line.lineRef() + " cannot be both the anchor and a continuing recurring line",
+                    HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+        }
         if (Boolean.TRUE.equals(line.conversionAnchor())) {
             // A6 / C2-D: arriving SaaS line anchors base = prior recurring ARR and conversion = ending - base
-            BigDecimal base = round2(priorArr(line));
-            BigDecimal ending = round2(newArr(line));
+            BigDecimal base = round(priorArr(line), currency);
+            BigDecimal ending = round(newArr(line), currency);
             BigDecimal conversion = ending.subtract(base);
             return new ArrBridgeLineResult(
                     line.lineRef(),
                     line.lineKind(),
                     line.renewalDisposition(),
                     currency,
-                    new ArrBridgeComponents(base, ZERO, ZERO, ZERO, conversion, ZERO, ending),
+                    new ArrBridgeComponents(base, zero, zero, zero, conversion, zero, ending),
                     null,
                     warnings
             );
         }
         if (line.renewalDisposition() == RenewalDisposition.NON_RENEW) {
-            BigDecimal base = round2(priorArr(line));
+            BigDecimal base = round(priorArr(line), currency);
             return new ArrBridgeLineResult(
                     line.lineRef(),
                     line.lineKind(),
                     line.renewalDisposition(),
                     currency,
-                    new ArrBridgeComponents(base, ZERO, ZERO, ZERO, ZERO, base.negate(), ZERO),
+                    new ArrBridgeComponents(base, zero, zero, zero, zero, base.negate(), zero),
                     null,
                     warnings
             );
+        }
+        // Dec 11 A9: a recurring line that continues through the conversion (explicit evidence) keeps its own
+        // price and quantity effects; it never moves the anchor's conversion and is never churn or a new sale.
+        if (Boolean.TRUE.equals(line.continuingRecurring())) {
+            return evaluateStandardLine(line, currency, warnings);
         }
         // Retiring source perpetual/maintenance lines already accounted for by the C2-D anchor contribute zero (A3 / A6)
         return new ArrBridgeLineResult(
@@ -326,7 +356,7 @@ public class ArrBridgeCalculatorService {
                 line.lineKind(),
                 line.renewalDisposition(),
                 currency,
-                zeroComponents(),
+                zeroComponents(currency),
                 null,
                 warnings
         );
@@ -350,12 +380,18 @@ public class ArrBridgeCalculatorService {
         return value != null ? value : BigDecimal.ZERO;
     }
 
-    private static BigDecimal round2(BigDecimal value) {
-        return value.setScale(2, RoundingMode.HALF_UP);
+    /** ISO 4217 minor units for the currency, HALF_UP. The currency was validated before any line is evaluated. */
+    private static BigDecimal round(BigDecimal value, String currency) {
+        return CurrencyRounding.round(value, currency, RoundingMode.HALF_UP);
     }
 
-    private static ArrBridgeComponents zeroComponents() {
-        return new ArrBridgeComponents(ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO);
+    private static BigDecimal zero(String currency) {
+        return round(BigDecimal.ZERO, currency);
+    }
+
+    private static ArrBridgeComponents zeroComponents(String currency) {
+        BigDecimal zero = zero(currency);
+        return new ArrBridgeComponents(zero, zero, zero, zero, zero, zero, zero);
     }
 
     private static String validateCurrency(String currency) {
@@ -363,6 +399,13 @@ public class ArrBridgeCalculatorService {
             throw new BusinessException("currencyCode must be three upper-case ISO letters",
                     HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
         }
-        return currency.trim();
+        String code = currency.trim();
+        try {
+            CurrencyRounding.fractionDigitsOf(code);
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException("currencyCode is not an ISO 4217 currency with a minor unit: " + code,
+                    HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+        }
+        return code;
     }
 }

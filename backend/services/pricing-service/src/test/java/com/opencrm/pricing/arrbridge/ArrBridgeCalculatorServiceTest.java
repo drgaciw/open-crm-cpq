@@ -1,6 +1,14 @@
 package com.opencrm.pricing.arrbridge;
 
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionBasis;
+import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionCreditType;
+import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionPricingRequest;
+import com.opencrm.pricing.conversion.ConversionPricingDtos.ConversionPricingResponse;
+import com.opencrm.pricing.conversion.ConversionPricingDtos.CreditEntryInput;
+import com.opencrm.pricing.conversion.ConversionPricingDtos.CreditTransferInput;
+import com.opencrm.pricing.conversion.ConversionPricingDtos.QuantityRoundingMode;
+import com.opencrm.pricing.conversion.ConversionPricingService;
 import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeComponents;
 import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeEvaluationRequest;
 import com.opencrm.pricing.arrbridge.ArrBridgeDtos.ArrBridgeEvaluationResponse;
@@ -11,9 +19,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -183,6 +193,354 @@ class ArrBridgeCalculatorServiceTest {
                     assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
                     assertThat(be.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.MIXED_CURRENCY_AGGREGATION);
                 });
+    }
+
+    // ---------------------------------------------------------------- DRG-575 / W69.3a (Dec 11 amendment)
+
+    private static ArrBridgeLineInput conversionLine(String ref, ArrBridgeLineKind kind, String currency,
+                                                     RenewalDisposition disposition,
+                                                     String p0, String q0, String p1, String q1,
+                                                     String priorOverride, String newOverride,
+                                                     boolean anchor, Boolean continuing) {
+        return new ArrBridgeLineInput(ref, kind, currency, disposition,
+                dec(p0), dec(q0), dec(p1), dec(q1), dec(priorOverride), dec(newOverride),
+                anchor, false, false, false, continuing);
+    }
+
+    private static BigDecimal dec(String value) {
+        return value == null ? null : new BigDecimal(value);
+    }
+
+    /** The Loop 6 fixture from PricingA9SettlementAcceptanceTest (T21/T22), evaluated by the real conversion service. */
+    private static ConversionPricingResponse loop6Conversion() {
+        return new ConversionPricingService().evaluate(new ConversionPricingRequest(
+                "USD", LocalDate.of(2026, 12, 15), ConversionBasis.SPEND_PARITY,
+                new BigDecimal("100"), new BigDecimal("1.6"), QuantityRoundingMode.HALF_UP, 1,
+                new BigDecimal("20000.00"), new BigDecimal("2.5"), null, null,
+                List.of(
+                        new CreditEntryInput(ConversionCreditType.UNUSED_PREPAID, "Unused Prepaid Maintenance",
+                                new BigDecimal("5000.00"), null, null, null, "CRED-PREPAID-5000"),
+                        new CreditEntryInput(ConversionCreditType.TRADE_IN_PCT_OF_BOOK, "Perpetual Trade-In",
+                                null, new BigDecimal("10000.00"), new BigDecimal("40"), new BigDecimal("3500.00"),
+                                "CRED-TRADEIN-3500")),
+                true,
+                new CreditTransferInput("CONTRACT-ONPREM-1", "CONTRACT-SAAS-1", LocalDate.of(2027, 6, 30))));
+    }
+
+    @Test
+    @DisplayName("A9 link: authoritative 50,000 recurring output feeds the single SaaS anchor -> base 20,000, conversion +30,000, ending 50,000; source, licence, fee and credits excluded; zero churn/cross-sell")
+    void conversionResultFeedsTheSingleAnchorWithoutDoubleCounting() {
+        ConversionPricingResponse conversion = loop6Conversion();
+        // The bridge consumes the authoritative recurring amount, never the cash-due or the displayed 12 x monthly figure.
+        assertThat(conversion.ongoingRecurringAnnualAmount()).isEqualByComparingTo("50000.00");
+        assertThat(conversion.netConversionAmount()).isEqualByComparingTo("41500.00");
+        assertThat(conversion.displayedMonthlyAnnualizedTotal()).isEqualByComparingTo("49996.80");
+        assertThat(conversion.displayToAuthoritativeReconciliationDelta()).isEqualByComparingTo("3.20");
+
+        ArrBridgeLineInput anchor = conversionLine("L-SAAS", ArrBridgeLineKind.RECURRING, "USD", null,
+                null, null, null, null, "20000.00", conversion.ongoingRecurringAnnualAmount().toPlainString(),
+                true, null);
+        ArrBridgeLineInput retiringMaintenance = conversionLine("L-MAINT-SRC", ArrBridgeLineKind.RECURRING, "USD",
+                null, "20000.00", "1", null, null, null, null, false, null);
+        ArrBridgeLineInput retiringByEvidence = conversionLine("L-MAINT-SRC-2", ArrBridgeLineKind.RECURRING, "USD",
+                null, "20000.00", "1", null, null, null, null, false, false);
+        ArrBridgeLineInput licence = conversionLine("L-LICENCE", ArrBridgeLineKind.ONE_TIME, "USD", null,
+                null, null, "100000.00", "1", null, null, false, null);
+        ArrBridgeLineInput fee = conversionLine("L-FEE", ArrBridgeLineKind.FEE, "USD", null,
+                null, null, "750.00", "1", null, null, false, null);
+        ArrBridgeLineInput prepaidCredit = conversionLine("L-CR-PREPAID", ArrBridgeLineKind.CREDIT, "USD", null,
+                null, null, "-5000.00", "1", null, null, false, null);
+        ArrBridgeLineInput tradeInCredit = conversionLine("L-CR-TRADEIN", ArrBridgeLineKind.CREDIT, "USD", null,
+                null, null, "-3500.00", "1", null, null, false, null);
+
+        ArrBridgeEvaluationResponse resp = service.evaluate(new ArrBridgeEvaluationRequest(
+                ArrBridgeOperation.CONVERSION, "USD", List.of("POL-A9-1"), Map.of(), false,
+                List.of(anchor, retiringMaintenance, retiringByEvidence, licence, fee, prepaidCredit, tradeInCredit)));
+
+        ArrBridgeComponents rollup = resp.rollup();
+        assertThat(rollup.base()).isEqualByComparingTo("20000.00");
+        assertThat(rollup.conversion()).isEqualByComparingTo("30000.00");
+        assertThat(rollup.endingArr()).isEqualByComparingTo("50000.00");
+        assertThat(rollup.churn()).isEqualByComparingTo("0.00");
+        assertThat(rollup.crossSell()).isEqualByComparingTo("0.00");
+        assertThat(rollup.priceEffect()).isEqualByComparingTo("0.00");
+        assertThat(rollup.qtyEffect()).isEqualByComparingTo("0.00");
+        assertReconciles(rollup);
+        // Only the anchor carries a base: no duplicate base from the retiring sources.
+        assertThat(resp.lineResults()).filteredOn(r -> r.bridge().base().signum() != 0)
+                .extracting(ArrBridgeLineResult::lineRef).containsExactly("L-SAAS");
+        // Cash due (41,500) and the display figure (49,996.80) never become ARR.
+        assertThat(rollup.endingArr()).isNotEqualByComparingTo(conversion.netConversionAmount());
+        assertThat(rollup.endingArr()).isNotEqualByComparingTo(conversion.displayedMonthlyAnnualizedTotal());
+        assertThat(resp.crmPushPerformed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("A continuing recurring line in a conversion keeps price and quantity effects (10@100 -> 12@108: +80 / +216) and leaves the anchor's conversion unchanged")
+    void continuingRecurringLineKeepsItsOwnPriceAndQuantityEffects() {
+        ArrBridgeLineInput anchor = conversionLine("L-SAAS", ArrBridgeLineKind.RECURRING, "USD", null,
+                null, null, null, null, "20000.00", "50000.00", true, null);
+        ArrBridgeLineInput continuing = conversionLine("L-SUPPORT", ArrBridgeLineKind.RECURRING, "USD", null,
+                "100", "10", "108", "12", null, null, false, true);
+
+        ArrBridgeEvaluationResponse resp = service.evaluate(new ArrBridgeEvaluationRequest(
+                ArrBridgeOperation.CONVERSION, "USD", List.of(), Map.of(), false, List.of(anchor, continuing)));
+
+        ArrBridgeComponents anchorBridge = resp.lineResults().get(0).bridge();
+        assertThat(anchorBridge.conversion()).isEqualByComparingTo("30000.00");
+        assertThat(anchorBridge.priceEffect()).isEqualByComparingTo("0.00");
+        assertThat(anchorBridge.qtyEffect()).isEqualByComparingTo("0.00");
+
+        ArrBridgeComponents line = resp.lineResults().get(1).bridge();
+        assertThat(line.base()).isEqualByComparingTo("1000.00");
+        assertThat(line.priceEffect()).isEqualByComparingTo("80.00");
+        assertThat(line.qtyEffect()).isEqualByComparingTo("216.00");
+        assertThat(line.endingArr()).isEqualByComparingTo("1296.00");
+        assertThat(line.conversion()).isEqualByComparingTo("0.00");
+        assertThat(line.churn()).isEqualByComparingTo("0.00");
+        assertReconciles(anchorBridge);
+        assertReconciles(line);
+
+        ArrBridgeComponents rollup = resp.rollup();
+        assertThat(rollup.base()).isEqualByComparingTo("21000.00");
+        assertThat(rollup.priceEffect()).isEqualByComparingTo("80.00");
+        assertThat(rollup.qtyEffect()).isEqualByComparingTo("216.00");
+        assertThat(rollup.conversion()).isEqualByComparingTo("30000.00");
+        assertThat(rollup.endingArr()).isEqualByComparingTo("51296.00");
+        assertReconciles(rollup);
+    }
+
+    @Test
+    @DisplayName("Explicit evidence decides: the same recurring line is zero when retiring (absent/false) and counted when continuing (true); NON_RENEW still churns")
+    void retiredAndContinuingConversionLinesAreSeparatedByExplicitEvidence() {
+        BigDecimal[] endings = new BigDecimal[3];
+        Boolean[] evidence = {null, false, true};
+        for (int i = 0; i < evidence.length; i++) {
+            ArrBridgeLineInput line = conversionLine("L-X", ArrBridgeLineKind.RECURRING, "USD", null,
+                    "100", "10", "108", "12", null, null, false, evidence[i]);
+            endings[i] = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION, "USD",
+                    List.of(), Map.of(), false, List.of(line))).rollup().endingArr();
+        }
+        assertThat(endings[0]).isEqualByComparingTo("0.00");
+        assertThat(endings[1]).isEqualByComparingTo("0.00");
+        assertThat(endings[2]).isEqualByComparingTo("1296.00");
+
+        ArrBridgeLineInput nonRenew = conversionLine("L-GONE", ArrBridgeLineKind.RECURRING, "USD",
+                RenewalDisposition.NON_RENEW, "100", "4", null, null, null, null, false, null);
+        ArrBridgeComponents churn = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
+                "USD", List.of(), Map.of(), false, List.of(nonRenew))).rollup();
+        assertThat(churn.churn()).isEqualByComparingTo("-400.00");
+    }
+
+    @Test
+    @DisplayName("An anchor that is also marked continuing is contradictory evidence -> 422 VALIDATION_ERROR")
+    void anchorCannotAlsoBeContinuing() {
+        ArrBridgeLineInput both = conversionLine("L-BOTH", ArrBridgeLineKind.RECURRING, "USD", null,
+                null, null, null, null, "20000.00", "50000.00", true, true);
+        assertThatThrownBy(() -> service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
+                "USD", List.of(), Map.of(), false, List.of(both))))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.VALIDATION_ERROR);
+                });
+    }
+
+    @Test
+    @DisplayName("Scenario 4 rollup (arr-bridge.md:57-62): price +11,560, cross-sell +16,200, churn -3,000, net +24,760, reconciled per line and in aggregate")
+    void scenario4RollupReconcilesPerLineAndInAggregate() {
+        List<ArrBridgeLineInput> lines = List.of(
+                renewal("L-ANALYTICS", "96000", "1", "102720", "1", false, false),
+                renewal("L-AI-ASSIST", "10000", "1", "10840", "1", false, false),
+                renewal("L-DATA-CATALOG", null, null, "16200", "1", true, false),
+                renewal("L-MAINTENANCE", "20000", "1", "22000", "1", false, false),
+                renewal("L-REPORTING", "28000", "1", "30000", "1", false, true),
+                new ArrBridgeLineInput("L-LEGACY-CONNECTOR", ArrBridgeLineKind.RECURRING, "USD",
+                        RenewalDisposition.NON_RENEW, dec("3000"), dec("1"), null, null,
+                        null, null, false, false, false, false));
+
+        ArrBridgeEvaluationResponse resp = service.evaluate(new ArrBridgeEvaluationRequest(
+                ArrBridgeOperation.RENEWAL, "USD", List.of("POL-S4"), Map.of(), false, lines));
+
+        resp.lineResults().forEach(r -> assertReconciles(r.bridge()));
+        ArrBridgeComponents rollup = resp.rollup();
+        assertThat(rollup.priceEffect()).isEqualByComparingTo("11560.00");
+        assertThat(rollup.crossSell()).isEqualByComparingTo("16200.00");
+        assertThat(rollup.churn()).isEqualByComparingTo("-3000.00");
+        assertThat(rollup.qtyEffect()).isEqualByComparingTo("0.00");
+        assertThat(rollup.conversion()).isEqualByComparingTo("0.00");
+        assertThat(rollup.endingArr().subtract(rollup.base())).isEqualByComparingTo("24760.00");
+        assertReconciles(rollup);
+        assertThat(resp.pricingWarnings()).containsExactly(ArrBridgeCalculatorService.LIST_DISCOUNT_RESET_WARNING);
+    }
+
+    private static ArrBridgeLineInput renewal(String ref, String p0, String q0, String p1, String q1,
+                                              boolean newProduct, boolean listReset) {
+        return new ArrBridgeLineInput(ref, ArrBridgeLineKind.RECURRING, "USD", RenewalDisposition.RENEW,
+                dec(p0), dec(q0), dec(p1), dec(q1), null, null, false, newProduct, listReset, false);
+    }
+
+    @Test
+    @DisplayName("ISO minor units: JPY 0, USD 2, KWD 3 with HALF_UP; residual goes to qtyEffect; zero components carry the currency scale")
+    void roundsToIsoMinorUnitsAndAssignsResidualToQuantityEffect() {
+        // JPY (0 digits): base 0.5 -> 1, ending 2.8 -> 3, priceEffect 0.9 -> 1, qty residual 1
+        ArrBridgeComponents jpy = oneRenewal("JPY", "0.5", "1", "1.4", "2");
+        assertThat(jpy.base().toPlainString()).isEqualTo("1");
+        assertThat(jpy.priceEffect().toPlainString()).isEqualTo("1");
+        assertThat(jpy.qtyEffect().toPlainString()).isEqualTo("1");
+        assertThat(jpy.endingArr().toPlainString()).isEqualTo("3");
+        assertThat(jpy.crossSell().toPlainString()).isEqualTo("0");
+        assertReconciles(jpy);
+
+        // USD (2 digits) is unchanged
+        ArrBridgeComponents usd = oneRenewal("USD", "0.335", "3", "0.668", "5");
+        assertThat(usd.base().toPlainString()).isEqualTo("1.01");
+        assertThat(usd.endingArr().toPlainString()).isEqualTo("3.34");
+        assertThat(usd.crossSell().toPlainString()).isEqualTo("0.00");
+        assertReconciles(usd);
+
+        // KWD (3 digits): 1.2345 -> 1.235 and 1.2355 -> 1.236 under HALF_UP
+        ArrBridgeComponents kwd = oneRenewal("KWD", "1.2345", "1", "1.2355", "1");
+        assertThat(kwd.base().toPlainString()).isEqualTo("1.235");
+        assertThat(kwd.endingArr().toPlainString()).isEqualTo("1.236");
+        assertThat(kwd.priceEffect().toPlainString()).isEqualTo("0.001");
+        assertThat(kwd.qtyEffect().toPlainString()).isEqualTo("0.000");
+        assertThat(kwd.churn().toPlainString()).isEqualTo("0.000");
+        assertReconciles(kwd);
+    }
+
+    private ArrBridgeComponents oneRenewal(String currency, String p0, String q0, String p1, String q1) {
+        ArrBridgeLineInput line = new ArrBridgeLineInput("L-ISO", ArrBridgeLineKind.RECURRING, currency,
+                RenewalDisposition.RENEW, dec(p0), dec(q0), dec(p1), dec(q1), null, null, false, false, false, false);
+        return service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.RENEWAL, currency, List.of(),
+                Map.of(), false, List.of(line))).rollup();
+    }
+
+    @Test
+    @DisplayName("A syntactically valid but non-ISO or minor-unit-less currency is a 422 VALIDATION_ERROR, never a 500")
+    void unknownIsoCurrencyIsRefusedAsValidationError() {
+        for (String code : List.of("ZZZ", "XXX")) {
+            ArrBridgeLineInput line = new ArrBridgeLineInput("L-BAD", ArrBridgeLineKind.RECURRING, code,
+                    RenewalDisposition.RENEW, dec("1"), dec("1"), dec("2"), dec("1"), null, null,
+                    false, false, false, false);
+            assertThatThrownBy(() -> service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.RENEWAL,
+                    code, List.of(), Map.of(), false, List.of(line))))
+                    .as(code)
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(ex.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.VALIDATION_ERROR);
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("Request binding (the module's Jackson 3 mapper): legacy JSON without continuingRecurring binds to null and stays a retiring zero; explicit true/false bind and take effect")
+    void requestBindingAcceptsLegacyAndExplicitContinuingEvidence() throws Exception {
+        JsonMapper json = JsonMapper.builder().build();
+        String template = """
+                {"lineRef":"L-1","lineKind":"RECURRING","currencyCode":"USD","priorAnnualizedUnitPrice":100,
+                 "priorQuantity":10,"newAnnualizedUnitPrice":108,"newQuantity":12,"conversionAnchor":false%s}
+                """;
+        ArrBridgeLineInput legacy = json.readValue(template.formatted(""), ArrBridgeLineInput.class);
+        ArrBridgeLineInput explicitTrue = json.readValue(template.formatted(",\"continuingRecurring\":true"),
+                ArrBridgeLineInput.class);
+        ArrBridgeLineInput explicitFalse = json.readValue(template.formatted(",\"continuingRecurring\":false"),
+                ArrBridgeLineInput.class);
+        assertThat(legacy.continuingRecurring()).isNull();
+        assertThat(explicitTrue.continuingRecurring()).isTrue();
+        assertThat(explicitFalse.continuingRecurring()).isFalse();
+
+        assertThat(conversionEnding(legacy)).isEqualByComparingTo("0.00");
+        assertThat(conversionEnding(explicitFalse)).isEqualByComparingTo("0.00");
+        assertThat(conversionEnding(explicitTrue)).isEqualByComparingTo("1296.00");
+    }
+
+    private BigDecimal conversionEnding(ArrBridgeLineInput line) {
+        return service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION, "USD", List.of(),
+                Map.of(), false, List.of(line))).rollup().endingArr();
+    }
+
+    @Test
+    @DisplayName("Pinned precedence: NON_RENEW still churns even when marked continuing; an override after compute still invalidates a continuing line; a continuing line cannot mix currencies")
+    void continuingEvidenceDoesNotWeakenExistingGuards() {
+        ArrBridgeLineInput nonRenewContinuing = conversionLine("L-NR", ArrBridgeLineKind.RECURRING, "USD",
+                RenewalDisposition.NON_RENEW, "100", "4", "100", "4", null, null, false, true);
+        ArrBridgeComponents churn = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
+                "USD", List.of(), Map.of(), false, List.of(nonRenewContinuing))).rollup();
+        assertThat(churn.churn()).isEqualByComparingTo("-400.00");
+        assertThat(churn.endingArr()).isEqualByComparingTo("0.00");
+
+        ArrBridgeLineInput continuing = conversionLine("L-C", ArrBridgeLineKind.RECURRING, "USD", null,
+                "100", "10", "108", "12", null, null, false, true);
+        ArrBridgeEvaluationResponse invalidated = service.evaluate(new ArrBridgeEvaluationRequest(
+                ArrBridgeOperation.CONVERSION, "USD", List.of(), Map.of(), true, List.of(continuing)));
+        assertThat(invalidated.lineResults().get(0).bridge()).isNull();
+        assertThat(invalidated.lineResults().get(0).uncomputedReason())
+                .isEqualTo(ArrBridgeCalculatorService.OVERRIDE_RECOMPUTE_REQUIRED);
+
+        ArrBridgeLineInput eur = conversionLine("L-E", ArrBridgeLineKind.RECURRING, "EUR", null,
+                "100", "10", "108", "12", null, null, false, true);
+        assertThatThrownBy(() -> service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
+                null, List.of(), Map.of(), false, List.of(continuing, eur))))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.MIXED_CURRENCY_AGGREGATION));
+    }
+
+    @Test
+    @DisplayName("Currency scale holds on every conversion path (JPY 0, KWD 3): anchor, continuing, retiring zero, NON_RENEW churn, one-time, rollup")
+    void conversionPathsCarryTheCurrencyScale() {
+        ArrBridgeEvaluationResponse jpy = service.evaluate(new ArrBridgeEvaluationRequest(
+                ArrBridgeOperation.CONVERSION, "JPY", List.of(), Map.of(), false, List.of(
+                conversionLine("A", ArrBridgeLineKind.RECURRING, "JPY", null, null, null, null, null,
+                        "2000000", "5000000", true, null),
+                conversionLine("C", ArrBridgeLineKind.RECURRING, "JPY", null, "100", "10", "108", "12",
+                        null, null, false, true),
+                conversionLine("R", ArrBridgeLineKind.RECURRING, "JPY", null, "9", "9", null, null,
+                        null, null, false, null),
+                conversionLine("N", ArrBridgeLineKind.RECURRING, "JPY", RenewalDisposition.NON_RENEW, "50", "2",
+                        null, null, null, null, false, null),
+                conversionLine("O", ArrBridgeLineKind.ONE_TIME, "JPY", null, null, null, "10", "1",
+                        null, null, false, null))));
+        jpy.lineResults().forEach(r -> {
+            ArrBridgeComponents c = r.bridge();
+            assertThat(c.base().scale()).as(r.lineRef() + " base").isZero();
+            assertThat(c.conversion().scale()).as(r.lineRef() + " conversion").isZero();
+            assertThat(c.churn().scale()).as(r.lineRef() + " churn").isZero();
+            assertThat(c.endingArr().scale()).as(r.lineRef() + " ending").isZero();
+            assertReconciles(c);
+        });
+        assertThat(jpy.rollup().conversion().toPlainString()).isEqualTo("3000000");
+        assertThat(jpy.rollup().churn().toPlainString()).isEqualTo("-100");
+        assertThat(jpy.rollup().priceEffect().toPlainString()).isEqualTo("80");
+        assertThat(jpy.rollup().qtyEffect().toPlainString()).isEqualTo("216");
+        assertReconciles(jpy.rollup());
+
+        ArrBridgeComponents kwd = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
+                "KWD", List.of(), Map.of(), false, List.of(
+                conversionLine("A", ArrBridgeLineKind.RECURRING, "KWD", null, null, null, null, null,
+                        "1000.1235", "2500.5", true, null)))).rollup();
+        assertThat(kwd.base().toPlainString()).isEqualTo("1000.124");
+        assertThat(kwd.endingArr().toPlainString()).isEqualTo("2500.500");
+        assertThat(kwd.conversion().toPlainString()).isEqualTo("1500.376");
+        assertThat(kwd.churn().toPlainString()).isEqualTo("0.000");
+        assertReconciles(kwd);
+    }
+
+    @Test
+    @DisplayName("Currency codes are exact: lower-case is refused 422; surrounding whitespace is trimmed and not a false mixed-currency error")
+    void currencyCodeIsExactAfterTrimming() {
+        ArrBridgeLineInput lower = new ArrBridgeLineInput("L-LOW", ArrBridgeLineKind.RECURRING, "usd",
+                RenewalDisposition.RENEW, dec("1"), dec("1"), dec("2"), dec("1"), null, null, false, false, false, false);
+        assertThatThrownBy(() -> service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.RENEWAL, null,
+                List.of(), Map.of(), false, List.of(lower))))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.VALIDATION_ERROR));
+
+        ArrBridgeLineInput padded = new ArrBridgeLineInput("L-PAD", ArrBridgeLineKind.RECURRING, " USD ",
+                RenewalDisposition.RENEW, dec("1"), dec("1"), dec("2"), dec("1"), null, null, false, false, false, false);
+        ArrBridgeEvaluationResponse resp = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.RENEWAL,
+                "USD", List.of(), Map.of(), false, List.of(padded)));
+        assertThat(resp.currencyCode()).isEqualTo("USD");
+        assertThat(resp.rollup().priceEffect()).isEqualByComparingTo("1.00");
     }
 
     private static void assertReconciles(ArrBridgeComponents c) {
