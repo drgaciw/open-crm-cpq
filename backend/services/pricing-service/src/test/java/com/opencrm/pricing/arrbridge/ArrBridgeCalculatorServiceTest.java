@@ -460,15 +460,8 @@ class ArrBridgeCalculatorServiceTest {
     }
 
     @Test
-    @DisplayName("Pinned precedence: NON_RENEW still churns even when marked continuing; an override after compute still invalidates a continuing line; a continuing line cannot mix currencies")
+    @DisplayName("Existing guards still hold for a continuing line: an override after compute invalidates it, and it cannot mix currencies")
     void continuingEvidenceDoesNotWeakenExistingGuards() {
-        ArrBridgeLineInput nonRenewContinuing = conversionLine("L-NR", ArrBridgeLineKind.RECURRING, "USD",
-                RenewalDisposition.NON_RENEW, "100", "4", "100", "4", null, null, false, true);
-        ArrBridgeComponents churn = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
-                "USD", List.of(), Map.of(), false, List.of(nonRenewContinuing))).rollup();
-        assertThat(churn.churn()).isEqualByComparingTo("-400.00");
-        assertThat(churn.endingArr()).isEqualByComparingTo("0.00");
-
         ArrBridgeLineInput continuing = conversionLine("L-C", ArrBridgeLineKind.RECURRING, "USD", null,
                 "100", "10", "108", "12", null, null, false, true);
         ArrBridgeEvaluationResponse invalidated = service.evaluate(new ArrBridgeEvaluationRequest(
@@ -656,6 +649,100 @@ class ArrBridgeCalculatorServiceTest {
         assertThat(resp.lineResults().get(1).bridge()).isNull();
         assertThat(resp.rollup()).isNull();
         assertThat(resp.uncomputedReason()).isEqualTo("CONTINUING_INPUTS_REQUIRED");
+    }
+
+    // ------------------------------------------------ W69.3a rework 2 (CHANGES_REQUESTED at 3a6765707)
+
+    private static ArrBridgeLineInput withDisposition(RenewalDisposition disposition, Boolean continuingFlag,
+                                                      String p0, String q0, String p1, String q1) {
+        return new ArrBridgeLineInput("L-DISP", ArrBridgeLineKind.RECURRING, "USD", disposition,
+                dec(p0), dec(q0), dec(p1), dec(q1), null, null, false, false, false, false, continuingFlag);
+    }
+
+    @Test
+    @DisplayName("Conversion + continuingRecurring=true + any non-null renewalDisposition is 422 INVALID_RENEWAL_DISPOSITION before churn or standard maths: REPLACE with and without the pinned map, NON_RENEW (complete or missing inputs), RENEW")
+    void continuingConversionRejectsEveryRenewalDisposition() {
+        record Case(String name, RenewalDisposition disposition, String p0, String q0, String p1, String q1,
+                    Map<String, BigDecimal> map) {}
+        List<Case> cases = List.of(
+                new Case("REPLACE unmapped", RenewalDisposition.REPLACE, "100", "10", "60", "25", Map.of()),
+                new Case("REPLACE mapped", RenewalDisposition.REPLACE, "100", "10", "60", "25",
+                        Map.of("L-DISP", new BigDecimal("20"))),
+                new Case("NON_RENEW complete inputs", RenewalDisposition.NON_RENEW, "100", "4", "100", "4", Map.of()),
+                new Case("NON_RENEW missing inputs", RenewalDisposition.NON_RENEW, "100", "4", null, null, Map.of()),
+                new Case("RENEW", RenewalDisposition.RENEW, "100", "10", "108", "12", Map.of()));
+        for (Case c : cases) {
+            ArrBridgeLineInput line = withDisposition(c.disposition(), true, c.p0(), c.q0(), c.p1(), c.q1());
+            assertThatThrownBy(() -> service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.CONVERSION,
+                    "USD", List.of(), c.map(), false, List.of(line))))
+                    .as(c.name())
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(ex.getErrorCode()).isEqualTo(ArrBridgeCalculatorService.INVALID_RENEWAL_DISPOSITION);
+                        assertThat(ex.getMessage()).contains("L-DISP");
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("Legacy conversion flows are unchanged when continuingRecurring is omitted or false: RENEW and REPLACE non-anchor lines stay zero, NON_RENEW stays churn")
+    void omittedOrFalseFlagKeepsLegacyConversionDispositionBehaviour() {
+        for (Boolean flag : new Boolean[] {null, Boolean.FALSE}) {
+            ArrBridgeComponents renew = convert(withDisposition(RenewalDisposition.RENEW, flag, "100", "10", "108", "12"))
+                    .rollup();
+            assertThat(renew.endingArr()).as("RENEW " + flag).isEqualByComparingTo("0.00");
+            assertThat(renew.churn()).as("RENEW " + flag).isEqualByComparingTo("0.00");
+
+            ArrBridgeComponents replace = convert(withDisposition(RenewalDisposition.REPLACE, flag, "100", "10", "60", "25"))
+                    .rollup();
+            assertThat(replace.endingArr()).as("REPLACE " + flag).isEqualByComparingTo("0.00");
+
+            ArrBridgeComponents nonRenew = convert(withDisposition(RenewalDisposition.NON_RENEW, flag, "100", "4", null, null))
+                    .rollup();
+            assertThat(nonRenew.churn()).as("NON_RENEW " + flag).isEqualByComparingTo("-400.00");
+            assertThat(nonRenew.base()).as("NON_RENEW " + flag).isEqualByComparingTo("400.00");
+            assertReconciles(nonRenew);
+        }
+    }
+
+    @Test
+    @DisplayName("Ordinary renewals are unchanged: REPLACE honours the pinned map (+200/+300), unmapped REPLACE is uncomputed, NON_RENEW churns, RENEW splits price and quantity")
+    void ordinaryRenewalDispositionsAreUnchanged() {
+        ArrBridgeLineInput replace = withDisposition(RenewalDisposition.REPLACE, null, "100", "10", "60", "25");
+        ArrBridgeComponents mapped = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.RENEWAL, "USD",
+                List.of(), Map.of("L-DISP", new BigDecimal("20")), false, List.of(replace))).rollup();
+        assertThat(mapped.base()).isEqualByComparingTo("1000.00");
+        assertThat(mapped.priceEffect()).isEqualByComparingTo("200.00");
+        assertThat(mapped.qtyEffect()).isEqualByComparingTo("300.00");
+        assertThat(mapped.endingArr()).isEqualByComparingTo("1500.00");
+        assertReconciles(mapped);
+
+        ArrBridgeEvaluationResponse unmapped = service.evaluate(new ArrBridgeEvaluationRequest(
+                ArrBridgeOperation.RENEWAL, "USD", List.of(), Map.of(), false, List.of(replace)));
+        assertThat(unmapped.lineResults().get(0).uncomputedReason())
+                .isEqualTo(ArrBridgeCalculatorService.REPLACE_QUANTITY_MAP_REQUIRED);
+        assertThat(unmapped.rollup()).isNull();
+
+        ArrBridgeComponents churn = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.RENEWAL, "USD",
+                List.of(), Map.of(), false,
+                List.of(withDisposition(RenewalDisposition.NON_RENEW, null, "100", "4", null, null)))).rollup();
+        assertThat(churn.churn()).isEqualByComparingTo("-400.00");
+
+        ArrBridgeComponents renew = service.evaluate(new ArrBridgeEvaluationRequest(ArrBridgeOperation.RENEWAL, "USD",
+                List.of(), Map.of(), false,
+                List.of(withDisposition(RenewalDisposition.RENEW, null, "100", "10", "108", "12")))).rollup();
+        assertThat(renew.priceEffect()).isEqualByComparingTo("80.00");
+        assertThat(renew.qtyEffect()).isEqualByComparingTo("216.00");
+        assertReconciles(renew);
+    }
+
+    @Test
+    @DisplayName("A continuing conversion line with a null disposition is unaffected (1,000 -> 1,296: +80/+216)")
+    void continuingWithNullDispositionStillComputes() {
+        ArrBridgeComponents c = convert(withDisposition(null, true, "100", "10", "108", "12")).rollup();
+        assertThat(c.priceEffect()).isEqualByComparingTo("80.00");
+        assertThat(c.qtyEffect()).isEqualByComparingTo("216.00");
+        assertThat(c.endingArr()).isEqualByComparingTo("1296.00");
     }
 
     private static void assertReconciles(ArrBridgeComponents c) {

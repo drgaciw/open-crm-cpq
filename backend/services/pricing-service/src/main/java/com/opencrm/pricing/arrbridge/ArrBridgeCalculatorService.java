@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
  *       {@code continuingRecurring=true} evidence, in which case it keeps its own price and quantity effects
  *       and never changes the anchor's {@code conversion}. It requires all four price/quantity inputs (else
  *       {@code CONTINUING_INPUTS_REQUIRED}), agreeing ARR overrides (else {@code CONTINUING_OVERRIDE_CONFLICT}),
- *       and cannot also be an anchor or a new product ({@code 422}).</li>
+ *       and cannot also be an anchor or a new product, or carry any {@code renewalDisposition} ({@code 422}).</li>
  *   <li>Emits immutable {@code LIST_DISCOUNT_RESET} warning when {@code listDiscountReset=true}.</li>
  *   <li>Invalidates bridge to {@code null} with {@code OVERRIDE_RECOMPUTE_REQUIRED} when an override was
  *       applied after compute.</li>
@@ -328,6 +328,13 @@ public class ArrBridgeCalculatorService {
             throw new BusinessException(
                     "Conversion line " + line.lineRef() + " cannot be both a continuing recurring line and a new product",
                     HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+        }
+        // Brief A5: conversions carry no renewal disposition. Refuse it on a continuing line before NON_RENEW churn or
+        // the standard split can run, so it cannot bypass the pinned REPLACE quantity map or report churn.
+        if (Boolean.TRUE.equals(line.continuingRecurring()) && line.renewalDisposition() != null) {
+            throw new BusinessException(
+                    "renewalDisposition must be null on continuing CONVERSION line " + line.lineRef(),
+                    HttpStatus.UNPROCESSABLE_CONTENT, INVALID_RENEWAL_DISPOSITION);
         }
         if (Boolean.TRUE.equals(line.conversionAnchor())) {
             // A6 / C2-D: arriving SaaS line anchors base = prior recurring ARR and conversion = ending - base
