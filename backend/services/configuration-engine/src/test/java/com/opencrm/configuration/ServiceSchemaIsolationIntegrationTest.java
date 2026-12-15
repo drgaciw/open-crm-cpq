@@ -95,6 +95,9 @@ class ServiceSchemaIsolationIntegrationTest {
             "subscription_ingest_audits",
             "subscription_rate_periods",
             "subscriptions",
+            // V1_45 true-up assessments and review holds.
+            "trueup_a4_assessments",
+            "trueup_a4_review_holds",
             // V1_35 frozen true-up meter snapshots and their readings.
             "trueup_meter_snapshot_readings",
             "trueup_meter_snapshots",
