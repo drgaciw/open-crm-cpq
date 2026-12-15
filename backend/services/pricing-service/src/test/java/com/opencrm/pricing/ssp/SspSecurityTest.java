@@ -1,5 +1,6 @@
 package com.opencrm.pricing.ssp;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.pricing.config.GlobalExceptionHandler;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -191,19 +193,40 @@ class SspSecurityTest {
         }
 
         // Currency change returns 409 FINANCE_SSP_CURRENCY_CHANGE both when EUR is absent (v1) and present (v2).
-        for (String[] pair : new String[][]{{"v1", basisV1}, {"v2", basisV2}}) {
-            String version = pair[0];
-            String basisId = pair[1];
-            for (String originalCurrencyField : new String[]{"", ",\"currencyCode\":\"USD\""}) {
-                String changedBody = revisionBody("EUR", version, basisId, version, originalCurrencyField);
-                String responseBody = mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, cfoToken)
-                                .contentType(MediaType.APPLICATION_JSON).content(changedBody))
-                        .andExpect(status().isConflict())
-                        .andExpect(jsonPath("$.errorCode").value("FINANCE_SSP_CURRENCY_CHANGE"))
-                        .andExpect(jsonPath("$.data").doesNotExist())
-                        .andReturn().getResponse().getContentAsString();
-                assertThat(responseBody).doesNotContain("600").doesNotContain("550");
+        // Use a controlled traceId containing the catalogue amounts so assertions verify structured fields only
+        // and never depend on dynamic timestamp or traceId substrings.
+        String controlledTraceId = "trace-600-550-controlled";
+        ObjectMapper mapper = new ObjectMapper();
+        MDC.put("traceId", controlledTraceId);
+        try {
+            for (String[] pair : new String[][]{{"v1", basisV1}, {"v2", basisV2}}) {
+                String version = pair[0];
+                String basisId = pair[1];
+                for (String originalCurrencyField : new String[]{"", ",\"currencyCode\":\"USD\""}) {
+                    String changedBody = revisionBody("EUR", version, basisId, version, originalCurrencyField);
+                    String content = mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, cfoToken)
+                                    .contentType(MediaType.APPLICATION_JSON).content(changedBody))
+                            .andExpect(status().isConflict())
+                            .andExpect(jsonPath("$.success").value(false))
+                            .andExpect(jsonPath("$.errorCode").value("FINANCE_SSP_CURRENCY_CHANGE"))
+                            .andExpect(jsonPath("$.message").value(
+                                    "Allocation held for Finance: SSP revision cannot change currency"))
+                            .andExpect(jsonPath("$.traceId").value(controlledTraceId))
+                            .andExpect(jsonPath("$.data").doesNotExist())
+                            .andExpect(jsonPath("$.errors").doesNotExist())
+                            .andExpect(jsonPath("$.pagination").doesNotExist())
+                            .andReturn().getResponse().getContentAsString();
+                    JsonNode body = mapper.readTree(content);
+                    assertThat(body.fieldNames()).toIterable()
+                            .containsOnly("success", "message", "errorCode", "traceId", "timestamp");
+                    assertThat(body.path("message").asText())
+                            .doesNotContain("600").doesNotContain("550")
+                            .doesNotContain("USD").doesNotContain("EUR")
+                            .doesNotContain("study-A").doesNotContain("study-B");
+                }
             }
+        } finally {
+            MDC.remove("traceId");
         }
 
         // Tampered pin returns 409 FINANCE_SSP_BASIS_MISMATCH, never CURRENCY_CHANGE.
