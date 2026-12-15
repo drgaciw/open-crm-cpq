@@ -84,6 +84,36 @@
   --crm-page-max: 1400px;
 }
 
+// Object tiles shared by list and record headers.
+.page-header-icon,
+.list-view-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--crm-radius-md);
+  background: var(--crm-color-brand);
+  color: var(--crm-color-on-brand);
+
+  mat-icon {
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+    line-height: 20px;
+    color: inherit;
+  }
+}
+
+// An explicit tone takes precedence over the list's object-specific default.
+@each $tone in 'brand', 'accent', 'teal', 'warning', 'info', 'neutral', 'success', 'danger' {
+  .page-header-icon--#{$tone},
+  app-list-view .list-view-icon.list-view-icon--tone-#{$tone} {
+    background: var(--crm-color-#{$tone});
+  }
+}
+
 // Shared CRM form shell (UI-CRM-SLDS Phase 2) — PageHeader + section card + sticky actions.
 .crm-form-shell {
   max-width: 800px;

@@ -37,7 +37,8 @@ describe('LoseReasonDialogComponent (H-CRM-017)', () => {
 
   it('allows the dialog content to shrink with the viewport-sized pane', () => {
     const host = fixture.nativeElement as HTMLElement;
-    const content = host.querySelector('mat-dialog-content')!;
+    const content = host.querySelector('mat-dialog-content');
+    assert.exists(content);
     expect(getComputedStyle(content).minWidth).toBe('0px');
   });
 

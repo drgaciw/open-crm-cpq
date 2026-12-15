@@ -58,8 +58,8 @@ function selectTab(fixture: ComponentFixture<QuotesDetailComponent>, label: stri
     (fixture.nativeElement as HTMLElement).querySelectorAll('.mat-mdc-tab'),
   ) as HTMLElement[];
   const tab = tabs.find((t) => t.textContent?.trim() === label);
-  expect(tab).toBeTruthy();
-  tab!.click();
+  assert.exists(tab);
+  tab.click();
   fixture.detectChanges();
 }
 
@@ -90,6 +90,17 @@ describe('QuotesDetailComponent', () => {
   let liveAnnouncerSpy: ReturnType<typeof vi.fn>;
 
   const selectedQuote = signal<QuoteDto | null>(null);
+  function currentQuote(): QuoteDto {
+    const quote = selectedQuote();
+    assert.exists(quote);
+    return quote;
+  }
+
+  function quoteLines(quote = currentQuote()): QuoteLineItemDto[] {
+    assert.exists(quote.lineItems);
+    return quote.lineItems;
+  }
+
   const loading = signal(false);
   const error = signal<string | null>(null);
   const missingQuoteId = signal<number | null>(null);
@@ -316,8 +327,13 @@ describe('QuotesDetailComponent', () => {
       .toContain('You accepted this advisory');
     expect.soft(host.querySelector('[data-testid="advisory-chip"]')?.textContent).toContain('Accepted');
 
-    component.tierSuggestion.set({ ...component.tierSuggestion()!, suggestion: {
-      ...component.tierSuggestion()!.suggestion!, computedAt: '2026-11-24T18:00:00Z' } });
+    const tier = component.tierSuggestion();
+    assert.exists(tier);
+    assert.exists(tier.suggestion);
+    component.tierSuggestion.set({
+      ...tier,
+      suggestion: { ...tier.suggestion, computedAt: '2026-11-24T18:00:00Z' },
+    });
     fixture.detectChanges();
     button('Dismiss')?.click();
     fixture.detectChanges();
@@ -779,7 +795,7 @@ describe('QuotesDetailComponent', () => {
   });
 
   it('keeps an existing ramp schedule when a line is edited', () => {
-    const line = selectedQuote()!.lineItems![0];
+    const line = quoteLines()[0];
     line.lineItemType = 'SUBSCRIPTION';
     line.billingFrequency = 'MONTHLY';
     line.productType = 'NAMED_SEAT';
@@ -822,7 +838,7 @@ describe('QuotesDetailComponent', () => {
 
   it('updates a line item via updateLineItem and re-prices', () => {
     getByIdSpy.mockClear();
-    const line = selectedQuote()!.lineItems![0];
+    const line = quoteLines()[0];
     component.startLineEdit(line);
     component.editForm.setValue({
       productName: 'Updated name',
@@ -843,8 +859,8 @@ describe('QuotesDetailComponent', () => {
   });
 
   it('freezes the inline draft during a native save and unlocks it on error', () => {
-    const quote = selectedQuote()!;
-    const line = quote.lineItems![0];
+    const quote = currentQuote();
+    const line = quoteLines(quote)[0];
     const pending = new Subject<QuoteLineItemDto>();
     updateLineItemSpy.mockReturnValueOnce(pending);
     component.startLineEdit(line);
@@ -876,7 +892,7 @@ describe('QuotesDetailComponent', () => {
 
   it('removes a line item via removeLineItem and re-prices', () => {
     getByIdSpy.mockClear();
-    const line = selectedQuote()!.lineItems![0];
+    const line = quoteLines()[0];
     component.onRemoveLineItem(line);
 
     expect(removeLineItemSpy).toHaveBeenCalledWith(1, line.id);
@@ -886,7 +902,7 @@ describe('QuotesDetailComponent', () => {
   describe('DRG-449 waterfall per line and automatic re-pricing', () => {
     it('shows list, discount, net and margin for each line', () => {
       const quote = toQuoteDto(MOCK_QUOTES[0]);
-      const [first, second] = quote.lineItems!;
+      const [first, second] = quoteLines(quote);
       selectedQuote.set({
         ...quote,
         lineItems: [
@@ -896,7 +912,8 @@ describe('QuotesDetailComponent', () => {
       });
       fixture.detectChanges();
 
-      const table = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="quote-lines-table"]')!;
+      const table = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="quote-lines-table"]');
+      assert.exists(table);
       const headers = Array.from(table.querySelectorAll('[role="columnheader"]')).map((h) => h.textContent?.trim());
       expect(headers).toEqual(expect.arrayContaining(['List price', 'Discount', 'Net', 'Margin']));
       const rows = Array.from(table.querySelectorAll('.line-row:not(.line-head)')) as HTMLElement[];
@@ -919,7 +936,7 @@ describe('QuotesDetailComponent', () => {
 
     it('does not auto-reprice a ramp quote: its schedule is checked and calculated by the seller', () => {
       const quote = toQuoteDto(MOCK_QUOTES[0]);
-      const line = quote.lineItems![0];
+      const line = quoteLines(quote)[0];
       selectedQuote.set({ ...quote, lineItems: [{ ...line, lineItemType: 'SUBSCRIPTION', billingFrequency: 'MONTHLY',
         schedule: { steps: [{ sequence: 1, startMonth: 1, months: quote.durationInMonths, quantity: 1,
           priceBasis: 'ABSOLUTE', unitPrice: 40 }] } }] });
@@ -935,7 +952,7 @@ describe('QuotesDetailComponent', () => {
     it('keeps the line change and explains when automatic re-pricing fails', () => {
       calculateSpy.mockReturnValue(throwError(() => ({ error: { message: 'Pricing service unavailable' } })));
       getByIdSpy.mockClear();
-      const line = selectedQuote()!.lineItems![0];
+      const line = quoteLines()[0];
 
       component.onRemoveLineItem(line);
 
@@ -950,7 +967,7 @@ describe('QuotesDetailComponent', () => {
   it('does not edit or remove lines when not editable', () => {
     selectedQuote.set(toQuoteDto(MOCK_QUOTES[1]));
     fixture.detectChanges();
-    const line = selectedQuote()!.lineItems![0];
+    const line = quoteLines()[0];
 
     component.startLineEdit(line);
     expect(component.editingLineId()).toBeNull();
@@ -1060,12 +1077,12 @@ describe('QuotesDetailComponent', () => {
     const trigger = (fixture.nativeElement as HTMLElement).querySelector(
       '[data-testid="quote-more-actions"]',
     ) as HTMLButtonElement | null;
-    expect(trigger).toBeTruthy();
-    trigger!.click();
+    assert.exists(trigger);
+    trigger.click();
     fixture.detectChanges();
     const panel = document.querySelector('.mat-mdc-menu-panel, .mat-menu-panel') as HTMLElement | null;
-    expect(panel).toBeTruthy();
-    return panel!;
+    assert.exists(panel);
+    return panel;
   }
 
   it('exposes Expire, Cancel quote, Clone, and Delete via More menu', () => {
@@ -1292,7 +1309,7 @@ describe('QuotesDetailComponent', () => {
 
   it('wraps the complete stored Description inside the read-only Pricing details card', () => {
     const stored = 'Owned reference ' + 'X'.repeat(220);
-    selectedQuote.set({ ...selectedQuote()!, description: stored });
+    selectedQuote.set({ ...currentQuote(), description: stored });
     selectTab(fixture, 'Pricing');
 
     const host = fixture.nativeElement as HTMLElement;
@@ -1300,9 +1317,9 @@ describe('QuotesDetailComponent', () => {
       .find(node => node.querySelector('mat-card-title')?.textContent?.trim() === 'Quote details');
     const description = card?.querySelector<HTMLElement>('.info-item.full-width .value');
 
-    expect(description).toBeTruthy();
-    expect(description!.textContent?.trim()).toBe(stored);
-    expect(getComputedStyle(description!).overflowWrap).toBe('anywhere');
+    assert.exists(description);
+    expect(description.textContent?.trim()).toBe(stored);
+    expect(getComputedStyle(description).overflowWrap).toBe('anywhere');
   });
 
   it('renders the primary lifecycle actions as SLDS 2 brand buttons (§5.5)', () => {
@@ -1335,9 +1352,9 @@ describe('QuotesDetailComponent', () => {
   it('wraps line items in a data-testid table and offers bulk select when editable', () => {
     const el = fixture.nativeElement as HTMLElement;
     const table = el.querySelector('[data-testid="quote-lines-table"]');
-    expect(table).toBeTruthy();
+    assert.exists(table);
     // DRAFT quote (id 1) is editable: bulk-select checkboxes are present.
-    expect(table!.querySelectorAll('mat-checkbox').length).toBeGreaterThan(0);
+    expect(table.querySelectorAll('mat-checkbox').length).toBeGreaterThan(0);
   });
 
   it('hides the bulk-select affordance when lines are not editable', () => {
@@ -1346,7 +1363,7 @@ describe('QuotesDetailComponent', () => {
     const table = fixture.nativeElement.querySelector(
       '[data-testid="quote-lines-table"]',
     ) as HTMLElement;
-    expect(table).toBeTruthy();
+    assert.exists(table);
     expect(table.querySelectorAll('mat-checkbox').length).toBe(0);
   });
 
@@ -1370,7 +1387,7 @@ describe('QuotesDetailComponent', () => {
   });
 
   it('backs line selection with SelectionModel<number> and toggles single rows cleanly', () => {
-    const lines = selectedQuote()!.lineItems!;
+    const lines = quoteLines();
     expect(component.lineSelection).toBeInstanceOf(SelectionModel);
     expect(component.lineSelection.isMultipleSelection()).toBe(true);
     expect(component.selectedLineIds().size).toBe(0);
@@ -1394,11 +1411,12 @@ describe('QuotesDetailComponent', () => {
 
   it('removes three selected lines with the displayed quote version in one request', () => {
     selectedQuote.update((quote) => {
-      const [first, second] = quote!.lineItems!;
-      return { ...quote!, version: 7, lineItems: [first, second, { ...first, id: 3, uuid: 'li-1-2' }] };
+      assert.exists(quote);
+      const [first, second] = quoteLines(quote);
+      return { ...quote, version: 7, lineItems: [first, second, { ...first, id: 3, uuid: 'li-1-2' }] };
     });
     getByIdSpy.mockClear();
-    const lines = selectedQuote()!.lineItems!.slice(0, 3);
+    const lines = quoteLines().slice(0, 3);
     expect(lines).toHaveLength(3);
     for (const line of lines) {
       component.toggleLineSelection(line);
@@ -1423,7 +1441,7 @@ describe('QuotesDetailComponent', () => {
       status: 409,
       error: { message: 'Quote changed; reload before editing', errorCode: 'QUOTE_VERSION_CONFLICT' },
     })));
-    component.toggleLineSelection(selectedQuote()!.lineItems![0]);
+    component.toggleLineSelection(quoteLines()[0]);
 
     component.onRemoveSelectedLines();
 
@@ -1435,7 +1453,7 @@ describe('QuotesDetailComponent', () => {
   });
 
   it('select-all sets checked/indeterminate state, deselects all, and clears on reload', () => {
-    const lines = selectedQuote()!.lineItems!;
+    const lines = quoteLines();
     const headerCheckbox = fixture.debugElement.query(By.directive(MatCheckbox))
       .componentInstance as MatCheckbox;
 
@@ -1492,14 +1510,14 @@ describe('QuotesDetailComponent', () => {
 
     selectedQuote.set(toQuoteDto(MOCK_QUOTES[1])); // IN_REVIEW: not editable
     fixture.detectChanges();
-    const line = selectedQuote()!.lineItems![0];
+    const line = quoteLines()[0];
     component.toggleLineSelection(line);
     component.onRemoveSelectedLines();
     expect(removeLineItemSpy).not.toHaveBeenCalled();
   });
 
   it('exposes a line-edit-invalid signal that disables Submit until the open edit is saved or cancelled', () => {
-    const line = selectedQuote()!.lineItems![0];
+    const line = quoteLines()[0];
     expect(component.canSubmit()).toBe(true);
 
     component.startLineEdit(line);
@@ -1516,7 +1534,7 @@ describe('QuotesDetailComponent', () => {
   });
 
   it('re-enables Submit once an open line edit becomes valid again', () => {
-    const line = selectedQuote()!.lineItems![0];
+    const line = quoteLines()[0];
     component.startLineEdit(line);
     component.editForm.controls.listPrice.setValue(null);
     expect(component.canSubmit()).toBe(false);
@@ -1566,10 +1584,10 @@ describe('QuotesDetailComponent', () => {
     const nativeButton = (copyBtnDebug.nativeElement as HTMLElement).querySelector(
       'button',
     ) as HTMLButtonElement | null;
-    expect(nativeButton).toBeTruthy();
-    expect(nativeButton!.getAttribute('aria-label')).toBe('Copy quote number');
+    assert.exists(nativeButton);
+    expect(nativeButton.getAttribute('aria-label')).toBe('Copy quote number');
 
-    nativeButton!.click();
+    nativeButton.click();
     fixture.detectChanges();
 
     expect(clipboardCopySpy).toHaveBeenCalledWith('Q-2026-0001');

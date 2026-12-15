@@ -629,9 +629,12 @@ describe('DealKanbanComponent pipeline wiring', () => {
       const navigateSpy = vi.spyOn(component.router, 'navigate').mockResolvedValue(true);
       const navigateByUrlSpy = vi.spyOn(component.router, 'navigateByUrl').mockResolvedValue(true);
       const host = fixture.nativeElement as HTMLElement;
-      const firstCard = host.querySelector<HTMLElement>('.deal-card')!;
-      const cardLink = firstCard.querySelector<HTMLAnchorElement>('a.card-title-link')!;
-      const menuBtn = firstCard.querySelector<HTMLButtonElement>('button.card-menu-btn')!;
+      const firstCard = host.querySelector<HTMLElement>('.deal-card');
+      assert.exists(firstCard);
+      const cardLink = firstCard.querySelector<HTMLAnchorElement>('a.card-title-link');
+      assert.exists(cardLink);
+      const menuBtn = firstCard.querySelector<HTMLButtonElement>('button.card-menu-btn');
+      assert.exists(menuBtn);
 
       // Clicking nested menu button does not navigate to deal detail
       menuBtn.click();

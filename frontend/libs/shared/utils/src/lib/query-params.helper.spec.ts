@@ -1,4 +1,3 @@
-import { HttpParams } from '@angular/common/http';
 import { toHttpParams } from './query-params.helper';
 import { PageRequest } from '@frontend/shared-models';
 

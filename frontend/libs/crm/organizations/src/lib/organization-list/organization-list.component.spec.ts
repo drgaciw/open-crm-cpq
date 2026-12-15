@@ -141,7 +141,8 @@ describe('OrganizationListComponent SearchInput wiring', () => {
     listSpy.mockClear();
 
     const dismiss = [...el.querySelectorAll<HTMLButtonElement>('[role="alert"] button')]
-      .find((button) => button.textContent?.trim() === 'Dismiss')!;
+      .find((button) => button.textContent?.trim() === 'Dismiss');
+    assert.exists(dismiss);
     dismiss.click();
     fixture.detectChanges();
 

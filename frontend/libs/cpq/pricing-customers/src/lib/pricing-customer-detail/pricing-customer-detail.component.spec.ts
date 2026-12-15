@@ -260,11 +260,11 @@ describe('PricingCustomerDetailComponent', () => {
     const deleteBtn = Array.from(compiled.querySelectorAll('button')).find((b) =>
       (b.textContent ?? '').includes('Delete'),
     );
-    expect(deleteBtn).toBeTruthy();
-    expect(deleteBtn!.querySelector('mat-icon')?.textContent?.trim()).toBe(
+    assert.exists(deleteBtn);
+    expect(deleteBtn.querySelector('mat-icon')?.textContent?.trim()).toBe(
       'delete',
     );
-    expect(deleteBtn!.textContent).toContain('Delete');
+    expect(deleteBtn.textContent).toContain('Delete');
   });
 
   it('renders Save idle state with mat-icon + label (MatButton icon slot)', () => {
@@ -275,9 +275,9 @@ describe('PricingCustomerDetailComponent', () => {
     const saveBtn = Array.from(compiled.querySelectorAll('button')).find((b) =>
       (b.textContent ?? '').includes('Save'),
     );
-    expect(saveBtn).toBeTruthy();
-    expect(saveBtn!.querySelector('mat-icon')?.textContent?.trim()).toBe('save');
-    expect(saveBtn!.textContent).toContain('Save');
+    assert.exists(saveBtn);
+    expect(saveBtn.querySelector('mat-icon')?.textContent?.trim()).toBe('save');
+    expect(saveBtn.textContent).toContain('Save');
   });
 
   it('confirms then soft-deletes via PricingCustomerService.delete and navigates to list', () => {

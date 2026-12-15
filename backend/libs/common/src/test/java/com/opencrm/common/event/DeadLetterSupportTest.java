@@ -44,7 +44,9 @@ class DeadLetterSupportTest {
     @SuppressWarnings("unchecked")
     private static Consumer<Object, Object> consumerOf(String group) {
         Consumer<Object, Object> consumer = mock(Consumer.class);
-        when(consumer.groupMetadata()).thenReturn(new ConsumerGroupMetadata(group));
+        ConsumerGroupMetadata metadata = mock(ConsumerGroupMetadata.class);
+        when(metadata.groupId()).thenReturn(group);
+        when(consumer.groupMetadata()).thenReturn(metadata);
         return consumer;
     }
 

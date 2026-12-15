@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { NotificationService } from '@frontend/shared-data-access';
 import { CatalogVersionDto } from '@frontend/shared-models';
 import { CatalogVersionsComponent } from './catalog-versions.component';
@@ -63,12 +63,7 @@ describe('CatalogVersionsComponent', () => {
   }
 
   it('renders loading state while fetching latest version', () => {
-    // Make getLatest never complete so loading stays true
-    getLatestSpy.mockReturnValue(new (of(MOCK_VERSION).constructor as any)(() => {}));
-    // Use a subject-like observable that never emits
-    const { Subject } = require('rxjs');
-    const subject = new Subject();
-    getLatestSpy.mockReturnValue(subject.asObservable());
+    getLatestSpy.mockReturnValue(NEVER);
 
     createComponent();
 

@@ -82,7 +82,8 @@ describe('OrganizationFormComponent saving flag (OnPush / chaos)', () => {
 
     const service = TestBed.inject(OrganizationService);
     const host = fixture.nativeElement as HTMLElement;
-    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
     expect(submit.disabled).toBe(true);
     expect(host.querySelector('mat-error')?.textContent?.trim()).toBe('Name is required');
     component.onSubmit();
@@ -95,7 +96,8 @@ describe('OrganizationFormComponent saving flag (OnPush / chaos)', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
     expect(submit.textContent?.trim()).toBe('Create');
     submit.click();
     fixture.detectChanges();
@@ -221,7 +223,8 @@ describe('OrganizationFormComponent reused edit route', () => {
     fixture.detectChanges();
 
     const host = fixture.nativeElement as HTMLElement;
-    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
     expect(submit.textContent?.trim()).toBe('Update');
     submit.click();
     fixture.detectChanges();

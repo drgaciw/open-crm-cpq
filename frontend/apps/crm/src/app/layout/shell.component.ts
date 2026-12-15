@@ -109,7 +109,9 @@ const WORKSPACE_COMMANDS: CommandPaletteItem[] = [
           [opened]="sidenavOpened()"
           (openedChange)="onOpenedChange($event)"
         >
-          <app-sidebar (destinationSelected)="onSidebarDestinationSelected()" />
+          @defer (on immediate) {
+            <app-sidebar (destinationSelected)="onSidebarDestinationSelected()" />
+          }
         </mat-sidenav>
         <mat-sidenav-content class="content">
           <main

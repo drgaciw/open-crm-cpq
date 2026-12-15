@@ -230,8 +230,10 @@ export class ContactFormComponent implements OnInit {
   onSubmit(): void {
     if (this.form.invalid || this.saving()) return;
     // H-CRM-022: typed-but-not-picked text is resolved or blocked, never silently dropped.
+    const { organizationSearch, email, phone, jobTitle, department, notes, ...rest } =
+      this.form.value;
     const org = resolveLookupId(
-      this.form.value.organizationSearch,
+      organizationSearch,
       this.selectedOrgId === null ? null : { id: this.selectedOrgId, label: this.selectedOrgName },
       this.filteredOrgs(),
       (o) => o.name ?? '',
@@ -242,8 +244,6 @@ export class ContactFormComponent implements OnInit {
       control?.markAsTouched();
       return;
     }
-    const { organizationSearch, email, phone, jobTitle, department, notes, ...rest } =
-      this.form.value;
     const data = {
       ...rest,
       email: email?.trim() ? email.trim() : undefined,

@@ -315,14 +315,14 @@ function toRow(
       .bulk-simulator {
         display: flex;
         flex-direction: column;
-        gap: var(--crm-space-md, 12px);
-        padding: var(--crm-space-lg, 16px) 0 var(--crm-space-xl, 24px);
+        gap: var(--crm-space-md);
+        padding: var(--crm-space-lg) 0 var(--crm-space-xl);
       }
 
       .json-label {
-        font-size: var(--crm-font-size-sm, 0.8125rem);
-        font-weight: var(--crm-font-weight-semibold, 600);
-        color: var(--crm-color-ink, #181818);
+        font-size: var(--crm-font-size-sm);
+        font-weight: var(--crm-font-weight-semibold);
+        color: var(--crm-color-ink);
       }
 
       /* Field look per §5.6: radius md(8), line-strong outline, weak on hover, brand on focus. */
@@ -330,59 +330,59 @@ function toRow(
         width: 100%;
         box-sizing: border-box;
         font-family: ui-monospace, monospace;
-        font-size: var(--crm-font-size-sm, 0.8125rem);
-        color: var(--crm-color-ink, #181818);
-        background: var(--crm-color-surface, #fff);
-        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
-        border: 1px solid var(--crm-color-line-strong, #c9c9c9);
-        border-radius: var(--crm-radius-md, 8px);
-        caret-color: var(--crm-color-brand, #066afe);
+        font-size: var(--crm-font-size-sm);
+        color: var(--crm-color-ink);
+        background: var(--crm-color-surface);
+        padding: var(--crm-space-sm) var(--crm-space-md);
+        border: 1px solid var(--crm-color-line-strong);
+        border-radius: var(--crm-radius-md);
+        caret-color: var(--crm-color-brand);
       }
 
       .json-input::placeholder {
-        color: var(--crm-color-weak, #747474);
+        color: var(--crm-color-weak);
       }
 
       .json-input:hover {
-        border-color: var(--crm-color-weak, #747474);
+        border-color: var(--crm-color-weak);
       }
 
       .json-input:focus {
-        border-color: var(--crm-color-brand, #066afe);
+        border-color: var(--crm-color-brand);
       }
 
       .actions {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--crm-space-sm, 8px);
+        gap: var(--crm-space-sm);
         align-items: center;
       }
 
       .file-label {
         display: inline-flex;
         flex-direction: column;
-        gap: var(--crm-space-xs, 4px);
-        font-size: var(--crm-font-size-xs, 0.75rem);
-        color: var(--crm-color-muted, #5c5c5c);
+        gap: var(--crm-space-xs);
+        font-size: var(--crm-font-size-xs);
+        color: var(--crm-color-muted);
       }
 
       .file-label input {
-        font-size: var(--crm-font-size-sm, 0.8125rem);
-        color: var(--crm-color-ink, #181818);
+        font-size: var(--crm-font-size-sm);
+        color: var(--crm-color-ink);
       }
 
       /* Token banners (same look as .crm-dialog-banner, §5.12): danger / warning on their containers. */
       .validation,
       .cap-warning {
         margin: 0;
-        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
-        border-radius: var(--crm-radius-md, 8px);
-        font-size: var(--crm-font-size-sm, 0.8125rem);
+        padding: var(--crm-space-sm) var(--crm-space-md);
+        border-radius: var(--crm-radius-md);
+        font-size: var(--crm-font-size-sm);
       }
 
       .validation {
-        background: var(--crm-color-danger-container, #feded8);
-        color: var(--crm-color-danger, #ba0517);
+        background: var(--crm-color-danger-container);
+        color: var(--crm-color-danger);
       }
 
       .validation p,
@@ -391,54 +391,54 @@ function toRow(
       }
 
       .validation ul {
-        margin-top: var(--crm-space-xs, 4px);
-        padding-left: var(--crm-space-lg, 16px);
+        margin-top: var(--crm-space-xs);
+        padding-left: var(--crm-space-lg);
       }
 
       .cap-warning {
-        background: var(--crm-color-warning-container, #fef1cd);
-        color: var(--crm-color-warning-ink, #8c4b02);
+        background: var(--crm-color-warning-container);
+        color: var(--crm-color-warning-ink);
       }
 
       /* Summary card per §5.7: radius lg(20), surface, 1px line, shadow-card. */
       .summary {
-        padding: var(--crm-space-lg, 16px);
-        background: var(--crm-color-surface, #fff);
-        border: 1px solid var(--crm-color-line, #e5e5e5);
-        border-radius: var(--crm-radius-lg, 20px);
-        box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+        padding: var(--crm-space-lg);
+        background: var(--crm-color-surface);
+        border: 1px solid var(--crm-color-line);
+        border-radius: var(--crm-radius-lg);
+        box-shadow: var(--crm-shadow-card);
       }
 
       .summary-metrics {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--crm-space-md, 12px);
+        gap: var(--crm-space-md);
       }
 
       .summary-metric {
         margin: 0;
         min-width: 112px;
-        padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
-        border-radius: var(--crm-radius-md, 8px);
-        background: var(--crm-color-neutral-container, #f3f3f3);
-        font-size: var(--crm-font-size-md, 0.875rem);
-        font-weight: var(--crm-font-weight-semibold, 600);
-        color: var(--crm-color-ink, #181818);
+        padding: var(--crm-space-sm) var(--crm-space-md);
+        border-radius: var(--crm-radius-md);
+        background: var(--crm-color-neutral-container);
+        font-size: var(--crm-font-size-md);
+        font-weight: var(--crm-font-weight-semibold);
+        color: var(--crm-color-ink);
       }
 
       .summary-actions {
         display: flex;
         align-items: center;
-        gap: var(--crm-space-sm, 8px);
-        margin-top: var(--crm-space-md, 12px);
+        gap: var(--crm-space-sm);
+        margin-top: var(--crm-space-md);
       }
 
       /* Data table per §5.4: 32px header band, 36px rows, sm(8) cells with lg(16) outer cells. */
       .virtual-table {
-        background: var(--crm-color-surface, #fff);
-        border: 1px solid var(--crm-color-line, #e5e5e5);
-        border-radius: var(--crm-radius-lg, 20px);
-        box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+        background: var(--crm-color-surface);
+        border: 1px solid var(--crm-color-line);
+        border-radius: var(--crm-radius-lg);
+        box-shadow: var(--crm-shadow-card);
         overflow: hidden;
       }
 
@@ -447,15 +447,15 @@ function toRow(
         grid-template-columns: repeat(10, 1fr);
         align-items: center;
         min-height: 32px;
-        background: var(--crm-color-neutral-container, #f3f3f3);
-        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+        background: var(--crm-color-neutral-container);
+        border-bottom: 1px solid var(--crm-color-line);
       }
 
       .virtual-th {
-        padding: 0 var(--crm-space-sm, 8px);
-        font-size: var(--crm-font-size-xs, 0.75rem);
-        font-weight: var(--crm-font-weight-semibold, 600);
-        color: var(--crm-color-muted, #5c5c5c);
+        padding: 0 var(--crm-space-sm);
+        font-size: var(--crm-font-size-xs);
+        font-weight: var(--crm-font-weight-semibold);
+        color: var(--crm-color-muted);
       }
 
       .virtual-viewport {
@@ -474,7 +474,7 @@ function toRow(
         align-items: center;
         box-sizing: border-box;
         height: 36px;
-        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+        border-bottom: 1px solid var(--crm-color-line);
       }
 
       .virtual-row:last-child {
@@ -482,13 +482,13 @@ function toRow(
       }
 
       .virtual-row:hover {
-        background: var(--crm-color-neutral-container, #f3f3f3);
+        background: var(--crm-color-neutral-container);
       }
 
       .virtual-td {
-        padding: 0 var(--crm-space-sm, 8px);
-        font-size: var(--crm-font-size-sm, 0.8125rem);
-        color: var(--crm-color-ink, #181818);
+        padding: 0 var(--crm-space-sm);
+        font-size: var(--crm-font-size-sm);
+        color: var(--crm-color-ink);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -496,12 +496,12 @@ function toRow(
 
       .virtual-th:first-child,
       .virtual-td:first-child {
-        padding-left: var(--crm-space-lg, 16px);
+        padding-left: var(--crm-space-lg);
       }
 
       .virtual-th:last-child,
       .virtual-td:last-child {
-        padding-right: var(--crm-space-lg, 16px);
+        padding-right: var(--crm-space-lg);
       }
 
       /* Status pill per §5.8: 22px, badge radius, sm(8) sides, 12px / 600 ink, tone fill + 35% tone inset. */
@@ -509,14 +509,14 @@ function toRow(
         display: inline-flex;
         align-items: center;
         height: 22px;
-        padding: 0 var(--crm-space-sm, 8px);
-        border-radius: var(--crm-radius-badge, 15rem);
+        padding: 0 var(--crm-space-sm);
+        border-radius: var(--crm-radius-badge);
         background: var(--status-pill-fill);
         box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-pill-tone) 35%, transparent);
-        font-size: var(--crm-font-size-xs, 0.75rem);
-        font-weight: var(--crm-font-weight-semibold, 600);
+        font-size: var(--crm-font-size-xs);
+        font-weight: var(--crm-font-weight-semibold);
         line-height: 18px;
-        color: var(--crm-color-ink, #181818);
+        color: var(--crm-color-ink);
         white-space: nowrap;
       }
     `,

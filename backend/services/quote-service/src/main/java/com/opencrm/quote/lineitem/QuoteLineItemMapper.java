@@ -7,6 +7,7 @@ import java.util.List;
 @Mapper(
         componentModel = "spring",
         nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE,
+        uses = com.opencrm.quote.ramp.RampPricingSnapshot.class,
         imports = com.opencrm.quote.ramp.RampScheduleViews.class)
 public interface QuoteLineItemMapper {
 
@@ -21,6 +22,8 @@ public interface QuoteLineItemMapper {
     @Mapping(target = "pricingExplanationCode", ignore = true)
     @Mapping(target = "marginFraction", ignore = true)
     @Mapping(target = "pricingWaterfallJson", ignore = true)
+    @Mapping(target = "hybridMigrationJson", source = "hybridMigration")
+    @Mapping(target = "initialProrationJson", ignore = true)
     @Mapping(target = "metadata", ignore = true)
     @Mapping(target = "rampSteps", ignore = true)
     @Mapping(target = "rampEscalatorStartPrice", ignore = true)
@@ -39,7 +42,9 @@ public interface QuoteLineItemMapper {
     QuoteLineItem toEntity(LineItemCreateRequest request);
 
     @Mapping(target = "schedule", expression = "java(RampScheduleViews.toDto(lineItem))")
-    @Mapping(target = "pricedPeriods", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.pricedPeriods(lineItem))")
+    @Mapping(target = "pricedPeriods", source = "lineItem")
+    @Mapping(target = "hybridMigration", source = "lineItem")
+    @Mapping(target = "initialProration", source = "lineItem")
     QuoteLineItemDto toDto(QuoteLineItem lineItem);
 
     @Mapping(target = "id", ignore = true)
@@ -54,6 +59,8 @@ public interface QuoteLineItemMapper {
     @Mapping(target = "pricingExplanationCode", ignore = true)
     @Mapping(target = "marginFraction", ignore = true)
     @Mapping(target = "pricingWaterfallJson", ignore = true)
+    @Mapping(target = "hybridMigrationJson", source = "hybridMigration")
+    @Mapping(target = "initialProrationJson", ignore = true)
     @Mapping(target = "metadata", ignore = true)
     @Mapping(target = "rampSteps", ignore = true)
     @Mapping(target = "rampEscalatorStartPrice", ignore = true)

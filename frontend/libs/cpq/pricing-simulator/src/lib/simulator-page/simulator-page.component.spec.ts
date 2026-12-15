@@ -86,9 +86,9 @@ describe('SimulatorPageComponent', () => {
     expect(ctx.lineItems[0]?.productExternalId).toBe('PROD-001');
 
     const result = component.result();
-    expect(result).not.toBeNull();
-    expect(result!.success).toBe(true);
-    expect(result!.approvalState).toBe(MOCK_PRICING_EXECUTE_OK.approvalState);
+    assert.exists(result);
+    expect(result.success).toBe(true);
+    expect(result.approvalState).toBe(MOCK_PRICING_EXECUTE_OK.approvalState);
     expect(component.error()).toBeNull();
 
     const compiled = fixture.nativeElement as HTMLElement;
@@ -148,7 +148,9 @@ describe('SimulatorPageComponent', () => {
     expect(ctx.lineItems[0]?.quantity).toBe(10);
     expect(ctx.lineItems[0]?.listPriceOverride).toBe(50);
 
-    const line = component.result()!.lineResults![0];
+    const lines = component.result()?.lineResults;
+    assert.exists(lines);
+    const line = lines[0];
     expect(line.productExternalId).toBe('PROD-OVERRIDE');
     expect(line.quantity).toBe(10);
     expect(line.listPrice).toBe(50);
@@ -162,7 +164,8 @@ describe('SimulatorPageComponent', () => {
     executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
     const control = component.form.controls[field];
     const host = fixture.nativeElement as HTMLElement;
-    const simulate = host.querySelector<HTMLButtonElement>('app-page-header button')!;
+    const simulate = host.querySelector<HTMLButtonElement>('app-page-header button');
+    assert.exists(simulate);
 
     control.setValue(invalid);
     control.markAsTouched();

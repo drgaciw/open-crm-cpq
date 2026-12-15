@@ -229,7 +229,7 @@ export class QuoteDocumentsPanelComponent {
   });
 
   private readonly loadOnQuoteId = effect(() => {
-    const _id = this.quoteId();
+    this.quoteId();
     untracked(() => this.reload());
   });
 

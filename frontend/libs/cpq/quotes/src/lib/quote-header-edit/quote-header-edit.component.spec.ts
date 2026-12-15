@@ -122,8 +122,8 @@ describe('QuoteHeaderEditComponent', () => {
     const saveBtn = Array.from(el.querySelectorAll('button')).find((b) =>
       (b.textContent ?? '').includes('Save'),
     );
-    expect(saveBtn).toBeTruthy();
-    expect(saveBtn!.querySelector('mat-icon')?.textContent?.trim()).toBe('save');
+    assert.exists(saveBtn);
+    expect(saveBtn.querySelector('mat-icon')?.textContent?.trim()).toBe('save');
     expect(component.saving()).toBe(false);
   });
 

@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
+import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { BehaviorSubject } from 'rxjs';
 import {
@@ -163,13 +164,13 @@ describe('DataTableComponent', () => {
     component.componentRef.setInput('pagination', mockPagination);
     component.detectChanges();
 
-    let pageEvent: any;
-    component.componentInstance.pageChange.subscribe((event) => {
-      pageEvent = event;
-    });
+    const pageEvent = vi.fn();
+    component.componentInstance.pageChange.subscribe(pageEvent);
 
-    const paginator = component.nativeElement.querySelector('mat-paginator');
-    expect(paginator).toBeTruthy();
+    const nextPage = { pageIndex: 1, pageSize: 10, length: 25 };
+    const paginator = component.debugElement.query(By.css('mat-paginator'));
+    paginator.triggerEventHandler('page', nextPage);
+    expect(pageEvent).toHaveBeenCalledWith(nextPage);
   });
 
   it('should emit sortChange event when column is sorted', () => {
@@ -177,13 +178,11 @@ describe('DataTableComponent', () => {
     component.componentRef.setInput('data', mockData);
     component.detectChanges();
 
-    let sortEvent: any;
-    component.componentInstance.sortChange.subscribe((event) => {
-      sortEvent = event;
-    });
+    const sortEvent = vi.fn();
+    component.componentInstance.sortChange.subscribe(sortEvent);
 
     component.componentInstance.onSortChange({ active: 'name', direction: 'asc' });
-    expect(sortEvent).toEqual({ active: 'name', direction: 'asc' });
+    expect(sortEvent).toHaveBeenCalledWith({ active: 'name', direction: 'asc' });
   });
 
   it('should emit rowClick event when row is clicked', () => {
@@ -191,13 +190,11 @@ describe('DataTableComponent', () => {
     component.componentRef.setInput('data', mockData);
     component.detectChanges();
 
-    let clickedRow: any;
-    component.componentInstance.rowClick.subscribe((row) => {
-      clickedRow = row;
-    });
+    const clickedRow = vi.fn();
+    component.componentInstance.rowClick.subscribe(clickedRow);
 
     component.componentInstance.onRowClick(mockData[0]);
-    expect(clickedRow).toEqual(mockData[0]);
+    expect(clickedRow).toHaveBeenCalledWith(mockData[0]);
   });
 
   it('should set tabindex="0" on clickable rows', () => {

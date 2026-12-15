@@ -10,7 +10,6 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { PercentPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,6 +21,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { CurrencyFormatPipe } from '@frontend/shared-ui';
 import type { QuoteDto, QuoteLineItemDto } from '@frontend/shared-models';
+import { WizardPricingLinesComponent } from './wizard-pricing-lines.component';
 import type { WizardState } from '../../wizard-state';
 import {
   CommercialTermsDraft,
@@ -53,7 +53,7 @@ import {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    PercentPipe,
+    WizardPricingLinesComponent,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
@@ -325,69 +325,10 @@ import {
             </a>
           </div>
 
-          @if (lineItems().length === 0) {
-            <div class="empty-lines" data-testid="pricing-lines-empty">
-              <mat-icon aria-hidden="true">inventory_2</mat-icon>
-              <p>No line items on this quote. Return to Configure to add products before pricing.</p>
-            </div>
-          } @else {
-            <div class="table-scroll">
-              <table class="lines-table" data-testid="pricing-lines-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Line</th>
-                    <th scope="col">Product</th>
-                    <th scope="col" class="num">Qty</th>
-                    <th scope="col" class="num">List Price</th>
-                    <th scope="col" class="num">Discount</th>
-                    <th scope="col" class="num">Net Price</th>
-                    <th scope="col" class="num">Extended</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (line of lineItems(); track line.id) {
-                    <tr
-                      [attr.data-testid]="'pricing-line-row-' + line.id"
-                      [attr.data-line-id]="line.id"
-                      [attr.data-line-uuid]="line.uuid"
-                    >
-                      <td>
-                        <span class="line-num">#{{ line.lineNumber ?? line.sortOrder }}</span>
-                        <span class="line-id-sub">ID {{ line.id }}</span>
-                      </td>
-                      <td>
-                        <div class="product-cell">
-                          <span class="product-name">{{ line.productName || line.productExternalId }}</span>
-                          <span class="product-code">{{ line.productExternalId }}</span>
-                          @if (line.pricingExplanationCode) {
-                            <span class="explanation-chip">{{ line.pricingExplanationCode }}</span>
-                          }
-                          @if (line.pricedPeriods && line.pricedPeriods.length > 0) {
-                            <span class="period-chip">
-                              {{ line.pricedPeriods.length }} priced period(s)
-                            </span>
-                          }
-                        </div>
-                      </td>
-                      <td class="num">{{ line.quantity }}</td>
-                      <td class="num">{{ line.listPrice | currencyFormat: currencyCode() }}</td>
-                      <td class="num">
-                        @if (line.discountAmount !== undefined && line.discountAmount !== null) {
-                          {{ line.discountAmount | currencyFormat: currencyCode() }}
-                        } @else if (line.discountRate !== undefined && line.discountRate !== null) {
-                          {{ line.discountRate | percent: '1.0-2' }}
-                        } @else {
-                          —
-                        }
-                      </td>
-                      <td class="num">{{ line.netPrice | currencyFormat: currencyCode() }}</td>
-                      <td class="num">{{ line.extendedAmount | currencyFormat: currencyCode() }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
+          <cpq-wizard-pricing-lines
+            [lineItems]="lineItems()"
+            [currencyCode]="currencyCode()"
+          />
         </mat-card-content>
       </mat-card>
 
@@ -569,33 +510,33 @@ import {
       .pricing-stage {
         display: flex;
         flex-direction: column;
-        gap: var(--crm-space-4, 1rem);
+        gap: var(--crm-space-lg);
       }
 
       .stage-banner {
         display: flex;
         align-items: flex-start;
-        gap: var(--crm-space-3, 0.75rem);
-        padding: var(--crm-space-3, 0.75rem) var(--crm-space-4, 1rem);
-        border-radius: var(--crm-radius-md, 0.5rem);
+        gap: var(--crm-space-md);
+        padding: var(--crm-space-md) var(--crm-space-lg);
+        border-radius: var(--crm-radius-md);
         border: 1px solid transparent;
       }
 
       .stage-banner--conflict {
-        background: var(--crm-color-warning-container, #fef3c7);
-        border-color: var(--crm-color-warning, #f59e0b);
-        color: var(--crm-color-warning-ink, #78350f);
+        background: var(--crm-color-warning-container);
+        border-color: var(--crm-color-warning);
+        color: var(--crm-color-warning-ink);
       }
 
       .stage-banner--error {
-        background: var(--crm-color-danger-container, #feded8);
-        border-color: var(--crm-color-danger, #ba0517);
-        color: var(--crm-color-danger, #ba0517);
+        background: var(--crm-color-danger-container);
+        border-color: var(--crm-color-danger);
+        color: var(--crm-color-danger);
       }
 
       .stage-banner--stale {
-        background: var(--crm-color-info-container, #eff6ff);
-        border-color: var(--crm-color-info, #3b82f6);
+        background: var(--crm-color-info-container);
+        border-color: var(--crm-color-info);
         color: var(--crm-color-info-ink, #1e3a8a);
       }
 
@@ -616,16 +557,23 @@ import {
         opacity: 0.85;
       }
 
-      .banner-actions {
+      .banner-actions,
+      .price-book-title,
+      .governance-note {
         display: flex;
         align-items: center;
-        gap: var(--crm-space-2, 0.5rem);
+        gap: var(--crm-space-sm);
+      }
+
+      .owning-links,
+      .form-row,
+      .card-header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--crm-space-md);
       }
 
       .owning-links {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--crm-space-3, 0.75rem);
         font-size: 0.85rem;
       }
 
@@ -635,17 +583,16 @@ import {
         text-decoration: underline;
       }
 
-      .pricing-card {
+      .pricing-card,
+      .price-book-item,
+      .total-metric {
         border: 1px solid var(--crm-color-border, #e2e8f0);
       }
 
       .card-header {
-        display: flex;
-        flex-wrap: wrap;
         align-items: flex-start;
         justify-content: space-between;
-        gap: var(--crm-space-3, 0.75rem);
-        margin-bottom: var(--crm-space-3, 0.75rem);
+        margin-bottom: var(--crm-space-md);
       }
 
       .card-header h3 {
@@ -663,14 +610,12 @@ import {
       .identity-chips {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--crm-space-2, 0.5rem);
+        gap: var(--crm-space-sm);
       }
 
       .meta-chip,
       .stale-pill,
-      .default-chip,
-      .explanation-chip,
-      .period-chip {
+      .default-chip {
         display: inline-flex;
         align-items: center;
         padding: 0.15rem 0.55rem;
@@ -679,35 +624,36 @@ import {
         font-weight: 600;
       }
 
-      .meta-chip {
+      .meta-chip,
+      .default-chip {
         background: var(--crm-color-surface-muted, #f1f5f9);
+      }
+
+      .meta-chip {
         color: var(--crm-color-text, #0f172a);
       }
 
       .stale-pill {
-        background: var(--crm-color-warning-container, #fef3c7);
-        color: var(--crm-color-warning-ink, #78350f);
+        background: var(--crm-color-warning-container);
+        color: var(--crm-color-warning-ink);
       }
 
-      .default-chip,
-      .explanation-chip,
-      .period-chip {
-        background: var(--crm-color-surface-muted, #f1f5f9);
+      .default-chip {
         color: var(--crm-color-text-muted, #475569);
       }
 
       .totals-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-        gap: var(--crm-space-3, 0.75rem);
-        margin: 0 0 var(--crm-space-4, 1rem);
+        gap: var(--crm-space-md);
+        margin: 0 0 var(--crm-space-lg);
       }
 
+      .governance-note,
       .total-metric {
-        padding: var(--crm-space-2, 0.5rem) var(--crm-space-3, 0.75rem);
-        border-radius: var(--crm-radius-sm, 0.375rem);
+        padding: var(--crm-space-sm) var(--crm-space-md);
+        border-radius: var(--crm-radius-sm);
         background: var(--crm-color-surface-muted, #f8fafc);
-        border: 1px solid var(--crm-color-border, #e2e8f0);
       }
 
       .total-metric--primary {
@@ -727,17 +673,11 @@ import {
       }
 
       .unpriced-value {
-        color: var(--crm-color-warning-ink, #92400e);
+        color: var(--crm-color-warning-ink);
       }
 
       .governance-note {
-        display: flex;
-        align-items: center;
-        gap: var(--crm-space-2, 0.5rem);
-        padding: var(--crm-space-2, 0.5rem) var(--crm-space-3, 0.75rem);
-        margin-bottom: var(--crm-space-3, 0.75rem);
-        border-radius: var(--crm-radius-sm, 0.375rem);
-        background: var(--crm-color-surface-muted, #f8fafc);
+        margin-bottom: var(--crm-space-md);
         font-size: 0.85rem;
       }
 
@@ -746,100 +686,33 @@ import {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: var(--crm-space-2, 0.5rem);
+        gap: var(--crm-space-sm);
       }
 
       .submit-guard-hint,
       .form-hint,
       .reference-empty {
-        margin: var(--crm-space-2, 0.5rem) 0 0;
+        margin: var(--crm-space-sm) 0 0;
         font-size: 0.825rem;
         color: var(--crm-color-text-muted, #475569);
       }
 
-      .table-scroll {
-        overflow-x: auto;
-      }
-
-      .lines-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 0.875rem;
-      }
-
-      .lines-table th,
-      .lines-table td {
-        padding: 0.6rem 0.75rem;
-        border-bottom: 1px solid var(--crm-color-border, #e2e8f0);
-        text-align: left;
-        vertical-align: top;
-      }
-
-      .lines-table th {
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        color: var(--crm-color-text-muted, #475569);
-      }
-
-      .lines-table .num {
-        text-align: right;
-        white-space: nowrap;
-      }
-
-      .line-num {
-        display: block;
-        font-weight: 600;
-      }
-
-      .line-id-sub,
-      .product-code,
       .price-book-meta {
         display: block;
         font-size: 0.75rem;
         color: var(--crm-color-text-muted, #64748b);
       }
 
-      .product-cell {
-        display: flex;
-        flex-direction: column;
-        gap: 0.15rem;
-      }
-
-      .product-name {
-        font-weight: 500;
-      }
-
-      .empty-lines {
-        display: flex;
-        align-items: center;
-        gap: var(--crm-space-3, 0.75rem);
-        padding: var(--crm-space-4, 1rem);
-        border-radius: var(--crm-radius-sm, 0.375rem);
-        background: var(--crm-color-surface-muted, #f8fafc);
-        color: var(--crm-color-text-muted, #475569);
-      }
-
-      .empty-lines p {
-        margin: 0;
-      }
-
       .two-column-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: var(--crm-space-4, 1rem);
+        gap: var(--crm-space-lg);
       }
 
       .commercial-form {
         display: flex;
         flex-direction: column;
-        gap: var(--crm-space-2, 0.5rem);
-      }
-
-      .form-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--crm-space-3, 0.75rem);
+        gap: var(--crm-space-sm);
       }
 
       .form-field {
@@ -854,13 +727,13 @@ import {
       .reference-error {
         display: flex;
         align-items: center;
-        gap: var(--crm-space-2, 0.5rem);
+        gap: var(--crm-space-sm);
         font-size: 0.85rem;
-        padding: var(--crm-space-2, 0.5rem) 0;
+        padding: var(--crm-space-sm) 0;
       }
 
       .reference-error {
-        color: var(--crm-color-warning-ink, #92400e);
+        color: var(--crm-color-warning-ink);
       }
 
       .price-book-list {
@@ -869,24 +742,17 @@ import {
         padding: 0;
         display: flex;
         flex-direction: column;
-        gap: var(--crm-space-2, 0.5rem);
+        gap: var(--crm-space-sm);
       }
 
       .price-book-item {
-        padding: var(--crm-space-2, 0.5rem) var(--crm-space-3, 0.75rem);
-        border: 1px solid var(--crm-color-border, #e2e8f0);
-        border-radius: var(--crm-radius-sm, 0.375rem);
-      }
-
-      .price-book-title {
-        display: flex;
-        align-items: center;
-        gap: var(--crm-space-2, 0.5rem);
+        padding: var(--crm-space-sm) var(--crm-space-md);
+        border-radius: var(--crm-radius-sm);
       }
 
       .owning-footer {
-        margin-top: var(--crm-space-3, 0.75rem);
-        padding-top: var(--crm-space-2, 0.5rem);
+        margin-top: var(--crm-space-md);
+        padding-top: var(--crm-space-sm);
         border-top: 1px solid var(--crm-color-border, #e2e8f0);
         font-size: 0.85rem;
       }

@@ -106,10 +106,10 @@ describe('quotes-list WebMCP', () => {
     const tool = QUOTES_LIST_WEB_MCP_TOOLS.find((t) => t.name === 'listQuotes') as
       | { execute: (args: Record<string, unknown>) => unknown }
       | undefined;
-    expect(tool).toBeTruthy();
+    assert.exists(tool);
 
     const snapshot = TestBed.runInInjectionContext(() =>
-      parseSnapshot(tool!.execute({})),
+      parseSnapshot(tool.execute({})),
     );
 
     expect(listSpy).toHaveBeenCalledWith(0, 10, 'createdAt,desc');
@@ -124,11 +124,11 @@ describe('quotes-list WebMCP', () => {
     const tool = QUOTES_LIST_WEB_MCP_TOOLS.find((t) => t.name === 'filterQuotes') as
       | { execute: (args: Record<string, unknown>) => unknown }
       | undefined;
-    expect(tool).toBeTruthy();
+    assert.exists(tool);
 
     const snapshot = TestBed.runInInjectionContext(() =>
       parseSnapshot(
-        tool!.execute({
+        tool.execute({
           status: 'DRAFT',
           dealType: 'NEW',
           query: 'Q-2026-0001',
@@ -146,10 +146,10 @@ describe('quotes-list WebMCP', () => {
 
   it('pageQuotes execute hits QuoteService.list with page and size', () => {
     const tool = QUOTES_LIST_WEB_MCP_TOOLS.find((t) => t.name === 'pageQuotes');
-    expect(tool).toBeTruthy();
+    assert.exists(tool);
 
     const snapshot = TestBed.runInInjectionContext(() =>
-      parseSnapshot(tool!.execute({ page: 2, size: 5 })),
+      parseSnapshot(tool.execute({ page: 2, size: 5 })),
     );
 
     expect(listSpy).toHaveBeenCalledWith(2, 5, 'createdAt,desc', {

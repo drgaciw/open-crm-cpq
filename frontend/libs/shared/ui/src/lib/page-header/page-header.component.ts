@@ -135,45 +135,42 @@ export type PageHeaderIconTone =
 
     /* Page variant: chrome-less (sits on the canvas or inside a list-view card). */
     .page-header {
-      margin-bottom: var(--crm-space-lg, 16px);
-      font-family: var(--crm-font-family, inherit);
-      color: var(--crm-color-ink, #181818);
+      margin-bottom: var(--crm-space-lg);
+      font-family: var(--crm-font-family);
+      color: var(--crm-color-ink);
       overflow-wrap: anywhere;
     }
 
     .page-header-top {
-      padding: var(--crm-space-xs, 4px) 0;
+      padding: var(--crm-space-xs) 0;
     }
 
     /* Record variant: the white "highlights panel" card. */
     .page-header--record {
-      background: var(--crm-color-surface, #fff);
-      border: 1px solid var(--crm-color-line, #e5e5e5);
-      border-radius: var(--crm-radius-lg, 20px);
-      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+      background: var(--crm-color-surface);
+      border: 1px solid var(--crm-color-line);
+      border-radius: var(--crm-radius-lg);
+      box-shadow: var(--crm-shadow-card);
     }
 
     .page-header--record .page-header-top {
-      padding: var(--crm-space-lg, 16px) var(--crm-space-xl, 24px);
+      padding: var(--crm-space-lg) var(--crm-space-xl);
     }
 
     .page-header-breadcrumb {
-      margin-bottom: var(--crm-space-sm, 8px);
+      margin-bottom: var(--crm-space-sm);
       font-size: 0.75rem;
-      color: var(--crm-color-muted, #5c5c5c);
+      color: var(--crm-color-muted);
     }
 
-    .page-header-breadcrumb[hidden],
-    .page-header-status[hidden],
-    .page-header-highlights[hidden],
-    .page-header-search[hidden] {
+    .page-header [hidden] {
       display: none;
       padding: 0;
       margin: 0;
     }
 
     .page-header-breadcrumb ::ng-deep a {
-      color: var(--crm-color-brand, #066afe);
+      color: var(--crm-color-brand);
       text-decoration: none;
       font-weight: 400;
     }
@@ -186,46 +183,17 @@ export type PageHeaderIconTone =
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--crm-space-lg, 16px);
+      gap: var(--crm-space-lg);
       flex-wrap: wrap;
     }
 
     .page-header-identity {
       display: flex;
       align-items: center;
-      gap: var(--crm-space-md, 12px);
+      gap: var(--crm-space-md);
       flex: 1 1 280px;
       min-width: 0;
     }
-
-    .page-header-icon {
-      flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 32px;
-      height: 32px;
-      border-radius: var(--crm-radius-md, 8px);
-      background: var(--crm-color-brand, #066afe);
-      color: var(--crm-color-on-brand, #fff);
-    }
-
-    .page-header-icon mat-icon {
-      width: 20px;
-      height: 20px;
-      font-size: 20px;
-      line-height: 20px;
-      color: inherit;
-    }
-
-    .page-header-icon--brand { background: var(--crm-color-brand, #066afe); }
-    .page-header-icon--success { background: var(--crm-color-success, #2e844a); }
-    .page-header-icon--warning { background: var(--crm-color-warning, #dd7a01); }
-    .page-header-icon--danger { background: var(--crm-color-danger, #ba0517); }
-    .page-header-icon--info { background: var(--crm-color-info, #0b5cab); }
-    .page-header-icon--accent { background: var(--crm-color-accent, #7526e3); }
-    .page-header-icon--teal { background: var(--crm-color-teal, #0b827c); }
-    .page-header-icon--neutral { background: var(--crm-color-neutral, #5c5c5c); }
 
     .page-header-text {
       flex: 1;
@@ -233,38 +201,38 @@ export type PageHeaderIconTone =
     }
 
     .page-header-object-label {
-      margin: 0 0 var(--crm-space-xxs, 2px);
+      margin: 0 0 var(--crm-space-xxs);
       font-size: 0.8125rem;
       line-height: 1.25;
-      color: var(--crm-color-muted, #5c5c5c);
+      color: var(--crm-color-muted);
     }
 
     .page-header-title-row {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: var(--crm-space-sm, 8px);
+      gap: var(--crm-space-sm);
       min-width: 0;
     }
 
     .page-header-title {
       margin: 0;
-      font-size: var(--crm-font-size-title, 1.125rem);
+      font-size: var(--crm-font-size-title);
       font-weight: 700;
-      color: var(--crm-color-ink, #181818);
+      color: var(--crm-color-ink);
       line-height: 1.25;
     }
 
     .page-header-status {
       display: inline-flex;
       align-items: center;
-      gap: var(--crm-space-xs, 4px);
+      gap: var(--crm-space-xs);
     }
 
     .page-header-subtitle {
-      margin: var(--crm-space-xxs, 2px) 0 0;
+      margin: var(--crm-space-xxs) 0 0;
       font-size: 0.8125rem;
-      color: var(--crm-color-muted, #5c5c5c);
+      color: var(--crm-color-muted);
       line-height: 1.4;
     }
 
@@ -273,7 +241,7 @@ export type PageHeaderIconTone =
       align-items: center;
       flex-wrap: wrap;
       justify-content: flex-end;
-      gap: var(--crm-space-sm, 8px);
+      gap: var(--crm-space-sm);
       flex-shrink: 0;
     }
 
@@ -282,7 +250,7 @@ export type PageHeaderIconTone =
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: var(--crm-space-sm, 8px);
+      gap: var(--crm-space-sm);
     }
 
     .page-header-actions:empty {
@@ -291,14 +259,14 @@ export type PageHeaderIconTone =
 
     /* Pill buttons (SLDS 2): the actions read as one grouped toolbar. */
     .page-header-actions ::ng-deep .mat-mdc-button-base:not(.mat-mdc-icon-button) {
-      border-radius: var(--crm-radius-pill, 9999px);
+      border-radius: var(--crm-radius-pill);
     }
 
     /* Record variant: the "highlights panel". */
     .page-header--record .page-header-icon {
       width: 48px;
       height: 48px;
-      border-radius: var(--crm-radius-md, 8px);
+      border-radius: var(--crm-radius-md);
     }
 
     .page-header--record .page-header-icon mat-icon {
@@ -316,17 +284,17 @@ export type PageHeaderIconTone =
     .page-header-highlights {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--crm-space-md, 12px) var(--crm-space-xxl, 32px);
-      margin-top: var(--crm-space-lg, 16px);
-      padding-top: var(--crm-space-md, 12px);
-      border-top: 1px solid var(--crm-color-line, #e5e5e5);
+      gap: var(--crm-space-md) var(--crm-space-xxl);
+      margin-top: var(--crm-space-lg);
+      padding-top: var(--crm-space-md);
+      border-top: 1px solid var(--crm-color-line);
     }
 
     /* Shared key-field markup for the highlights slot: small muted label above the value. */
     .page-header-highlights ::ng-deep .highlight {
       display: flex;
       flex-direction: column;
-      gap: var(--crm-space-xxs, 2px);
+      gap: var(--crm-space-xxs);
       min-width: 112px;
       max-width: 240px;
     }
@@ -337,17 +305,17 @@ export type PageHeaderIconTone =
       line-height: 1.25;
       letter-spacing: normal;
       text-transform: none;
-      color: var(--crm-color-muted, #5c5c5c);
+      color: var(--crm-color-muted);
     }
 
     .page-header-highlights ::ng-deep .highlight-value {
       font-size: 0.875rem;
       line-height: 1.4;
-      color: var(--crm-color-ink, #181818);
+      color: var(--crm-color-ink);
     }
 
     .page-header-highlights ::ng-deep .highlight-value a {
-      color: var(--crm-color-brand, #066afe);
+      color: var(--crm-color-brand);
       text-decoration: none;
     }
 
@@ -356,16 +324,16 @@ export type PageHeaderIconTone =
     }
 
     .page-header-search {
-      padding: var(--crm-space-sm, 8px) 0 0;
+      padding: var(--crm-space-sm) 0 0;
     }
 
     .page-header--record .page-header-search {
-      padding: 0 var(--crm-space-xl, 24px) var(--crm-space-lg, 16px);
+      padding: 0 var(--crm-space-xl) var(--crm-space-lg);
     }
 
     @media (max-width: 768px) {
       .page-header--record .page-header-top {
-        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
+        padding: var(--crm-space-md) var(--crm-space-lg);
       }
 
       .page-header-content {
@@ -387,14 +355,14 @@ export type PageHeaderIconTone =
       }
 
       .page-header--record .page-header-search {
-        padding: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+        padding: 0 var(--crm-space-lg) var(--crm-space-md);
       }
     }
 
     @media (max-width: 480px) {
       .page-header-title,
       .page-header--record .page-header-title {
-        font-size: var(--crm-font-size-title, 1.125rem);
+        font-size: var(--crm-font-size-title);
       }
 
       .page-header-actions ::ng-deep button {

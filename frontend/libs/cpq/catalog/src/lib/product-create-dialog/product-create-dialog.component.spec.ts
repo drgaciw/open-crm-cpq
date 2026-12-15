@@ -198,10 +198,11 @@ describe('ProductCreateDialogComponent', () => {
   // ONPREM_PERPETUAL, ... and Category the raw enum too, although label maps exist in shared-models.
   async function optionTexts(label: string): Promise<string[]> {
     const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(`mat-select[aria-label="${label}"]`);
-    trigger!.click();
+    assert.exists(trigger);
+    trigger.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    const texts = Array.from(document.querySelectorAll('mat-option')).map((o) => o.textContent!.trim());
+    const texts = Array.from(document.querySelectorAll('mat-option')).map((o) => (o.textContent ?? '').trim());
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     (document.querySelector('.cdk-overlay-backdrop') as HTMLElement | null)?.click();
     fixture.detectChanges();

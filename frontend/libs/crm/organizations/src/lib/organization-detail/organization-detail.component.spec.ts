@@ -228,7 +228,8 @@ describe('OrganizationDetailComponent account UX', () => {
     try {
       const host = fixture.nativeElement as HTMLElement;
       const archive = [...host.querySelectorAll<HTMLButtonElement>('app-page-header button')]
-        .find(button => button.textContent?.includes('Archive'))!;
+        .find(button => button.textContent?.includes('Archive'));
+      assert.exists(archive);
       archive.click();
       const request = httpMock.expectOne(req => req.method === 'DELETE' && req.url === '/api/v1/organizations/7');
       fixture.detectChanges();

@@ -1,7 +1,5 @@
 package com.opencrm.quote.approval;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.opencrm.jev.JevClient;
 import com.opencrm.jev.advisory.JevAdvisoryRunner;
 import com.opencrm.jev.shadow.JevDecisionLogStore;
@@ -29,8 +27,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -39,9 +35,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -71,7 +65,7 @@ class QuotePolicyRoutesHttpScopeTest {
     @ImportAutoConfiguration({OpenCrmSecurityAutoConfiguration.class, OpenCrmActorAutoConfiguration.class})
     @Import({TestJwtDecoderConfiguration.class, QuotePolicyExceptionController.class,
             ApprovalTierSuggestionController.class, GlobalExceptionHandler.class})
-    static class App implements WebMvcConfigurer {
+    static class App {
         @Bean QuoteRepository quoteRepository() { return Mockito.mock(QuoteRepository.class); }
         @Bean ApprovalRoutingClient approvalRoutingClient() { return Mockito.mock(ApprovalRoutingClient.class); }
         @Bean JevDecisionLogStore decisionLog() { return Mockito.mock(JevDecisionLogStore.class); }
@@ -86,12 +80,6 @@ class QuotePolicyRoutesHttpScopeTest {
             JevClient jev = Mockito.mock(JevClient.class);
             when(jev.active(any())).thenReturn(true);
             return new ApprovalTierSuggestionService(quotes, jev, Mockito.mock(JevAdvisoryRunner.class), log, true);
-        }
-
-        @Override
-        public void extendMessageConverters(List<HttpMessageConverter<?>> converters) {
-            converters.add(0, new MappingJackson2HttpMessageConverter(
-                    new ObjectMapper().registerModule(new JavaTimeModule())));
         }
     }
 

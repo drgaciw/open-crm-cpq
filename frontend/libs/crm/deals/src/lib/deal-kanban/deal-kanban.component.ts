@@ -211,155 +211,145 @@ interface KanbanColumn {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--crm-space-xs, 4px);
-      margin: 0 0 var(--crm-space-md, 12px);
+      gap: var(--crm-space-xs);
+      margin: 0 0 var(--crm-space-md);
     }
-    .total-chip {
+    .total-chip,
+    .column-count {
       display: inline-flex;
       align-items: center;
       height: 22px;
-      padding: 0 var(--crm-space-sm, 8px);
-      border-radius: var(--crm-radius-badge, 15rem);
-      background: var(--crm-color-surface, #fff);
-      box-shadow: inset 0 0 0 1px var(--crm-color-line, #e5e5e5);
-      color: var(--crm-color-ink, #181818);
-      font-size: var(--crm-font-size-xs, 0.75rem);
-      font-weight: var(--crm-font-weight-semibold, 600);
+      padding: 0 var(--crm-space-sm);
+      border-radius: var(--crm-radius-badge);
+      background: var(--crm-color-surface);
+      box-shadow: inset 0 0 0 1px var(--crm-color-line);
+      color: var(--crm-color-ink);
+      font-size: var(--crm-font-size-xs);
+      font-weight: var(--crm-font-weight-semibold);
       line-height: 18px;
+    }
+    .total-chip {
       white-space: nowrap;
     }
     .total-chip.unconverted {
-      background: var(--crm-color-warning-container, #fef1cd);
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-color-warning-ink, #8c4b02) 35%, transparent);
+      background: var(--crm-color-warning-container);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-color-warning-ink) 35%, transparent);
     }
 
-    .loading { display: flex; justify-content: center; padding: var(--crm-space-xxl, 32px); }
+    .loading { display: flex; justify-content: center; padding: var(--crm-space-xxl); }
     .banner-text { flex: 1; min-width: 0; }
 
     /* Board: lanes scroll horizontally; each lane is a neutral band with a 1px line. */
     .kanban-board {
       display: flex;
-      gap: var(--crm-space-md, 12px);
+      gap: var(--crm-space-md);
       overflow-x: auto;
-      padding-bottom: var(--crm-space-lg, 16px);
+      padding-bottom: var(--crm-space-lg);
       min-height: 500px;
       align-items: stretch;
     }
-    .kanban-column {
-      flex: 0 0 272px;
+    .kanban-column,
+    .column-header,
+    .column-cards {
       display: flex;
       flex-direction: column;
+    }
+    .kanban-column {
+      flex: 0 0 272px;
       min-width: 0;
-      background: var(--crm-color-neutral-container, #f3f3f3);
-      border: 1px solid var(--crm-color-line, #e5e5e5);
-      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-neutral-container);
+      border: 1px solid var(--crm-color-line);
+      border-radius: var(--crm-radius-md);
       overflow: hidden;
     }
     .column-header {
-      display: flex;
-      flex-direction: column;
-      gap: var(--crm-space-xxs, 2px);
-      padding: var(--crm-space-sm, 8px) var(--crm-space-md, 12px);
-      background: var(--crm-color-neutral-container, #f3f3f3);
-      border-top: 4px solid var(--kanban-lane-tone, var(--crm-color-line-strong, #c9c9c9));
-      border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+      gap: var(--crm-space-xxs);
+      padding: var(--crm-space-sm) var(--crm-space-md);
+      border-top: 4px solid var(--kanban-lane-tone, var(--crm-color-line-strong));
+      border-bottom: 1px solid var(--crm-color-line);
     }
     .column-heading {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: var(--crm-space-sm, 8px);
+      gap: var(--crm-space-sm);
     }
     .column-title {
-      font-size: var(--crm-font-size-sm, 0.8125rem);
-      font-weight: var(--crm-font-weight-bold, 700);
-      color: var(--crm-color-ink, #181818);
+      font-size: var(--crm-font-size-sm);
+      font-weight: var(--crm-font-weight-bold);
+      color: var(--crm-color-ink);
       overflow-wrap: anywhere;
     }
     .column-count {
-      display: inline-flex;
-      align-items: center;
       justify-content: center;
       min-width: 24px;
-      height: 22px;
-      padding: 0 var(--crm-space-sm, 8px);
-      border-radius: var(--crm-radius-badge, 15rem);
-      background: var(--crm-color-surface, #fff);
-      box-shadow: inset 0 0 0 1px var(--crm-color-line, #e5e5e5);
-      color: var(--crm-color-ink, #181818);
-      font-size: var(--crm-font-size-xs, 0.75rem);
-      font-weight: var(--crm-font-weight-semibold, 600);
-      line-height: 18px;
     }
-    .column-summary {
-      font-size: var(--crm-font-size-xs, 0.75rem);
-      color: var(--crm-color-muted, #5c5c5c);
+    .column-summary,
+    .card-meta {
+      font-size: var(--crm-font-size-xs);
+      color: var(--crm-color-muted);
     }
     .column-unconverted {
-      margin-left: var(--crm-space-xs, 4px);
-      color: var(--crm-color-warning-ink, #8c4b02);
+      margin-left: var(--crm-space-xs);
+      color: var(--crm-color-warning-ink);
     }
 
     .column-cards {
       flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: var(--crm-space-sm, 8px);
-      padding: var(--crm-space-sm, 8px);
+      gap: var(--crm-space-sm);
+      padding: var(--crm-space-sm);
       overflow-y: auto;
     }
 
     /* Card (§5.7 surface, kanban radius md). */
     .deal-card {
       cursor: pointer;
-      padding: var(--crm-space-md, 12px);
-      background: var(--crm-color-surface, #fff);
-      border: 1px solid var(--crm-color-line, #e5e5e5);
-      border-radius: var(--crm-radius-md, 8px);
-      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
-      color: var(--crm-color-ink, #181818);
-      font-size: var(--crm-font-size-sm, 0.8125rem);
+      padding: var(--crm-space-md);
+      background: var(--crm-color-surface);
+      border: 1px solid var(--crm-color-line);
+      border-radius: var(--crm-radius-md);
+      box-shadow: var(--crm-shadow-card);
+      color: var(--crm-color-ink);
+      font-size: var(--crm-font-size-sm);
     }
-    .deal-card:hover { border-color: var(--crm-color-line-strong, #c9c9c9); }
-    .card-top { display: flex; align-items: flex-start; gap: var(--crm-space-xs, 4px); }
+    .deal-card:hover { border-color: var(--crm-color-line-strong); }
+    .card-top { display: flex; align-items: flex-start; gap: var(--crm-space-xs); }
+    .card-title,
+    .card-amount {
+      margin-bottom: var(--crm-space-xs);
+      font-size: var(--crm-font-size-sm);
+      font-weight: var(--crm-font-weight-semibold);
+    }
     .card-title {
       flex: 1;
       min-width: 0;
-      margin-bottom: var(--crm-space-xs, 4px);
-      font-size: var(--crm-font-size-sm, 0.8125rem);
-      font-weight: var(--crm-font-weight-semibold, 600);
       line-height: 1.4;
       overflow-wrap: anywhere;
     }
     .card-title-link {
-      color: var(--crm-color-brand, #066afe);
+      color: var(--crm-color-brand);
       text-decoration: none;
-      border-radius: var(--crm-radius-xs, 4px);
+      border-radius: var(--crm-radius-xs);
     }
-    .card-title-link:hover { color: var(--crm-color-brand-strong, #0250d9); text-decoration: underline; }
+    .card-title-link:hover { color: var(--crm-color-brand-strong); text-decoration: underline; }
     .card-title-link:focus-visible { text-decoration: underline; }
     .deal-card:has(.card-title-link:focus-visible) {
-      border-color: var(--crm-color-brand, #066afe);
+      border-color: var(--crm-color-brand);
     }
     .card-menu-btn {
       width: 32px;
       height: 32px;
-      padding: var(--crm-space-xs, 4px);
-      margin: calc(-1 * var(--crm-space-xs, 4px)) calc(-1 * var(--crm-space-sm, 8px)) 0 0;
-      color: var(--crm-color-muted, #5c5c5c);
+      padding: var(--crm-space-xs);
+      margin: calc(-1 * var(--crm-space-xs)) calc(-1 * var(--crm-space-sm)) 0 0;
+      color: var(--crm-color-muted);
     }
     .card-amount {
-      margin-bottom: var(--crm-space-xs, 4px);
-      font-size: var(--crm-font-size-sm, 0.8125rem);
-      font-weight: var(--crm-font-weight-semibold, 600);
-      color: var(--crm-color-ink, #181818);
+      color: var(--crm-color-ink);
     }
     .card-meta {
       display: flex;
       align-items: center;
-      gap: var(--crm-space-xs, 4px);
-      font-size: var(--crm-font-size-xs, 0.75rem);
-      color: var(--crm-color-muted, #5c5c5c);
+      gap: var(--crm-space-xs);
       overflow-wrap: anywhere;
     }
     .card-icon {
@@ -367,38 +357,31 @@ interface KanbanColumn {
       width: 16px;
       height: 16px;
       font-size: 16px;
-      color: var(--crm-color-weak, #747474);
+      color: var(--crm-color-weak);
     }
     .empty-column {
-      padding: var(--crm-space-xl, 24px) var(--crm-space-sm, 8px);
-      border: 1px dashed var(--crm-color-line-strong, #c9c9c9);
-      border-radius: var(--crm-radius-md, 8px);
+      padding: var(--crm-space-xl) var(--crm-space-sm);
+      border: 1px dashed var(--crm-color-line-strong);
+      border-radius: var(--crm-radius-md);
       text-align: center;
-      font-size: var(--crm-font-size-sm, 0.8125rem);
-      color: var(--crm-color-muted, #5c5c5c);
+      font-size: var(--crm-font-size-sm);
+      color: var(--crm-color-muted);
     }
 
     /* Drag and drop. */
     .deal-card-placeholder {
       min-height: 76px;
-      border-radius: var(--crm-radius-md, 8px);
-      border: 1px dashed var(--crm-color-brand, #066afe);
-      background: var(--crm-color-brand-container, #eef4ff);
+      border-radius: var(--crm-radius-md);
+      border: 1px dashed var(--crm-color-brand);
+      background: var(--crm-color-brand-container);
     }
-    .deal-card.cdk-drag-preview {
-      border: 1px solid var(--crm-color-brand, #066afe);
-      border-radius: var(--crm-radius-md, 8px);
-      background: var(--crm-color-surface, #fff);
-      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
-    }
-    .deal-card.cdk-drag-animating {
-      transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
-    }
+    .deal-card.cdk-drag-preview { border-color: var(--crm-color-brand); }
+    .deal-card.cdk-drag-animating,
     .column-cards.cdk-drop-list-dragging .deal-card:not(.cdk-drag-placeholder) {
       transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
     }
     .column-cards.cdk-drop-list-receiving {
-      background: var(--crm-color-brand-container, #eef4ff);
+      background: var(--crm-color-brand-container);
     }
   `,
 })

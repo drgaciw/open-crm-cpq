@@ -792,19 +792,19 @@ function httpErrorMessage(err: unknown): string {
       .loading {
         display: flex;
         justify-content: center;
-        padding: var(--crm-space-xxl, 32px);
+        padding: var(--crm-space-xxl);
       }
 
       .header-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--crm-space-sm, 8px);
+        gap: var(--crm-space-sm);
         align-items: center;
       }
 
       app-agent-panel {
         display: block;
-        margin-bottom: var(--crm-space-lg, 16px);
+        margin-bottom: var(--crm-space-lg);
       }
 
       .quote-highlights {
@@ -814,68 +814,68 @@ function httpErrorMessage(err: unknown): string {
       .highlight-copy-value {
         display: inline-flex;
         align-items: center;
-        gap: var(--crm-space-xs, 4px);
+        gap: var(--crm-space-xs);
       }
 
       .error-banner {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: var(--crm-space-sm, 8px);
-        margin: 0 0 var(--crm-space-lg, 16px);
-        padding: var(--crm-space-md, 12px) var(--crm-space-lg, 16px);
-        border-radius: var(--crm-radius-md, 8px);
-        background: var(--crm-color-danger-container, #feded8);
-        color: var(--crm-color-danger, #ba0517);
+        gap: var(--crm-space-sm);
+        margin: 0 0 var(--crm-space-lg);
+        padding: var(--crm-space-md) var(--crm-space-lg);
+        border-radius: var(--crm-radius-md);
+        background: var(--crm-color-danger-container);
+        color: var(--crm-color-danger);
       }
 
       .detail-body {
-        padding: 0 0 var(--crm-space-xxl, 32px);
+        padding: 0 0 var(--crm-space-xxl);
         display: flex;
         flex-direction: column;
-        gap: var(--crm-space-lg, 16px);
+        gap: var(--crm-space-lg);
       }
 
       /* Card per §5.7: radius lg(20), surface, 1px line, shadow-card; title 16px / 700. */
       .detail-body mat-card {
-        background: var(--crm-color-surface, #fff);
-        border: 1px solid var(--crm-color-line, #e5e5e5);
-        border-radius: var(--crm-radius-lg, 20px);
-        box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+        background: var(--crm-color-surface);
+        border: 1px solid var(--crm-color-line);
+        border-radius: var(--crm-radius-lg);
+        box-shadow: var(--crm-shadow-card);
       }
 
       .detail-body mat-card-title {
-        font-size: var(--crm-font-size-xl, 1rem);
-        font-weight: var(--crm-font-weight-bold, 700);
+        font-size: var(--crm-font-size-xl);
+        font-weight: var(--crm-font-weight-bold);
         line-height: 1.25;
-        color: var(--crm-color-ink, #181818);
+        color: var(--crm-color-ink);
       }
 
       .ramp-feedback {
-        padding: var(--crm-space-lg, 16px);
-        border-radius: var(--crm-radius-md, 8px);
-        background: var(--crm-color-warning-container, #fef1cd);
-        color: var(--crm-color-warning-ink, #8c4b02);
+        padding: var(--crm-space-lg);
+        border-radius: var(--crm-radius-md);
+        background: var(--crm-color-warning-container);
+        color: var(--crm-color-warning-ink);
       }
 
       .ramp-feedback p {
-        margin: var(--crm-space-sm, 8px) 0 0;
+        margin: var(--crm-space-sm) 0 0;
       }
 
       .info-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--crm-space-md, 12px) var(--crm-space-xxl, 32px);
-        margin-top: var(--crm-space-lg, 16px);
+        gap: var(--crm-space-md) var(--crm-space-xxl);
+        margin-top: var(--crm-space-lg);
       }
 
       .info-item {
         display: flex;
         flex-direction: column;
-        gap: var(--crm-space-xxs, 2px);
+        gap: var(--crm-space-xxs);
         min-width: 0;
-        padding-bottom: var(--crm-space-xs, 4px);
-        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+        padding-bottom: var(--crm-space-xs);
+        border-bottom: 1px solid var(--crm-color-line);
       }
 
       .info-item.full-width {
@@ -883,14 +883,14 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .label {
-        font-size: var(--crm-font-size-xs, 0.75rem);
+        font-size: var(--crm-font-size-xs);
         line-height: 1.25;
-        color: var(--crm-color-muted, #5c5c5c);
+        color: var(--crm-color-muted);
       }
 
       .value {
-        font-size: var(--crm-font-size-md, 0.875rem);
-        color: var(--crm-color-ink, #181818);
+        font-size: var(--crm-font-size-md);
+        color: var(--crm-color-ink);
       }
 
       .quote-description {
@@ -898,12 +898,12 @@ function httpErrorMessage(err: unknown): string {
       }
 
       .empty-lines {
-        margin: var(--crm-space-lg, 16px) 0 0;
-        color: var(--crm-color-muted, #5c5c5c);
+        margin: var(--crm-space-lg) 0 0;
+        color: var(--crm-color-muted);
       }
 
       .line-table {
-        margin-top: var(--crm-space-md, 12px);
+        margin-top: var(--crm-space-md);
         display: flex;
         flex-direction: column;
       }
@@ -912,13 +912,13 @@ function httpErrorMessage(err: unknown): string {
       .line-row {
         display: grid;
         grid-template-columns: 1.2fr 1.2fr 0.6fr 1fr 1fr 1fr 0.8fr 1.2fr;
-        gap: var(--crm-space-sm, 8px);
+        gap: var(--crm-space-sm);
         align-items: center;
         min-height: 36px;
-        padding: var(--crm-space-xs, 4px) var(--crm-space-sm, 8px);
-        font-size: var(--crm-font-size-sm, 0.8125rem);
-        color: var(--crm-color-ink, #181818);
-        border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
+        padding: var(--crm-space-xs) var(--crm-space-sm);
+        font-size: var(--crm-font-size-sm);
+        color: var(--crm-color-ink);
+        border-bottom: 1px solid var(--crm-color-line);
       }
 
       .line-row.with-select {
@@ -934,11 +934,11 @@ function httpErrorMessage(err: unknown): string {
       .bulk-actions {
         display: flex;
         align-items: center;
-        gap: var(--crm-space-md, 12px);
-        margin-top: var(--crm-space-md, 12px);
-        padding: var(--crm-space-sm, 8px);
-        color: var(--crm-color-muted, #5c5c5c);
-        font-size: var(--crm-font-size-sm, 0.8125rem);
+        gap: var(--crm-space-md);
+        margin-top: var(--crm-space-md);
+        padding: var(--crm-space-sm);
+        color: var(--crm-color-muted);
+        font-size: var(--crm-font-size-sm);
       }
 
       .quote-tabs {
@@ -948,8 +948,8 @@ function httpErrorMessage(err: unknown): string {
       .tab-panel {
         display: flex;
         flex-direction: column;
-        gap: var(--crm-space-lg, 16px);
-        padding: var(--crm-space-lg, 16px) 0;
+        gap: var(--crm-space-lg);
+        padding: var(--crm-space-lg) 0;
       }
 
       /* Header band (§5.4): 32px, neutral-container fill, 12px / 600 muted. */
@@ -957,21 +957,21 @@ function httpErrorMessage(err: unknown): string {
         min-height: 32px;
         padding-top: 0;
         padding-bottom: 0;
-        font-size: var(--crm-font-size-xs, 0.75rem);
-        font-weight: var(--crm-font-weight-semibold, 600);
-        color: var(--crm-color-muted, #5c5c5c);
-        background: var(--crm-color-neutral-container, #f3f3f3);
+        font-size: var(--crm-font-size-xs);
+        font-weight: var(--crm-font-weight-semibold);
+        color: var(--crm-color-muted);
+        background: var(--crm-color-neutral-container);
       }
 
       .line-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--crm-space-xs, 4px);
+        gap: var(--crm-space-xs);
         align-items: center;
       }
 
       .muted {
-        color: var(--crm-color-muted, #5c5c5c);
+        color: var(--crm-color-muted);
       }
 
       .edit-field {
@@ -985,9 +985,9 @@ function httpErrorMessage(err: unknown): string {
       .line-form {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--crm-space-md, 12px);
+        gap: var(--crm-space-md);
         align-items: flex-start;
-        margin-top: var(--crm-space-sm, 8px);
+        margin-top: var(--crm-space-sm);
       }
 
       .line-form mat-form-field {
@@ -1005,8 +1005,8 @@ function httpErrorMessage(err: unknown): string {
 
       .clone-note {
         margin: 0;
-        font-size: var(--crm-font-size-sm, 0.8125rem);
-        color: var(--crm-color-muted, #5c5c5c);
+        font-size: var(--crm-font-size-sm);
+        color: var(--crm-color-muted);
         line-height: 1.5;
       }
 
@@ -1016,7 +1016,7 @@ function httpErrorMessage(err: unknown): string {
         }
 
         .detail-body {
-          padding: 0 0 var(--crm-space-xl, 24px);
+          padding: 0 0 var(--crm-space-xl);
         }
 
         .info-grid {
@@ -1109,7 +1109,7 @@ export class QuotesDetailComponent {
 
   /** Reload when route `:id` changes (e.g. after clone navigation). */
   private readonly loadOnIdChange = effect(() => {
-    const _id = this.id();
+    this.id();
     untracked(() => {
       this.tierSuggestion.set(null);
       this.submitPromptOpen.set(false);

@@ -149,7 +149,9 @@ describe('RuleSetListComponent', () => {
     expect(alert?.textContent).toContain('Scoped list unavailable');
     expect(el.querySelector('app-empty-state')).toBeNull();
     listSpy.mockClear();
-    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    const retry = alert?.querySelector<HTMLButtonElement>('button');
+    assert.exists(retry);
+    retry.click();
     fixture.detectChanges();
 
     expect(el.querySelector('[role="alert"]')).toBeNull();

@@ -4,7 +4,6 @@ import {
   input,
   output,
   signal,
-  effect,
   DestroyRef,
   inject,
 } from '@angular/core';

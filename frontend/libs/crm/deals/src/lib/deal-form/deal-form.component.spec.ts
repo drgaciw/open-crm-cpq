@@ -87,8 +87,10 @@ describe('DealFormComponent amount validation (chaos)', () => {
   it('explains an invalid expected close date and enables Create again after correction', () => {
     component.form.patchValue({ name: 'Dated opportunity' });
     const host = fixture.nativeElement as HTMLElement;
-    const date = host.querySelector<HTMLInputElement>('input[formcontrolname="expectedCloseDate"]')!;
-    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const date = host.querySelector<HTMLInputElement>('input[formcontrolname="expectedCloseDate"]');
+    assert.exists(date);
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
 
     date.value = 'not-a-calendar-date';
     date.dispatchEvent(new Event('input'));
@@ -121,7 +123,8 @@ describe('DealFormComponent amount validation (chaos)', () => {
     component.form.patchValue({ name: 'Opportunity ready to save' });
     fixture.detectChanges();
 
-    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
     expect(submit.textContent?.trim()).toBe(label);
     expect(submit.disabled).toBe(false);
 
@@ -282,7 +285,8 @@ describe('DealFormComponent stale-record regression (C1)', () => {
     // Even if the user types a name, Submit stays disabled after the edit load failed
     fixture.componentInstance.form.controls['name'].setValue('Typed over failed load');
     fixture.detectChanges();
-    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
     expect(submit.disabled).toBe(true);
   });
 });

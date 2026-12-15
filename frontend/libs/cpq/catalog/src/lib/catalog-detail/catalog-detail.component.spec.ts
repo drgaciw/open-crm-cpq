@@ -765,13 +765,16 @@ describe('CatalogDetailComponent', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
-      return (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="options-heading"]')!;
+      const section = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('section[aria-labelledby="options-heading"]');
+      assert.exists(section);
+      return section;
     }
 
     it('names the pending read and holds Create until the actual result arrives', async () => {
       const pending = new Subject<ProductOptionGroupDto[]>();
       const section = await renderWithOptionRead(pending);
-      const add = section.querySelector<HTMLButtonElement>('button.create-group-btn')!;
+      const add = section.querySelector<HTMLButtonElement>('button.create-group-btn');
+      assert.exists(add);
       dialogOpen.mockReturnValue({ afterClosed: () => of(null) });
 
       expect.soft(section.querySelector('[role="progressbar"]')?.getAttribute('aria-label'))
@@ -949,7 +952,9 @@ describe('CatalogDetailComponent', () => {
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
-      return (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="attrs-heading"]')!;
+      const section = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('section[aria-labelledby="attrs-heading"]');
+      assert.exists(section);
+      return section;
     }
 
     it('names the progress indicator while reading attribute values', async () => {
@@ -1024,10 +1029,14 @@ describe('CatalogDetailComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    const form = compiled.querySelector('form.attr-form')!;
-    const button = form.querySelector('button')!;
-    const select = form.querySelector('mat-select')!;
-    const value = form.querySelector('input')!;
+    const form = compiled.querySelector('form.attr-form');
+    assert.exists(form);
+    const button = form.querySelector('button');
+    assert.exists(button);
+    const select = form.querySelector('mat-select');
+    assert.exists(select);
+    const value = form.querySelector('input');
+    assert.exists(value);
     component.attrForm.setValue({ attributeId: 9, value: 'draft' });
 
     component.onSetAttributeValue();

@@ -12,7 +12,6 @@ import { ProductService } from '../product.service';
 import { ProductCreateDialogComponent } from '../product-create-dialog/product-create-dialog.component';
 import { MOCK_CATALOG_PRODUCTS } from '../catalog.mock';
 import {
-  CATALOG_PRODUCT_TYPE_LABELS,
   CatalogProductType,
   PaginationMeta,
   ProductCategory,
@@ -351,7 +350,9 @@ describe('CatalogListComponent', () => {
     expect(alert?.textContent).toContain('Scoped list unavailable');
     expect(el.querySelector('app-empty-state')).toBeNull();
     listSpy.mockClear();
-    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    const retry = alert?.querySelector<HTMLButtonElement>('button');
+    assert.exists(retry);
+    retry.click();
     fixture.detectChanges();
 
     expect(el.querySelector('[role="alert"]')).toBeNull();

@@ -89,56 +89,29 @@ export function listViewMeta(count: number, sortedBy?: string): string {
     }
 
     .list-view {
-      background: var(--crm-color-surface, #fff);
-      border: 1px solid var(--crm-color-line, #e5e5e5);
-      border-radius: var(--crm-radius-lg, 20px);
-      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+      background: var(--crm-color-surface);
+      border: 1px solid var(--crm-color-line);
+      border-radius: var(--crm-radius-lg);
+      box-shadow: var(--crm-shadow-card);
       overflow: hidden;
-      font-family: var(--crm-font-family, inherit);
-      color: var(--crm-color-ink, #181818);
+      font-family: var(--crm-font-family);
+      color: var(--crm-color-ink);
     }
 
     .list-view-header {
       display: flex;
       align-items: flex-start;
-      gap: var(--crm-space-md, 12px);
-      padding: var(--crm-space-lg, 16px) var(--crm-space-lg, 16px) 0;
+      gap: var(--crm-space-md);
+      padding: var(--crm-space-lg) var(--crm-space-lg) 0;
     }
 
-    .list-view-icon {
-      flex: 0 0 auto;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 32px;
-      height: 32px;
-      border-radius: var(--crm-radius-md, 8px);
-      background: var(--crm-color-brand, #066afe);
-      color: var(--crm-color-on-brand, #fff);
-    }
-
-    .list-view-icon mat-icon {
-      width: 20px;
-      height: 20px;
-      font-size: 20px;
-      line-height: 20px;
-    }
-
-    .list-view-icon--contact { background: var(--crm-color-accent, #7526e3); }
-    .list-view-icon--lead { background: var(--crm-color-teal, #0b827c); }
-    .list-view-icon--opportunity { background: var(--crm-color-warning, #dd7a01); }
-    .list-view-icon--quote { background: var(--crm-color-info, #0b5cab); }
-    .list-view-icon--product { background: var(--crm-color-teal, #0b827c); }
-    .list-view-icon--price-book { background: var(--crm-color-neutral, #5c5c5c); }
-    .list-view-icon--product-bundle { background: var(--crm-color-accent, #7526e3); }
-
-    /* An explicit tone wins over the object color (declared after it, same specificity). */
-    .list-view-icon--tone-brand { background: var(--crm-color-brand, #066afe); }
-    .list-view-icon--tone-accent { background: var(--crm-color-accent, #7526e3); }
-    .list-view-icon--tone-teal { background: var(--crm-color-teal, #0b827c); }
-    .list-view-icon--tone-warning { background: var(--crm-color-warning, #dd7a01); }
-    .list-view-icon--tone-info { background: var(--crm-color-info, #0b5cab); }
-    .list-view-icon--tone-neutral { background: var(--crm-color-neutral, #5c5c5c); }
+    .list-view-icon--contact { background: var(--crm-color-accent); }
+    .list-view-icon--lead { background: var(--crm-color-teal); }
+    .list-view-icon--opportunity { background: var(--crm-color-warning); }
+    .list-view-icon--quote { background: var(--crm-color-info); }
+    .list-view-icon--product { background: var(--crm-color-teal); }
+    .list-view-icon--price-book { background: var(--crm-color-neutral); }
+    .list-view-icon--product-bundle { background: var(--crm-color-accent); }
 
     .list-view-heading {
       flex: 1 1 auto;
@@ -161,29 +134,29 @@ export function listViewMeta(count: number, sortedBy?: string): string {
 
     .list-view-heading ::ng-deep .page-header-content {
       align-items: center;
-      gap: var(--crm-space-md, 12px);
+      gap: var(--crm-space-md);
       flex-wrap: wrap;
     }
 
     .list-view-heading ::ng-deep .page-header-title {
       margin: 0;
-      font-size: var(--crm-font-size-title, 1.125rem);
-      font-weight: var(--crm-font-weight-bold, 700);
+      font-size: var(--crm-font-size-title);
+      font-weight: var(--crm-font-weight-bold);
       line-height: 1.25;
-      color: var(--crm-color-ink, #181818);
+      color: var(--crm-color-ink);
     }
 
     .list-view-heading ::ng-deep .page-header-subtitle {
-      margin: var(--crm-space-xxs, 2px) 0 0;
-      font-size: var(--crm-font-size-xs, 12px);
+      margin: var(--crm-space-xxs) 0 0;
+      font-size: var(--crm-font-size-xs);
       line-height: 1.4;
-      color: var(--crm-color-muted, #5c5c5c);
+      color: var(--crm-color-muted);
     }
 
     .list-view-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: var(--crm-space-sm, 8px);
+      gap: var(--crm-space-sm);
     }
 
     .list-view-actions:empty {
@@ -195,16 +168,16 @@ export function listViewMeta(count: number, sortedBy?: string): string {
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: var(--crm-space-sm, 8px) var(--crm-space-lg, 16px);
-      padding: var(--crm-space-sm, 8px) var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
-      padding-left: calc(var(--crm-space-lg, 16px) + 32px + var(--crm-space-md, 12px));
+      gap: var(--crm-space-sm) var(--crm-space-lg);
+      padding: var(--crm-space-sm) var(--crm-space-lg) var(--crm-space-md);
+      padding-left: calc(var(--crm-space-lg) + 32px + var(--crm-space-md));
     }
 
     .list-view-meta {
       margin: 0;
-      font-size: var(--crm-font-size-xs, 12px);
+      font-size: var(--crm-font-size-xs);
       line-height: 1.4;
-      color: var(--crm-color-muted, #5c5c5c);
+      color: var(--crm-color-muted);
     }
 
     .list-view-controls {
@@ -212,7 +185,7 @@ export function listViewMeta(count: number, sortedBy?: string): string {
       flex-wrap: wrap;
       align-items: center;
       justify-content: flex-end;
-      gap: var(--crm-space-sm, 8px);
+      gap: var(--crm-space-sm);
       flex: 1 1 320px;
     }
 
@@ -226,41 +199,41 @@ export function listViewMeta(count: number, sortedBy?: string): string {
 
     /* Status tabs as SLDS scoped tabs: grey tab bar, active tab is a white "folder" tab. */
     .list-view-tabs {
-      padding: 0 var(--crm-space-lg, 16px) var(--crm-space-md, 12px);
+      padding: 0 var(--crm-space-lg) var(--crm-space-md);
     }
 
     .list-view-tabs ::ng-deep .mat-mdc-tab-group {
       --mat-tab-container-height: 32px;
-      --mat-tab-label-text-size: var(--crm-font-size-sm, 13px);
-      --mat-tab-label-text-weight: var(--crm-font-weight-semibold, 600);
-      --mat-tab-active-label-text-color: var(--crm-color-ink, #181818);
-      --mat-tab-inactive-label-text-color: var(--crm-color-muted, #5c5c5c);
-      --mat-tab-inactive-hover-label-text-color: var(--crm-color-ink, #181818);
+      --mat-tab-label-text-size: var(--crm-font-size-sm);
+      --mat-tab-label-text-weight: var(--crm-font-weight-semibold);
+      --mat-tab-active-label-text-color: var(--crm-color-ink);
+      --mat-tab-inactive-label-text-color: var(--crm-color-muted);
+      --mat-tab-inactive-hover-label-text-color: var(--crm-color-ink);
       --mat-tab-active-indicator-height: 0;
       --mat-tab-divider-height: 0;
       margin: 0;
     }
 
     .list-view-tabs ::ng-deep .mat-mdc-tab-header {
-      background: var(--crm-color-neutral-container, #f3f3f3);
-      border: 1px solid var(--crm-color-line, #e5e5e5);
-      border-radius: var(--crm-radius-md, 8px);
+      background: var(--crm-color-neutral-container);
+      border: 1px solid var(--crm-color-line);
+      border-radius: var(--crm-radius-md);
       overflow: hidden;
     }
 
     .list-view-tabs ::ng-deep .mat-mdc-tab {
       min-width: 0;
-      padding: 0 var(--crm-space-lg, 16px);
-      border-right: 1px solid var(--crm-color-line, #e5e5e5);
+      padding: 0 var(--crm-space-lg);
+      border-right: 1px solid var(--crm-color-line);
     }
 
     .list-view-tabs ::ng-deep .mat-mdc-tab.mdc-tab--active {
-      background: var(--crm-color-surface, #fff);
-      box-shadow: inset 0 -2px 0 var(--crm-color-brand, #066afe);
+      background: var(--crm-color-surface);
+      box-shadow: inset 0 -2px 0 var(--crm-color-brand);
     }
 
     .list-view-tabs ::ng-deep .mat-mdc-tab:focus-visible {
-      outline: 3px solid var(--crm-focus-ring, #066afe);
+      outline: 3px solid var(--crm-focus-ring);
       outline-offset: -3px;
     }
 
@@ -278,7 +251,7 @@ export function listViewMeta(count: number, sortedBy?: string): string {
       }
 
       .list-view-toolbar {
-        padding-left: var(--crm-space-lg, 16px);
+        padding-left: var(--crm-space-lg);
       }
 
       .list-view-controls {

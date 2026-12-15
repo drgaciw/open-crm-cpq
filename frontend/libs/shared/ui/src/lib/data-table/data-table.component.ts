@@ -313,17 +313,17 @@ export class DataTableCellDefDirective {
     .data-table-container {
       position: relative;
       width: 100%;
-      background: var(--crm-color-surface, #fff);
-      border: 1px solid var(--crm-color-line, #e5e5e5);
-      border-radius: var(--crm-radius-lg, 20px);
-      box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
+      background: var(--crm-color-surface);
+      border: 1px solid var(--crm-color-line);
+      border-radius: var(--crm-radius-lg);
+      box-shadow: var(--crm-shadow-card);
       overflow: hidden;
-      font-family: var(--crm-font-family, inherit);
+      font-family: var(--crm-font-family);
     }
 
     :host-context(.list-view) .data-table-container {
       border: 0;
-      border-top: 1px solid var(--crm-color-line, #e5e5e5);
+      border-top: 1px solid var(--crm-color-line);
       border-radius: 0;
       box-shadow: none;
     }
@@ -331,7 +331,7 @@ export class DataTableCellDefDirective {
     .loading-overlay {
       position: absolute;
       inset: 0;
-      background: color-mix(in srgb, var(--crm-color-surface, #fff) 80%, transparent);
+      background: color-mix(in srgb, var(--crm-color-surface) 80%, transparent);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -344,50 +344,50 @@ export class DataTableCellDefDirective {
     }
 
     .table-wrapper[role='region']:focus-visible {
-      outline: 1px solid var(--crm-focus-ring, #066afe);
+      outline: 1px solid var(--crm-focus-ring);
       outline-offset: -3px;
-      box-shadow: inset var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
+      box-shadow: inset var(--crm-focus-ring-shadow);
     }
 
     table {
       width: 100%;
-      --mat-table-background-color: var(--crm-color-surface, #fff);
+      --mat-table-background-color: var(--crm-color-surface);
       --mat-table-header-container-height: 32px;
-      --mat-table-header-headline-color: var(--crm-color-muted, #5c5c5c);
-      --mat-table-header-headline-size: var(--crm-font-size-xs, 12px);
-      --mat-table-header-headline-weight: var(--crm-font-weight-semibold, 600);
+      --mat-table-header-headline-color: var(--crm-color-muted);
+      --mat-table-header-headline-size: var(--crm-font-size-xs);
+      --mat-table-header-headline-weight: var(--crm-font-weight-semibold);
       --mat-table-header-headline-tracking: 0;
       --mat-table-row-item-container-height: 36px;
-      --mat-table-row-item-label-text-color: var(--crm-color-ink, #181818);
-      --mat-table-row-item-label-text-size: var(--crm-font-size-sm, 13px);
+      --mat-table-row-item-label-text-color: var(--crm-color-ink);
+      --mat-table-row-item-label-text-size: var(--crm-font-size-sm);
       --mat-table-row-item-label-text-tracking: 0;
-      --mat-table-row-item-outline-color: var(--crm-color-line, #e5e5e5);
+      --mat-table-row-item-outline-color: var(--crm-color-line);
       --mat-table-row-item-outline-width: 1px;
     }
 
     th.mat-mdc-header-cell {
-      background: var(--crm-color-neutral-container, #f3f3f3);
+      background: var(--crm-color-neutral-container);
       white-space: nowrap;
     }
 
     th.mat-mdc-header-cell + th.mat-mdc-header-cell {
-      box-shadow: inset 1px 0 0 var(--crm-color-line, #e5e5e5);
+      box-shadow: inset 1px 0 0 var(--crm-color-line);
     }
 
     th.mat-mdc-header-cell,
     td.mat-mdc-cell {
-      padding-left: var(--crm-space-sm, 8px);
-      padding-right: var(--crm-space-sm, 8px);
+      padding-left: var(--crm-space-sm);
+      padding-right: var(--crm-space-sm);
     }
 
     th.mat-mdc-header-cell:first-of-type,
     td.mat-mdc-cell:first-of-type {
-      padding-left: var(--crm-space-lg, 16px);
+      padding-left: var(--crm-space-lg);
     }
 
     th.mat-mdc-header-cell:last-of-type,
     td.mat-mdc-cell:last-of-type {
-      padding-right: var(--crm-space-lg, 16px);
+      padding-right: var(--crm-space-lg);
     }
 
     .table-row {
@@ -395,7 +395,7 @@ export class DataTableCellDefDirective {
     }
 
     .table-row:hover {
-      background-color: var(--crm-color-neutral-container, #f3f3f3);
+      background-color: var(--crm-color-neutral-container);
     }
 
     .table-row.clickable {
@@ -403,18 +403,18 @@ export class DataTableCellDefDirective {
     }
 
     td.data-table-cell--primary {
-      color: var(--crm-color-brand, #066afe);
+      color: var(--crm-color-brand);
     }
 
     .table-row.clickable:hover td.data-table-cell--primary {
-      color: var(--crm-color-brand-strong, #0250d9);
+      color: var(--crm-color-brand-strong);
       text-decoration: underline;
     }
 
     .table-row.clickable:focus-visible {
-      outline: 1px solid var(--crm-focus-ring, #066afe);
+      outline: 1px solid var(--crm-focus-ring);
       outline-offset: -3px;
-      box-shadow: inset var(--crm-focus-ring-shadow, 0 0 0 3px rgba(6, 106, 254, 0.4));
+      box-shadow: inset var(--crm-focus-ring-shadow);
     }
 
     .select-cell {
@@ -432,16 +432,16 @@ export class DataTableCellDefDirective {
       width: 32px;
       height: 32px;
       padding: 4px;
-      color: var(--crm-color-muted, #5c5c5c);
+      color: var(--crm-color-muted);
     }
 
     .danger-action {
-      color: var(--crm-color-danger, #ba0517);
+      color: var(--crm-color-danger);
     }
 
     .empty-state-cell {
       text-align: center;
-      padding: var(--crm-space-xl, 24px) var(--crm-space-lg, 16px);
+      padding: var(--crm-space-xl) var(--crm-space-lg);
     }
 
     .empty-state {
@@ -452,29 +452,29 @@ export class DataTableCellDefDirective {
     }
 
     .empty-state-text {
-      color: var(--crm-color-muted, #5c5c5c);
-      font-size: var(--crm-font-size-sm, 13px);
+      color: var(--crm-color-muted);
+      font-size: var(--crm-font-size-sm);
       margin: 0;
     }
 
     .data-table-paginator {
       --mat-paginator-container-size: 40px;
-      --mat-paginator-container-background-color: var(--crm-color-surface, #fff);
-      --mat-paginator-container-text-color: var(--crm-color-muted, #5c5c5c);
-      --mat-paginator-container-text-size: var(--crm-font-size-xs, 12px);
-      --mat-paginator-select-trigger-text-size: var(--crm-font-size-xs, 12px);
+      --mat-paginator-container-background-color: var(--crm-color-surface);
+      --mat-paginator-container-text-color: var(--crm-color-muted);
+      --mat-paginator-container-text-size: var(--crm-font-size-xs);
+      --mat-paginator-select-trigger-text-size: var(--crm-font-size-xs);
       --mat-paginator-form-field-container-height: 32px;
       --mat-paginator-form-field-container-vertical-padding: 4px;
       --mat-paginator-touch-target-display: none;
-      --mat-paginator-enabled-icon-color: var(--crm-color-muted, #5c5c5c);
-      --mat-paginator-disabled-icon-color: var(--crm-color-line-strong, #c9c9c9);
+      --mat-paginator-enabled-icon-color: var(--crm-color-muted);
+      --mat-paginator-disabled-icon-color: var(--crm-color-line-strong);
       display: block;
-      border-top: 1px solid var(--crm-color-line, #e5e5e5);
+      border-top: 1px solid var(--crm-color-line);
     }
 
     .data-table-paginator ::ng-deep .mat-mdc-paginator-container {
       justify-content: flex-end;
-      padding: 0 var(--crm-space-sm, 8px);
+      padding: 0 var(--crm-space-sm);
       min-height: 40px;
     }
 

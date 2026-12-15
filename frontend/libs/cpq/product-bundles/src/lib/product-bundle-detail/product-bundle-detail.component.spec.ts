@@ -289,8 +289,16 @@ describe('ProductBundleDetailComponent', () => {
       fixture.detectChanges();
 
       const host = fixture.nativeElement as HTMLElement;
-      const toggle = (label: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Toggle ${label}"]`)!;
-      const branch = (label: string) => toggle(label).closest('[role="treeitem"]')!;
+      const toggle = (label: string) => {
+        const control = host.querySelector<HTMLButtonElement>(`[aria-label="Toggle ${label}"]`);
+        assert.exists(control);
+        return control;
+      };
+      const branch = (label: string) => {
+        const item = toggle(label).closest('[role="treeitem"]');
+        assert.exists(item);
+        return item;
+      };
       for (const label of [original.name, 'Required options', 'Optional options']) {
         toggle(label).click();
         fixture.detectChanges();

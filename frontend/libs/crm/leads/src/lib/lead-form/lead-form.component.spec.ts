@@ -240,7 +240,8 @@ describe('LeadFormComponent stale-record regression (C1)', () => {
 
     fixture.componentInstance.form.controls['title'].setValue('Typed over failed load');
     fixture.detectChanges();
-    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
     expect(submit.disabled).toBe(true);
   });
 });

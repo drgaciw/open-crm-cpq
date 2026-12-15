@@ -264,7 +264,8 @@ describe('ContactFormComponent stale-record regression (C1)', () => {
 
     fixture.componentInstance.form.patchValue({ firstName: 'Grace', lastName: 'Hopper' });
     fixture.detectChanges();
-    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const submit = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[type="submit"]');
+    assert.exists(submit);
     expect(submit.disabled).toBe(true);
   });
 });

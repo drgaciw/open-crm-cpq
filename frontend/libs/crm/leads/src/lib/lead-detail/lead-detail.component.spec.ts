@@ -76,8 +76,12 @@ describe('LeadDetailComponent status', () => {
     const send = vi.fn(() => pending);
     const fixture = await render(status, { [serviceAction]: send }, 'Owned reason');
     const el = fixture.nativeElement as HTMLElement;
-    const button = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>('.action-bar button'))
-      .find((control) => control.textContent?.trim().endsWith(name))!;
+    const button = (name: string) => {
+      const control = Array.from(el.querySelectorAll<HTMLButtonElement>('.action-bar button'))
+        .find((control) => control.textContent?.trim().endsWith(name));
+      assert.exists(control);
+      return control;
+    };
 
     button(action).click();
     fixture.detectChanges();
@@ -144,7 +148,8 @@ describe('LeadDetailComponent status', () => {
       .find((b) => b.textContent?.trim() === name);
     panelButton('Override')?.click();
     fixture.detectChanges();
-    const reason = el.querySelector<HTMLInputElement>('[data-testid="advisory-override-reason"]')!;
+    const reason = el.querySelector<HTMLInputElement>('[data-testid="advisory-override-reason"]');
+    assert.exists(reason);
     reason.value = 'Champion left the account';
     reason.dispatchEvent(new Event('input'));
     fixture.detectChanges();

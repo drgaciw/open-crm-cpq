@@ -33,7 +33,7 @@ export class CurrencyFormatPipe implements PipeTransform {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       }).format(value);
-    } catch (error) {
+    } catch {
       // Fallback to basic formatting if Intl fails
       return `${value.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
     }

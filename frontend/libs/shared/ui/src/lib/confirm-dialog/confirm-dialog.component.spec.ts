@@ -89,6 +89,7 @@ describe('ConfirmDialogComponent', () => {
 
   it('should apply confirm button color from data', () => {
     const confirmButton = component.nativeElement.querySelector('.confirm-button');
+    expect(confirmButton).toBeTruthy();
     expect(component.componentInstance['data'].confirmColor || 'primary').toBe('primary');
   });
 
@@ -113,6 +114,7 @@ describe('ConfirmDialogComponent', () => {
     component.detectChanges();
 
     const confirmButton = component.nativeElement.querySelector('.confirm-button');
+    expect(confirmButton).toBeTruthy();
     expect(component.componentInstance['data'].confirmColor).toBe('warn');
   });
 

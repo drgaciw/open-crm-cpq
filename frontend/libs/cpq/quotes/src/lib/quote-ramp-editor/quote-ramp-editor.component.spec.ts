@@ -294,13 +294,14 @@ describe('QuoteRampEditorComponent', () => {
     fixture.detectChanges();
 
     const firstBasis = (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLElement>('mat-select[formcontrolname="priceBasis"]')!;
+      .querySelector<HTMLElement>('mat-select[formcontrolname="priceBasis"]');
+    assert.exists(firstBasis);
     firstBasis.click();
     fixture.detectChanges();
     const option = Array.from(document.querySelectorAll<HTMLElement>('mat-option'))
       .find((node) => node.textContent?.trim() === nextLabel);
-    expect(option).toBeDefined();
-    option!.click();
+    assert.exists(option);
+    option.click();
     fixture.detectChanges();
     const [first, other] = component.form.controls.steps.controls;
     first.controls[nextControl].setValue(entered);
@@ -459,7 +460,8 @@ describe('QuoteRampEditorComponent', () => {
     component.form.controls.escalator.patchValue({ startPrice: 24, amount: 5, everyMonths: 5 });
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    const button = host.querySelector<HTMLButtonElement>('[data-testid="expand-escalator"]')!;
+    const button = host.querySelector<HTMLButtonElement>('[data-testid="expand-escalator"]');
+    assert.exists(button);
 
     button.click();
     fixture.detectChanges();

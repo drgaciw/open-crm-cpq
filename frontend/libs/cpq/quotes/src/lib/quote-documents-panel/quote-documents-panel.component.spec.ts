@@ -156,7 +156,9 @@ describe('QuoteDocumentsPanelComponent', () => {
     expect(el.querySelector('.empty-docs')).toBeNull();
     expect(el.querySelector('[role="table"]')).toBeNull();
     listDocumentsSpy.mockClear();
-    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    const retry = alert?.querySelector<HTMLButtonElement>('button');
+    assert.exists(retry);
+    retry.click();
     fixture.detectChanges();
 
     expect(el.querySelector('[role="alert"]')).toBeNull();
