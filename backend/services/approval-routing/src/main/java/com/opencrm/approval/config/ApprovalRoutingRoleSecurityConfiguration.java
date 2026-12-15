@@ -96,6 +96,11 @@ class ApprovalRoutingRoleSecurityConfiguration {
                         "/api/v1/approvals/*/comments", "/api/v1/approvals/*/approve",
                         "/api/v1/approvals/*/reject", "/api/v1/approvals/*/escalate")
                 .hasAnyAuthority(tiers)
+                // Only the allowlisted quote service may ask for a pool decision, with its own app token.
+                .requestMatchers(HttpMethod.POST, "/api/v1/approvals/internal/pool-evaluation")
+                .access((authentication, _) -> new AuthorizationDecision(
+                        isInternalServiceCaller(authentication.get(), internalAuthority)
+                                && submitters.permits(authentication.get())))
                 // internal approval reference verification (DRG-1007): Internal.Invoke app-only service tokens only
                 .requestMatchers(HttpMethod.GET, "/api/v1/approvals/internal/verify")
                 .access((authentication, _) -> new AuthorizationDecision(

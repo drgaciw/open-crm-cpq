@@ -1,6 +1,9 @@
 package com.opencrm.quote.approval;
 
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
+import com.opencrm.quote.client.RoutingMatrixSubmitRequest;
+import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
 import com.opencrm.quote.quote.Quote;
@@ -211,6 +214,52 @@ class ApprovalPolicyGateTest {
                 org.mockito.ArgumentCaptor.forClass(RoutingApprovalSubmitRequest.class);
         verify(approvalRoutingClient).submit(sent.capture());
         assertThat(sent.getValue().getTier()).isEqualTo("SALES_VP");
+    }
+
+    @Test
+    void singleSubmissionCannotSkipPoolUnionOrInventAReviewerForACleanQuote() {
+        var quote = draft();
+        quote.setPoolVersion("v1");
+        quote.setApprovalTier("CFO");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "PASS", 0L, List.of()));
+        var pricing = org.mockito.Mockito.mock(QuotePoolPricing.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(approvalService, "poolPricing", pricing);
+        var mixed = new RoutingMatrixSubmitRequest.PoolFacts("PENDING", "CFO", List.of("MARGIN_GUIDANCE_BREACH"));
+        var clean = new RoutingMatrixSubmitRequest.PoolFacts("APPROVED", null, List.of("NO_CONTRACT"));
+        when(pricing.verifySubmission(quote))
+                .thenReturn(new QuotePoolPricing.Review(mixed, List.of("DEAL_DESK", "CFO")))
+                .thenReturn(new QuotePoolPricing.Review(clean, List.of()));
+        assertThatThrownBy(() -> approvalService.submitForApproval(42L, command()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("POOL_MATRIX_REQUIRED"));
+        quote.setApprovalTier(null);
+        assertThatThrownBy(() -> approvalService.submitForApproval(42L, command()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("APPROVAL_NOT_REQUIRED"));
+        verify(approvalRoutingClient, never()).submit(any());
+        verify(quoteRepository, never()).save(any());
+    }
+
+    @Test
+    void poolGuidanceSubmitsAtTheReplayedTierRegardlessOfSellerInput() {
+        var quote = draft();
+        quote.setPoolVersion("v1");
+        quote.setApprovalTier("DEAL_DESK");
+        when(quoteRepository.findByIdAndDeletedFalse(42L)).thenReturn(Optional.of(quote));
+        when(quotePolicyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "PASS", 0L, List.of()));
+        var pricing = org.mockito.Mockito.mock(QuotePoolPricing.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(approvalService, "poolPricing", pricing);
+        var facts = new RoutingMatrixSubmitRequest.PoolFacts("APPROVED", null, List.of("MARGIN_GUIDANCE_BREACH"));
+        when(pricing.verifySubmission(quote)).thenReturn(new QuotePoolPricing.Review(facts, List.of("DEAL_DESK")));
+        when(approvalRoutingClient.submit(any())).thenReturn(pending());
+        when(approvalRoutingClient.getById(9001L)).thenReturn(pending());
+        approvalService.submitForApproval(42L, ApprovalSubmitRequest.builder()
+                .tier(ApprovalTier.CFO).expectedVersion(0L).build());
+        var sent = org.mockito.ArgumentCaptor.forClass(RoutingApprovalSubmitRequest.class);
+        verify(approvalRoutingClient).submit(sent.capture());
+        assertThat(sent.getValue().getTier()).isEqualTo("DEAL_DESK");
+        assertThat(quote.getStatus()).isEqualTo(QuoteStatus.PENDING_APPROVAL);
     }
 
     private static Quote draft() {

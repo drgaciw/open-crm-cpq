@@ -83,6 +83,11 @@ class QuantityPoolingTest {
                 .priceBookId(7L).priceBookCurrency("USD").entries(entries).build());
         product("A", "SEAT", "10");
         product("B", "SEAT", "10");
+        when(costs.find(anyString(), any(), any())).thenAnswer(call -> {
+            String sku = call.getArgument(0);
+            return Optional.of(new UnitCost(sku, products.get(sku).getUnitOfMeasure(), decimal("5"),
+                    "USD", JAN, 1, Map.of()));
+        });
         when(procedures.get("standard", 3)).thenReturn(new PricingProcedureDto(1L, "uuid", "standard", 3,
                 "standard", List.of(LIST_PRICE, CONTRACTED_PRICE, TIER_VOLUME, ADJUSTMENTS, MARGIN_GUIDANCE),
                 ProcedureStatus.RELEASED, JAN.atStartOfDay().toInstant(java.time.ZoneOffset.UTC)));
@@ -489,7 +494,9 @@ class QuantityPoolingTest {
         assertThat(line.getUnitPrice()).isEqualByComparingTo("78.66");
         assertThat(line.getPool().erosion()).isEqualByComparingTo(".2134");
         assertThat(line.getPool().reasons()).contains("DISCOUNT_CEILING");
-        assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
+        assertThat(result.getExplanationCodes()).containsOnlyOnce("DISCOUNT_CEILING");
+        assertThat(result.getApprovalTier()).isNull();
+        assertThat(result.getApprovalState()).isEqualTo("APPROVED");
     }
 
     @Test
@@ -511,9 +518,10 @@ class QuantityPoolingTest {
         product("A", "SEAT", "73.33");
         product("B", "SEAT", "200");
         schedule.minimumMargin(decimal(".25"));
+        doReturn(Optional.empty()).when(costs).find("A", JAN, JAN);
         var missing = price(a);
-        assertThat(missing.getApprovalState()).isEqualTo("PENDING");
-        assertThat(missing.getApprovalTier()).isEqualTo("DEAL_DESK");
+        assertThat(missing.getExplanationCodes()).contains("MARGIN_COST_MISSING");
+        assertThat(missing.getApprovalTier()).isNull();
         when(costs.find(any(), any(), any())).thenAnswer(call -> Optional.of(new UnitCost(call.getArgument(0),
                 "SEAT", decimal("55"), "USD", JAN, 1, Map.of())));
         assertThatThrownBy(() -> price(b, a)).isInstanceOf(BusinessException.class).hasMessageContaining("floor");
@@ -565,10 +573,23 @@ class QuantityPoolingTest {
                 "DISCRETIONARY_NOT_APPLICABLE");
         assertThat(evidence.erosion()).isNull();
         assertThat(evidence.discretionary()).isNull();
-        assertThat(result.getApprovalState()).isEqualTo("PENDING");
+        assertThat(result.getExplanationCodes()).contains("AGREEMENT_REVIEW");
+        assertThat(result.getApprovalState()).isEqualTo("APPROVED");
+        assertThat(result.getApprovalTier()).isNull();
     }
 
     @Test
+    void missingCostWithoutMinimumBlocksEvenWhenAnotherReasonWouldRequireReview() {
+        doReturn(Optional.empty()).when(costs).find("A", JAN, JAN);
+        schedule.ceiling(decimal(".05"));
+        assertThatThrownBy(() -> price(line("1", "A", 120))).isInstanceOfSatisfying(BusinessException.class, ex -> {
+            assertThat(ex.getStatus().value()).isEqualTo(422);
+            assertThat(ex.getErrorCode()).isEqualTo("POOL_MARGIN_COST_MISSING");
+        });
+    }
+
+    @Test
+    @DisplayName("A8 T19 reports guidance breach on final price for BC-04 to route")
     void a8_t19_configuredGuidanceRoutesFinalPriceToDealDeskWithoutAnAbsoluteBlock() {
         product("A", "SEAT", "100");
         contract("A", "deal", "73.33");
@@ -605,7 +626,9 @@ class QuantityPoolingTest {
                     var evidence = result.getLineResults().getFirst().getPool();
                     assertThat(evidence.scope()).isEqualTo(Scope.LINE);
                     assertThat(evidence.reasons()).contains("FINAL", "MARGIN_GUIDANCE_BREACH");
-                    assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
+                    assertThat(result.getExplanationCodes()).contains("MARGIN_GUIDANCE_BREACH");
+                    assertThat(result.getApprovalTier()).isNull();
+                    assertThat(result.getApprovalState()).isEqualTo("APPROVED");
                     assertThat(total(result)).isEqualByComparingTo("8799.60");
                 });
     }
