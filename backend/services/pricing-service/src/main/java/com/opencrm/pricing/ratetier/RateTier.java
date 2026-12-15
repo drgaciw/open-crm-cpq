@@ -47,7 +47,7 @@ public class RateTier {
     @Column(name = "unit_rate", nullable = false, updatable = false, precision = 19, scale = 4)
     private BigDecimal unitRate;
 
-    @Column(name = "flat_fee", nullable = false, updatable = false, precision = 19, scale = 2)
+    @Column(name = "flat_fee", nullable = false, updatable = false, precision = 21, scale = 4)
     @Builder.Default
     private BigDecimal flatFee = BigDecimal.ZERO.setScale(2);
 

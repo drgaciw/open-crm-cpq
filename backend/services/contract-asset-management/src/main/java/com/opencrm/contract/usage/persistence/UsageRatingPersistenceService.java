@@ -149,6 +149,7 @@ public class UsageRatingPersistenceService {
                 + ";amount=" + result.ratedAmount().toPlainString()
                 + ";currency=" + result.currencyCode()
                 + ";schedule=" + result.rateScheduleUuid() + "@v" + result.rateScheduleVersion()
+                + ";roundingPolicy=" + result.roundingPolicyVersion()
                 + ";traceDigest=" + result.traceDigest();
 
         AuditEntryDto auditEntry = auditTrailService.append(new AppendAuditEntryCommand(
@@ -177,6 +178,7 @@ public class UsageRatingPersistenceService {
                 .tierModel(result.tierModel())
                 .rateScheduleUuid(result.rateScheduleUuid())
                 .rateScheduleVersion(result.rateScheduleVersion())
+                .roundingPolicyVersion(result.roundingPolicyVersion())
                 .frozen(true)
                 .traceDigest(result.traceDigest())
                 .auditEntryHash(auditEntry.getEntryHash())
@@ -469,7 +471,10 @@ public class UsageRatingPersistenceService {
                 entity.getTraceDigest(),
                 entity.getAuditEntryHash(),
                 entity.getRatedAt(),
-                entity.getRatedBy());
+                entity.getRatedBy(),
+                entity.getRoundingPolicyVersion() == null
+                        ? UsagePeriodRateCalculator.DEFAULT_ROUNDING_POLICY_VERSION
+                        : entity.getRoundingPolicyVersion());
     }
 
     private static CapacityTrueUpAssessmentDto toTrueUpDto(CapacityTrueUpAssessment entity) {

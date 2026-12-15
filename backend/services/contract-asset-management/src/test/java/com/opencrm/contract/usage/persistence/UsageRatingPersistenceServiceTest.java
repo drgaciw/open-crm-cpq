@@ -19,6 +19,7 @@ import com.opencrm.contract.usage.rating.TrueDownRule;
 import com.opencrm.contract.usage.rating.TrueUpOutcome;
 import com.opencrm.contract.usage.rating.TrueUpPolicyRule;
 import com.opencrm.contract.usage.rating.TrueUpPolicyScope;
+import com.opencrm.contract.usage.rating.UsagePeriodRateCalculator;
 import com.opencrm.contract.usage.rating.UsageRatingException;
 import com.opencrm.contract.usage.rating.UsageTierModel;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -318,6 +320,72 @@ class UsageRatingPersistenceServiceTest {
 
         assertThatThrownBy(() -> service.getRatedPeriod(TENANT_A, id))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("W66.1: ratePeriod persists v2 lossless KWD 12.346, replays persisted legacy v1 KWD at scale-2, and rejects unsupported v3/v2-XAU before DB write")
+    void ratePeriodPersistsV2RoundingReplaysLegacyV1KwdAndRejectsUnsupportedCombos() {
+        LocalDate start = LocalDate.of(2026, 6, 1);
+        LocalDate end = LocalDate.of(2026, 6, 30);
+
+        when(ratedRepo.findByTenantIdAndSubscriptionIdAndMetricCodeAndBillingPeriodStartAndBillingPeriodEnd(
+                TENANT_A, "SUB-KWD", "API_CALLS", start, end)).thenReturn(Optional.empty());
+        when(usageRepo.findByTenantIdAndSubscriptionIdAndMetricCodeAndWindowEndGreaterThanAndWindowStartLessThanOrderByWindowStartAscIdAsc(
+                eq(TENANT_A), eq("SUB-KWD"), eq("API_CALLS"), any(), any()))
+                .thenReturn(List.of(record("1", "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false)));
+        when(auditTrailService.append(any())).thenReturn(AuditEntryDto.builder().entryHash(AUDIT_HASH).build());
+        when(ratedRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        PinnedRateSchedule kwdV2 = new PinnedRateSchedule(
+                "sched-kwd-v2", 1, "API_CALLS", "KWD", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        RatedUsagePeriodDto kwdDto = service.ratePeriod(TENANT_A, "actor-admin",
+                new RateUsagePeriodRequest("SUB-KWD", "CTR-KWD", start, end, kwdV2, true));
+        assertThat(kwdDto.roundingPolicyVersion()).isEqualTo(UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        assertThat(kwdDto.ratedAmount()).isEqualTo(new BigDecimal("12.346"));
+        assertThat(kwdDto.ratedAmount().scale()).isEqualTo(3);
+
+        // Persisted legacy v1 KWD schedule replays signed scale-2 cleanly (12.35)
+        when(ratedRepo.findByTenantIdAndSubscriptionIdAndMetricCodeAndBillingPeriodStartAndBillingPeriodEnd(
+                TENANT_A, "SUB-LEGACY-KWD", "API_CALLS", start, end)).thenReturn(Optional.empty());
+        when(usageRepo.findByTenantIdAndSubscriptionIdAndMetricCodeAndWindowEndGreaterThanAndWindowStartLessThanOrderByWindowStartAscIdAsc(
+                eq(TENANT_A), eq("SUB-LEGACY-KWD"), eq("API_CALLS"), any(), any()))
+                .thenReturn(List.of(record("1", "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false)));
+        PinnedRateSchedule legacyKwdV1 = new PinnedRateSchedule(
+                "sched-kwd-v1", 1, "API_CALLS", "KWD", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V1);
+        RatedUsagePeriodDto legacyDto = service.ratePeriod(TENANT_A, "actor-admin",
+                new RateUsagePeriodRequest("SUB-LEGACY-KWD", "CTR-LEG", start, end, legacyKwdV1, true));
+        assertThat(legacyDto.roundingPolicyVersion()).isEqualTo(UsagePeriodRateCalculator.ROUNDING_POLICY_V1);
+        assertThat(legacyDto.ratedAmount()).isEqualTo(new BigDecimal("12.35"));
+        assertThat(legacyDto.ratedAmount().scale()).isEqualTo(2);
+
+        // Unsupported version (v3) and unsupported v2 currency (XAU) fail closed before persisting or auditing
+        when(ratedRepo.findByTenantIdAndSubscriptionIdAndMetricCodeAndBillingPeriodStartAndBillingPeriodEnd(
+                TENANT_A, "SUB-BAD", "API_CALLS", start, end)).thenReturn(Optional.empty());
+        when(usageRepo.findByTenantIdAndSubscriptionIdAndMetricCodeAndWindowEndGreaterThanAndWindowStartLessThanOrderByWindowStartAscIdAsc(
+                eq(TENANT_A), eq("SUB-BAD"), eq("API_CALLS"), any(), any()))
+                .thenReturn(List.of(record("1", "2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z", false)));
+        PinnedRateSchedule badVersion = new PinnedRateSchedule(
+                "sched-bad-v3", 1, "API_CALLS", "USD", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                "v3");
+        PinnedRateSchedule badXauV2 = new PinnedRateSchedule(
+                "sched-bad-xau", 1, "API_CALLS", "XAU", UsageTierModel.GRADUATED,
+                List.of(new PinnedRateTier(1, BigDecimal.ZERO, null, new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                UsagePeriodRateCalculator.ROUNDING_POLICY_V2);
+        for (PinnedRateSchedule invalid : List.of(badVersion, badXauV2)) {
+            assertThatThrownBy(() -> service.ratePeriod(TENANT_A, "actor-admin",
+                    new RateUsagePeriodRequest("SUB-BAD", "CTR-BAD", start, end, invalid, true)))
+                    .isInstanceOfSatisfying(UsageRatingException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo(UsageRatingException.INVALID_SCHEDULE);
+                    });
+        }
+        verify(ratedRepo, times(2)).saveAndFlush(any());
+        verify(auditTrailService, times(2)).append(any());
     }
 
     @Test
