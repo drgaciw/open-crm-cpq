@@ -139,8 +139,12 @@ public class OutcomeValidationService {
         List<OutcomeObservation> nonMediaMature = mature.stream()
                 .filter(o -> !o.modality().includesMediaOrDocument())
                 .toList();
+        boolean hasWinner = MODEL_CANDIDATE_WINS.equals(providerComparison.winnerDecisionCode());
+        List<OutcomeObservation> segmentEvidence = hasWinner
+                ? matchedWinnerEvidence(nonMediaMature, providerComparison.winner())
+                : nonMediaMature;
         List<SegmentComparisonResult> segmentResults = evaluateSegmentGuardrails(
-                nonMediaMature, request.segmentGuardrails());
+                segmentEvidence, request.segmentGuardrails());
 
         SegmentComparisonResult firstBreach = segmentResults.stream()
                 .filter(SegmentComparisonResult::guardrailBreached)
@@ -162,8 +166,8 @@ public class OutcomeValidationService {
         } else if (NO_MODEL_WINNER.equals(providerComparison.winnerDecisionCode())) {
             action = ProfileGuardrailAction.RETAIN_BASELINE;
             reasonCode = RETAIN_BASELINE_NO_IMPROVEMENT;
-        } else if (!MODEL_CANDIDATE_WINS.equals(providerComparison.winnerDecisionCode())
-                || lacksSegmentEvidence(nonMediaMature, request.segmentGuardrails(), providerComparison.winner())) {
+        } else if (!hasWinner
+                || lacksSegmentEvidence(segmentEvidence, request.segmentGuardrails(), providerComparison.winner())) {
             action = ProfileGuardrailAction.RETAIN_BASELINE;
             reasonCode = INSUFFICIENT_MATCHED_DATA;
         } else {
@@ -319,7 +323,8 @@ public class OutcomeValidationService {
                 .orElse(null);
 
         if (hasCompleteMatchedEvidence(baseline, matchedCaseIds.size())
-                && hasCompleteMatchedEvidence(bestModel, matchedCaseIds.size())) {
+                && hasCompleteMatchedEvidence(bestModel, matchedCaseIds.size())
+                && matchedWinnerEvidence(nonMediaRuns, bestModel.provider()).size() == 2L * matchedCaseIds.size()) {
             if (bestModel.accuracyRate().compareTo(baseline.accuracyRate()) > 0) {
                 winner = bestModel.provider();
                 winnerCode = MODEL_CANDIDATE_WINS;
@@ -348,6 +353,36 @@ public class OutcomeValidationService {
     private static boolean hasCompleteMatchedEvidence(ProviderMetricSummary summary, int caseCount) {
         return caseCount > 0 && summary != null && summary.sampleSize() == caseCount
                 && summary.evaluatedCount() == caseCount && summary.accuracyRate() != null;
+    }
+
+    private static List<OutcomeObservation> matchedWinnerEvidence(
+            List<OutcomeObservation> mature, EvaluationProvider candidate) {
+        Map<String, List<OutcomeObservation>> byCase = new LinkedHashMap<>();
+        Set<EvaluationProvider> providers = new LinkedHashSet<>();
+        for (OutcomeObservation observation : mature) {
+            providers.add(observation.provider());
+            byCase.computeIfAbsent(observation.caseId(), ignored -> new ArrayList<>()).add(observation);
+        }
+        List<OutcomeObservation> matched = new ArrayList<>();
+        for (List<OutcomeObservation> rows : byCase.values()) {
+            if (rows.stream().map(OutcomeObservation::provider).distinct().count() != providers.size()) {
+                continue;
+            }
+            var incumbents = rows.stream().filter(row -> row.provider() == EvaluationProvider.DETERMINISTIC_RULE).toList();
+            var candidates = rows.stream().filter(row -> row.provider() == candidate).toList();
+            if (incumbents.size() != 1 || candidates.size() != 1) {
+                continue;
+            }
+            var incumbent = incumbents.getFirst();
+            var contender = candidates.getFirst();
+            if (incumbent.businessOutcome() == contender.businessOutcome()
+                    && incumbent.segment() != null && !incumbent.segment().isBlank()
+                    && incumbent.segment().equalsIgnoreCase(contender.segment())) {
+                matched.add(incumbent);
+                matched.add(contender);
+            }
+        }
+        return matched;
     }
 
     private static boolean lacksSegmentEvidence(

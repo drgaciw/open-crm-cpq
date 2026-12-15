@@ -225,6 +225,25 @@ class OutcomeValidationServiceTest {
                         "deal-priority", "v3-candidate", "policy-prod-v2", "rev-lead-1", AS_OF,
                         observations, guardrails, false));
         assertThat(blockedExpansion.guardrailAction()).isEqualTo(ProfileGuardrailAction.EXPANSION_BLOCKED);
+
+        // A second model is perfect on Enterprise, but weaker overall than the winner.
+        // Pooling both models would pass a 0.70 floor and 0.30 maximum drift.
+        for (int i = 1; i <= 8; i++) {
+            observations.add(obs("smb-" + i, EvaluationProvider.GEMINI, InputModality.TEXT_ONLY, "SMB",
+                    i == 1, "0.50", false,
+                    ReviewerDisposition.ACCEPTED, "PURSUE", BusinessOutcome.WON, 40, 30, "0.03"));
+        }
+        for (int i = 1; i <= 4; i++) {
+            observations.add(obs("ent-" + i, EvaluationProvider.GEMINI, InputModality.TEXT_ONLY, "ENTERPRISE",
+                    true, "0.90", false,
+                    ReviewerDisposition.ACCEPTED, "PURSUE", BusinessOutcome.WON, 40, 30, "0.03"));
+        }
+        var masked = service.validate(TENANT, "rev-lead-1", new OutcomeValidationRequest(
+                "deal-priority", "v3-candidate", "policy-prod-v2", "rev-lead-1", AS_OF, observations,
+                List.of(new SegmentGuardrail("ENTERPRISE", new BigDecimal("0.70"), new BigDecimal("0.30"), 4)), true));
+        assertThat(masked.providerComparison().winner()).isEqualTo(EvaluationProvider.JEV);
+        assertThat(masked.guardrailAction()).isEqualTo(ProfileGuardrailAction.REVERTED);
+        assertThat(masked.immutableGuardrailAudit().segmentSampleSize()).isEqualTo(4);
     }
 
     @Test
@@ -325,8 +344,13 @@ class OutcomeValidationServiceTest {
         var immatureRule = obs("c1", EvaluationProvider.DETERMINISTIC_RULE, InputModality.TEXT_ONLY, "ENTERPRISE",
                 false, "0.15", false, ReviewerDisposition.DISMISSED, "DEFER", BusinessOutcome.WON, 5, 30, "0.00");
 
+        var conflictingLabel = obs("c1", EvaluationProvider.DETERMINISTIC_RULE, InputModality.TEXT_ONLY, "ENTERPRISE",
+                true, "0.95", false, ReviewerDisposition.ACCEPTED, "PURSUE", BusinessOutcome.LOST, 40, 30, "0.00");
+        var conflictingSegment = obs("c1", EvaluationProvider.DETERMINISTIC_RULE, InputModality.TEXT_ONLY, "SMB",
+                false, "0.15", false, ReviewerDisposition.DISMISSED, "DEFER", BusinessOutcome.WON, 40, 30, "0.00");
+
         for (List<OutcomeObservation> evidence : List.of(List.<OutcomeObservation>of(), List.of(model),
-                List.of(model, unmatchedRule), List.of(model, immatureRule), List.of(model, model, wrongRule))) {
+                List.of(model, conflictingLabel), List.of(model, conflictingSegment), List.of(model, unmatchedRule), List.of(model, immatureRule), List.of(model, model, wrongRule))) {
             var report = service.validate(TENANT, "reviewer-1", new OutcomeValidationRequest(
                     "deal-priority", "v2-jev", "rule-v1", "reviewer-1", AS_OF, evidence, List.of(), false));
             assertThat(report.guardrailAction()).isEqualTo(ProfileGuardrailAction.RETAIN_BASELINE);
