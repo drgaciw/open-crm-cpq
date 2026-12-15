@@ -22,24 +22,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 class RenewalUpliftCalculatorTest {
 
-    private final RenewalUpliftCalculator calculator = new RenewalUpliftCalculator();
+    private final RenewalUpliftCalculator calculator =
+            new RenewalUpliftCalculator(FakePricingResolveHttpServer.client(false));
 
     @Test
-    void defaultsToSameZeroPctContractedNetWhenNoPolicyExists() {
-        RenewalUpliftDecision decision = calculator.calculateForArr(
-                new BigDecimal("96000.005"), null, null, null);
-
-        assertThat(decision.priorArr()).isEqualByComparingTo("96000.01");
-        assertThat(decision.upliftedArr()).isEqualByComparingTo("96000.01");
-        assertThat(decision.upliftMode()).isEqualTo("SAME");
-        assertThat(decision.upliftPercentPoints()).isEqualByComparingTo("0.0000");
-        assertThat(decision.upliftPercentPoints().scale()).isEqualTo(4);
-        assertThat(decision.upliftBasis()).isEqualTo("CONTRACTED_NET");
-        assertThat(decision.upliftPrecedenceLevel()).isEqualTo("DEFAULT");
-        assertThat(decision.capApplied()).isFalse();
-        assertThat(decision.floorApplied()).isFalse();
-        assertThat(decision.renewalPolicyId()).isNull();
-        assertThat(decision.renewalPolicyVersion()).isNull();
+    void missingPolicyFailsClosedWithUnresolvedRenewalMode() {
+        assertThatThrownBy(() -> calculator.calculateForArr(
+                new BigDecimal("96000.005"), null, null, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_RENEWAL_MODE");
+                });
     }
 
     @Test

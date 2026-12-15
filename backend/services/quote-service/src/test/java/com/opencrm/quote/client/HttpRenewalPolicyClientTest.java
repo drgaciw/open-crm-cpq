@@ -93,4 +93,58 @@ class HttpRenewalPolicyClientTest {
                 .isInstanceOf(BusinessException.class);
         server.verify();
     }
+
+    @Test
+    void deserializesPartialNonModeRungsLockOverrideValidityDatesAndRejectsEmptyRung() {
+        UUID account = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        UUID agreement = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        UUID line = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var builder = RestClient.builder().baseUrl("http://cam.test");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://cam.test/internal/v1/renewal-policies?accountId=" + account
+                        + "&agreementId=" + agreement + "&lineId=" + line + "&asOf=2027-04-01"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":[
+                          {"id":"11111111-1111-1111-1111-111111111111","scopeKind":"CLAUSE","scopeRef":"%s",
+                           "policyVersion":2,"mode":"UPLIFT_PCT","basis":"EXIT_NET",
+                           "effectiveFrom":"2027-01-01","effectiveTo":"2027-12-31",
+                           "priceLockUntil":"2027-03-31","overrideUnitAmount":108.5000,"notBelowExitNet":true},
+                          {"id":"22222222-2222-2222-2222-222222222222","scopeKind":"LINE","scopeRef":"%s",
+                           "policyVersion":1,"upliftPercentPoints":7.0000},
+                          {"id":"33333333-3333-3333-3333-333333333333","scopeKind":"AGREEMENT","scopeRef":"%s",
+                           "policyVersion":1,"maxIncreasePct":5.0000,"retentionMarker":"priceLockUntil=2027-03-31"},
+                          {"id":"44444444-4444-4444-4444-444444444444","scopeKind":"RULES","scopeRef":null,
+                           "policyVersion":1,"upliftPercentPoints":4.0000,"retentionMarker":"RULE_DEFAULT"}
+                        ]}
+                        """.formatted(agreement, line, agreement), MediaType.APPLICATION_JSON));
+
+        var views = new HttpRenewalPolicyClient(builder.build())
+                .fetchRungs(account, agreement, line, LocalDate.of(2027, 4, 1));
+        assertThat(views).hasSize(4);
+        assertThat(views.get(0).priceLockUntil()).isEqualTo(LocalDate.of(2027, 3, 31));
+        assertThat(views.get(0).overrideUnitAmount()).isEqualByComparingTo("108.5000");
+        assertThat(views.get(0).notBelowExitNet()).isTrue();
+        assertThat(views.get(0).effectiveFrom()).isEqualTo(LocalDate.of(2027, 1, 1));
+        assertThat(views.get(0).effectiveTo()).isEqualTo(LocalDate.of(2027, 12, 31));
+        assertThat(views.get(1).mode()).isNull();
+        assertThat(views.get(1).upliftPercentPoints()).isEqualByComparingTo("7.0000");
+        assertThat(views.get(2).effectivePriceLockUntil()).isEqualTo(LocalDate.of(2027, 3, 31));
+        assertThat(views.get(3).scopeKind()).isEqualTo("RULES");
+        assertThat(views.get(3).scopeRef()).isNull();
+        server.verify();
+
+        // Empty rung with no policy facts at all fails closed
+        var emptyBuilder = RestClient.builder().baseUrl("http://cam.test");
+        var emptyServer = MockRestServiceServer.bindTo(emptyBuilder).build();
+        emptyServer.expect(requestTo(org.hamcrest.Matchers.containsString("/internal/v1/renewal-policies")))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":[{"id":"55555555-5555-5555-5555-555555555555",
+                        "scopeKind":"ACCOUNT","scopeRef":"cccccccc-cccc-cccc-cccc-cccccccccccc","policyVersion":1}]}
+                        """, MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> new HttpRenewalPolicyClient(emptyBuilder.build())
+                .fetchRungs(account, null, null, null))
+                .isInstanceOf(BusinessException.class);
+        emptyServer.verify();
+    }
 }

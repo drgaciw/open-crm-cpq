@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -28,7 +29,10 @@ public record RenewalResolveRequest(
         String productExternalId,
         String region,
         Long priceBookId,
-        String unitOfMeasure) {
+        String unitOfMeasure,
+        LocalDate effectiveOn,
+        Boolean upliftAlreadyApplied,
+        @DecimalMin("0") @Digits(integer = 18, fraction = 6) BigDecimal priorListUnit) {
 
     public RenewalResolveRequest(
             String currency,
@@ -37,7 +41,22 @@ public record RenewalResolveRequest(
             Integer termMonths,
             RenewalPriceAsOfPins pins,
             List<RenewalResolveRung> rungs) {
-        this(currency, exitNet, quantity, termMonths, pins, rungs, null, null, null, null);
+        this(currency, exitNet, quantity, termMonths, pins, rungs, null, null, null, null, null, null, null);
+    }
+
+    public RenewalResolveRequest(
+            String currency,
+            BigDecimal exitNet,
+            BigDecimal quantity,
+            Integer termMonths,
+            RenewalPriceAsOfPins pins,
+            List<RenewalResolveRung> rungs,
+            String productExternalId,
+            String region,
+            Long priceBookId,
+            String unitOfMeasure) {
+        this(currency, exitNet, quantity, termMonths, pins, rungs,
+                productExternalId, region, priceBookId, unitOfMeasure, null, null, null);
     }
 
     public RenewalUpliftRequest toUpliftRequest() {
@@ -46,6 +65,7 @@ public record RenewalResolveRequest(
                 : rungs.stream().map(renewalResolveRung -> renewalResolveRung.toRung()).toList();
         return new RenewalUpliftRequest(
                 currency, exitNet, quantity, termMonths, pins, mapped,
-                productExternalId, region, priceBookId, unitOfMeasure);
+                productExternalId, region, priceBookId, unitOfMeasure,
+                effectiveOn, upliftAlreadyApplied, priorListUnit);
     }
 }

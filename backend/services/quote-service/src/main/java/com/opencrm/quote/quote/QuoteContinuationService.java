@@ -12,6 +12,7 @@ import com.opencrm.quote.lineitem.*;
 import com.opencrm.quote.ramp.*;
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.PageRequest;
@@ -61,9 +62,20 @@ public class QuoteContinuationService {
     }
 
     @Autowired(required = false)
+    void setAssetRenewalClients(AssetReadClient assets, RenewalPolicyClient policies,
+                                ObjectProvider<RenewalResolveClient> renewalResolveProvider) {
+        setAssetRenewalClients(assets, policies,
+                renewalResolveProvider == null ? null : renewalResolveProvider.getIfAvailable());
+    }
+
     void setAssetRenewalClients(AssetReadClient assets, RenewalPolicyClient policies) {
+        setAssetRenewalClients(assets, policies, (RenewalResolveClient) null);
+    }
+
+    void setAssetRenewalClients(AssetReadClient assets, RenewalPolicyClient policies,
+                                RenewalResolveClient renewalResolve) {
         this.assetRenewals = new AssetRenewalDrafts(assets, policies, schedules, quotes, lines, numbers, mapper,
-                attacher, json, jdbc, actor);
+                attacher, json, jdbc, actor, renewalResolve);
     }
 
     /** Append-only commercial decision for a draft this service opened from renewal eligibility. */

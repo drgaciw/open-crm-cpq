@@ -37,7 +37,8 @@ public class RenewalResolveService {
             PriceBookAsOfClient client = priceBookAsOfClient == null ? null : priceBookAsOfClient.getIfAvailable();
             RenewalUpliftResult result = resolver.resolve(request.toUpliftRequest(), client);
             if (result.resolution() != RenewalUpliftResolution.PRICED
-                    && result.resolution() != RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT) {
+                    && result.resolution() != RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT
+                    && result.resolution() != RenewalUpliftResolution.START_FROM_SCRATCH) {
                 throw new BusinessException(
                         "Renewal price is unresolved",
                         HttpStatus.UNPROCESSABLE_CONTENT,

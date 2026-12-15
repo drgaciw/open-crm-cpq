@@ -7,6 +7,7 @@ import com.opencrm.quote.client.AssetReadClient;
 import com.opencrm.quote.client.InstalledAssetView;
 import com.opencrm.quote.client.RenewalPolicyClient;
 import com.opencrm.quote.client.RenewalPolicyView;
+import com.opencrm.quote.client.RenewalResolveClient;
 import com.opencrm.quote.client.SubscriptionScheduleClient;
 import com.opencrm.quote.client.SubscriptionScheduleView;
 import com.opencrm.quote.lineitem.LineItemCreateRequest;
@@ -21,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -41,6 +43,8 @@ final class AssetRenewalDrafts {
 
     static final String SOURCE_MODE = "FROM_ACTIVE_ASSETS";
     static final String DECISION_KIND = "RENEWAL_FROM_ACTIVE_ASSETS";
+    static final String START_FROM_SCRATCH_REQUIRES_SCRATCH_MODE = "START_FROM_SCRATCH_REQUIRES_SCRATCH_MODE";
+    static final String CONTRACTED_NET_PIN = "CONTRACTED_NET_PIN";
 
     private final AssetReadClient assets;
     private final RenewalPolicyClient policies;
@@ -53,11 +57,19 @@ final class AssetRenewalDrafts {
     private final ObjectMapper json;
     private final JdbcTemplate jdbc;
     private final CurrentActor actor;
+    private final RenewalResolveClient renewalResolve;
 
     AssetRenewalDrafts(AssetReadClient assets, RenewalPolicyClient policies, SubscriptionScheduleClient schedules,
                        QuoteRepository quotes, QuoteLineItemRepository lines, QuoteNumberGenerator numbers,
                        QuoteMapper mapper, RampScheduleAttacher attacher, ObjectMapper json, JdbcTemplate jdbc,
                        CurrentActor actor) {
+        this(assets, policies, schedules, quotes, lines, numbers, mapper, attacher, json, jdbc, actor, null);
+    }
+
+    AssetRenewalDrafts(AssetReadClient assets, RenewalPolicyClient policies, SubscriptionScheduleClient schedules,
+                       QuoteRepository quotes, QuoteLineItemRepository lines, QuoteNumberGenerator numbers,
+                       QuoteMapper mapper, RampScheduleAttacher attacher, ObjectMapper json, JdbcTemplate jdbc,
+                       CurrentActor actor, RenewalResolveClient renewalResolve) {
         this.assets = assets;
         this.policies = policies;
         this.schedules = schedules;
@@ -69,6 +81,7 @@ final class AssetRenewalDrafts {
         this.json = json;
         this.jdbc = jdbc;
         this.actor = actor;
+        this.renewalResolve = renewalResolve;
     }
 
     QuoteContinuationPolicy.Plan preview(QuoteContinuationRequest request) {
@@ -179,12 +192,15 @@ final class AssetRenewalDrafts {
             throw invalid("Target subscription has an inconsistent canonical contract line");
         }
         LocalDate asOf = schedule.getEndDate();
+        LocalDate renewalStart = request.getEffectiveDate() != null ? request.getEffectiveDate() : asOf.plusDays(1);
         UUID policyAccount = renewalPolicyAccount(request, schedule);
         UUID policyAgreement = request.getRenewalPolicyAgreementId();
         if (policyAccount == null && policyAgreement == null) {
             throw invalid("Renewal policy needs an account or agreement id");
         }
+        // Select active assets as of term end, but fetch renewal policies as of renewal start (e.g. March 31 -> April 1).
         List<SelectedAsset> selected = select(assets.installedBase(schedule.getCustomerId(), asOf), schedule, request);
+        RenewalResolveClient resolveClient = this.renewalResolve;
         Map<String, List<RenewalPolicyView>> rungsByLine = new HashMap<>();
         List<PricedLine> pricedLines = new ArrayList<>();
         List<QuoteContinuationPolicy.Period> periods = new ArrayList<>();
@@ -195,28 +211,97 @@ final class AssetRenewalDrafts {
             UUID canonicalLineId = Boolean.TRUE.equals(schedule.getCanonicalLinkageVerified())
                     ? source.getCanonicalContractLineId() : null;
             UUID lineKey = canonicalLineId == null ? uuidOrNull(asset.contractLineId()) : canonicalLineId;
-            String cacheKey = String.valueOf(policyAccount) + "|" + policyAgreement + "|" + lineKey;
+            String cacheKey = String.valueOf(policyAccount) + "|" + policyAgreement + "|" + lineKey + "|" + renewalStart;
             List<RenewalPolicyView> rungs = rungsByLine.computeIfAbsent(cacheKey,
-                    _ -> policies.fetchRungs(policyAccount, policyAgreement, lineKey, asOf));
-            RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy resolvedPolicy =
-                    RenewalPolicyFiveRungResolver.resolve(rungs);
-            BigDecimal uplift = RenewalPolicyFiveRungResolver.upliftFor(resolvedPolicy);
-            requireLocalPolicySupport(resolvedPolicy);
+                    _ -> policies.fetchRungs(policyAccount, policyAgreement, lineKey, renewalStart));
             int quantity = wholeQuantity(asset);
-            QuoteContinuationRequest lineRequest = QuoteContinuationRequest.builder()
-                    .operation(QuoteContinuationRequest.Operation.RENEWAL)
-                    .targetSubscriptionNumber(schedule.getSubscriptionNumber())
-                    .sourceSubscriptionLineUuid(source.getAcceptedLineUuid())
-                    .observedRevision(schedule.getCommercialRevision())
-                    .customerExternalId(schedule.getCustomerId())
-                    .currency(schedule.getCurrencyCode())
-                    .quantity(quantity)
-                    .termMonths(request.getTermMonths())
-                    .effectiveDate(request.getEffectiveDate())
-                    .upliftPercent(uplift)
-                    .build();
-            QuoteContinuationPolicy.Plan linePlan = QuoteContinuationPolicy.plan(lineRequest, schedule);
-            pricedLines.add(new PricedLine(asset, source, quantity, linePlan, resolvedPolicy));
+            QuoteContinuationPolicy.Plan linePlan;
+            RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy resolvedPolicy;
+            RenewalResolveClient.ResolutionDto pricingResolution = null;
+            if (resolveClient != null) {
+                QuoteContinuationRequest baseLineRequest = QuoteContinuationRequest.builder()
+                        .operation(QuoteContinuationRequest.Operation.RENEWAL)
+                        .targetSubscriptionNumber(schedule.getSubscriptionNumber())
+                        .sourceSubscriptionLineUuid(source.getAcceptedLineUuid())
+                        .observedRevision(schedule.getCommercialRevision())
+                        .customerExternalId(schedule.getCustomerId())
+                        .currency(schedule.getCurrencyCode())
+                        .quantity(quantity)
+                        .termMonths(request.getTermMonths())
+                        .effectiveDate(request.getEffectiveDate())
+                        .upliftPercent(BigDecimal.ZERO)
+                        .build();
+                QuoteContinuationPolicy.Plan basePlan = QuoteContinuationPolicy.plan(baseLineRequest, schedule);
+                BigDecimal exitNet = exitNetOf(source);
+                LocalDate planStartDate = basePlan.startDate();
+                RenewalResolveClient.RenewalPriceAsOfPinsDto pins = new RenewalResolveClient.RenewalPriceAsOfPinsDto(
+                        asOf,
+                        CONTRACTED_NET_PIN,
+                        null,
+                        planStartDate,
+                        CONTRACTED_NET_PIN,
+                        null,
+                        planStartDate,
+                        CONTRACTED_NET_PIN,
+                        null);
+                List<RenewalResolveClient.RenewalResolveRungDto> wireRungs =
+                        RenewalPolicyFiveRungResolver.toPricingResolveRungs(rungs);
+                boolean upliftAlreadyApplied = exitPeriodUpliftAlreadyApplied(source);
+                BigDecimal priorListUnit = priorListUnitOf(source, exitNet);
+                RenewalResolveClient.RenewalResolveRequestDto resolveRequest =
+                        new RenewalResolveClient.RenewalResolveRequestDto(
+                                schedule.getCurrencyCode(),
+                                exitNet,
+                                BigDecimal.valueOf(quantity),
+                                basePlan.termMonths(),
+                                pins,
+                                wireRungs,
+                                source.getProductExternalId(),
+                                planStartDate,
+                                upliftAlreadyApplied,
+                                priorListUnit);
+                RenewalResolveClient.RenewalResolveResponseDto resolvedResponse = resolveClient.resolve(resolveRequest);
+                pricingResolution = resolvedResponse.resolution();
+                if ("START_FROM_SCRATCH".equals(pricingResolution.resolution())
+                        || Boolean.TRUE.equals(pricingResolution.startFromScratch())) {
+                    throw new BusinessException(
+                            "Renewal policy resolved to START_FROM_SCRATCH; use START_FROM_SCRATCH renewal creation mode",
+                            HttpStatus.UNPROCESSABLE_CONTENT,
+                            START_FROM_SCRATCH_REQUIRES_SCRATCH_MODE);
+                }
+                if (pricingResolution.unitPrice() == null || pricingResolution.unitPrice().signum() < 0) {
+                    throw unresolvedBasis("Pricing resolver returned no unit price");
+                }
+                BigDecimal unitPrice = pricingResolution.unitPrice().setScale(4, RoundingMode.HALF_UP);
+                BigDecimal lineTcv = pricingResolution.extendedAmount() != null
+                        ? pricingResolution.extendedAmount().setScale(2, RoundingMode.HALF_UP)
+                        : unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP)
+                                .multiply(BigDecimal.valueOf(basePlan.termMonths())).setScale(2, RoundingMode.HALF_UP);
+                QuoteContinuationPolicy.Period renewalPeriod = new QuoteContinuationPolicy.Period(
+                        1, 1, basePlan.termMonths(), quantity, unitPrice);
+                linePlan = new QuoteContinuationPolicy.Plan(
+                        basePlan.startDate(), basePlan.endDate(), basePlan.termMonths(),
+                        List.of(renewalPeriod), null, lineTcv);
+                resolvedPolicy = resolvedPolicyForAudit(rungs, pricingResolution);
+            } else {
+                resolvedPolicy = RenewalPolicyFiveRungResolver.resolve(rungs);
+                BigDecimal uplift = RenewalPolicyFiveRungResolver.upliftFor(resolvedPolicy);
+                requireLocalPolicySupport(resolvedPolicy);
+                QuoteContinuationRequest lineRequest = QuoteContinuationRequest.builder()
+                        .operation(QuoteContinuationRequest.Operation.RENEWAL)
+                        .targetSubscriptionNumber(schedule.getSubscriptionNumber())
+                        .sourceSubscriptionLineUuid(source.getAcceptedLineUuid())
+                        .observedRevision(schedule.getCommercialRevision())
+                        .customerExternalId(schedule.getCustomerId())
+                        .currency(schedule.getCurrencyCode())
+                        .quantity(quantity)
+                        .termMonths(request.getTermMonths())
+                        .effectiveDate(request.getEffectiveDate())
+                        .upliftPercent(uplift)
+                        .build();
+                linePlan = QuoteContinuationPolicy.plan(lineRequest, schedule);
+            }
+            pricedLines.add(new PricedLine(asset, source, quantity, linePlan, resolvedPolicy, pricingResolution));
             periods.add(linePlan.periods().getFirst());
             tcv = tcv.add(linePlan.tcv());
         }
@@ -478,6 +563,30 @@ final class AssetRenewalDrafts {
             fact.put("mode", resolved.mode());
             fact.put("fieldSources", fieldSourcesAudit);
             fact.put("unitPrice", line.plan().periods().getFirst().unitPrice().toPlainString());
+            if (line.pricingResolution() != null) {
+                RenewalResolveClient.ResolutionDto res = line.pricingResolution();
+                if (res.appliedRuleOrPolicyId() != null) {
+                    fact.put("appliedRuleOrPolicyId", res.appliedRuleOrPolicyId());
+                }
+                if (res.clauseId() != null) {
+                    fact.put("clauseId", res.clauseId());
+                }
+                if (res.explanationCode() != null) {
+                    fact.put("explanationCode", res.explanationCode());
+                }
+                if (res.priceLocked() != null) {
+                    fact.put("priceLocked", res.priceLocked());
+                }
+                if (res.upliftAlreadyApplied() != null) {
+                    fact.put("upliftAlreadyApplied", res.upliftAlreadyApplied());
+                }
+                if (res.capApplied() != null && res.capApplied().normalized() != null) {
+                    fact.put("capApplied", res.capApplied().normalized().toPlainString());
+                }
+                if (res.floorApplied() != null && res.floorApplied().normalized() != null) {
+                    fact.put("floorApplied", res.floorApplied().normalized().toPlainString());
+                }
+            }
             lineFacts.add(fact);
         }
         Map<String, Object> inputs = new LinkedHashMap<>();
@@ -532,9 +641,126 @@ final class AssetRenewalDrafts {
         return new BusinessException(message, HttpStatus.CONFLICT, "SUBSCRIPTION_CONTINUATION_INVALID");
     }
 
+    private static SubscriptionScheduleView.Period exitPeriodOf(SubscriptionScheduleView.Line source) {
+        List<SubscriptionScheduleView.Period> active = source.getPeriods().stream()
+                .filter(period -> period != null && !period.isRetired())
+                .sorted(Comparator.comparing(
+                        (SubscriptionScheduleView.Period period) -> period.getStartDate(),
+                        Comparator.nullsFirst(Comparator.naturalOrder())))
+                .toList();
+        if (active.isEmpty() || active.getLast().getNetUnitPrice() == null) {
+            throw invalid("The selected source has no trusted co-termed exit unit rate");
+        }
+        return active.getLast();
+    }
+
+    private static BigDecimal exitNetOf(SubscriptionScheduleView.Line source) {
+        return exitPeriodOf(source).getNetUnitPrice();
+    }
+
+    /**
+     * Derives {@code priorListUnit} strictly from real exit-period evidence (explicit {@code priorListUnit},
+     * {@code discountRate} in {@code [0, 1)}, or {@code grossPeriodAmount / periodAmount} ratio). Returns
+     * {@code null} when no real list/discount evidence is present so {@code pricing-service} fails closed
+     * instead of fabricating a list unit.
+     */
+    private static BigDecimal priorListUnitOf(SubscriptionScheduleView.Line source, BigDecimal exitNet) {
+        SubscriptionScheduleView.Period exit = exitPeriodOf(source);
+        if (exit.getPriorListUnit() != null && exit.getPriorListUnit().signum() > 0) {
+            return exit.getPriorListUnit().setScale(4, RoundingMode.HALF_UP);
+        }
+        if (exitNet != null && exitNet.signum() > 0) {
+            BigDecimal discountRate = exit.getDiscountRate();
+            if (discountRate != null && discountRate.signum() >= 0 && discountRate.compareTo(BigDecimal.ONE) < 0) {
+                BigDecimal netFactor = BigDecimal.ONE.subtract(discountRate);
+                if (netFactor.signum() > 0) {
+                    return exitNet.divide(netFactor, 4, RoundingMode.HALF_UP);
+                }
+            }
+            BigDecimal gross = exit.getGrossPeriodAmount();
+            BigDecimal netPeriod = exit.getPeriodAmount();
+            if (gross != null && gross.signum() > 0 && netPeriod != null && netPeriod.signum() > 0) {
+                return exitNet.multiply(gross).divide(netPeriod, 4, RoundingMode.HALF_UP);
+            }
+        }
+        return null;
+    }
+
+    private static final Set<String> UPLIFT_APPLIED_EXPLANATION_CODES = Set.of(
+            "RENEWAL_UPLIFT_APPLIED",
+            "RENEWAL_UPLIFT_POLICY");
+
+    private static boolean exitPeriodUpliftAlreadyApplied(SubscriptionScheduleView.Line source) {
+        SubscriptionScheduleView.Period exit = exitPeriodOf(source);
+        if (Boolean.TRUE.equals(exit.getUpliftAlreadyApplied())) {
+            return true;
+        }
+        if (exit.getExplanationCodes() != null && exit.getExplanationCodes().stream()
+                .filter(Objects::nonNull)
+                .map(code -> code.trim().toUpperCase(java.util.Locale.ROOT))
+                .anyMatch(UPLIFT_APPLIED_EXPLANATION_CODES::contains)) {
+            return true;
+        }
+        return exit.isApplied() && "RENEWAL_UPLIFT_APPLIED".equalsIgnoreCase(source.getProvenance());
+    }
+
+    /**
+     * Preserves the authoritative field sources returned by {@code pricing-service} in the audit record
+     * (never discarding server-returned winners in favor of a pre-call local merge).
+     */
+    private static RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy resolvedPolicyForAudit(
+            List<RenewalPolicyView> rungs,
+            RenewalResolveClient.ResolutionDto resolution) {
+        Map<UUID, Integer> versionById = new HashMap<>();
+        if (rungs != null) {
+            for (RenewalPolicyView rung : rungs) {
+                if (rung != null && rung.id() != null) {
+                    versionById.put(rung.id(), rung.policyVersion());
+                }
+            }
+        }
+        Map<String, RenewalPolicyFiveRungResolver.FieldSource> sources = new LinkedHashMap<>();
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_MODE, resolution.mode(), versionById);
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_BASIS, resolution.basis(), versionById);
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_UPLIFT_PERCENT_POINTS, resolution.percentPoints(), versionById);
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_MAX_INCREASE_PCT, resolution.maxIncreasePct(), versionById);
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_MIN_INCREASE_PCT, resolution.minIncreasePct(), versionById);
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_MIN_UNIT_AMOUNT, resolution.minUnitAmount(), versionById);
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_NOT_ABOVE_LIST, resolution.notAboveList(), versionById);
+        addFieldSource(sources, "notBelowExitNet", resolution.notBelowExitNet(), versionById);
+        addFieldSource(sources, RenewalPolicyFiveRungResolver.FIELD_PRICE_AS_OF, resolution.priceAsOf(), versionById);
+        addFieldSource(sources, "overrideUnitAmount", resolution.overrideUnitAmount(), versionById);
+        addFieldSource(sources, "priceLockUntil", resolution.priceLockUntil(), versionById);
+        return new RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy(
+                resolution.mode() == null ? null : resolution.mode().value(),
+                resolution.basis() == null ? null : resolution.basis().value(),
+                resolution.percentPoints() == null ? null : resolution.percentPoints().value(),
+                resolution.maxIncreasePct() == null ? null : resolution.maxIncreasePct().value(),
+                null,
+                resolution.minIncreasePct() == null ? null : resolution.minIncreasePct().value(),
+                resolution.minUnitAmount() == null ? null : resolution.minUnitAmount().value(),
+                resolution.notAboveList() == null ? null : resolution.notAboveList().value(),
+                resolution.priceAsOf() == null ? null : resolution.priceAsOf().value(),
+                sources);
+    }
+
+    private static void addFieldSource(
+            Map<String, RenewalPolicyFiveRungResolver.FieldSource> sources,
+            String fieldName,
+            RenewalResolveClient.FieldSourceDto<?> source,
+            Map<UUID, Integer> versionById) {
+        if (source == null || source.rung() == null || source.rung().isBlank()) {
+            return;
+        }
+        UUID id = uuidOrNull(source.sourceId());
+        int version = id == null ? 0 : versionById.getOrDefault(id, 0);
+        sources.put(fieldName, new RenewalPolicyFiveRungResolver.FieldSource(source.rung(), id, version));
+    }
+
     private record PricedLine(InstalledAssetView asset, SubscriptionScheduleView.Line source, int quantity,
                               QuoteContinuationPolicy.Plan plan,
-                              RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy policy) {
+                              RenewalPolicyFiveRungResolver.ResolvedRenewalPolicy policy,
+                              RenewalResolveClient.ResolutionDto pricingResolution) {
     }
 
     private record Priced(SubscriptionScheduleView schedule, LocalDate asOf, UUID policyAccountId,

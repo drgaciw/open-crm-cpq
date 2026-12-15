@@ -20,6 +20,7 @@ import com.opencrm.contract.repository.documents.AmendmentDocumentRepository;
 import com.opencrm.contract.repository.documents.ContractHeaderRepository;
 import com.opencrm.contract.repository.documents.ContractLineRepository;
 import com.opencrm.contract.repository.documents.RenewalPolicyRecordRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -60,8 +61,18 @@ public class RenewalOpportunityService {
             AmendmentDocumentStatus.APPLIED);
 
     private static final String DEFAULT_CURRENCY = "USD";
-    private static final BigDecimal TWELVE = BigDecimal.valueOf(12);
     private static final int MIN_DEFAULT_TERM_MONTHS = 12;
+    private static final Set<String> UPLIFT_APPLIED_EXPLANATION_CODES = Set.of(
+            "RENEWAL_UPLIFT_APPLIED",
+            "RENEWAL_UPLIFT_POLICY");
+    private static final Set<String> V1_29_ALLOWED_MODES = Set.of(
+            RenewalUpliftCalculator.MODE_SAME,
+            RenewalUpliftCalculator.MODE_UPLIFT_PCT);
+    private static final Set<String> V1_29_ALLOWED_PRECEDENCE = Set.of(
+            RenewalUpliftCalculator.PRECEDENCE_LINE,
+            RenewalUpliftCalculator.PRECEDENCE_AGREEMENT,
+            RenewalUpliftCalculator.PRECEDENCE_ACCOUNT,
+            RenewalUpliftCalculator.PRECEDENCE_DEFAULT);
 
     private final ContractHeaderRepository contractHeaderRepository;
     private final ContractLineRepository contractLineRepository;
@@ -72,6 +83,8 @@ public class RenewalOpportunityService {
     private final RenewalOpportunityRepository renewalOpportunityRepository;
     private final RenewalUpliftCalculator upliftCalculator;
     private final RenewalOpportunityEventPort eventPort;
+    private final RenewalSupplementalRungProvider supplementalRungProvider;
+    private final AppliedRenewalLookup appliedRenewalLookup;
     private final Clock clock;
 
     @Autowired
@@ -84,10 +97,33 @@ public class RenewalOpportunityService {
             RenewalPolicyRecordRepository renewalPolicyRecordRepository,
             RenewalOpportunityRepository renewalOpportunityRepository,
             RenewalUpliftCalculator upliftCalculator,
+            RenewalOpportunityEventPort eventPort,
+            ObjectProvider<RenewalSupplementalRungProvider> supplementalRungProvider,
+            ObjectProvider<AppliedRenewalLookup> appliedRenewalLookup) {
+        this(contractHeaderRepository, contractLineRepository, amendmentDocumentRepository,
+                subscriptionRepository, ratePeriodRepository, renewalPolicyRecordRepository,
+                renewalOpportunityRepository, upliftCalculator, eventPort,
+                supplementalRungProvider == null
+                        ? RenewalSupplementalRungProvider.EMPTY
+                        : supplementalRungProvider.getIfAvailable(() -> RenewalSupplementalRungProvider.EMPTY),
+                appliedRenewalLookup == null ? null : appliedRenewalLookup.getIfAvailable(),
+                Clock.systemUTC());
+    }
+
+    public RenewalOpportunityService(
+            ContractHeaderRepository contractHeaderRepository,
+            ContractLineRepository contractLineRepository,
+            AmendmentDocumentRepository amendmentDocumentRepository,
+            SubscriptionRepository subscriptionRepository,
+            SubscriptionRatePeriodRepository ratePeriodRepository,
+            RenewalPolicyRecordRepository renewalPolicyRecordRepository,
+            RenewalOpportunityRepository renewalOpportunityRepository,
+            RenewalUpliftCalculator upliftCalculator,
             RenewalOpportunityEventPort eventPort) {
         this(contractHeaderRepository, contractLineRepository, amendmentDocumentRepository,
                 subscriptionRepository, ratePeriodRepository, renewalPolicyRecordRepository,
-                renewalOpportunityRepository, upliftCalculator, eventPort, Clock.systemUTC());
+                renewalOpportunityRepository, upliftCalculator, eventPort,
+                RenewalSupplementalRungProvider.EMPTY, null, Clock.systemUTC());
     }
 
     RenewalOpportunityService(
@@ -101,6 +137,43 @@ public class RenewalOpportunityService {
             RenewalUpliftCalculator upliftCalculator,
             RenewalOpportunityEventPort eventPort,
             Clock clock) {
+        this(contractHeaderRepository, contractLineRepository, amendmentDocumentRepository,
+                subscriptionRepository, ratePeriodRepository, renewalPolicyRecordRepository,
+                renewalOpportunityRepository, upliftCalculator, eventPort,
+                RenewalSupplementalRungProvider.EMPTY, null, clock);
+    }
+
+    RenewalOpportunityService(
+            ContractHeaderRepository contractHeaderRepository,
+            ContractLineRepository contractLineRepository,
+            AmendmentDocumentRepository amendmentDocumentRepository,
+            SubscriptionRepository subscriptionRepository,
+            SubscriptionRatePeriodRepository ratePeriodRepository,
+            RenewalPolicyRecordRepository renewalPolicyRecordRepository,
+            RenewalOpportunityRepository renewalOpportunityRepository,
+            RenewalUpliftCalculator upliftCalculator,
+            RenewalOpportunityEventPort eventPort,
+            RenewalSupplementalRungProvider supplementalRungProvider,
+            Clock clock) {
+        this(contractHeaderRepository, contractLineRepository, amendmentDocumentRepository,
+                subscriptionRepository, ratePeriodRepository, renewalPolicyRecordRepository,
+                renewalOpportunityRepository, upliftCalculator, eventPort,
+                supplementalRungProvider, null, clock);
+    }
+
+    RenewalOpportunityService(
+            ContractHeaderRepository contractHeaderRepository,
+            ContractLineRepository contractLineRepository,
+            AmendmentDocumentRepository amendmentDocumentRepository,
+            SubscriptionRepository subscriptionRepository,
+            SubscriptionRatePeriodRepository ratePeriodRepository,
+            RenewalPolicyRecordRepository renewalPolicyRecordRepository,
+            RenewalOpportunityRepository renewalOpportunityRepository,
+            RenewalUpliftCalculator upliftCalculator,
+            RenewalOpportunityEventPort eventPort,
+            RenewalSupplementalRungProvider supplementalRungProvider,
+            AppliedRenewalLookup appliedRenewalLookup,
+            Clock clock) {
         this.contractHeaderRepository = contractHeaderRepository;
         this.contractLineRepository = contractLineRepository;
         this.amendmentDocumentRepository = amendmentDocumentRepository;
@@ -110,6 +183,10 @@ public class RenewalOpportunityService {
         this.renewalOpportunityRepository = renewalOpportunityRepository;
         this.upliftCalculator = upliftCalculator;
         this.eventPort = eventPort;
+        this.supplementalRungProvider = supplementalRungProvider == null
+                ? RenewalSupplementalRungProvider.EMPTY
+                : supplementalRungProvider;
+        this.appliedRenewalLookup = appliedRenewalLookup;
         this.clock = clock;
     }
 
@@ -229,8 +306,14 @@ public class RenewalOpportunityService {
         List<Subscription> activeSubscriptions = subscriptionRepository
                 .findByTenantIdAndContractIdAndStatusAndDeletedFalse(tenantId, contractId, SubscriptionStatus.ACTIVE);
         AggregatedContractUplift aggregated = resolveContractUplift(
-                tenantId, contract, renewalStartDate, activeSubscriptions);
-        RenewalUpliftDecision uplift = aggregated.decision();
+                tenantId, contract, renewalStartDate, renewalTermMonths, activeSubscriptions);
+        RenewalUpliftDecision uplift = validateForLedgerPersistence(aggregated.decision());
+
+        UUID persistedPolicyId = (uplift.renewalPolicyId() != null
+                && uplift.renewalPolicyVersion() != null && uplift.renewalPolicyVersion() >= 1)
+                ? uplift.renewalPolicyId()
+                : null;
+        Integer persistedPolicyVersion = persistedPolicyId != null ? uplift.renewalPolicyVersion() : null;
 
         RenewalOpportunity entity = RenewalOpportunity.builder()
                 .id(UUID.randomUUID())
@@ -252,8 +335,8 @@ public class RenewalOpportunityService {
                 .upliftPrecedenceLevel(uplift.upliftPrecedenceLevel())
                 .capApplied(uplift.capApplied())
                 .floorApplied(uplift.floorApplied())
-                .renewalPolicyId(uplift.renewalPolicyId())
-                .renewalPolicyVersion(uplift.renewalPolicyVersion())
+                .renewalPolicyId(persistedPolicyId)
+                .renewalPolicyVersion(persistedPolicyVersion)
                 .status(RenewalOpportunityStatus.OPEN)
                 .createdAt(now)
                 .createdBy(actor)
@@ -271,7 +354,7 @@ public class RenewalOpportunityService {
         LocalDate renewalEndDate = renewalStartDate.plusMonths(termMonths).minusDays(1);
 
         AggregatedContractUplift aggregated = resolveContractUplift(
-                tenantId, contract, renewalStartDate, activeSubscriptions);
+                tenantId, contract, renewalStartDate, termMonths, activeSubscriptions);
         RenewalUpliftDecision uplift = aggregated.decision();
 
         return new RenewalCandidateDto(
@@ -306,6 +389,7 @@ public class RenewalOpportunityService {
             UUID tenantId,
             ContractHeader contract,
             LocalDate effectiveOn,
+            int renewalTermMonths,
             List<Subscription> activeSubscriptions) {
         List<ContractLine> activeLines = contractLineRepository.findByTenantIdAndContractId(tenantId, contract.getId())
                 .stream()
@@ -360,21 +444,21 @@ public class RenewalOpportunityService {
 
         String resolvedCurrency = currency != null ? currency : DEFAULT_CURRENCY;
 
+        boolean contractAlreadyRenewedForDate = hasAppliedRenewalForEffectiveDate(tenantId, contract.getId(), effectiveOn);
+
         if (slices.isEmpty()) {
-            RenewalPolicyRecord singleLinePolicy = activeLines.size() == 1
-                    ? linePoliciesById.get(activeLines.getFirst().getId())
-                    : null;
-            RenewalUpliftDecision zeroDecision = upliftCalculator.calculateForArr(
-                    BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
-                    singleLinePolicy, agreementPolicy, accountPolicy);
-            return new AggregatedContractUplift(zeroDecision, resolvedCurrency, customerExternalId);
+            throw new BusinessException(
+                    "Contract " + contract.getId() + " has no active exit rate period with unit price and quantity evidence",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNRESOLVED_BASIS");
         }
 
         if (slices.size() == 1) {
             LineCommercialSlice only = slices.getFirst();
             RenewalPolicyRecord linePolicy = only.contractLineId() == null ? null : linePoliciesById.get(only.contractLineId());
-            RenewalUpliftDecision singleDecision = upliftCalculator.calculateForArr(
-                    only.arr(), linePolicy, agreementPolicy, accountPolicy);
+            RenewalUpliftDecision singleDecision = calculateLineUplift(
+                    tenantId, contract, only, effectiveOn, resolvedCurrency, renewalTermMonths,
+                    linePolicy, agreementPolicy, accountPolicy, contractAlreadyRenewedForDate);
             return new AggregatedContractUplift(singleDecision, resolvedCurrency, customerExternalId);
         }
 
@@ -382,23 +466,35 @@ public class RenewalOpportunityService {
         BigDecimal totalUpliftedArr = BigDecimal.ZERO;
         boolean anyCapApplied = false;
         boolean anyFloorApplied = false;
+        boolean anyClausePrecedence = false;
         boolean anyLinePrecedence = false;
+        boolean anyStartFromScratch = false;
         boolean allSameMode = true;
+        String nonContractedBasis = null;
         Set<UUID> distinctPolicyIds = new LinkedHashSet<>();
         RenewalUpliftDecision firstDecision = null;
         boolean allIdenticalPolicyAndParams = true;
 
         for (LineCommercialSlice slice : slices) {
             RenewalPolicyRecord linePolicy = slice.contractLineId() == null ? null : linePoliciesById.get(slice.contractLineId());
-            RenewalUpliftDecision d = upliftCalculator.calculateForArr(
-                    slice.arr(), linePolicy, agreementPolicy, accountPolicy);
+            RenewalUpliftDecision d = calculateLineUplift(
+                    tenantId, contract, slice, effectiveOn, resolvedCurrency, renewalTermMonths,
+                    linePolicy, agreementPolicy, accountPolicy, contractAlreadyRenewedForDate);
             totalPriorArr = totalPriorArr.add(d.priorArr());
             totalUpliftedArr = totalUpliftedArr.add(d.upliftedArr());
             anyCapApplied |= d.capApplied();
             anyFloorApplied |= d.floorApplied();
+            anyClausePrecedence |= RenewalUpliftCalculator.PRECEDENCE_CLAUSE.equals(d.upliftPrecedenceLevel());
             anyLinePrecedence |= RenewalUpliftCalculator.PRECEDENCE_LINE.equals(d.upliftPrecedenceLevel());
+            if (d.startFromScratch() || RenewalUpliftCalculator.MODE_START_FROM_SCRATCH.equals(d.upliftMode())) {
+                anyStartFromScratch = true;
+            }
             if (!RenewalUpliftCalculator.MODE_SAME.equals(d.upliftMode())) {
                 allSameMode = false;
+            }
+            if (nonContractedBasis == null && d.upliftBasis() != null
+                    && !RenewalUpliftCalculator.BASIS_CONTRACTED_NET.equals(d.upliftBasis())) {
+                nonContractedBasis = d.upliftBasis();
             }
             if (d.renewalPolicyId() != null) {
                 distinctPolicyIds.add(d.renewalPolicyId());
@@ -407,15 +503,16 @@ public class RenewalOpportunityService {
                 firstDecision = d;
             } else if (!Objects.equals(firstDecision.renewalPolicyId(), d.renewalPolicyId())
                     || !Objects.equals(firstDecision.upliftMode(), d.upliftMode())
+                    || !Objects.equals(firstDecision.upliftBasis(), d.upliftBasis())
                     || !Objects.equals(firstDecision.upliftPrecedenceLevel(), d.upliftPrecedenceLevel())
-                    || firstDecision.upliftPercentPoints().compareTo(d.upliftPercentPoints()) != 0) {
+                    || !decimalsEqual(firstDecision.upliftPercentPoints(), d.upliftPercentPoints())) {
                 allIdenticalPolicyAndParams = false;
             }
         }
 
         BigDecimal aggPrior = totalPriorArr.setScale(2, RoundingMode.HALF_UP);
         BigDecimal aggUplifted = totalUpliftedArr.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal aggUnitScale4 = aggUplifted.setScale(4, RoundingMode.HALF_UP);
+        BigDecimal aggUnitScale4 = anyStartFromScratch ? null : aggUplifted.setScale(4, RoundingMode.HALF_UP);
 
         if (allIdenticalPolicyAndParams && firstDecision != null) {
             RenewalUpliftDecision aggregatedDecision = new RenewalUpliftDecision(
@@ -441,28 +538,33 @@ public class RenewalOpportunityService {
             return new AggregatedContractUplift(aggregatedDecision, resolvedCurrency, customerExternalId);
         }
 
-        String aggMode = allSameMode ? RenewalUpliftCalculator.MODE_SAME : RenewalUpliftCalculator.MODE_UPLIFT_PCT;
+        String aggMode = anyStartFromScratch
+                ? RenewalUpliftCalculator.MODE_START_FROM_SCRATCH
+                : (allSameMode ? RenewalUpliftCalculator.MODE_SAME : RenewalUpliftCalculator.MODE_UPLIFT_PCT);
+        String aggBasis = anyStartFromScratch
+                ? RenewalUpliftCalculator.BASIS_CURRENT_LIST
+                : (nonContractedBasis != null ? nonContractedBasis : RenewalUpliftCalculator.BASIS_CONTRACTED_NET);
         BigDecimal effectivePct;
-        if (aggPrior.signum() > 0) {
-            BigDecimal computed = aggUplifted.subtract(aggPrior)
+        if (anyStartFromScratch) {
+            effectivePct = new BigDecimal("0.0000");
+        } else if (aggPrior.signum() > 0) {
+            effectivePct = aggUplifted.subtract(aggPrior)
                     .multiply(BigDecimal.valueOf(100))
                     .divide(aggPrior, 4, RoundingMode.HALF_UP);
-            effectivePct = (computed.signum() >= 0 && computed.compareTo(BigDecimal.valueOf(100)) <= 0)
-                    ? computed
-                    : null;
         } else {
             effectivePct = new BigDecimal("0.0000");
         }
-        String aggPrecedence = anyLinePrecedence
-                ? RenewalUpliftCalculator.PRECEDENCE_LINE
-                : (firstDecision != null ? firstDecision.upliftPrecedenceLevel() : RenewalUpliftCalculator.PRECEDENCE_DEFAULT);
+        String aggPrecedence = anyClausePrecedence
+                ? RenewalUpliftCalculator.PRECEDENCE_CLAUSE
+                : (anyLinePrecedence
+                        ? RenewalUpliftCalculator.PRECEDENCE_LINE
+                        : (firstDecision != null ? firstDecision.upliftPrecedenceLevel() : RenewalUpliftCalculator.PRECEDENCE_DEFAULT));
         UUID aggPolicyId = distinctPolicyIds.size() == 1 && firstDecision != null
                 && distinctPolicyIds.contains(firstDecision.renewalPolicyId())
+                && firstDecision.renewalPolicyVersion() != null && firstDecision.renewalPolicyVersion() >= 1
                 ? firstDecision.renewalPolicyId()
                 : null;
-        Integer aggPolicyVersion = aggPolicyId != null && firstDecision != null
-                ? firstDecision.renewalPolicyVersion()
-                : null;
+        Integer aggPolicyVersion = aggPolicyId != null ? firstDecision.renewalPolicyVersion() : null;
 
         RenewalUpliftDecision aggregatedDecision = new RenewalUpliftDecision(
                 aggPrior,
@@ -470,13 +572,121 @@ public class RenewalOpportunityService {
                 aggUnitScale4,
                 aggMode,
                 effectivePct,
-                RenewalUpliftCalculator.BASIS_CONTRACTED_NET,
+                aggBasis,
                 aggPrecedence,
                 anyCapApplied,
                 anyFloorApplied,
                 aggPolicyId,
-                aggPolicyVersion);
+                aggPolicyVersion,
+                RenewalUpliftCalculator.PRICE_AS_OF_EFFECTIVE_DATE,
+                aggPrecedence,
+                null,
+                null,
+                null,
+                null,
+                null,
+                anyStartFromScratch);
         return new AggregatedContractUplift(aggregatedDecision, resolvedCurrency, customerExternalId);
+    }
+
+    private RenewalUpliftDecision calculateLineUplift(
+            UUID tenantId,
+            ContractHeader contract,
+            LineCommercialSlice slice,
+            LocalDate effectiveOn,
+            String currencyCode,
+            int renewalTermMonths,
+            RenewalPolicyRecord linePolicy,
+            RenewalPolicyRecord agreementPolicy,
+            RenewalPolicyRecord accountPolicy,
+            boolean contractAlreadyRenewedForDate) {
+        RenewalPolicyRung clauseRung = supplementalRungProvider
+                .findClauseRung(tenantId, contract, slice.contractLineId(), effectiveOn)
+                .orElse(null);
+        RenewalPolicyRung rulesRung = supplementalRungProvider
+                .findRulesRung(tenantId, contract, slice.contractLineId(), effectiveOn)
+                .orElse(null);
+        boolean upliftAlreadyApplied = slice.upliftAlreadyApplied()
+                || contractAlreadyRenewedForDate
+                || supplementalRungProvider.isUpliftAlreadyApplied(
+                        tenantId, contract, slice.contractLineId(), effectiveOn);
+
+        return upliftCalculator.resolveFiveRungWithContext(
+                currencyCode,
+                renewalTermMonths,
+                slice.exitNetUnit(),
+                slice.quantity(),
+                slice.billingPeriodsPerYear(),
+                effectiveOn,
+                clauseRung,
+                RenewalPolicyRung.fromRecord(RenewalUpliftCalculator.PRECEDENCE_LINE, linePolicy),
+                RenewalPolicyRung.fromRecord(RenewalUpliftCalculator.PRECEDENCE_AGREEMENT, agreementPolicy),
+                RenewalPolicyRung.fromRecord(RenewalUpliftCalculator.PRECEDENCE_ACCOUNT, accountPolicy),
+                rulesRung,
+                upliftAlreadyApplied,
+                slice.priorListUnit(),
+                slice.productExternalId());
+    }
+
+    private boolean hasAppliedRenewalForEffectiveDate(UUID tenantId, UUID contractId, LocalDate effectiveOn) {
+        if (appliedRenewalLookup == null || effectiveOn == null || contractId == null) {
+            return false;
+        }
+        return appliedRenewalLookup.hasAppliedRenewalForEffectiveDate(tenantId, contractId, effectiveOn);
+    }
+
+    /**
+     * Fails closed before {@code INSERT INTO renewal_opportunities} against all V1_29 {@code CHECK}
+     * constraints so unsupported modes/bases/precedence/negative percentages or {@code START_FROM_SCRATCH}
+     * return clean HTTP 422 errors rather than raw PostgreSQL constraint violations.
+     */
+    private static RenewalUpliftDecision validateForLedgerPersistence(RenewalUpliftDecision uplift) {
+        if (uplift.startFromScratch()
+                || RenewalUpliftCalculator.MODE_START_FROM_SCRATCH.equals(uplift.upliftMode())) {
+            throw new BusinessException(
+                    "START_FROM_SCRATCH renewals cannot be persisted as term-inheriting renewal opportunities",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "START_FROM_SCRATCH_REQUIRES_SCRATCH_MODE");
+        }
+        if (uplift.upliftMode() == null || !V1_29_ALLOWED_MODES.contains(uplift.upliftMode())) {
+            throw new BusinessException(
+                    "Renewal opportunity ledger does not support uplift mode " + uplift.upliftMode(),
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNSUPPORTED_RENEWAL_OPPORTUNITY_MODE");
+        }
+        if (!RenewalUpliftCalculator.BASIS_CONTRACTED_NET.equals(uplift.upliftBasis())) {
+            throw new BusinessException(
+                    "Renewal opportunity ledger requires CONTRACTED_NET uplift basis, got " + uplift.upliftBasis(),
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNSUPPORTED_RENEWAL_OPPORTUNITY_BASIS");
+        }
+        if (uplift.upliftPrecedenceLevel() == null
+                || !V1_29_ALLOWED_PRECEDENCE.contains(uplift.upliftPrecedenceLevel())) {
+            throw new BusinessException(
+                    "Renewal opportunity ledger does not support precedence level " + uplift.upliftPrecedenceLevel(),
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNSUPPORTED_RENEWAL_OPPORTUNITY_PRECEDENCE");
+        }
+        if (uplift.upliftPercentPoints() != null
+                && (uplift.upliftPercentPoints().signum() < 0
+                || uplift.upliftPercentPoints().compareTo(BigDecimal.valueOf(100)) > 0)) {
+            throw new BusinessException(
+                    "Renewal opportunity uplift percent " + uplift.upliftPercentPoints()
+                            + " is outside V1_29 ledger bounds [0, 100]",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNSUPPORTED_RENEWAL_OPPORTUNITY_PERCENT");
+        }
+        return uplift;
+    }
+
+    private static boolean decimalsEqual(BigDecimal a, BigDecimal b) {
+        if (a == null && b == null) {
+            return true;
+        }
+        if (a == null || b == null) {
+            return false;
+        }
+        return a.compareTo(b) == 0;
     }
 
     private void collectSlicesForSubscription(
@@ -495,49 +705,117 @@ public class RenewalOpportunityService {
                         .filter(p -> !p.isRetired())
                         .toList();
 
-        if (!periods.isEmpty()) {
-            Map<String, SubscriptionRatePeriod> exitByLine = new LinkedHashMap<>();
-            for (SubscriptionRatePeriod period : periods) {
-                String lineKey = period.getAcceptedLineUuid() == null ? "" : period.getAcceptedLineUuid().trim();
-                SubscriptionRatePeriod current = exitByLine.get(lineKey);
-                if (current == null || isLaterPeriod(period, current)) {
-                    exitByLine.put(lineKey, period);
-                }
-            }
-            for (Map.Entry<String, SubscriptionRatePeriod> entry : exitByLine.entrySet()) {
-                SubscriptionRatePeriod exit = entry.getValue();
-                BigDecimal lineArr = BigDecimal.ZERO;
-                if (exit.getAnnualRunRate() != null) {
-                    lineArr = exit.getAnnualRunRate();
-                } else if (exit.getNetMonthly() != null) {
-                    lineArr = exit.getNetMonthly().multiply(TWELVE);
-                }
-                UUID matchedLineId = null;
-                if (!entry.getKey().isEmpty() && lineByAcceptedUuid.containsKey(entry.getKey())) {
-                    matchedLineId = lineByAcceptedUuid.get(entry.getKey()).getId();
-                } else if (subscription.getContractLineId() != null && lineById.containsKey(subscription.getContractLineId())) {
-                    matchedLineId = subscription.getContractLineId();
-                } else if (activeLines.size() == 1 && totalActiveSubscriptions == 1 && exitByLine.size() == 1) {
-                    matchedLineId = activeLines.getFirst().getId();
-                }
-                target.add(new LineCommercialSlice(matchedLineId, lineArr));
-            }
-            return;
+        if (periods.isEmpty()) {
+            throw new BusinessException(
+                    "Subscription " + subscription.getId() + " has no active rate period for renewal uplift resolution",
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "UNRESOLVED_BASIS");
         }
 
-        BigDecimal fallbackArr = BigDecimal.ZERO;
-        if (subscription.getArr() != null) {
-            fallbackArr = subscription.getArr();
-        } else if (subscription.getMrr() != null) {
-            fallbackArr = subscription.getMrr().multiply(TWELVE);
+        Map<String, SubscriptionRatePeriod> exitByLine = new LinkedHashMap<>();
+        for (SubscriptionRatePeriod period : periods) {
+            String lineKey = period.getAcceptedLineUuid() == null ? "" : period.getAcceptedLineUuid().trim();
+            SubscriptionRatePeriod current = exitByLine.get(lineKey);
+            if (current == null || isLaterPeriod(period, current)) {
+                exitByLine.put(lineKey, period);
+            }
         }
-        UUID matchedLineId = null;
-        if (subscription.getContractLineId() != null && lineById.containsKey(subscription.getContractLineId())) {
-            matchedLineId = subscription.getContractLineId();
-        } else if (activeLines.size() == 1 && totalActiveSubscriptions == 1) {
-            matchedLineId = activeLines.getFirst().getId();
+        for (Map.Entry<String, SubscriptionRatePeriod> entry : exitByLine.entrySet()) {
+            SubscriptionRatePeriod exit = entry.getValue();
+            BigDecimal exitUnit = exit.getNetUnitPrice();
+            BigDecimal qty = exit.getQuantity();
+            Integer periodsPerYear = billingPeriodsPerYear(exit, exitUnit, qty);
+            if (exitUnit == null || exitUnit.signum() < 0
+                    || qty == null || qty.signum() <= 0
+                    || periodsPerYear == null) {
+                throw new BusinessException(
+                        "Exit rate period for subscription " + subscription.getId()
+                                + " is missing netUnitPrice, positive quantity, or supported billingFrequency",
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "UNRESOLVED_BASIS");
+            }
+            UUID matchedLineId = null;
+            if (!entry.getKey().isEmpty() && lineByAcceptedUuid.containsKey(entry.getKey())) {
+                matchedLineId = lineByAcceptedUuid.get(entry.getKey()).getId();
+            } else if (subscription.getContractLineId() != null && lineById.containsKey(subscription.getContractLineId())) {
+                matchedLineId = subscription.getContractLineId();
+            } else if (activeLines.size() == 1 && totalActiveSubscriptions == 1 && exitByLine.size() == 1) {
+                matchedLineId = activeLines.getFirst().getId();
+            }
+            boolean alreadyApplied = hasAppliedUpliftExplanation(exit.getExplanationCodes());
+            BigDecimal priorListUnit = derivePriorListUnit(exit, exitUnit);
+            target.add(new LineCommercialSlice(
+                    matchedLineId,
+                    exit.getProductExternalId(),
+                    exitUnit,
+                    qty,
+                    periodsPerYear,
+                    alreadyApplied,
+                    priorListUnit));
         }
-        target.add(new LineCommercialSlice(matchedLineId, fallbackArr));
+    }
+
+    /**
+     * Derives {@code priorListUnit} strictly from real exit-period discount/gross evidence
+     * ({@code discountRate} in {@code [0, 1)} or {@code grossPeriodAmount / periodAmount}).
+     * Returns {@code null} when no real list/discount evidence exists so {@code pricing-service}
+     * preserves fail-closed unresolved behavior rather than fabricating a list price.
+     */
+    private static BigDecimal derivePriorListUnit(SubscriptionRatePeriod exit, BigDecimal exitUnit) {
+        if (exitUnit == null || exitUnit.signum() <= 0) {
+            return null;
+        }
+        BigDecimal discountRate = exit.getDiscountRate();
+        if (discountRate != null && discountRate.signum() >= 0 && discountRate.compareTo(BigDecimal.ONE) < 0) {
+            BigDecimal netFactor = BigDecimal.ONE.subtract(discountRate);
+            if (netFactor.signum() > 0) {
+                return exitUnit.divide(netFactor, 4, RoundingMode.HALF_UP);
+            }
+        }
+        BigDecimal gross = exit.getGrossPeriodAmount();
+        BigDecimal netPeriod = exit.getPeriodAmount();
+        if (gross != null && gross.signum() > 0 && netPeriod != null && netPeriod.signum() > 0) {
+            return exitUnit.multiply(gross).divide(netPeriod, 4, RoundingMode.HALF_UP);
+        }
+        return null;
+    }
+
+    private static Integer billingPeriodsPerYear(
+            SubscriptionRatePeriod exit, BigDecimal exitUnit, BigDecimal qty) {
+        String billingFrequency = exit.getBillingFrequency();
+        if (billingFrequency != null && !billingFrequency.isBlank()) {
+            return switch (billingFrequency.trim().toUpperCase()) {
+                case "MONTHLY" -> 12;
+                case "QUARTERLY" -> 4;
+                case "SEMI_ANNUAL", "SEMIANNUAL", "SEMI-ANNUAL" -> 2;
+                case "ANNUAL", "ANNUALLY", "YEARLY" -> 1;
+                default -> null;
+            };
+        }
+        if (exit.getAnnualRunRate() != null && exitUnit != null && exitUnit.signum() > 0
+                && qty != null && qty.signum() > 0) {
+            BigDecimal basePerPeriod = exitUnit.multiply(qty);
+            if (basePerPeriod.signum() > 0) {
+                for (int candidate : new int[]{1, 2, 4, 12}) {
+                    BigDecimal expected = basePerPeriod.multiply(BigDecimal.valueOf(candidate))
+                            .setScale(2, RoundingMode.HALF_UP);
+                    if (expected.subtract(exit.getAnnualRunRate()).abs().compareTo(new BigDecimal("0.02")) <= 0) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasAppliedUpliftExplanation(List<String> explanationCodes) {
+        if (explanationCodes == null || explanationCodes.isEmpty()) {
+            return false;
+        }
+        return explanationCodes.stream()
+                .filter(Objects::nonNull)
+                .map(code -> code.trim().toUpperCase())
+                .anyMatch(UPLIFT_APPLIED_EXPLANATION_CODES::contains);
     }
 
     private static boolean isLaterPeriod(SubscriptionRatePeriod candidate, SubscriptionRatePeriod existing) {
@@ -584,7 +862,14 @@ public class RenewalOpportunityService {
     private record ContractTermKey(UUID contractId, LocalDate endDate) {
     }
 
-    private record LineCommercialSlice(UUID contractLineId, BigDecimal arr) {
+    private record LineCommercialSlice(
+            UUID contractLineId,
+            String productExternalId,
+            BigDecimal exitNetUnit,
+            BigDecimal quantity,
+            int billingPeriodsPerYear,
+            boolean upliftAlreadyApplied,
+            BigDecimal priorListUnit) {
     }
 
     private record AggregatedContractUplift(

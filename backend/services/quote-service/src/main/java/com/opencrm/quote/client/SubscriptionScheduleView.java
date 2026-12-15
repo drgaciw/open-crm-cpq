@@ -37,6 +37,9 @@ public class SubscriptionScheduleView {
         private LocalDate startDate, endDate;
         private LocalDate contractedEndDate;
         private BigDecimal netUnitPrice, netMonthly, periodAmount, grossPeriodAmount, migrationCredit;
+        private BigDecimal discountRate, priorListUnit;
+        private List<String> explanationCodes;
+        private Boolean upliftAlreadyApplied;
         private boolean applied, retired;
     }
 }
