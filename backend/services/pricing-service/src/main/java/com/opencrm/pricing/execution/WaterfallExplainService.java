@@ -13,6 +13,7 @@ import com.opencrm.pricing.waterfall.PricingLineResult;
 import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.pricing.waterfall.PricingWaterfall;
 import com.opencrm.pricing.waterfall.PricingWaterfallStep;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -76,6 +77,79 @@ public class WaterfallExplainService {
             throw new ResourceNotFoundException("Pricing waterfall line " + lineIndex + " for quote " + quoteExternalId);
         }
         return PricingWaterfall.builder().steps(lineSteps).build();
+    }
+
+    /**
+     * Explains every recorded line with an unambiguous {@code lineKey} ({@code index:sku} or
+     * {@code index:sku#discriminator}) so multiple lines sharing the exact same SKU ({@code productExternalId})
+     * are disambiguated cleanly without key collisions (T23 / DRG-1023 &amp; DRG-440). Emits zero cost metadata.
+     */
+    public List<DisambiguatedLineWaterfall> explainLinesDisambiguated(String quoteExternalId, Long auditId) {
+        PricingAuditLog audit = loadAudit(quoteExternalId, auditId);
+        PricingResult traceResult = decodeCalculationTraceResult(audit);
+        PricingWaterfall waterfall = explainFromAudit(audit, traceResult);
+        PricingResult recordedResult = resolveRecordedResult(audit, traceResult);
+        if (recordedResult == null || recordedResult.getLineResults() == null) {
+            return List.of();
+        }
+        List<PricingLineResult> lineResults = recordedResult.getLineResults();
+        List<DisambiguatedLineWaterfall> results = new ArrayList<>(lineResults.size());
+        for (int i = 0; i < lineResults.size(); i++) {
+            final int lineIdx = i;
+            PricingLineResult line = lineResults.get(i);
+            List<PricingWaterfallStep> attributed = waterfall.getSteps().stream()
+                    .filter(step -> step != null && step.getLineIndex() != null && step.getLineIndex() == lineIdx)
+                    .toList();
+            List<PricingWaterfallStep> steps = attributed.isEmpty()
+                    ? LineWaterfall.steps(lineIdx, line, waterfall.getSteps())
+                    : attributed;
+            List<PricingWaterfallStep> roleSafeSteps = PricingAuditViews.isAdminCaller()
+                    ? steps
+                    : steps.stream().map(WaterfallExplainService::sanitizeStepForNonAdmin).toList();
+            String discriminator = CalculationReplayService.extractLineDiscriminator(line);
+            String lineKey = CalculationReplayService.lineKey(lineIdx, line);
+            results.add(new DisambiguatedLineWaterfall(
+                    lineIdx,
+                    lineKey,
+                    line.getProductExternalId(),
+                    discriminator,
+                    PricingWaterfall.builder().steps(roleSafeSteps).build()));
+        }
+        return List.copyOf(results);
+    }
+
+    private static PricingWaterfallStep sanitizeStepForNonAdmin(PricingWaterfallStep step) {
+        if (step == null) {
+            return null;
+        }
+        String safeDescription = step.getDescription() != null
+                && PricingAuditViews.isCostOrMarginReason(step.getDescription())
+                ? PricingAuditViews.SANITIZED_POLICY_REASON
+                : step.getDescription();
+        String safeReason = step.getReason() != null
+                && PricingAuditViews.isCostOrMarginReason(step.getReason())
+                ? PricingAuditViews.SANITIZED_POLICY_REASON
+                : step.getReason();
+        return PricingWaterfallStep.builder()
+                .stepType(step.getStepType())
+                .description(safeDescription)
+                .amount(step.getAmount())
+                .runningTotal(step.getRunningTotal())
+                .ruleId(step.getRuleId())
+                .ruleName(step.getRuleName())
+                .lineIndex(step.getLineIndex())
+                .productExternalId(step.getProductExternalId())
+                .revision(step.getRevision())
+                .reason(safeReason)
+                .build();
+    }
+
+    public record DisambiguatedLineWaterfall(
+            int lineIndex,
+            String lineKey,
+            String productExternalId,
+            String lineDiscriminator,
+            PricingWaterfall waterfall) {
     }
 
     private PricingAuditLog loadAudit(String quoteExternalId, Long auditId) {
