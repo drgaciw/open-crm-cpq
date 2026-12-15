@@ -69,12 +69,19 @@ final class FakePricingResolveHttpServer {
         int termMonths = req.path("termMonths").asInt(12);
         LocalDate effectiveOn = req.hasNonNull("effectiveOn")
                 ? LocalDate.parse(req.path("effectiveOn").asText())
-                : null;
+                : (req.path("pins").hasNonNull("effectiveDate")
+                        ? LocalDate.parse(req.path("pins").path("effectiveDate").asText())
+                        : null);
         boolean upliftAlreadyApplied = req.path("upliftAlreadyApplied").asBoolean(false);
 
         List<JsonNode> rungs = new java.util.ArrayList<>();
         if (req.path("rungs").isArray()) {
             for (JsonNode r : req.path("rungs")) {
+                if (effectiveOn == null
+                        && (r.hasNonNull("effectiveFrom") || r.hasNonNull("effectiveTo") || r.hasNonNull("priceLockUntil"))) {
+                    return jsonResponse(HttpStatus.UNPROCESSABLE_CONTENT,
+                            "{\"success\":false,\"errorCode\":\"UNRESOLVED_BASIS\",\"message\":\"Effective date is required for dated or locked renewal rungs\"}");
+                }
                 if (isEffective(r, effectiveOn)) {
                     rungs.add(r);
                 }
@@ -94,14 +101,18 @@ final class FakePricingResolveHttpServer {
         FieldWin<String> priceAsOf = null;
         FieldWin<BigDecimal> overrideUnit = null;
         FieldWin<LocalDate> lockUntil = null;
+        int modeRank = Integer.MAX_VALUE;
+        int overrideRank = Integer.MAX_VALUE;
 
         for (JsonNode r : rungs) {
             String kind = r.path("kind").asText();
             String sourceId = r.path("sourceId").asText("rung-" + kind);
             boolean rules = "RULES".equals(kind);
+            int rank = RANK.getOrDefault(kind, 99);
 
             if (!rules && mode == null && r.hasNonNull("mode")) {
                 mode = new FieldWin<>(r.path("mode").asText(), kind, sourceId);
+                modeRank = rank;
             }
             if (!rules && basis == null && r.hasNonNull("basis")) {
                 String rawBasis = r.path("basis").asText();
@@ -131,6 +142,7 @@ final class FakePricingResolveHttpServer {
             }
             if (!rules && overrideUnit == null && r.hasNonNull("overrideUnitAmount")) {
                 overrideUnit = new FieldWin<>(r.path("overrideUnitAmount").decimalValue(), kind, sourceId);
+                overrideRank = rank;
             }
             if (!rules && lockUntil == null && r.hasNonNull("priceLockUntil")) {
                 lockUntil = new FieldWin<>(LocalDate.parse(r.path("priceLockUntil").asText()), kind, sourceId);
@@ -155,11 +167,52 @@ final class FakePricingResolveHttpServer {
             return wrapSuccess(res);
         }
 
+        // 01ebdcf55 P2: SAME beats same-rung (or lower-rung) overrideUnitAmount; strictly higher-precedence override wins
+        boolean overrideActive = overrideUnit != null
+                && (!"SAME".equals(mode.value()) || overrideRank < modeRank);
+
         boolean locked = lockUntil != null && effectiveOn != null && !effectiveOn.isAfter(lockUntil.value());
-        if (locked || upliftAlreadyApplied) {
-            BigDecimal held = exitNet.setScale(4, RoundingMode.HALF_UP);
-            ObjectNode res = baseResolution("PRICED", held, quantity, termMonths, mode, basis, null, priceAsOf,
-                    maxInc, minInc, minUnit, notBelow);
+        boolean held = locked || upliftAlreadyApplied;
+
+        BigDecimal capExact = maxInc != null
+                ? exitNet.multiply(BigDecimal.ONE.add(maxInc.value().movePointLeft(2)))
+                : null;
+        BigDecimal normalizedCap = capExact == null ? null : capExact.setScale(4, RoundingMode.FLOOR);
+
+        BigDecimal floorExact = null;
+        if (notBelow == null || Boolean.TRUE.equals(notBelow.value())) {
+            floorExact = exitNet;
+        }
+        // 01ebdcf55 P2: suppress minIncreasePct on held exitNet, while still enforcing cap + minUnitAmount/notBelowExitNet
+        if (!held && minInc != null) {
+            BigDecimal minIncAmt = exitNet.multiply(BigDecimal.ONE.add(minInc.value().movePointLeft(2)));
+            floorExact = floorExact == null ? minIncAmt : floorExact.max(minIncAmt);
+        }
+        if (minUnit != null) {
+            floorExact = floorExact == null ? minUnit.value() : floorExact.max(minUnit.value());
+        }
+        BigDecimal normalizedFloor = floorExact == null ? null : floorExact.setScale(4, RoundingMode.CEILING);
+
+        if (normalizedCap != null && normalizedFloor != null && normalizedFloor.compareTo(normalizedCap) > 0) {
+            return conflictResponse(mode, normalizedCap, normalizedFloor);
+        }
+
+        if (held) {
+            BigDecimal heldUnit = exitNet.setScale(4, RoundingMode.HALF_UP);
+            if ((normalizedCap != null && heldUnit.compareTo(normalizedCap) > 0)
+                    || (normalizedFloor != null && heldUnit.compareTo(normalizedFloor) < 0)) {
+                return conflictResponse(mode, normalizedCap, normalizedFloor);
+            }
+            ObjectNode res = baseResolution("PRICED", heldUnit, quantity, termMonths, mode, basis, null, priceAsOf,
+                    maxInc, null, minUnit, notBelow);
+            if (normalizedCap != null) {
+                res.set("capBound", boundNode(capExact, normalizedCap));
+            }
+            if (normalizedFloor != null) {
+                res.set("floorBound", boundNode(floorExact, normalizedFloor));
+            }
+            res.putNull("capApplied");
+            res.putNull("floorApplied");
             res.put("priceLocked", locked);
             res.put("upliftAlreadyApplied", upliftAlreadyApplied);
             res.put("startFromScratch", false);
@@ -167,7 +220,7 @@ final class FakePricingResolveHttpServer {
         }
 
         BigDecimal candidateExact;
-        if (overrideUnit != null) {
+        if (overrideActive) {
             candidateExact = overrideUnit.value();
         } else if ("SAME".equals(mode.value())) {
             candidateExact = exitNet;
@@ -182,30 +235,8 @@ final class FakePricingResolveHttpServer {
                     "{\"success\":false,\"errorCode\":\"MODE_OUT_OF_SLICE\",\"message\":\"Unsupported mode\"}");
         }
 
-        BigDecimal capExact = maxInc != null
-                ? exitNet.multiply(BigDecimal.ONE.add(maxInc.value().movePointLeft(2)))
-                : null;
-        BigDecimal normalizedCap = capExact == null ? null : capExact.setScale(4, RoundingMode.FLOOR);
-
-        BigDecimal floorExact = null;
-        if (notBelow == null || Boolean.TRUE.equals(notBelow.value())) {
-            floorExact = exitNet;
-        }
-        if (minInc != null) {
-            BigDecimal minIncAmt = exitNet.multiply(BigDecimal.ONE.add(minInc.value().movePointLeft(2)));
-            floorExact = floorExact == null ? minIncAmt : floorExact.max(minIncAmt);
-        }
-        if (minUnit != null) {
-            floorExact = floorExact == null ? minUnit.value() : floorExact.max(minUnit.value());
-        }
-        BigDecimal normalizedFloor = floorExact == null ? null : floorExact.setScale(4, RoundingMode.CEILING);
-
-        if (normalizedCap != null && normalizedFloor != null && normalizedFloor.compareTo(normalizedCap) > 0) {
-            return conflictResponse(mode, normalizedCap, normalizedFloor);
-        }
-
         BigDecimal normalizedCandidate = candidateExact.setScale(4, RoundingMode.HALF_UP);
-        if (overrideUnit != null || "SAME".equals(mode.value())) {
+        if (overrideActive || "SAME".equals(mode.value())) {
             if ((normalizedCap != null && normalizedCandidate.compareTo(normalizedCap) > 0)
                     || (normalizedFloor != null && normalizedCandidate.compareTo(normalizedFloor) < 0)) {
                 return conflictResponse(mode, normalizedCap, normalizedFloor);
@@ -224,8 +255,11 @@ final class FakePricingResolveHttpServer {
             floorApplied = true;
         }
 
-        ObjectNode res = baseResolution("PRICED", unit, quantity, termMonths, mode, basis, pct, priceAsOf,
-                maxInc, minInc, minUnit, notBelow);
+        ObjectNode res = baseResolution("PRICED", unit, quantity, termMonths, mode, basis,
+                overrideActive ? null : pct, priceAsOf, maxInc, minInc, minUnit, notBelow);
+        if (overrideActive) {
+            res.set("overrideUnitAmount", fieldNode(overrideUnit));
+        }
         if (normalizedCap != null) {
             res.set("capBound", boundNode(capExact, normalizedCap));
         }

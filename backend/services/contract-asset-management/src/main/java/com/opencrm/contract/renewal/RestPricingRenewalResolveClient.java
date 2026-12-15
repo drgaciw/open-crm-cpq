@@ -268,11 +268,19 @@ public class RestPricingRenewalResolveClient implements PricingRenewalResolveCli
             upliftedArr = resolvedUnitPrice.multiply(multiplier).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
         }
 
+        JsonNode overrideNode = res.path("overrideUnitAmount");
+        boolean overrideWon = !startFromScratch && !priceLocked && !alreadyApplied
+                && !RenewalUpliftCalculator.MODE_SAME.equals(upliftMode)
+                && decimalOrNull(overrideNode, "value") != null;
+
         JsonNode pctNode = res.path("percentPoints");
         BigDecimal rawPct = decimalOrNull(pctNode, "value");
         String upliftPctSource = textOrNull(pctNode, "rung");
         BigDecimal appliedPercentPoints;
-        if (startFromScratch || priceLocked || alreadyApplied || RenewalUpliftCalculator.MODE_SAME.equals(upliftMode)) {
+        if (overrideWon) {
+            appliedPercentPoints = null;
+            upliftPctSource = null;
+        } else if (startFromScratch || priceLocked || alreadyApplied || RenewalUpliftCalculator.MODE_SAME.equals(upliftMode)) {
             appliedPercentPoints = ZERO_PCT;
             if (startFromScratch || priceLocked || alreadyApplied) {
                 upliftPctSource = null;
@@ -299,7 +307,7 @@ public class RestPricingRenewalResolveClient implements PricingRenewalResolveCli
             normalizedFloor = extractNormalizedBound(res.get("floorApplied"));
         }
 
-        String capSource = resolveCapSource(res);
+        String capSource = resolveCapSource(res, exitNetUnit, normalizedCap);
         String floorSource = resolveFloorSource(res, exitNetUnit, normalizedFloor);
 
         return new RenewalUpliftDecision(
@@ -380,11 +388,12 @@ public class RestPricingRenewalResolveClient implements PricingRenewalResolveCli
             String productExternalId) {
         String resolvedCurrency = normalizeCurrency(currency);
         int clampedTerm = Math.min(MAX_TERM_MONTHS, Math.max(MIN_TERM_MONTHS, termMonths));
-        LocalDate pinDate = effectiveOn != null ? effectiveOn : LocalDate.now();
+        // Never inject wall-clock dates when effectiveOn is null: leave pin dates null so
+        // pricing-service enforces fail-closed 422 UNRESOLVED_BASIS on dated or locked rungs.
         WirePins pins = new WirePins(
-                pinDate, CONTRACTED_NET_PIN,
-                pinDate, CONTRACTED_NET_PIN,
-                pinDate, CONTRACTED_NET_PIN);
+                effectiveOn, CONTRACTED_NET_PIN,
+                effectiveOn, CONTRACTED_NET_PIN,
+                effectiveOn, CONTRACTED_NET_PIN);
 
         List<WireRung> wireRungs = new ArrayList<>(activeRungs.size());
         for (RenewalPolicyRung rung : activeRungs) {
@@ -483,12 +492,35 @@ public class RestPricingRenewalResolveClient implements PricingRenewalResolveCli
         return null;
     }
 
-    private static String resolveCapSource(JsonNode res) {
-        String maxIncRung = textOrNull(res.path("maxIncreasePct"), "rung");
+    private static String resolveCapSource(JsonNode res, BigDecimal exitNetUnit, BigDecimal normalizedCap) {
+        if (normalizedCap == null) {
+            return null;
+        }
+        JsonNode maxIncNode = res.path("maxIncreasePct");
+        String maxIncRung = textOrNull(maxIncNode, "rung");
+        BigDecimal maxIncVal = decimalOrNull(maxIncNode, "value");
+
+        JsonNode notAboveNode = res.path("notAboveList");
+        String notAboveRung = textOrNull(notAboveNode, "rung");
+        boolean notAboveEnabled = notAboveNode.path("value").asBoolean(false);
+
+        if (maxIncVal != null && maxIncRung != null && exitNetUnit != null) {
+            BigDecimal maxIncCap = exitNetUnit.multiply(BigDecimal.ONE.add(maxIncVal.movePointLeft(2)))
+                    .setScale(UNIT_SCALE, RoundingMode.FLOOR);
+            if (maxIncCap.compareTo(normalizedCap) == 0) {
+                return maxIncRung;
+            }
+            if (notAboveEnabled && notAboveRung != null && normalizedCap.compareTo(maxIncCap) < 0) {
+                return notAboveRung;
+            }
+        }
+        if (notAboveEnabled && notAboveRung != null) {
+            return notAboveRung;
+        }
         if (maxIncRung != null) {
             return maxIncRung;
         }
-        return textOrNull(res.path("notAboveList"), "rung");
+        return notAboveRung;
     }
 
     private static String resolveFloorSource(JsonNode res, BigDecimal exitNetUnit, BigDecimal normalizedFloor) {
@@ -506,12 +538,21 @@ public class RestPricingRenewalResolveClient implements PricingRenewalResolveCli
         JsonNode minIncNode = res.path("minIncreasePct");
         String minIncRung = textOrNull(minIncNode, "rung");
         BigDecimal minIncVal = decimalOrNull(minIncNode, "value");
-        if (minIncVal != null && minIncRung != null) {
+        if (minIncVal != null && minIncRung != null && exitNetUnit != null) {
             BigDecimal pctFloor = exitNetUnit.multiply(BigDecimal.ONE.add(minIncVal.movePointLeft(2)))
                     .setScale(UNIT_SCALE, RoundingMode.CEILING);
             if (pctFloor.compareTo(normalizedFloor) == 0) {
                 return minIncRung;
             }
+        }
+
+        JsonNode notBelowNode = res.path("notBelowExitNet");
+        String notBelowRung = textOrNull(notBelowNode, "rung");
+        boolean notBelowDisabled = notBelowNode.has("value") && !notBelowNode.path("value").isNull()
+                && !notBelowNode.path("value").asBoolean(true);
+        if (!notBelowDisabled && exitNetUnit != null
+                && exitNetUnit.setScale(UNIT_SCALE, RoundingMode.CEILING).compareTo(normalizedFloor) == 0) {
+            return notBelowRung != null ? notBelowRung : RenewalUpliftCalculator.PRECEDENCE_DEFAULT;
         }
 
         if (minUnitRung != null) {
@@ -520,9 +561,6 @@ public class RestPricingRenewalResolveClient implements PricingRenewalResolveCli
         if (minIncRung != null) {
             return minIncRung;
         }
-
-        JsonNode notBelowNode = res.path("notBelowExitNet");
-        String notBelowRung = textOrNull(notBelowNode, "rung");
         if (notBelowRung != null) {
             return notBelowRung;
         }

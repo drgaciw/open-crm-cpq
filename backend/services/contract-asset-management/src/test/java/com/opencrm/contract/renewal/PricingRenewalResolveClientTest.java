@@ -946,4 +946,214 @@ class PricingRenewalResolveClientTest {
                 });
         server.verify();
     }
+
+    @Test
+    @DisplayName("R2: undated request omits pin dates (zero LocalDate.now() injection) so pricing-service enforces UNRESOLVED_BASIS")
+    void undatedRequestDoesNotInjectWallClockDateIntoPins() throws Exception {
+        RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        AtomicReference<String> captured = new AtomicReference<>();
+        server.expect(requestTo(RESOLVE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(req -> captured.set(((MockClientHttpRequest) req).getBodyAsString()))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"success\":false,\"errorCode\":\"UNRESOLVED_BASIS\",\"message\":\"Effective date required\"}"));
+
+        RestPricingRenewalResolveClient client = RestPricingRenewalResolveClient.forRestClient(builder.build());
+        RenewalPolicyRung locked = RenewalPolicyRung.builder(RenewalUpliftCalculator.PRECEDENCE_CLAUSE)
+                .mode(RenewalUpliftCalculator.MODE_UPLIFT_PCT)
+                .upliftPercentPoints(new BigDecimal("5.0000"))
+                .priceLockUntil(LocalDate.of(2027, 3, 31))
+                .build();
+
+        assertThatThrownBy(() -> client.resolve(
+                "USD", new BigDecimal("100.0000"), BigDecimal.ONE, 1, 12,
+                null, List.of(locked), false, null, "SKU-1"))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_BASIS");
+                });
+        server.verify();
+
+        JsonNode sent = json.readTree(captured.get());
+        assertThat(sent.has("effectiveOn")).isFalse();
+        assertThat(sent.path("pins").has("effectiveDate")).isFalse();
+        assertThat(sent.path("pins").has("actionDate")).isFalse();
+        assertThat(sent.path("pins").has("lineStart")).isFalse();
+    }
+
+    @Test
+    @DisplayName("R3: RenewalPolicyRung.fromRecord fails closed 422 UNRESOLVED_BASIS on malformed priceLockUntil or overrideUnitAmount markers")
+    void malformedRetentionMarkersFailClosed() {
+        for (String badMarker : List.of(
+                "priceLockUntil=not-a-date",
+                "priceLockUntil=",
+                "overrideUnitAmount=abc",
+                "overrideUnitAmount=",
+                "overrideUnitAmount=-5.00")) {
+            RenewalPolicyRecord bad = RenewalPolicyRecord.builder()
+                    .id(UUID.randomUUID()).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.LINE)
+                    .scopeRef(UUID.randomUUID()).policyVersion(1).mode("UPLIFT_PCT")
+                    .retentionMarker(badMarker)
+                    .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
+            assertThatThrownBy(() -> RenewalPolicyRung.fromRecord(RenewalUpliftCalculator.PRECEDENCE_LINE, bad))
+                    .as("marker '%s' must fail closed", badMarker)
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_BASIS");
+                    });
+        }
+    }
+
+    @Test
+    @DisplayName("R5: clears unused percentPoints when overrideUnitAmount wins and attributes binding notAboveList and notBelowExitNet sources accurately")
+    void clearsUnusedPercentWhenOverrideWinsAndAttributesBindingCapAndFloorSources() {
+        RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+        // 1. overrideUnitAmount won ($104) while lower rung had percentPoints=7%, notAboveList=true on LINE ($103 cap < $105 AGREEMENT maxIncreasePct),
+        //    and notBelowExitNet=true on ACCOUNT ($100 floor > $80 AGREEMENT minUnitAmount)
+        server.expect(requestTo(RESOLVE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"preview":true,"apiVersion":"v1","resolution":{
+                          "resolution":"PRICED","unitPrice":103.0000,"extendedAmount":103.00,
+                          "mode":{"value":"UPLIFT_PCT","rung":"CLAUSE","sourceId":"rung-CLAUSE"},
+                          "overrideUnitAmount":{"value":104.0000,"rung":"CLAUSE","sourceId":"rung-CLAUSE"},
+                          "percentPoints":{"value":7.0000,"rung":"ACCOUNT","sourceId":"rung-ACCOUNT"},
+                          "maxIncreasePct":{"value":5.0000,"rung":"AGREEMENT","sourceId":"rung-AGREEMENT"},
+                          "notAboveList":{"value":true,"rung":"LINE","sourceId":"rung-LINE"},
+                          "minUnitAmount":{"value":80.0000,"rung":"AGREEMENT","sourceId":"rung-AGREEMENT"},
+                          "notBelowExitNet":{"value":true,"rung":"ACCOUNT","sourceId":"rung-ACCOUNT"},
+                          "capBound":{"exact":103.000000,"normalized":103.0000},
+                          "capApplied":{"exact":103.000000,"normalized":103.0000},
+                          "floorBound":{"exact":100.000000,"normalized":100.0000},
+                          "floorApplied":null,
+                          "priceLocked":false,"upliftAlreadyApplied":false,"startFromScratch":false
+                        }}}
+                        """, MediaType.APPLICATION_JSON));
+
+        RestPricingRenewalResolveClient client = RestPricingRenewalResolveClient.forRestClient(builder.build());
+        RenewalUpliftDecision decision = client.resolve(
+                "USD", new BigDecimal("100.0000"), BigDecimal.ONE, 1, 12,
+                LocalDate.of(2027, 4, 1), List.of(), false, null, "SKU-1");
+        server.verify();
+
+        assertThat(decision.resolvedUnitPrice()).isEqualByComparingTo("103.0000");
+        assertThat(decision.upliftPercentPoints()).isNull();
+        assertThat(decision.upliftPctSource()).isNull();
+        assertThat(decision.capSource()).isEqualTo("LINE");
+        assertThat(decision.floorSource()).isEqualTo("ACCOUNT");
+    }
+
+    @Test
+    @DisplayName("R1 & R5: RENEWAL_UPLIFT_POLICY does not suppress Term N+1 uplift and migration-credit grossPeriodAmount does not fabricate priorListUnit")
+    void rulesPolicyExplanationDoesNotSuppressNextTermAndGrossPeriodAmountDoesNotFabricatePriorListUnit() throws Exception {
+        ContractHeaderRepository contractHeaderRepository = mock(ContractHeaderRepository.class);
+        ContractLineRepository contractLineRepository = mock(ContractLineRepository.class);
+        AmendmentDocumentRepository amendmentDocumentRepository = mock(AmendmentDocumentRepository.class);
+        SubscriptionRepository subscriptionRepository = mock(SubscriptionRepository.class);
+        SubscriptionRatePeriodRepository ratePeriodRepository = mock(SubscriptionRatePeriodRepository.class);
+        RenewalPolicyRecordRepository renewalPolicyRecordRepository = mock(RenewalPolicyRecordRepository.class);
+        RenewalOpportunityRepository renewalOpportunityRepository = mock(RenewalOpportunityRepository.class);
+        RenewalOpportunityEventPort eventPort = mock(RenewalOpportunityEventPort.class);
+
+        RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RenewalOpportunityService service = new RenewalOpportunityService(
+                contractHeaderRepository, contractLineRepository, amendmentDocumentRepository,
+                subscriptionRepository, ratePeriodRepository, renewalPolicyRecordRepository,
+                renewalOpportunityRepository,
+                new RenewalUpliftCalculator(RestPricingRenewalResolveClient.forRestClient(builder.build())),
+                eventPort, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        UUID contractId = UUID.randomUUID();
+        ContractHeader contract = ContractHeader.builder()
+                .id(contractId).tenantId(TENANT_A).contractNumber("C-R1R5").customerAccountId(ACCOUNT_1)
+                .termModel(TermModel.TERMED).startDate(LocalDate.of(2026, 4, 1)).endDate(LocalDate.of(2027, 3, 31))
+                .status(ContractStatus.ACTIVE).createdBy("test").build();
+        when(contractHeaderRepository.findRenewalCandidatesInWindow(
+                TENANT_A, ContractStatus.ACTIVE, TermModel.EVERGREEN, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31)))
+                .thenReturn(List.of(contract));
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdInAndStatus(
+                TENANT_A, List.of(contractId), RenewalOpportunityStatus.OPEN)).thenReturn(List.of());
+        when(amendmentDocumentRepository.findContractIdsWithOpenDocuments(
+                eq(TENANT_A), eq(List.of(contractId)), eq(DocumentKind.RENEWAL),
+                eq(RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES), eq(NOW))).thenReturn(Set.of());
+
+        Subscription sub = Subscription.builder()
+                .subscriptionNumber("SUB-R1R5").tenantId(TENANT_A).customerId("CUST-R1R5")
+                .customerAccountId(ACCOUNT_1).quoteId("Q-R1R5").status(SubscriptionStatus.ACTIVE)
+                .planName("Ent").startDate(LocalDate.of(2026, 4, 1)).endDate(LocalDate.of(2027, 3, 31))
+                .arr(new BigDecimal("1200.00")).currencyCode("USD").build();
+        sub.setId(55L);
+        Field f = Subscription.class.getDeclaredField("contractId");
+        f.setAccessible(true);
+        f.set(sub, contractId);
+        when(subscriptionRepository.findByTenantIdAndContractIdInAndStatusAndDeletedFalse(
+                TENANT_A, List.of(contractId), SubscriptionStatus.ACTIVE)).thenReturn(List.of(sub));
+        when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, contractId)).thenReturn(List.of());
+
+        // Migration credit present (grossPeriodAmount 1200 != periodAmount 1000), discountRate NULL,
+        // and explanationCodes=["RENEWAL_UPLIFT_POLICY"] (from Term N RULES)
+        SubscriptionRatePeriod period = SubscriptionRatePeriod.builder()
+                .subscriptionId(55L).acceptedLineUuid("line-r1r5").productExternalId("SKU-R1R5").sequence(1)
+                .startDate(LocalDate.of(2026, 4, 1)).endDate(LocalDate.of(2027, 3, 31))
+                .netUnitPrice(new BigDecimal("100.0000")).quantity(BigDecimal.ONE)
+                .billingFrequency("MONTHLY").annualRunRate(new BigDecimal("1200.00"))
+                .grossPeriodAmount(new BigDecimal("1200.00")).periodAmount(new BigDecimal("1000.00"))
+                .discountRate(null)
+                .explanationCodes(List.of("RENEWAL_UPLIFT_POLICY"))
+                .retired(false).build();
+        when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(55L))
+                .thenReturn(List.of(period));
+
+        RenewalPolicyRecord acctPolicy = RenewalPolicyRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.ACCOUNT)
+                .scopeRef(ACCOUNT_1).policyVersion(1).mode("UPLIFT_PCT").upliftPercentPoints(new BigDecimal("5.0000"))
+                .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.AGREEMENT, contractId)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.ACCOUNT, ACCOUNT_1)).thenReturn(List.of(acctPolicy));
+
+        AtomicReference<String> body1 = new AtomicReference<>();
+        server.expect(requestTo(RESOLVE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(req -> body1.set(((MockClientHttpRequest) req).getBodyAsString()))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"preview":true,"apiVersion":"v1","resolution":{
+                          "resolution":"PRICED","unitPrice":105.0000,"extendedAmount":1260.00,
+                          "mode":{"value":"UPLIFT_PCT","rung":"ACCOUNT","sourceId":"%s"},
+                          "percentPoints":{"value":5.0000,"rung":"ACCOUNT","sourceId":"%s"},
+                          "priceLocked":false,"upliftAlreadyApplied":false,"startFromScratch":false
+                        }}}
+                        """.formatted(acctPolicy.getId(), acctPolicy.getId()), MediaType.APPLICATION_JSON));
+
+        service.getRenewalCandidates(TENANT_A, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31));
+        server.verify();
+
+        JsonNode sent1 = json.readTree(body1.get());
+        assertThat(sent1.path("upliftAlreadyApplied").asBoolean()).isFalse();
+        assertThat(sent1.has("priorListUnit")).isFalse();
+
+        // Explicit RENEWAL_UPLIFT_APPLIED code DOES set upliftAlreadyApplied=true
+        period.setExplanationCodes(List.of("RENEWAL_UPLIFT_APPLIED"));
+        server.reset();
+        AtomicReference<String> body2 = new AtomicReference<>();
+        server.expect(requestTo(RESOLVE_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(req -> body2.set(((MockClientHttpRequest) req).getBodyAsString()))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"preview":true,"apiVersion":"v1","resolution":{
+                          "resolution":"PRICED","unitPrice":100.0000,"extendedAmount":1200.00,
+                          "mode":{"value":"UPLIFT_PCT","rung":"ACCOUNT","sourceId":"%s"},
+                          "priceLocked":false,"upliftAlreadyApplied":true,"startFromScratch":false
+                        }}}
+                        """.formatted(acctPolicy.getId()), MediaType.APPLICATION_JSON));
+        service.getRenewalCandidates(TENANT_A, LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31));
+        server.verify();
+        assertThat(json.readTree(body2.get()).path("upliftAlreadyApplied").asBoolean()).isTrue();
+    }
 }
