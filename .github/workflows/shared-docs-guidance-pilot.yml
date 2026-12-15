@@ -1,0 +1,23 @@
+name: Shared documentation and skills validation pilot
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  shared-docs:
+    # Advisory comparison only; the standalone validator and required CI still run.
+    uses: drgaciw/agents-skills-repo/.github/workflows/reusable-docs-validation.yml@1647eabb2864628a36a02946d5d0ef1167ecf5f7
+    with:
+      docs_paths: |
+        README.md
+        docs/CRM_TESTING_STRATEGY.md
+      skill_paths: |
+        .cursor/skills/cpq-lifecycle-tracing/SKILL.md
+        .cursor/skills/spring-ai-orchestration/SKILL.md
+      agent_paths: |
+        .cursor/agents/cpq-lifecycle-tracer.agent.md
+        .cursor/agents/spring-ai-orchestration-specialist.agent.md
