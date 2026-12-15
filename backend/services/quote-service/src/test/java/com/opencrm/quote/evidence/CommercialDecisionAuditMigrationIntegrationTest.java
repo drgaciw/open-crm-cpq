@@ -21,13 +21,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * DRG-612 (Decision A3.1..A3.4) PostgreSQL 16 Flyway V1_34 migration, append-only 42501 trigger verification,
- * single-transaction non-CASCADE rollback ({@code db/rollback/R1_34...}), and re-migrate IT pinned strictly
- * to {@code .target("1.34")}.
+ * DRG-612 (Decision A3.1..A3.4) PostgreSQL 16 Flyway V1_35 migration, append-only 42501 trigger verification,
+ * single-transaction non-CASCADE rollback ({@code db/rollback/R1_35...}), and re-migrate IT pinned strictly
+ * to {@code .target("1.35")}.
  */
 @Tag("integration")
 @Testcontainers
-@DisplayName("DRG-612 PostgreSQL 16 V1_34 commercial_decision_pricing_audits migration + .target('1.34') rollback IT")
+@DisplayName("DRG-612 PostgreSQL 16 V1_35 commercial_decision_pricing_audits migration + .target('1.35') rollback IT")
 class CommercialDecisionAuditMigrationIntegrationTest {
 
     @Container
@@ -35,12 +35,12 @@ class CommercialDecisionAuditMigrationIntegrationTest {
             .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withMemory(256L * 1024 * 1024));
 
     @Test
-    @DisplayName("V1_34 migrate -> verify table, dedupe constraint & append-only 42501 triggers -> non-CASCADE rollback -> re-migrate pinned to .target('1.34')")
-    void v134MigrateRollbackAndRemigrateCleanly() throws Exception {
-        String rollbackSql = new ClassPathResource("db/rollback/R1_34__commercial_decision_audit_pricing_rule_outcomes.sql")
+    @DisplayName("V1_35 migrate -> verify table, dedupe constraint & append-only 42501 triggers -> non-CASCADE rollback -> re-migrate pinned to .target('1.35')")
+    void v135MigrateRollbackAndRemigrateCleanly() throws Exception {
+        String rollbackSql = new ClassPathResource("db/rollback/R1_35__commercial_decision_audit_pricing_rule_outcomes.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         assertThat(rollbackSql).doesNotContainIgnoringCase("CASCADE");
-        assertThat(rollbackSql).contains("DELETE FROM flyway_schema_history WHERE version = '1.34';");
+        assertThat(rollbackSql).contains("DELETE FROM flyway_schema_history WHERE version = '1.35';");
 
         DriverManagerDataSource ds = new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
@@ -50,7 +50,7 @@ class CommercialDecisionAuditMigrationIntegrationTest {
                 .schemas("quote")
                 .defaultSchema("quote")
                 .locations("classpath:db/migration")
-                .target("1.34")
+                .target("1.35")
                 .load()
                 .migrate();
 
@@ -96,7 +96,7 @@ class CommercialDecisionAuditMigrationIntegrationTest {
 
         assertThat(tableExists(jdbc, "commercial_decision_pricing_audits")).isFalse();
         Integer afterRollbackHistory = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.34'", Integer.class);
+                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.35'", Integer.class);
         assertThat(afterRollbackHistory).isZero();
 
         Flyway.configure()
@@ -104,12 +104,12 @@ class CommercialDecisionAuditMigrationIntegrationTest {
                 .schemas("quote")
                 .defaultSchema("quote")
                 .locations("classpath:db/migration")
-                .target("1.34")
+                .target("1.35")
                 .load()
                 .migrate();
 
         Integer afterRemigrate = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.34' AND success = true",
+                "SELECT COUNT(*) FROM quote.flyway_schema_history WHERE version = '1.35' AND success = true",
                 Integer.class);
         assertThat(afterRemigrate).isEqualTo(1);
         assertThat(tableExists(jdbc, "commercial_decision_pricing_audits")).isTrue();
