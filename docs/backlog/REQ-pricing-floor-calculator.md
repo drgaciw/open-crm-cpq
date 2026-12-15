@@ -9,9 +9,8 @@
 
 > **Honest Disclosures (`67f1e7c5b`):**
 > - **ZERO Floor Calculator Code on `main` / `67f1e7c5b`:** This document is a design specification only. No floor price calculator class, service, Flyway migration, `ADR-017` edge, or REST endpoint exists in `pricing-service` (or any other service) on `67f1e7c5b`, and none may be built until **`drg`** signs off all seven Decision 11 parameters and opens a dedicated implementation issue.
-> - **Illustrative Examples Strictly Nonbinding:** Every worked number in `§3`–`§4` is illustrative only and adopts zero production floor, markup, FX buffer, or exception policy.
+> - **Illustrative Examples Strictly Nonbinding:** Every worked number in `§3`–`§4` (including the illustrative `USD 55.00` cost / `25%` minimum example from Dec 11 `A8` `T18`–`T19`) is illustrative only and adopts zero production floor, markup, FX buffer, or exception policy, nor does it impose an illustrative floor across products.
 > - **Notion MCP:** Live Notion MCP sync returned `401 unauthorized` during Sprint 2; this repository file is the authoritative versioned requirement specification until Notion credentials are restored by the owner (`drg`).
-> - **GitNexus & Citation Grounding:** Local GitNexus CLI (`1.6.12`) reported `risk: UNKNOWN` (no graph callers for this Markdown file), corroborated via repository-wide text search (`0` code references); every `path:line` citation and relative Markdown link below was verified directly against `git show 67f1e7c5b:<path>`.
 > - **Standing Holds Preserved:** Authorizes zero runtime flag changes (`opencrm.pricing.ramp.enabled=false`, `opencrm.jev.*.enabled=false`, `opencrm.pricing.ssp.enabled=false`, `opencrm.pricing.release-check.enabled=false`, `opencrm.pricing.pooling.enabled=false`, `opencrm.contract.minimum-spend.enabled=false`, `approvals.legacy-local-read-enabled=true`), zero `ADR-017` edges, and zero tracker edits.
 
 ---
@@ -48,45 +47,49 @@ All calculations MUST use deterministic `BigDecimal` arithmetic (zero `double`/`
    guidanceFloor = unitCost / (1 - floorMargin)
    ```
    - Domain invariant: `unitCost >= 0` and `0 <= floorMargin < 1` (division by `0` when `floorMargin >= 1` MUST fail closed).
-   - Intermediate unit-floor precision: scale 6, `RoundingMode.HALF_UP` (preserving exact margin at floor to scale 4).
+   - **Exact comparison before display rounding (Dec 11 `A8` `T19`):** Floor compliance MUST be evaluated using exact unrounded arithmetic (`unitPrice * (1 - floorMargin) >= unitCost`, equivalently `(unitPrice - unitCost) / unitPrice >= floorMargin`) **before** any display rounding. A price whose exact margin is strictly below `floorMargin` MUST fail even if its displayed margin rounds up to `floorMargin`.
+   - **General `HALF_UP` display vs. minimum compliant whole-cent quoting:** General displayed margins and monetary totals follow `RoundingMode.HALF_UP` (`CurrencyRounding` ISO 4217 minor units), whereas deriving the **minimum compliant price in whole currency minor units** (e.g., whole USD cents) requires rounding **up** (`RoundingMode.CEILING` to minor units) so the quoted minor-unit price satisfies the exact unrounded floor (`unitCost / (1 - floorMargin)`). Intermediate unit-floor reporting uses scale 6 (`RoundingMode.HALF_UP`), without relaxing the exact compliance boundary.
 2. **Absolute Floor (hard minimum markup floor):**
    ```text
    absoluteFloor = unitCost * (1 + minMarkup)
    ```
    - Domain invariant: `unitCost >= 0` and `minMarkup >= 0`.
+   - Exact compliance (`unitPrice >= absoluteFloor`) is likewise evaluated before display rounding, and any whole-minor-unit compliant floor rounds up (`RoundingMode.CEILING`) rather than admitting a rounded-down shortfall.
 3. **Quote-Currency Floor Conversion (when quote currency differs from cost-basis currency):**
    ```text
    quoteCurrencyFloor = floor * rate(asOf) * (1 + fxBuffer)
    ```
    - `rate(asOf)` MUST resolve from the effective-dated scale-8 FX store (`CurrencyRateService.getRate`, failing closed on missing rate — never substituting `1.0`).
-   - Final display/line-total amounts round via ISO 4217 `CurrencyRounding` (`HALF_UP` default).
+   - Final general display/line-total amounts round via ISO 4217 `CurrencyRounding` (`HALF_UP` default), distinct from minimum compliant minor-unit floor enforcement (`CEILING`).
    - Exact `fxBuffer` value and `asOf` rate date convention are gated on **Decision 11** (`§5`) and **`FX-1`** ([REQ-pricing-multicurrency-fx.md](./REQ-pricing-multicurrency-fx.md)).
 
 ---
 
 ## 4. Testable Acceptance Criteria (`AC-FL-1..5` — Target Spec, Blocked on Decision 11)
 
-### `AC-FL-1` — Guidance Floor Arithmetic & Exact Margin-at-Floor Verification
-- **Inputs (illustrative, nonbinding):** Server-side `unitCost = 55.00`, `floorMargin = 0.25` (`25%`).
+### `AC-FL-1` — Guidance Floor Arithmetic, Exact Pre-Display Comparison & Whole-Cent Boundary (`T19`)
+- **Inputs (illustrative, nonbinding):** Server-side `unitCost = USD 55.00`, illustrative minimum `floorMargin = 0.25` (`25%`).
 - **Expected Outputs:**
-  - `guidanceFloor = 55.00 / (1 - 0.25) = 73.333333` (scale 6, `RoundingMode.HALF_UP`).
-  - Margin evaluated at the guidance floor: `(73.333333 - 55.00) / 73.333333 = 0.2500` (scale 4, `RoundingMode.HALF_UP`).
+  - Exact unrounded threshold: `guidanceFloor = 55.00 / (1 - 0.25) = 73.333333...` (`73.333333` at intermediate scale 6, `RoundingMode.HALF_UP`).
+  - **Minimum compliant whole-cent price:** If quoted in whole cents (USD minor units), compliance requires at least **`$73.34`** (`RoundingMode.CEILING` to minor units; exact margin `(73.34 - 55.00) / 73.34 = 0.250068... >= 0.25`).
+  - **Whole-cent shortfall fails despite rounded display:** **`$73.33` FAILS** exact pre-display comparison (`73.33 * 0.75 = 54.9975 < 55.00`; exact margin `0.2499659... < 0.25`), even though its displayed margin rounds to `25%` (`25.00%`) under general `HALF_UP` display rounding.
+  - Distinguishes general `HALF_UP` display/total rounding from minimum compliant minor-unit enforcement (`CEILING`).
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
-### `AC-FL-2` — Net Below Guidance Floor Classification & Governance Routing
-- **Inputs (illustrative, nonbinding):** Server-side `unitCost = 55.00`, `floorMargin = 0.25`, proposed line net unit price `70.00`.
+### `AC-FL-2` — Net Below Guidance Floor Classification & Governance Routing (`T18`–`T19`)
+- **Inputs (illustrative, nonbinding):** Server-side `unitCost = USD 55.00`, illustrative `floorMargin = 0.25`, proposed line net unit price `USD 70.00` (and aligned with `A8` `T18` total erosion vs. discretionary discount separation: `$100` list → `$80` agreement → `$72` net = `28%` total erosion and `10%` discretionary discount).
 - **Expected Outputs:**
-  - Computed margin: `(70.00 - 55.00) / 70.00 = 0.2143` (scale 4, `RoundingMode.HALF_UP`), which is strictly below `0.2500` (`BELOW_FLOOR`).
-  - Line is flagged as below floor and routed per `[Pricing F13]` ([drg-1025-pricing-approver-threshold-matrix.md](../plans/drg-1025-pricing-approver-threshold-matrix.md) `§2` rows 2–3) and observe-only guidance semantics ([REQ-pricing-margin-guidance.md](./REQ-pricing-margin-guidance.md) `§3` `AC-MG-1`, `AC-MG-6`).
+  - Computed margin: `(70.00 - 55.00) / 70.00 = 0.2143` (scale 4, `RoundingMode.HALF_UP`), strictly below `0.25` (`BELOW_FLOOR`).
+  - BC-03 supplies floor/margin facts; BC-04 applies the union of required approvals (`[Pricing F13]`, [drg-1025-pricing-approver-threshold-matrix.md](../plans/drg-1025-pricing-approver-threshold-matrix.md) `§2` rows 2–3) and observe-only guidance semantics ([REQ-pricing-margin-guidance.md](./REQ-pricing-margin-guidance.md) `§3` `AC-MG-1`, `AC-MG-6`).
   - Whether a floor breach **blocks submission vs. routes for approval** is explicitly **`NEEDS_OWNER (drg only)`** (Decision 11).
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
-### `AC-FL-3` — Quote-Level Floor Roll-Up Rule
-- **Requirement:** By default, the quote-level floor MUST be the exact sum of the extended line floors (`sum(lineFloor * quantity)`) so a high-margin line cannot silently mask a below-floor line unless **`drg`** explicitly adopts a quote-level blended margin rule under Decision 11.
+### `AC-FL-3` — Per-Period Independence & Quote-Level Floor Roll-Up Rule (`A8` / `T19`)
+- **Requirement:** Guidance floors, absolute floors, and ceiling breaches MUST be evaluated **independently per period**. **No higher-margin line (or period) may mask or hide a failing period.** By default, the quote-level floor MUST be the exact sum of the extended line floors (`sum(lineFloor * quantity)`) unless **`drg`** explicitly adopts a quote-level roll-up rule under Decision 11 (without relaxing per-period failure visibility).
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
-### `AC-FL-4` — Strict Server-Side Cost Basis Authority (`BC-03-13`)
-- **Requirement:** Every `unitCost` input to the floor calculator MUST be loaded strictly from the server-side Finance cost basis (`BC-03-13`: `backend/services/pricing-service/src/main/java/com/opencrm/pricing/cost/CostBasisLookup.java:22-29`, `backend/services/pricing-service/src/main/java/com/opencrm/pricing/cost/JpaCostBasisLookup.java:53-98`) and NEVER accepted from client request payloads. When the cost basis is missing, stale, or mixes units/currencies, the calculator MUST fail closed rather than substituting a zero or placeholder cost.
+### `AC-FL-4` — Strict Server-Side Cost Basis Authority & No Placeholder/Missing Cost Pass (`BC-03-13` / `A8` / `T19`)
+- **Requirement:** Every `unitCost` input to the floor calculator MUST be loaded strictly from the server-side Finance cost basis (`BC-03-13`: `backend/services/pricing-service/src/main/java/com/opencrm/pricing/cost/CostBasisLookup.java:22-29`, `backend/services/pricing-service/src/main/java/com/opencrm/pricing/cost/JpaCostBasisLookup.java:53-98`) and NEVER accepted from client request payloads, and hosting or support costs MUST never be double-counted. **A placeholder or missing cost cannot pass** (nor a stale, mixed-unit, or mixed-currency cost): the calculator MUST fail closed rather than substituting a zero or placeholder cost.
 - **Status:** Target specification (`0` code on `67f1e7c5b`; blocked on Decision 11 & separate implementation issue).
 
 ### `AC-FL-5` — Two-Tier Floor Separation (Guidance Floor vs. Absolute Floor)
