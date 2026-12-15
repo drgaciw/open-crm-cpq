@@ -139,8 +139,12 @@ public class OutcomeValidationService {
         List<OutcomeObservation> nonMediaMature = mature.stream()
                 .filter(o -> !o.modality().includesMediaOrDocument())
                 .toList();
+        boolean hasWinner = MODEL_CANDIDATE_WINS.equals(providerComparison.winnerDecisionCode());
+        List<OutcomeObservation> segmentEvidence = hasWinner
+                ? matchedWinnerEvidence(nonMediaMature, providerComparison.winner())
+                : nonMediaMature;
         List<SegmentComparisonResult> segmentResults = evaluateSegmentGuardrails(
-                nonMediaMature, request.segmentGuardrails());
+                segmentEvidence, request.segmentGuardrails());
 
         SegmentComparisonResult firstBreach = segmentResults.stream()
                 .filter(SegmentComparisonResult::guardrailBreached)
@@ -162,6 +166,10 @@ public class OutcomeValidationService {
         } else if (NO_MODEL_WINNER.equals(providerComparison.winnerDecisionCode())) {
             action = ProfileGuardrailAction.RETAIN_BASELINE;
             reasonCode = RETAIN_BASELINE_NO_IMPROVEMENT;
+        } else if (!hasWinner
+                || lacksSegmentEvidence(segmentEvidence, request.segmentGuardrails(), providerComparison.winner())) {
+            action = ProfileGuardrailAction.RETAIN_BASELINE;
+            reasonCode = INSUFFICIENT_MATCHED_DATA;
         } else {
             action = ProfileGuardrailAction.PROMOTED;
             reasonCode = PROMOTION_ELIGIBLE;
@@ -314,10 +322,10 @@ public class OutcomeValidationService {
                         m -> m.accuracyRate() == null ? BigDecimal.ZERO : m.accuracyRate()))
                 .orElse(null);
 
-        if (baseline != null && bestModel != null) {
-            BigDecimal baseAcc = baseline.accuracyRate() == null ? BigDecimal.ZERO : baseline.accuracyRate();
-            BigDecimal modelAcc = bestModel.accuracyRate() == null ? BigDecimal.ZERO : bestModel.accuracyRate();
-            if (modelAcc.compareTo(baseAcc) > 0) {
+        if (hasCompleteMatchedEvidence(baseline, matchedCaseIds.size())
+                && hasCompleteMatchedEvidence(bestModel, matchedCaseIds.size())
+                && matchedWinnerEvidence(nonMediaRuns, bestModel.provider()).size() == 2L * matchedCaseIds.size()) {
+            if (bestModel.accuracyRate().compareTo(baseline.accuracyRate()) > 0) {
                 winner = bestModel.provider();
                 winnerCode = MODEL_CANDIDATE_WINS;
             } else {
@@ -326,12 +334,6 @@ public class OutcomeValidationService {
                 winner = EvaluationProvider.DETERMINISTIC_RULE;
                 winnerCode = NO_MODEL_WINNER;
             }
-        } else if (baseline != null) {
-            winner = EvaluationProvider.DETERMINISTIC_RULE;
-            winnerCode = NO_MODEL_WINNER;
-        } else if (bestModel != null) {
-            winner = bestModel.provider();
-            winnerCode = MODEL_CANDIDATE_WINS;
         }
 
         boolean requiresEvidenceReview = !mediaRuns.isEmpty() || matchedMetrics.size() >= 2;
@@ -346,6 +348,67 @@ public class OutcomeValidationService {
                 winnerCode,
                 requiresEvidenceReview,
                 List.copyOf(exclusionNotes));
+    }
+
+    private static boolean hasCompleteMatchedEvidence(ProviderMetricSummary summary, int caseCount) {
+        return caseCount > 0 && summary != null && summary.sampleSize() == caseCount
+                && summary.evaluatedCount() == caseCount && summary.accuracyRate() != null;
+    }
+
+    private static List<OutcomeObservation> matchedWinnerEvidence(
+            List<OutcomeObservation> mature, EvaluationProvider candidate) {
+        Map<String, List<OutcomeObservation>> byCase = new LinkedHashMap<>();
+        Set<EvaluationProvider> providers = new LinkedHashSet<>();
+        for (OutcomeObservation observation : mature) {
+            providers.add(observation.provider());
+            byCase.computeIfAbsent(observation.caseId(), ignored -> new ArrayList<>()).add(observation);
+        }
+        List<OutcomeObservation> matched = new ArrayList<>();
+        for (List<OutcomeObservation> rows : byCase.values()) {
+            if (rows.stream().map(OutcomeObservation::provider).distinct().count() != providers.size()) {
+                continue;
+            }
+            var incumbents = rows.stream().filter(row -> row.provider() == EvaluationProvider.DETERMINISTIC_RULE).toList();
+            var candidates = rows.stream().filter(row -> row.provider() == candidate).toList();
+            if (incumbents.size() != 1 || candidates.size() != 1) {
+                continue;
+            }
+            var incumbent = incumbents.getFirst();
+            var contender = candidates.getFirst();
+            if (incumbent.businessOutcome() == contender.businessOutcome()
+                    && incumbent.segment() != null && !incumbent.segment().isBlank()
+                    && incumbent.segment().equalsIgnoreCase(contender.segment())) {
+                matched.add(incumbent);
+                matched.add(contender);
+            }
+        }
+        return matched;
+    }
+
+    private static boolean lacksSegmentEvidence(
+            List<OutcomeObservation> mature, List<SegmentGuardrail> guardrails, EvaluationProvider candidate) {
+        if (guardrails == null) {
+            return false;
+        }
+        for (SegmentGuardrail guardrail : guardrails) {
+            Set<String> incumbentCases = new LinkedHashSet<>();
+            Set<String> candidateCases = new LinkedHashSet<>();
+            for (OutcomeObservation observation : mature) {
+                if (guardrail.segment().equalsIgnoreCase(observation.segment())
+                        && observation.modelAdvice() != null && !observation.modelAdvice().abstained()) {
+                    if (observation.provider() == EvaluationProvider.DETERMINISTIC_RULE) {
+                        incumbentCases.add(observation.caseId());
+                    } else if (observation.provider() == candidate) {
+                        candidateCases.add(observation.caseId());
+                    }
+                }
+            }
+            incumbentCases.retainAll(candidateCases);
+            if (incumbentCases.size() < Math.max(1, guardrail.minSampleSize())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<SegmentComparisonResult> evaluateSegmentGuardrails(
