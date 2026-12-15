@@ -202,6 +202,10 @@ public final class RenewalPolicyFiveRungResolver {
                         policy.effectiveFrom(),
                         policy.effectiveTo()));
             } else {
+                if (policy.maxDecreasePct() != null) {
+                    throw new BusinessException("Maximum decrease has no accepted renewal pricing contract",
+                            HttpStatus.UNPROCESSABLE_CONTENT, "UNRESOLVED_BASIS");
+                }
                 wire.add(new RenewalResolveClient.RenewalResolveRungDto(
                         scope,
                         sourceId,

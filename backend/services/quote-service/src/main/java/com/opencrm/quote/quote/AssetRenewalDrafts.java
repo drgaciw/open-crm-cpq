@@ -208,6 +208,10 @@ final class AssetRenewalDrafts {
         for (SelectedAsset selection : selected) {
             InstalledAssetView asset = selection.asset();
             SubscriptionScheduleView.Line source = selection.source();
+            if (source.getPeriods() != null && source.getPeriods().stream()
+                    .anyMatch(period -> period != null && !period.isRetired() && !period.hasWholeQuantity())) {
+                throw invalid("The selected renewal source needs whole period quantities");
+            }
             UUID canonicalLineId = Boolean.TRUE.equals(schedule.getCanonicalLinkageVerified())
                     ? source.getCanonicalContractLineId() : null;
             UUID lineKey = canonicalLineId == null ? uuidOrNull(asset.contractLineId()) : canonicalLineId;
@@ -505,7 +509,9 @@ final class AssetRenewalDrafts {
                 || !Objects.equals(source.getLineItemType(), line.getLineItemType())
                 || !Objects.equals(source.getProductType(), line.getProductType())
                 || line.getUnitPrice() == null
-                || line.getUnitPrice().compareTo(period.unitPrice()) != 0
+                // The draft has the exact rate until persisted to DECIMAL(19,2). The ramp below must stay exact.
+                || (line.getUnitPrice().compareTo(period.unitPrice()) != 0
+                    && line.getUnitPrice().compareTo(period.unitPrice().setScale(2, RoundingMode.HALF_UP)) != 0)
                 || !expected.asset().assetId().equals(assetIdOf(line))) {
             throw invalid("Continuation source, quantity or product has changed; author a fresh continuation");
         }
@@ -660,9 +666,8 @@ final class AssetRenewalDrafts {
 
     /**
      * Derives {@code priorListUnit} strictly from real exit-period evidence (explicit {@code priorListUnit},
-     * {@code discountRate} in {@code [0, 1)}, or {@code grossPeriodAmount / periodAmount} ratio). Returns
-     * {@code null} when no real list/discount evidence is present so {@code pricing-service} fails closed
-     * instead of fabricating a list unit.
+     * or {@code discountRate} in {@code [0, 1)}). Gross period amount is before migration credit,
+     * so it cannot establish list price. Missing evidence leaves the basis unresolved.
      */
     private static BigDecimal priorListUnitOf(SubscriptionScheduleView.Line source, BigDecimal exitNet) {
         SubscriptionScheduleView.Period exit = exitPeriodOf(source);
@@ -677,31 +682,18 @@ final class AssetRenewalDrafts {
                     return exitNet.divide(netFactor, 4, RoundingMode.HALF_UP);
                 }
             }
-            BigDecimal gross = exit.getGrossPeriodAmount();
-            BigDecimal netPeriod = exit.getPeriodAmount();
-            if (gross != null && gross.signum() > 0 && netPeriod != null && netPeriod.signum() > 0) {
-                return exitNet.multiply(gross).divide(netPeriod, 4, RoundingMode.HALF_UP);
-            }
         }
         return null;
     }
-
-    private static final Set<String> UPLIFT_APPLIED_EXPLANATION_CODES = Set.of(
-            "RENEWAL_UPLIFT_APPLIED",
-            "RENEWAL_UPLIFT_POLICY");
 
     private static boolean exitPeriodUpliftAlreadyApplied(SubscriptionScheduleView.Line source) {
         SubscriptionScheduleView.Period exit = exitPeriodOf(source);
         if (Boolean.TRUE.equals(exit.getUpliftAlreadyApplied())) {
             return true;
         }
-        if (exit.getExplanationCodes() != null && exit.getExplanationCodes().stream()
+        return exit.getExplanationCodes() != null && exit.getExplanationCodes().stream()
                 .filter(Objects::nonNull)
-                .map(code -> code.trim().toUpperCase(java.util.Locale.ROOT))
-                .anyMatch(UPLIFT_APPLIED_EXPLANATION_CODES::contains)) {
-            return true;
-        }
-        return exit.isApplied() && "RENEWAL_UPLIFT_APPLIED".equalsIgnoreCase(source.getProvenance());
+                .anyMatch(code -> "RENEWAL_UPLIFT_APPLIED".equalsIgnoreCase(code.trim()));
     }
 
     /**

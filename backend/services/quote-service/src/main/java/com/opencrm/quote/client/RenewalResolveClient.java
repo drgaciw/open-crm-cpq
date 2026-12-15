@@ -109,6 +109,9 @@ public class RenewalResolveClient {
                         HttpStatus.UNPROCESSABLE_CONTENT,
                         outcome);
             }
+            if (!"PRICED".equals(outcome) && !"START_FROM_SCRATCH".equals(outcome)) {
+                throw failed();
+            }
             return data;
         } catch (BusinessException ex) {
             throw ex;
@@ -127,7 +130,9 @@ public class RenewalResolveClient {
             if (ex.getStatusCode().is4xxClientError()) {
                 String code = extractText(ex, "errorCode", "INVALID_RENEWAL_REQUEST");
                 String message = extractText(ex, "message", "Renewal pricing rejected");
-                throw new BusinessException(message, HttpStatus.valueOf(statusValue), code);
+                HttpStatus status = HttpStatus.resolve(statusValue);
+                if (status == null) throw failed();
+                throw new BusinessException(message, status, code);
             }
             throw failed();
         } catch (IOException | RestClientException ex) {

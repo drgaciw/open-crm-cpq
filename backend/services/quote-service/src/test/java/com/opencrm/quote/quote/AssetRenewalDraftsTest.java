@@ -825,6 +825,147 @@ class AssetRenewalDraftsTest {
         verifyNoInteractions(repository, lines, jdbc);
     }
 
+    @Test
+    void selectedCamPeriodRequiresAnExactWholeQuantityBeforePricing() throws Exception {
+        var schedule = singleLineSchedule(TERM_END, new BigDecimal("100.00"));
+        // A truncated quantity would appear to reconcile with the stored monthly total.
+        var period = json.readValue("""
+                {"sequence":1,"startMonth":1,"months":36,"quantity":10.5000,"netUnitPrice":100,"netMonthly":1000,
+                 "startDate":"2027-01-01","endDate":"2029-12-31","contractedEndDate":"2029-12-31"}
+                """, SubscriptionScheduleView.Period.class);
+        assertThat(json.valueToTree(period).path("quantity").decimalValue()).isEqualByComparingTo("10.5");
+        schedule.getLines().getFirst().setPeriods(List.of(period));
+        when(schedules.byNumber("SUB-R3")).thenReturn(schedule);
+        when(assets.installedBase("synthetic-customer", TERM_END))
+                .thenReturn(List.of(asset("asset-active", "source-line", "10", "ACTIVE")));
+        var resolve = mock(RenewalResolveClient.class);
+        assertThatThrownBy(() -> draftsWith(resolve).preview(assetRequest()))
+                .isInstanceOfSatisfying(BusinessException.class, ex ->
+                        assertThat(ex.getErrorCode()).isEqualTo("SUBSCRIPTION_CONTINUATION_INVALID"));
+        verifyNoInteractions(resolve, repository, lines, jdbc);
+    }
+
+    @Test
+    void internalCamPeriodEvidenceReachesPricingWithoutAffectingUnselectedLines() throws Exception {
+        var schedule = singleLineSchedule(TERM_END, new BigDecimal("100.00"));
+        var exit = json.readValue("""
+                {"sequence":1,"startMonth":1,"months":36,"quantity":10.0000,"netUnitPrice":100,"netMonthly":1000,
+                 "startDate":"2027-01-01","endDate":"2029-12-31","contractedEndDate":"2029-12-31",
+                 "discountRate":0.20000000,"explanationCodes":["RENEWAL_UPLIFT_APPLIED"]}
+                """, SubscriptionScheduleView.Period.class);
+        schedule.getLines().getFirst().setPeriods(List.of(exit));
+        var other = line("other", "other-product", 10, 1, 10, 1);
+        other.setPeriods(List.of(json.readValue("""
+                {"quantity":1.2500}
+                """, SubscriptionScheduleView.Period.class)));
+        schedule.setLines(List.of(schedule.getLines().getFirst(), other));
+        when(schedules.byNumber("SUB-R3")).thenReturn(schedule);
+        when(assets.installedBase("synthetic-customer", TERM_END))
+                .thenReturn(List.of(asset("asset-active", "source-line", "10", "ACTIVE")));
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START))).thenReturn(List.of(
+                new RenewalPolicyView(POLICY, "ACCOUNT", ACCOUNT, 1, "UPLIFT_PCT",
+                        "LIST_LESS_CONTRACTED_DISCOUNT", BigDecimal.TEN, null, null)));
+        RestClient.Builder builder = pricingRestClientBuilder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://pricing.test" + RenewalResolveClient.PATH))
+                .andExpect(jsonPath("$.priorListUnit").value(125.0))
+                .andExpect(jsonPath("$.upliftAlreadyApplied").value(true))
+                .andExpect(jsonPath("$.rungs[0].basis").value("LIST_LESS_CONTRACTED_DISCOUNT"))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"preview":true,"apiVersion":"v1","resolution":{
+                          "resolution":"PRICED","unitPrice":100.0000,"extendedAmount":12000.00}}}
+                        """, MediaType.APPLICATION_JSON));
+        draftsWith(RenewalResolveClient.forRestClient(builder.build())).preview(assetRequest());
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"maxDecreasePct\":1", "\"retentionMarker\":\"priceLockUntil=no-date\"",
+            "\"retentionMarker\":\"overrideUnitAmount=bad\"", "\"retentionMarker\":\"overrideUnitAmount=\"",
+            "\"retentionMarker\":\"priceLockUntil=\""})
+    void pricingWireRejectsMalformedOrUnsupportedProtectionsBeforeCallingPricing(String control) throws Exception {
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START)))
+                .thenReturn(List.of(decodedPolicy("ACCOUNT", ACCOUNT, "CONTRACTED_NET", control)));
+        var resolve = mock(RenewalResolveClient.class);
+        assertThatThrownBy(() -> draftsWith(resolve).preview(assetRequest()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_BASIS");
+                });
+        verifyNoInteractions(resolve, repository, lines, jdbc);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"OTHER\"", "499"})
+    void pricingWireRejectsUnknownResolutionsAndNonstandardErrors(String outcome) {
+        var builder = pricingRestClientBuilder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://pricing.test" + RenewalResolveClient.PATH))
+                .andRespond("499".equals(outcome) ? withStatus(org.springframework.http.HttpStatusCode.valueOf(499))
+                        : withSuccess("""
+                            {"success":true,"data":{"resolution":{"resolution":%s,"unitPrice":1.00}}}
+                            """.formatted(outcome), MediaType.APPLICATION_JSON));
+        var drafts = draftsWith(RenewalResolveClient.forRestClient(builder.build()));
+        assertThatThrownBy(() -> drafts.preview(assetRequest()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(ex.getErrorCode()).isEqualTo("PRICING_RENEWAL_RESOLVE_FAILED");
+                });
+        server.verify();
+        verifyNoInteractions(repository, lines, jdbc);
+    }
+
+    @Test
+    void migrationCreditAndPriorRulesDecisionSupplyNeitherListPriceNorSameTermUplift() {
+        var schedule = singleLineSchedule(TERM_END, new BigDecimal("100"));
+        var exit = schedule.getLines().getFirst().getPeriods().getFirst();
+        exit.setGrossPeriodAmount(new BigDecimal("36000"));
+        exit.setMigrationCredit(new BigDecimal("1000"));
+        exit.setPeriodAmount(new BigDecimal("35000"));
+        exit.setExplanationCodes(List.of("RENEWAL_UPLIFT_POLICY"));
+        when(schedules.byNumber("SUB-R3")).thenReturn(schedule);
+        when(assets.installedBase("synthetic-customer", TERM_END))
+                .thenReturn(List.of(asset("asset-active", "source-line", "10", "ACTIVE")));
+        var builder = pricingRestClientBuilder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://pricing.test" + RenewalResolveClient.PATH))
+                .andExpect(jsonPath("$.priorListUnit").doesNotExist())
+                .andExpect(jsonPath("$.upliftAlreadyApplied").value(false))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_CONTENT));
+        var drafts = draftsWith(RenewalResolveClient.forRestClient(builder.build()));
+        assertThatThrownBy(() -> drafts.preview(assetRequest())).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo("UNRESOLVED_BASIS"));
+        server.verify();
+    }
+
+    @Test
+    void persistedCentUnitCanReplayWithoutLosingOrWeakeningTheExactRampRate() throws Exception {
+        when(schedules.byNumber("SUB-R3")).thenReturn(singleLineSchedule(TERM_END, new BigDecimal("100")));
+        when(assets.installedBase("synthetic-customer", TERM_END))
+                .thenReturn(List.of(asset("asset-active", "source-line", "10", "ACTIVE")));
+        var builder = pricingRestClientBuilder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(org.springframework.test.web.client.ExpectedCount.times(3),
+                        requestTo("http://pricing.test" + RenewalResolveClient.PATH))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"resolution":{"resolution":"PRICED","unitPrice":105.1260}}}
+                        """, MediaType.APPLICATION_JSON));
+        var drafts = draftsWith(RenewalResolveClient.forRestClient(builder.build()));
+        drafts.author(assetRequest());
+        var stored = json.readValue(saved.getContinuationRequestJson(), QuoteContinuationRequest.class);
+        var line = saved.getLineItems().getFirst();
+        line.setUnitPrice(new BigDecimal("105.13"));
+        var step = com.opencrm.quote.ramp.RampScheduleViews.activeSteps(line).getFirst();
+        assertThat(step.getUnitPrice()).isEqualByComparingTo("105.1260");
+        assertThat(drafts.validate(saved, saved.getLineItems(), stored).periods().getFirst().unitPrice())
+                .isEqualByComparingTo("105.1260");
+        step.setUnitPrice(new BigDecimal("105.1261"));
+        assertThatThrownBy(() -> drafts.validate(saved, saved.getLineItems(), stored))
+                .isInstanceOfSatisfying(BusinessException.class, error ->
+                        assertThat(error.getErrorCode()).isEqualTo("SUBSCRIPTION_CONTINUATION_INVALID"));
+        server.verify();
+    }
+
     private AssetRenewalDrafts draftsWith(RenewalResolveClient resolveClient) {
         return new AssetRenewalDrafts(assets, policies, schedules, repository, lines, numbers, mapper,
                 attacher, json, jdbc, new CurrentActor("service:quote-service", false), resolveClient);

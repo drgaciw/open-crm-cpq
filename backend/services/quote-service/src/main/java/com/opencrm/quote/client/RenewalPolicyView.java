@@ -1,10 +1,14 @@
 package com.opencrm.quote.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.opencrm.common.exception.BusinessException;
+import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** One CAM renewal policy version. No tenant field: the token supplies it. */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -47,46 +51,29 @@ public record RenewalPolicyView(
     }
 
     public BigDecimal effectiveOverrideUnitAmount() {
-        if (overrideUnitAmount != null) {
-            return overrideUnitAmount;
-        }
-        String raw = extractMarkerValue(retentionMarker, "overrideUnitAmount=");
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return new BigDecimal(raw);
-        } catch (NumberFormatException ex) {
-            return null;
-        }
+        BigDecimal marked = extractMarkerValue(retentionMarker, "overrideUnitAmount=", BigDecimal::new);
+        return overrideUnitAmount != null ? overrideUnitAmount : marked;
     }
 
     public LocalDate effectivePriceLockUntil() {
-        if (priceLockUntil != null) {
-            return priceLockUntil;
-        }
-        String raw = extractMarkerValue(retentionMarker, "priceLockUntil=");
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(raw);
-        } catch (Exception ex) {
-            return null;
-        }
+        LocalDate marked = extractMarkerValue(retentionMarker, "priceLockUntil=", LocalDate::parse);
+        return priceLockUntil != null ? priceLockUntil : marked;
     }
 
-    private static String extractMarkerValue(String marker, String prefix) {
-        if (marker == null || marker.isBlank()) {
-            return null;
-        }
+    private static <T> T extractMarkerValue(String marker, String prefix, Function<String, T> parse) {
+        if (marker == null || marker.isBlank()) return null;
+        T first = null;
         for (String token : marker.split("[;,]")) {
             String trimmed = token.trim();
-            if (trimmed.startsWith(prefix)) {
-                String value = trimmed.substring(prefix.length()).trim();
-                return value.isEmpty() ? null : value;
+            if (!trimmed.startsWith(prefix)) continue;
+            try {
+                T value = parse.apply(trimmed.substring(prefix.length()).trim());
+                if (first == null) first = value;
+            } catch (NumberFormatException | DateTimeParseException ex) {
+                throw new BusinessException("Malformed renewal price protection",
+                        HttpStatus.UNPROCESSABLE_CONTENT, "UNRESOLVED_BASIS");
             }
         }
-        return null;
+        return first;
     }
 }
