@@ -19,14 +19,35 @@ import java.util.*;
 public final class HybridMigrationPolicy {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> BILLING = Set.of("MONTHLY", "QUARTERLY", "SEMI_ANNUAL", "ANNUAL", "BIENNIAL");
-    private static final Set<String> FIELDS = Set.of("pairId", "role", "startMonth", "months", "bookValue");
+    private static final Set<String> FIELDS = Set.of(
+            "pairId", "role", "startMonth", "months", "bookValue",
+            "creditRef", "sourceContractId", "targetContractId");
     private final int maxWindowMonths;
     private final MigrationCreditPolicy creditPolicy = new MigrationCreditPolicy();
+    private final MigrationCreditConsumptionLedger creditLedger;
+
+    /**
+     * Context passed when enforcing cross-channel single-consumption via {@link MigrationCreditConsumptionLedger}.
+     * Set {@code persistConsumption = false} for read-only simulation/preview (checks existing consumption without writing).
+     */
+    public record CreditConsumptionContext(
+            String tenantId,
+            String actorId,
+            String defaultSourceContractId,
+            String defaultTargetContractId,
+            boolean persistConsumption
+    ) {
+    }
 
     public HybridMigrationPolicy(int maxWindowMonths) {
+        this(maxWindowMonths, null);
+    }
+
+    public HybridMigrationPolicy(int maxWindowMonths, MigrationCreditConsumptionLedger creditLedger) {
         if (maxWindowMonths < 1 || maxWindowMonths > 12)
             throw new IllegalArgumentException("Migration window must be between 1 and 12 months");
         this.maxWindowMonths = maxWindowMonths;
+        this.creditLedger = creditLedger;
     }
 
     public Plan prepare(PricingContext context, Map<String, PricingProduct> products, ResolveBatchResponse resolution) {
@@ -60,11 +81,20 @@ public final class HybridMigrationPolicy {
             if (months > maxWindowMonths || context.getDurationInMonths() == null
                     || end > (long) context.getDurationInMonths() + 1) throw invalid("Migration window exceeds term or policy");
             BigDecimal book = null;
+            String creditRef = null;
+            String sourceContractId = null;
+            String targetContractId = null;
             if (role.equals("DECLINING")) {
                 book = number(metadata.get("bookValue"), "bookValue");
                 if (book.signum() < 0) throw invalid("Negative migration book value");
-            } else if (metadata.containsKey("bookValue")) {
-                throw invalid("Book value belongs only to the declining member");
+                if (metadata.containsKey("creditRef")) creditRef = text(metadata.get("creditRef"), "creditRef");
+                if (metadata.containsKey("sourceContractId")) sourceContractId = text(metadata.get("sourceContractId"), "sourceContractId");
+                if (metadata.containsKey("targetContractId")) targetContractId = text(metadata.get("targetContractId"), "targetContractId");
+            } else if (metadata.containsKey("bookValue")
+                    || metadata.containsKey("creditRef")
+                    || metadata.containsKey("sourceContractId")
+                    || metadata.containsKey("targetContractId")) {
+                throw invalid("Book value and credit consumption identifiers belong only to the declining member");
             }
             PricingProduct product = products.get(line.getProductExternalId());
             ProductType required = role.equals("DECLINING") ? ProductType.ONPREM_SUPPORT : ProductType.HYBRID_MIGRATION_RAMP;
@@ -81,7 +111,8 @@ public final class HybridMigrationPolicy {
                 throw invalid("Migration members require explicit recurring schedules");
             }
             Member member = new Member(index, product.getExternalId(), product.getProductType(), product.getCurrency(),
-                    pairId, role, start, months, book, entitlement(line.getSchedule(), context.getDurationInMonths(), role));
+                    pairId, role, start, months, book, creditRef, sourceContractId, targetContractId,
+                    entitlement(line.getSchedule(), context.getDurationInMonths(), role));
             groups.computeIfAbsent(pairId, _ -> new ArrayList<>()).add(member);
         }
         List<Pair> pairs = new ArrayList<>();
@@ -116,6 +147,10 @@ public final class HybridMigrationPolicy {
     }
 
     public void apply(Plan plan, List<PricingLineResult> lines) {
+        apply(plan, lines, null);
+    }
+
+    public void apply(Plan plan, List<PricingLineResult> lines, CreditConsumptionContext consumptionContext) {
         List<Adjustment> adjustments = new ArrayList<>();
         for (Pair pair : plan.pairs) {
             for (Member member : List.of(pair.declining, pair.rising)) {
@@ -140,6 +175,10 @@ public final class HybridMigrationPolicy {
             BigDecimal firstGross = first.getPeriodAmount();
             MigrationCreditPolicy.Credit credit = creditPolicy.calculate(pair.declining.book, grossTcv, firstGross);
             adjustments.add(new Adjustment(pair, first, grossTcv, credit));
+        }
+        // Claim or pre-check shared persistent credit ledger BEFORE mutating any priced output.
+        if (creditLedger != null && consumptionContext != null) {
+            enforceSharedCreditLedger(adjustments, consumptionContext);
         }
         // All pairs must be fresh and internally consistent before any priced output or audit changes.
         for (Adjustment adjustment : adjustments) {
@@ -174,7 +213,42 @@ public final class HybridMigrationPolicy {
             audit.put("unusedCredit", credit.unusedCredit());
             audit.put("grossDecliningLineTCV", adjustment.grossTcv);
             audit.put("firstGrossPeriodAmount", firstGross);
+            if (pair.declining.creditRef != null) {
+                audit.put("creditRef", pair.declining.creditRef);
+            }
             declining.getMetadata().put("migrationCreditAudit", audit);
+        }
+    }
+
+    private void enforceSharedCreditLedger(List<Adjustment> adjustments, CreditConsumptionContext ctx) {
+        for (Adjustment adjustment : adjustments) {
+            if (adjustment.credit.effectiveCredit().signum() <= 0) {
+                continue;
+            }
+            Member declining = adjustment.pair.declining;
+            String creditRef = declining.creditRef != null ? declining.creditRef : declining.pairId;
+            if (!ctx.persistConsumption()) {
+                if (creditLedger.isConsumed(ctx.tenantId(), creditRef)) {
+                    throw new BusinessException(
+                            "Migration credit '" + creditRef + "' was already consumed",
+                            HttpStatus.CONFLICT,
+                            MigrationCreditConsumptionLedger.ERR_CREDIT_ALREADY_CONSUMED);
+                }
+                continue;
+            }
+            String sourceContract = declining.sourceContractId != null
+                    ? declining.sourceContractId : ctx.defaultSourceContractId();
+            String targetContract = declining.targetContractId != null
+                    ? declining.targetContractId : ctx.defaultTargetContractId();
+            creditLedger.consumeOnce(new MigrationCreditConsumptionLedger.CreditConsumptionClaim(
+                    ctx.tenantId(),
+                    creditRef,
+                    sourceContract,
+                    targetContract,
+                    adjustment.credit.effectiveCredit(),
+                    declining.currency,
+                    MigrationCreditConsumptionLedger.CHANNEL_PHASED_MIGRATION,
+                    ctx.actorId()));
         }
     }
 
@@ -226,11 +300,16 @@ public final class HybridMigrationPolicy {
     private record Pair(Member declining, Member rising) {}
     private record Adjustment(Pair pair, PricedPeriod first, BigDecimal grossTcv, MigrationCreditPolicy.Credit credit) {}
     private record Member(int index, String productId, ProductType productType, String currency,
-                          String pairId, String role, int start, int months, BigDecimal book, List<Interval> entitlement) {
+                          String pairId, String role, int start, int months, BigDecimal book,
+                          String creditRef, String sourceContractId, String targetContractId,
+                          List<Interval> entitlement) {
         Map<String, Object> input() {
             Map<String, Object> input = new LinkedHashMap<>();
             input.put("pairId", pairId); input.put("role", role); input.put("startMonth", start); input.put("months", months);
             if (book != null) input.put("bookValue", book);
+            if (creditRef != null) input.put("creditRef", creditRef);
+            if (sourceContractId != null) input.put("sourceContractId", sourceContractId);
+            if (targetContractId != null) input.put("targetContractId", targetContractId);
             return input;
         }
     }

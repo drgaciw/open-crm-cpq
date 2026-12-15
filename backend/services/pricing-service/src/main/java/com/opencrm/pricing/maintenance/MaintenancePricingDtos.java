@@ -50,6 +50,14 @@ public final class MaintenancePricingDtos {
     ) {
     }
 
+    /** Provenance linking a maintenance calculation back to its perpetual licence line and state period. */
+    public record PerpetualLicenceProvenance(
+            String perpetualLineId,
+            String statePeriodId,
+            String driverReference
+    ) {
+    }
+
     /**
      * Stateless maintenance pricing evaluation request.
      *
@@ -68,8 +76,26 @@ public final class MaintenancePricingDtos {
             BigDecimal maintenanceQuantity,
             BigDecimal priorMaintenanceAnnual,
             Integer lapsedDays,
-            @Valid List<PolicyRungInput> rungs
+            @Valid List<PolicyRungInput> rungs,
+            Integer forwardRemainingDays,
+            Integer prorationDaysInYear,
+            BigDecimal arrearsAmount,
+            PerpetualLicenceProvenance perpetualProvenance
     ) {
+        /** Backward-compatible 9-argument constructor for full-term requests without mid-term proration or provenance. */
+        public MaintenancePricingRequest(
+                String currencyCode,
+                MaintenanceBasis basis,
+                BigDecimal licenceNetUnitPrice,
+                BigDecimal linkedPerpetualQuantity,
+                BigDecimal newPerpetualQuantity,
+                BigDecimal maintenanceQuantity,
+                BigDecimal priorMaintenanceAnnual,
+                Integer lapsedDays,
+                List<PolicyRungInput> rungs) {
+            this(currencyCode, basis, licenceNetUnitPrice, linkedPerpetualQuantity, newPerpetualQuantity,
+                    maintenanceQuantity, priorMaintenanceAnnual, lapsedDays, rungs, null, null, null, null);
+        }
     }
 
     /** Winning precedence rung trace entry for one resolved maintenance parameter. */
@@ -94,7 +120,7 @@ public final class MaintenancePricingDtos {
     ) {
     }
 
-    /** Deterministic maintenance pricing response with winning-rung trace and SHA-256 digest. */
+    /** Deterministic maintenance pricing response with winning-rung trace, separated charges, provenance, and SHA-256 digest. */
     public record MaintenancePricingResponse(
             String currencyCode,
             MaintenanceBasis basis,
@@ -111,7 +137,13 @@ public final class MaintenancePricingDtos {
             ReinstatementBreakdown reinstatement,
             BigDecimal totalDue,
             List<FieldSource> fieldSources,
-            String traceDigest
+            String traceDigest,
+            BigDecimal deltaQuantity,
+            BigDecimal deltaAnnualMaintenance,
+            BigDecimal forwardMaintenanceAmount,
+            BigDecimal arrearsAmount,
+            BigDecimal reinstatementFeeAmount,
+            PerpetualLicenceProvenance perpetualProvenance
     ) {
     }
 }

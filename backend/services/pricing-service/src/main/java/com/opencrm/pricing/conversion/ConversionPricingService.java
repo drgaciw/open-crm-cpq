@@ -10,10 +10,13 @@ import com.opencrm.pricing.conversion.ConversionPricingDtos.CreditTransferSnapsh
 import com.opencrm.pricing.conversion.ConversionPricingDtos.EvaluatedCreditItem;
 import com.opencrm.pricing.conversion.ConversionPricingDtos.QuantityRoundingMode;
 import com.opencrm.pricing.currency.CurrencyRounding;
+import com.opencrm.pricing.ramp.migration.MigrationCreditConsumptionLedger;
+import com.opencrm.pricing.ramp.migration.MigrationCreditConsumptionLedger.CreditConsumptionClaim;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -47,20 +50,32 @@ public class ConversionPricingService {
     private static final BigDecimal TWELVE = BigDecimal.valueOf(12);
 
     private final CurrencyRounding currencyRounding;
+    private final MigrationCreditConsumptionLedger creditLedger;
 
     public ConversionPricingService() {
-        this(new CurrencyRounding(RoundingMode.HALF_UP));
+        this(new CurrencyRounding(RoundingMode.HALF_UP), null);
     }
 
     public ConversionPricingService(CurrencyRounding currencyRounding) {
+        this(currencyRounding, null);
+    }
+
+    public ConversionPricingService(
+            CurrencyRounding currencyRounding,
+            MigrationCreditConsumptionLedger creditLedger) {
         this.currencyRounding = currencyRounding != null
                 ? currencyRounding
                 : new CurrencyRounding(RoundingMode.HALF_UP);
+        this.creditLedger = creditLedger;
     }
 
     @Autowired
-    ConversionPricingService(ObjectProvider<CurrencyRounding> currencyRoundingProvider) {
-        this(currencyRoundingProvider == null ? null : currencyRoundingProvider.getIfAvailable());
+    ConversionPricingService(
+            ObjectProvider<CurrencyRounding> currencyRoundingProvider,
+            ObjectProvider<MigrationCreditConsumptionLedger> creditLedgerProvider) {
+        this(
+                currencyRoundingProvider == null ? null : currencyRoundingProvider.getIfAvailable(),
+                creditLedgerProvider == null ? null : creditLedgerProvider.getIfAvailable());
     }
 
     public ConversionPricingResponse evaluate(ConversionPricingRequest request) {
@@ -170,6 +185,13 @@ public class ConversionPricingService {
             }
         }
 
+        BigDecimal ongoingRecurringAnnualAmount = grossAnnualAmount;
+        BigDecimal displayedMonthlyAnnualizedTotal = money(targetQuantity
+                .multiply(effectiveMonthlyUnitPrice, MathContext.DECIMAL128)
+                .multiply(TWELVE, MathContext.DECIMAL128), currencyCode);
+        BigDecimal displayToAuthoritativeReconciliationDelta = money(
+                grossAnnualAmount.subtract(displayedMonthlyAnnualizedTotal), currencyCode);
+
         String traceDigest = computeDigest(
                 currencyCode, effectiveDate, basis, request.sourceQuantity(), request.quantityMappingRatio(),
                 roundingMode, request.relationshipVersion(), request.priorAnnualMaintenanceSpend(),
@@ -197,8 +219,62 @@ public class ConversionPricingService {
                 unusedCredit,
                 netConversionAmount,
                 creditTransfer,
-                traceDigest
+                traceDigest,
+                ongoingRecurringAnnualAmount,
+                displayedMonthlyAnnualizedTotal,
+                displayToAuthoritativeReconciliationDelta
         );
+    }
+
+    /**
+     * Evaluates an immediate conversion and atomically claims every positive credit with a {@code creditRef}
+     * in the shared persistent {@link MigrationCreditConsumptionLedger} ({@code pricing.migration_credit_consumptions})
+     * so neither repeated immediate conversions nor phased hybrid migration retries can double-consume credits.
+     */
+    @Transactional
+    public ConversionPricingResponse consumeCredits(
+            String tenantId,
+            String actorId,
+            ConversionPricingRequest request) {
+        if (creditLedger == null) {
+            throw new IllegalStateException("MigrationCreditConsumptionLedger is not configured");
+        }
+        if (tenantId == null || tenantId.isBlank() || actorId == null || actorId.isBlank()) {
+            throw unprocessable("Non-blank tenantId and actorId are required to consume conversion credits",
+                    INVALID_CONVERSION_INPUT);
+        }
+        ConversionPricingResponse evaluated = evaluate(request);
+        if (evaluated.appliedTotalCredit().signum() <= 0) {
+            return evaluated;
+        }
+        if (evaluated.creditTransfer() == null) {
+            throw unprocessable(
+                    "creditTransfer (sourceAgreement and targetAgreement) is required when consuming conversion credits",
+                    INVALID_CREDIT_TRANSFER);
+        }
+        BigDecimal remainingBudget = evaluated.appliedTotalCredit();
+        for (EvaluatedCreditItem item : evaluated.credits()) {
+            if (item.effectiveAmount().signum() <= 0 || remainingBudget.signum() <= 0) {
+                continue;
+            }
+            if (item.creditRef() == null || item.creditRef().isBlank()) {
+                throw unprocessable(
+                        "Explicit creditRef is required on each positive credit entry when committing consumption",
+                        INVALID_CONVERSION_INPUT);
+            }
+            BigDecimal claimAmount = item.effectiveAmount().min(remainingBudget);
+            remainingBudget = money(remainingBudget.subtract(claimAmount), evaluated.currencyCode());
+            creditLedger.consumeOnce(new CreditConsumptionClaim(
+                    tenantId,
+                    item.creditRef(),
+                    evaluated.creditTransfer().sourceAgreement(),
+                    evaluated.creditTransfer().targetAgreement(),
+                    claimAmount,
+                    evaluated.currencyCode(),
+                    MigrationCreditConsumptionLedger.CHANNEL_IMMEDIATE_CONVERSION,
+                    actorId));
+        }
+        return evaluated;
     }
 
     private List<EvaluatedCreditItem> evaluateCredits(List<CreditEntryInput> credits, String currencyCode) {
@@ -241,7 +317,10 @@ public class ConversionPricingService {
             String label = (entry.label() == null || entry.label().isBlank())
                     ? entry.type().name()
                     : entry.label().trim();
-            result.add(new EvaluatedCreditItem(entry.type(), label, rawAmount, cap, effective));
+            String creditRef = (entry.creditRef() == null || entry.creditRef().isBlank())
+                    ? null
+                    : entry.creditRef().trim();
+            result.add(new EvaluatedCreditItem(entry.type(), label, rawAmount, cap, effective, creditRef));
         }
         return result;
     }
@@ -350,8 +429,11 @@ public class ConversionPricingService {
                     .append(':').append(c.label())
                     .append(':').append(c.rawAmount().toPlainString())
                     .append(':').append(c.maxCapAmount() == null ? "null" : c.maxCapAmount().toPlainString())
-                    .append(':').append(c.effectiveAmount().toPlainString())
-                    .append(';');
+                    .append(':').append(c.effectiveAmount().toPlainString());
+            if (c.creditRef() != null) {
+                sb.append(':').append(c.creditRef());
+            }
+            sb.append(';');
         }
         sb.append("]|transfer=");
         if (transfer == null) {

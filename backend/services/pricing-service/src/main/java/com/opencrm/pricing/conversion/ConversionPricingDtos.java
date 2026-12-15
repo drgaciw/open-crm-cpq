@@ -37,15 +37,26 @@ public final class ConversionPricingDtos {
         FIXED
     }
 
-    /** Single explicit opt-in credit entry. */
+    /** Single explicit opt-in credit entry with optional persistent credit identity ({@code creditRef}). */
     public record CreditEntryInput(
             @NotNull ConversionCreditType type,
             String label,
             BigDecimal amount,
             BigDecimal bookValue,
             BigDecimal tradeInPct,
-            BigDecimal maxCapAmount
+            BigDecimal maxCapAmount,
+            String creditRef
     ) {
+        /** Backward-compatible 6-argument constructor for stateless evaluations without a persistent creditRef. */
+        public CreditEntryInput(
+                ConversionCreditType type,
+                String label,
+                BigDecimal amount,
+                BigDecimal bookValue,
+                BigDecimal tradeInPct,
+                BigDecimal maxCapAmount) {
+            this(type, label, amount, bookValue, tradeInPct, maxCapAmount, null);
+        }
     }
 
     /** Optional cross-agreement credit-transfer snapshot metadata. */
@@ -82,14 +93,24 @@ public final class ConversionPricingDtos {
     ) {
     }
 
-    /** Itemized credit line in the evaluated conversion credit stack. */
+    /** Itemized credit line in the evaluated conversion credit stack preserving individual credit identity. */
     public record EvaluatedCreditItem(
             ConversionCreditType type,
             String label,
             BigDecimal rawAmount,
             BigDecimal maxCapAmount,
-            BigDecimal effectiveAmount
+            BigDecimal effectiveAmount,
+            String creditRef
     ) {
+        /** Backward-compatible 5-argument constructor. */
+        public EvaluatedCreditItem(
+                ConversionCreditType type,
+                String label,
+                BigDecimal rawAmount,
+                BigDecimal maxCapAmount,
+                BigDecimal effectiveAmount) {
+            this(type, label, rawAmount, maxCapAmount, effectiveAmount, null);
+        }
     }
 
     /** Validated cross-agreement credit-transfer snapshot pinned into the pricing result. */
@@ -100,7 +121,11 @@ public final class ConversionPricingDtos {
     ) {
     }
 
-    /** Deterministic conversion pricing response with pinned mapping, itemized credits, and SHA-256 digest. */
+    /**
+     * Deterministic conversion pricing response with pinned mapping, itemized credits, explicitly separated
+     * ongoing recurring run-rate vs Year-1 conversion due, display-to-authoritative reconciliation delta,
+     * and SHA-256 digest.
+     */
     public record ConversionPricingResponse(
             String currencyCode,
             LocalDate effectiveDate,
@@ -120,7 +145,10 @@ public final class ConversionPricingDtos {
             BigDecimal unusedCredit,
             BigDecimal netConversionAmount,
             CreditTransferSnapshot creditTransfer,
-            String traceDigest
+            String traceDigest,
+            BigDecimal ongoingRecurringAnnualAmount,
+            BigDecimal displayedMonthlyAnnualizedTotal,
+            BigDecimal displayToAuthoritativeReconciliationDelta
     ) {
     }
 }
