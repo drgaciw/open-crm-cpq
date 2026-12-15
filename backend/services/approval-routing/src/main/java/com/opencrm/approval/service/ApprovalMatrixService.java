@@ -197,15 +197,19 @@ public class ApprovalMatrixService {
 
         // A matching digest alone cannot stand in for a missing reviewer, even on retry.
         if (!existing.isEmpty()) {
-            var covered = existing.stream()
+            var history = MatrixRoute.rows(approvalRequestRepository, existing.getFirst());
+            var matching = existing.stream()
+                    .filter(MatrixRoute::routed)
                     .filter(row -> matrix.getId().equals(row.getMatrixId()))
                     .filter(row -> matrix.getMatrixVersion().equals(row.getMatrixVersion()))
-                    .map(ApprovalRequest::getApprovalTier).toList();
-            if (route.requiredTiers().stream().anyMatch(role -> !covered.contains(role.name()))) {
+                    .filter(row -> !MatrixRoute.rejected(row, history))
+                    .toList();
+            var covered = matching.stream().map(ApprovalRequest::getApprovalTier).toList();
+            if (!matching.containsAll(open) || route.requiredTiers().stream().anyMatch(role -> !covered.contains(role.name()))) {
                 throw new BusinessException("Existing approval route lacks required pool coverage",
                         HttpStatus.CONFLICT, "POOL_APPROVAL_INCOMPLETE");
             }
-            return approvalRequestMapper.toDtoList(existing);
+            return approvalRequestMapper.toDtoList(matching);
         }
 
         List<ApprovalRequest> created = new ArrayList<>();

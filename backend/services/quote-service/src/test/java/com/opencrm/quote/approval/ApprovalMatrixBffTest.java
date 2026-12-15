@@ -47,10 +47,12 @@ class ApprovalMatrixBffTest {
     @InjectMocks
     private ApprovalMatrixBff bff;
 
-    @Test
-    void commercialPassStillForwardsReplayedPoolFactsAndPersistsTheHighestPendingTier() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"PENDING", "APPROVED"})
+    void commercialPassStillForwardsReplayedPoolFactsAndPersistsTheHighestPendingTier(String cfoStatus) {
         Quote quote = Quote.builder().id(7L).tenantId("tenant-a").status(QuoteStatus.DRAFT)
                 .poolVersion("v1").approvalTier("CFO").commercialDependencyDigest("digest").build();
+        quote.setVersion(4L);
         var pricing = org.mockito.Mockito.mock(QuotePoolPricing.class);
         org.springframework.test.util.ReflectionTestUtils.setField(bff, "poolPricing", pricing);
         var facts = new RoutingMatrixSubmitRequest.PoolFacts("PENDING", "CFO", List.of("MARGIN_GUIDANCE_BREACH"));
@@ -58,8 +60,8 @@ class ApprovalMatrixBffTest {
         when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
         when(policyEvaluation.evaluate(quote)).thenReturn(new QuotePolicyVerdict(true, "PASS", 4L, List.of()));
         when(routing.submitMatrix(any())).thenReturn(List.of(
-                RoutingApprovalDto.builder().id(5L).quoteId("7").status("PENDING").approvalTier("CFO").build(),
-                RoutingApprovalDto.builder().id(6L).quoteId("7").status("PENDING").approvalTier("DEAL_DESK").build()));
+                RoutingApprovalDto.builder().id(5L).quoteId("7").quoteVersion("4").status(cfoStatus).approvalTier("CFO").build(),
+                RoutingApprovalDto.builder().id(6L).quoteId("7").quoteVersion("4").status("PENDING").approvalTier("DEAL_DESK").build()));
         try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
             tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
             bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder().build());
@@ -69,6 +71,22 @@ class ApprovalMatrixBffTest {
         assertThat(sent.getValue().getPoolFacts()).isEqualTo(facts);
         assertThat(quote.getApprovalTier()).isEqualTo("CFO");
         assertThat(quote.getApprovalState()).isEqualTo(ApprovalState.PENDING);
+    }
+
+    @Test
+    void pooledRetryCannotRepriceAnOpenMatrixWithANewVersionOrALowerTier() {
+        Quote quote = Quote.builder().id(7L).tenantId("tenant-a").status(QuoteStatus.PENDING_APPROVAL)
+                .poolVersion("v1").approvalTier("CFO").commercialDependencyDigest("digest").build();
+        quote.setVersion(5L);
+        when(quotes.findByIdAndTenantIdAndDeletedFalse(7L, "tenant-a")).thenReturn(Optional.of(quote));
+        try (MockedStatic<QuoteTenantResolver> tenant = mockStatic(QuoteTenantResolver.class)) {
+            tenant.when(QuoteTenantResolver::currentTenantId).thenReturn("tenant-a");
+            assertThatThrownBy(() -> bff.submitForApproval(7L, MatrixApprovalSubmitRequest.builder().build()))
+                    .isInstanceOfSatisfying(com.opencrm.common.exception.BusinessException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo("APPROVAL_ALREADY_OPEN"));
+        }
+        verify(routing, never()).submitMatrix(any());
+        verify(quotes, never()).save(any());
     }
 
     @Test

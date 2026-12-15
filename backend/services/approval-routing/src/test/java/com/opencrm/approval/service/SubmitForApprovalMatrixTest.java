@@ -194,6 +194,35 @@ class SubmitForApprovalMatrixTest {
         verify(requests, never()).save(any());
     }
 
+    @Test
+    void pooledReplayFiltersOtherMatricesAndRefusesPreviouslyRejectedRoutes() {
+        var request = command(PolicyVerdict.PASS);
+        request.setCalculationDigest("digest");
+        request.setPoolFacts(new PoolApprovalRouting.Facts("APPROVED", null, List.of("MARGIN_GUIDANCE_BREACH")));
+        var desk = approved(42L, "DEAL_DESK");
+        var other = approved(43L, "CFO");
+        var rejected = approved(42L, "CFO");
+        rejected.setStatus(ApprovalStatus.REJECTED);
+        rejected.setRejectedAt(desk.getSubmittedAt().plusSeconds(60));
+        org.mockito.Mockito.when(requests.findByQuoteIdAndDeletedFalseAndStatusIn(
+                QUOTE_ID, java.util.EnumSet.of(ApprovalStatus.APPROVED))).thenReturn(List.of(desk, other));
+        org.mockito.Mockito.when(requests.findByQuoteIdAndQuoteVersionAndDeletedFalse(QUOTE_ID, QUOTE_VERSION_ID))
+                .thenReturn(List.of(desk)).thenReturn(List.of(desk, rejected));
+        assertThat(service.submitForApproval(request)).extracting(ApprovalRequestDto::getApprovalTier)
+                .containsExactly("DEAL_DESK");
+        assertThatThrownBy(() -> service.submitForApproval(request)).isInstanceOfSatisfying(BusinessException.class,
+                ex -> assertThat(ex.getErrorCode()).isEqualTo("POOL_APPROVAL_INCOMPLETE"));
+        verify(requests, never()).save(any());
+    }
+
+    private static ApprovalRequest approved(long matrix, String tier) {
+        return ApprovalRequest.builder().quoteId(QUOTE_ID).quoteVersion(QUOTE_VERSION_ID)
+                .tenantId(MatrixSessions.TENANT_A).approvalTier(tier).calculationDigest("digest")
+                .matrixId(matrix).matrixVersion(MATRIX_VERSION).routingStep(1)
+                .submittedAt(java.time.Instant.parse("2026-12-14T00:00:00Z"))
+                .status(ApprovalStatus.APPROVED).build();
+    }
+
     private static SubmitForApprovalRequest command(PolicyVerdict verdict) {
         return SubmitForApprovalRequest.builder()
                 .quoteId(QUOTE_ID)
