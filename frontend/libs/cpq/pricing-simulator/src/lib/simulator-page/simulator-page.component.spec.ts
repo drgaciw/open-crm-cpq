@@ -378,9 +378,12 @@ describe('SimulatorPageComponent', () => {
       'blocks overlapping clicks and form submissions and allows retry after %s',
       (outcome) => {
         const host = fixture.nativeElement as HTMLElement;
-        const simulate = host.querySelector<HTMLButtonElement>('[data-testid="simulator-simulate"]')!;
-        const execute = host.querySelector<HTMLButtonElement>('[data-testid="simulator-audited-execute"]')!;
-        const form = host.querySelector('form')!;
+        const simulate = host.querySelector<HTMLButtonElement>('[data-testid="simulator-simulate"]');
+        const execute = host.querySelector<HTMLButtonElement>('[data-testid="simulator-audited-execute"]');
+        const form = host.querySelector('form');
+        if (!simulate || !execute || !form) {
+          throw new Error('Expected the Single form with Simulate and Audited execute buttons');
+        }
         const [first, other] = mode === 'simulate' ? [simulate, execute] : [execute, simulate];
         const pending = new Subject<PricingResult>();
         simulateMock.mockReturnValue(pending);
