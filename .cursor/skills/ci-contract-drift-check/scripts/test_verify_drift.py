@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,40 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[4]
 DRIFT_SCRIPT = REPO_ROOT / ".cursor" / "skills" / "ci-contract-drift-check" / "scripts" / "verify-drift.py"
 UAT_SCRIPT = REPO_ROOT / "scripts" / "ci" / "frontend-uat.sh"
+
+
+class NightlyReportTest(unittest.TestCase):
+    def test_report_contract(self) -> None:
+        workflow = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        check = runpy.run_path(str(DRIFT_SCRIPT))["nightly_report_errors"]
+        self.assertEqual(check(workflow), [])
+
+    def test_report_mutations(self) -> None:
+        check = runpy.run_path(str(DRIFT_SCRIPT))["nightly_report_errors"]
+        # Exercise reordered needs and conditions, extra whitespace and comments.
+        valid = """jobs:
+  report:
+    needs: [frontend-uat, frontend, shared-libraries, backend-unit, backend-integration, cpq-beta-python, security-audit]
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && !contains(needs.*.result,'cancelled') &&
+      (contains(needs.*.result,'failure') || !contains(needs.*.result,'skipped')) }}  # only report a verdict
+    steps:
+      - name: Report
+        run: bash scripts/ci/report-main-status.sh "${{ contains(needs.*.result,'failure') && 'failure' || 'success' }}"
+"""
+        self.assertEqual(check(valid), [])
+        for old, new in [
+            ("frontend-uat, ", ""),
+            ("frontend-uat, ", "frontend-uat, frontend-uat, "),
+            ("refs/heads/main", "refs/heads/topic"),
+            ("!cancelled() && ", ""),
+            ("!contains(needs.*.result,'cancelled') &&", ""),
+            ("(contains(needs.*.result,'failure') || !contains(needs.*.result,'skipped'))", "true"),
+            ("contains(needs.*.result,'failure') || ", ""),
+            ("'failure' || 'success'", "'success' || 'failure'"),
+        ]:
+            with self.subTest(mutation=old):
+                self.assertIn(old, valid)
+                self.assertTrue(check(valid.replace(old, new)))
 
 
 class FrontendUatContractTest(unittest.TestCase):

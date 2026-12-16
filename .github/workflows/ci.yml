@@ -672,9 +672,11 @@ jobs:
 
   report:
     name: Report main status
-    needs: [shared-libraries, backend-unit, backend-integration, cpq-beta-python, frontend, security-audit]
-    # Only the nightly/manual run on main reports; a cancelled run says nothing about main.
-    if: ${{ always() && github.ref == 'refs/heads/main' && !contains(needs.*.result, 'cancelled') }}
+    needs: [shared-libraries, backend-unit, backend-integration, cpq-beta-python, frontend, frontend-uat, security-audit]
+    # Report a failure even when it skipped dependent jobs. Only a complete run can close the issue.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      !contains(needs.*.result, 'cancelled') &&
+      (contains(needs.*.result, 'failure') || !contains(needs.*.result, 'skipped')) }}
     runs-on: ${{ (github.event_name == 'schedule' && github.ref == 'refs/heads/main') && fromJSON(vars.CPQ_RUNS_ON || '["self-hosted","linux","cpq"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
