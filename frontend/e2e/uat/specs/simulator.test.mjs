@@ -1,7 +1,7 @@
 /** Offline checks for the simulator spec's bulk helpers. Run with: npm run e2e:test */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BULK_CASES, MOCK_FAIL_PREFIX, bulkContext, bulkContexts, mockBulkResponse, runBulkSuite, page } from './simulator.mjs';
+import { BULK_CASES, MOCK_FAIL_PREFIX, bulkContext, bulkContexts, mockBulkResponse, installBulkMocks, runBulkSuite, page } from './simulator.mjs';
 
 test('the page spec still validates', () => {
   assert.equal(page.id, 'simulator');
@@ -52,4 +52,94 @@ test('mock backend scales to the 200-context case', () => {
 test('runBulkSuite refuses to run unless mock mode is explicit', async () => {
   await assert.rejects(runBulkSuite({}, { base: 'http://localhost:4200' }), /mock-mode only/);
   await assert.rejects(runBulkSuite({}, { base: 'http://localhost:4200', mock: false }), /mock-mode only/);
+});
+
+test('the simulator descriptor keeps the shared field positions and display labels', () => {
+  const { fields } = page.forms[0];
+  assert.equal(fields.length, 8);
+  assert.equal(fields[6].label, 'Term (months)');
+  assert.deepEqual(fields[4].options[0], { label: 'North America', value: 'NA' });
+  assert.match(page.subtitle, /\/simulate does not persist/);
+  assert.deepEqual(page.actions.map((action) => action.name), ['Simulate', 'Audited execute']);
+});
+
+const single = {
+  customerExternalId: 'CUST-GOLD-001', quoteExternalId: 'Q-SIM-001',
+  region: 'NA', currency: 'USD', durationInMonths: 12, subscriptionType: 'NEW',
+  lineItems: [{ productExternalId: 'PROD-001', lineItemType: 'SAAS_SEAT_NAMED', quantity: 5 }],
+};
+const simulate = '/api/v1/pricing/simulate';
+const execute = '/api/v1/pricing/execute';
+const bulk = '/api/v1/pricing/simulate/bulk';
+const simulated = 'Simulation OK — not audited — approval APPROVED · 12 ms';
+const audited = 'Audited execute OK — approval APPROVED · 12 ms';
+
+// Exercise the Playwright handler without opening a browser or sending an HTTP request.
+async function mockApi() {
+  const base = 'http://127.0.0.1:14171';
+  let handle;
+  const calls = await installBulkMocks({
+    context: () => ({ addCookies() {} }),
+    route: (_, handler) => { handle = handler; },
+  }, base);
+  const request = (path, body = single, method = 'POST') => handle({
+    request: () => ({
+      method: () => method, url: () => base + path,
+      postDataJSON: () => typeof body === 'string' ? JSON.parse(body) : body,
+    }),
+    fulfill: (reply) => JSON.parse(reply.body),
+    abort: () => 'aborted',
+  });
+  return { calls, request };
+}
+
+test('B06 checks one non-audited simulation and a separate audited action with the exact payload', async () => {
+  const { calls, request } = await mockApi();
+  const reply = await request(simulate);
+  assert.equal(reply.success, true);
+  assert.equal(reply.lineResults[0].quantity, 5);
+  assert.equal(calls.execute, 0);
+  assert.equal(calls.bulk.length, 0);
+  calls.verifySingle('simulate', simulated);
+  assert.equal((await request(execute)).success, true);
+  assert.equal(calls.execute, 1);
+  calls.verifySingle('execute', audited);
+});
+
+test('B06 rejects duplicate, misrouted and malformed requests and a misleading status', async () => {
+  const { calls, request } = await mockApi();
+  for (const urls of [[], [execute], [simulate, simulate], [simulate, execute], [simulate, bulk]]) {
+    for (const path of urls) await request(path, path === bulk ? { contexts: bulkContexts(2) } : single);
+    assert.throws(() => calls.verifySingle('simulate', simulated), /POST/);
+  }
+  await request(simulate, { ...single, durationInMonths: 36 });
+  assert.throws(() => calls.verifySingle('simulate', simulated), /payload/);
+  await request(simulate);
+  assert.throws(() => calls.verifySingle('simulate', audited), /status/);
+  await request(simulate);
+  assert.throws(() => calls.verifySingle('execute', audited), /POST/);
+});
+
+test('bulk verifies ordered contexts, blocked inputs and unexpected writes before the next case', async () => {
+  const { calls, request } = await mockApi();
+  const contexts = bulkContexts(2);
+  calls.verifyBulk(null);
+  assert.deepEqual(await request(bulk, { contexts }), mockBulkResponse(contexts));
+  calls.verifyBulk(contexts);
+  await request(bulk, { contexts });
+  assert.throws(() => calls.verifyBulk(contexts.toReversed()), /payload/);
+  await request(execute);
+  assert.throws(() => calls.verifyBulk(null), /POST/);
+  for (const [url, method] of [[simulate, 'PUT'], [execute + '?extra=true', 'POST'], ['/api/unexpected', 'POST']]) {
+    assert.equal(await request(url, {}, method), 'aborted');
+    assert.throws(() => calls.verifyBulk(null), /unexpected/i);
+  }
+});
+
+test('malformed JSON and invalid bulk envelopes are intercepted and still count as requests', async () => {
+  const { calls, request } = await mockApi();
+  for (const [path, payload] of [[simulate, '{bad'], [bulk, single]]) {
+    assert.equal(await request(path, payload), 'aborted');
+    assert.throws(() => calls.verifyBulk(null), /POST/);
+  }
 });
