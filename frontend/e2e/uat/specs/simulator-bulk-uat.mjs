@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
 
 const BULK = '/api/v1/pricing/simulate/bulk';
-const SINGLE = '/api/v1/pricing/execute';
+const SINGLE = '/api/v1/pricing/simulate';
 const API = /^\/api(?:\/|$)/;
 const CAP = /More than 50 pricing contexts/;
 const MOCK_TIMESTAMP = '2026-01-01T00:00:00Z';
@@ -22,7 +22,7 @@ const DEFAULT_CONTEXT = {
   lineItems: [
     {
       productExternalId: 'PROD-001',
-      lineItemType: 'SUBSCRIPTION',
+      lineItemType: 'SAAS_SEAT_NAMED',
       quantity: 5,
     },
   ],
@@ -140,7 +140,7 @@ async function eventually(read, expected, label, timeout = 3000) {
   assert.deepEqual(actual, expected, label);
 }
 
-async function mockNetwork(context, origin, evidence) {
+export async function mockNetwork(context, origin, evidence) {
   const replies = [];
   const started = Date.now();
   context.on('requestfinished', (request) => {
@@ -162,10 +162,11 @@ async function mockNetwork(context, origin, evidence) {
       evidence.blockedExternal.push(`${url.origin}${url.pathname}`);
       return route.abort('blockedbyclient');
     }
-    if (!API.test(url.pathname)) return route.continue();
+    if (!API.test(url.pathname) && ['GET', 'HEAD'].includes(request.method()))
+      return route.continue();
     const entry = {
       method: request.method(),
-      path: url.pathname,
+      path: url.pathname + url.search,
       sentMs: Date.now() - started,
     };
     Object.defineProperty(entry, 'request', { value: request });
@@ -239,12 +240,15 @@ function ui(page) {
     loading: page.getByRole('progressbar', { name: 'Loading' }),
     cap: bulk.getByRole('status').filter({ hasText: CAP }),
     rows: viewport.locator('tbody tr'),
-    single: page.getByRole('button', { name: /\bSimulate$/ }),
+    single: page.getByTestId('simulator-simulate'),
+    singleStatus: page.getByRole('status').filter({
+      hasText: 'Simulation OK — not audited — approval COMPLIANT · 3 ms',
+    }),
     tab: (name) => page.getByRole('tab', { name, exact: true }),
   };
 }
 
-async function assertRequest(net, position, path, body) {
+export async function assertRequest(net, position, path, body) {
   await eventually(
     () => net.pricing().length >= position + 1,
     true,
@@ -513,6 +517,7 @@ async function equivalent({ view, net, seed, fixture }) {
   net.reply(SINGLE, { data: response.results[0] });
   await view.single.click();
   await assertRequest(net, 0, SINGLE, DEFAULT_CONTEXT);
+  await view.singleStatus.waitFor();
   const money = (amount) =>
     new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -576,7 +581,11 @@ async function transportFailure({ view, net, seed, fixture }, failure) {
   pending.release();
   await eventually(
     () => view.alert.allTextContents(),
-    ['Bulk simulation failed.'],
+    [
+      failure.abort
+        ? `Bulk simulation failed (network error): Http failure response for ${BULK}: 0 Unknown Error`
+        : `Bulk simulation failed (HTTP ${failure.status}, MOCK_PRICING_TRANSPORT): Mock pricing transport failure`,
+    ],
     'Transport failure is visible',
   );
   await view.loading.waitFor({ state: 'hidden' });
@@ -630,7 +639,9 @@ async function overlap({ view, net, seed, fixture }) {
   const current = batch(newer);
   const observed = {
     summary: await view.summary.locator('p').allTextContents(),
-    customers: await view.rows.locator('td:nth-child(2)').allTextContents(),
+    customers: (
+      await view.rows.locator('td:nth-child(2)').allTextContents()
+    ).map((text) => text.trim()),
     export: await readDownload(view),
   };
   fixture.afterLateResponse = observed;
@@ -713,7 +724,7 @@ async function switchTabs({ view, net, seed, fixture }) {
     'Bulk settles independently',
   );
   await view.tab('Single').click();
-  await view.page.getByText(/Execute OK — approval COMPLIANT/).waitFor();
+  await view.singleStatus.waitFor();
   assert.equal(await view.single.isEnabled(), true);
   assert.equal(
     await view.summary.count(),

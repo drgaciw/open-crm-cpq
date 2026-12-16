@@ -2,10 +2,10 @@
  * Pricing simulator — one page, one reactive form, one result card.
  * Source: frontend/libs/cpq/pricing-simulator/src/lib/simulator-page/simulator-page.component.ts
  *
- * The form spec has no `submit`: "Simulate" lives in the page header, outside the card scope the
- * fields live in, and the template renders no mat-error at all — validator behaviour is asserted
- * by hand in the suite.
+ * Both single actions live outside the form, in the page header.
  */
+import assert from 'node:assert/strict';
+import { DEFAULT_LINE_TYPE, SIMULATE_ENDPOINT, EXECUTE_ENDPOINT, syntheticSimulateResult } from './simulator-acceptance.mjs';
 import { validateSpec } from '../contract.mjs';
 
 const opts = (values) => values.map((v) => ({ label: v, value: v }));
@@ -28,17 +28,17 @@ export const page = validateSpec({
   id: 'simulator',
   path: '/pricing/simulator',
   heading: 'Pricing Simulator',
-  subtitle: 'What-if sandbox — POST /api/v1/pricing/execute',
+  subtitle: 'What-if sandbox — POST /api/v1/pricing/simulate does not persist. Bulk uses POST /api/v1/pricing/simulate/bulk.',
   backend: 'pricingExecute',
   sidebar: 'Pricing Simulator',
-  actions: [{ name: 'Simulate', in: 'header' }],
+  actions: [{ name: 'Simulate', in: 'header' }, { name: 'Audited execute', in: 'header' }],
   cards: [
     {
       title: 'Pricing context',
       labels: ['Customer external ID', 'Product external ID', 'Quantity', 'List price override', 'Region',
-        'Currency', 'Duration (months)', 'Subscription type'],
+        'Currency', 'Term (months)', 'Subscription type'],
     },
-    { title: 'Result', labels: ['PricingResult from execute'] },
+    { title: 'Result', labels: ['PricingResult from the last run'] },
   ],
   forms: [{
     id: 'context',
@@ -52,7 +52,7 @@ export const page = validateSpec({
       { label: 'List price override', kind: 'number', default: '' },
       { label: 'Region', kind: 'select', required: true, default: REGION_LABELS[DEFAULTS.region], options: labelled(REGION_LABELS) },
       { label: 'Currency', kind: 'select', required: true, default: DEFAULTS.currency, options: opts(['USD', 'EUR', 'GBP']) },
-      { label: 'Duration (months)', kind: 'number', required: true, default: DEFAULTS.durationInMonths },
+      { label: 'Term (months)', kind: 'number', required: true, default: DEFAULTS.durationInMonths },
       { label: 'Subscription type', kind: 'select', required: true, default: SUBSCRIPTION_TYPE_LABELS[DEFAULTS.subscriptionType], options: labelled(SUBSCRIPTION_TYPE_LABELS) },
     ],
   }],
@@ -73,7 +73,7 @@ const SIMULATOR_PATH = page.path;
 
 export const BULK = Object.freeze({
   endpoint: '/api/v1/pricing/simulate/bulk',
-  executeEndpoint: '/api/v1/pricing/execute',
+  executeEndpoint: EXECUTE_ENDPOINT,
   softCap: 50,
   testIds: {
     input: 'bulk-json-input',
@@ -214,32 +214,73 @@ async function setBulkInput(page, input) {
   }
 }
 
-/**
- * Install the mock backend. Bulk and execute POSTs are recorded and answered by `mockBulkResponse`;
- * every other /api request is answered empty and never forwarded. `calls.bulkStatus` switches the bulk
- * endpoint to a failure status.
- */
+const singleContext = {
+  customerExternalId: DEFAULTS.customerExternalId,
+  quoteExternalId: 'Q-SIM-001',
+  region: DEFAULTS.region,
+  currency: DEFAULTS.currency,
+  durationInMonths: DEFAULTS.durationInMonths,
+  subscriptionType: DEFAULTS.subscriptionType,
+  lineItems: [{ productExternalId: DEFAULTS.productExternalId, lineItemType: DEFAULT_LINE_TYPE, quantity: DEFAULTS.quantity }],
+};
+
+/** Mock every API call and verify the complete set of writes between consecutive checks. */
 export async function installBulkMocks(page, base) {
   // The gateway CSRF interceptor refuses writes without this cookie; the mock backend never checks it.
   await page.context().addCookies([{ name: 'XSRF-TOKEN', value: 'mock-csrf-token', url: base }]);
-  const calls = { bulk: [], execute: 0, other: [], bulkStatus: 200 };
+  const expectedOrigin = new URL(base).origin;
+  const pending = [];
+  function verifyPost(endpoint, body) {
+    const writes = pending.splice(0);
+    const paths = writes.map((write) => write.endpoint);
+    assert.deepEqual(paths, endpoint ? [endpoint] : [],
+      `Unexpected POSTs or writes: expected ${endpoint ?? 'none'}, saw ${paths.join(', ') || 'none'}`);
+    if (endpoint) assert.deepEqual(writes[0].body, body, `Unexpected POST payload for ${endpoint}`);
+  }
+  const calls = {
+    bulk: [], execute: 0, other: [], bulkStatus: 200,
+    verifyBulk(contexts) {
+      verifyPost(contexts ? BULK.endpoint : null, { contexts });
+    },
+    verifySingle(action, status) {
+      const simulate = action === 'simulate';
+      verifyPost(simulate ? SIMULATE_ENDPOINT : EXECUTE_ENDPOINT, singleContext);
+      const expected = simulate ? 'Simulation OK — not audited' : 'Audited execute OK';
+      assert.equal(status, `${expected} — approval APPROVED · 12 ms`, 'Unexpected single status');
+    },
+  };
   await page.route('**/api/**', async (route) => {
     const request = route.request();
-    const { pathname } = new URL(request.url());
+    const { origin, pathname, search } = new URL(request.url());
+    const method = request.method();
     const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (pathname === BULK.endpoint && request.method() === 'POST') {
-      calls.bulk.push(request.postDataJSON());
+    if (method === 'GET' || method === 'HEAD') {
+      calls.other.push(`${method} ${pathname}`);
+      return json(200, []);
+    }
+    if (origin !== expectedOrigin || search || method !== 'POST' ||
+        ![BULK.endpoint, SIMULATE_ENDPOINT, EXECUTE_ENDPOINT].includes(pathname)) {
+      pending.push({ endpoint: `rejected ${method} ${pathname}` });
+      return route.abort();
+    }
+    let body;
+    try {
+      body = request.postDataJSON();
+    } catch {
+      pending.push({ endpoint: `invalid JSON at ${pathname}` });
+      return route.abort();
+    }
+    pending.push({ endpoint: pathname, body });
+    if (pathname === BULK.endpoint) {
+      if (!Array.isArray(body?.contexts)) return route.abort();
+      calls.bulk.push(body);
       if (calls.bulkStatus !== 200) {
         return json(calls.bulkStatus, { errorCode: 'PRICING_UNAVAILABLE', message: 'Pricing engine down' });
       }
-      return json(200, mockBulkResponse(request.postDataJSON().contexts));
+      return json(200, mockBulkResponse(body.contexts));
     }
-    if (pathname === BULK.executeEndpoint && request.method() === 'POST') {
-      calls.execute += 1;
-      return json(200, mockBulkResponse([bulkContext(1)]).results[0]);
-    }
-    calls.other.push(`${request.method()} ${pathname}`);
-    return json(200, request.method() === 'GET' ? [] : {});
+    if (pathname === EXECUTE_ENDPOINT) calls.execute += 1;
+    return json(200, syntheticSimulateResult(body));
   });
   return calls;
 }
@@ -267,13 +308,14 @@ export async function runBulkSuite(page, { base, mock }) {
 
   for (const c of BULK_CASES) {
     try {
-      calls.bulk.length = 0;
       await openBulk();
-      await setBulkInput(page, c.input());
+      const input = c.input();
+      await setBulkInput(page, input);
       await page.getByTestId(testIds.simulate).click();
       await page.waitForTimeout(300);
       const problems = [];
-      if (calls.bulk.length !== c.posts) problems.push(`expected ${c.posts} bulk POST(s), saw ${calls.bulk.length}`);
+      const parsed = c.posts ? JSON.parse(typeof input === 'string' ? input : input.upload) : null;
+      const contexts = Array.isArray(parsed) ? parsed : parsed?.contexts;
       const alertText = await textOf(page.locator('cpq-bulk-simulator [role="alert"]'));
       if (c.alert === null ? alertText !== '' : !c.alert.test(alertText)) problems.push(`alert ${JSON.stringify(alertText)} vs ${c.alert}`);
       if (c.capWarning !== undefined) {
@@ -304,9 +346,10 @@ export async function runBulkSuite(page, { base, mock }) {
         const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId(testIds.download).click()]);
         const { readFile } = await import('node:fs/promises');
         const body = JSON.parse(await readFile(await download.path(), 'utf8'));
-        const sent = calls.bulk[0].contexts.length;
+        const sent = contexts.length;
         if (body.results.length !== sent) problems.push(`download has ${body.results.length} results for ${sent} contexts`);
       }
+      calls.verifyBulk(contexts);
       record(c.id, problems.length === 0, problems.join('; ') || c.title);
     } catch (error) {
       record(c.id, false, firstLine(error));
@@ -315,15 +358,16 @@ export async function runBulkSuite(page, { base, mock }) {
 
   // Request-level failure: shown apart from validation, with HTTP status and error code.
   try {
-    calls.bulk.length = 0;
+    const contexts = bulkContexts(2);
     calls.bulkStatus = 503;
     await openBulk();
-    await setBulkInput(page, JSON.stringify(bulkContexts(2)));
+    await setBulkInput(page, JSON.stringify(contexts));
     await page.getByTestId(testIds.simulate).click();
     await page.getByTestId(testIds.requestError).waitFor();
     const text = await textOf(page.getByTestId(testIds.requestError));
     const validationShown = (await page.getByTestId(testIds.validation).count()) > 0;
-    const passed = /HTTP 503, PRICING_UNAVAILABLE/.test(text) && !validationShown && calls.bulk.length === 1;
+    calls.verifyBulk(contexts);
+    const passed = /HTTP 503, PRICING_UNAVAILABLE/.test(text) && !validationShown;
     record('B03.request-failure', passed, passed ? 'HTTP status and code shown, no validation alert' : `text=${JSON.stringify(text)} validation=${validationShown}`);
   } catch (error) {
     record('B03.request-failure', false, firstLine(error));
@@ -331,17 +375,20 @@ export async function runBulkSuite(page, { base, mock }) {
     calls.bulkStatus = 200;
   }
 
-  // Single-mode regression: Simulate still posts to execute once and never to bulk.
-  try {
-    calls.bulk.length = 0;
-    calls.execute = 0;
-    await openPage();
-    await page.getByRole('button', { name: /Simulate/ }).first().click();
-    await page.locator('[role="status"]', { hasText: 'Execute OK' }).waitFor();
-    const passed = calls.execute === 1 && calls.bulk.length === 0;
-    record('B06.single-regression', passed, passed ? 'one execute POST, no bulk POST' : `execute=${calls.execute} bulk=${calls.bulk.length}`);
-  } catch (error) {
-    record('B06.single-regression', false, firstLine(error));
+  for (const [id, action, button] of [
+    ['B06.single-regression', 'simulate', 'simulator-simulate'],
+    ['B06.audited-execute', 'execute', 'simulator-audited-execute'],
+  ]) {
+    try {
+      await openPage();
+      await page.getByTestId(button).click();
+      const status = page.locator('.success-banner[role="status"] span');
+      await status.waitFor();
+      calls.verifySingle(action, (await status.innerText()).trim());
+      record(id, true, `one ${action} POST, no other writes`);
+    } catch (error) {
+      record(id, false, firstLine(error));
+    }
   }
   return results;
 }
