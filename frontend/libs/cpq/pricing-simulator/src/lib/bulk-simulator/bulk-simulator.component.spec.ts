@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { of, throwError } from 'rxjs';
+import { type Observer, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
 import { BulkPricingSimulationResponse, CRM_STATUS_TONES, PricingContext } from '@frontend/shared-models';
@@ -373,6 +373,149 @@ describe('BulkSimulatorComponent', () => {
     setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
     clickControl('bulk-simulate');
     expect(alertText()).toBe('');
+  });
+
+  describe('bulk request ownership', () => {
+    // Keep the observer callable even after unsubscribe to exercise the ordering guard.
+    function holdBulkRequest() {
+      const unsubscribe = vi.fn();
+      let callbacks!: Pick<Observer<BulkPricingSimulationResponse>, 'next' | 'error'>;
+      simulateBulkMock.mockReturnValueOnce({
+        subscribe(observer: typeof callbacks) {
+          callbacks = observer;
+          return { unsubscribe };
+        },
+      });
+      clickControl('bulk-simulate');
+      return { ...callbacks, unsubscribe };
+    }
+
+    function expectNoExport() {
+      fixture.detectChanges();
+      expect(component().response()).toBeNull();
+      expect(component().rows()).toEqual([]);
+      expect(component().resultsJson()).toBe('');
+      expect(host().querySelector('[data-testid="bulk-download-results"]')).toBeNull();
+      expect(host().querySelector('[data-testid="bulk-copy-results"]')).toBeNull();
+    }
+
+    it.each(['success', 'failure'])('ignores late %s after a newer three-row response', (outcome) => {
+      setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+      const old = holdBulkRequest();
+      const duplicate = { ...MOCK_BULK_CONTEXTS[0], customerExternalId: 'NEW' };
+      setJson(JSON.stringify([...MOCK_BULK_CONTEXTS, duplicate]));
+      const current = holdBulkRequest();
+      const partial = mockBulkPartialResponse();
+      const response = {
+        ...partial,
+        totalRequests: 3,
+        successfulRequests: 2,
+        results: [...partial.results, partial.results[0]],
+      };
+      current.next(response);
+      if (outcome === 'success') old.next(partial);
+      else old.error(new Error('obsolete failure'));
+      fixture.detectChanges();
+
+      expect(component().response()).toBe(response);
+      expect(component().rows().map(row => row.customerExternalId)).toEqual([
+        ...MOCK_BULK_CONTEXTS.map(context => context.customerExternalId), 'NEW',
+      ]);
+      expect(component().resultsJson()).toBe(JSON.stringify(response, null, 2));
+      expect(host().querySelector('[data-testid="bulk-summary"]')?.textContent).toContain('Total requests: 3');
+      expect(alertText()).toBe('');
+      expect(old.unsubscribe).toHaveBeenCalledOnce();
+    });
+
+    it('cancels a repeated request without losing the latest failure or blocking retry', () => {
+      setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+      const old = holdBulkRequest();
+      const current = holdBulkRequest();
+      current.error(new Error('current failure'));
+      old.next(mockBulkPartialResponse());
+      expectNoExport();
+      expect(alertText()).toContain('current failure');
+      expect(old.unsubscribe).toHaveBeenCalledOnce();
+
+      clickControl('bulk-simulate');
+      expect(component().response()).toEqual(mockBulkPartialResponse());
+      expect(alertText()).toBe('');
+    });
+
+    it.each(['edit', 'clear', 'sample', 'invalid'])('invalidates pending work on %s', (change) => {
+      setJson(JSON.stringify(Array(51).fill(MOCK_PRICING_CONTEXT)));
+      const old = holdBulkRequest();
+      expect(component().overCap()).toBe(true);
+      if (change === 'sample') clickControl('bulk-load-sample');
+      else setJson(change === 'clear' ? '' : '{');
+      if (change === 'invalid') clickControl('bulk-simulate');
+      old.next(mockBulkPartialResponse());
+      old.error(new Error('obsolete'));
+      expectNoExport();
+      expect(component().overCap()).toBe(false);
+      expect(component().requestError()).toBeNull();
+      if (change === 'invalid') expect(alertText()).toMatch(INVALID_JSON);
+      else expect(alertText()).toBe('');
+      expect(old.unsubscribe).toHaveBeenCalledOnce();
+    });
+
+    it('removes the previous export immediately when the input changes', () => {
+      setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+      clickControl('bulk-simulate');
+      expect(component().resultsJson()).toBeTruthy();
+      setJson('');
+      expectNoExport();
+    });
+
+    it('invalidates pending simulation on upload and ignores file reads after a newer edit', () => {
+      setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+      const old = holdBulkRequest();
+      const read = vi.spyOn(FileReader.prototype, 'readAsText').mockImplementation(() => undefined);
+      const upload = host().querySelector('[data-testid="bulk-file-input"]') as HTMLInputElement;
+      Object.defineProperty(upload, 'files', { value: [new File(['[]'], 'old.json')] });
+      upload.dispatchEvent(new Event('change'));
+      expect(old.unsubscribe).toHaveBeenCalledOnce();
+      old.next(mockBulkPartialResponse());
+      expectNoExport();
+      const reader = read.mock.contexts[0] as FileReader;
+      Object.defineProperty(reader, 'result', { value: '[]' });
+      setJson('newer edit');
+      reader.dispatchEvent(new ProgressEvent('load'));
+      expect(component().jsonText()).toBe('newer edit');
+    });
+
+    it('cancels pending work when the component is destroyed', () => {
+      setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+      const old = holdBulkRequest();
+      const instance = component();
+      fixture.destroy();
+      old.next(mockBulkPartialResponse());
+      expect(old.unsubscribe).toHaveBeenCalledOnce();
+      expect(instance.response()).toBeNull();
+    });
+  });
+
+  it('exposes a named keyboard scroll region with all ten headers in cell order', async () => {
+    setJson(JSON.stringify(MOCK_BULK_CONTEXTS));
+    clickControl('bulk-simulate');
+    const table = host().querySelector<HTMLElement>('[data-testid="data-table"]');
+    if (!table) throw new Error('Expected the bulk results table');
+    expect(table.getAttribute('role')).toBe('region');
+    expect(table.getAttribute('aria-label')).toBe('Bulk simulation results');
+    expect(table.tabIndex).toBe(0);
+    table.focus();
+    expect(document.activeElement).toBe(table);
+    expect(Array.from(table.querySelectorAll('[role="columnheader"]'), cell => cell.textContent?.trim()))
+      .toEqual(['Quote', 'Customer', 'Region', 'Subscription', 'Status', 'Product', 'Net', 'ARR', 'Approval', 'Error']);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      const cells = table.querySelectorAll('.virtual-row:first-child td');
+      const row = component().rows()[0];
+      expect(Array.from(cells, cell => cell.textContent?.trim())).toEqual([
+        row.quoteExternalId, row.customerExternalId, row.region, row.subscriptionType, row.status,
+        row.productExternalId, String(row.net), String(row.arr), row.approvalState, row.errorMessage,
+      ]);
+    });
   });
 
   describe('duplicate identifiers', () => {
