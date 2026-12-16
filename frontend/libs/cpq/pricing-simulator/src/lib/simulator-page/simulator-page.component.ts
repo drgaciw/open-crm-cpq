@@ -515,6 +515,10 @@ export class SimulatorPageComponent {
   }
 
   private run(mode: 'simulate' | 'execute'): void {
+    // A second click or form submit can arrive before the buttons render as disabled.
+    if (this.loading()) {
+      return;
+    }
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
