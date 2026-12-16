@@ -52,6 +52,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -96,6 +97,23 @@ public class PricingExecutionService {
 
     private Clock clock = Clock.systemUTC();
     private QuantityPooling quantityPooling;
+
+    // Startup configuration only. Each calculation carries its own selection, including historical replay.
+    private static final String WATERFALL_TOTALS_VERSION = "opencrm.pricing.waterfall.totals-version";
+    private int waterfallTotalsVersion = 1;
+
+    @Autowired
+    void applyWaterfallTotalsVersion(Environment environment) {
+        applyWaterfallTotalsVersion(environment.getProperty(WATERFALL_TOTALS_VERSION, "v1"));
+    }
+
+    void applyWaterfallTotalsVersion(String version) {
+        waterfallTotalsVersion = switch (version) {
+            case "v1" -> 1;
+            case "v2" -> 2;
+            default -> throw new IllegalArgumentException(WATERFALL_TOTALS_VERSION + " must be v1 or v2");
+        };
+    }
 
     @Autowired
     public void setQuantityPooling(QuantityPooling quantityPooling) {
@@ -206,14 +224,14 @@ public class PricingExecutionService {
      * Execute pricing with full audit trail.
      */
     public PricingResult execute(PricingContext context) {
-        return executeInternal(context, true, null, Map.of(), Run.live(clock, null));
+        return executeInternal(context, true, null, Map.of(), Run.live(clock, null, waterfallTotalsVersion));
     }
 
     /**
      * Execute pricing, first letting the caller reject the resolved price sources.
      */
     public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck) {
-        return executeInternal(context, true, priceCheck, Map.of(), Run.live(clock, null));
+        return executeInternal(context, true, priceCheck, Map.of(), Run.live(clock, null, waterfallTotalsVersion));
     }
 
     /**
@@ -231,7 +249,8 @@ public class PricingExecutionService {
      */
     public PricingResult execute(PricingContext context, ResolvedPriceCheck priceCheck,
                                  Map<String, ContractedUnitPrice> contractedPrices, String configurationHash) {
-        return executeInternal(context, true, priceCheck, contractedPrices, Run.live(clock, configurationHash));
+        return executeInternal(context, true, priceCheck, contractedPrices,
+                Run.live(clock, configurationHash, waterfallTotalsVersion));
     }
 
     /**
@@ -256,7 +275,8 @@ public class PricingExecutionService {
             ResolvedPriceCheck priceCheck,
             Map<String, ContractedUnitPrice> contractedPrices,
             String configurationHash) {
-        return executeInternal(context, true, priceCheck, contractedPrices, Run.liveSettlement(clock, configurationHash));
+        return executeInternal(context, true, priceCheck, contractedPrices,
+                Run.liveSettlement(clock, configurationHash, waterfallTotalsVersion));
     }
 
     /**
@@ -271,8 +291,12 @@ public class PricingExecutionService {
             throw new BusinessException("The recorded calculation trace has no replayable body",
                     HttpStatus.UNPROCESSABLE_CONTENT, "TRACE_NOT_REPLAYABLE");
         }
+        if (trace.traceVersion() != 1 && trace.traceVersion() != 2) {
+            throw new BusinessException("Unsupported calculation trace version",
+                    HttpStatus.UNPROCESSABLE_CONTENT, "TRACE_NOT_REPLAYABLE");
+        }
         ZoneId zone = trace.zone() == null ? java.time.ZoneOffset.UTC : ZoneId.of(trace.zone());
-        Run run = Run.replay(Clock.fixed(trace.pricedAt(), zone), trace.priceBook());
+        Run run = Run.replay(Clock.fixed(trace.pricedAt(), zone), trace.priceBook(), trace.traceVersion());
         PricingResult result = executeInternal(trace.context(), false, null,
                 trace.contractedPrices() == null ? Map.of() : trace.contractedPrices(), run);
         if (QuantityPooling.requested(trace.context()) && !poolHashes(trace.result()).equals(poolHashes(result))) {
@@ -315,6 +339,7 @@ public class PricingExecutionService {
         final boolean replay;
         final boolean settleMigrationCredits;
         final ResolveBatchResponse recordedPriceBook;
+        final int waterfallTotalsVersion;
         Instant startedAt;
         ResolveBatchResponse priceBook;
         RuleSet ruleSet;
@@ -327,24 +352,25 @@ public class PricingExecutionService {
         PolicyRevision candidate;
 
         private Run(Clock clock, String configurationHash, boolean replay, boolean settleMigrationCredits,
-                    ResolveBatchResponse recordedPriceBook) {
+                    ResolveBatchResponse recordedPriceBook, int waterfallTotalsVersion) {
             this.clock = clock;
             this.configurationHash = configurationHash;
             this.replay = replay;
             this.settleMigrationCredits = settleMigrationCredits;
             this.recordedPriceBook = recordedPriceBook;
+            this.waterfallTotalsVersion = waterfallTotalsVersion;
         }
 
-        static Run live(Clock clock, String configurationHash) {
-            return new Run(clock, configurationHash, false, false, null);
+        static Run live(Clock clock, String configurationHash, int waterfallTotalsVersion) {
+            return new Run(clock, configurationHash, false, false, null, waterfallTotalsVersion);
         }
 
-        static Run liveSettlement(Clock clock, String configurationHash) {
-            return new Run(clock, configurationHash, false, true, null);
+        static Run liveSettlement(Clock clock, String configurationHash, int waterfallTotalsVersion) {
+            return new Run(clock, configurationHash, false, true, null, waterfallTotalsVersion);
         }
 
-        static Run replay(Clock clock, ResolveBatchResponse recordedPriceBook) {
-            return new Run(clock, null, true, false, recordedPriceBook);
+        static Run replay(Clock clock, ResolveBatchResponse recordedPriceBook, int waterfallTotalsVersion) {
+            return new Run(clock, null, true, false, recordedPriceBook, waterfallTotalsVersion);
         }
     }
 
@@ -353,7 +379,7 @@ public class PricingExecutionService {
     /** Only the authorized comparison controller can supply a preview. No draft selector exists on PricingContext. */
     @Transactional(readOnly = true)
     PolicyComparison comparePolicy(PricingContext context, PolicyRevision revision) {
-        Run run = Run.live(Clock.fixed(clock.instant(), clock.getZone()), null);
+        Run run = Run.live(Clock.fixed(clock.instant(), clock.getZone()), null, waterfallTotalsVersion);
         // Rules and churn stamping can mutate a context. Isolate both simulations from each other and the request.
         var baseline = executeInternal(objectMapper.convertValue(context, PricingContext.class), false, null, Map.of(), run);
         if (run.published != null && policyRegistry.wouldBeShadowed(revision, run.published)) {
@@ -383,7 +409,7 @@ public class PricingExecutionService {
     @Transactional(readOnly = true)
     public PricingResult simulate(PricingContext context) {
         log.debug("Simulating pricing for customer: {}", context.getCustomerExternalId());
-        return executeInternal(context, false, null, Map.of(), Run.live(clock, null));
+        return executeInternal(context, false, null, Map.of(), Run.live(clock, null, waterfallTotalsVersion));
     }
 
     /**
@@ -391,7 +417,7 @@ public class PricingExecutionService {
      */
     @Transactional(readOnly = true)
     public PricingResult simulate(PricingContext context, ResolvedPriceCheck priceCheck) {
-        return executeInternal(context, false, priceCheck, Map.of(), Run.live(clock, null));
+        return executeInternal(context, false, priceCheck, Map.of(), Run.live(clock, null, waterfallTotalsVersion));
     }
 
     /**
@@ -401,7 +427,7 @@ public class PricingExecutionService {
     public PricingResult simulate(PricingContext context, ResolvedPriceCheck priceCheck,
                                   Map<String, ContractedUnitPrice> contractedPrices) {
         return executeInternal(context, false, priceCheck,
-                contractedPrices == null ? Map.of() : contractedPrices, Run.live(clock, null));
+                contractedPrices == null ? Map.of() : contractedPrices, Run.live(clock, null, waterfallTotalsVersion));
     }
 
     /**
@@ -479,7 +505,8 @@ public class PricingExecutionService {
             }
             // 1. Validate context
             contextValidator.validate(context);
-            if (requestsRamp(context) && !rampEnabled) {
+            boolean scheduled = requestsRamp(context);
+            if (scheduled && !rampEnabled) {
                 throw new BusinessException(
                         "A ramp schedule cannot be priced while opencrm.pricing.ramp.enabled is false",
                         HttpStatus.UNPROCESSABLE_CONTENT,
@@ -731,7 +758,13 @@ public class PricingExecutionService {
             }
 
             // 12. Build PricingWaterfall
-            PricingWaterfall waterfall = buildWaterfall(lineResults);
+            // Compare halves share a Run, but only one may have applied a managed policy.
+            boolean managed = lineResults.stream().anyMatch(line -> WaterfallAttribution.revision(line) != null);
+            boolean extendFlat = run.waterfallTotalsVersion == 2 && !scheduled && !pooling
+                    && policy == null && !managed
+                    && lineResults.stream().noneMatch(line -> line.getPricedPeriods() != null || line.getPool() != null);
+            int effectiveTotalsVersion = extendFlat ? 2 : 1;
+            PricingWaterfall waterfall = buildWaterfall(lineResults, managed, extendFlat);
             appendRenewalExplanation(waterfall, lineResults);
             result.setWaterfall(waterfall);
             waterfall.setApprovalState(result.getApprovalState());
@@ -749,7 +782,7 @@ public class PricingExecutionService {
                     migrationPolicy.consumeAppliedCredits(
                             migrationPlan, lineResults, buildMigrationCreditContext(true));
                 }
-                persistAuditLog(context, result, ruleSet, executionTime, marginAssessment, run);
+                persistAuditLog(context, result, ruleSet, executionTime, marginAssessment, run, effectiveTotalsVersion);
             }
 
             return result;
@@ -957,11 +990,11 @@ public class PricingExecutionService {
         return product.getListPrice() != null ? product.getListPrice() : BigDecimal.ZERO;
     }
 
-    private PricingWaterfall buildWaterfall(List<PricingLineResult> lineResults) {
-        boolean managed = lineResults.stream().anyMatch(line -> WaterfallAttribution.revision(line) != null);
+    private PricingWaterfall buildWaterfall(List<PricingLineResult> lineResults, boolean managed, boolean extendFlat) {
         BigDecimal totalListPrice = lineResults.stream()
-                .map(line -> !managed && line.getPool() == null ? line.getListPrice()
-                        : line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity())))
+                .map(line -> extendFlat || managed || line.getPool() != null
+                        ? line.getListPrice().multiply(BigDecimal.valueOf(line.getQuantity()))
+                        : line.getListPrice())
                 .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         BigDecimal totalFinalPrice = lineResults.stream()
@@ -1030,14 +1063,14 @@ public class PricingExecutionService {
 
     private void persistAuditLog(PricingContext context, PricingResult result,
                                    RuleSet ruleSet, long executionTime, MarginAssessment marginAssessment,
-                                   Run run) {
+                                   Run run, int effectiveTotalsVersion) {
         try {
             String inputSnapshot = objectMapper.writeValueAsString(context);
             String outputSnapshot = objectMapper.writeValueAsString(result);
             // DRG-311 CaptureTrace: the inputs replay needs, the versions, and every price element, compressed.
             String priceBookVersion = TraceVersions.priceBookVersion(run.priceBook);
             String procedureVersion = TraceVersions.procedureVersion(ruleSet, run.rules);
-            CalculationTrace trace = new CalculationTrace(CalculationTrace.CURRENT_VERSION, run.configurationHash,
+            CalculationTrace trace = new CalculationTrace(effectiveTotalsVersion, run.configurationHash,
                     priceBookVersion, procedureVersion, run.startedAt, run.clock.getZone().getId(), context,
                     run.priceBook, run.contractedPrices, result);
             EncodedTrace encoded = new CalculationTraceCodec(objectMapper, maxTraceCompressedBytes).encode(trace);
