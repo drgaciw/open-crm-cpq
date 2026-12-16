@@ -15,10 +15,12 @@ describe('SimulatorPageComponent', () => {
   let component: SimulatorPageComponent;
   let simulateMock: ReturnType<typeof vi.fn>;
   let executeMock: ReturnType<typeof vi.fn>;
+  let simulateBulkMock: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     simulateMock = vi.fn();
     executeMock = vi.fn();
+    simulateBulkMock = vi.fn();
     await TestBed.configureTestingModule({
       imports: [SimulatorPageComponent],
       providers: [
@@ -29,6 +31,7 @@ describe('SimulatorPageComponent', () => {
           useValue: {
             simulate: simulateMock,
             execute: executeMock,
+            simulateBulk: simulateBulkMock,
           },
         },
       ],
@@ -368,6 +371,53 @@ describe('SimulatorPageComponent', () => {
     expect(ctx.durationInMonths).toBe(12);
     expect(ctx.lineItems[0]).toMatchObject({ lineItemType: 'SAAS_SEAT_NAMED', quantity: 100 });
     expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  describe.each(['simulate', 'execute'] as const)('while %s is pending', (mode) => {
+    it.each(['success', 'business failure', 'transport error'] as const)(
+      'blocks overlapping clicks and form submissions and allows retry after %s',
+      (outcome) => {
+        const host = fixture.nativeElement as HTMLElement;
+        const simulate = host.querySelector<HTMLButtonElement>('[data-testid="simulator-simulate"]')!;
+        const execute = host.querySelector<HTMLButtonElement>('[data-testid="simulator-audited-execute"]')!;
+        const form = host.querySelector('form')!;
+        const [first, other] = mode === 'simulate' ? [simulate, execute] : [execute, simulate];
+        const pending = new Subject<PricingResult>();
+        simulateMock.mockReturnValue(pending);
+        executeMock.mockReturnValue(pending);
+
+        // Send all events before Angular updates either button's disabled binding.
+        first.click();
+        first.click();
+        other.click();
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+
+        expect(simulateMock).toHaveBeenCalledTimes(mode === 'simulate' ? 1 : 0);
+        expect(executeMock).toHaveBeenCalledTimes(mode === 'execute' ? 1 : 0);
+        expect(simulateBulkMock).not.toHaveBeenCalled();
+        expect(simulate.disabled).toBe(true);
+        expect(execute.disabled).toBe(true);
+
+        if (outcome === 'transport error') {
+          pending.error({ message: 'Gateway unreachable' });
+        } else {
+          pending.next(outcome === 'success' ? MOCK_PRICING_EXECUTE_OK : { success: false });
+          pending.complete();
+        }
+        fixture.detectChanges();
+        expect(simulate.disabled).toBe(false);
+        expect(execute.disabled).toBe(false);
+
+        simulateMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+        executeMock.mockReturnValue(of(MOCK_PRICING_EXECUTE_OK));
+        other.click();
+        expect(simulateMock).toHaveBeenCalledTimes(1);
+        expect(executeMock).toHaveBeenCalledTimes(1);
+        expect(component.result()).toEqual(MOCK_PRICING_EXECUTE_OK);
+        expect(component.error()).toBeNull();
+      },
+    );
   });
 
   it('keeps audited execute as a separate labeled action', () => {
