@@ -4,8 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.dto.ApiResponse;
-import com.opencrm.common.dto.ConfigurationValidationResult;
-import com.opencrm.common.dto.ConfigurationViolation;
 import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.EventCorrelation;
 import com.opencrm.common.event.OutboxEventPublisher;
@@ -59,7 +57,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -300,64 +297,12 @@ public class QuoteService {
                 throw new BusinessException("Submit pooled quote for tiered approval", HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
             }
         }
-        assertConfigurationPreflight(quote.getLineItems());
+        new QuoteConfigurationPreflight(productServiceClient).validate(quote);
 
         quote.setStatus(QuoteStatus.IN_REVIEW);
         Quote saved = quoteRepository.save(quote);
         log.info("Quote {} submitted for review", saved.getQuoteNumber());
         return quoteMapper.toDto(saved);
-    }
-
-    /**
-     * S2D-3a CONFIGURATION_ONLY preflight: gateway validate on line product IDs.
-     * Blocks submit when {@code valid=false}; no inline REQUIRES/EXCLUDES in quote-service.
-     */
-    private void assertConfigurationPreflight(List<QuoteLineItem> lineItems) {
-        List<Long> productIds = resolveLineProductIds(lineItems);
-        ConfigurationValidationResult result = productServiceClient.validateConfiguration(productIds);
-        if (result.isValid()) {
-            return;
-        }
-
-        List<ConfigurationViolation> violations =
-                result.getViolations() == null ? List.of() : result.getViolations();
-        String detail = violations.stream()
-                .map(v -> {
-                    String description = v.getDescription() != null ? v.getDescription() : "constraint violated";
-                    String type = v.getRuleType() != null ? v.getRuleType() : "UNKNOWN";
-                    return type + ": " + description;
-                })
-                .collect(Collectors.joining("; "));
-        if (detail.isBlank()) {
-            detail = "Configuration is invalid";
-        }
-        throw new BusinessException(
-                "Quote configuration preflight failed: " + detail,
-                "CONFIGURATION_PREFLIGHT_FAILED"
-        );
-    }
-
-    private List<Long> resolveLineProductIds(List<QuoteLineItem> lineItems) {
-        Set<Long> ids = new LinkedHashSet<>();
-        for (QuoteLineItem item : lineItems) {
-            String externalId = item.getProductExternalId();
-            if (externalId == null || externalId.isBlank()) {
-                throw new BusinessException(
-                        "Line item is missing productExternalId required for configuration preflight",
-                        "QUOTE_INVALID_PRODUCT_ID"
-                );
-            }
-            try {
-                ids.add(Long.parseLong(externalId.trim()));
-            } catch (NumberFormatException ex) {
-                throw new BusinessException(
-                        "Line productExternalId must be a numeric product id for configuration preflight: "
-                                + externalId,
-                        "QUOTE_INVALID_PRODUCT_ID"
-                );
-            }
-        }
-        return List.copyOf(ids);
     }
 
     /**

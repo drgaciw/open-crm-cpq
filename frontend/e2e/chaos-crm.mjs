@@ -9,6 +9,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { launch, BASE } from './lib/browser.mjs';
+import { createApi } from './lib/api.mjs';
 
 const stamp = Date.now();
 const findings = [];
@@ -24,7 +25,7 @@ const CRM_PAGES = [
   ['/organizations', 'Accounts'],
   ['/contacts', 'Contacts'],
   ['/leads', 'Leads'],
-  ['/deals', 'Deals'],
+  ['/deals', 'Opportunities'],
 ];
 
 const CPQ_PAGES = [
@@ -33,7 +34,8 @@ const CPQ_PAGES = [
   ['/approvals', 'Approvals'],
   ['/price-books', 'Price Books'],
   ['/pricing-customers', 'Pricing customers'],
-  ['/rule-sets', 'Rule sets'],
+  ['/rule-sets', 'All pricing rules'],
+  ['/rule-sets?tab=sets', 'Rule sets'],
   ['/product-bundles', 'Product Bundles'],
   ['/pricing/simulator', 'Pricing Simulator'],
 ];
@@ -319,8 +321,8 @@ async function main() {
 
     // --- 9. Mid-form abandon + back/forward spam ---
     await goto(page, '/deals/new');
-    await page.getByRole('textbox', { name: 'Deal Name' }).fill(`Abandon ${stamp}`);
-    await page.getByRole('spinbutton', { name: 'Amount ($)' }).fill('99999');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`Abandon ${stamp}`);
+    await page.getByRole('spinbutton', { name: 'Amount', exact: true }).fill('99999');
     await goto(page, '/dashboard');
     for (let i = 0; i < 8; i++) {
       await page.goBack().catch(() => {});
@@ -363,21 +365,21 @@ async function main() {
     );
 
     await goto(page, '/deals/new');
-    await page.getByRole('textbox', { name: 'Deal Name' }).fill(`NegAmt ${stamp}`);
-    await page.getByRole('spinbutton', { name: 'Amount ($)' }).fill('-50');
-    await page.getByRole('spinbutton', { name: 'Probability (%)' }).fill('10');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`NegAmt ${stamp}`);
+    await page.getByRole('spinbutton', { name: 'Amount', exact: true }).fill('-50');
+    const probabilityInputs = await page.getByRole('spinbutton', { name: /Probability/i }).count();
     const dealCreate = page.getByRole('button', { name: 'Create' });
     const negBlocked = await dealCreate.isDisabled().catch(() => false);
     record(
       'invalid-amount-probability',
-      negBlocked ? 'PASS' : 'FAIL',
-      `negAmountDisabled=${negBlocked} url=${page.url()}`,
-      negBlocked ? 'info' : 'high',
+      negBlocked && !probabilityInputs ? 'PASS' : 'FAIL',
+      `negAmountDisabled=${negBlocked} probabilityInputs=${probabilityInputs} url=${page.url()}`,
+      negBlocked && !probabilityInputs ? 'info' : 'high',
     );
 
     await goto(page, '/deals/new');
-    await page.getByRole('textbox', { name: 'Deal Name' }).fill(`HugeAmt ${stamp}`);
-    await page.getByRole('spinbutton', { name: 'Amount ($)' }).fill('999999999999999');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`HugeAmt ${stamp}`);
+    await page.getByRole('spinbutton', { name: 'Amount', exact: true }).fill('999999999999999');
     if (await page.getByRole('button', { name: 'Create' }).isEnabled()) {
       await page.getByRole('button', { name: 'Create' }).click();
       await page.waitForTimeout(1500);
@@ -420,29 +422,26 @@ async function main() {
     record('paste-bomb-list', (await alive(page)) ? 'PASS' : 'FAIL');
 
     // --- 15. Offline create recovery (Playwright context offline) ---
-    await context.setOffline(true);
-    await goto(page, '/organizations/new').catch(() => {});
-    // may fail navigation; try fill if still there
-    if (page.url().includes('/organizations/new')) {
-      await page.getByRole('textbox', { name: 'Account Name' }).fill(`Offline ${stamp}`).catch(() => {});
-      await page.getByRole('button', { name: 'Create' }).click().catch(() => {});
-      await page.waitForTimeout(1500);
-      const enabledOffline = await createEnabled(page);
-      record(
-        'offline-create-recover',
-        enabledOffline ? 'PASS' : 'FAIL',
-        `createEnabled=${enabledOffline}`,
-        enabledOffline ? 'info' : 'high',
-      );
-    } else {
-      // navigate while offline may fail — still require app recover when back online
-      record('offline-create-recover', 'INFO', 'could not reach form offline');
-    }
-    await context.setOffline(false);
     await goto(page, '/organizations/new');
-    await page.getByRole('textbox', { name: 'Account Name' }).fill(`OnlineAfter ${stamp}`);
-    const onlineEnabled = await createEnabled(page);
-    record('online-after-offline', onlineEnabled ? 'PASS' : 'FAIL', `createEnabled=${onlineEnabled}`);
+    const offlineName = `UAT-Offline-${stamp}`;
+    const account = page.getByRole('textbox', { name: 'Account Name' });
+    const create = page.getByRole('button', { name: 'Create', exact: true });
+    const isCreate = req => req.method() === 'POST' && new URL(req.url()).pathname === '/api/v1/organizations';
+    await account.fill(offlineName);
+    await context.setOffline(true);
+    try {
+      await Promise.all([page.waitForEvent('requestfailed', isCreate), create.click()]);
+      await page.waitForFunction(() => !!document.querySelector('form button[type="submit"]:enabled'));
+      const ready = await create.isEnabled() && await account.inputValue() === offlineName;
+      record('offline-create-recover', ready ? 'PASS' : 'FAIL', `retryReady=${ready}`, ready ? 'info' : 'high');
+    } finally {
+      await context.setOffline(false);
+    }
+    const [retry] = await Promise.all([page.waitForResponse(r => isCreate(r.request())), create.click()]);
+    const matchesAfterRetry = await createApi(page.request).get(`/api/v1/organizations/search?q=${encodeURIComponent(offlineName)}`);
+    const rows = (matchesAfterRetry.content ?? matchesAfterRetry).filter(org => org.name === offlineName);
+    const recovered = retry.ok() && rows.length === 1;
+    record('online-after-offline', recovered ? 'PASS' : 'FAIL', `HTTP ${retry.status()}, rows=${rows.length}`, recovered ? 'info' : 'high');
 
     // --- 16. Keyboard / focus chaos ---
     await goto(page, '/leads/new');

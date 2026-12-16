@@ -4,6 +4,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingMatrixSubmitRequest;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuotePoolPricing;
@@ -44,6 +45,8 @@ class ApprovalMatrixBffTest {
     private QuotePolicyEvaluation policyEvaluation;
     @Mock
     private CurrentActor currentActor;
+    @Mock
+    private QuoteConfigurationPreflight configurationPreflight;
     @InjectMocks
     private ApprovalMatrixBff bff;
 
@@ -384,6 +387,7 @@ class ApprovalMatrixBffTest {
     @DisplayName("dev mode without a JWT permits read-only inbox without cross-tenant quote writes while a JWT missing tid is still refused")
     void inboxDevModeWithoutJwtPermitsReadButJwtWithoutTidStillForbidden() {
         ApprovalMatrixBff devBff = new ApprovalMatrixBff(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 quotes, routing, policyEvaluation,
                 new com.opencrm.security.CurrentActor("service:quote-service", true));
         java.time.Instant escalatedAt = java.time.Instant.parse("2026-12-09T18:00:00Z");

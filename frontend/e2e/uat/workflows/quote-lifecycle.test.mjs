@@ -2,6 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { draftWithLine } from './quote-lifecycle.mjs';
 
+test('configuration outage requires the retryable 502, not an unrelated refusal', async () => {
+  const { verifyOutageResponse } = await import('./quote-lifecycle.mjs');
+  const message = 'The configuration check is unavailable right now. Try submitting again in a few minutes.';
+  const banner = message + ' [CONFIGURATION_VALIDATE_UNAVAILABLE]';
+  verifyOutageResponse(502, banner, message);
+  assert.throws(() => verifyOutageResponse(409, 'Quote pricing is stale [STALE_PRICE]', 'Recalculate'));
+  assert.throws(() => verifyOutageResponse(409, banner, message));
+  assert.throws(() => verifyOutageResponse(502, 'Unavailable', message));
+  assert.throws(() => verifyOutageResponse(502, banner, 'Connection refused'));
+  assert.throws(() => verifyOutageResponse(502, banner, 'Submit failed'));
+});
+
+test('the USD 25 fixture rejects a positive but wrong total, line amount, quantity or currency', async () => {
+  const { verifyFixedPrice } = await import('./quote-lifecycle.mjs');
+  const line = { quantity: 3, unitPrice: 25, extendedAmount: 75 };
+  const quote = { currency: 'USD', totalAmount: 75, lineItems: [line] };
+  verifyFixedPrice(quote, 3);
+  assert.throws(() => verifyFixedPrice(quote, 2));
+  for (const changed of [{ currency: 'EUR' }, { totalAmount: 74.99 }, { lineItems: [] },
+    { lineItems: [{ ...line, unitPrice: 25.01 }] }, { lineItems: [{ ...line, extendedAmount: 50 }] }]) {
+    assert.throws(() => verifyFixedPrice({ ...quote, ...changed }, 3));
+  }
+});
+
 test('quote pricing fixtures use isolated customer and regional price book and track entry cleanup', async () => {
   const calls = [];
   const ledger = [];

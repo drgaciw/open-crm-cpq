@@ -29,16 +29,23 @@ export const validDrl = (name) => [
 
 export const INVALID_DRL = 'rule "broken" when this is not valid drl ((( then end';
 
+export const library = validateSpec({
+  id: 'rule-sets.library',
+  path: '/rule-sets',
+  heading: 'All pricing rules',
+  backend: 'pricing',
+  sidebar: 'Rule Sets',
+});
+
 export const list = validateSpec({
   id: 'rule-sets',
-  path: '/rule-sets',
+  path: '/rule-sets?tab=sets',
   heading: 'Rule sets',
   subtitle: 'Browse pricing rule sets at /api/v1/rule-sets',
   backend: 'pricing',
-  sidebar: 'Rule Sets',
   actions: [{ name: 'New rule set', in: 'header', opensDialog: 'New rule set' }],
   tables: [{
-    columns: ['Name', 'Status', 'Engine', 'Version', 'Effective'],
+    columns: ['Name', 'Rules in set', 'Status', 'Engine', 'Version', 'Effective'],
     sortable: ['Name', 'Status', 'Engine', 'Version', 'Effective'],
     pageSizes: [10, 25, 50, 100],
   }],

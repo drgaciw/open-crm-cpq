@@ -2,6 +2,7 @@ package com.opencrm.quote.approval;
 
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.config.GlobalExceptionHandler;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
@@ -76,7 +77,9 @@ class QuoteApprovalSubmitSecurityTest {
 
         @Bean
         ApprovalMatrixBff approvalMatrixBff() {
-            return new ApprovalMatrixBff(QUOTES, Mockito.mock(ApprovalRoutingClient.class),
+            return new ApprovalMatrixBff(
+                    org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                    QUOTES, Mockito.mock(ApprovalRoutingClient.class),
                     Mockito.mock(com.opencrm.quote.approval.QuotePolicyEvaluation.class));
         }
     }

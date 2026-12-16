@@ -594,6 +594,17 @@ export async function runLineItems(ctx, quote) {
 
 /* ------------------------------------------------------------------ calculate */
 
+/** Independent expected amounts for the isolated, adjustment-free product fixture. */
+export function verifyFixedPrice(quote, quantity) {
+  const expected = 25 * quantity;
+  const [line] = quote.lineItems;
+  if (quote.currency !== 'USD' || quote.lineItems.length !== 1 ||
+      Number(line.quantity) !== quantity || Number(line.unitPrice) !== 25 ||
+      Number(line.extendedAmount) !== expected || Number(quote.totalAmount) !== expected) {
+    throw new Error(`Expected ${quantity} × USD 25 = ${expected}, got qty ${line?.quantity}, unit ${line?.unitPrice}, line ${line?.extendedAmount}, total ${quote.currency} ${quote.totalAmount}`);
+  }
+}
+
 export async function runCalculate(ctx) {
   const { page, api } = ctx;
 
@@ -626,7 +637,7 @@ export async function runCalculate(ctx) {
       throw new Error(`Calculate -> HTTP ${response.status()}; banner: "${said}"`);
     }
     const dto = await quoteDto(api, quote.id);
-    if (!(Number(dto.totalAmount) > 0)) throw new Error(`Calculate returned 2xx but totalAmount is ${dto.totalAmount}`);
+    verifyFixedPrice(dto, 2);
     const shown = squash(await highlights(page).innerText());
     const money = formatMoney(dto.totalAmount, dto.currency);
     await waitUntil(async () => squash(await highlights(page).innerText()), (t) => t.includes(money), {
@@ -634,6 +645,44 @@ export async function runCalculate(ctx) {
     });
     return `totalAmount ${dto.totalAmount} ${dto.currency}, ARR ${dto.arr ?? '—'} (2 x 25 list)`;
   }, { expectedErrors: [/5\d\d POST \/api\/v1\/quotes\/\d+\/calculate/] });
+
+  await runCheck(ctx, 'quotes.calculate.quantity-control', async () => {
+    const why = blockedReason(ctx.preflight, 'pricingExecute');
+    if (why) throw blocked(why);
+    const { quote, product } = await draftWithLine(ctx);
+    const { quote: control } = await draftWithLine(ctx);
+    for (const id of [quote.id, control.id]) {
+      await api.post(`${API}/${id}/calculate`);
+      verifyFixedPrice(await quoteDto(api, id), 2);
+    }
+    await openDetail(page, quote.id);
+    const row = page.getByRole('row').filter({
+      has: page.getByRole('cell', { name: String(product.id), exact: true }),
+    });
+    const edit = row.getByRole('button', { name: 'Edit', exact: true });
+    await edit.click();
+    await row.getByRole('spinbutton', { name: 'Qty', exact: true }).fill('3');
+    await row.getByRole('button', { name: 'Save', exact: true }).click();
+    await edit.waitFor();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' &&
+        new URL(r.url()).pathname === `${API}/${quote.id}/calculate`),
+      trigger(page, action('Calculate')),
+    ]);
+    if (!response.ok()) throw new Error(`Recalculate returned HTTP ${response.status()}`);
+    const fresh = await page.context().browser().newContext({ storageState: await page.context().storageState() });
+    try {
+      const reopened = await fresh.newPage();
+      for (const [id, quantity] of [[quote.id, 3], [control.id, 2]]) {
+        await openDetail(reopened, id);
+        await highlights(reopened).getByText(formatMoney(quantity * 25, 'USD'), { exact: true }).waitFor();
+        verifyFixedPrice(await quoteDto(api, id), quantity);
+      }
+    } finally {
+      await fresh.close();
+    }
+    return 'USD 50 → 75 after quantity edit, independent control stayed at USD 50';
+  });
 }
 
 /* ------------------------------------------------------------------ documents */
@@ -818,6 +867,18 @@ export async function runCloneCancelDelete(ctx) {
 
 /* ------------------------------------------------------------------ status lifecycle */
 
+export function verifyOutageResponse(status, said, toast) {
+  const retryable = /configuration check is unavailable.*try submitting again/is;
+  if (status !== 502 || !said.includes('[CONFIGURATION_VALIDATE_UNAVAILABLE]')
+      || !retryable.test(said) || !retryable.test(toast)) {
+    throw defect(`Expected a retryable configuration outage, got HTTP ${status}: "${said}" · "${toast}"`);
+  }
+  const raw = /Failed to call|I\/O error|Connection refused|https?:\/\/|localhost|Exception|\b5\d\d\b|<EOL>|\{"/i;
+  if (raw.test(said) || raw.test(toast)) {
+    throw defect(`HTTP ${status} — banner: "${said}" · snackbar: "${toast}" (backend exception text shown to the user; nothing says "configuration check unavailable, try again later")`);
+  }
+}
+
 /**
  * What the user sees when Submit fails because configuration-engine is down (H-CPQ-Q-006).
  * Only observable while that backend is actually down.
@@ -840,6 +901,8 @@ export async function runSubmitOutage(ctx) {
   await runCheck(ctx, 'quotes.submit.config-engine-down.user-message', async () => {
     if (!blockedReason(ctx.preflight, 'configValidate')) throw blocked('configuration validate is up — the outage message cannot be observed');
     const { quote } = await draftWithLine(ctx);
+    // Price first so the stale-price guard cannot mask the configuration outage.
+    await api.post(`${API}/${quote.id}/calculate`);
     await openDetail(page, quote.id);
     const responded = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `${API}/${quote.id}/approvals`, { timeout: 30000 }).catch(() => null);
     await trigger(page, action('Submit'));
@@ -852,10 +915,7 @@ export async function runSubmitOutage(ctx) {
     const status = (await quoteDto(api, quote.id)).status;
     if (status !== 'DRAFT') throw new Error(`failed Submit moved the quote to ${status}`);
     if (!(await page.getByRole('button', { name: 'Submit', exact: true }).isEnabled())) throw new Error('Submit is not re-enabled after the failure');
-    const raw = /Failed to call|I\/O error|Connection refused|https?:\/\/|localhost|Exception|\b5\d\d\b|<EOL>|\{"/i;
-    if (raw.test(said) || raw.test(toast)) {
-      throw defect(`HTTP ${response.status()} — banner: "${said}" · snackbar: "${toast}" (backend exception text shown to the user; nothing says "configuration check unavailable, try again later")`);
-    }
+    verifyOutageResponse(response.status(), said, toast);
     return `HTTP ${response.status()} — banner: "${said}" · snackbar: "${toast}"`;
   }, { hypothesis: 'H-CPQ-Q-006', expectedErrors: [/5\d\d POST \/api\/v1\/quotes\/\d+\/approvals/] });
 }

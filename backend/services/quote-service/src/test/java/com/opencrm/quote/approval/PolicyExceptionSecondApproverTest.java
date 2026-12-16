@@ -12,6 +12,7 @@ import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
 import com.opencrm.quote.event.QuoteEventPublisher;
 import com.opencrm.quote.lineitem.QuoteLineItemRepository;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteDto;
@@ -104,6 +105,7 @@ class PolicyExceptionSecondApproverTest {
                 RampScheduleTestSupport.guard(quoteLineItemRepository));
         quoteService.setPolicyEvaluation(policyEvaluation);
         approvalService = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRequestRepository,
                 quoteRepository,
                 approvalRoutingClient,

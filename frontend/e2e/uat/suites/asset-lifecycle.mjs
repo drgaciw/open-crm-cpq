@@ -75,7 +75,8 @@ export default {
 
     await runCheck(ctx, 'asset-lifecycle.ui.installed-base-nav', async () => {
       await goto(page, '/dashboard');
-      await page.getByRole('link', { name: 'Assets', exact: true }).click();
+      await page.getByTestId('nav-more-trigger').click();
+      await page.getByRole('menuitem', { name: 'Assets', exact: true }).click();
       await page.waitForURL('**/assets');
       await page.getByRole('heading', { name: 'Assets', exact: true }).waitFor();
       const rendered = page.getByText(/Viewing assets requires the InstalledBase.Read role|Assets are created when a contract is activated/)

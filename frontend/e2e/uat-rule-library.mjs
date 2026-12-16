@@ -140,7 +140,7 @@ try {
   await page.waitForURL('**/rule-sets/1');
   await page.getByRole('button', { name: /Back to rule sets/ }).click();
   await page.waitForURL('**/rule-sets?tab=sets');
-  assert.equal(await sets.getAttribute('aria-selected'), 'true');
+  await page.getByRole('tab', { name: 'Rule sets', exact: true, selected: true }).waitFor();
   await page.getByText(active.name, { exact: true }).click();
   await page.waitForURL('**/rule-sets/1');
   await byRole('link', '11 total · 10 active · 7 ready').click();

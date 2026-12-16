@@ -5,6 +5,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -42,7 +43,9 @@ class ApprovalServiceActorTest {
     private ApprovalRoutingClient approvalRoutingClient;
 
     private ApprovalService service(boolean legacyLocalRead) {
-        return new ApprovalService(approvalRepository, quoteRepository, approvalRoutingClient, legacyLocalRead, org.mockito.Mockito.mock(com.opencrm.quote.ramp.RampScheduleGuard.class));
+        return new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                approvalRepository, quoteRepository, approvalRoutingClient, legacyLocalRead, org.mockito.Mockito.mock(com.opencrm.quote.ramp.RampScheduleGuard.class));
     }
 
     private Quote quote(QuoteStatus status) {

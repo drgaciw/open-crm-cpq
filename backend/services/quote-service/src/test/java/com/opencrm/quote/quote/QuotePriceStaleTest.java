@@ -139,6 +139,7 @@ class QuotePriceStaleTest {
                 outboxEventPublisher);
         ReflectionTestUtils.setField(lineItemService, "entityManager", entityManager);
         approvalService = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRequestRepository,
                 quoteRepository,
                 approvalRoutingClient,
@@ -146,6 +147,7 @@ class QuotePriceStaleTest {
                 rampScheduleGuard,
                 QuotePolicyEvaluation.notConfigured());
         approvalMatrixBff = new ApprovalMatrixBff(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 quoteRepository,
                 approvalRoutingClient,
                 QuotePolicyEvaluation.notConfigured());

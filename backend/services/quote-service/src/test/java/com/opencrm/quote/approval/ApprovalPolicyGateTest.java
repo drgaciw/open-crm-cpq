@@ -3,6 +3,7 @@ package com.opencrm.quote.approval;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingMatrixSubmitRequest;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
@@ -48,6 +49,7 @@ class ApprovalPolicyGateTest {
     @BeforeEach
     void setUp() {
         approvalService = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository, quoteRepository, approvalRoutingClient, true, rampScheduleGuard, quotePolicyEvaluation);
     }
 

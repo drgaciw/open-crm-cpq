@@ -17,6 +17,7 @@
  *     UAT (empty list / non-2xx is expected then) — that is a SKIP, never a FAIL.
  */
 import { launch, BASE } from './lib/browser.mjs';
+import { unwrap } from './lib/api.mjs';
 
 const stamp = Date.now();
 const results = [];
@@ -191,7 +192,8 @@ async function main() {
       ['/approvals', /Approval/i],
       ['/price-books', /Price Book/i],
       ['/pricing-customers', /Pricing Customer/i],
-      ['/rule-sets', /Rule Set/i],
+      ['/rule-sets', 'All pricing rules'],
+      ['/rule-sets?tab=sets', 'Rule sets'],
       ['/product-bundles', /Bundle/i],
       ['/pricing/simulator', /Simulator|Pricing/i],
     ]) {
@@ -222,17 +224,14 @@ async function main() {
 }
 
 /**
- * Best-effort: find an existing DRAFT quote via the API and confirm its detail page shows the
- * approval-tier advisory agent panel (only rendered while `canSubmit()`, i.e. DRAFT and not
- * ramp-pricing-blocked). Skips — does not fail — when quote-service is unreachable or there is
- * no DRAFT quote to look at; both are expected states for this stack (quote-service is routinely
- * down during CRM-focused UAT).
+ * The panel requires a submittable draft. Sample ordinary drafts with lines so the
+ * smoke test does not depend on a particular ramp schedule or the first row's state.
  */
 async function checkQuoteDraftAgentPanel(page) {
   const NAME = 'quote DRAFT detail agent panel present';
   let response;
   try {
-    response = await page.request.get(`${BASE}/api/v1/quotes?status=DRAFT&page=0&size=1`);
+    response = await page.request.get(`${BASE}/api/v1/quotes?status=DRAFT&page=0&size=50`);
   } catch (e) {
     skip(NAME, `quote-service unreachable: ${String(e.message || e)}`);
     return;
@@ -248,9 +247,11 @@ async function checkQuoteDraftAgentPanel(page) {
     skip(NAME, `could not parse quote list response: ${String(e.message || e)}`);
     return;
   }
-  const draft = (body?.content ?? [])[0];
+  const draft = unwrap(body)?.content?.find(q =>
+    q.status === 'DRAFT' && q.lineItems?.length && !q.rampScheduleStale &&
+    !q.lineItems.some(line => line.schedule?.steps?.length));
   if (!draft?.id) {
-    skip(NAME, 'no DRAFT quote available in this environment');
+    skip(NAME, 'no eligible non-ramp draft with lines on the first page');
     return;
   }
   try {

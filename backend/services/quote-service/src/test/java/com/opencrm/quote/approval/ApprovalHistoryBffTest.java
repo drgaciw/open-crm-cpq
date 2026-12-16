@@ -6,6 +6,7 @@ import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalCommentRequest;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalHistoryEntry;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteAccountResolver;
 import com.opencrm.quote.quote.QuoteRepository;
@@ -51,6 +52,7 @@ class ApprovalHistoryBffTest {
     @BeforeEach
     void setUp() {
         approvalService = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository,
                 quoteRepository,
                 approvalRoutingClient,
