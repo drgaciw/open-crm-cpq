@@ -69,16 +69,15 @@ public class CalculationReplayService {
             throw new BusinessException("Pricing audit " + auditId + " kept only the header of its calculation trace ("
                     + audit.getTraceStatus() + ")", HttpStatus.UNPROCESSABLE_CONTENT, "TRACE_NOT_REPLAYABLE");
         }
-        CalculationTraceCodec codec = new CalculationTraceCodec(objectMapper);
-        CalculationTrace trace = codec.decode(audit.getCalculationTrace());
-        JsonNode recorded = codec.decodeTree(audit.getCalculationTrace()).get("result");
-        if (!trace.replayable() || recorded == null || recorded.isNull()) {
+        DecodedReplayableTrace decoded = tryDecodeHistoricalTrace(audit);
+        if (decoded == null) {
             throw new BusinessException("Pricing audit " + auditId + " has no replayable calculation trace",
                     HttpStatus.UNPROCESSABLE_CONTENT, "TRACE_NOT_REPLAYABLE");
         }
 
+        CalculationTrace trace = decoded.trace();
         PricingExecutionService.ReplayedCalculation replayed = pricingExecutionService.replay(trace);
-        Comparison comparison = compare(objectMapper, recorded, replayed.result());
+        Comparison comparison = compare(objectMapper, decoded.recordedResult(), replayed.result());
         return new CalculationReplayResult(audit.getId(), audit.getUuid(),
                 comparison.differences().isEmpty() ? CalculationReplayResult.Outcome.MATCH
                         : CalculationReplayResult.Outcome.MISMATCH,
@@ -235,9 +234,7 @@ public class CalculationReplayService {
     }
 
     private ModeReplayResult replayPinnedVersion(PricingAuditLog audit, boolean isAdmin) {
-        // Verify stored SHA-256 BEFORE executing pricing so tampered traces never execute.
-        verifyCapturedShaOrThrow(audit);
-        DecodedReplayableTrace decoded = tryDecodeReplayableTrace(audit);
+        DecodedReplayableTrace decoded = tryDecodeHistoricalTrace(audit);
         if (decoded == null) {
             List<String> missing = missingTraceReasons(audit);
             return incompleteResult(audit, ReplayMode.PINNED_VERSION_REEVALUATION,
@@ -402,6 +399,30 @@ public class CalculationReplayService {
                 List.copyOf(missingInputs),
                 visibleFallback,
                 !isAdmin);
+    }
+
+    private DecodedReplayableTrace tryDecodeHistoricalTrace(PricingAuditLog audit) {
+        if (audit.getCalculationTrace() == null || audit.getTraceStatus() != TraceStatus.CAPTURED) {
+            return null;
+        }
+        verifyCapturedShaOrThrow(audit);
+        CalculationTraceCodec codec = new CalculationTraceCodec(objectMapper);
+        JsonNode body = codec.decodeTree(audit.getCalculationTrace());
+        if (body == null || !body.isObject()) {
+            throw new BusinessException("Recorded calculation trace is unreadable",
+                    HttpStatus.UNPROCESSABLE_CONTENT, "TRACE_UNREADABLE");
+        }
+        if (!body.hasNonNull("context") || !body.hasNonNull("result") || !body.hasNonNull("pricedAt")) {
+            return null;
+        }
+        // Check the JSON token before Jackson can coerce it to int. Typed replay checks supported versions.
+        JsonNode version = body.path("traceVersion");
+        if (!version.isIntegralNumber() || !version.canConvertToInt()) {
+            throw new BusinessException("Historical replay requires an integer calculation trace version",
+                    HttpStatus.UNPROCESSABLE_CONTENT, "TRACE_NOT_REPLAYABLE");
+        }
+        CalculationTrace trace = codec.decode(audit.getCalculationTrace());
+        return trace.replayable() ? new DecodedReplayableTrace(trace, body.get("result")) : null;
     }
 
     private DecodedReplayableTrace tryDecodeReplayableTrace(PricingAuditLog audit) {
