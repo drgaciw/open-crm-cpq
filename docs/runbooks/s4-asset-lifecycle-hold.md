@@ -13,9 +13,18 @@ change is effective in the future. Silently skipping the asset hook would lose w
 after the commercial ledger commits. This hold is not an implementation of effective
 activation, termination, ordering, or reconciliation.
 
-There is no runtime switch to release it. A later code change must deliver and verify
-the durable effective-date lifecycle, ordering/replay and reconciliation path before
-making the readiness policy return true. To establish the hold in a deployment,
+Keep the CAM runtime switch `opencrm.amendment.s4.enabled` at its default
+(`false`). For S4 document apply, `DocumentApplyOrchestrator` also checks
+`AssetLifecycleReadiness.isReadyForTenant`. The tenant UUID must appear in
+`opencrm.amendment.routing.document-path-tenants`, which defaults to an empty list.
+
+`AssetLifecycleDueRunner.runDue` checks only the global switch via
+`AssetLifecycleReadiness.isReady()`. Before any rollout, inventory pending
+`asset_lifecycle_changes` by tenant and verify that the runner cannot apply
+changes for tenants outside the list. Verify the durable effective-date
+lifecycle, ordering, replay and reconciliation before lifting the hold.
+
+To establish the hold in a deployment,
 quiesce S4 apply traffic and drain all old replicas before accepting new requests;
 mixed-version replicas can otherwise still perform an apply. Existing assets, events,
 completed applies and pending outbox rows are not repaired by this hold and require
