@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /**
  * Persistence contract for {@code orders.saga_instance} and {@code orders.saga_step_log} (ADR-025 D-03/D-05).
@@ -34,6 +35,20 @@ public interface SagaRepository {
     SagaInstance updateWithOptimisticLock(SagaInstance instance, long expectedVersion);
 
     Optional<SagaInstance> findById(UUID id);
+
+    /**
+     * Reads and locks the saga for the entire mutation, including nested replay. JDBC callers must
+     * already have a transaction, which retains the lock until commit or rollback.
+     *
+     * <p>Lock order for replies, holds and operator actions is saga first, then (after tenant
+     * validation) held replies, then reply inbox. Held deliveries only buffer, including duplicates.
+     * Release drains before replay, which re-enters the same saga lock in the same transaction.
+     * Active and compensating replies claim a saga-specific key before advancing. No reply claimant
+     * waits for another saga. Sweepers lease saga rows with SKIP LOCKED and take no reply inbox keys.
+     *
+     * @throws SagaNotFoundException if the saga does not exist
+     */
+    SagaInstance withLockedSaga(UUID id, UnaryOperator<SagaInstance> mutation);
 
     Optional<SagaInstance> findByIdAndTenantId(UUID id, String tenantId);
 
@@ -62,6 +77,7 @@ public interface SagaRepository {
     List<SagaInstance> leaseDueRetriesForSweep(Instant now, int batchSize);
 
     /**
+     * Called inside {@link #withLockedSaga}.
      * Durably buffers a participant reply received while the saga is {@code ON_HOLD} so {@code releaseHold} can apply
      * completed participant work instead of dropping it (DRG-1018). Idempotent on {@code (sagaId, direction, step, attempt)}.
      *
@@ -70,6 +86,7 @@ public interface SagaRepository {
     boolean bufferHeldReply(SagaStepReply reply, Instant receivedAt);
 
     /**
+     * Called inside {@link #withLockedSaga}.
      * Atomically loads and removes all buffered held replies for {@code sagaId} ordered by {@code (receivedAt, id)}.
      */
     List<SagaStepReply> drainHeldReplies(UUID sagaId);

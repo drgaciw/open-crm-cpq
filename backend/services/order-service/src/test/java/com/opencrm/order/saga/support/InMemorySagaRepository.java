@@ -5,6 +5,7 @@ import com.opencrm.order.saga.model.SagaState;
 import com.opencrm.order.saga.model.SagaStepLogEntry;
 import com.opencrm.order.saga.model.SagaStepReply;
 import com.opencrm.order.saga.persistence.DuplicateSagaException;
+import com.opencrm.order.saga.persistence.SagaNotFoundException;
 import com.opencrm.order.saga.persistence.SagaOptimisticLockException;
 import com.opencrm.order.saga.persistence.SagaRepository;
 
@@ -17,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 /**
  * In-memory {@link SagaRepository} for Docker-free unit tests, enforcing unique {@code (sagaType, correlationId)},
@@ -93,6 +95,12 @@ public class InMemorySagaRepository implements SagaRepository {
     @Override
     public synchronized Optional<SagaInstance> findById(UUID id) {
         return Optional.ofNullable(byId.get(id));
+    }
+
+    @Override
+    public synchronized SagaInstance withLockedSaga(UUID id, UnaryOperator<SagaInstance> mutation) {
+        // Use the same reentrant monitor as the individual writes, including drain and replay.
+        return mutation.apply(findById(id).orElseThrow(() -> new SagaNotFoundException(id)));
     }
 
     @Override
