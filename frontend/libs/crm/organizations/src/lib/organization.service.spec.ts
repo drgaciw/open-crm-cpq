@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { errorInterceptor, NotificationService } from '@frontend/shared-data-access';
 import { OrganizationService } from './organization.service';
 import { DealDto, OrganizationDto, QuoteDto, SpringPageResponse } from '@frontend/shared-models';
 
@@ -18,10 +19,17 @@ function org(
 describe('OrganizationService', () => {
   let service: OrganizationService;
   let httpMock: HttpTestingController;
+  const notifyError = vi.fn();
 
   beforeEach(() => {
+    notifyError.mockReset();
     TestBed.configureTestingModule({
-      providers: [OrganizationService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        OrganizationService,
+        provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: NotificationService, useValue: { error: notifyError } },
+      ],
     });
     service = TestBed.inject(OrganizationService);
     httpMock = TestBed.inject(HttpTestingController);
@@ -72,6 +80,7 @@ describe('OrganizationService', () => {
       { status: 404, statusText: 'Not Found' },
     );
     expect(service.error()).toBe('Organization not found [RESOURCE_NOT_FOUND]');
+    expect(notifyError).toHaveBeenCalledTimes(1);
   });
 
   it('search keeps /organizations and forwards page, size, and sort', () => {
@@ -195,12 +204,24 @@ describe('OrganizationService', () => {
     expect(service.relatedQuotesError()).toContain('account identifier');
   });
 
-  it('hides hierarchy when the parent API is absent', () => {
+  it('hides unavailable hierarchy without showing a not-found toast', () => {
     service.loadHierarchy(7);
     const req = httpMock.expectOne('/api/v1/organizations/7/hierarchy');
     req.flush({ message: 'Not found' }, { status: 404, statusText: 'Not Found' });
     expect(service.hierarchyAvailable()).toBe(false);
+    expect(service.hierarchyError()).toBeNull();
     expect(service.error()).toBeNull();
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+
+  it('still reports a hierarchy service failure', () => {
+    service.loadHierarchy(7);
+    httpMock.expectOne('/api/v1/organizations/7/hierarchy').flush(
+      { message: 'Service unavailable' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    expect(service.hierarchyError()).toBe('Service unavailable');
+    expect(notifyError).toHaveBeenCalledWith('Service unavailable');
   });
 
   it('shows hierarchy when the parent API returns a tree', () => {
