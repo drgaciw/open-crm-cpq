@@ -13,6 +13,22 @@ const ASSETS = '/api/v1/assets';
 const REPORTS = '/api/v1/assets/reports';
 const QUOTES = '/api/v1/quotes';
 
+/**
+ * Navigate to Assets via desktop Main navigation: primary tab if promoted,
+ * otherwise through the "More" menu (`MORE_NAV_ITEMS` in `nav-items.ts`).
+ */
+export async function openAssetsFromNav(page) {
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.waitFor({ state: 'visible' });
+  const tab = nav.getByRole('link', { name: 'Assets', exact: true });
+  if (await tab.count()) {
+    await tab.click();
+    return;
+  }
+  await page.getByTestId('nav-more-trigger').click();
+  await page.getByRole('menuitem', { name: 'Assets', exact: true }).click();
+}
+
 export default {
   id: 'asset-lifecycle',
 
@@ -75,8 +91,7 @@ export default {
 
     await runCheck(ctx, 'asset-lifecycle.ui.installed-base-nav', async () => {
       await goto(page, '/dashboard');
-      await page.getByTestId('nav-more-trigger').click();
-      await page.getByRole('menuitem', { name: 'Assets', exact: true }).click();
+      await openAssetsFromNav(page);
       await page.waitForURL('**/assets');
       await page.getByRole('heading', { name: 'Assets', exact: true }).waitFor();
       const rendered = page.getByText(/Viewing assets requires the InstalledBase.Read role|Assets are created when a contract is activated/)

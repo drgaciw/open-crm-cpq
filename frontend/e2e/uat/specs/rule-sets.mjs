@@ -39,7 +39,7 @@ export const library = validateSpec({
 
 export const list = validateSpec({
   id: 'rule-sets',
-  path: '/rule-sets?tab=sets',
+  path: '/rule-sets',
   heading: 'Rule sets',
   subtitle: 'Browse pricing rule sets at /api/v1/rule-sets',
   backend: 'pricing',

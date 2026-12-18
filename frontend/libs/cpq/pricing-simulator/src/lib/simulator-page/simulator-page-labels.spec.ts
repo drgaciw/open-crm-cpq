@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
 import { MatSelect } from '@angular/material/select';
 import { provideRouter } from '@angular/router';
@@ -27,6 +29,8 @@ describe('SimulatorPageComponent enum labels (DRG-760)', () => {
       providers: [
         provideNoopAnimations(),
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: PricingExecutionService, useValue: { execute: vi.fn(), simulate: vi.fn() } },
       ],
     }).compileComponents();

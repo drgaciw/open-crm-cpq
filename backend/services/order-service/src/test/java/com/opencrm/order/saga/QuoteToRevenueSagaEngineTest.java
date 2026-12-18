@@ -6,6 +6,10 @@ import com.opencrm.common.event.EventHeaders;
 import com.opencrm.common.event.KafkaTopics;
 import com.opencrm.common.event.NonRetryableEventException;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
+import com.opencrm.order.licence.LicenceDeterminationRepository;
+import com.opencrm.order.licence.LicenceDeterminationStatus;
+import com.opencrm.order.licence.LicenseDeterminationService;
+import com.opencrm.order.licence.OrderLicenceDetermination;
 import com.opencrm.order.saga.config.SagaProperties;
 import com.opencrm.order.saga.engine.QuoteAcceptedSagaListener;
 import com.opencrm.order.saga.engine.QuoteToRevenueSagaEngine;
@@ -21,6 +25,7 @@ import com.opencrm.order.saga.model.SagaStepOutcome;
 import com.opencrm.order.saga.model.SagaStepReply;
 import com.opencrm.order.saga.model.StepClass;
 import com.opencrm.order.saga.persistence.SagaOptimisticLockException;
+import com.opencrm.order.saga.persistence.SagaRepository;
 import com.opencrm.order.saga.persistence.SagaTenantMismatchException;
 import com.opencrm.order.saga.port.DefaultContractRequirementPolicy;
 import com.opencrm.order.saga.port.SagaInboxClaimer;
@@ -33,15 +38,30 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import java.util.function.ToIntFunction;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -662,5 +682,227 @@ class QuoteToRevenueSagaEngineTest {
         assertThat(commandPort.forwardCommandsForSaga(started.id()))
                 .extracting(command -> command.commandName())
                 .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER");
+    }
+
+    @ParameterizedTest
+    @MethodSource("com.opencrm.order.saga.HeldReplyRace#scenarios")
+    void heldReplyAndReleaseSerialize(Q2rSagaStep step, SagaStepDirection direction,
+                                      HeldReplyRace.Release release, HeldReplyRace.First first) throws Exception {
+        var threads = ManagementFactory.getThreadMXBean();
+        var race = new HeldReplyRace(repository, inboxClaimer, commandPort, properties, objectMapper, clock,
+                Runnable::run, () -> Thread.currentThread().threadId(),
+                (owner, waiter) -> {
+                    var info = threads.getThreadInfo(waiter);
+                    return info != null && info.getLockOwnerId() == owner;
+                },
+                key -> claimedKeys.contains(properties.getReplyInboxNamespace() + "::" + key) ? 1 : 0);
+        race.verify(step, direction, release, first, null);
+    }
+}
+
+/** Same interleaving and persisted-state checks for the in-memory monitor and PostgreSQL row lock. */
+record HeldReplyRace(SagaRepository repository, SagaInboxClaimer inbox, FaultInjectingSagaCommandPort commands,
+                     SagaProperties properties, ObjectMapper mapper, Clock clock, Consumer<Runnable> transaction,
+                     LongSupplier sessionId, BiPredicate<Long, Long> blocks, ToIntFunction<String> claims) {
+
+    enum First { REPLY, RELEASE }
+    enum Release { DIRECT, MANUAL, LICENCE }
+
+    static Stream<Arguments> scenarios() {
+        return cases(Release.DIRECT, Release.MANUAL);
+    }
+
+    static Stream<Arguments> postgresScenarios() {
+        return cases(Release.DIRECT, Release.MANUAL, Release.LICENCE);
+    }
+
+    private static Stream<Arguments> cases(Release... paths) {
+        var cases = new ArrayList<Arguments>();
+        for (var step : List.of(Q2rSagaStep.CREATE_CONTRACT, Q2rSagaStep.SUBMIT_ORDER)) {
+            for (var direction : List.of(SagaStepDirection.FORWARD, SagaStepDirection.COMPENSATION)) {
+                for (var path : paths) {
+                    for (var first : First.values()) {
+                        cases.add(Arguments.of(step, direction, path, first));
+                    }
+                }
+            }
+        }
+        return cases.stream();
+    }
+
+    private QuoteToRevenueSagaEngine engine(Clock time) {
+        return new QuoteToRevenueSagaEngine(repository, inbox, commands, new DefaultContractRequirementPolicy(),
+                properties, mapper, time);
+    }
+
+    private SagaStepReply success(UUID id) {
+        var cmd = commands.latestCommand(id);
+        return SagaStepReply.succeeded(id, "tenant-a", cmd.step(), cmd.direction(), cmd.attempt(), cmd.commandId(), "ok");
+    }
+
+    void verify(Q2rSagaStep step, SagaStepDirection direction, Release release, First first,
+                LicenceDeterminationRepository licences) throws Exception {
+        var engine = engine(clock);
+        boolean reverse = direction == SagaStepDirection.COMPENSATION;
+        transaction.accept(() -> engine.startFromQuoteAccepted(
+                SagaTestFixtures.quoteAccepted("race", "tenant-a", true), "start", "start"));
+        UUID id = repository.findByQuoteIdAndTenantId("race", "tenant-a").orElseThrow().id();
+        UUID orderId = UUID.randomUUID();
+        transaction.accept(() -> {
+            if (reverse || step == Q2rSagaStep.SUBMIT_ORDER) {
+                engine.handleReply(success(id));
+            }
+            if (reverse) {
+                engine.manualCompensate(id, "tenant-a", "ops", "cancel");
+                if (step == Q2rSagaStep.CREATE_CONTRACT) {
+                    engine.handleReply(success(id));
+                }
+            }
+            var stale = success(id);
+            var retried = engine.manualResume(id, "tenant-a", "ops", "retry");
+            assertThat(engine.handleReply(stale)).isEqualTo(retried);
+            if (release == Release.LICENCE) {
+                licences.upsertDetermination(new OrderLicenceDetermination(UUID.randomUUID(), "tenant-a", orderId,
+                        id, "US", null, null, LicenceDeterminationStatus.LICENCE_REQUIRED, "rule", "type",
+                        "authority", "review", null, null, clock.instant(), null));
+            }
+            engine.placeHold(id, "tenant-a", release == Release.LICENCE ? SagaHoldReason.EXPORT_LICENCE
+                    : SagaHoldReason.MANUAL, "ops", "review");
+        });
+
+        var held = repository.findById(id).orElseThrow();
+        var reply = success(id);
+        assertThat(reply.step()).isEqualTo(step);
+        assertThat(reply.direction()).isEqualTo(direction);
+        String key = QuoteToRevenueSagaEngine.replyInboxKey(id, direction, step, reply.attempt());
+        // Catch inside the transaction so rollback cannot hide an unauthorized write.
+        transaction.accept(() -> {
+            assertThatThrownBy(() -> engine.handleReply(SagaStepReply.succeeded(id, "tenant-b", step,
+                    direction, reply.attempt(), reply.commandId(), "foreign"))).isInstanceOf(SagaTenantMismatchException.class);
+            assertThatThrownBy(() -> engine.manualResume(id, "tenant-b", "ops", "foreign"))
+                    .isInstanceOf(SagaTenantMismatchException.class);
+        });
+        assertThat(repository.findById(id)).contains(held);
+        assertThat(repository.findHeldReplies(id)).isEmpty();
+        assertThat(claims.applyAsInt(key)).isZero();
+        int before = commands.commandsForSaga(id).size();
+
+        var replyGate = new ReadGate();
+        var releaseGate = new ReadGate();
+        var participant = engine(replyGate);
+        var operator = engine(releaseGate);
+        Runnable resume = switch (release) {
+            case DIRECT -> () -> operator.releaseHold(id, "tenant-a", "ops", "approved");
+            case MANUAL -> () -> operator.manualResume(id, "tenant-a", "ops", "approved");
+            case LICENCE -> () -> new LicenseDeterminationService(licences, operator, null, null, clock)
+                    .recordLicenceClearance("tenant-a", orderId, "ref", "ops");
+        };
+        boolean contended = overlap(first, replyGate, () -> participant.handleReply(reply), releaseGate, resume);
+
+        var saved = repository.findById(id).orElseThrow();
+        assertThat(repository.findHeldReplies(id)).as("%s %s %s %s, state=%s, version=%s, contended=%s",
+                step, direction, release, first, saved.state(), saved.version(), contended).isEmpty();
+        assertThat(contended).as("second session waited for first at the saga read").isTrue();
+        assertThat(saved.version()).isEqualTo(held.version() + 2);
+        assertThat(claims.applyAsInt(key)).isOne();
+        var logs = repository.findStepLogsBySagaId(id);
+        assertThat(logs).filteredOn(log -> log.outcome() == SagaStepOutcome.HOLD_RELEASED).hasSize(1);
+        assertThat(logs).filteredOn(log -> log.step() == step && log.direction() == direction
+                && log.outcome() == (reverse ? SagaStepOutcome.COMPENSATED : SagaStepOutcome.SUCCEEDED)).hasSize(1);
+
+        boolean terminal = reverse && step == Q2rSagaStep.CREATE_CONTRACT;
+        if (terminal) {
+            assertThat(saved.state()).isEqualTo(SagaState.COMPENSATED);
+            assertThat(saved.compensatedSteps()).containsExactly(Q2rSagaStep.SUBMIT_ORDER, Q2rSagaStep.CREATE_CONTRACT);
+            assertThat(saved.compensationStep()).isNull();
+        } else {
+            var next = reverse ? Q2rSagaStep.CREATE_CONTRACT
+                    : step == Q2rSagaStep.CREATE_CONTRACT ? Q2rSagaStep.SUBMIT_ORDER : Q2rSagaStep.CREATE_BILLING_SCHEDULE;
+            assertThat(saved.state()).isEqualTo(reverse ? SagaState.COMPENSATING : SagaState.RUNNING);
+            assertThat(reverse ? saved.compensationStep() : saved.currentStep()).isEqualTo(next);
+            assertThat(reverse ? saved.compensatedSteps() : saved.completedSteps()).endsWith(step);
+            assertThat(commands.latestCommand(id).step()).isEqualTo(next);
+            assertThat(commands.latestCommand(id).direction()).isEqualTo(direction);
+            assertThat(commands.latestCommand(id).attempt()).isOne();
+        }
+        transaction.accept(() -> engine.handleReply(reply));
+        assertThat(repository.findById(id)).contains(saved);
+        assertThat(repository.findStepLogsBySagaId(id)).containsExactlyInAnyOrderElementsOf(logs);
+        assertThat(repository.findHeldReplies(id)).isEmpty();
+        assertThat(commands.commandsForSaga(id)).hasSize(before + (terminal ? 0 : 1));
+    }
+
+    // Both paths consult the clock after reading the held state and before the first write.
+    private final class ReadGate extends Clock {
+        private final CountDownLatch reached = new CountDownLatch(1);
+        private final CountDownLatch proceed = new CountDownLatch(1);
+        private volatile long session;
+
+        @Override public ZoneId getZone() { return clock.getZone(); }
+        @Override public Clock withZone(ZoneId zone) { return clock.withZone(zone); }
+
+        @Override
+        public Instant instant() {
+            reached.countDown();
+            try {
+                assertThat(proceed.await(15, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(e);
+            }
+            return clock.instant();
+        }
+
+        void run(Runnable work) {
+            transaction.accept(() -> {
+                session = sessionId.getAsLong();
+                work.run();
+            });
+        }
+    }
+
+    private boolean overlap(First first, ReadGate reply, Runnable deliver, ReadGate release, Runnable resume)
+            throws Exception {
+        boolean replyFirst = first == First.REPLY;
+        var owner = replyFirst ? reply : release;
+        var waiter = replyFirst ? release : reply;
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> a = pool.submit(() -> owner.run(replyFirst ? deliver : resume));
+            assertThat(owner.reached.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<?> b = pool.submit(() -> waiter.run(replyFirst ? resume : deliver));
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            boolean contended = false;
+            while (waiter.reached.getCount() > 0 && !b.isDone()) {
+                if (waiter.session != 0 && blocks.test(owner.session, waiter.session)) {
+                    contended = true;
+                    break;
+                }
+                if (System.nanoTime() > until) {
+                    throw new AssertionError("No read or observable lock contention");
+                }
+                Thread.yield();
+            }
+            // With two stale reads, commit the empty drain first, then allow the stranded insert.
+            // With locking, always let the owner commit before waiting for its peer.
+            if (contended || !replyFirst) {
+                owner.proceed.countDown();
+                a.get(5, TimeUnit.SECONDS);
+                waiter.proceed.countDown();
+                b.get(5, TimeUnit.SECONDS);
+            } else {
+                release.proceed.countDown();
+                b.get(5, TimeUnit.SECONDS);
+                reply.proceed.countDown();
+                a.get(5, TimeUnit.SECONDS);
+            }
+            assertThat(waiter.session).isNotEqualTo(owner.session);
+            return contended;
+        } finally {
+            owner.proceed.countDown();
+            waiter.proceed.countDown();
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
+        }
     }
 }

@@ -1,5 +1,6 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { SKIP_NOT_FOUND_TOAST } from '@frontend/shared-data-access';
 import { EMPTY, NEVER, Observable, Subject, expand, finalize, takeUntil, toArray } from 'rxjs';
 import {
   OrganizationDto,
@@ -348,7 +349,9 @@ export class OrganizationService {
   loadHierarchy(id: number): void {
     this.hierarchyError.set(null);
     this.hierarchyAvailable.set(false);
-    this.http.get<AccountHierarchy>(`${this.basePath}/${id}/hierarchy`).pipe(takeUntil(this.detailChanged)).subscribe({
+    this.http.get<AccountHierarchy>(`${this.basePath}/${id}/hierarchy`, {
+      context: new HttpContext().set(SKIP_NOT_FOUND_TOAST, true),
+    }).pipe(takeUntil(this.detailChanged)).subscribe({
       next: (tree) => {
         this.hierarchyAvailable.set(true);
         this.hierarchy.set({

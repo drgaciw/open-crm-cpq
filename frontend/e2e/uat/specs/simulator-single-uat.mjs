@@ -242,6 +242,10 @@ export async function mockApi(context, origin, evidence, mockQueue) {
         headers: { 'set-cookie': `XSRF-TOKEN=${TOKEN}; Path=/; SameSite=Lax` },
       });
     }
+    // Exercise manual entry without a seeded demo catalog.
+    if (method === 'GET' && pathname === '/api/v1/price-books' && search === '?region=DEMO-NA&size=1') {
+      return route.fulfill({ status: 200, json: { content: [] } });
+    }
     // Only the selected action may consume the next response. Never forward writes.
     if (pathname === mockQueue[0]?.endpoint && !search && method === 'POST')
       return fulfillSinglePost(route, evidence, mockQueue.shift());

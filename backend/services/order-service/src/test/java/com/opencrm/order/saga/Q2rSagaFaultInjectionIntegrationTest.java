@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.opencrm.common.event.KafkaInbox;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
+import com.opencrm.order.licence.JdbcLicenceDeterminationRepository;
 import com.opencrm.order.saga.config.SagaProperties;
 import com.opencrm.order.saga.engine.QuoteToRevenueSagaEngine;
 import com.opencrm.order.saga.engine.SagaDeadlineSweeper;
@@ -35,14 +36,17 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -707,5 +711,55 @@ class Q2rSagaFaultInjectionIntegrationTest {
         assertThat(commandPort.forwardCommandsForSaga(started.id()))
                 .extracting(command -> command.commandName())
                 .containsExactly("CREATE_CONTRACT", "SUBMIT_ORDER");
+    }
+
+    @ParameterizedTest
+    @MethodSource("com.opencrm.order.saga.HeldReplyRace#postgresScenarios")
+    void heldReplyAndReleaseSerialize(Q2rSagaStep step, SagaStepDirection direction,
+                                      HeldReplyRace.Release release, HeldReplyRace.First first) throws Exception {
+        var race = new HeldReplyRace(repository, new KafkaInbox(jdbcTemplate)::claimKey,
+                commandPort, properties, objectMapper, clock,
+                work -> tx.executeWithoutResult(_ -> {
+                    jdbcTemplate.execute("SET LOCAL lock_timeout = '10s'");
+                    work.run();
+                }),
+                () -> jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Long.class),
+                (owner, waiter) -> jdbcTemplate.queryForObject(
+                        "SELECT ?::int = ANY(pg_blocking_pids(?::int))", Boolean.class, owner, waiter),
+                key -> jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM orders.processed_events WHERE consumer_group = ? AND event_id = ?",
+                        Integer.class, properties.getReplyInboxNamespace(), key));
+        race.verify(step, direction, release, first, new JdbcLicenceDeterminationRepository(jdbcTemplate));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Q2rSagaStep.class, names = {"CREATE_CONTRACT", "SUBMIT_ORDER"})
+    void staleManualSnapshotCannotLoseBufferedReply(Q2rSagaStep step) {
+        var event = SagaTestFixtures.quoteAccepted("snapshot", "tenant-a", step == Q2rSagaStep.CREATE_CONTRACT);
+        var started = tx.execute(_ -> engine.startFromQuoteAccepted(event, "snapshot", "snapshot"));
+        UUID id = started.id();
+        var held = tx.execute(_ -> engine.placeHold(id, "tenant-a", SagaHoldReason.MANUAL, "ops", "review"));
+        var reply = SagaStepReply.succeeded(id, "tenant-a", step, SagaStepDirection.FORWARD, 1,
+                commandPort.latestCommand(id).commandId(), "reply");
+
+        // SagaObservabilityService reads the tenant-scoped row before calling the engine at SERIALIZABLE.
+        var manual = new TransactionTemplate(txManager);
+        manual.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        var participant = new TransactionTemplate(txManager);
+        participant.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        assertThatThrownBy(() -> manual.executeWithoutResult(_ -> {
+            assertThat(repository.findByIdAndTenantId(id, "tenant-a")).contains(held);
+            participant.executeWithoutResult(_ -> engine.handleReply(reply));
+            engine.manualResume(id, "tenant-a", "ops", "approved");
+        })).rootCause().isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("40001"));
+
+        assertThat(repository.findById(id)).contains(held);
+        assertThat(repository.findHeldReplies(id)).containsExactly(reply);
+        manual.executeWithoutResult(_ -> engine.manualResume(id, "tenant-a", "ops", "retry"));
+        assertThat(repository.findHeldReplies(id)).isEmpty();
+        assertThat(repository.findById(id).orElseThrow().completedSteps()).containsExactly(step);
+        assertThat(commandPort.commandsForSaga(id)).hasSize(2);
+        assertThat(commandPort.latestCommand(id).step()).isEqualTo(step == Q2rSagaStep.CREATE_CONTRACT
+                ? Q2rSagaStep.SUBMIT_ORDER : Q2rSagaStep.CREATE_BILLING_SCHEDULE);
     }
 }

@@ -978,6 +978,82 @@ describe('QuotesDetailComponent', () => {
       expect(component.actionError()).toContain('automatic re-pricing failed');
       expect(component.actionError()).toContain('Pricing service unavailable');
     });
+
+    it('refreshes the edited line row immediately even when automatic re-pricing fails', () => {
+      calculateSpy.mockReturnValue(
+        throwError(() => ({
+          error: {
+            message: 'Customer with external ID: CUST-GOLD-001',
+            errorCode: 'PRICING_EXECUTION_FAILED',
+          },
+        })),
+      );
+      // Simulate an in-flight background getById refresh that has not yet returned.
+      getByIdSpy.mockClear();
+      getByIdSpy.mockImplementation(() => undefined);
+      const line = selectedQuote()?.lineItems?.[0];
+      if (!line) {
+        throw new Error('Expected a quote fixture line');
+      }
+      component.startLineEdit(line);
+      component.editForm.setValue({
+        productName: 'Updated name',
+        listPrice: 250,
+        quantity: 3,
+      });
+
+      component.onSaveLineEdit(line);
+      fixture.detectChanges();
+
+      expect(updateLineItemSpy).toHaveBeenCalledWith(1, line.id, {
+        productExternalId: line.productExternalId,
+        productName: 'Updated name',
+        listPrice: 250,
+        quantity: 3,
+        sortOrder: line.sortOrder,
+      });
+      expect(calculateSpy).toHaveBeenCalledWith(1);
+      expect(getByIdSpy).toHaveBeenCalledWith(1);
+      expect(component.editingLineId()).toBeNull();
+      expect(component.actionBusy()).toBe(false);
+      expect(component.actionError()).toContain('automatic re-pricing failed');
+      expect(component.actionError()).toContain('PRICING_EXECUTION_FAILED');
+
+      const firstRow = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="quote-lines-table"] .line-row:not(.line-head)',
+      ) as HTMLElement | null;
+      expect(firstRow?.textContent).toContain('Updated name');
+      expect(firstRow?.textContent).toContain('3');
+      expect(firstRow?.textContent).toContain('250.00');
+      expect(firstRow?.textContent).not.toContain('Product 0');
+    });
+
+    it('refreshes the edited line row immediately while automatic re-pricing is still in flight', () => {
+      const pendingCalculate = new Subject<QuoteDto>();
+      calculateSpy.mockReturnValueOnce(pendingCalculate);
+      const line = selectedQuote()?.lineItems?.[0];
+      if (!line) {
+        throw new Error('Expected a quote fixture line');
+      }
+      component.startLineEdit(line);
+      component.editForm.setValue({
+        productName: 'Updated name',
+        listPrice: 250,
+        quantity: 3,
+      });
+
+      component.onSaveLineEdit(line);
+      fixture.detectChanges();
+
+      expect(component.editingLineId()).toBeNull();
+      const firstRow = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="quote-lines-table"] .line-row:not(.line-head)',
+      ) as HTMLElement | null;
+      expect(firstRow?.textContent).toContain('Updated name');
+      expect(firstRow?.textContent).toContain('250.00');
+      expect(firstRow?.textContent).not.toContain('Product 0');
+      pendingCalculate.complete();
+    });
   });
 
   it('does not edit or remove lines when not editable', () => {

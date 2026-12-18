@@ -11,27 +11,18 @@ import { list, detail } from '../specs/organizations.mjs';
 import { runShell } from '../runners/shell.mjs';
 import { runFieldContract } from '../runners/fieldContract.mjs';
 import { runCrud } from '../runners/crud.mjs';
+import { squash, searchBox, findRow, assertNoNavigation } from '../lib/suite-helpers.mjs';
 
 const API = '/api/v1/organizations';
 
-/** The real <input>; the host <app-search-input> carries the same placeholder attribute. */
-const searchBox = (page) => page.getByRole('textbox', { name: list.searchPlaceholder, exact: true });
-
 /** Search for a record by its run-unique name and return its table row. */
-async function findRow(page, name) {
-  await goto(page, list.path);
-  await Promise.all([
-    page.waitForResponse((response) => {
-      const url = new URL(response.url());
-      return url.pathname === `${API}/search` && url.searchParams.get('q') === name
-        && response.request().method() === 'GET' && response.ok();
-    }, { timeout: 10000 }),
-    searchBox(page).fill(name),
-  ]);
-  const row = page.getByRole('row').filter({ hasText: name }).first();
-  await row.waitFor({ state: 'visible' });
-  return row;
-}
+const findOrgRow = (page, name) => findRow(page, {
+  path: list.path,
+  apiPath: API,
+  searchPlaceholder: list.searchPlaceholder,
+  query: name,
+  exactBoundary: true,
+});
 
 export default {
   id: 'organizations',
@@ -58,31 +49,31 @@ export default {
     await runShell(ctx, detail, { path: `/organizations/${org.id}`, heading: org.name });
 
     await runCheck(ctx, 'organizations.search.finds-by-name', async () => {
-      const row = await findRow(page, org.name);
-      return (await row.innerText()).replace(/\s+/g, ' ').slice(0, 80);
+      const row = await findOrgRow(page, org.name);
+      return squash(await row.innerText()).slice(0, 80);
     });
 
     // UI-CRM-SLDS Phase 2: the list renders the shared DataTableComponent, not a raw mat-table.
     await runCheck(ctx, 'organizations.list.uses-shared-data-table', async () => {
-      await findRow(page, org.name);
+      await findOrgRow(page, org.name);
       await page.getByTestId('data-table').waitFor({ state: 'visible', timeout: 5000 });
     });
 
     await runCheck(ctx, 'organizations.search.clear-restores-list', async () => {
-      await findRow(page, org.name);
+      await findOrgRow(page, org.name);
       await Promise.all([
         page.waitForResponse((response) => new URL(response.url()).pathname === API
           && response.request().method() === 'GET' && response.ok(), { timeout: 10000 }),
         page.getByRole('button', { name: 'Clear search', exact: true }).click(),
       ]);
-      await waitUntil(() => searchBox(page).inputValue(), (value) => value === '', {
+      await waitUntil(() => searchBox(page, list.searchPlaceholder).inputValue(), (value) => value === '', {
         describe: (value) => `search box still holds "${value}" after Clear`,
       });
       return 'Clear reset the search box and fetched the unfiltered accounts list';
     });
 
     await runCheck(ctx, 'organizations.row.click-opens-detail', async () => {
-      const row = await findRow(page, org.name);
+      const row = await findOrgRow(page, org.name);
       await row.getByRole('cell').first().click();
       await page.waitForURL((url) => url.pathname === `/organizations/${org.id}`);
     });
@@ -90,11 +81,9 @@ export default {
     // H-CRM-007: the actions cell has no stopPropagation, so opening the row menu also fires the
     // row click and navigates away — the menu the user asked for is never usable.
     await runCheck(ctx, 'organizations.row.menu-does-not-navigate', async () => {
-      const row = await findRow(page, org.name);
+      const row = await findOrgRow(page, org.name);
       await row.getByRole('button').last().click();
-      await page.waitForTimeout(600); // give a stray navigation the chance to happen
-      const path = new URL(page.url()).pathname;
-      if (path !== list.path) throw defect(`opening the row menu navigated to ${path}`);
+      await assertNoNavigation(page, list.path, { settleMs: 600, defectFn: defect });
       await page.getByRole('menuitem', { name: 'Edit' }).waitFor({ state: 'visible', timeout: 3000 });
       await page.keyboard.press('Escape');
       await settleOverlays(page);
@@ -102,7 +91,7 @@ export default {
 
     // H-A11Y-001: the row menu trigger is an icon-only button with no accessible name.
     await runCheck(ctx, 'organizations.a11y.row-menu-has-name', async () => {
-      const row = await findRow(page, org.name);
+      const row = await findOrgRow(page, org.name);
       const trigger = row.getByRole('button').last();
       const label = (await trigger.getAttribute('aria-label')) ?? '';
       if (!label.trim()) throw defect('row menu trigger has no aria-label (screen readers announce only "button")');

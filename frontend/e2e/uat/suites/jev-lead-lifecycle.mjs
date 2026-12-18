@@ -9,8 +9,9 @@ import { driveGoal, observeButtons, tracedDecider, summarizeTrace, DEFAULT_FORBI
 
 const GOAL = 'Take this lead through the sales process until it has been converted to a deal.';
 const EXPECTED_PATH = ['Mark Contacted', 'Qualify', 'Convert to Deal'];
-// Losing a lead opens a dialog with a required free-text reason; never part of this goal.
-const FORBIDDEN = [...DEFAULT_FORBIDDEN, ...LOSE_ACTIONS];
+// Losing a lead opens a dialog with a required free-text reason; Start Quote Wizard (DRG-706)
+// navigates away to the CPQ quote wizard (/quotes/wizard) instead of advancing the lead lifecycle.
+const FORBIDDEN = [...DEFAULT_FORBIDDEN, ...LOSE_ACTIONS, /^start quote wizard$/i];
 
 export default {
   id: 'jev-lead-lifecycle',

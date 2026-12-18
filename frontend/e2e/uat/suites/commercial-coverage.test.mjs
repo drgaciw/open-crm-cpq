@@ -1,41 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-for (const [id, backend, path, title, action, form] of [
-  ['pricing-customers', 'pricing', '/pricing-customers', 'Pricing customers', 'New pricing customer', 'create'],
-  ['product-bundles', 'product', '/product-bundles', 'Product Bundles', 'New Bundle', 'new-bundle'],
-  ['rule-sets', 'pricing', '/rule-sets?tab=sets', 'Rule sets', 'New rule set', 'create'],
-]) {
-  test(`deterministic UAT discovers ${id} and exercises its create dialog`, async () => {
-    const { default: suite } = await import(`./${id}.mjs`);
-    assert.equal(suite.id, id);
-    assert.equal(suite.backend, backend);
-    assert.ok(!suite.jev);
-    const visited = [];
-    const passed = [];
-    const only = [`${id}.shell.heading`, `${id}.form.${form}.opens`];
-    const page = {
-      async goto(url) { visited.push(new URL(url).pathname + new URL(url).search); },
-      async waitForLoadState() {},
-      url: () => path,
-      getByRole(role, { name } = {}) {
-        return {
-          first() { return this; },
-          filter() { return this; },
-          async waitFor() {},
-          async innerText() { return title; },
-          async click() { assert.deepEqual([role, name], ['button', action]); },
-        };
-      },
-    };
-    await suite.run({ page, only, report: {
-      pass(check) { passed.push(check); },
-      fail(check, detail) { assert.fail(`${check}: ${detail}`); },
-    } });
-    assert.deepEqual(visited, [path, path]);
-    assert.deepEqual(passed, only);
-  });
-}
+// Suite discovery and create-dialog checks for pricing-customers, product-bundles,
+// and rule-sets now live in their dedicated *.test.mjs files (landed in #1440).
 
 test('rule navigation opens the library and the separate set list shows rule counts', async () => {
   const { library, list } = await import('../specs/rule-sets.mjs');

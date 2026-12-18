@@ -1,11 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { apiResponseInterceptor, errorInterceptor, NotificationService } from '@frontend/shared-data-access';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { reflectComponentType } from '@angular/core';
 import { of } from 'rxjs';
 import { namedSeatPolicyTemplate } from './managed-policy.logic';
-import type { ManagedCompareResponse, ManagedPricingContext, PolicyDefinition, PolicyRevision } from './managed-policy.models';
+import {
+  MANAGED_POLICIES_PATH,
+  type ManagedCompareResponse,
+  type ManagedPricingContext,
+  type PolicyDefinition,
+  type PolicyRevision,
+} from './managed-policy.models';
 import { ManagedPoliciesComponent } from './managed-policies.component';
 import { ManagedPolicyService } from './managed-policy.service';
 
@@ -39,6 +48,90 @@ function revision(
     actions,
   };
 }
+
+describe('Managed policy history access', () => {
+  let fixture: ComponentFixture<ManagedPoliciesComponent>;
+  let http: HttpTestingController;
+  let root: HTMLElement;
+  const notify = vi.fn();
+
+  beforeEach(() => {
+    notify.mockClear();
+    TestBed.configureTestingModule({
+      imports: [ManagedPoliciesComponent],
+      providers: [
+        provideNoopAnimations(),
+        provideHttpClient(withInterceptors([apiResponseInterceptor, errorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: NotificationService, useValue: { error: notify } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ManagedPoliciesComponent);
+    root = fixture.nativeElement;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => http.verify());
+
+  it('shows a single sign-in prompt for a missing tenant and opens the editor only after retry succeeds', () => {
+    const request = http.expectOne({ method: 'GET', url: MANAGED_POLICIES_PATH });
+    request.flush(
+      { errorCode: 'TENANT_REQUIRED', message: 'Tenant is not on the verified token', traceId: 'trace-1' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    fixture.detectChanges();
+    expect(notify).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Sign in');
+    expect(root.textContent).not.toContain('TENANT_REQUIRED');
+    expect(root.textContent).not.toContain('No managed revisions yet');
+    expect(root.textContent).not.toContain('Working copy');
+    expect(root.querySelector('input')).toBeNull();
+
+    clickButton(root, 'Try again');
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Loading revision history');
+    expect(root.textContent).not.toContain('Working copy');
+    const retry = http.expectOne({ method: 'GET', url: MANAGED_POLICIES_PATH });
+    retry.flush([revision(1, 'DRAFT', ['submit'], 'Seat policy')]);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Seat policy');
+    expect(root.textContent).toContain('Working copy');
+    expect(root.textContent).not.toContain('Try again');
+  });
+
+  it('shows the empty history only after a successful read', () => {
+    expect(root.textContent).not.toContain('No managed revisions yet');
+    http.expectOne(MANAGED_POLICIES_PATH).flush([]);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('No managed revisions yet');
+    expect(root.textContent).toContain('Working copy');
+  });
+
+  it('keeps the editor closed and preserves a support reference even when the error message is blank', () => {
+    http.expectOne(MANAGED_POLICIES_PATH).flush(
+      { message: '', traceId: 'trace-2' }, { status: 500, statusText: 'Server Error' },
+    );
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Could not load policy history');
+    expect(root.textContent).toContain('trace-2');
+    expect(root.textContent).not.toContain('Working copy');
+  });
+
+  it.each([
+    [403, 'ACTOR_REQUIRED', 'Sign in'],
+    [403, 'ROLE_FORBIDDEN', 'administrator'],
+    [503, 'SERVICE_UNAVAILABLE', 'History unavailable'],
+  ] as const)('handles HTTP %s %s without presenting a blank editor', (status, errorCode, prompt) => {
+    http.expectOne(MANAGED_POLICIES_PATH).flush(
+      { errorCode, message: 'History unavailable' }, { status, statusText: 'Error' },
+    );
+    fixture.detectChanges();
+    expect(root.textContent).toContain(prompt);
+    expect(root.textContent).not.toContain('Working copy');
+    expect(notify).not.toHaveBeenCalled();
+  });
+});
 
 describe('ManagedPoliciesComponent', () => {
   let fixture: ComponentFixture<ManagedPoliciesComponent>;

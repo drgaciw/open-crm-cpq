@@ -1,4 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, Subject, throwError } from 'rxjs';
@@ -9,6 +11,95 @@ import {
   MOCK_PRICING_EXECUTE_OK,
   mockExecuteOk,
 } from '../pricing-simulator.mock';
+
+describe('Single simulator defaults', () => {
+  let fixture: ComponentFixture<SimulatorPageComponent>;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [SimulatorPageComponent],
+      providers: [provideNoopAnimations(), provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(SimulatorPageComponent);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => http.verify());
+
+  function demoCatalog({ matched = true, customerName = 'DEMO-Account-001' } = {}) {
+    http.expectOne(r => r.url === '/api/v1/price-books' && r.params.get('region') === 'DEMO-NA')
+      .flush({ content: [{ id: 17, region: 'DEMO-NA', currency: 'USD' }] });
+    http.expectOne(r => r.url === '/api/v1/pricing-customers').flush({ content: [
+      { name: 'Other customer', externalId: 'unrelated' },
+      { name: customerName, externalId: 'seeded-id', region: 'NA' },
+    ] });
+    http.expectOne(r => r.url === '/api/v1/price-books/17/list-price'
+      && r.params.get('sku') === 'DEMO-SKU-002' && r.params.get('currency') === 'USD')
+      .flush({ matched });
+    fixture.detectChanges();
+  }
+
+  it('never submits fixture IDs while loading or when there is no demo book', () => {
+    const page = fixture.componentInstance;
+    expect(page.form.getRawValue()).toMatchObject({ customerExternalId: '', productExternalId: '' });
+    page.onSimulate();
+    page.onAuditedExecute();
+    http.expectNone(r => r.method === 'POST');
+    http.expectOne(r => r.url === '/api/v1/price-books').flush({ content: [] });
+    expect(page.form.invalid).toBe(true);
+    page.form.patchValue({ customerExternalId: 'my-customer', productExternalId: 'my-sku' });
+    expect(page.form.valid).toBe(true);
+  });
+
+  it('sends the seeded customer external ID and matching named seat to simulate only', () => {
+    demoCatalog();
+    fixture.nativeElement.querySelector('[data-testid="simulator-simulate"]').click();
+    const req = http.expectOne('/api/v1/pricing/simulate');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toMatchObject({
+      customerExternalId: 'seeded-id', region: 'DEMO-NA', currency: 'USD',
+      lineItems: [{ productExternalId: 'DEMO-SKU-002', lineItemType: 'SAAS_SEAT_NAMED', quantity: 5 }],
+    });
+    req.flush(MOCK_PRICING_EXECUTE_OK);
+    expect(fixture.componentInstance.result()?.success).toBe(true);
+  });
+
+  it('leaves the form empty when the seat has no price', () => {
+    demoCatalog({ matched: false });
+    expect(fixture.componentInstance.form.invalid).toBe(true);
+  });
+
+  it('never selects a different customer if the demo account is missing', () => {
+    demoCatalog({ customerName: 'Other account' });
+    expect(fixture.componentInstance.form.controls.customerExternalId.value).toBe('');
+    fixture.componentInstance.onSimulate();
+    http.expectNone(r => r.method === 'POST');
+  });
+
+  it('allows manual simulation if catalog access is unavailable', () => {
+    http.expectOne(r => r.url === '/api/v1/price-books').flush({}, { status: 403, statusText: 'Forbidden' });
+    const page = fixture.componentInstance;
+    page.form.patchValue({ customerExternalId: 'manual', productExternalId: 'my-sku' });
+    page.onSimulate();
+    const request = http.expectOne('/api/v1/pricing/simulate');
+    expect(request.request.body).toMatchObject({
+      customerExternalId: 'manual', region: 'NA', lineItems: [{ productExternalId: 'my-sku' }],
+    });
+    request.flush(MOCK_PRICING_EXECUTE_OK);
+  });
+
+  it('does not replace user input when the catalog arrives late', () => {
+    const input = fixture.nativeElement.querySelector('input[formControlName="customerExternalId"]');
+    input.value = 'my-customer';
+    input.dispatchEvent(new Event('input'));
+    demoCatalog();
+    expect(fixture.componentInstance.form.getRawValue()).toMatchObject({
+      customerExternalId: 'my-customer', productExternalId: '', region: 'NA',
+    });
+  });
+});
 
 describe('SimulatorPageComponent', () => {
   let fixture: ComponentFixture<SimulatorPageComponent>;
@@ -26,6 +117,8 @@ describe('SimulatorPageComponent', () => {
       providers: [
         provideNoopAnimations(),
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         {
           provide: PricingExecutionService,
           useValue: {
@@ -39,6 +132,8 @@ describe('SimulatorPageComponent', () => {
 
     fixture = TestBed.createComponent(SimulatorPageComponent);
     component = fixture.componentInstance;
+    TestBed.inject(HttpTestingController).expectOne(r => r.url === '/api/v1/price-books').flush({ content: [] });
+    component.form.patchValue({ customerExternalId: 'CUST-GOLD-001', productExternalId: 'PROD-001' });
     fixture.detectChanges();
   });
 

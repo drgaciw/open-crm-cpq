@@ -86,7 +86,10 @@ async function exercise() {
   const checkbox = test('crm-wizard-suppressed').getByRole('checkbox');
   assert.ok(await checkbox.isChecked());
   await checkbox.press('Space');
-  await test('crm-wizard-advance').press('Enter');
+  // Space can finish before Angular clears the native disabled state.
+  const advance = page.locator('button[data-testid="crm-wizard-advance"]:enabled');
+  await advance.waitFor({ state: 'visible' });
+  await advance.press('Enter');
   await page.locator('[role=progressbar][aria-valuenow="100"]').waitFor();
   await audit('crm-completed');
   confirm('CRM blocked after reload, keyboard recovery and completion');
