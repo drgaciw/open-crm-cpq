@@ -32,7 +32,7 @@ class ProductServiceClientTest {
         RestClient.Builder ceBuilder = RestClient.builder().baseUrl("http://configuration-engine.test");
         ceServer = MockRestServiceServer.bindTo(ceBuilder).build();
 
-        client = new ProductServiceClient(ceBuilder.build());
+        client = new ProductServiceClient(ceBuilder.build(), ceBuilder.build());
     }
 
     @AfterEach

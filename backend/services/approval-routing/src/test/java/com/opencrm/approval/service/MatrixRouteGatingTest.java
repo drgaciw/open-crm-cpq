@@ -153,7 +153,12 @@ class MatrixRouteGatingTest {
     @DisplayName("a pending row left over from a rejected route is not listed or decidable, and resubmission replaces it")
     void aLeftoverSiblingOfARejectionIsDead() {
         submit(parallelThenSerial(), "7");
+        // A rejection at the submission timestamp blocks its siblings. The replacement
+        // route must be strictly later even when the clock has not ticked between calls.
+        Instant original = Instant.now().minusSeconds(60);
+        store.forEach(row -> row.setSubmittedAt(original));
         store.get(0).reject("desk", "too steep");
+        store.get(0).setRejectedAt(original);
         MatrixSessions.user("cfo", MatrixSessions.TENANT_A, "CFO");
 
         assertThat(matrixService.listPendingApprovals(null, null)).isEmpty();

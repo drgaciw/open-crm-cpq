@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { AmendmentListComponent } from './amendment-list.component';
 import { LifecycleAmendmentService } from '../lifecycle-amendment.service';
 import { AmendmentListPage } from '../lifecycle-amendment.models';
@@ -117,6 +117,26 @@ describe('AmendmentListComponent', () => {
     const alert = el().querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('unavailable');
     expect(el().querySelector('[data-testid="data-table"]')).toBeNull();
+  });
+
+  it('blocks Start during loading and after a failed lookup, then enables it on successful retry', async () => {
+    const pending = new Subject<AmendmentListPage>();
+    await render(pending);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const start = el().querySelector<HTMLButtonElement>('[data-testid="start-amendment-btn"]')!;
+    expect(start.disabled).toBe(true);
+    pending.error(new HttpErrorResponse({ status: 404 }));
+    fixture.detectChanges();
+    expect(start.disabled).toBe(true);
+    start.click();
+    fixture.componentInstance.startAmendment();
+    expect(navigate).not.toHaveBeenCalled();
+    listByContract.mockReturnValue(of(SAMPLE_PAGE));
+    el().querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
+    fixture.detectChanges();
+    expect(start.disabled).toBe(false);
+    start.click();
+    expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments', 'new']);
   });
 
   it('shows fail-closed role=alert banner on 404', async () => {

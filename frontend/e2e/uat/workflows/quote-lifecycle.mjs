@@ -102,9 +102,12 @@ export async function productFor(ctx) {
 
 /** A DRAFT quote with one line item whose productExternalId is a real numeric product id. */
 export async function draftWithLine(ctx, overrides = {}) {
-  const product = await productFor(ctx);
+  // In JWT mode only Admin can seed the catalog, price book and pricing customer.
+  // Keep the quote and its lines on the original seller session.
+  const setup = ctx.catalogApi ? { ...ctx, api: ctx.catalogApi } : ctx;
+  const product = await productFor(setup);
   if (!pricingCustomers.has(ctx.runId)) {
-    pricingCustomers.set(ctx.runId, await ensure(ctx, 'pricingCustomer'));
+    pricingCustomers.set(ctx.runId, await ensure(setup, 'pricingCustomer'));
   }
   const quote = await ensure(ctx, 'quote', {
     customerExternalId: pricingCustomers.get(ctx.runId).externalId,

@@ -48,6 +48,29 @@ test('quote pricing fixtures use isolated customer and regional price book and t
   assert.ok(ledger.some((x) => x.path === `${entry.path}/${calls.indexOf(entry) + 1}`));
 });
 
+test('catalog and price setup use Admin while the seller creates the quote and its lines', async () => {
+  const writes = [];
+  let id = 0;
+  const client = actor => ({
+    async post(path, body) {
+      writes.push([actor, path]);
+      return { id: ++id, ...body };
+    },
+    track() {},
+  });
+  const { quote } = await draftWithLine({
+    runId: 'ROLEFIXTURE', api: client('seller'), catalogApi: client('catalog'),
+  });
+  assert.deepEqual(writes, [
+    ['catalog', '/api/v1/products'],
+    ['catalog', '/api/v1/price-books'],
+    ['catalog', '/api/v1/price-books/2/entries'],
+    ['catalog', '/api/v1/pricing-customers'],
+    ['seller', '/api/v1/quotes'],
+    ['seller', `/api/v1/quotes/${quote.id}/line-items`],
+  ]);
+});
+
 test('quote fixture preserves explicitly requested region', async () => {
   let id = 0;
   const api = { post: async (_path, body) => ({ id: ++id, ...body }), track() {} };

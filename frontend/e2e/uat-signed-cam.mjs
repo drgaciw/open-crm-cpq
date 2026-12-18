@@ -83,7 +83,8 @@ async function check(id, run) {
 function checkContractTypes() {
   if (samples.size !== 5) throw blocked('Five successful signed payloads are required for parity');
 
-  const samplePath = resolve(here, 'signed-cam-payloads.ts');
+  // TypeScript normalizes root names to forward slashes before calling getSourceFile.
+  const samplePath = resolve(here, 'signed-cam-payloads.ts').replaceAll('\\', '/');
   const source = [
     "import type { AssetDto, InstalledAssetDto, AssetHistoryEntryDto, UpcomingRenewalsReport, AssetChurnReport } from '../libs/shared/models/src/lib/asset.model';",
     ...Array.from(samples, ([type, value], index) =>

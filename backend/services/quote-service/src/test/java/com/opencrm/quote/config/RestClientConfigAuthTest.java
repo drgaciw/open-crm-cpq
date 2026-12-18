@@ -1,10 +1,12 @@
 package com.opencrm.quote.config;
 
+import com.opencrm.quote.client.ProductServiceClient;
 import com.opencrm.security.client.OutboundAuth;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -13,6 +15,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -72,6 +75,23 @@ class RestClientConfigAuthTest {
                 "http://routing.test", "/api/v1/approvals", "quote-service-token");
         expectBearer(config.approvalRoutingSubmitRestClient("http://routing.test", outboundAuth),
                 "http://routing.test", "/api/v1/approvals/matrix-submissions", "quote-service-token");
+    }
+
+    @Test
+    void userConfigurationEvaluationKeepsTenant() {
+        signInAlice();
+        RestClient.Builder builder = config.configurationEvaluationUserRestClient("http://ce.test", outboundAuth).mutate();
+        RestClient.Builder internal = config.configurationEngineRestClient("http://ce.test", outboundAuth).mutate();
+        MockRestServiceServer service = MockRestServiceServer.bindTo(internal).build();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("http://ce.test/api/v1/configurations/evaluate"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer alice-token"))
+                .andRespond(withSuccess("""
+                        {"success":true,"data":{"valid":true,"violations":[]}}
+                        """, MediaType.APPLICATION_JSON));
+        new ProductServiceClient(internal.build(), builder.build()).validateConfiguration(List.of(2L));
+        service.verify();
+        server.verify();
     }
 
     @Test

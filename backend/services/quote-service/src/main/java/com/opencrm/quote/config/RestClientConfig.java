@@ -90,6 +90,14 @@ public class RestClientConfig {
                 .build();
     }
 
+    /** User-initiated preflight needs the same tenant for configuration and catalog rule reads. */
+    @Bean("configurationEvaluationUserRestClient")
+    public RestClient configurationEvaluationUserRestClient(
+            @Value("${services.configuration-engine.url}") String configurationEngineUrl, OutboundAuth outboundAuth) {
+        return RestClient.builder().baseUrl(configurationEngineUrl).requestFactory(createRequestFactory())
+                .requestInterceptor(outboundAuth.relayUserToken()).build();
+    }
+
     /** approval-routing {@code /api/v1/approvals/**} for S2C-12 single-writer approvals (G4): the caller's token. */
     @Bean("approvalRoutingRestClient")
     public RestClient approvalRoutingRestClient(

@@ -36,6 +36,8 @@ export async function pendingDeleteRefusal(ctx, { seed = draftWithLine } = {}) {
   const { quote } = await seed(ctx);
   assert.ok(quote.name.startsWith(`UAT-${ctx.runId}-`), 'only this run’s synthetic quote may be used');
   const path = `/api/v1/quotes/${quote.id}`;
+  // Pricing advances the version. Read expectedVersion only after calculation succeeds.
+  await api.post(`${path}/calculate`);
   // Submit returns the canonical routing id (ApprovalService.submitForApproval single-writer contract).
   const original = await api.post(`${path}/approvals`, await approvalSubmitBody((path) => api.get(path), quote.id, 'DEAL_DESK'));
   assert.ok(original.id != null, 'submit must return its canonical routing ID');

@@ -43,8 +43,21 @@ function fixture(options = {}) {
   const ctx = { base, isolatedFixtures: true, runId: 'test', sellerActor: 'seller-id', approverActor: 'approver-id', page: page('seller'),
     preflight: Object.fromEntries(['quote', 'product', 'pricing', 'pricebook', 'approvalsBff'].map((key) => [key, { state: 'up' }])),
     api: {
-      async post(path, body) { assert.deepEqual(body, { tier: 'DEAL_DESK', expectedVersion: 4 }); steps.push('submit'); return { ...original, requestedBy: options.requestedBy ?? 'seller-id' }; },
-      async get() { return { id: 7, status: 'PENDING_APPROVAL', version: 4, deleted: ++quoteReads > 2 && !!options.quoteChanged }; },
+      async post(path, body) {
+        if (path === '/api/v1/quotes/7/calculate') {
+          steps.push('calculate');
+          if (options.priceFailure) throw new Error('calculation failed');
+          return;
+        }
+        assert.equal(path, '/api/v1/quotes/7/approvals');
+        assert.deepEqual(body, { tier: 'DEAL_DESK', expectedVersion: 4 });
+        steps.push('submit');
+        return { ...original, requestedBy: options.requestedBy ?? 'seller-id' };
+      },
+      async get() {
+        return { id: 7, status: steps.includes('submit') ? 'PENDING_APPROVAL' : 'DRAFT',
+          version: steps.includes('calculate') ? 4 : 3, deleted: ++quoteReads > 2 && !!options.quoteChanged };
+      },
       async del() { throw new Error('API delete must never replace the browser action'); },
     },
     approver: { page: page('approver'), api: { async get() {
@@ -59,11 +72,18 @@ function fixture(options = {}) {
 test('confirms seller UI Delete, correlates 409 and opens same request in separate approver context', async () => {
   const { ctx, steps, seed } = fixture();
   assert.match(await pendingDeleteRefusal(ctx, { seed }), /canonical request 91 unchanged/);
+  assert.deepEqual(steps.slice(0, 3), ['seed', 'calculate', 'submit']);
   assert.ok(steps.indexOf('seller:menuitem:Delete') < steps.indexOf('listen'));
   assert.ok(steps.indexOf('listen') < steps.indexOf('seller:button:Delete'));
   assert.ok(steps.indexOf('seller:button:Delete') < steps.indexOf('approver:link:Quote 7'));
   assert.equal(new URL(ctx.page.url()).pathname, '/quotes/7');
 });
+test('pricing failure stops before approval or any browser mutation', async () => {
+  const { ctx, steps, seed } = fixture({ priceFailure: true });
+  await assert.rejects(pendingDeleteRefusal(ctx, { seed }), /calculation failed/);
+  assert.deepEqual(steps, ['seed', 'calculate']);
+});
+
 for (const [label, options, pattern] of [
   ['successful deletion', { status: 204 }, /204 !== 409/],
   ['wrong conflict code', { code: 'OTHER_CONFLICT' }, /QUOTE_APPROVAL_PENDING/],

@@ -13,6 +13,7 @@ const report = createReport('drg-758-browser', { strict: true });
 const runId = newRunId();
 let browser;
 let api;
+let catalogApi;
 let passed = false;
 try {
   if (process.env.UAT_ISOLATED_FIXTURES !== '1'
@@ -39,6 +40,16 @@ try {
   });
   const session = await launch({ contextOptions: { storageState: sellerState } });
   browser = session.browser;
+  if (process.env.UAT_CATALOG_STORAGE_STATE) {
+    const catalogState = loadSession('UAT_CATALOG_STORAGE_STATE');
+    for (const state of [sellerState, approverState]) {
+      requireDistinctGatewaySessions(state, catalogState, {
+        base: BASE, cookieName: process.env.UAT_SESSION_COOKIE_NAME,
+      });
+    }
+    const catalogContext = await browser.newContext({ storageState: catalogState });
+    catalogApi = createApi(catalogContext.request);
+  }
   const approverContext = await browser.newContext({ storageState: approverState });
   const approverPage = await approverContext.newPage();
   approverPage.setDefaultTimeout(30000);
@@ -51,7 +62,7 @@ try {
     const response = await session.page.request.get(`${BASE}/api/v1${path}`, { timeout: 8000 });
     preflight[key] = { state: response.ok() ? 'up' : 'down', status: response.status() };
   }
-  const ctx = { page: session.page, api, report, runId, preflight, base: BASE, isolatedFixtures: true,
+  const ctx = { page: session.page, api, catalogApi, report, runId, preflight, base: BASE, isolatedFixtures: true,
     sellerActor, approverActor, approver: { page: approverPage, api: approverApi },
     monitor: monitorPage(session.page), evidenceDir: resolve('.ci-tmp/uat-full/evidence') };
   passed = await runCheck(ctx, 'approvals.pending.delete-refused-keeps-request', async () => {
@@ -64,7 +75,9 @@ try {
 } finally {
   // Preserve pending approval evidence and its dependencies. Never call the broad residue purge
   // or cancel/decide requests. Only this run's exact fixture ledger is reported for stack disposal.
-  for (const entry of api?.ledger ?? []) report.residue({ ...entry, reason: 'isolated fixture retained for evidence; dispose of isolated test stack after review' });
+  for (const client of [api, catalogApi]) {
+    for (const entry of client?.ledger ?? []) report.residue({ ...entry, reason: 'isolated fixture retained for evidence; dispose of isolated test stack after review' });
+  }
   await browser?.close();
 }
 report.finish({ runId, liveBrowserPassed: passed });
