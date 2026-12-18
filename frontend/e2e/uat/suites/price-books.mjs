@@ -14,6 +14,7 @@ import { confirmMatDialog } from '../../lib/dialogs.mjs';
 import { expectSnackbar, dismissSnackbars } from '../../lib/overlays.mjs';
 import { ApiCallError } from '../../lib/api.mjs';
 import { ensure, uniqueName } from '../fixtures.mjs';
+import { squash, searchBox, expectGone } from '../lib/suite-helpers.mjs';
 import { list, editForm, detailFor, DATE_FIELDS, ENTRY_COLUMNS } from '../specs/price-books.mjs';
 import { runShell } from '../runners/shell.mjs';
 import { runFieldContract, openForm } from '../runners/fieldContract.mjs';
@@ -21,10 +22,9 @@ import {
   API, ENTRIES_5XX, tolerantCtx, uniqueRegion, openDetail, detailValue, runPriceBookImmutability,
 } from '../workflows/price-book-immutability.mjs';
 
-const squash = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
 const field = (form, label) => form.fields.find((f) => f.label === label);
 const banner = (scope) => scope.locator('.error-banner[role="alert"]');
-const regionBox = (page) => page.getByRole('textbox', { name: 'Filter by region', exact: true });
+const regionBox = (page) => searchBox(page, 'Filter by region');
 
 /** Apply the region filter and wait for the filtered request to answer. */
 async function filterByRegion(page, region, { viaEnter = false } = {}) {
@@ -36,16 +36,6 @@ async function filterByRegion(page, region, { viaEnter = false } = {}) {
   if (viaEnter) await regionBox(page).press('Enter');
   else await page.getByRole('button', { name: 'Apply region filter', exact: true }).click();
   if (!(await responded)) throw new Error(`no list request carrying region=${region} was sent`);
-}
-
-async function expectGone(api, path) {
-  try {
-    await api.get(path);
-  } catch (error) {
-    if (error instanceof ApiCallError && error.status === 404) return `GET ${path} -> 404`;
-    throw error;
-  }
-  throw new Error(`${path} is still readable after delete`);
 }
 
 export default {
@@ -105,8 +95,8 @@ export default {
     await runCheck(ctx, 'price-books.create.escape-does-not-close', async () => {
       const scope = await openForm(ctx, list, createForm);
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(400);
-      if (!(await scope.isVisible())) throw new Error('Escape closed a disableClose dialog');
+      const closed = await scope.waitFor({ state: 'hidden', timeout: 400 }).then(() => true).catch(() => false);
+      if (closed || !(await scope.isVisible())) throw new Error('Escape closed a disableClose dialog');
     });
 
     await runCheck(ctx, 'price-books.create.cancel-creates-nothing', async () => {
@@ -192,13 +182,17 @@ export default {
       let requests = 0;
       const count = (r) => { if (r.url().includes(API)) requests++; };
       page.on('request', count);
-      const header = page.getByRole('columnheader', { name: 'Name', exact: true });
-      await header.click();
-      await header.click();
-      const aria = await waitUntil(() => header.getAttribute('aria-sort'), (v) => v === 'descending', { timeoutMs: 2000 }).catch(() => 'not descending');
-      await page.waitForTimeout(600);
-      page.off('request', count);
-      const after = await order();
+      let aria;
+      let after;
+      try {
+        const header = page.getByRole('columnheader', { name: 'Name', exact: true });
+        await header.click();
+        await header.click();
+        aria = await waitUntil(() => header.getAttribute('aria-sort'), (v) => v === 'descending', { timeoutMs: 2000 }).catch(() => 'not descending');
+        after = await waitUntil(order, (current) => current !== before, { timeoutMs: 1000 }).catch(() => order());
+      } finally {
+        page.off('request', count);
+      }
       if (after === before && requests === 0) {
         throw defect(`"Name" header announces aria-sort=${aria}, but the rows stay ${before} and no list request is sent`);
       }

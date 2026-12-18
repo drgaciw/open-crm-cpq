@@ -8,52 +8,42 @@ import { runCheck, defect, waitUntil } from '../../lib/health.mjs';
 import { expectNoNativeDialog, confirmMatDialog, withNativeDialog } from '../../lib/dialogs.mjs';
 import { settleOverlays, expectNoSnackbar, dismissSnackbars } from '../../lib/overlays.mjs';
 import { scopeLocator, controlLocator, formFieldLocator, fillField, readField, selectOptions } from '../../lib/fields.mjs';
-import { ApiCallError, unwrap } from '../../lib/api.mjs';
+import { unwrap } from '../../lib/api.mjs';
 import { ensure, uniqueName } from '../fixtures.mjs';
 import { list, detail, STATUS_TABS, priorityFilter } from '../specs/leads.mjs';
 import { runShell } from '../runners/shell.mjs';
 import { runFieldContract } from '../runners/fieldContract.mjs';
 import { runCrud } from '../runners/crud.mjs';
 import { runLeadLifecycle, openLead, expectApiStatus } from '../workflows/lead-lifecycle.mjs';
+import { squash, searchBox, findRow, isGone, openRowMenu } from '../lib/suite-helpers.mjs';
 
 const API = '/api/v1/leads';
 const DETAIL_URL = /\/leads\/(\d+)$/;
 
-/** Run-unique names end in a counter, so "…-lead-3" must not also match "…-lead-30". */
-const named = (name) => new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`);
-
-const searchBox = (page) => page.getByRole('textbox', { name: list.searchPlaceholder, exact: true });
-
-/** Search by the run-unique title and return the table row. */
-async function findRow(page, title) {
-  await goto(page, list.path);
-  const responded = page.waitForResponse((r) => r.url().includes(`${API}/search`) && r.ok(), { timeout: 10000 })
-    .catch(() => null);
-  await searchBox(page).fill(title);
-  await responded;
-  const row = page.getByRole('row').filter({ hasText: named(title) }).first();
-  await row.waitFor({ state: 'visible' });
+/** Search by the run-unique title (leads filters on `GET /api/v1/leads?q=…`, not `/search`) and return the row. */
+async function findLeadRow(page, title) {
+  const responded = page.waitForResponse((response) => {
+    if (response.request().method() !== 'GET' || !response.ok()) return false;
+    const url = new URL(response.url());
+    return url.pathname === API && url.searchParams.get('q') === title;
+  }, { timeout: 10000 });
+  const [row] = await Promise.all([
+    findRow(page, {
+      path: list.path,
+      searchPlaceholder: list.searchPlaceholder,
+      query: title,
+      exactBoundary: true,
+    }),
+    responded,
+  ]);
+  await row.waitFor({ state: 'visible', timeout: 10000 });
   return row;
 }
 
 /** Open the row menu of a lead and return the visible menu item labels. */
-async function openRowMenu(page, title) {
-  const row = await findRow(page, title);
-  await row.getByRole('button', { name: `Actions for ${title}`, exact: true }).click();
-  const menu = page.getByRole('menu');
-  await menu.waitFor({ state: 'visible' });
-  const items = menu.getByRole('menuitem');
-  return (await items.allInnerTexts()).map((t) => t.replace(/^[a-z_]+\s+/, '').replace(/\s+/g, ' ').trim());
-}
-
-async function isGone(api, id) {
-  try {
-    await api.get(`${API}/${id}`);
-    return false;
-  } catch (error) {
-    if (error instanceof ApiCallError && error.status === 404) return true;
-    throw error;
-  }
+async function openLeadRowMenu(page, title) {
+  const row = await findLeadRow(page, title);
+  return openRowMenu(page, row, `Actions for ${title}`);
 }
 
 /** Drive a lead to a status through the API. A converted lead's deal is ledgered for teardown. */
@@ -112,7 +102,7 @@ export default {
 
     await runCheck(ctx, 'leads.detail.populated-cards', async () => {
       await openLead(page, full, 'NEW');
-      const info = (await scopeLocator(page, { kind: 'card', title: 'Lead Information' }).innerText()).replace(/\s+/g, ' ');
+      const info = squash(await scopeLocator(page, { kind: 'card', title: 'Lead Information' }).innerText());
       for (const value of ['Webinar', '$1,500.00']) {
         if (!info.includes(value)) throw new Error(`Lead Information card does not show "${value}": ${info}`);
       }
@@ -151,7 +141,7 @@ export default {
           throw new Error(`"${title}" card is rendered for a lead that has none`);
         }
       }
-      const info = (await scopeLocator(page, { kind: 'card', title: 'Lead Information' }).innerText()).replace(/\s+/g, ' ');
+      const info = squash(await scopeLocator(page, { kind: 'card', title: 'Lead Information' }).innerText());
       if (!/Source\s*—/i.test(info) || !/Estimated Value\s*—/i.test(info)) {
         throw new Error(`empty Source / Estimated Value should render "—": ${info}`);
       }
@@ -159,7 +149,7 @@ export default {
 
     // H-CRM-020: the list shows a humanised badge ("New") while the detail chip prints the enum.
     await runCheck(ctx, 'leads.detail.status-chip-is-humanised', async () => {
-      const row = await findRow(page, full.title);
+      const row = await findLeadRow(page, full.title);
       const badge = (await row.getByRole('cell').nth(1).innerText()).trim();
       await openLead(page, full);
       // H-CRM-020 fix: the detail header uses the shared status badge, as the list does.
@@ -178,7 +168,7 @@ export default {
       await openLead(page, bare);
       await withNativeDialog(page, { type: 'confirm', message: `Delete lead "${bare.title}"?`, accept: false },
         () => page.getByRole('button', { name: 'Delete', exact: true }).click());
-      if (await isGone(api, bare.id)) throw new Error('record disappeared although the confirm was cancelled');
+      if (await isGone(api, `${API}/${bare.id}`)) throw new Error('record disappeared although the confirm was cancelled');
     });
 
     // The "Mark Lead as Lost" dialog as a form: label, placeholder, required error, gated submit.
@@ -209,7 +199,7 @@ export default {
       const responded = page.waitForResponse((r) => r.url().includes(`${API}/${lead.id}/lose`), { timeout: 8000 }).catch(() => null);
       await submit.click();
       const response = await responded;
-      await page.waitForTimeout(300);
+      await dialog.waitFor({ state: 'hidden', timeout: 1000 }).catch(() => {});
       const dto = await api.get(`${API}/${lead.id}`);
       await dismissSnackbars(page);
       throw defect(`dialog accepts a whitespace-only reason; POST /lose answered ${response?.status() ?? 'nothing'}, lead is now ${dto.status} (lostReason=${JSON.stringify(dto.lostReason)})`);
@@ -217,8 +207,8 @@ export default {
 
     // ── list: search, tabs, filter ────────────────────────────────────────────
     await runCheck(ctx, 'leads.search.finds-by-title', async () => {
-      const row = await findRow(page, full.title);
-      const text = (await row.innerText()).replace(/\s+/g, ' ');
+      const row = await findLeadRow(page, full.title);
+      const text = squash(await row.innerText());
       for (const value of [full.title, 'New', 'High', 'Webinar', '$1,500.00', contactName, org.name]) {
         if (!text.includes(value)) throw new Error(`row does not show "${value}": ${text}`);
       }
@@ -227,12 +217,12 @@ export default {
 
     // UI-CRM-SLDS Phase 2: the list renders the shared DataTableComponent, not a raw mat-table.
     await runCheck(ctx, 'leads.list.uses-shared-data-table', async () => {
-      await findRow(page, full.title);
+      await findLeadRow(page, full.title);
       await page.getByTestId('data-table').waitFor({ state: 'visible', timeout: 5000 });
     });
 
     await runCheck(ctx, 'leads.list.empty-cells-render-dash', async () => {
-      const row = await findRow(page, bare.title);
+      const row = await findLeadRow(page, bare.title);
       const cells = (await row.getByRole('cell').allInnerTexts()).map((t) => t.trim());
       // Title, Status, Priority, Source, Estimated Value, Contact, Organization, actions
       for (const index of [3, 4, 5, 6]) {
@@ -241,15 +231,15 @@ export default {
     });
 
     await runCheck(ctx, 'leads.search.clear-restores-list', async () => {
-      await findRow(page, full.title);
+      await findLeadRow(page, full.title);
       await page.getByRole('button', { name: 'Clear search', exact: true }).click();
-      await waitUntil(() => searchBox(page).inputValue(), (value) => value === '', {
+      await waitUntil(() => searchBox(page, list.searchPlaceholder).inputValue(), (value) => value === '', {
         describe: (value) => `search box still holds "${value}" after Clear`,
       });
     });
 
     await runCheck(ctx, 'leads.row.click-opens-detail', async () => {
-      const row = await findRow(page, full.title);
+      const row = await findLeadRow(page, full.title);
       await row.getByRole('cell').nth(3).click();
       await page.waitForURL((url) => url.pathname === `/leads/${full.id}`);
     });
@@ -358,7 +348,7 @@ export default {
 
     for (const status of ['NEW', 'CONTACTED', 'QUALIFIED', 'LOST']) {
       await runCheck(ctx, `leads.row-menu.${status}`, async () => {
-        const items = await openRowMenu(page, byStatus[status].title);
+        const items = await openLeadRowMenu(page, byStatus[status].title);
         const path = new URL(page.url()).pathname;
         if (path !== list.path) throw new Error(`opening the row menu navigated to ${path}`);
         await page.keyboard.press('Escape');
@@ -374,11 +364,15 @@ export default {
     // a row with no applicable actions, which also resolves the hypothesis.
     await runCheck(ctx, 'leads.row-menu.CONVERTED-is-not-empty', async () => {
       const { title } = byStatus.CONVERTED;
-      const row = await findRow(page, title);
-      if (!(await row.getByRole('button', { name: `Actions for ${title}`, exact: true }).count())) {
+      const row = await findLeadRow(page, title);
+      const trigger = row.getByRole('button', { name: `Actions for ${title}`, exact: true });
+      if (!(await trigger.count())) {
         return 'no row-menu trigger: no action applies to a CONVERTED lead';
       }
-      const items = await openRowMenu(page, title);
+      await trigger.click();
+      const menu = page.getByRole('menu');
+      await menu.waitFor({ state: 'visible' });
+      const items = (await menu.getByRole('menuitem').allInnerTexts()).map((t) => squash(t).replace(/^[a-z_]+\s+/, '').trim());
       await page.keyboard.press('Escape');
       await settleOverlays(page);
       if (!items.length) throw defect('the row menu of a CONVERTED lead opens with zero items (trigger is enabled)');
@@ -387,7 +381,7 @@ export default {
 
     await runCheck(ctx, 'leads.list.menu.mark-contacted', async () => {
       const lead = await ensure(ctx, 'lead');
-      await openRowMenu(page, lead.title);
+      await openLeadRowMenu(page, lead.title);
       await page.getByRole('menuitem', { name: 'Mark Contacted' }).click();
       await expectApiStatus(api, lead.id, 'CONTACTED');
       await expectNoSnackbar(page);
@@ -395,7 +389,7 @@ export default {
 
     await runCheck(ctx, 'leads.list.menu.convert-uses-mat-dialog', async () => {
       const lead = await leadIn(ctx, 'QUALIFIED');
-      await openRowMenu(page, lead.title);
+      await openLeadRowMenu(page, lead.title);
       await expectNoNativeDialog(page, () => page.getByRole('menuitem', { name: 'Convert to Deal' }).click());
       await confirmMatDialog(page, { title: 'Convert lead', message: `Convert "${lead.title}" to a deal?`, click: 'Convert' });
       await page.waitForURL(/\/deals\/(\d+)$/, { timeout: 15000 });
@@ -407,7 +401,7 @@ export default {
 
     await runCheck(ctx, 'leads.list.menu.mark-lost-dialog', async () => {
       const lead = await ensure(ctx, 'lead');
-      await openRowMenu(page, lead.title);
+      await openLeadRowMenu(page, lead.title);
       await page.getByRole('menuitem', { name: 'Mark Lost' }).click();
       const dialog = scopeLocator(page, detail.forms[0].scope);
       await controlLocator(dialog, detail.forms[0].fields[0]).fill('Lost from the list (UAT)');
@@ -418,14 +412,14 @@ export default {
 
     await runCheck(ctx, 'leads.list.menu.delete-uses-mat-dialog', async () => {
       const lead = await ensure(ctx, 'lead');
-      await openRowMenu(page, lead.title);
+      await openLeadRowMenu(page, lead.title);
       await expectNoNativeDialog(page, () => page.getByRole('menuitem', { name: 'Delete' }).click());
       await confirmMatDialog(page, { title: 'Delete lead', message: `Delete lead "${lead.title}"?`, click: 'Cancel' });
-      if (await isGone(api, lead.id)) throw new Error('record was deleted although the dialog was cancelled');
-      await openRowMenu(page, lead.title);
+      if (await isGone(api, `${API}/${lead.id}`)) throw new Error('record was deleted although the dialog was cancelled');
+      await openLeadRowMenu(page, lead.title);
       await page.getByRole('menuitem', { name: 'Delete' }).click();
       await confirmMatDialog(page, { title: 'Delete lead', click: 'Delete' });
-      await waitUntil(() => isGone(api, lead.id), Boolean, { timeoutMs: 8000, describe: () => 'record still readable after confirming delete' });
+      await waitUntil(() => isGone(api, `${API}/${lead.id}`), Boolean, { timeoutMs: 8000, describe: () => 'record still readable after confirming delete' });
       api.untrack('lead', lead.id);
       await expectNoSnackbar(page);
     });
@@ -505,11 +499,20 @@ export default {
     await runCheck(ctx, 'leads.form.edit-shows-linked-records', async () => {
       await goto(page, `/leads/${full.id}/edit`);
       await waitUntil(() => readField(formScope(), field('Title')), (v) => v === full.title, { describe: (v) => `Title holds "${v}"` });
-      await page.waitForTimeout(500);
-      const shownContact = await readField(formScope(), field('Contact'));
-      const shownOrg = await readField(formScope(), field('Organization'));
-      if (shownContact !== contactName || shownOrg !== org.name) {
-        throw defect(`lead is linked to "${contactName}" / "${org.name}" but the edit form shows Contact="${shownContact}", Organization="${shownOrg}"`);
+      let shown = { contact: '', org: '' };
+      await waitUntil(
+        async () => {
+          shown = {
+            contact: await readField(formScope(), field('Contact')),
+            org: await readField(formScope(), field('Organization')),
+          };
+          return shown;
+        },
+        (v) => v.contact === contactName && v.org === org.name,
+        { timeoutMs: 2500 },
+      ).catch(() => null);
+      if (shown.contact !== contactName || shown.org !== org.name) {
+        throw defect(`lead is linked to "${contactName}" / "${org.name}" but the edit form shows Contact="${shown.contact}", Organization="${shown.org}"`);
       }
     }, { hypothesis: 'H-CRM-034' });
 

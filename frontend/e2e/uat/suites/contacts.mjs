@@ -8,48 +8,24 @@ import { runCheck, defect, blocked, waitUntil } from '../../lib/health.mjs';
 import { withNativeDialog, expectNoNativeDialog, confirmMatDialog } from '../../lib/dialogs.mjs';
 import { settleOverlays, expectNoSnackbar } from '../../lib/overlays.mjs';
 import { scopeLocator, controlLocator, fillField } from '../../lib/fields.mjs';
-import { ApiCallError } from '../../lib/api.mjs';
 import { ensure, uniqueName } from '../fixtures.mjs';
 import { list, detail } from '../specs/contacts.mjs';
 import { runShell } from '../runners/shell.mjs';
 import { runFieldContract } from '../runners/fieldContract.mjs';
 import { runCrud } from '../runners/crud.mjs';
+import { named, squash, searchBox, findRow, isGone, assertNoNavigation } from '../lib/suite-helpers.mjs';
 
 const API = '/api/v1/contacts';
 const DETAIL_URL = /\/contacts\/(\d+)$/;
 
-/** Run-unique names end in a counter, so "…-lead-3" must not also match "…-lead-30". */
-const named = (name) => new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`);
-
-/** The real <input>; the host <app-search-input> carries the same placeholder attribute. */
-const searchBox = (page) => page.getByRole('textbox', { name: list.searchPlaceholder, exact: true });
-
-/** Type a query into the list search box and wait for the search response. */
-async function search(page, query) {
-  await goto(page, list.path);
-  const responded = page.waitForResponse((r) => r.url().includes(`${API}/search`) && r.ok(), { timeout: 10000 })
-    .catch(() => null);
-  await searchBox(page).fill(query);
-  return responded;
-}
-
 /** Search by the run-unique last name and return the table row. */
-async function findRow(page, lastName) {
-  await search(page, lastName);
-  const row = page.getByRole('row').filter({ hasText: named(lastName) }).first();
-  await row.waitFor({ state: 'visible' });
-  return row;
-}
-
-async function isGone(api, id) {
-  try {
-    await api.get(`${API}/${id}`);
-    return false;
-  } catch (error) {
-    if (error instanceof ApiCallError && error.status === 404) return true;
-    throw error;
-  }
-}
+const findContactRow = (page, lastName) => findRow(page, {
+  path: list.path,
+  apiPath: API,
+  searchPlaceholder: list.searchPlaceholder,
+  query: lastName,
+  exactBoundary: true,
+});
 
 export default {
   id: 'contacts',
@@ -111,7 +87,7 @@ export default {
           throw new Error(`"${title}" card is rendered for a contact that has none`);
         }
       }
-      const text = (await info.innerText()).replace(/\s+/g, ' ');
+      const text = squash(await info.innerText());
       if (!/Phone\s*—/i.test(text) || !/Department\s*—/i.test(text)) {
         throw new Error(`empty Phone/Department should render "—", card says: ${text}`);
       }
@@ -154,14 +130,14 @@ export default {
       await goto(page, `/contacts/${bare.id}`);
       await withNativeDialog(page, { type: 'confirm', message: `Delete "${bare.firstName} ${bare.lastName}"?`, accept: false },
         () => page.getByRole('button', { name: 'Delete', exact: true }).click());
-      if (await isGone(api, bare.id)) throw new Error('record disappeared although the confirm was cancelled');
+      if (await isGone(api, `${API}/${bare.id}`)) throw new Error('record disappeared although the confirm was cancelled');
       if (new URL(page.url()).pathname !== `/contacts/${bare.id}`) throw new Error('cancelled delete navigated away');
     });
 
     // ── list ──────────────────────────────────────────────────────────────────
     await runCheck(ctx, 'contacts.search.finds-by-last-name', async () => {
-      const row = await findRow(page, full.lastName);
-      const text = (await row.innerText()).replace(/\s+/g, ' ');
+      const row = await findContactRow(page, full.lastName);
+      const text = squash(await row.innerText());
       for (const value of [fullName, full.email, org.name, 'Detail Tester']) {
         if (!text.includes(value)) throw new Error(`row does not show "${value}": ${text}`);
       }
@@ -170,12 +146,12 @@ export default {
 
     // UI-CRM-SLDS Phase 2: the list renders the shared DataTableComponent, not a raw mat-table.
     await runCheck(ctx, 'contacts.list.uses-shared-data-table', async () => {
-      await findRow(page, full.lastName);
+      await findContactRow(page, full.lastName);
       await page.getByTestId('data-table').waitFor({ state: 'visible', timeout: 5000 });
     });
 
     await runCheck(ctx, 'contacts.list.empty-cells-render-dash', async () => {
-      const row = await findRow(page, bare.lastName);
+      const row = await findContactRow(page, bare.lastName);
       const cells = (await row.getByRole('cell').allInnerTexts()).map((t) => t.trim());
       // Name, Email, Phone, Organization, Title, actions
       for (const index of [2, 3, 4]) {
@@ -186,16 +162,20 @@ export default {
     // H-CRM-032: the backend matches firstName OR lastName separately, so the full name a user
     // reads in the Name column finds nothing.
     await runCheck(ctx, 'contacts.search.finds-by-full-name', async () => {
-      await search(page, fullName);
+      await goto(page, list.path);
+      const responded = page.waitForResponse((r) => r.url().includes(`${API}/search`) && r.ok(), { timeout: 10000 })
+        .catch(() => null);
+      await searchBox(page, list.searchPlaceholder).fill(fullName);
+      await responded;
       const row = page.getByRole('row').filter({ hasText: named(full.lastName) }).first();
       const found = await row.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false);
       if (!found) throw defect(`searching the displayed name "${fullName}" finds nothing (last name alone does)`);
     }, { hypothesis: 'H-CRM-032' });
 
     await runCheck(ctx, 'contacts.search.clear-restores-list', async () => {
-      await findRow(page, full.lastName);
+      await findContactRow(page, full.lastName);
       await page.getByRole('button', { name: 'Clear search', exact: true }).click();
-      await waitUntil(() => searchBox(page).inputValue(), (value) => value === '', {
+      await waitUntil(() => searchBox(page, list.searchPlaceholder).inputValue(), (value) => value === '', {
         describe: (value) => `search box still holds "${value}" after Clear`,
       });
     });
@@ -221,7 +201,7 @@ export default {
     });
 
     await runCheck(ctx, 'contacts.row.click-opens-detail', async () => {
-      const row = await findRow(page, full.lastName);
+      const row = await findContactRow(page, full.lastName);
       await row.getByRole('cell').nth(1).click();
       await page.waitForURL((url) => url.pathname === `/contacts/${full.id}`);
     });
@@ -229,11 +209,9 @@ export default {
     // H-CRM-014: the actions cell has no stopPropagation, so opening the row menu also fires the
     // row click and navigates away.
     await runCheck(ctx, 'contacts.row.menu-does-not-navigate', async () => {
-      const row = await findRow(page, full.lastName);
+      const row = await findContactRow(page, full.lastName);
       await row.getByRole('button').last().click();
-      await page.waitForTimeout(600); // give a stray navigation the chance to happen
-      const path = new URL(page.url()).pathname;
-      if (path !== list.path) throw defect(`opening the row menu navigated to ${path}`);
+      await assertNoNavigation(page, list.path, { settleMs: 600, defectFn: defect });
       await page.getByRole('menuitem', { name: 'Edit' }).waitFor({ state: 'visible', timeout: 3000 });
       await page.getByRole('menuitem', { name: 'Delete' }).waitFor({ state: 'visible', timeout: 3000 });
       await page.keyboard.press('Escape');
@@ -242,7 +220,7 @@ export default {
 
     // H-A11Y-002: the row menu trigger is an icon-only button with no accessible name.
     await runCheck(ctx, 'contacts.a11y.row-menu-has-name', async () => {
-      const row = await findRow(page, full.lastName);
+      const row = await findContactRow(page, full.lastName);
       const label = (await row.getByRole('button').last().getAttribute('aria-label')) ?? '';
       if (!label.trim()) throw defect('row menu trigger has no aria-label (screen readers announce only "button")');
       return `aria-label="${label}"`;
@@ -251,24 +229,25 @@ export default {
     // The list deletes through the Material ConfirmDialog (the detail page uses window.confirm).
     // While H-CRM-014 holds, the menu cannot be used at all, so this is BLOCKED rather than FAIL.
     const victim = await ensure(ctx, 'contact');
-    const openRowMenu = async () => {
-      const row = await findRow(page, victim.lastName);
+    const openVictimMenu = async () => {
+      const row = await findContactRow(page, victim.lastName);
       await row.getByRole('button').last().click();
-      await page.waitForTimeout(600);
-      const path = new URL(page.url()).pathname;
-      if (path !== list.path) throw blocked(`row menu is unusable — opening it navigates to ${path} (H-CRM-014)`);
+      await assertNoNavigation(page, list.path, {
+        settleMs: 600,
+        defectFn: (message) => blocked(`row menu is unusable — ${message} (H-CRM-014)`),
+      });
     };
     await runCheck(ctx, 'contacts.list.delete-uses-mat-dialog-cancel', async () => {
-      await openRowMenu();
+      await openVictimMenu();
       await expectNoNativeDialog(page, () => page.getByRole('menuitem', { name: 'Delete' }).click());
       await confirmMatDialog(page, { title: 'Delete contact', message: `Delete "${victim.firstName} ${victim.lastName}"?`, click: 'Cancel' });
-      if (await isGone(api, victim.id)) throw new Error('record was deleted although the dialog was cancelled');
+      if (await isGone(api, `${API}/${victim.id}`)) throw new Error('record was deleted although the dialog was cancelled');
     });
     await runCheck(ctx, 'contacts.list.delete-uses-mat-dialog-confirm', async () => {
-      await openRowMenu();
+      await openVictimMenu();
       await page.getByRole('menuitem', { name: 'Delete' }).click();
       await confirmMatDialog(page, { title: 'Delete contact', click: 'Delete' });
-      await waitUntil(() => isGone(api, victim.id), Boolean, { timeoutMs: 8000, describe: () => 'record still readable after confirming delete' });
+      await waitUntil(() => isGone(api, `${API}/${victim.id}`), Boolean, { timeoutMs: 8000, describe: () => 'record still readable after confirming delete' });
       api.untrack('contact', victim.id);
       await expectNoSnackbar(page);
     });
