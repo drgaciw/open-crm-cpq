@@ -17,7 +17,6 @@ import com.opencrm.order.saga.model.SagaStepLogEntry;
 import com.opencrm.order.saga.model.SagaStepOutcome;
 import com.opencrm.order.saga.model.SagaStepReply;
 import com.opencrm.order.saga.model.StepClass;
-import com.opencrm.order.saga.persistence.SagaNotFoundException;
 import com.opencrm.order.saga.persistence.SagaRepository;
 import com.opencrm.order.saga.persistence.SagaTenantMismatchException;
 import com.opencrm.order.saga.port.ContractRequirementPolicy;
@@ -226,8 +225,10 @@ public class QuoteToRevenueSagaEngine {
         Objects.requireNonNull(reply.direction(), "reply.direction must not be null");
         Objects.requireNonNull(reply.status(), "reply.status must not be null");
 
-        SagaInstance saga = repository.findById(reply.sagaId())
-                .orElseThrow(() -> new SagaNotFoundException(reply.sagaId()));
+        return repository.withLockedSaga(reply.sagaId(), saga -> handleReplyLocked(saga, reply));
+    }
+
+    private SagaInstance handleReplyLocked(SagaInstance saga, SagaStepReply reply) {
         enforceTenantMatch(saga, reply.tenantId());
 
         if (saga.state() == SagaState.ON_HOLD) {
@@ -275,8 +276,12 @@ public class QuoteToRevenueSagaEngine {
     @Transactional
     public SagaInstance placeHold(UUID sagaId, String tenantId, SagaHoldReason holdReason, String actor, String details) {
         Objects.requireNonNull(holdReason, "holdReason must not be null");
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> placeHoldLocked(saga, tenantId, holdReason, actor, details));
+    }
+
+    private SagaInstance placeHoldLocked(
+            SagaInstance saga, String tenantId, SagaHoldReason holdReason, String actor, String details) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state() == SagaState.ON_HOLD && saga.holdReason() == holdReason) {
@@ -337,8 +342,12 @@ public class QuoteToRevenueSagaEngine {
      */
     @Transactional
     public SagaInstance releaseHold(UUID sagaId, String tenantId, String actor, String reason) {
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> releaseHoldLocked(saga, tenantId, actor, reason));
+    }
+
+    private SagaInstance releaseHoldLocked(
+            SagaInstance saga, String tenantId, String actor, String reason) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state() != SagaState.ON_HOLD) {
@@ -423,12 +432,16 @@ public class QuoteToRevenueSagaEngine {
     public SagaInstance manualResume(UUID sagaId, String tenantId, String actor, String reason) {
         String verifiedActor = requireOperatorActor(actor);
         String verifiedReason = requireReason(reason);
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> manualResumeLocked(saga, tenantId, verifiedActor, verifiedReason));
+    }
+
+    private SagaInstance manualResumeLocked(
+            SagaInstance saga, String tenantId, String verifiedActor, String verifiedReason) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state() == SagaState.ON_HOLD) {
-            return releaseHold(sagaId, tenantId, verifiedActor, verifiedReason);
+            return releaseHoldLocked(saga, tenantId, verifiedActor, verifiedReason);
         }
         if (saga.state().isTerminal()) {
             throw new IllegalStateException("Cannot manually resume terminal saga " + sagaId + " in state " + saga.state());
@@ -532,8 +545,12 @@ public class QuoteToRevenueSagaEngine {
     public SagaInstance manualCompensate(UUID sagaId, String tenantId, String actor, String reason) {
         String verifiedActor = requireOperatorActor(actor);
         String verifiedReason = requireReason(reason);
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> manualCompensateLocked(saga, tenantId, verifiedActor, verifiedReason));
+    }
+
+    private SagaInstance manualCompensateLocked(
+            SagaInstance saga, String tenantId, String verifiedActor, String verifiedReason) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state().isTerminal()) {

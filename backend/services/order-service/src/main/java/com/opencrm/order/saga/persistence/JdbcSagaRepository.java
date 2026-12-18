@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /**
  * PostgreSQL JDBC implementation of {@link SagaRepository} operating strictly on the {@code orders} schema.
@@ -187,6 +188,17 @@ public class JdbcSagaRepository implements SagaRepository {
     }
 
     @Override
+    public SagaInstance withLockedSaga(UUID id, UnaryOperator<SagaInstance> mutation) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Saga mutation must run inside a database transaction");
+        }
+        SagaInstance saga = jdbc.query(
+                "SELECT " + SELECT_COLUMNS + " FROM orders.saga_instance WHERE id = ? FOR UPDATE",
+                sagaRowMapper, id).stream().findFirst().orElseThrow(() -> new SagaNotFoundException(id));
+        return mutation.apply(saga);
+    }
+
+    @Override
     public Optional<SagaInstance> findByIdAndTenantId(UUID id, String tenantId) {
         if (tenantId == null) {
             List<SagaInstance> rows = jdbc.query(
@@ -320,13 +332,20 @@ public class JdbcSagaRepository implements SagaRepository {
 
     @Override
     public boolean bufferHeldReply(SagaStepReply reply, Instant receivedAt) {
+        // Manual resume can have a SERIALIZABLE snapshot from before this insert. Touch the already
+        // locked parent only for a new reply so a stale locker gets SQLSTATE 40001 instead of draining
+        // an invisible child. Keep the logical version and deadline unchanged.
         int rows = jdbc.update(connection -> {
             var ps = connection.prepareStatement("""
-                    INSERT INTO orders.saga_held_replies (
-                        id, saga_id, tenant_id, step_name, direction, attempt,
-                        command_id, reply_status, retryable, error_message, causation_id, received_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT ON CONSTRAINT uq_saga_held_replies_key DO NOTHING
+                    WITH buffered AS (
+                        INSERT INTO orders.saga_held_replies (
+                            id, saga_id, tenant_id, step_name, direction, attempt,
+                            command_id, reply_status, retryable, error_message, causation_id, received_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT ON CONSTRAINT uq_saga_held_replies_key DO NOTHING
+                        RETURNING saga_id
+                    )
+                    UPDATE orders.saga_instance SET version = version WHERE id IN (SELECT saga_id FROM buffered)
                     """);
             ps.setObject(1, UUID.randomUUID());
             ps.setObject(2, reply.sagaId());
