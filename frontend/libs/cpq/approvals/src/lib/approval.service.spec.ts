@@ -3,7 +3,8 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { errorInterceptor, NotificationService } from '@frontend/shared-data-access';
 import { firstValueFrom } from 'rxjs';
 import { ApprovalService } from './approval.service';
 import {
@@ -25,10 +26,17 @@ function approval(
 describe('ApprovalService', () => {
   let service: ApprovalService;
   let httpMock: HttpTestingController;
+  const notify = vi.fn();
 
   beforeEach(() => {
+    notify.mockClear();
     TestBed.configureTestingModule({
-      providers: [ApprovalService, provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        ApprovalService,
+        provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        { provide: NotificationService, useValue: { error: notify } },
+      ],
     });
     service = TestBed.inject(ApprovalService);
     httpMock = TestBed.inject(HttpTestingController);
@@ -181,6 +189,29 @@ describe('ApprovalService', () => {
     };
     req.flush({ success: true, data: created });
     await expect(commentPromise).resolves.toEqual(created);
+  });
+
+  it('reports routing outages inline without exposing transport details and recovers on retry', () => {
+    const url = '/api/v1/quotes/approvals/inbox';
+    service.listInbox();
+    httpMock.expectOne(url).flush(
+      {
+        errorCode: 'APPROVAL_ROUTING_UNAVAILABLE',
+        message: 'Failed to call approval-routing inbox: http://localhost:8085 Connection refused: getsockopt',
+        traceId: 'test-trace',
+      },
+      { status: 502, statusText: 'Bad Gateway' },
+    );
+    expect(service.error()).toContain('Approvals are temporarily unavailable');
+    expect(service.error()).not.toMatch(/localhost|getsockopt|approval-routing/);
+    expect(service.error()).toContain('test-trace');
+    expect(notify).not.toHaveBeenCalled();
+    expect(service.isEmpty()).toBe(false);
+
+    service.listInbox();
+    httpMock.expectOne(url).flush(MOCK_PENDING_APPROVALS);
+    expect(service.error()).toBeNull();
+    expect(service.pending()).toEqual(MOCK_PENDING_APPROVALS);
   });
 
   it('listInbox records HTTP error message', () => {

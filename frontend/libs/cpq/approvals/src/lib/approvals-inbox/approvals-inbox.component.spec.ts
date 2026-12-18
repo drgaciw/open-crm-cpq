@@ -316,6 +316,7 @@ describe('ApprovalsInboxComponent', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('No pending approvals');
+    expect(el.textContent).toContain('0 items');
   });
 
   it('keeps unresolved results hidden after dismissing a failed read', () => {
@@ -325,11 +326,13 @@ describe('ApprovalsInboxComponent', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const dismiss = el.querySelector<HTMLButtonElement>('[role="alert"] button');
+    expect(el.textContent).not.toContain('0 items');
     expect(dismiss).toBeTruthy();
     dismiss?.click();
     fixture.detectChanges();
 
     expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.textContent).not.toContain('0 items');
     expect(el.querySelector('app-empty-state')).toBeNull();
     expect(el.querySelector('table')).toBeNull();
     expect(listInboxSpy).toHaveBeenCalledTimes(1);
