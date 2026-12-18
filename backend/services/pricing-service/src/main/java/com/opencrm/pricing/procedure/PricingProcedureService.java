@@ -61,7 +61,7 @@ public class PricingProcedureService {
         outboxEventPublisher.publish("PricingProcedure", saved.getUuid(),
                 EventContractRegistry.PRICING_PROCEDURE_RELEASED_V1,
                 new PricingProcedureReleasedEvent(saved.getId(), saved.getUuid(), saved.getProcedureKey(),
-                        saved.getVersionNumber(), saved.getStages().stream().map(Enum::name).toList(),
+                        saved.getVersionNumber(), saved.getStages().stream().map(item -> item.name()).toList(),
                         saved.getReleasedAt()));
         log.info("Released pricing procedure {} version {}", procedureKey, versionNumber);
         return PricingProcedureDto.from(saved);

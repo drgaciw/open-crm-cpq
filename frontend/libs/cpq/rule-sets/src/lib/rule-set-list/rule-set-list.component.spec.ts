@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 import { RuleSetListComponent } from './rule-set-list.component';
 import { RuleSetCreateDialogComponent } from '../rule-set-create-dialog/rule-set-create-dialog.component';
 import { MOCK_RULE_SETS } from '../rule-sets.mock';
-import { RuleSetService } from '@frontend/cpq-pricing-data-access';
+import { RuleService, RuleSetService } from '@frontend/cpq-pricing-data-access';
 import { PaginationMeta, RuleSetDto } from '@frontend/shared-models';
 
 describe('RuleSetListComponent', () => {
@@ -16,6 +16,7 @@ describe('RuleSetListComponent', () => {
   let router: Router;
   let listSpy: ReturnType<typeof vi.fn>;
   let listByStatusSpy: ReturnType<typeof vi.fn>;
+  let searchLibrary: ReturnType<typeof vi.fn>;
   let dialogOpen: ReturnType<typeof vi.fn>;
 
   const ruleSets = signal<RuleSetDto[]>([...MOCK_RULE_SETS]);
@@ -63,6 +64,7 @@ describe('RuleSetListComponent', () => {
     dialogOpen = vi.fn().mockReturnValue({
       afterClosed: () => of(undefined),
     });
+    searchLibrary = vi.fn();
 
     await TestBed.configureTestingModule({
       imports: [RuleSetListComponent],
@@ -70,6 +72,22 @@ describe('RuleSetListComponent', () => {
         provideRouter([]),
         provideNoopAnimations(),
         { provide: RuleSetService, useValue: serviceMock },
+        {
+          provide: RuleService,
+          useValue: {
+            libraryEntries: signal([]),
+            libraryLoading: signal(false),
+            libraryError: signal<string | null>(null),
+            libraryPagination: signal<PaginationMeta>({
+              page: 0,
+              size: 20,
+              totalElements: 0,
+              totalPages: 0,
+            }),
+            libraryDistinctRuleSets: signal(0),
+            searchLibrary,
+          },
+        },
         { provide: MatDialog, useValue: { open: dialogOpen } },
       ],
     }).compileComponents();
@@ -88,13 +106,69 @@ describe('RuleSetListComponent', () => {
     error.set(null);
   });
 
-  it('loads rule sets via RuleSetService.list on init', () => {
+  function showRuleSets(): void {
+    component.selectTab('sets');
+    fixture.detectChanges();
+  }
+
+  it('shows All pricing rules by default and does not load rule sets yet', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const selected = compiled.querySelector('[role="tab"][aria-selected="true"]');
+    expect(selected?.textContent).toContain('All pricing rules');
+    expect(compiled.querySelector('#pricing-rules-panel-library')).toBeTruthy();
+    expect(searchLibrary).toHaveBeenCalled();
+    expect(listSpy).not.toHaveBeenCalled();
+    expect(compiled.querySelector('cpq-managed-policies')).toBeNull();
+  });
+
+  it('loads rule sets when the Rule sets tab is selected', () => {
+    showRuleSets();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(listSpy).toHaveBeenCalledWith(0, 20, 'name,asc');
     expect(compiled.textContent).toContain('Rule sets');
     expect(compiled.textContent).toContain('/api/v1/rule-sets');
     expect(component.tableRows().length).toBe(MOCK_RULE_SETS.length);
     expect(compiled.textContent).toContain('Standard Pricing');
+    expect(
+      compiled.querySelector('#pricing-rules-tab-sets')?.getAttribute('aria-selected'),
+    ).toBe('true');
+  });
+
+  it('links set counts to the filtered library even for an empty set', () => {
+    showRuleSets();
+    ruleSets.set([{ ...MOCK_RULE_SETS[0], rulesInSet: 0, activeRulesInSet: 0, readyRulesInSet: 0 }]);
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a[href="/rule-sets?ruleSetId=1"]');
+    expect(link?.textContent).toContain('0 total · 0 active · 0 ready');
+  });
+
+  it('mounts managed policies in an accessible tab without inputs', () => {
+    component.selectTab('managed');
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const panel = compiled.querySelector('#pricing-rules-panel-managed');
+    const managed = panel?.querySelector('cpq-managed-policies');
+    expect(managed).toBeTruthy();
+    const tab = compiled.querySelector('#pricing-rules-tab-managed');
+    expect(tab?.textContent?.trim()).toBe('Managed policies');
+    expect(panel?.getAttribute('aria-labelledby')).toBe(tab?.id);
+    expect(managed?.querySelector('h1')?.textContent?.trim()).toBe('Managed pricing policies');
+    expect(compiled.querySelector('#pricing-rules-tab-managed')?.getAttribute('aria-controls')).toBe(
+      'pricing-rules-panel-managed',
+    );
+  });
+
+  it('moves between tabs with the arrow keys', () => {
+    const tablist = (fixture.nativeElement as HTMLElement).querySelector(
+      '[role="tablist"]',
+    ) as HTMLElement;
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(component.tab()).toBe('sets');
+    expect(listSpy).toHaveBeenCalled();
+    tablist.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(component.tab()).toBe('managed');
   });
 
   it('filters by status via RuleSetService.listByStatus', () => {
@@ -117,7 +191,7 @@ describe('RuleSetListComponent', () => {
       });
     });
     component.onStatusChange('ARCHIVED');
-    fixture.detectChanges();
+    showRuleSets();
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(component.isEmpty()).toBe(true);
@@ -125,6 +199,7 @@ describe('RuleSetListComponent', () => {
   });
 
   it('shows empty state when there are no rule sets', () => {
+    showRuleSets();
     ruleSets.set([]);
     pagination.set({
       page: 0,
@@ -139,6 +214,7 @@ describe('RuleSetListComponent', () => {
   });
 
   it('keeps a failed first read out of the empty state until a new read succeeds', () => {
+    showRuleSets();
     ruleSets.set([]);
     loading.set(false);
     error.set('Scoped list unavailable');
@@ -149,7 +225,7 @@ describe('RuleSetListComponent', () => {
     expect(alert?.textContent).toContain('Scoped list unavailable');
     expect(el.querySelector('app-empty-state')).toBeNull();
     listSpy.mockClear();
-    alert!.querySelector<HTMLButtonElement>('button')!.click();
+    alert?.querySelector<HTMLButtonElement>('button')?.click();
     fixture.detectChanges();
 
     expect(el.querySelector('[role="alert"]')).toBeNull();
@@ -171,6 +247,7 @@ describe('RuleSetListComponent', () => {
   });
 
   it('shows error banner when RuleSetService.error is set', () => {
+    showRuleSets();
     error.set('Failed to load rule sets');
     fixture.detectChanges();
 
@@ -204,6 +281,7 @@ describe('RuleSetListComponent', () => {
   });
 
   it('renders inside the SLDS list view with an info icon tile, meta line and status filter in the toolbar', () => {
+    showRuleSets();
     const el = fixture.nativeElement as HTMLElement;
     const card = el.querySelector('[data-testid="list-view"]') as HTMLElement;
     expect(card).toBeTruthy();
@@ -222,7 +300,7 @@ describe('RuleSetListComponent', () => {
 
   it('counts the filtered result in the meta line', () => {
     component.onStatusChange('ACTIVE');
-    fixture.detectChanges();
+    showRuleSets();
     const meta = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="list-view-meta"]');
     expect(meta?.textContent?.trim()).toBe('1 item • Sorted by Name');
   });

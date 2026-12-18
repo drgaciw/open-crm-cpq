@@ -63,10 +63,10 @@ class SecurityUtilsTest {
                 .claim("account_id", "acct-1").build(), "ROLE_SALES_VP");
 
         assertThat(SecurityUtils.getCurrentCaller()).get().isInstanceOf(Caller.User.class)
-                .extracting(Caller::actorId).isEqualTo("3f2a-oid");
+                .extracting(item -> item.actorId()).isEqualTo("3f2a-oid");
         assertThat(SecurityUtils.getCurrentUserId()).isEqualTo("3f2a-oid");
         assertThat(SecurityUtils.getCurrentUserEmail()).contains("vp@example.com");
-        assertThat(SecurityUtils.getCurrentUser()).get().extracting(UserContext::getTenantId, UserContext::getAccountId)
+        assertThat(SecurityUtils.getCurrentUser()).get().extracting(userContext -> userContext.getTenantId(), userContext -> userContext.getAccountId())
                 .containsExactly("tenant-a", "acct-1");
         assertThat(SecurityUtils.hasRole("ROLE_SALES_VP")).isTrue();
     }
@@ -87,7 +87,7 @@ class SecurityUtilsTest {
                 .claim("idtyp", "app").build(), "ROLE_INTERNAL_INVOKE");
 
         assertThat(SecurityUtils.getCurrentCaller()).get().isInstanceOf(Caller.Service.class)
-                .extracting(Caller::actorId).isEqualTo("service:quote-client-id");
+                .extracting(caller -> caller.actorId()).isEqualTo("service:quote-client-id");
         assertThat(SecurityUtils.isAuthenticated()).isTrue();
         assertThat(SecurityUtils.getCurrentUser()).isEmpty();
         assertThat(SecurityUtils.hasRole("ROLE_INTERNAL_INVOKE")).isFalse();
@@ -98,11 +98,11 @@ class SecurityUtilsTest {
     @DisplayName("without idtyp, a token naming a client but carrying no delegated scope is a service")
     void clientWithoutScopeIsAService() {
         authenticate(jwt().subject("sp").claim("azp", "pricing-client-id").build());
-        assertThat(SecurityUtils.getCurrentCaller()).get().extracting(Caller::actorId)
+        assertThat(SecurityUtils.getCurrentCaller()).get().extracting(caller -> caller.actorId())
                 .isEqualTo("service:pricing-client-id");
 
         authenticate(jwt().subject("sp").claim("appid", "v1-client-id").build());
-        assertThat(SecurityUtils.getCurrentCaller()).get().extracting(Caller::actorId)
+        assertThat(SecurityUtils.getCurrentCaller()).get().extracting(caller -> caller.actorId())
                 .isEqualTo("service:v1-client-id");
     }
 
@@ -115,7 +115,7 @@ class SecurityUtilsTest {
         assertThat(SecurityUtils.getCurrentCaller().orElseThrow().hasAuthority("ROLE_DEAL_DESK")).isTrue();
 
         assertThat(TestCallers.signInService("quote-service", "Internal.Invoke")).isEqualTo("service:quote-service");
-        assertThat(SecurityUtils.getCurrentCaller()).get().extracting(Caller::actorId)
+        assertThat(SecurityUtils.getCurrentCaller()).get().extracting(caller -> caller.actorId())
                 .isEqualTo("service:quote-service");
     }
 

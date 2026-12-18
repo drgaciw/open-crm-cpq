@@ -175,7 +175,7 @@ class DocumentBlockedUnitRecoveryServiceTest {
         assertThat(h.unit(1).getAppliedCommercialRevision()).isEqualTo(1L);
         assertThat(h.ledger).hasSize(2);
         assertThat(h.periods).hasSize(2);
-        assertThat(h.events).extracting(AmendmentEventAppend::eventType)
+        assertThat(h.events).extracting(amendmentEventAppend -> amendmentEventAppend.eventType())
                 .containsExactly(
                         DocumentBlockedUnitRecoveryService.EVENT_RECOVERY_COMMITTED,
                         DocumentBlockedUnitRecoveryService.EVENT_DOCUMENT_RECOVERY_FINALIZED);
@@ -290,9 +290,9 @@ class DocumentBlockedUnitRecoveryServiceTest {
             when(docRepo.findById(any())).thenAnswer(inv ->
                     document.getId().equals(inv.getArgument(0)) ? Optional.of(document) : Optional.empty());
             when(docRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
-            when(unitRepo.findByDocumentIdOrderByDependencyOrderAscUnitNoAsc(any())).thenAnswer(inv ->
-                    units.stream().sorted(Comparator.comparing(AmendmentApplicationUnit::getDependencyOrder)
-                            .thenComparing(AmendmentApplicationUnit::getUnitNo)).toList());
+            when(unitRepo.findByDocumentIdOrderByDependencyOrderAscUnitNoAsc(any())).thenAnswer(_ ->
+                    units.stream().sorted(Comparator.comparing((AmendmentApplicationUnit unit) -> unit.getDependencyOrder())
+                            .thenComparing(unit -> unit.getUnitNo())).toList());
             when(unitRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
             when(ledgerRepo.findById(any())).thenAnswer(inv -> {
                 DocumentApplyLedgerEntry.Key k = inv.getArgument(0);
@@ -332,7 +332,7 @@ class DocumentBlockedUnitRecoveryServiceTest {
                 return null;
             }).when(writer).appendApplyDecision(any());
 
-            when(gateway.lines(any(), anyInt())).thenAnswer(inv -> List.copyOf(lines));
+            when(gateway.lines(any(), anyInt())).thenAnswer(_ -> List.copyOf(lines));
             when(gateway.subscription(any())).thenAnswer(inv -> {
                 String uuid = inv.getArgument(0);
                 return subs.values().stream()

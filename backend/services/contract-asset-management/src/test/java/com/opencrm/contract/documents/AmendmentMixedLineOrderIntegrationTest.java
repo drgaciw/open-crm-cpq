@@ -25,7 +25,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -64,8 +64,11 @@ class AmendmentMixedLineOrderIntegrationTest {
     private static final String HASH = "cd".repeat(32);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -91,7 +94,7 @@ class AmendmentMixedLineOrderIntegrationTest {
         UUID subAdd = UUID.randomUUID();
         UUID subUpdate = UUID.randomUUID();
 
-        ContractHeader contract = new TransactionTemplate(transactions).execute(status -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(tenant)
                         .contractNumber("C-565-" + tenant.toString().substring(0, 8))
@@ -161,7 +164,7 @@ class AmendmentMixedLineOrderIntegrationTest {
         // 1b. DRG-1020: Verify ApplyTargetType.NONE line IS preserved in amendment_document_lines (with NULL application_unit_no),
         //     returned AmendmentView, AND bound commercial envelope canonical JSON!
         assertThat(draft.lines()).hasSize(4);
-        assertThat(draft.lines()).extracting(LineView::changeLineRef)
+        assertThat(draft.lines()).extracting(lineView -> lineView.changeLineRef())
                 .containsExactly(refRemove, refUpdate, refAdd, refNone);
 
         List<Map<String, Object>> lineRows = jdbc.queryForList(
@@ -213,7 +216,7 @@ class AmendmentMixedLineOrderIntegrationTest {
         AmendmentView priced = revisions.installPricing(draft.id(), 1, pricing,
                 new CommandContext(tenant, "drg565-caller", "k-price", "seller-1", ActorType.USER, "seller", "corr-2"));
         assertThat(priced.lines()).hasSize(4);
-        assertThat(priced.lines()).extracting(LineView::changeLineRef)
+        assertThat(priced.lines()).extracting(lineView -> lineView.changeLineRef())
                 .containsExactly(refRemove, refUpdate, refAdd, refNone);
 
         // 3. Corrupt dependency_order to unsafe REMOVE(1) < ADD(3) -> submit MUST fail closed with 422 V12!
@@ -260,7 +263,7 @@ class AmendmentMixedLineOrderIntegrationTest {
         UUID subAdd = UUID.randomUUID();
         UUID subUpdate = UUID.randomUUID();
 
-        ContractHeader contract = new TransactionTemplate(transactions).execute(status -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(tenant)
                         .contractNumber("C-565-OK-" + tenant.toString().substring(0, 6))

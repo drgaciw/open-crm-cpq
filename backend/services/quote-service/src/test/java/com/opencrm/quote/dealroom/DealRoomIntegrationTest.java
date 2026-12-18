@@ -26,7 +26,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -71,8 +71,11 @@ class DealRoomIntegrationTest {
     }
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
@@ -104,32 +107,32 @@ class DealRoomIntegrationTest {
     @Test
     void tokenSurvivesReloadIsStoredHashedAndWorksOnce() {
         Long quoteId = sentQuote();
-        DealRoomShareDto share = tx.execute(status -> service.share(quoteId));
+        DealRoomShareDto share = tx.execute(_ -> service.share(quoteId));
         assertThat(jdbc.queryForObject("select token_hash from quote.quote_deal_room_shares where id = ?",
                 String.class, share.shareId())).hasSize(64).isNotEqualTo(share.acceptanceToken());
-        tx.executeWithoutResult(status -> service.comment(quoteId, "question"));
+        tx.executeWithoutResult(_ -> service.comment(quoteId, "question"));
 
-        tx.executeWithoutResult(status -> service.captureAcceptance(quoteId, share.acceptanceToken()));
+        tx.executeWithoutResult(_ -> service.captureAcceptance(quoteId, share.acceptanceToken()));
 
         assertThatThrownBy(() -> tx.executeWithoutResult(
-                status -> service.captureAcceptance(quoteId, share.acceptanceToken())))
+                _ -> service.captureAcceptance(quoteId, share.acceptanceToken())))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo("ACCEPTANCE_TOKEN_CONSUMED"));
         // A caller-supplied sort on an unknown property is ignored rather than failing the query.
-        List<DealRoomActivityDto> timeline = tx.execute(status -> service.activity(quoteId, PageRequest.of(0, 10, Sort.by("nope")))
+        List<DealRoomActivityDto> timeline = tx.execute(_ -> service.activity(quoteId, PageRequest.of(0, 10, Sort.by("nope")))
                 .getContent());
-        assertThat(timeline).extracting(DealRoomActivityDto::type).containsExactly(
+        assertThat(timeline).extracting(dealRoomActivity -> dealRoomActivity.type()).containsExactly(
                 DealRoomActivityType.ACCEPTED, DealRoomActivityType.COMMENT, DealRoomActivityType.SHARED);
     }
 
     @Test
     void aRefusedAcceptanceLeavesTheTokenUnused() {
         Long quoteId = sentQuote();
-        DealRoomShareDto share = tx.execute(status -> service.share(quoteId));
+        DealRoomShareDto share = tx.execute(_ -> service.share(quoteId));
         when(quoteService.accept(quoteId)).thenThrow(new BusinessException("refused", "REFUSED"));
 
         assertThatThrownBy(() -> tx.executeWithoutResult(
-                status -> service.captureAcceptance(quoteId, share.acceptanceToken())))
+                _ -> service.captureAcceptance(quoteId, share.acceptanceToken())))
                 .isInstanceOf(BusinessException.class);
 
         assertThat(jdbc.queryForObject("select consumed_at from quote.quote_deal_room_shares where id = ?",
@@ -139,14 +142,14 @@ class DealRoomIntegrationTest {
     @Test
     void sharingAgainRevokesTheEarlierTokenAndOnlyOneStaysOpen() {
         Long quoteId = sentQuote();
-        DealRoomShareDto first = tx.execute(status -> service.share(quoteId));
-        tx.executeWithoutResult(status -> service.share(quoteId));
+        DealRoomShareDto first = tx.execute(_ -> service.share(quoteId));
+        tx.executeWithoutResult(_ -> service.share(quoteId));
 
         assertThatThrownBy(() -> tx.executeWithoutResult(
-                status -> service.captureAcceptance(quoteId, first.acceptanceToken())))
+                _ -> service.captureAcceptance(quoteId, first.acceptanceToken())))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo("ACCEPTANCE_TOKEN_REVOKED"));
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> shares.saveAndFlush(DealRoomShare.builder()
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> shares.saveAndFlush(DealRoomShare.builder()
                 .quoteId(quoteId).quoteVersion(0).quoteDigest("d".repeat(64)).tokenHash("e".repeat(64))
                 .expiresAt(Instant.now().plusSeconds(60)).build())))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -155,11 +158,11 @@ class DealRoomIntegrationTest {
     @Test
     void aLineChangeAfterSharingMakesTheTokenStale() {
         Long quoteId = sentQuote();
-        DealRoomShareDto share = tx.execute(status -> service.share(quoteId));
+        DealRoomShareDto share = tx.execute(_ -> service.share(quoteId));
         jdbc.update("update quote.quote_line_items set quantity = quantity + 1 where quote_id = ?", quoteId);
 
         assertThatThrownBy(() -> tx.executeWithoutResult(
-                status -> service.captureAcceptance(quoteId, share.acceptanceToken())))
+                _ -> service.captureAcceptance(quoteId, share.acceptanceToken())))
                 .isInstanceOfSatisfying(BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo("ACCEPTANCE_TOKEN_STALE_VERSION"));
     }
@@ -167,11 +170,11 @@ class DealRoomIntegrationTest {
     @Test
     void twoConcurrentClaimsOfOneTokenProduceOneWinner() throws Exception {
         Long quoteId = sentQuote();
-        Long shareId = tx.execute(status -> service.share(quoteId)).shareId();
+        Long shareId = tx.execute(_ -> service.share(quoteId)).shareId();
         CountDownLatch ready = new CountDownLatch(2);
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            java.util.concurrent.Callable<Integer> claim = () -> tx.execute(status -> {
+            java.util.concurrent.Callable<Integer> claim = () -> tx.execute(_ -> {
                 ready.countDown();
                 try {
                     ready.await(10, TimeUnit.SECONDS);
@@ -189,7 +192,7 @@ class DealRoomIntegrationTest {
     }
 
     private Long sentQuote() {
-        return tx.execute(status -> {
+        return tx.execute(_ -> {
             Quote quote = quotes.save(Quote.builder()
                     .quoteNumber("Q-DR-" + UUID.randomUUID().toString().substring(0, 12)).name("deal room")
                     .customerExternalId("account-a").tenantId("tenant-a").status(QuoteStatus.SENT)

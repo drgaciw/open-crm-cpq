@@ -43,7 +43,7 @@ export function createReport(name, { strict = false, write = true, log = true, d
 
   const push = (status, id, detail = '', extra = {}) => {
     const entry = { id, status, detail };
-    for (const key of ['severity', 'hypothesis', 'evidence', 'blockedBy']) {
+    for (const key of ['severity', 'hypothesis', 'evidence', 'blockedBy', 'durationMs']) {
       if (extra[key] !== undefined) entry[key] = extra[key];
     }
     entries.push(entry);
@@ -58,6 +58,8 @@ export function createReport(name, { strict = false, write = true, log = true, d
 
   const isFailure = (e) => e.status === 'FAIL' || (strict && e.status === 'EXPECTED_FAIL');
 
+  const formatDuration = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`);
+
   function document(extra = {}) {
     const summary = {};
     const hypothesisVerdicts = {};
@@ -70,6 +72,11 @@ export function createReport(name, { strict = false, write = true, log = true, d
         }
       }
     }
+    const slowestChecks = entries
+      .filter((e) => typeof e.durationMs === 'number' && Number.isFinite(e.durationMs))
+      .sort((a, b) => b.durationMs - a.durationMs)
+      .slice(0, 5)
+      .map(({ id, status, durationMs }) => ({ id, status, durationMs }));
     return {
       name,
       strict,
@@ -80,6 +87,7 @@ export function createReport(name, { strict = false, write = true, log = true, d
       hypothesisVerdicts,
       residue,
       entries,
+      ...(slowestChecks.length ? { slowestChecks } : {}),
       ...extra,
     };
   }
@@ -111,6 +119,10 @@ export function createReport(name, { strict = false, write = true, log = true, d
           const counts = Object.entries(doc.summary).map(([k, v]) => `${k} ${v}`).join(' · ');
           console.log(`\n${counts} — evidence written to ${file}`);
         }
+      }
+      if (log && doc.slowestChecks?.length) {
+        const timing = doc.slowestChecks.map((c) => `${c.id} (${formatDuration(c.durationMs)})`).join(', ');
+        console.log(`Slowest: ${timing}`);
       }
       return doc.failed;
     },

@@ -42,6 +42,9 @@ public class DocumentApplyLedgerEntry extends DocumentAuditedEntity {
     @AllArgsConstructor
     @EqualsAndHashCode
     public static class Key implements Serializable {
+        @java.io.Serial
+        private static final long serialVersionUID = 5687888288687831323L;
+
         private UUID documentId;
         private Integer unitNo;
     }

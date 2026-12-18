@@ -148,7 +148,7 @@ class QuoteApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
 
         assertThat(approvalService.getByQuoteId(42L))
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(request -> request.getId())
                 .containsExactly(10L);
     }
 
@@ -276,7 +276,7 @@ class QuoteApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_B, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovals())
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(approvalRequest -> approvalRequest.getId())
                 .containsExactly(10L);
     }
 
@@ -292,7 +292,7 @@ class QuoteApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovals())
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(request -> request.getId())
                 .containsExactly(10L);
     }
 
@@ -305,7 +305,7 @@ class QuoteApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovals())
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(request -> request.getId())
                 .containsExactly(10L);
     }
 

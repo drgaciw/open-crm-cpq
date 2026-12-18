@@ -6,6 +6,11 @@ import {
   RuleCreateRequest,
   RuleUpdateRequest,
   RuleImpactDto,
+  RuleLibraryEntryDto,
+  RuleLibraryPage,
+  RuleReadiness,
+  RuleStatus,
+  RuleType,
   PaginationMeta,
   SpringPageResponse,
 } from '@frontend/shared-models';
@@ -35,6 +40,7 @@ export class RuleService {
   private readonly http = inject(HttpClient);
   private readonly basePath = '/api/v1/rules';
   private readonly listSuperseded = new Subject<void>();
+  private readonly librarySuperseded = new Subject<void>();
   private listRuleSetId: number | null = null;
 
   readonly rules = signal<RuleDto[]>([]);
@@ -50,6 +56,68 @@ export class RuleService {
   });
 
   readonly isEmpty = computed(() => this.rules().length === 0 && !this.loading());
+
+  readonly libraryEntries = signal<RuleLibraryEntryDto[]>([]);
+  readonly libraryLoading = signal(false);
+  readonly libraryError = signal<string | null>(null);
+  readonly libraryPagination = signal<PaginationMeta>({
+    page: 0,
+    size: 20,
+    totalElements: 0,
+    totalPages: 0,
+  });
+  readonly libraryDistinctRuleSets = signal(0);
+
+  /** Cross-set library. Does not replace {@link listByRuleSet}. */
+  searchLibrary(query: RuleLibraryQuery = {}): void {
+    this.librarySuperseded.next();
+    this.libraryError.set(null);
+    this.libraryLoading.set(true);
+    const page = query.page ?? 0;
+    const size = query.size ?? 20;
+    let params = new HttpParams().set('page', page).set('size', size);
+    const text = query.q?.trim();
+    if (text) {
+      params = params.set('q', text);
+    }
+    if (query.status) {
+      params = params.set('status', query.status);
+    }
+    if (query.ruleType) {
+      params = params.set('ruleType', query.ruleType);
+    }
+    if (query.ruleSetId != null) {
+      params = params.set('ruleSetId', query.ruleSetId);
+    }
+    if (query.readiness) {
+      params = params.set('readiness', query.readiness);
+    }
+    for (const key of ['applicability', 'effectiveDate', 'owner'] as const) {
+      const value = query[key]?.trim();
+      if (value) params = params.set(key, value);
+    }
+    this.http
+      .get<RuleLibraryPage>(`${this.basePath}/library`, { params })
+      .pipe(
+        takeUntil(this.librarySuperseded),
+        finalize(() => this.libraryLoading.set(false)),
+      )
+      .subscribe({
+        next: (result) => {
+          this.libraryEntries.set(result.content ?? []);
+          this.libraryDistinctRuleSets.set(result.distinctRuleSetCount ?? 0);
+          this.libraryPagination.set({
+            page: result.number ?? page,
+            size: result.size ?? size,
+            totalElements: result.totalElements ?? 0,
+            totalPages: result.totalPages ?? 0,
+          });
+        },
+        error: (err) => {
+          this.libraryError.set(httpErrorMessage(err, 'An error occurred'));
+        },
+      });
+  }
 
   listByRuleSet(ruleSetId: number, page = 0, size = 20): void {
     this.listSuperseded.next();
@@ -120,4 +188,17 @@ export class RuleService {
   analyzeImpact(id: number): Observable<RuleImpactDto> {
     return this.http.get<RuleImpactDto>(`${this.basePath}/${id}/impact`);
   }
+}
+
+export interface RuleLibraryQuery {
+  applicability?: string;
+  effectiveDate?: string;
+  owner?: string;
+  q?: string;
+  status?: RuleStatus | '';
+  ruleType?: RuleType | '';
+  ruleSetId?: number | null;
+  readiness?: RuleReadiness | '';
+  page?: number;
+  size?: number;
 }

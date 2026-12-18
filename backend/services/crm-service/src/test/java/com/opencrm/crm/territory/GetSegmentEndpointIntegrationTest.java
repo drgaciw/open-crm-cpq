@@ -61,7 +61,7 @@ class GetSegmentEndpointIntegrationTest extends BaseIntegrationTest {
     void getSegmentOpenHostService() throws Exception {
         Organization unassigned = organizations.saveAndFlush(Organization.builder().name("Unassigned").build());
         JsonNode unassignedData = readSegment(unassigned.getId());
-        assertThat(unassignedData.get("organizationId").asText()).isEqualTo(unassigned.getUuid());
+        assertThat(unassignedData.get("organizationId").asString()).isEqualTo(unassigned.getUuid());
         assertThat(unassignedData.get("assigned").asBoolean()).isFalse();
         assertThat(unassignedData.get("segment").isNull()).isTrue();
         assertThat(unassignedData.get("territory").isNull()).isTrue();
@@ -87,9 +87,9 @@ class GetSegmentEndpointIntegrationTest extends BaseIntegrationTest {
         service.assign(assigned.getId());
 
         JsonNode assignedData = readSegment(assigned.getId());
-        assertThat(assignedData.get("organizationId").asText()).isEqualTo(assigned.getUuid());
-        assertThat(assignedData.get("territory").asText()).isEqualTo("WEST");
-        assertThat(assignedData.get("segment").asText()).isEqualTo("MID_MARKET");
+        assertThat(assignedData.get("organizationId").asString()).isEqualTo(assigned.getUuid());
+        assertThat(assignedData.get("territory").asString()).isEqualTo("WEST");
+        assertThat(assignedData.get("segment").asString()).isEqualTo("MID_MARKET");
         assertThat(assignedData.get("assigned").asBoolean()).isTrue();
         assertThat(assignedData.get("ruleId").isNull()).isFalse();
 

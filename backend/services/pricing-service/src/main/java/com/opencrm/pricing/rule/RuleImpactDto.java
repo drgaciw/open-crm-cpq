@@ -27,4 +27,13 @@ public class RuleImpactDto {
     private long activeRulesInRuleSet;
     private long pricingExecutionsWithRuleSet;
     private long pricingExecutionsWithRuleSetLast30Days;
+    /**
+     * {@code RULE_SET}: the counts above describe the whole rule set, not this rule alone.
+     */
+    private String countScope;
+    private String countScopeNote;
+
+    public static final String COUNT_SCOPE_RULE_SET = "RULE_SET";
+    public static final String COUNT_SCOPE_NOTE =
+            "Rule counts and pricing execution counts are for the whole rule set, not for this rule alone.";
 }

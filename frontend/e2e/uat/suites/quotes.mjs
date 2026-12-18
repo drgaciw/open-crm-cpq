@@ -7,7 +7,8 @@ import { goto } from '../../lib/browser.mjs';
 import { runCheck, defect, gap, waitUntil } from '../../lib/health.mjs';
 import { controlLocator, fillField, readField, selectOptions, scopeLocator } from '../../lib/fields.mjs';
 import { settleOverlays } from '../../lib/overlays.mjs';
-import { ensure } from '../fixtures.mjs';
+import { ensure, uniqueName } from '../fixtures.mjs';
+import { squash, searchBox, findRow } from '../lib/suite-helpers.mjs';
 import { list, detail, filters, STATUS_LABELS } from '../specs/quotes.mjs';
 import { runShell } from '../runners/shell.mjs';
 import { runFieldContract } from '../runners/fieldContract.mjs';
@@ -17,11 +18,8 @@ import {
   runCloneCancelDelete, runSubmitOutage, runLifecycle,
 } from '../workflows/quote-lifecycle.mjs';
 
-const squash = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
 const main = (page) => scopeLocator(page, { kind: 'page' });
-
-/** The real <input>; the host <app-search-input> carries the same placeholder attribute. */
-const searchBox = (page) => page.getByRole('textbox', { name: list.searchPlaceholder, exact: true });
+const quoteSearchBox = (page) => searchBox(page, list.searchPlaceholder);
 
 async function openList(page) {
   const listed = page.waitForResponse((r) => r.url().includes(`${API}?`) && r.ok(), { timeout: 15000 }).catch(() => null);
@@ -30,16 +28,89 @@ async function openList(page) {
 }
 
 /** Narrow the (client-side) search to one run-unique name and return that row. */
-async function findRow(page, name) {
-  await openList(page);
-  await searchBox(page).fill(name);
-  const row = page.getByRole('row').filter({ hasText: name }).first();
-  await row.waitFor({ state: 'visible' });
-  return row;
-}
+const findQuoteRow = (page, name) => findRow(page, {
+  path: list.path,
+  searchPlaceholder: list.searchPlaceholder,
+  query: name,
+  gotoFn: openList,
+});
 
 const dataRowNames = async (page) =>
   (await page.locator('tr.table-row td:nth-child(2)').allInnerTexts()).map(squash);
+
+/**
+ * H-CPQ-Q-003: verify column sort headers reorder the unfiltered list (server-side sort).
+ * Avoids applying a client-side `UAT-<runId>-` search first: on a seeded DB (e.g. 60 `DEMO-*`
+ * quotes), ascending `Name` sort moves `DEMO-*` ahead of `UAT-*` on page 0, causing client-side
+ * search to render the 0-item empty state and detach the table header before `aria-sort` is read.
+ */
+export async function verifySortHeaders(page, { apiPath = API } = {}) {
+  await waitUntil(() => dataRowNames(page), (names) => names.length >= 2, {
+    describe: (n) => `need >= 2 rows on page 0 to test sorting, saw: ${n.join(', ')}`,
+  });
+  const before = await dataRowNames(page);
+  const sortRequests = [];
+  const onRequest = (request) => {
+    if (request.url().includes(`${apiPath}?`)) sortRequests.push(new URL(request.url()).search);
+  };
+  page.on('request', onRequest);
+  const header = page.getByRole('columnheader', { name: 'Name', exact: true });
+  const orders = [];
+  const arrows = [];
+  try {
+    for (let click = 0; click < 2; click++) {
+      const prevArrow = await header.getAttribute('aria-sort');
+      const prevOrder = JSON.stringify(await dataRowNames(page));
+      const responded = page.waitForResponse(
+        (r) => r.url().includes(`${apiPath}?`) && r.request().method() === 'GET' && r.ok(),
+        { timeout: 3000 },
+      ).catch(() => null);
+      await header.click();
+      const resp = await responded;
+      const arrow = await waitUntil(
+        () => header.getAttribute('aria-sort'),
+        (v) => v && v !== prevArrow,
+        { timeoutMs: 1000 },
+      ).catch(() => header.getAttribute('aria-sort'));
+      const names = await waitUntil(
+        () => dataRowNames(page),
+        (n) => JSON.stringify(n) !== prevOrder,
+        { timeoutMs: resp ? 1500 : 400 },
+      ).catch(() => dataRowNames(page));
+      arrows.push(arrow);
+      orders.push(names);
+    }
+  } finally {
+    page.off('request', onRequest);
+  }
+  const reordered = orders.some((o) => JSON.stringify(o) !== JSON.stringify(before));
+  const hasNameSort = sortRequests.some((qs) => /[?&]sort=name(?:%2C|,)/i.test(qs));
+  if (!reordered && !hasNameSort) {
+    throw defect(`clicking "Name" twice set aria-sort to ${arrows.join(' then ')} but sent no sort request and left ${before.length} rows in the same order`);
+  }
+  return reordered ? `rows reordered (aria-sort ${arrows.join(', ')})` : `requests: ${sortRequests.join(' ')}`;
+}
+
+/**
+ * Seed the detail-page quote fixture with a run-isolated pricing customer so auto-reprice during
+ * line-item edits never collides with or depends on shared `CUST-GOLD-001` under concurrent UAT.
+ */
+export async function ensureDetailSubject(ctx) {
+  let customerExternalId;
+  if (ctx.preflight?.pricingExecute?.state !== 'down') {
+    try {
+      const customer = await ensure(ctx, 'pricingCustomer');
+      customerExternalId = customer.externalId;
+    } catch {
+      // Pricing-customer service unavailable; fall back to default quote customer so detail/header checks still run.
+    }
+  }
+  return ensure(ctx, 'quote', {
+    ...(customerExternalId ? { customerExternalId } : {}),
+    region: 'NA',
+    description: 'Detail fixture',
+  });
+}
 
 export default {
   id: 'quotes',
@@ -90,7 +161,7 @@ export default {
       await goto(page, '/quotes/new');
       const name = `UAT-${ctx.runId}-quote-nocurrency`;
       await fillField(page, main(page), createForm.fields[0], name);
-      await fillField(page, main(page), createForm.fields[1], 'CUST-GOLD-001');
+      await fillField(page, main(page), createForm.fields[1], uniqueName(ctx.runId, 'cust'));
       await main(page).getByRole('button', { name: 'Create quote', exact: true }).click();
       await page.waitForURL(/\/quotes\/(\d+)$/, { timeout: 15000 });
       const id = page.url().match(/\/quotes\/(\d+)$/)[1];
@@ -128,7 +199,7 @@ export default {
     });
 
     await runCheck(ctx, 'quotes.list.search.by-name', async () => {
-      const row = await findRow(page, first.name);
+      const row = await findQuoteRow(page, first.name);
       // The search box debounces: wait for the filter to settle instead of reading rows once.
       await waitUntil(() => dataRowNames(page), (names) => names.length === 1 && names[0] === first.name, {
         describe: (names) => `search left ${names.length} rows: ${names.join(', ')}`,
@@ -138,16 +209,16 @@ export default {
 
     await runCheck(ctx, 'quotes.list.search.by-number-and-customer', async () => {
       await openList(page);
-      await searchBox(page).fill(first.quoteNumber);
+      await quoteSearchBox(page).fill(first.quoteNumber);
       await page.getByRole('row').filter({ hasText: first.name }).first().waitFor({ state: 'visible' });
-      await searchBox(page).fill(second.customerExternalId.toLowerCase());
+      await quoteSearchBox(page).fill(second.customerExternalId.toLowerCase());
       await page.getByRole('row').filter({ hasText: second.name }).first().waitFor({ state: 'visible' });
       await waitUntil(() => dataRowNames(page), (names) => names.length === 1, { describe: (n) => `customer search left rows: ${n.join(', ')}` });
     });
 
     await runCheck(ctx, 'quotes.list.search.no-match-empty-state', async () => {
       await openList(page);
-      await searchBox(page).fill(`zz-no-such-quote-${ctx.runId}`);
+      await quoteSearchBox(page).fill(`zz-no-such-quote-${ctx.runId}`);
       await page.getByText('No matching quotes', { exact: true }).waitFor({ state: 'visible' });
       await page.getByText('Try another search, status, or deal type filter.', { exact: true }).waitFor({ state: 'visible' });
       await page.getByRole('button', { name: 'Clear search', exact: true }).click();
@@ -161,7 +232,7 @@ export default {
       await fillField(page, main(page), filters.status, STATUS_LABELS.CANCELLED);
       const response = await filtered;
       if (!response) throw new Error('choosing a status did not request ?status=CANCELLED');
-      await searchBox(page).fill(first.name); // a DRAFT quote must not survive a CANCELLED filter
+      await quoteSearchBox(page).fill(first.name); // a DRAFT quote must not survive a CANCELLED filter
       await page.getByText('No matching quotes', { exact: true }).waitFor({ state: 'visible' });
       await fillField(page, main(page), filters.status, 'All statuses');
       await page.getByRole('row').filter({ hasText: first.name }).first().waitFor({ state: 'visible' });
@@ -174,20 +245,20 @@ export default {
         .catch(() => null);
       await fillField(page, main(page), filters.dealType, 'Renewal');
       if (!(await filtered)) throw new Error('choosing a deal type did not request ?dealType=RENEWAL');
-      await searchBox(page).fill(first.name);
+      await quoteSearchBox(page).fill(first.name);
       await page.getByText('No matching quotes', { exact: true }).waitFor({ state: 'visible' });
       if ((await readField(main(page), filters.dealType)) !== 'Renewal') throw new Error('filter lost its selection');
     });
 
     await runCheck(ctx, 'quotes.list.row.click-opens-detail', async () => {
-      const row = await findRow(page, first.name);
+      const row = await findQuoteRow(page, first.name);
       await row.getByRole('cell').first().click();
       await page.waitForURL((url) => url.pathname === `/quotes/${first.id}`);
     });
 
     // H-CPQ-Q-002: one status, several spellings.
     await runCheck(ctx, 'quotes.list.status-vocabulary', async () => {
-      const row = await findRow(page, first.name);
+      const row = await findQuoteRow(page, first.name);
       const cell = squash(await row.getByRole('cell').nth(3).innerText());
       const option = (await selectOptions(page, main(page), filters.status))[1];
       await goto(page, `/quotes/${first.id}`);
@@ -203,35 +274,7 @@ export default {
     // H-CPQ-Q-003: the headers take the click and show an arrow, but nothing is wired to it.
     await runCheck(ctx, 'quotes.list.sort-headers', async () => {
       await openList(page);
-      await searchBox(page).fill(`UAT-${ctx.runId}-`);
-      const prefix = `UAT-${ctx.runId}-`;
-      await waitUntil(() => dataRowNames(page), (names) => names.length >= 2 && names.every((n) => n.startsWith(prefix)), {
-        describe: (n) => `need >= 2 rows of this run only, saw: ${n.join(', ')}`,
-      });
-      const before = await dataRowNames(page);
-      const sortRequests = [];
-      const onRequest = (request) => {
-        if (request.url().includes(`${API}?`)) sortRequests.push(new URL(request.url()).search);
-      };
-      page.on('request', onRequest);
-      const header = page.getByRole('columnheader', { name: 'Name', exact: true });
-      const orders = [];
-      const arrows = [];
-      try {
-        for (let click = 0; click < 2; click++) {
-          await header.click();
-          await page.waitForTimeout(700);
-          arrows.push(await header.getAttribute('aria-sort'));
-          orders.push(await dataRowNames(page));
-        }
-      } finally {
-        page.off('request', onRequest);
-      }
-      const reordered = orders.some((o) => JSON.stringify(o) !== JSON.stringify(before));
-      if (!reordered && !sortRequests.length) {
-        throw defect(`clicking "Name" twice set aria-sort to ${arrows.join(' then ')} but sent no request and left ${before.length} rows in the same order`);
-      }
-      return reordered ? `rows reordered (aria-sort ${arrows.join(', ')})` : `requests: ${sortRequests.join(' ')}`;
+      return verifySortHeaders(page);
     }, { hypothesis: 'H-CPQ-Q-003' });
 
     // H-CPQ-Q-007: WebMCP tools are registered through an experimental Angular API; whether the
@@ -247,7 +290,7 @@ export default {
 
     /* ---------------------------------------------------------------- detail page */
 
-    const subject = await ensure(ctx, 'quote', { region: 'NA', description: 'Detail fixture' });
+    const subject = await ensureDetailSubject(ctx);
     await runShell(ctx, { ...detail, id: 'quotes.detail', tables: undefined }, { path: `/quotes/${subject.id}`, heading: subject.name });
     await runDetailStructure(ctx, subject);
     await runHeaderEdit(ctx, subject);

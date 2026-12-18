@@ -92,14 +92,21 @@ BC-11 shares are **540.00 USD** and **360.00 USD**. These shares are not respons
    Pricing performs no writes. Repeated reads cannot post a settlement. BC-11 must independently
    prevent duplicate posting; do not treat a fresh resolution as an accepted replay.
 3. For [revisions](https://linear.app/drgamtd-workspace/issue/DRG-480) use `revision > 0` with the
-   same contract and currency. Supply current `inputs` and `original: {basisId, inputs}` from
-   **revision zero**. Pricing resolves those original inputs again under the current tenant and
-   verifies the fingerprint before returning `originalBasisId`. Retain both sets of evidence.
+   same contract and currency. Supply current `inputs` and
+   `original: {basisId, inputs, currencyCode}` from **revision zero** (`original.currencyCode` is
+   optional for legacy callers and must be an uppercase three-letter ISO code when supplied).
+   Pricing verifies the revision-zero fingerprint against the current tenant's approved original
+   release, same contract and original inputs before returning `originalBasisId` or classifying a
+   currency change. When a legacy request omits `original.currencyCode`, Pricing probes only other
+   currencies in that tenant's approved original release (no FX, alternate amounts, partial lines
+   or cross-tenant search). Retain both sets of evidence.
 4. On **any** failure withhold the whole allocation. HTTP 409 `FINANCE_SSP_MISSING` (including
    unavailable release), `FINANCE_SSP_AMBIGUOUS` (multiple releases or effective rows, even for
-   identical amounts) or `FINANCE_SSP_BASIS_MISMATCH` (bad link or replay drift) requires Finance
-   review. No partial lines or candidate values are returned. An obligation index in the message
-   is zero-based. Correct malformed JSON (400) or invalid inputs (422) before retrying.
+   identical amounts), `FINANCE_SSP_CURRENCY_CHANGE` (verified revision-zero basis in a different
+   currency than the revision, whether the new currency exists in the original release or is
+   absent) or `FINANCE_SSP_BASIS_MISMATCH` (bad link, tampered pin or replay drift) requires
+   Finance review. No partial lines or candidate values are returned. An obligation index in the
+   message is zero-based. Correct malformed JSON (400) or invalid inputs (422) before retrying.
 
 No connection to [price books](https://linear.app/drgamtd-workspace/issue/DRG-431) or BC-11 is
 assumed. End-to-end allocation, revision accounting and settlement idempotency remain integration gates.

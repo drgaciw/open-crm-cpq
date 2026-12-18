@@ -58,7 +58,9 @@ public class ApprovalMatrixBff {
         this.quoteRepository = quoteRepository;
         this.approvalRoutingClient = approvalRoutingClient;
         this.policyEvaluation = policyEvaluation;
-        this.currentActor = currentActor;
+        this.currentActor = currentActor != null
+                ? currentActor
+                : new CurrentActor("service:quote-service", false);
     }
 
     public ApprovalMatrixBff(
@@ -88,12 +90,13 @@ public class ApprovalMatrixBff {
             throw new BusinessException("Quote pricing is stale; recalculate before continuing",
                     HttpStatus.CONFLICT, "STALE_PRICE");
         }
-        if (quote.getPoolVersion() != null) {
-            poolPricing.verifySubmission(quote);
-            if (quote.getApprovalTier() != null) {
-                throw new BusinessException("Submit pooled quote for tiered approval", HttpStatus.CONFLICT, "APPROVAL_REQUIRED");
-            }
+        // Once saved, the version and the projected tier belong to the combined matrix route.
+        // Repricing that state as a new pooled submission would compare different authorities.
+        if (quote.getPoolVersion() != null && quote.getStatus() == QuoteStatus.PENDING_APPROVAL) {
+            throw new BusinessException("An approval route is already open for this quote",
+                    HttpStatus.CONFLICT, "APPROVAL_ALREADY_OPEN");
         }
+        var pool = quote.getPoolVersion() == null ? null : poolPricing.verifySubmission(quote);
         QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);
         if (!verdict.configured()) {
             throw new BusinessException("Commercial policy evaluation is not available",
@@ -109,9 +112,10 @@ public class ApprovalMatrixBff {
                 && !quote.getCommercialDependencyDigest().isBlank()
                 ? quote.getCommercialDependencyDigest()
                 : CommercialDependencyDigest.compute(quote, quote.getLineItems());
+        String submittedVersion = String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion());
         List<RoutingApprovalDto> created = approvalRoutingClient.submitMatrix(RoutingMatrixSubmitRequest.builder()
                 .quoteId(String.valueOf(quoteId))
-                .quoteVersion(String.valueOf(quote.getVersion() == null ? 0L : quote.getVersion()))
+                .quoteVersion(submittedVersion)
                 .verdict(verdict.verdict())
                 .quoteTenantId(quote.getTenantId())
                 .quoteAccountId(quote.getCustomerExternalId())
@@ -119,12 +123,28 @@ public class ApprovalMatrixBff {
                 .policyVersion(verdict.resolvedPolicyVersion())
                 .matrixId(request.getMatrixId())
                 .breaches(breaches)
+                .poolFacts(pool == null ? null : pool.facts())
                 .build());
+        String pooledTier = null;
+        if (pool != null) {
+            var covered = created.stream()
+                    .filter(row -> row != null && String.valueOf(quoteId).equals(row.getQuoteId()))
+                    .filter(row -> submittedVersion.equals(row.getQuoteVersion()))
+                    .filter(row -> "PENDING".equals(row.getStatus()) || "APPROVED".equals(row.getStatus()))
+                    .map(RoutingApprovalDto::getApprovalTier)
+                    .filter(tier -> tier != null && TIER_RANK.contains(tier)).toList();
+            if (covered.size() != created.size() || !covered.containsAll(pool.requiredTiers())
+                    || ("REQUIRES_APPROVAL".equals(verdict.verdict()) && covered.isEmpty())) {
+                throw new BusinessException("Approval route did not cover all pool requirements",
+                        HttpStatus.CONFLICT, "POOL_APPROVAL_INCOMPLETE");
+            }
+            pooledTier = covered.stream().max(Comparator.comparingInt(TIER_RANK::indexOf)).orElse(null);
+        }
         boolean pending = created.stream().anyMatch(row -> "PENDING".equals(row.getStatus()));
         if (pending) {
             quote.setStatus(QuoteStatus.PENDING_APPROVAL);
             quote.setApprovalState(ApprovalState.PENDING);
-            quote.setApprovalTier(highestPendingTier(created));
+            quote.setApprovalTier(pool == null ? highestPendingTier(created) : pooledTier);
             // The matrix route replaces any earlier single submission; its recovery sweep must not approve the quote.
             quote.setApprovalSubmissionId(null);
             quote.setApprovalSubmissionVersion(null);
@@ -167,6 +187,10 @@ public class ApprovalMatrixBff {
     }
 
     private void reconcileEscalatedQuoteTiers(List<RoutingApprovalDto> rows, String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            // Never query or mutate quotes across tenants during unscoped dev-mode inbox reads.
+            return;
+        }
         Map<Long, String> highestByQuoteId = new LinkedHashMap<>();
         for (RoutingApprovalDto row : rows) {
             if (row == null || !isEscalated(row) || row.getQuoteId() == null) {
@@ -186,10 +210,7 @@ public class ApprovalMatrixBff {
             return;
         }
         for (Map.Entry<Long, String> entry : highestByQuoteId.entrySet()) {
-            var quoteOpt = tenantId == null
-                    ? quoteRepository.findByIdAndDeletedFalse(entry.getKey())
-                    : quoteRepository.findByIdAndTenantIdAndDeletedFalse(entry.getKey(), tenantId);
-            quoteOpt.ifPresent(quote -> {
+            quoteRepository.findByIdAndTenantIdAndDeletedFalse(entry.getKey(), tenantId).ifPresent(quote -> {
                 if (quote.getStatus() == QuoteStatus.PENDING_APPROVAL
                         && isTierUpgrade(quote.getApprovalTier(), entry.getValue())) {
                     quote.setApprovalTier(entry.getValue());
@@ -265,7 +286,9 @@ public class ApprovalMatrixBff {
         if (tenantId != null && !tenantId.isBlank()) {
             return tenantId;
         }
-        if (currentActor.unverifiedCallersAllowed() && !hasJwtAuthentication()) {
+        if (currentActor.unverifiedCallersAllowed()
+                && currentActor.caller().isEmpty()
+                && !hasJwtAuthentication()) {
             return null;
         }
         throw new BusinessException("A tenant claim is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
@@ -288,7 +311,7 @@ public class ApprovalMatrixBff {
     private static String highestPendingTier(List<RoutingApprovalDto> created) {
         return created.stream()
                 .filter(row -> "PENDING".equals(row.getStatus()))
-                .map(RoutingApprovalDto::getApprovalTier)
+                .map(routingApproval -> routingApproval.getApprovalTier())
                 .filter(TIER_RANK::contains)
                 .max(Comparator.comparingInt(TIER_RANK::indexOf))
                 .orElse(null);

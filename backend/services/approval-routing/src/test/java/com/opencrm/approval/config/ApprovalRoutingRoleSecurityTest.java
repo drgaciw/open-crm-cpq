@@ -87,10 +87,11 @@ class ApprovalRoutingRoleSecurityTest {
             r(HttpMethod.POST, "/api/v1/approvals/matrices"),
             r(HttpMethod.GET, "/api/v1/approvals/matrices/1"));
 
-    /** DRG-980: both submit routes are service-only. */
+    /** DRG-980: both submit routes and the pool evaluation are service-only. */
     private static final List<Route> SERVICE_SUBMIT = List.of(
             r(HttpMethod.POST, "/api/v1/approvals"),
-            r(HttpMethod.POST, "/api/v1/approvals/matrix-submissions"));
+            r(HttpMethod.POST, "/api/v1/approvals/matrix-submissions"),
+            r(HttpMethod.POST, "/api/v1/approvals/internal/pool-evaluation"));
 
     /** DRG-1007: internal approval reference verification is Internal.Invoke app-only service callers only. */
     private static final List<Route> INTERNAL_VERIFY = List.of(
@@ -129,7 +130,7 @@ class ApprovalRoutingRoleSecurityTest {
     static class ProbeApp {
         @Bean
         RouterFunction<ServerResponse> catchAllProbe() {
-            return RouterFunctions.route(RequestPredicates.all(), request -> ServerResponse.ok().body("ok"));
+            return RouterFunctions.route(RequestPredicates.all(), _ -> ServerResponse.ok().body("ok"));
         }
     }
 
@@ -162,7 +163,7 @@ class ApprovalRoutingRoleSecurityTest {
     private static List<Route> all() {
         return Stream.of(POLICY_WRITES, POLICY_READS, EVALUATE, SUBMIT_AND_READS, SERVICE_SUBMIT, INTERNAL_VERIFY,
                         MATRIX_ADMIN, ANALYTICS_READS, DECISION_INBOX, DECIDERS)
-                .flatMap(List::stream).toList();
+                .flatMap(list -> list.stream()).toList();
     }
 
     private static String user(String... roles) {
@@ -342,6 +343,6 @@ class ApprovalRoutingRoleSecurityTest {
 
     /** The inventory the drift guard ({@link ApprovalRoutingRouteInventoryTest}) compares the mapped routes with. */
     static List<String> declaredRoutes() {
-        return all().stream().map(Route::toString).toList();
+        return all().stream().map(route -> route.toString()).toList();
     }
 }

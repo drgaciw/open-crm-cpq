@@ -62,7 +62,7 @@ class AssetReportServiceTest {
                 ACCOUNT, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"), null, null);
 
         assertThat(report.getAssetCount()).isEqualTo(3);
-        assertThat(report.getAssets()).extracting(InstalledAssetDto::getAssetId)
+        assertThat(report.getAssets()).extracting(asset -> asset.getAssetId())
                 .containsExactly(ASSET, SUCCESSOR, SECOND);
     }
 
@@ -75,7 +75,7 @@ class AssetReportServiceTest {
                 ACCOUNT, null, null, 10, LocalDate.parse("2026-06-01"));
         assertThat(fromAsOf.getWindowStart()).isEqualTo(LocalDate.parse("2026-06-01"));
         assertThat(fromAsOf.getWindowEnd()).isEqualTo(LocalDate.parse("2026-06-11"));
-        assertThat(fromAsOf.getAssets()).extracting(InstalledAssetDto::getAssetId).containsExactly(ASSET);
+        assertThat(fromAsOf.getAssets()).extracting(asset -> asset.getAssetId()).containsExactly(ASSET);
 
         Clock clock = Clock.fixed(Instant.parse("2026-06-01T15:00:00Z"), ZoneOffset.UTC);
         AssetReportService clocked = new AssetReportService(projection, store, clock);
@@ -240,7 +240,7 @@ class AssetReportServiceTest {
 
         assertThat(report.getAssetCount()).isEqualTo(1);
         assertThat(report.getEventCount()).isEqualTo(2);
-        assertThat(report.getEvents()).extracting(AssetChurnEventDto::getChurnKind)
+        assertThat(report.getEvents()).extracting(assetChurnEvent -> assetChurnEvent.getChurnKind())
                 .containsExactly(AssetChurnKind.DOWNSIZED, AssetChurnKind.TERMINATED);
         assertThat(report.getQuantityChurned()).isEqualByComparingTo("10");
         assertThat(report.getEvents().get(1).getQuantityChurned()).isEqualByComparingTo("6");

@@ -151,7 +151,7 @@ class DealRoomServiceTest {
                 DealRoomActivity.builder().id(1L).quoteId(QUOTE_ID).shareId(7L).type(DealRoomActivityType.VIEW)
                         .actor("user").occurredAt(NOW).build())));
         assertThat(controller.activity(QUOTE_ID, page).getData().getContent())
-                .extracting(DealRoomActivityDto::type)
+                .extracting(dealRoomActivity -> dealRoomActivity.type())
                 .containsExactly(DealRoomActivityType.COMMENT, DealRoomActivityType.VIEW);
     }
 

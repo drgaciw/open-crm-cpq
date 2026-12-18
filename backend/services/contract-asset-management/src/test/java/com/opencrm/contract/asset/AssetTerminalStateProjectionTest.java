@@ -101,12 +101,12 @@ class AssetTerminalStateProjectionTest {
     }
 
     private void assertRecorded(String... kinds) {
-        assertThat(projection.history(ASSET)).extracting(AssetHistoryEntryDto::getEventType).containsExactly(kinds);
+        assertThat(projection.history(ASSET)).extracting(entry -> entry.getEventType()).containsExactly(kinds);
     }
 
     private List<String> installedOn(String date) {
         return projection.installedBase(ACCOUNT, LocalDate.parse(date)).stream()
-                .map(InstalledAssetDto::getAssetId).toList();
+                .map(asset -> asset.getAssetId()).toList();
     }
 
     private void created(String assetId, String start, String end) {

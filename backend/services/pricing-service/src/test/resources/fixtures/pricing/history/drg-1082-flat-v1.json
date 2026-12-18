@@ -1,0 +1,52 @@
+{
+  "provenance": {
+    "source": "Synthetic DRG-1082 audit captured by PricingExecutionService.execute on the unmodified baseline",
+    "commit": "ca7687b69b0c160b19076dff955366f698e9bb2b",
+    "clockUtc": "2026-01-15T12:00:00Z",
+    "acvVersion": "LEGACY",
+    "rampEnabled": false,
+    "activeRules": [],
+    "customer": {
+      "externalId": "SYNTHETIC-1",
+      "name": "Synthetic example",
+      "churnScore": 25
+    },
+    "products": [
+      {
+        "externalId": "SEAT-A",
+        "productType": "SAAS_SEAT_NAMED",
+        "currency": "USD",
+        "listPrice": "250.00"
+      },
+      {
+        "externalId": "SEAT-B",
+        "productType": "SAAS_SEAT_NAMED",
+        "currency": "USD",
+        "listPrice": "80.00"
+      }
+    ]
+  },
+  "traceCompressedBytes": 819,
+  "traceBase64": "H4sIAAAAAAAA/7VVa2/aMBT9K5U/0yq8Esq3tEUq0qCIsEpbVVXGuQFrwWZ+sHaI/75rJykpfayTBh9QfH197znHx/aWGEUZ3ILSXArSbzYIkyLji2uql6QvbJ43yFpxBhdS/nhOK0JzDPWFFNDXS9rqhv0mbWftKMy6vXmQhdG81Q6gMz8Pu8E5ZWG7EwK00mbaYr0Qzs+hG3WCKG3TLGrSbnMeUuJ6SQapVXtIRNkcNBjfiZRo0tgg2CjsdaJeJwjOgurXIL9dWp98J56KgUfM3BJmtZErUINHA0rQfJhiTvJtPLsezIaXp03M/mmlgffmg14LU3IuYGhgpUn/buuwppaZl0sG8ew0rqXOntYOThLHyYObfBjHo8GVb0eF4eaJ9FsuW5uJI3azAaV4CpX2KzA0pYYW413jg64X/9a1/fmu9w2iYFHsxtiRY1YpEAyrkK+JK4s7Rg0mDMUINV+iPk1kpe1cM8XXbqZA9DapvcPcVj0PHLUDB14eNgZhFAft1pXS45cLPo2oYUvAEkZZqHFFvbvOMA2S5VKqMlb0OeCFyEpl/16099mau11hTDx3BlKf6uDvnMba5t6t2jKM6n0bAVM/eTzj7WWxgh+GUq6ZtMJMqcFoLRCv3L8PaavYkqoF1GIZR3hlrW5Q1ILHdU6Fd8ulTB33u/u6JbaEWrOUihvM2cCk4PoOm92xTsTzhtbU6P0/MVqdo4iBa38hKpXRPHeLa3Ta7aLjnGo4CAmokqISljawLqzmvsp2X4bJ7GEyHV4O3IGH55PtkNjVicxOnNYnrufJurB1g9CSf9VLWSG4WMykoXk9msP+tLvRmK5gf+fVUFzEyeAdFBdIreh8jMbjwWfY+01+Tb8S9iWKffQDFLindI0W39A8Md5yJJ5Mpje33r1vGWhXeE0wTvMR4P3I/P1IlUIP90oXG7apjagbVXBYvnGPaxSWw6VVImFS+Qvhlf/PimfXOEpX5ZT3u48k1UHwIa/LCO8xvs45IJxmuRq04Susl44wl4sJwxIOze69I/KBJNXUzHcoNIVHYNY/Q3wFI+3B4JMn1QivWbqotN79AXKxiysQCQAA",
+  "audit": {
+    "id": 1082,
+    "uuid": "synthetic-audit-1082",
+    "quoteExternalId": "SYNTHETIC-1082",
+    "customerExternalId": "SYNTHETIC-1",
+    "ruleSetId": null,
+    "inputSnapshot": "{\"customerExternalId\":\"SYNTHETIC-1\",\"quoteExternalId\":\"SYNTHETIC-1082\",\"lineItems\":[{\"productExternalId\":\"SEAT-A\",\"lineItemType\":\"SAAS_SEAT_NAMED\",\"quantity\":2,\"listPriceOverride\":null,\"metadata\":null},{\"productExternalId\":\"SEAT-B\",\"lineItemType\":\"SAAS_SEAT_NAMED\",\"quantity\":3,\"listPriceOverride\":null,\"metadata\":null}],\"region\":\"NA\",\"currency\":\"USD\",\"durationInMonths\":12,\"subscriptionType\":null,\"metadata\":null}",
+    "outputSnapshot": "{\"success\":true,\"lineResults\":[{\"productExternalId\":\"SEAT-A\",\"lineItemType\":\"SAAS_SEAT_NAMED\",\"quantity\":2,\"listPrice\":250.00,\"unitPrice\":250.00,\"discountRate\":0,\"discountAmount\":0,\"surchargeAmount\":0,\"finalPrice\":500.00,\"explanationCodes\":[],\"metadata\":{\"authoritativeProductType\":\"SAAS_SEAT_NAMED\"}},{\"productExternalId\":\"SEAT-B\",\"lineItemType\":\"SAAS_SEAT_NAMED\",\"quantity\":3,\"listPrice\":80.00,\"unitPrice\":80.00,\"discountRate\":0,\"discountAmount\":0,\"surchargeAmount\":0,\"finalPrice\":240.00,\"explanationCodes\":[],\"metadata\":{\"authoritativeProductType\":\"SAAS_SEAT_NAMED\"}}],\"waterfall\":{\"listPrice\":330.00,\"basePrice\":330.00,\"netPrice\":740.00,\"steps\":[{\"stepType\":\"LIST_PRICE\",\"description\":\"Sum of line list prices\",\"amount\":330.00,\"runningTotal\":330.00,\"ruleId\":null,\"ruleName\":null},{\"stepType\":\"BASE_PRICE\",\"description\":\"Base price\",\"amount\":330.00,\"runningTotal\":330.00,\"ruleId\":null,\"ruleName\":null},{\"stepType\":\"NET_PRICE\",\"description\":\"Sum of line final prices\",\"amount\":740.00,\"runningTotal\":740.00,\"ruleId\":null,\"ruleName\":null}],\"approvalState\":\"APPROVED\",\"explanationCodes\":[]},\"financialMetrics\":{\"arr\":8880.00,\"tcv\":8880.00,\"acv\":740.00,\"clv\":17760.00,\"churnScore\":25,\"discountRate\":0.0000,\"totalDiscount\":0,\"totalSurcharge\":0,\"priceMultiplier\":1.0000,\"estimatedMarginPct\":40.0},\"explanationCodes\":[],\"approvalState\":\"APPROVED\",\"approvalTier\":null,\"executionTimeMs\":0,\"errorMessage\":null}",
+    "waterfallTrace": "{\"listPrice\":330.00,\"basePrice\":330.00,\"netPrice\":740.00,\"steps\":[{\"stepType\":\"LIST_PRICE\",\"description\":\"Sum of line list prices\",\"amount\":330.00,\"runningTotal\":330.00,\"ruleId\":null,\"ruleName\":null},{\"stepType\":\"BASE_PRICE\",\"description\":\"Base price\",\"amount\":330.00,\"runningTotal\":330.00,\"ruleId\":null,\"ruleName\":null},{\"stepType\":\"NET_PRICE\",\"description\":\"Sum of line final prices\",\"amount\":740.00,\"runningTotal\":740.00,\"ruleId\":null,\"ruleName\":null}],\"approvalState\":\"APPROVED\",\"explanationCodes\":[]}",
+    "rulesFired": null,
+    "executionTimeMs": 0,
+    "executedAt": 1768478400.000000000,
+    "executedBy": null,
+    "configHash": null,
+    "priceBookVersion": "pricebook:none:sha256:1a3f376f58b0f67b230e4b96509ac6346ee2d1d2c86e99e57407d3af71a51b6a",
+    "procedureVersion": "ruleset:none",
+    "traceEncoding": "gzip+json/v1",
+    "traceStatus": "CAPTURED",
+    "traceUncompressedBytes": 2320,
+    "traceSha256": "df4433cdacb94e3a781485e5b31f1fa8992d8ab027b78b8d94e793a08a654140"
+  }
+}

@@ -95,8 +95,8 @@ class CostExportCsvTest {
         CostExportCsv.Result result = CostExportCsv.read(csv, 100);
 
         assertThat(result.received()).isEqualTo(13);
-        assertThat(result.rows()).extracting(CostExportRow::productExternalId).containsExactly("P-OK");
-        assertThat(result.rejections()).extracting(RowRejection::line, RowRejection::reason).containsExactly(
+        assertThat(result.rows()).extracting(costExportRow -> costExportRow.productExternalId()).containsExactly("P-OK");
+        assertThat(result.rejections()).extracting(rowRejection -> rowRejection.line(), rowRejection -> rowRejection.reason()).containsExactly(
                 org.assertj.core.groups.Tuple.tuple(3, RejectionReason.NEGATIVE_COST),
                 org.assertj.core.groups.Tuple.tuple(4, RejectionReason.UNKNOWN_COMPONENT),
                 org.assertj.core.groups.Tuple.tuple(5, RejectionReason.MALFORMED_COST),

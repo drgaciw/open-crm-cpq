@@ -71,9 +71,6 @@ public final class QuoteContinuationPolicy {
         Set<String> seenSources = new HashSet<>();
         List<PlannedLine> planned = new ArrayList<>();
         BigDecimal totalTcv = BigDecimal.ZERO;
-        LocalDate startDate = null;
-        LocalDate endDate = null;
-        Integer termMonths = null;
 
         int lineNumber = 1;
         for (ContinuationLineItemRequest item : request.getLines()) {
@@ -86,20 +83,20 @@ public final class QuoteContinuationPolicy {
                 case REMOVE -> planMultiLineRemove(lineNumber, request, item, schedule, seenSources);
                 case ADD -> planMultiLineAdd(lineNumber, request, item, schedule, defaultAnchor);
             };
-            if (startDate == null) {
-                startDate = plannedLine.plan().startDate();
-                endDate = plannedLine.plan().endDate();
-                termMonths = plannedLine.plan().termMonths();
-            } else if (!startDate.equals(plannedLine.plan().startDate())
-                    || !endDate.equals(plannedLine.plan().endDate())
-                    || termMonths != plannedLine.plan().termMonths()) {
-                throw invalid("Continuation lines have incompatible billing windows on the target subscription");
+            if (!planned.isEmpty()) {
+                Plan first = planned.getFirst().plan();
+                if (!first.startDate().equals(plannedLine.plan().startDate())
+                        || !first.endDate().equals(plannedLine.plan().endDate())
+                        || first.termMonths() != plannedLine.plan().termMonths()) {
+                    throw invalid("Continuation lines have incompatible billing windows on the target subscription");
+                }
             }
             totalTcv = totalTcv.add(plannedLine.plan().tcv());
             planned.add(plannedLine);
             lineNumber++;
         }
-        return new MultiLinePlan(startDate, endDate, termMonths, List.copyOf(planned), money(totalTcv));
+        Plan first = planned.getFirst().plan();
+        return new MultiLinePlan(first.startDate(), first.endDate(), first.termMonths(), List.copyOf(planned), money(totalTcv));
     }
 
     private static void validateScheduleHeader(QuoteContinuationRequest request, SubscriptionScheduleView schedule) {
@@ -341,9 +338,9 @@ public final class QuoteContinuationPolicy {
         }
         return sourceLine.getPeriods().stream()
                 .filter(p -> p != null && !p.isRetired() && p.getQuantity() != null && p.getQuantity() > 0)
-                .max(Comparator.comparing(SubscriptionScheduleView.Period::getEndDate,
+                .max(Comparator.comparing((SubscriptionScheduleView.Period period) -> period.getEndDate(),
                         Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(SubscriptionScheduleView.Period::getQuantity)
+                .map(period -> period.getQuantity())
                 .orElse(1);
     }
 
@@ -381,7 +378,7 @@ public final class QuoteContinuationPolicy {
                 || line.getPeriods() == null || line.getPeriods().isEmpty())
             throw invalid("The selected subscription line has no trusted unit rate; recapture accepted pricing first");
         List<SubscriptionScheduleView.Period> rates = line.getPeriods().stream().filter(p -> p != null && !p.isRetired())
-                .sorted(Comparator.comparing(SubscriptionScheduleView.Period::getStartDate, Comparator.nullsFirst(Comparator.naturalOrder()))).toList();
+                .sorted(Comparator.comparing((SubscriptionScheduleView.Period period) -> period.getStartDate(), Comparator.nullsFirst(Comparator.naturalOrder()))).toList();
         for (var rate : rates) {
             if (rate.getStartDate() == null || rate.getEndDate() == null || rate.getEndDate().isBefore(rate.getStartDate())
                     || rate.getQuantity() == null || rate.getQuantity() < 0 || rate.getNetUnitPrice() == null || rate.getNetUnitPrice().signum() < 0

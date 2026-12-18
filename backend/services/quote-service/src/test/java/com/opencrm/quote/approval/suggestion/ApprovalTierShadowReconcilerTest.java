@@ -12,7 +12,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -99,7 +98,7 @@ class ApprovalTierShadowReconcilerTest {
         }
         Arrays.stream(ApprovalService.class.getDeclaredConstructors())
                 .flatMap(constructor -> Arrays.stream(constructor.getParameters()))
-                .map(Parameter::getType)
+                .map(parameter -> parameter.getType())
                 .forEach(dependencies::add);
 
         assertThat(dependencies).isNotEmpty().noneMatch(type ->

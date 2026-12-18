@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * AC-S4-3. OQ5: earlier units stay applied, the failing unit is blocked, the document is
@@ -73,10 +72,11 @@ class DocumentApplyPartialTest {
     private static Path orchestratorSource() {
         Path cursor = Path.of("").toAbsolutePath();
         Path relative = Path.of("backend/services/contract-asset-management/src/main/java/com/opencrm/contract/documents/apply/DocumentApplyOrchestrator.java");
-        while (cursor != null && !Files.exists(cursor.resolve(relative))) {
+        while (cursor != null) {
+            Path file = cursor.resolve(relative);
+            if (Files.exists(file)) return file;
             cursor = cursor.getParent();
         }
-        assertThat(cursor).isNotNull();
-        return cursor.resolve(relative);
+        throw new AssertionError("Missing repository file " + relative);
     }
 }

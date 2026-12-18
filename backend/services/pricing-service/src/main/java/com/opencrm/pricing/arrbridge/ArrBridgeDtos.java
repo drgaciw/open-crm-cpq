@@ -32,8 +32,32 @@ public final class ArrBridgeDtos {
             Boolean conversionAnchor,
             Boolean newProduct,
             Boolean listDiscountReset,
-            Boolean overrideAppliedAfterCompute
+            Boolean overrideAppliedAfterCompute,
+            Boolean continuingRecurring
     ) {
+        /**
+         * Legacy 14-argument form. {@code continuingRecurring} is absent, so a non-anchor
+         * {@code CONVERSION} line is treated as a retiring source (zero components), as before.
+         */
+        public ArrBridgeLineInput(
+                String lineRef,
+                ArrBridgeLineKind lineKind,
+                String currencyCode,
+                RenewalDisposition renewalDisposition,
+                BigDecimal priorAnnualizedUnitPrice,
+                BigDecimal priorQuantity,
+                BigDecimal newAnnualizedUnitPrice,
+                BigDecimal newQuantity,
+                BigDecimal priorRecurringArrOverride,
+                BigDecimal newRecurringArrOverride,
+                Boolean conversionAnchor,
+                Boolean newProduct,
+                Boolean listDiscountReset,
+                Boolean overrideAppliedAfterCompute) {
+            this(lineRef, lineKind, currencyCode, renewalDisposition, priorAnnualizedUnitPrice, priorQuantity,
+                    newAnnualizedUnitPrice, newQuantity, priorRecurringArrOverride, newRecurringArrOverride,
+                    conversionAnchor, newProduct, listDiscountReset, overrideAppliedAfterCompute, null);
+        }
     }
 
     public record ArrBridgeEvaluationRequest(

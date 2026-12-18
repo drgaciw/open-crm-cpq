@@ -6,7 +6,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerGroupMetadata;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -44,7 +43,9 @@ class DeadLetterSupportTest {
     @SuppressWarnings("unchecked")
     private static Consumer<Object, Object> consumerOf(String group) {
         Consumer<Object, Object> consumer = mock(Consumer.class);
-        when(consumer.groupMetadata()).thenReturn(new ConsumerGroupMetadata(group));
+        ConsumerGroupMetadata metadata = mock(ConsumerGroupMetadata.class);
+        when(metadata.groupId()).thenReturn(group);
+        when(consumer.groupMetadata()).thenReturn(metadata);
         return consumer;
     }
 
@@ -103,7 +104,7 @@ class DeadLetterSupportTest {
                 KafkaHeaders.DLT_EXCEPTION_MESSAGE, "boom"));
 
         assertThat(StreamSupport.stream(DeadLetterTriage.replayHeaders(record).spliterator(), false)
-                .map(Header::key))
+                .map(item -> item.key()))
                 .containsExactlyInAnyOrder(EventHeaders.EVENT_ID, EventHeaders.CORRELATION_ID);
     }
 

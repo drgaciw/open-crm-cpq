@@ -1,0 +1,11 @@
+{
+  "properties": [
+    {"name": "opencrm.pricebook.base-url", "type": "java.lang.String"},
+    {"name": "opencrm.pricing.line-rules.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.pricing.margin.source", "type": "com.opencrm.pricing.execution.margin.MarginSource"},
+    {"name": "opencrm.pricing.metrics.acv-version", "type": "com.opencrm.pricing.execution.AcvVersion"},
+    {"name": "opencrm.pricing.ramp.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.pricing.ramp.max-periods", "type": "java.lang.Integer"},
+    {"name": "opencrm.rules.enabled", "type": "java.lang.Boolean"}
+  ]
+}

@@ -181,7 +181,7 @@ class QuoteServiceCloneTest {
 
         ArgumentCaptor<Quote> savedQuote = ArgumentCaptor.forClass(Quote.class);
         verify(quoteRepository, atLeastOnce()).save(savedQuote.capture());
-        assertThat(savedQuote.getAllValues()).extracting(Quote::getContinuationOperation)
+        assertThat(savedQuote.getAllValues()).extracting(quote -> quote.getContinuationOperation())
                 .containsOnly(QuoteContinuationRequest.Operation.EXTENSION);
     }
 
@@ -328,9 +328,9 @@ class QuoteServiceCloneTest {
         ArgumentCaptor<List<QuoteLineItem>> linesCaptor = ArgumentCaptor.forClass(List.class);
         verify(quoteLineItemRepository).saveAll(linesCaptor.capture());
         List<QuoteLineItem> persisted = linesCaptor.getValue();
-        assertThat(persisted).extracting(QuoteLineItem::getLineNumber).containsExactly(1, 3);
-        assertThat(persisted).extracting(QuoteLineItem::getConfigurationHash).containsExactly(hash, null);
-        assertThat(persisted).extracting(QuoteLineItem::getGroupName).containsExactly("Hardware", null);
+        assertThat(persisted).extracting(quoteLineItem -> quoteLineItem.getLineNumber()).containsExactly(1, 3);
+        assertThat(persisted).extracting(quoteLineItem -> quoteLineItem.getConfigurationHash()).containsExactly(hash, null);
+        assertThat(persisted).extracting(quoteLineItem -> quoteLineItem.getGroupName()).containsExactly("Hardware", null);
     }
 
     private void stubQuoteSaves(long newId) {
@@ -346,7 +346,6 @@ class QuoteServiceCloneTest {
     private void stubLineItemSaveAll(long startId) {
         AtomicLong nextId = new AtomicLong(startId);
         when(quoteLineItemRepository.saveAll(anyList())).thenAnswer(inv -> {
-            @SuppressWarnings("unchecked")
             List<QuoteLineItem> items = inv.getArgument(0);
             for (QuoteLineItem item : items) {
                 if (item.getId() == null) {

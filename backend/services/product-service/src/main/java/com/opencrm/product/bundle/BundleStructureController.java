@@ -8,26 +8,22 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** ComposeBundle and ResolveBundle (DRG-420 / BC-01-03). Compose is Admin-only (CatalogPutAuthorization). */
 @RestController
-@RequestMapping("/api/v1/product-bundles")
+@RequestMapping("/api/v1/product-bundles/{id}")
 @RequiredArgsConstructor
 @Tag(name = "Bundle Structure", description = "Compose and resolve bundle component trees")
 public class BundleStructureController {
 
     private final BundleStructureService structureService;
 
-    @PutMapping("/{id}/structure")
+    @PutMapping("/structure")
     @Operation(summary = "ComposeBundle — replace the bundle's components and emit BundleComposed")
     public ApiResponse<ResolvedBundleDto> compose(
             @PathVariable Long id,
@@ -35,7 +31,7 @@ public class BundleStructureController {
         return ApiResponse.success(structureService.compose(id, request), "Bundle composed");
     }
 
-    @GetMapping("/{id}/resolve")
+    @GetMapping("/resolve")
     @Operation(summary = "ResolveBundle — expand a bundle to its component tree")
     public ResponseEntity<ApiResponse<ResolvedBundleDto>> resolve(@PathVariable Long id) {
         ResolvedBundleDto resolved = structureService.resolve(id);

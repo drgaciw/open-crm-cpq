@@ -97,7 +97,7 @@ class AgentTaskServiceTest {
     void returnsWinnerWhenInsertHitsTheUnfinishedUniqueIndex() {
         AgentTask winner = unfinished("tenant-a", "subject-1");
         when(repository.findUnfinished("tenant-a", "enrich", "contact", "subject-1"))
-                .thenReturn(Optional.empty(), Optional.of(winner));
+                .thenReturn(Optional.empty()).thenReturn(Optional.of(winner));
         when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
 
         AgentTask result = service.enqueue(request("tenant-a", "subject-1", 4));

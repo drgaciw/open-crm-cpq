@@ -99,7 +99,7 @@ class EventContractFitnessTest {
     void everyPublishNamesOneRegistryContract() {
         List<String> staticImports = sources.stream()
                 .filter(source -> STATIC_REGISTRY_IMPORT.matcher(source.text()).find())
-                .map(SourceFile::relativePath)
+                .map(sourceFile -> sourceFile.relativePath())
                 .toList();
 
         assertThat(malformedCalls)
@@ -114,7 +114,7 @@ class EventContractFitnessTest {
     @DisplayName("every PUBLISHED contract has exactly one publish call site, in its expected producer service (D5, D9, ADR-026)")
     void everyPublishedContractHasOneEmitterInItsOwner() {
         Map<String, List<CallSite>> sitesByContract = callSites.stream()
-                .collect(Collectors.groupingBy(CallSite::contractName, TreeMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(callSite -> callSite.contractName(), TreeMap::new, Collectors.toList()));
 
         List<String> violations = new ArrayList<>();
         for (Map.Entry<String, EventContract> entry : registeredContracts().entrySet()) {
@@ -141,7 +141,7 @@ class EventContractFitnessTest {
     @DisplayName("ADR-026: every PUBLISHED COMMAND contract has exactly one @KafkaListener handler, in its owning service")
     void everyPublishedCommandHasOneHandlerInItsOwner() {
         Map<String, List<ListenerSite>> listenersByTopic = listenerSites.stream()
-                .collect(Collectors.groupingBy(ListenerSite::topic, TreeMap::new, Collectors.toList()));
+                .collect(Collectors.groupingBy(listenerSite -> listenerSite.topic(), TreeMap::new, Collectors.toList()));
 
         List<String> violations = new ArrayList<>();
         for (Map.Entry<String, EventContract> entry : registeredContracts().entrySet()) {
@@ -187,11 +187,11 @@ class EventContractFitnessTest {
     void domainEventsLeaveOnlyThroughTheOutboxRelay() {
         List<String> kafkaSenders = sources.stream()
                 .filter(source -> source.text().contains("KafkaTemplate"))
-                .map(SourceFile::relativePath)
+                .map(sourceFile -> sourceFile.relativePath())
                 .toList();
         List<String> redisPublishers = sources.stream()
                 .filter(source -> source.text().contains("convertAndSend"))
-                .map(SourceFile::relativePath)
+                .map(sourceFile -> sourceFile.relativePath())
                 .filter(path -> !REDIS_PUBLISH_ALLOWLIST.containsKey(path))
                 .toList();
         List<String> staleAllowlist = REDIS_PUBLISH_ALLOWLIST.keySet().stream()

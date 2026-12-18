@@ -49,7 +49,7 @@ class DocumentRenditionServiceTest {
         ArgumentCaptor<DocumentGenerationJob> job = ArgumentCaptor.forClass(DocumentGenerationJob.class);
         verify(jobs).save(job.capture());
         assertEquals("tenant-a", job.getValue().getTenantId());
-        ArgumentCaptor<Iterable<RenditionSelectedClause>> captor = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<RenditionSelectedClause>> captor = ArgumentCaptor.captor();
         verify(snapshots).saveAll(captor.capture());
         RenditionSelectedClause snapshot = captor.getValue().iterator().next();
         assertEquals("tenant-a", snapshot.getTenantId());

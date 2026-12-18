@@ -29,6 +29,7 @@ import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.drools.DroolsSessionFactory;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -84,7 +85,7 @@ class PricingMarginExecutionTest {
     private final AtomicReference<Long> seatVersion = new AtomicReference<>(1L);
     private final AtomicReference<ProductType> seatType = new AtomicReference<>(ProductType.SAAS_SEAT_NAMED);
 
-    private final CostBasisLookup fakeLookup = (product, effectiveOn, pricedOn) -> {
+    private final CostBasisLookup fakeLookup = (product, _, _) -> {
         lookups.incrementAndGet();
         if (!"PROD-SEAT".equals(product)) {
             return Optional.empty();
@@ -258,7 +259,7 @@ class PricingMarginExecutionTest {
     @Test
     @DisplayName("missing cost: no margin anywhere (never 40.0), DEAL_DESK, reason names the product, trace records why")
     void missingCostFailsClosed() throws Exception {
-        PricingResult result = execute(service(MarginSource.COST_BASIS, (p, effectiveOn, pricedOn) -> Optional.empty(), CLOCK),
+        PricingResult result = execute(service(MarginSource.COST_BASIS, (_, _, _) -> Optional.empty(), CLOCK),
                 "ramp/ac-02-quantity-named-seat.json");
 
         assertThat(result.getFinancialMetrics().getEstimatedMarginPct()).isNull();
@@ -302,7 +303,7 @@ class PricingMarginExecutionTest {
         LineMargin margin = (LineMargin) outOfScope.getLineResults().getFirst().getMetadata().get("margin");
         assertThat(margin.getMarginFraction()).isEqualByComparingTo("0.0250");
         assertThat(outOfScope.getFinancialMetrics().getMarginFraction()).isEqualByComparingTo("0.0250");
-        assertThat((Map<String, Object>) outOfScope.getLineResults().getFirst().getMetadata().get("marginFloor"))
+        assertThat(outOfScope.getLineResults().getFirst().getMetadata().get("marginFloor")).asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
                 .containsEntry("productType", "ONPREM_PERPETUAL").containsEntry("floorApplies", false);
 
         audits.clear();
@@ -324,7 +325,7 @@ class PricingMarginExecutionTest {
         assertThat(hardware.getExplanationCodes()).noneMatch(code -> code.startsWith("MARGIN_"));
         LineMargin margin = (LineMargin) hardware.getLineResults().getFirst().getMetadata().get("margin");
         assertThat(margin.getMarginFraction()).isEqualByComparingTo("0.2000");
-        assertThat((Map<String, Object>) hardware.getLineResults().getFirst().getMetadata().get("marginFloor"))
+        assertThat(hardware.getLineResults().getFirst().getMetadata().get("marginFloor")).asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
                 .containsEntry("productType", "HARDWARE").containsEntry("floorApplies", false);
     }
 
@@ -558,7 +559,7 @@ class PricingMarginExecutionTest {
         Map<String, ProductEntryResolveDto> entries = new HashMap<>();
         JsonNode entriesNode = stubs.get("priceBookEntries");
         if (entriesNode != null) {
-            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 entries.put(field.getKey(), ProductEntryResolveDto.builder()
@@ -590,7 +591,7 @@ class PricingMarginExecutionTest {
         Map<String, ProductEntryResolveDto> entries = new HashMap<>();
         JsonNode entriesNode = stubs.get("priceBookEntries");
         if (entriesNode != null && entriesNode.isObject()) {
-            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.fields();
+            Iterator<Map.Entry<String, JsonNode>> fields = entriesNode.properties().iterator();
             while (fields.hasNext()) {
                 Map.Entry<String, JsonNode> field = fields.next();
                 JsonNode value = field.getValue();
@@ -640,7 +641,7 @@ class PricingMarginExecutionTest {
     private static void normalizeNumbers(JsonNode node) {
         if (node instanceof ObjectNode objectNode) {
             List<Map.Entry<String, JsonNode>> entries = new ArrayList<>();
-            objectNode.fields().forEachRemaining(entries::add);
+            objectNode.properties().forEach(entries::add);
             for (Map.Entry<String, JsonNode> entry : entries) {
                 if (entry.getValue().isNumber()) {
                     objectNode.set(entry.getKey(), MAPPER.getNodeFactory().numberNode(entry.getValue().decimalValue()));

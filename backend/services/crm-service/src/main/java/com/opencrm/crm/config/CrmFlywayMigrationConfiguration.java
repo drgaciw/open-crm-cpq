@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Set;
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.MigrationState;
 import org.flywaydb.core.api.MigrationVersion;
 import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
@@ -43,14 +42,14 @@ public class CrmFlywayMigrationConfiguration {
         var ignored = Arrays.stream(migrationInfo)
                 .filter(info -> info.getState() == MigrationState.IGNORED)
                 .toList();
-        if (ignored.stream().map(MigrationInfo::getVersion).anyMatch(v -> !LATE_MIGRATIONS.contains(v))) {
+        if (ignored.stream().map(item -> item.getVersion()).anyMatch(v -> !LATE_MIGRATIONS.contains(v))) {
             throw new IllegalStateException("Unexpected ignored CRM migration; refusing out-of-order recovery: "
-                    + ignored.stream().map(MigrationInfo::getVersion).toList());
+                    + ignored.stream().map(item -> item.getVersion()).toList());
         }
         if (!ignored.isEmpty()) {
             // Limit the recovery to the latest ignored migration; respect an operator's
             // lower target and retain ordinary validation for all later migrations.
-            MigrationVersion recoveryTarget = ignored.stream().map(MigrationInfo::getVersion)
+            MigrationVersion recoveryTarget = ignored.stream().map(item -> item.getVersion())
                     .max(Comparator.naturalOrder()).orElseThrow();
             Flyway.configure().configuration(flyway.getConfiguration())
                     .outOfOrder(true).validateOnMigrate(true).target(recoveryTarget).load().migrate();

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -32,12 +32,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("policy exception persistence")
 class PolicyExceptionPersistenceIntegrationTest {
 
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
     private JdbcTemplate jdbc;
 
     @BeforeAll
     static void database() {
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres = new PostgreSQLContainer("postgres:16-alpine");
         postgres.start();
     }
 
@@ -106,7 +106,7 @@ class PolicyExceptionPersistenceIntegrationTest {
                 SELECT quote_id, quote_version, policy_id, tenant_id, expires_at
                 FROM policy_exceptions
                 WHERE quote_id = ? AND quote_version = ? AND tenant_id = ? AND is_deleted = FALSE
-                """, (rs, row) -> new PolicyExceptionGrant(
+                """, (rs, _) -> new PolicyExceptionGrant(
                 rs.getString("quote_id"),
                 rs.getLong("quote_version"),
                 rs.getLong("policy_id"),

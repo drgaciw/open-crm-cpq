@@ -51,7 +51,7 @@ public class AmendmentChainVerifier {
         Objects.requireNonNull(documentId, "documentId");
         Objects.requireNonNull(events, "events");
         List<AmendmentDocumentEvent> ordered = new ArrayList<>(events);
-        ordered.sort(Comparator.comparing(AmendmentDocumentEvent::getSeqNo));
+        ordered.sort(Comparator.comparing((AmendmentDocumentEvent amendmentDocumentEvent) -> amendmentDocumentEvent.getSeqNo()));
         long expected = 1;
         String previousContent = null;
         for (AmendmentDocumentEvent event : ordered) {

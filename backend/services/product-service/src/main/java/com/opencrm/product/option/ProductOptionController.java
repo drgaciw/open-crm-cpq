@@ -11,14 +11,14 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/product-options")
+@RequestMapping("/api/v1/product-options/groups")
 @RequiredArgsConstructor
 @Tag(name = "Product Options", description = "Product option group and option management")
 public class ProductOptionController {
 
     private final ProductOptionService optionService;
 
-    @PostMapping("/groups")
+    @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create an option group")
     public ApiResponse<ProductOptionGroupDto> createGroup(@Valid @RequestBody OptionGroupCreateRequest request) {
@@ -26,21 +26,21 @@ public class ProductOptionController {
         return ApiResponse.success(group, "Option group created successfully");
     }
 
-    @GetMapping("/groups/{id}")
+    @GetMapping("/{id}")
     @Operation(summary = "Get option group by ID")
     public ApiResponse<ProductOptionGroupDto> getGroup(@PathVariable Long id) {
         ProductOptionGroupDto group = optionService.getGroupById(id);
         return ApiResponse.success(group);
     }
 
-    @GetMapping("/groups/product/{productId}")
+    @GetMapping("/product/{productId}")
     @Operation(summary = "Get option groups by product ID")
     public ApiResponse<List<ProductOptionGroupDto>> getGroupsByProduct(@PathVariable Long productId) {
         List<ProductOptionGroupDto> groups = optionService.getGroupsByProductId(productId);
         return ApiResponse.success(groups);
     }
 
-    @PostMapping("/groups/{groupId}/options")
+    @PostMapping("/{groupId}/options")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Add option to a group")
     public ApiResponse<ProductOptionGroupDto> addOption(
@@ -50,7 +50,7 @@ public class ProductOptionController {
         return ApiResponse.success(group, "Option added successfully");
     }
 
-    @DeleteMapping("/groups/{id}")
+    @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Delete an option group")
     public void deleteGroup(@PathVariable Long id) {

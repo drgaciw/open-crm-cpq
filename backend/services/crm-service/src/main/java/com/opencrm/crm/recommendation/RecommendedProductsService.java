@@ -63,7 +63,7 @@ public class RecommendedProductsService {
         ScopedEligibilityDecision.EligibilityScope effectiveScope = effectiveScope(scope, organization);
 
         List<String> catalogIds = AdvisoryProductCatalog.PRODUCTS.stream()
-                .map(AdvisoryProductCatalog.Product::productId)
+                .map(product -> product.productId())
                 .toList();
         ScopedEligibilityDecision.ScopedEligibilityResult gateResult =
                 evaluateFailClosed(subject, effectiveScope, catalogIds);
@@ -125,8 +125,8 @@ public class RecommendedProductsService {
                 eligibleRanked.add(item);
             }
         }
-        eligibleRanked.sort(Comparator.comparing(RecommendedProductDto::confidence).reversed()
-                .thenComparing(RecommendedProductDto::productId));
+        eligibleRanked.sort(Comparator.comparing((RecommendedProductDto product) -> product.confidence()).reversed()
+                .thenComparing(product -> product.productId()));
         return ScopedRecommendationResult.verified(gateResult.eligibilityRevision(), eligibleRanked);
     }
 

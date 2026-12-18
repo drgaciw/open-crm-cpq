@@ -20,7 +20,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -32,7 +32,6 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -160,10 +159,10 @@ class DealRegistrationIntegrationTest extends BaseIntegrationTest {
         assertThat(rollbackSql).doesNotContainIgnoringCase("CASCADE");
         assertThat(rollbackSql).doesNotContainIgnoringCase("SET search_path");
 
-        try (PostgreSQLContainer<?> isolatedDb = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("opencrm_v28")
+        try (PostgreSQLContainer isolatedDb = new PostgreSQLContainer("postgres:16-alpine")) {
+            isolatedDb.withDatabaseName("opencrm_v28")
                 .withUsername("test")
-                .withPassword("test")) {
+                .withPassword("test");
             isolatedDb.start();
             String rawUrl = isolatedDb.getJdbcUrl();
             String jdbcUrlWithSchema = rawUrl + (rawUrl.contains("?") ? "&" : "?") + "currentSchema=crm";

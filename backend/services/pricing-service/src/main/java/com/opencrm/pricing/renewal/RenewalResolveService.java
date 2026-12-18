@@ -37,7 +37,8 @@ public class RenewalResolveService {
             PriceBookAsOfClient client = priceBookAsOfClient == null ? null : priceBookAsOfClient.getIfAvailable();
             RenewalUpliftResult result = resolver.resolve(request.toUpliftRequest(), client);
             if (result.resolution() != RenewalUpliftResolution.PRICED
-                    && result.resolution() != RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT) {
+                    && result.resolution() != RenewalUpliftResolution.PRICE_PROTECTION_CONFLICT
+                    && result.resolution() != RenewalUpliftResolution.START_FROM_SCRATCH) {
                 throw new BusinessException(
                         "Renewal price is unresolved",
                         HttpStatus.UNPROCESSABLE_CONTENT,
@@ -61,6 +62,10 @@ public class RenewalResolveService {
             return;
         }
         for (RenewalResolveRung rung : request.rungs()) {
+            if (rung == null) {
+                throw new BusinessException("Renewal rung must not be null",
+                        HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_ERROR");
+            }
             BigDecimal percent = rung.upliftPercentPoints();
             if (percent != null && (percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0)) {
                 throw new BusinessException(

@@ -127,7 +127,7 @@ class PricingRoleSecurityTest {
     static class ProbeApp {
         @Bean
         RouterFunction<ServerResponse> catchAllProbe() {
-            return RouterFunctions.route(RequestPredicates.all(), request -> ServerResponse.ok().body("ok"));
+            return RouterFunctions.route(RequestPredicates.all(), _ -> ServerResponse.ok().body("ok"));
         }
     }
 
@@ -158,7 +158,7 @@ class PricingRoleSecurityTest {
     }
 
     private static List<Route> all() {
-        return Stream.of(EXECUTION, CUSTOMER_READS, RULE_READS, ADMIN_WRITES).flatMap(List::stream).toList();
+        return Stream.of(EXECUTION, CUSTOMER_READS, RULE_READS, ADMIN_WRITES).flatMap(list -> list.stream()).toList();
     }
 
     @Test
@@ -199,6 +199,21 @@ class PricingRoleSecurityTest {
             expect(RULE_READS, TestTokens.user("bob", role).bearer(), 200, role);
         }
         expect(RULE_READS, TestTokens.service("quote-service", "Internal.Invoke").bearer(), 403, "service");
+    }
+
+    @Test
+    void managedWorkflowPrecedesGenericAdminOnlyRuleSetWrites() throws Exception {
+        String path = "/api/v1/rule-sets/managed";
+        var routes = List.of(r(HttpMethod.GET, path), r(HttpMethod.POST, path),
+                r(HttpMethod.POST, path + "/1/compare"), r(HttpMethod.POST, path + "/1/submit"),
+                r(HttpMethod.POST, path + "/1/approve"), r(HttpMethod.POST, path + "/1/publish"));
+        for (String role : List.of("DealDesk", "CFO", "Admin")) {
+            // The HTTP chain admits managers. The registry then enforces action, authorship and separation.
+            expect(routes, TestTokens.user("manager", role).bearer(), 200, role);
+        }
+        for (String role : List.of("CPQ.User", "SalesVP")) {
+            expect(routes, TestTokens.user("seller", role).bearer(), 403, role);
+        }
     }
 
     @Test

@@ -89,7 +89,7 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult result = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of("color", "blue"));
 
         assertThat(result.isValid()).isFalse();
@@ -110,7 +110,7 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult result = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of("color", "red"));
 
         assertThat(result.isValid()).isTrue();
@@ -130,7 +130,7 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult result = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of("color", "green"));
 
         assertThat(result.isValid()).isFalse();
@@ -151,7 +151,7 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult result = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of("color", "blue"));
 
         assertThat(result.isValid()).isTrue();
@@ -171,7 +171,7 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult result = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of("size", "L"));
 
         assertThat(result.isValid()).isFalse();
@@ -192,15 +192,15 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult emptyAttrs = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of());
         ConfigurationValidationResult nullAttrs = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 null);
         ConfigurationValidationResult twoArg = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule));
+                _ -> List.of(rule));
 
         assertThat(emptyAttrs.isValid()).isTrue();
         assertThat(nullAttrs.isValid()).isTrue();
@@ -221,7 +221,7 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult result = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of("color", "red"));
 
         assertThat(result.isValid()).isFalse();
@@ -242,7 +242,7 @@ class ProductRuleEvaluationCoreTest {
 
         ConfigurationValidationResult result = ProductRuleEvaluationCore.evaluate(
                 List.of(10L),
-                id -> List.of(rule),
+                _ -> List.of(rule),
                 Map.of("color", "blue"));
 
         assertThat(result.isValid()).isFalse();

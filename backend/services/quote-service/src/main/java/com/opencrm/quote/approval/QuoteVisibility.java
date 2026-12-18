@@ -69,7 +69,7 @@ public final class QuoteVisibility {
     /** The same rule as a list filter. Matches every row when the caller is not scoped. */
     public static Specification<Quote> visibleToCaller() {
         ApprovalAccess.Scope scope = ApprovalAccess.current();
-        return (root, query, cb) -> {
+        return (root, _, cb) -> {
             if (!scope.enforced()) {
                 return cb.conjunction();
             }

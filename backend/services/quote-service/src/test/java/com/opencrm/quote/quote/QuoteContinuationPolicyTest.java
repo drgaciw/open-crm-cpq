@@ -13,8 +13,8 @@ class QuoteContinuationPolicyTest {
     @Test void month19ExpansionUsesRemainingSixThenTwelveMonths() {
         var plan = QuoteContinuationPolicy.plan(request(QuoteContinuationRequest.Operation.EXPANSION, LocalDate.of(2028,7,1),20), schedule());
         assertThat(plan.termMonths()).isEqualTo(18);
-        assertThat(plan.periods()).extracting(QuoteContinuationPolicy.Period::months).containsExactly(6,12);
-        assertThat(plan.periods()).extracting(QuoteContinuationPolicy.Period::unitPrice).containsExactly(new BigDecimal("45"),new BigDecimal("50"));
+        assertThat(plan.periods()).extracting(period -> period.months()).containsExactly(6,12);
+        assertThat(plan.periods()).extracting(period -> period.unitPrice()).containsExactly(new BigDecimal("45"),new BigDecimal("50"));
         assertThat(plan.tcv()).isEqualByComparingTo("17400");
     }
     @Test void amendmentQuantityIsReplacementTotalRatherThanDelta() {

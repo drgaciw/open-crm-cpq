@@ -44,10 +44,10 @@ class RampExtensionSaveTest {
     @Test void savesTermAndScheduleTogetherAndReturnsFlushedVersion() {
         when(lines.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(line));
         when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(7L)).thenReturn(List.of(line));
-        when(quotes.saveAndFlush(quote)).thenAnswer(call -> { quote.setVersion(4L); return quote; });
+        when(quotes.saveAndFlush(quote)).thenAnswer(_ -> { quote.setVersion(4L); return quote; });
         RampScheduleDto saved = service.extend(7L, request());
         assertThat(quote.getDurationInMonths()).isEqualTo(24);
-        assertThat(line.getRampSteps()).extracting(QuoteRampStep::getStartMonth).containsExactly(1, 13);
+        assertThat(line.getRampSteps()).extracting(step -> step.getStartMonth()).containsExactly(1, 13);
         assertThat(line.getNotes()).isEqualTo("preserve me");
         assertThat(saved.getDurationInMonths()).isEqualTo(24);
         assertThat(saved.getQuoteVersion()).isEqualTo(4L);
@@ -151,7 +151,7 @@ class RampExtensionSaveTest {
     @Test void resultCarriesServerStatusAfterApprovalInvalidation() {
         quote.setStatus(QuoteStatus.PENDING_APPROVAL);
         quote.setPricingWaterfallJson("{\"pricingFingerprint\":\"bound\"}");
-        doAnswer(call -> { quote.setStatus(QuoteStatus.DRAFT); return null; })
+        doAnswer(_ -> { quote.setStatus(QuoteStatus.DRAFT); return null; })
                 .when(guard).invalidateOnEdit(eq(quote), any());
         when(lines.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(line));
         when(lines.findByQuoteIdAndDeletedFalseOrderBySortOrderAsc(7L)).thenReturn(List.of(line));

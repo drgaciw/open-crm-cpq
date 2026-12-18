@@ -27,7 +27,7 @@ public record AuthorityComparisonSnapshot(
     /** Comma-separated canonical route tiers for append-only decision-record persistence. */
     public String formattedActualRouteTiers() {
         return actualRouteTiers.stream()
-                .map(Enum::name)
+                .map(item -> item.name())
                 .collect(Collectors.joining(","));
     }
 }

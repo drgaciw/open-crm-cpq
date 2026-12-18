@@ -19,7 +19,7 @@ public final class RecordOwner {
         }
         return SecurityUtils.getCurrentCaller()
                 .filter(Caller.User.class::isInstance)
-                .map(Caller::actorId)
+                .map(item -> item.actorId())
                 .orElse(requestedOwnerId);
     }
 }

@@ -29,7 +29,7 @@ public class HybridRuleEnginePort implements RuleEnginePort {
     public RuleExecutionResult execute(RuleExecutionRequest request) {
         RuleExecutionContext context = request.getContext();
         Map<RulesEngineType, RulesEngine> engineByType = engines.stream()
-                .collect(Collectors.toMap(RulesEngine::getEngineType, Function.identity()));
+                .collect(Collectors.toMap(rulesEngine -> rulesEngine.getEngineType(), Function.identity()));
         Map<RulesEngineType, List<RuleDefinition>> rulesByEngine = groupRules(request.getRules());
 
         RuleExecutionResult combined = RuleExecutionResult.builder()
@@ -77,11 +77,11 @@ public class HybridRuleEnginePort implements RuleEnginePort {
         Map<RulesEngineType, List<RuleDefinition>> rulesByEngine = new EnumMap<>(RulesEngineType.class);
         for (RuleDefinition rule : rules) {
             RulesEngineType engineType = RulesEngineType.valueOf(rule.getEngineType());
-            rulesByEngine.computeIfAbsent(engineType, ignored -> new ArrayList<>()).add(rule);
+            rulesByEngine.computeIfAbsent(engineType, _ -> new ArrayList<>()).add(rule);
         }
         rulesByEngine.values().forEach(engineRules -> engineRules.sort(
-                Comparator.comparingInt(RuleDefinition::getPriority)
-                        .thenComparing(RuleDefinition::getId)
+                Comparator.comparingInt((RuleDefinition ruleDefinition) -> ruleDefinition.getPriority())
+                        .thenComparing(ruleDefinition -> ruleDefinition.getId())
         ));
         return rulesByEngine;
     }

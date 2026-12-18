@@ -21,7 +21,6 @@ import org.mockito.quality.Strictness;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -84,7 +83,7 @@ class SubscriptionTenantProvenanceTest {
         assertThat(column.updatable()).isFalse();
         assertThat(field.getType()).isEqualTo(UUID.class);
 
-        assertThat(Arrays.stream(Subscription.class.getMethods()).map(Method::getName))
+        assertThat(Arrays.stream(Subscription.class.getMethods()).map(method -> method.getName()))
                 .doesNotContain("setTenantId");
 
         String source = Files.readString(
@@ -97,7 +96,7 @@ class SubscriptionTenantProvenanceTest {
     @DisplayName("AC8: SubscriptionDto has no tenantId (FE held; never from a request body)")
     void dtoExposesNoTenantField() {
         assertThat(Arrays.stream(SubscriptionDto.class.getDeclaredFields())
-                .map(Field::getName)
+                .map(item -> item.getName())
                 .collect(Collectors.toSet())).doesNotContain("tenantId");
     }
 

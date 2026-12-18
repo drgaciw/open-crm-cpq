@@ -29,7 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -63,7 +63,7 @@ class ChangeOrderAndDeliveryAuditIntegrationTest {
     private static final Path ROLLBACK_V1_7 = Path.of("src/main/resources/db/rollback/V1_7__drop_change_orders_and_delivery_audit.sql");
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -89,7 +89,7 @@ class ChangeOrderAndDeliveryAuditIntegrationTest {
         String rollbackV17Sql = Files.readString(ROLLBACK_V1_7);
         assertThat(rollbackV17Sql.toUpperCase()).doesNotContain("CASCADE");
 
-        try (var isolated = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var isolated = new PostgreSQLContainer("postgres:16-alpine")) {
             isolated.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(isolated.getJdbcUrl(), isolated.getUsername(), isolated.getPassword())
@@ -197,7 +197,7 @@ class ChangeOrderAndDeliveryAuditIntegrationTest {
         assertThat(eval.transitionedNow()).isTrue();
 
         List<DeliveryAuditEntry> audit = deliveryAuditService.listOrderAudit(tenant, orderId);
-        assertThat(audit).extracting(DeliveryAuditEntry::milestone)
+        assertThat(audit).extracting(deliveryAuditEntry -> deliveryAuditEntry.milestone())
                 .containsExactly(DeliveryMilestone.IN_FLIGHT_REVISED, DeliveryMilestone.ORDER_FULFILLED);
 
         // Append-only trigger rejects UPDATE / DELETE on orders.delivery_audit_entries
@@ -215,7 +215,7 @@ class ChangeOrderAndDeliveryAuditIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT state FROM orders.order_lines WHERE id = ?", String.class, linePostPnrId))
                 .isEqualTo("DELIVERED");
         assertThat(deliveryAuditService.listOrderAudit(tenant, changeOrder.id()))
-                .extracting(DeliveryAuditEntry::milestone)
+                .extracting(deliveryAuditEntry -> deliveryAuditEntry.milestone())
                 .containsExactly(DeliveryMilestone.CHANGE_ORDER_CREATED);
     }
 

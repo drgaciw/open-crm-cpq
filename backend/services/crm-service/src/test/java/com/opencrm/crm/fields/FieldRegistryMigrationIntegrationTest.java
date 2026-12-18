@@ -14,7 +14,7 @@ import org.postgresql.ds.PGSimpleDataSource;
 import org.springframework.boot.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -79,7 +79,7 @@ class FieldRegistryMigrationIntegrationTest {
 
     @Test
     void migrationAppliesOnACleanDatabaseAndValidatesTheEntityModel() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway flyway = flyway(database);
             assertThat(flyway.info().applied()).isEmpty();
@@ -109,7 +109,7 @@ class FieldRegistryMigrationIntegrationTest {
 
     @Test
     void upgradesOfficialV21AndPreservesCrmRecordsAndValidRegistryValues() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway latest = flyway(database);
             Flyway.configure().configuration(latest.getConfiguration()).target("20").load().migrate();
@@ -160,7 +160,7 @@ class FieldRegistryMigrationIntegrationTest {
 
     @Test
     void refusesToMigrateInvalidV21RowsAndLeavesDataAndHistoryIntact() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway latest = flyway(database);
             Flyway.configure().configuration(latest.getConfiguration()).target("21").load().migrate();
@@ -410,7 +410,7 @@ class FieldRegistryMigrationIntegrationTest {
         return new String(chars);
     }
 
-    private static Set<String> validatedEntityNames(PostgreSQLContainer<?> database) throws ClassNotFoundException {
+    private static Set<String> validatedEntityNames(PostgreSQLContainer database) throws ClassNotFoundException {
         StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
                 .applySetting("hibernate.connection.url", database.getJdbcUrl())
                 .applySetting("hibernate.connection.username", database.getUsername())
@@ -586,7 +586,7 @@ class FieldRegistryMigrationIntegrationTest {
         columns.put(table + "." + name, new Column("timestamp with time zone", null, null, null, nullable));
     }
 
-    private static Flyway flyway(PostgreSQLContainer<?> database) {
+    private static Flyway flyway(PostgreSQLContainer database) {
         return Flyway.configure()
                 .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
                 .schemas("crm")
@@ -595,7 +595,7 @@ class FieldRegistryMigrationIntegrationTest {
                 .load();
     }
 
-    private static Connection jdbc(PostgreSQLContainer<?> database) throws SQLException {
+    private static Connection jdbc(PostgreSQLContainer database) throws SQLException {
         var dataSource = new PGSimpleDataSource();
         dataSource.setUrl(database.getJdbcUrl());
         dataSource.setUser(database.getUsername());

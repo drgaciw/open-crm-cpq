@@ -9,6 +9,7 @@ import com.opencrm.approval.controller.InternalApprovalVerificationController;
 import com.opencrm.approval.controller.PolicyExceptionController;
 import com.opencrm.approval.inbox.DecisionInboxController;
 import com.opencrm.approval.inbox.DecisionInboxService;
+import com.opencrm.approval.pooling.PoolApprovalController;
 import com.opencrm.approval.service.ApprovalHistoryService;
 import com.opencrm.approval.service.ApprovalMatrixService;
 import com.opencrm.approval.service.ApprovalRefVerificationService;
@@ -54,6 +55,7 @@ import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * DRG-960 route-drift guard. The route inventory comes from {@link RequestMappingHandlerMapping#getHandlerMethods()}
@@ -65,7 +67,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @WebAppConfiguration
 @ContextConfiguration(classes = ApprovalRoutingRouteInventoryTest.App.class,
         initializers = ConfigDataApplicationContextInitializer.class)
-@TestPropertySource(properties = "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER)
+@TestPropertySource(properties = {"opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
+        "opencrm.approvals.submitters.client-ids=quote-service"})
 @DisplayName("approval-routing route inventory")
 class ApprovalRoutingRouteInventoryTest {
 
@@ -74,7 +77,7 @@ class ApprovalRoutingRouteInventoryTest {
     @Import({TestJwtDecoderConfiguration.class, ApprovalController.class, ApprovalMatrixController.class,
             CommercialPolicyController.class, PolicyExceptionController.class,
             InternalApprovalVerificationController.class, ApprovalAnalyticsController.class,
-            DecisionInboxController.class})
+            DecisionInboxController.class, PoolApprovalController.class})
     @ComponentScan(basePackages = "com.opencrm.approval", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*SecurityConfiguration"))
     static class App {
@@ -132,6 +135,19 @@ class ApprovalRoutingRouteInventoryTest {
         } catch (jakarta.servlet.ServletException ex) {
             return -1;
         }
+    }
+
+    @Test
+    void allowlistedQuoteAppReceivesTheRankedPoolDecision() throws Exception {
+        mvc.perform(MockMvcRequestBuilders.post("/api/v1/approvals/internal/pool-evaluation")
+                        .header(HttpHeaders.AUTHORIZATION, TestTokens.service("quote-service", "Internal.Invoke").bearer())
+                        .contentType("application/json").content("""
+                        {"pricingState":"PENDING","pricingTier":"CFO","reasons":["MARGIN_GUIDANCE_BREACH"]}
+                        """))
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.verdict").value("REQUIRES_APPROVAL"))
+                .andExpect(jsonPath("$.data.requiredTiers[0]").value("DEAL_DESK"))
+                .andExpect(jsonPath("$.data.requiredTiers[1]").value("CFO"));
     }
 
     @Test

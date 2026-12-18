@@ -106,7 +106,7 @@ class ContractPrecedenceServiceTest {
 
         ArgumentCaptor<AppendAuditEntryCommand> auditCaptor = ArgumentCaptor.forClass(AppendAuditEntryCommand.class);
         verify(auditTrailService, times(2)).append(auditCaptor.capture());
-        assertThat(auditCaptor.getAllValues()).extracting(AppendAuditEntryCommand::action)
+        assertThat(auditCaptor.getAllValues()).extracting(appendAuditEntryCommand -> appendAuditEntryCommand.action())
                 .containsExactly("PRECEDENCE_ESTABLISHED", "PRECEDENCE_TRANSFERRED");
     }
 

@@ -27,7 +27,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -45,7 +45,6 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -99,11 +98,11 @@ class MailboxSyncAutoCaptureIntegrationTest extends BaseIntegrationTest {
         assertThat(rollbackSql).doesNotContainIgnoringCase("CASCADE");
         assertThat(rollbackSql).doesNotContainIgnoringCase("SET search_path");
 
-        try (PostgreSQLContainer<?> isolatedDb = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("opencrm_v30_test")
+        try (PostgreSQLContainer isolatedDb = new PostgreSQLContainer("postgres:16-alpine")) {
+            isolatedDb.withDatabaseName("opencrm_v30_test")
                 .withUsername("test")
                 .withPassword("test")
-                .withInitScript("db/init-test.sql")) {
+                .withInitScript("db/init-test.sql");
             isolatedDb.start();
 
             Flyway initialFlyway = Flyway.configure()
@@ -181,7 +180,7 @@ class MailboxSyncAutoCaptureIntegrationTest extends BaseIntegrationTest {
         contactConsentService.record(consentedContact.getId(), FixtureTenants.A,
                 new RecordConsentRequest(MailboxSyncService.CONSENT_PURPOSE_EMAIL_PROCESSING, "web_form"));
 
-        ContactDto unconsentedContact = contactService.create(ContactCreateRequest.builder()
+        contactService.create(ContactCreateRequest.builder()
                 .firstName("NoConsent")
                 .lastName("Buyer")
                 .email("noconsent@other-biz.example")

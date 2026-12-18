@@ -111,6 +111,36 @@ class RampScheduleServiceTest {
         assertThat(json.valueToTree(publicSchedule).has("canonicalCustomerAccountId")).isFalse();
     }
 
+    @Test void internalScheduleCarriesOnlyPersistedPeriodPricingEvidence() {
+        when(subscriptions.findBySubscriptionNumberAndDeletedFalse("SUB-RAMP")).thenReturn(Optional.of(subscription));
+        var earlier = period(1, "2027-01-01", "2027-12-31", "100");
+        var exit = period(2, "2028-01-01", "2029-12-31", "80");
+        exit.setQuantity(new BigDecimal("2.5000"));
+        exit.setNetUnitPrice(new BigDecimal("32.0000"));
+        exit.setDiscountRate(new BigDecimal("0.20123456"));
+        exit.setExplanationCodes(List.of("RENEWAL_UPLIFT_APPLIED"));
+        exit.setEffectiveEndDate(LocalDate.of(2029, 11, 30));
+        when(periods.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(42L))
+                .thenReturn(List.of(earlier, exit));
+        var json = new ObjectMapper().findAndRegisterModules()
+                .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        var internal = json.valueToTree(service.internalByNumber("SUB-RAMP", null)).at("/lines/0/periods");
+        assertThat(internal.get(0).has("discountRate")).isFalse();
+        assertThat(internal.get(1).path("discountRate").decimalValue()).isEqualByComparingTo("0.20123456");
+        assertThat(internal.get(0).has("explanationCodes")).isFalse();
+        assertThat(internal.get(1).at("/explanationCodes/0").asText()).isEqualTo("RENEWAL_UPLIFT_APPLIED");
+        assertThat(internal.get(1).path("quantity").decimalValue()).isEqualByComparingTo("2.5");
+        assertThat(internal.get(1).path("startDate").asText()).isEqualTo("2028-01-01");
+        assertThat(internal.get(1).path("endDate").asText()).isEqualTo("2029-11-30");
+        assertThat(internal.get(1).path("contractedEndDate").asText()).isEqualTo("2029-12-31");
+        when(subscriptions.findById(42L)).thenReturn(Optional.of(subscription));
+        for (var schedule : List.of(service.byNumber("SUB-RAMP", null), service.byId(42L, null))) {
+            var publicPeriod = json.valueToTree(schedule).at("/lines/0/periods/1");
+            assertThat(publicPeriod.has("discountRate")).isFalse();
+            assertThat(publicPeriod.has("explanationCodes")).isFalse();
+        }
+    }
+
     @Test void unknownOrDeletedSubscriptionIsNotExposed() {
         when(subscriptions.findById(42L)).thenReturn(Optional.of(subscription));
         subscription.setDeleted(true);

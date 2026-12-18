@@ -52,7 +52,7 @@ public final class OpenCrmJwtDecoders {
             }
             log.error("opencrm.security.jwt.issuer-uri is not set: every bearer token will be rejected. "
                     + "Configure the tenant issuer, or use opencrm.security.mode=dev locally (ADR-016).");
-            return token -> {
+            return _ -> {
                 throw new BadJwtException("No token issuer is configured (opencrm.security.jwt.issuer-uri)");
             };
         }

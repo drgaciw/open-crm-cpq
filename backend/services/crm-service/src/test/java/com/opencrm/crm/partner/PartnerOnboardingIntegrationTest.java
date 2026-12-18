@@ -21,7 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -130,10 +130,10 @@ class PartnerOnboardingIntegrationTest extends BaseIntegrationTest {
         assertThat(rollbackSql).doesNotContainIgnoringCase("CASCADE");
         assertThat(rollbackSql).doesNotContainIgnoringCase("SET search_path");
 
-        try (PostgreSQLContainer<?> isolatedDb = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("opencrm_v31")
+        try (PostgreSQLContainer isolatedDb = new PostgreSQLContainer("postgres:16-alpine")) {
+            isolatedDb.withDatabaseName("opencrm_v31")
                 .withUsername("test")
-                .withPassword("test")) {
+                .withPassword("test");
             isolatedDb.start();
             String rawUrl = isolatedDb.getJdbcUrl();
             String jdbcUrlWithSchema = rawUrl + (rawUrl.contains("?") ? "&" : "?") + "currentSchema=crm";

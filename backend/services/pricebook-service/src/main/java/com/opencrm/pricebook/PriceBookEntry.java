@@ -21,6 +21,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class PriceBookEntry extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4689179980376070857L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "price_book_id", nullable = false, updatable = false)

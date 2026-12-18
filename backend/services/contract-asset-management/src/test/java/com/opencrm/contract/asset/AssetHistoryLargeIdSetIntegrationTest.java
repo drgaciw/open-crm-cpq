@@ -9,7 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -34,8 +34,11 @@ class AssetHistoryLargeIdSetIntegrationTest {
     private static final int ID_COUNT = 70_000;
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -74,9 +77,9 @@ class AssetHistoryLargeIdSetIntegrationTest {
         List<AssetHistoryEntry> account = store.findByAccountIdAndAssetIdIn(ACCOUNT, ids);
         List<AssetHistoryEntry> superseded = store.findByEventTypeAndAssetIdIn(AssetHistoryKind.SUPERSEDED, ids);
 
-        assertThat(account).extracting(AssetHistoryEntry::getEventId)
+        assertThat(account).extracting(entry -> entry.getEventId())
                 .containsExactly("e-first", "e-middle-2", "e-middle-1", "e-last");
-        assertThat(superseded).extracting(AssetHistoryEntry::getEventId)
+        assertThat(superseded).extracting(entry -> entry.getEventId())
                 .containsExactly("e-first", "e-middle-2", "e-middle-1", "e-last");
     }
 

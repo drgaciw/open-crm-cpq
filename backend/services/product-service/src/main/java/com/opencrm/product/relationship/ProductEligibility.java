@@ -27,6 +27,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductEligibility extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -7578743165377228700L;
 
     @Column(name = "tenant_id", length = 128, updatable = false)
     private String tenantId;

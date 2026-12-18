@@ -60,7 +60,7 @@ final class QuoteAcceptedCrmMessageFactory {
                         .notes(quote.getNotes())
                         .build())
                 .lineItems(lineItems.stream()
-                        .sorted(Comparator.comparingInt(QuoteLineItem::getSortOrder))
+                        .sorted(Comparator.comparingInt((QuoteLineItem line) -> line.getSortOrder()))
                         .map(QuoteAcceptedCrmMessageFactory::lineItemSnapshot)
                         .toList())
                 .build();

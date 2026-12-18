@@ -66,8 +66,8 @@ class AssetSupersedeChainTest {
 
         SupersedeChainDto defaults = api.supersedeChain(B, null).getData();
         assertThat(defaults.getDirection()).isEqualTo("both");
-        assertThat(defaults.getPredecessors()).extracting(SupersedeHopDto::getAssetId).containsExactly(A);
-        assertThat(defaults.getSuccessors()).extracting(SupersedeHopDto::getAssetId).containsExactly(C);
+        assertThat(defaults.getPredecessors()).extracting(supersedeHop -> supersedeHop.getAssetId()).containsExactly(A);
+        assertThat(defaults.getSuccessors()).extracting(supersedeHop -> supersedeHop.getAssetId()).containsExactly(C);
     }
 
     private static List<Tuple> hops(List<SupersedeHopDto> hops) {

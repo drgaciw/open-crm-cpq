@@ -34,6 +34,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class DealBuyingRole extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -6209859957292447756L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "deal_id", nullable = false)

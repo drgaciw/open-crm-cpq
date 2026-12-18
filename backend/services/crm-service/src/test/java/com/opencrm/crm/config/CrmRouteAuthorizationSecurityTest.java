@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.context.annotation.Bean;
@@ -177,7 +176,7 @@ class CrmRouteAuthorizationSecurityTest {
     static class ProbeApp {
         @Bean
         RouterFunction<ServerResponse> catchAllProbe() {
-            return RouterFunctions.route(RequestPredicates.all(), request -> ServerResponse.ok().body("ok"));
+            return RouterFunctions.route(RequestPredicates.all(), _ -> ServerResponse.ok().body("ok"));
         }
     }
 
@@ -208,7 +207,7 @@ class CrmRouteAuthorizationSecurityTest {
     }
 
     private static List<Route> all() {
-        return Stream.of(COMMERCIAL_ROUTES, ADMIN_ROUTES).flatMap(List::stream).toList();
+        return Stream.of(COMMERCIAL_ROUTES, ADMIN_ROUTES).flatMap(list -> list.stream()).toList();
     }
 
     @Test

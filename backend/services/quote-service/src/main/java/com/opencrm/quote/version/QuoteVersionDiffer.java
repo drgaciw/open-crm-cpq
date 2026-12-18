@@ -20,52 +20,52 @@ final class QuoteVersionDiffer {
     private static final Map<String, Function<QuoteSnapshot.Line, Object>> LINE = new LinkedHashMap<>();
 
     static {
-        HEADER.put("name", QuoteSnapshot::name);
-        HEADER.put("description", QuoteSnapshot::description);
-        HEADER.put("customerExternalId", QuoteSnapshot::customerExternalId);
-        HEADER.put("dealExternalId", QuoteSnapshot::dealExternalId);
-        HEADER.put("status", QuoteSnapshot::status);
-        HEADER.put("dealType", QuoteSnapshot::dealType);
-        HEADER.put("subscriptionType", QuoteSnapshot::subscriptionType);
-        HEADER.put("currency", QuoteSnapshot::currency);
-        HEADER.put("region", QuoteSnapshot::region);
-        HEADER.put("durationInMonths", QuoteSnapshot::durationInMonths);
-        HEADER.put("startDate", QuoteSnapshot::startDate);
-        HEADER.put("endDate", QuoteSnapshot::endDate);
-        HEADER.put("validUntil", QuoteSnapshot::validUntil);
-        HEADER.put("targetSubscriptionNumber", QuoteSnapshot::targetSubscriptionNumber);
-        HEADER.put("subscriptionEffectiveDate", QuoteSnapshot::subscriptionEffectiveDate);
-        HEADER.put("subtotal", QuoteSnapshot::subtotal);
-        HEADER.put("totalDiscount", QuoteSnapshot::totalDiscount);
-        HEADER.put("totalTax", QuoteSnapshot::totalTax);
-        HEADER.put("totalAmount", QuoteSnapshot::totalAmount);
-        HEADER.put("arr", QuoteSnapshot::arr);
-        HEADER.put("tcv", QuoteSnapshot::tcv);
-        HEADER.put("acv", QuoteSnapshot::acv);
-        HEADER.put("exitArr", QuoteSnapshot::exitArr);
-        HEADER.put("approvalState", QuoteSnapshot::approvalState);
-        HEADER.put("approvalTier", QuoteSnapshot::approvalTier);
-        HEADER.put("notes", QuoteSnapshot::notes);
+        HEADER.put("name", snapshot -> snapshot.name());
+        HEADER.put("description", snapshot -> snapshot.description());
+        HEADER.put("customerExternalId", snapshot -> snapshot.customerExternalId());
+        HEADER.put("dealExternalId", snapshot -> snapshot.dealExternalId());
+        HEADER.put("status", snapshot -> snapshot.status());
+        HEADER.put("dealType", snapshot -> snapshot.dealType());
+        HEADER.put("subscriptionType", snapshot -> snapshot.subscriptionType());
+        HEADER.put("currency", snapshot -> snapshot.currency());
+        HEADER.put("region", snapshot -> snapshot.region());
+        HEADER.put("durationInMonths", snapshot -> snapshot.durationInMonths());
+        HEADER.put("startDate", snapshot -> snapshot.startDate());
+        HEADER.put("endDate", snapshot -> snapshot.endDate());
+        HEADER.put("validUntil", snapshot -> snapshot.validUntil());
+        HEADER.put("targetSubscriptionNumber", snapshot -> snapshot.targetSubscriptionNumber());
+        HEADER.put("subscriptionEffectiveDate", snapshot -> snapshot.subscriptionEffectiveDate());
+        HEADER.put("subtotal", snapshot -> snapshot.subtotal());
+        HEADER.put("totalDiscount", snapshot -> snapshot.totalDiscount());
+        HEADER.put("totalTax", snapshot -> snapshot.totalTax());
+        HEADER.put("totalAmount", snapshot -> snapshot.totalAmount());
+        HEADER.put("arr", snapshot -> snapshot.arr());
+        HEADER.put("tcv", snapshot -> snapshot.tcv());
+        HEADER.put("acv", snapshot -> snapshot.acv());
+        HEADER.put("exitArr", snapshot -> snapshot.exitArr());
+        HEADER.put("approvalState", snapshot -> snapshot.approvalState());
+        HEADER.put("approvalTier", snapshot -> snapshot.approvalTier());
+        HEADER.put("notes", snapshot -> snapshot.notes());
 
-        LINE.put("productExternalId", QuoteSnapshot.Line::productExternalId);
-        LINE.put("productName", QuoteSnapshot.Line::productName);
-        LINE.put("productType", QuoteSnapshot.Line::productType);
-        LINE.put("lineItemType", QuoteSnapshot.Line::lineItemType);
-        LINE.put("quantity", QuoteSnapshot.Line::quantity);
-        LINE.put("unitOfMeasure", QuoteSnapshot.Line::unitOfMeasure);
-        LINE.put("listPrice", QuoteSnapshot.Line::listPrice);
-        LINE.put("unitPrice", QuoteSnapshot.Line::unitPrice);
-        LINE.put("discountRate", QuoteSnapshot.Line::discountRate);
-        LINE.put("discountAmount", QuoteSnapshot.Line::discountAmount);
-        LINE.put("netPrice", QuoteSnapshot.Line::netPrice);
-        LINE.put("extendedAmount", QuoteSnapshot.Line::extendedAmount);
-        LINE.put("marginFraction", QuoteSnapshot.Line::marginFraction);
-        LINE.put("billingFrequency", QuoteSnapshot.Line::billingFrequency);
-        LINE.put("sortOrder", QuoteSnapshot.Line::sortOrder);
-        LINE.put("configurationHash", QuoteSnapshot.Line::configurationHash);
-        LINE.put("groupName", QuoteSnapshot.Line::groupName);
-        LINE.put("notes", QuoteSnapshot.Line::notes);
-        LINE.put("rampSteps", QuoteSnapshot.Line::rampSteps);
+        LINE.put("productExternalId", item -> item.productExternalId());
+        LINE.put("productName", item -> item.productName());
+        LINE.put("productType", line -> line.productType());
+        LINE.put("lineItemType", line -> line.lineItemType());
+        LINE.put("quantity", line -> line.quantity());
+        LINE.put("unitOfMeasure", line -> line.unitOfMeasure());
+        LINE.put("listPrice", line -> line.listPrice());
+        LINE.put("unitPrice", line -> line.unitPrice());
+        LINE.put("discountRate", line -> line.discountRate());
+        LINE.put("discountAmount", line -> line.discountAmount());
+        LINE.put("netPrice", line -> line.netPrice());
+        LINE.put("extendedAmount", line -> line.extendedAmount());
+        LINE.put("marginFraction", line -> line.marginFraction());
+        LINE.put("billingFrequency", line -> line.billingFrequency());
+        LINE.put("sortOrder", line -> line.sortOrder());
+        LINE.put("configurationHash", line -> line.configurationHash());
+        LINE.put("groupName", line -> line.groupName());
+        LINE.put("notes", line -> line.notes());
+        LINE.put("rampSteps", line -> line.rampSteps());
     }
 
     private QuoteVersionDiffer() {
@@ -98,7 +98,7 @@ final class QuoteVersionDiffer {
                         right, List.of()));
             }
         });
-        lines.sort(Comparator.comparing(QuoteVersionDiff.LineDiff::lineNumber,
+        lines.sort(Comparator.comparing((QuoteVersionDiff.LineDiff lineDiff) -> lineDiff.lineNumber(),
                 Comparator.nullsLast(Comparator.naturalOrder())));
         return new QuoteVersionDiff(quoteId, from, to, changes(HEADER, before, after), lines, unchanged);
     }

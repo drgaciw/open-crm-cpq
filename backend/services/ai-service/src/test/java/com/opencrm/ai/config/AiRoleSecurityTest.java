@@ -134,7 +134,7 @@ class AiRoleSecurityTest {
     static class ProbeApp {
         @Bean
         RouterFunction<ServerResponse> catchAllProbe() {
-            return RouterFunctions.route(RequestPredicates.all(), request -> ServerResponse.ok().body("ok"));
+            return RouterFunctions.route(RequestPredicates.all(), _ -> ServerResponse.ok().body("ok"));
         }
     }
 
@@ -167,7 +167,7 @@ class AiRoleSecurityTest {
     private static List<Route> gated() {
         return Stream.of(LEDGER, USAGE, INVOKE, ENRICHMENT_INTERNAL, PROFILE_READ, PROFILE_WRITE,
                         DECISION_READ_AND_EVAL, DECISION_AUTHOR, DECISION_APPROVE)
-                .flatMap(List::stream).toList();
+                .flatMap(list -> list.stream()).toList();
     }
 
     @Test

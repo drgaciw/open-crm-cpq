@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -32,8 +32,11 @@ class AmendmentLifecycleTenantUpgradeIntegrationTest {
             """;
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @Test
     void upgradeKeepsPopulatedRowsThenRollbackRefusesWhileTenantsShareAnIdAndSucceedsOnceTheyDoNot() throws Exception {
@@ -104,7 +107,7 @@ class AmendmentLifecycleTenantUpgradeIntegrationTest {
         // The current-revision foreign key is deferred, so the document and its revision commit together.
         new org.springframework.transaction.support.TransactionTemplate(
                 new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()))
-                .executeWithoutResult(status -> {
+                .executeWithoutResult(_ -> {
                     jdbc.update("""
                             INSERT INTO amendment_documents(id, tenant_id, contract_id, lifecycle_change_id,
                                 lifecycle_change_revision, intent, initiation_trigger, provisional_number,

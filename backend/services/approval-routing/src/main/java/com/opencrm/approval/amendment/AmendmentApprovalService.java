@@ -28,7 +28,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -390,7 +389,7 @@ public class AmendmentApprovalService {
         }
         return currentActor.caller()
                 .filter(Caller.Service.class::isInstance)
-                .map(Caller::actorId)
+                .map(item -> item.actorId())
                 .orElse(null);
     }
 
@@ -539,7 +538,7 @@ public class AmendmentApprovalService {
             return Set.of();
         }
         return auth.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
+                .map(authority -> authority.getAuthority())
                 .collect(Collectors.toSet());
     }
 
@@ -573,7 +572,7 @@ public class AmendmentApprovalService {
             return List.of();
         }
         return Arrays.stream(breachTypes.split(","))
-                .map(String::trim)
+                .map(text -> text.trim())
                 .filter(s -> !s.isEmpty())
                 .toList();
     }

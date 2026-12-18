@@ -83,6 +83,6 @@ class AmendmentValidationRulesTest {
     }
 
     private static List<String> ruleIds(List<RuleFailure> failures) {
-        return failures.stream().map(RuleFailure::ruleId).toList();
+        return failures.stream().map(ruleFailure -> ruleFailure.ruleId()).toList();
     }
 }

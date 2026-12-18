@@ -34,6 +34,8 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @SuperBuilder
 public class PolicyThreshold extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -2465030762846803262L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "policy_id", nullable = false)

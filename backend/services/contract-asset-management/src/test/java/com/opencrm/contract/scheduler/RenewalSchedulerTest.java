@@ -28,7 +28,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -70,14 +70,13 @@ class RenewalSchedulerTest {
     private RenewalScheduler scheduler;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
         subscriptions = mock(SubscriptionRepository.class);
         renewalSettings = mock(ContractRenewalSettingsRepository.class);
         publisher = mock(OutboxEventPublisher.class);
         jdbc = mock(JdbcTemplate.class);
         transactions = mock(PlatformTransactionManager.class);
-        when(transactions.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(transactions.getTransaction(any())).thenAnswer(_ -> new SimpleTransactionStatus());
         when(jdbc.update(anyString(), any(), any(), any(), any())).thenReturn(1);
         when(subscriptions.findKickoffCandidates(any(), any())).thenReturn(List.of(subscription(15L, TERM_END, WINDOW)));
         // Existing DRG-545 dedupe cases run with the contract opted in (DRG-596 kickoff gating).
@@ -333,7 +332,7 @@ class RenewalSchedulerTest {
     class NightlyReplay {
 
         @Container
-        static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+        static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
         @DynamicPropertySource
         static void database(DynamicPropertyRegistry registry) {
@@ -504,7 +503,7 @@ class RenewalSchedulerTest {
         }
 
         private ContractHeader seedContract() {
-            return new TransactionTemplate(transactionManager).execute(tx -> contracts.saveAndFlush(
+            return new TransactionTemplate(transactionManager).execute(_ -> contracts.saveAndFlush(
                     ContractHeader.builder()
                             .tenantId(IT_TENANT)
                             .contractNumber("C-596-" + UUID.randomUUID().toString().substring(0, 8))

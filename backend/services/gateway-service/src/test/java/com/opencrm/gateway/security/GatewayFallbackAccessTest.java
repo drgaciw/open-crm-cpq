@@ -21,7 +21,6 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.reactive.config.EnableWebFlux;
 
 import java.lang.reflect.Method;
@@ -60,10 +59,10 @@ class GatewayFallbackAccessTest {
     static Stream<Fallback> fallbacks() {
         return Arrays.stream(FallbackController.class.getDeclaredMethods())
                 .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
-                .sorted(Comparator.comparing(Method::getName))
+                .sorted(Comparator.comparing((Method item) -> item.getName()))
                 .flatMap(method -> {
                     RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
-                    List<HttpMethod> methods = Arrays.stream(mapping.method()).map(RequestMethod::asHttpMethod).toList();
+                    List<HttpMethod> methods = Arrays.stream(mapping.method()).map(requestMethod -> requestMethod.asHttpMethod()).toList();
                     return Arrays.stream(mapping.path()).map(pattern -> {
                         String path = BASE + pattern.replace("/**", "/sample/path");
                         HttpStatus expected = pattern.startsWith("/erp/")
@@ -106,7 +105,7 @@ class GatewayFallbackAccessTest {
     @DisplayName("the cases cover the twelve service fallbacks and the ERP stub")
     void casesCoverEveryFallback() {
         List<Fallback> all = fallbacks().toList();
-        assertThat(all).extracting(Fallback::path).contains("/fallback/crm", "/fallback/contract",
+        assertThat(all).extracting(item -> item.path()).contains("/fallback/crm", "/fallback/contract",
                 "/fallback/erp/sample/path");
         assertThat(all).filteredOn(f -> f.handlerStatus() == HttpStatus.SERVICE_UNAVAILABLE).hasSize(12);
         assertThat(all).filteredOn(f -> f.handlerStatus() == HttpStatus.NOT_IMPLEMENTED).hasSize(1);

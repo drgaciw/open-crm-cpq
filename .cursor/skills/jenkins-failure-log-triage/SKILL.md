@@ -14,8 +14,9 @@ From Blue Ocean or console: Toolchain, Shared Libraries, Backend Integration, AI
 ## 2. AI log analysis (when enabled)
 
 ```bash
-# From workspace on agent or locally with log excerpt
+# From the repository root or Jenkins workspace, with a saved log excerpt
 bash infra/jenkins/ai-assist/run-ai-stage.sh log_analysis \
+  --log-file "<log-file>" \
   --stage "<stage-name>" \
   --output ci-reports/ai-log-analysis.md
 ```

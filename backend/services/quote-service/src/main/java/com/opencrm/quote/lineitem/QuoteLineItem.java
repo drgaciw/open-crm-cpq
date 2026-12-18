@@ -23,6 +23,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class QuoteLineItem extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 4983414280021821591L;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "quote_id", nullable = false)

@@ -36,7 +36,8 @@ class OutboxAutoConfigurationTest {
                         "spring.kafka.producer.acks=1")
                 .run(ctx -> {
                     assertThat(ctx).hasSingleBean(OutboxRelayPublisher.class);
-                    var configs = ctx.getBean(DefaultKafkaProducerFactory.class).getConfigurationProperties();
+                    DefaultKafkaProducerFactory<?, ?> factory = ctx.getBean(DefaultKafkaProducerFactory.class);
+                    var configs = factory.getConfigurationProperties();
                     assertThat(configs)
                             .containsEntry(ProducerConfig.ACKS_CONFIG, "all")
                             .containsEntry(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true)
@@ -49,7 +50,8 @@ class OutboxAutoConfigurationTest {
     void observabilityWithoutRelay() {
         context.withPropertyValues("spring.kafka.producer.acks=1").run(ctx -> {
             assertThat(ctx).doesNotHaveBean(OutboxRelayPublisher.class);
-            assertThat(ctx.getBean(DefaultKafkaProducerFactory.class).getConfigurationProperties())
+            DefaultKafkaProducerFactory<?, ?> factory = ctx.getBean(DefaultKafkaProducerFactory.class);
+            assertThat(factory.getConfigurationProperties())
                     .containsEntry(ProducerConfig.ACKS_CONFIG, "1");
             assertThat(ctx).hasSingleBean(OutboxBacklogProbe.class);
             assertThat(ctx).hasSingleBean(OutboxMetrics.class);

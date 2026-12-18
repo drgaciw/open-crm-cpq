@@ -80,9 +80,9 @@ class MatrixRouteGatingTest {
             return store.stream().filter(row -> row.getQuoteId().equals(invocation.getArgument(0))
                     && statuses.contains(row.getStatus())).toList();
         });
-        lenient().when(requests.findPendingVisibleToTenant(any())).thenAnswer(invocation -> pending());
-        lenient().when(requests.findByStatus(ApprovalStatus.PENDING)).thenAnswer(invocation -> pending());
-        lenient().when(requests.findScopedByStatus(any(), any(), any())).thenAnswer(invocation -> pending());
+        lenient().when(requests.findPendingVisibleToTenant(any())).thenAnswer(_ -> pending());
+        lenient().when(requests.findByStatus(ApprovalStatus.PENDING)).thenAnswer(_ -> pending());
+        lenient().when(requests.findScopedByStatus(any(), any(), any())).thenAnswer(_ -> pending());
         lenient().when(requests.findScopedByTierAndStatus(any(), any(), any(), any())).thenAnswer(invocation ->
                 pending().stream().filter(row -> row.getApprovalTier().equals(invocation.getArgument(0))).toList());
         lenient().when(requests.findByStatusAndDeletedFalseAndSlaDeadlineLessThanEqual(any(), any()))
@@ -125,14 +125,14 @@ class MatrixRouteGatingTest {
 
         assertThat(matrixService.listPendingApprovals(null, null)).isEmpty();
         assertThat(matrixService.listPendingApprovals(QuoteApprovalTier.SALES_VP)).isEmpty();
-        assertThat(decisions.getPendingApprovals()).extracting(ApprovalRequestDto::getId).containsExactly(1L);
+        assertThat(decisions.getPendingApprovals()).extracting(request -> request.getId()).containsExactly(1L);
         assertThat(decisions.getPendingApprovalsByTier("SALES_VP")).isEmpty();
 
         MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
         decisions.approve(1L);
         MatrixSessions.user("vp", MatrixSessions.TENANT_A, "SalesVP");
         assertThat(matrixService.listPendingApprovals(null, null))
-                .extracting(ApprovalRequestDto::getId).containsExactly(2L);
+                .extracting(request -> request.getId()).containsExactly(2L);
     }
 
     @Test
@@ -143,9 +143,9 @@ class MatrixRouteGatingTest {
 
         decisions.reject(1L, "too steep");
 
-        assertThat(store).extracting(ApprovalRequest::getStatus).containsExactly(
+        assertThat(store).extracting(approvalRequest -> approvalRequest.getStatus()).containsExactly(
                 ApprovalStatus.REJECTED, ApprovalStatus.CANCELLED, ApprovalStatus.CANCELLED);
-        assertThat(submit(parallelThenSerial(), "8")).extracting(ApprovalRequestDto::getId)
+        assertThat(submit(parallelThenSerial(), "8")).extracting(request -> request.getId())
                 .containsExactly(4L, 5L, 6L);
     }
 
@@ -159,12 +159,12 @@ class MatrixRouteGatingTest {
         assertThat(matrixService.listPendingApprovals(null, null)).isEmpty();
         assertRefused("APPROVAL_ROUTE_REJECTED", () -> decisions.approve(2L));
 
-        assertThat(submit(parallelThenSerial(), "7")).extracting(ApprovalRequestDto::getId)
+        assertThat(submit(parallelThenSerial(), "7")).extracting(request -> request.getId())
                 .containsExactly(4L, 5L, 6L);
         assertThat(store.get(1).getStatus()).isEqualTo(ApprovalStatus.CANCELLED);
         MatrixSessions.user("cfo", MatrixSessions.TENANT_A, "CFO");
         assertThat(matrixService.listPendingApprovals(null, null))
-                .extracting(ApprovalRequestDto::getId).containsExactly(5L);
+                .extracting(request -> request.getId()).containsExactly(5L);
     }
 
     @Test

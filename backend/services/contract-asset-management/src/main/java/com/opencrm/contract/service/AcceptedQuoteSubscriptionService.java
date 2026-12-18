@@ -104,7 +104,7 @@ public class AcceptedQuoteSubscriptionService {
         String digest = digest(event);
         // Quote identity serializes headerless/new-header redeliveries as well as concurrent first deliveries.
         long lockId = ByteBuffer.wrap(HexFormat.of().parseHex(digestOf(event.getQuoteId()))).getLong();
-        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> null, lockId);
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", _ -> null, lockId);
         AppliedQuoteAcceptance prior = ledger.findByAcceptedQuoteId(event.getQuoteId()).orElse(null);
         if (prior != null) {
             AcceptedRampValidator.require(digest.equals(prior.getCommercialDigest()), "Accepted quote identity was reused with changed commercial facts");
@@ -192,7 +192,7 @@ public class AcceptedQuoteSubscriptionService {
         if (replacement) {
             var affected = event.getLineItems().stream().filter(AcceptedRampValidator::recurring).toList();
             AcceptedRampValidator.require(affected.stream().allMatch(line -> line.getSourceSubscriptionLineUuid() != null)
-                            && affected.stream().map(QuoteAcceptedEvent.LineItemSnapshot::getSourceSubscriptionLineUuid).distinct().count() == affected.size(),
+                            && affected.stream().map(lineItemSnapshot -> lineItemSnapshot.getSourceSubscriptionLineUuid()).distinct().count() == affected.size(),
                     "Amendment requires unique explicit source-line replacement identities");
         }
         List<SubscriptionRatePeriod> sources = event.getLineItems().stream().filter(AcceptedRampValidator::recurring)
@@ -234,7 +234,7 @@ public class AcceptedQuoteSubscriptionService {
         }
         if (replacement) {
             var affectedIds = event.getLineItems().stream().filter(AcceptedRampValidator::recurring)
-                    .map(QuoteAcceptedEvent.LineItemSnapshot::getSourceSubscriptionLineUuid).collect(java.util.stream.Collectors.toSet());
+                    .map(lineItemSnapshot -> lineItemSnapshot.getSourceSubscriptionLineUuid()).collect(java.util.stream.Collectors.toSet());
             List<SubscriptionRatePeriod> changed = new java.util.ArrayList<>();
             for (var old : existing) if (!old.isRetired() && affectedIds.contains(old.getAcceptedLineUuid()) && !old.getEffectiveEndDate().isBefore(effective)) {
                 old.setEffectiveEndDate(effective.minusDays(1));

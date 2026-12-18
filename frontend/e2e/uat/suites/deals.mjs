@@ -9,7 +9,6 @@ import { WON_NEEDS_ACCEPTED_QUOTE, acceptQuoteForDeal, canSeedWon, expectWinRefu
 import { withNativeDialog } from '../../lib/dialogs.mjs';
 import { settleOverlays, expectNoSnackbar, dismissSnackbars } from '../../lib/overlays.mjs';
 import { scopeLocator, controlLocator, fillField, readField } from '../../lib/fields.mjs';
-import { ApiCallError } from '../../lib/api.mjs';
 import { ensure, uniqueName } from '../fixtures.mjs';
 import { list, detail, kanban, STAGES } from '../specs/deals.mjs';
 import { runShell } from '../runners/shell.mjs';
@@ -17,50 +16,44 @@ import { runFieldContract } from '../runners/fieldContract.mjs';
 import { runCrud } from '../runners/crud.mjs';
 import { runDealLifecycle, openDeal, expectApiStage } from '../workflows/deal-lifecycle.mjs';
 import { runKanban } from '../workflows/kanban-menus.mjs';
+import { squash, searchBox, findRow, isGone, openRowMenu } from '../lib/suite-helpers.mjs';
 
 const API = '/api/v1/deals';
 const DETAIL_URL = /\/deals\/(\d+)$/;
 /** Row-menu trigger name: per row since the H-A11Y-003 fix ("Actions for <opportunity name>"). */
 const TRIGGER = (name) => `Actions for ${name}`;
 
-/** Run-unique names end in a counter, so "…-deal-3" must not also match "…-deal-30". */
-const named = (name) => new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`);
-
-const searchBox = (page) => page.getByRole('textbox', { name: list.searchPlaceholder, exact: true });
-
-/** Type a query into the list search box and wait for the search response. */
-async function search(page, query) {
-  await goto(page, list.path);
-  const responded = page.waitForResponse((r) => r.url().includes(`${API}/search`) && r.ok(), { timeout: 10000 })
-    .catch(() => null);
-  await searchBox(page).fill(query);
-  await responded;
-}
-
 /** Search by the run-unique name and return the table row. */
-async function findRow(page, name) {
-  await search(page, name);
-  const row = page.getByRole('row').filter({ hasText: named(name) }).first();
-  await row.waitFor({ state: 'visible' });
-  return row;
-}
+const findDealRow = (page, name) => findRow(page, {
+  path: list.path,
+  apiPath: API,
+  searchPlaceholder: list.searchPlaceholder,
+  query: name,
+  exactBoundary: true,
+});
 
 /** Open the row menu of a deal (scoped by row: the trigger label repeats) and return item labels. */
-async function openRowMenu(page, name) {
-  const row = await findRow(page, name);
-  await row.getByRole('button', { name: TRIGGER(name), exact: true }).click();
-  await page.getByRole('menuitem').first().waitFor({ state: 'visible' });
-  return (await page.getByRole('menuitem').allInnerTexts()).map((t) => t.replace(/^[a-z_]+\s+/, '').replace(/\s+/g, ' ').trim());
+async function openDealRowMenu(page, name) {
+  const row = await findDealRow(page, name);
+  return openRowMenu(page, row, TRIGGER(name));
 }
 
-async function isGone(api, id) {
+/** Assert `action` fires no matching HTTP request during execution or within `windowMs` afterwards. */
+async function expectNoRequest(page, predicate, action, { windowMs = 400, description = 'unexpected request' } = {}) {
+  let seen = false;
+  const onRequest = (req) => {
+    if (predicate(req)) seen = true;
+  };
+  page.on('request', onRequest);
   try {
-    await api.get(`${API}/${id}`);
-    return false;
-  } catch (error) {
-    if (error instanceof ApiCallError && error.status === 404) return true;
-    throw error;
+    await action();
+    if (!seen) {
+      seen = await page.waitForRequest(predicate, { timeout: windowMs }).then(() => true, () => false);
+    }
+  } finally {
+    page.off('request', onRequest);
   }
+  if (seen) throw new Error(description);
 }
 
 /** Drive a deal to a stage through the API (create ignores `stage`). */
@@ -124,7 +117,7 @@ export default {
 
     await runCheck(ctx, 'deals.detail.populated-cards', async () => {
       await openDeal(page, full, 'PROSPECTING');
-      const info = (await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText()).replace(/\s+/g, ' ');
+      const info = squash(await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText());
       for (const value of ['$8,800', '10%', 'Jun 30, 2027']) {
         if (!info.includes(value)) throw new Error(`Deal Information card does not show "${value}": ${info}`);
       }
@@ -142,7 +135,7 @@ export default {
       await openDeal(page, full, 'PROSPECTING');
       const panel = page.getByTestId('agent-panel');
       await panel.waitFor({ state: 'visible' });
-      const text = (await panel.innerText()).replace(/\s+/g, ' ');
+      const text = squash(await panel.innerText());
       if (!text.includes('AI advice is not turned on for this area.')) {
         throw new Error(`disabled-state copy not found in agent panel: "${text.slice(0, 160)}"`);
       }
@@ -157,7 +150,7 @@ export default {
       for (const title of ['Lost Reason', 'Description']) {
         if (await scopeLocator(page, { kind: 'card', title }).isVisible()) throw new Error(`"${title}" card is rendered for a deal that has none`);
       }
-      const info = (await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText()).replace(/\s+/g, ' ');
+      const info = squash(await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText());
       if (!/Amount\s*—/i.test(info) || !/Expected Close\s*—/i.test(info)) throw new Error(`empty Amount / Expected Close should render "—": ${info}`);
     });
 
@@ -195,12 +188,13 @@ export default {
       const enabled = await waitUntil(() => submit.isEnabled(), Boolean, { timeoutMs: 1500 }).catch(() => false);
       if (!enabled) {
         await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await dialog.waitFor({ state: 'hidden' });
         return 'whitespace-only reason keeps the submit button disabled';
       }
       const responded = page.waitForResponse((r) => r.url().includes(`${API}/${deal.id}/lose`), { timeout: 8000 }).catch(() => null);
       await submit.click();
       const response = await responded;
-      await page.waitForTimeout(300);
+      await dialog.waitFor({ state: 'hidden', timeout: 1000 }).catch(() => {});
       const dto = await api.get(`${API}/${deal.id}`);
       await dismissSnackbars(page);
       throw defect(`dialog accepts a whitespace-only reason; POST /lose answered ${response?.status() ?? 'nothing'}, deal is now ${dto.stage} (lostReason=${JSON.stringify(dto.lostReason)})`);
@@ -211,13 +205,13 @@ export default {
       const lost = await dealIn(ctx, 'LOST');
       const dto = await api.get(`${API}/${lost.id}`);
       if (dto.probability !== 0) throw new Error(`fixture problem: a LOST deal has probability ${dto.probability}, expected 0`);
-      const row = await findRow(page, lost.name);
+      const row = await findDealRow(page, lost.name);
       // Locate the Probability column by its header: DRG-750 reordered the columns.
       const headers = (await page.locator('tr.mat-mdc-header-row th').allInnerTexts()).map((t) => t.trim());
       const col = headers.findIndex((h) => h.startsWith('Probability'));
       const inList = (await row.getByRole('cell').nth(col).innerText()).trim();
       await openDeal(page, lost, 'LOST');
-      const info = (await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText()).replace(/\s+/g, ' ');
+      const info = squash(await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText());
       const inDetail = info.match(/Probability\s*(\S+)/i)?.[1];
       if (inList !== '0%' || inDetail !== '0%') {
         throw defect(`API probability is 0 but the list shows "${inList}" and the detail shows "${inDetail}"`);
@@ -226,15 +220,15 @@ export default {
 
     // H-CRM-013: the list pipes a null amount straight into `currency`, which prints nothing.
     await runCheck(ctx, 'deals.list.null-amount-renders-dash', async () => {
-      const row = await findRow(page, bare.name);
+      const row = await findDealRow(page, bare.name);
       const amount = (await row.getByRole('cell').nth(1).innerText()).trim();
       if (amount !== '—') throw defect(`a deal without an amount renders "${amount}" in the Amount column (other empty cells render "—")`);
     }, { hypothesis: 'H-CRM-013' });
 
     // ── list ──────────────────────────────────────────────────────────────────
     await runCheck(ctx, 'deals.search.finds-by-name', async () => {
-      const row = await findRow(page, full.name);
-      const text = (await row.innerText()).replace(/\s+/g, ' ');
+      const row = await findDealRow(page, full.name);
+      const text = squash(await row.innerText());
       for (const value of [full.name, '$8,800', 'Prospecting', '10%', 'Jun 30, 2027', contactName]) {
         if (!text.includes(value)) throw new Error(`row does not show "${value}": ${text}`);
       }
@@ -242,21 +236,21 @@ export default {
     });
 
     await runCheck(ctx, 'deals.search.clear-restores-list', async () => {
-      await findRow(page, full.name);
+      await findDealRow(page, full.name);
       await page.getByRole('button', { name: 'Clear search', exact: true }).click();
-      await waitUntil(() => searchBox(page).inputValue(), (value) => value === '', {
+      await waitUntil(() => searchBox(page, list.searchPlaceholder).inputValue(), (value) => value === '', {
         describe: (value) => `search box still holds "${value}" after Clear`,
       });
     });
 
     // UI-CRM-SLDS Phase 2: the list renders the shared DataTableComponent, not a raw mat-table.
     await runCheck(ctx, 'deals.list.uses-shared-data-table', async () => {
-      await findRow(page, full.name);
+      await findDealRow(page, full.name);
       await page.getByTestId('data-table').waitFor({ state: 'visible', timeout: 5000 });
     });
 
     await runCheck(ctx, 'deals.row.click-opens-detail', async () => {
-      const row = await findRow(page, full.name);
+      const row = await findDealRow(page, full.name);
       await row.getByRole('cell').nth(2).click();
       await page.waitForURL((url) => url.pathname === `/deals/${full.id}`);
     });
@@ -322,7 +316,7 @@ export default {
     for (const stage of ['PROSPECTING', 'NEGOTIATION', 'WON', 'LOST']) {
       await runCheck(ctx, `deals.row-menu.${stage}`, async () => {
         const staged = await findStageFixture(stage);
-        const items = await openRowMenu(page, staged.name);
+        const items = await openDealRowMenu(page, staged.name);
         const path = new URL(page.url()).pathname;
         await page.keyboard.press('Escape');
         await settleOverlays(page);
@@ -335,7 +329,12 @@ export default {
 
     // H-A11Y-003 (fixed): each row menu trigger must have its own accessible name.
     await runCheck(ctx, 'deals.a11y.row-menu-names-are-distinct', async () => {
-      await search(page, `UAT-${runId}-deal`);
+      await findRow(page, {
+        path: list.path,
+        apiPath: API,
+        searchPlaceholder: list.searchPlaceholder,
+        query: `UAT-${runId}-deal`,
+      });
       const triggers = page.getByRole('row').getByRole('button', { name: /actions/i });
       await waitUntil(() => triggers.count(), (n) => n >= 2, { timeoutMs: 6000, describe: (n) => `only ${n} row(s) to compare` });
       const labels = await triggers.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label') ?? ''));
@@ -347,7 +346,7 @@ export default {
 
     await runCheck(ctx, 'deals.list.menu.advance', async () => {
       const deal = await ensure(ctx, 'deal');
-      await openRowMenu(page, deal.name);
+      await openDealRowMenu(page, deal.name);
       await page.getByRole('menuitem', { name: 'Advance Stage' }).click();
       await expectApiStage(api, deal.id, 'QUALIFICATION');
       await expectNoSnackbar(page);
@@ -357,14 +356,14 @@ export default {
     // active search — the box still says "UAT-…" while the table shows every deal.
     await runCheck(ctx, 'deals.list.menu-action-keeps-search-results', async () => {
       const deal = await ensure(ctx, 'deal');
-      await openRowMenu(page, deal.name);
+      await openDealRowMenu(page, deal.name);
       const reloaded = page.waitForResponse((r) => r.url().includes(`${API}?`) && r.ok(), { timeout: 8000 }).catch(() => null);
       await page.getByRole('menuitem', { name: 'Advance Stage' }).click();
       await expectApiStage(api, deal.id, 'QUALIFICATION');
       await reloaded;
       await page.waitForLoadState('networkidle').catch(() => {});
       await page.locator('tr.mat-mdc-row').first().waitFor({ state: 'visible' });
-      const query = await searchBox(page).inputValue();
+      const query = await searchBox(page, list.searchPlaceholder).inputValue();
       const names = (await page.locator('tr.mat-mdc-row td:first-child').allInnerTexts()).map((t) => t.trim());
       const strangers = names.filter((n) => !n.includes(query));
       if (query && strangers.length) {
@@ -375,12 +374,16 @@ export default {
 
     await runCheck(ctx, 'deals.list.menu.mark-won-native-confirm', async () => {
       const deal = await ensure(ctx, 'deal');
-      await openRowMenu(page, deal.name);
-      await withNativeDialog(page, { type: 'confirm', message: `Mark "${deal.name}" as Won?`, accept: false },
-        () => page.getByRole('menuitem', { name: 'Mark Won' }).click());
-      await page.waitForTimeout(400);
+      await openDealRowMenu(page, deal.name);
+      await expectNoRequest(
+        page,
+        (r) => r.url().includes(`${API}/${deal.id}/win`) && r.request().method() === 'POST',
+        () => withNativeDialog(page, { type: 'confirm', message: `Mark "${deal.name}" as Won?`, accept: false },
+          () => page.getByRole('menuitem', { name: 'Mark Won' }).click()),
+        { description: 'POST /win was sent although the confirm was cancelled' },
+      );
       if ((await api.get(`${API}/${deal.id}`)).stage !== 'PROSPECTING') throw new Error('stage changed although the confirm was cancelled');
-      await openRowMenu(page, deal.name);
+      await openDealRowMenu(page, deal.name);
       await withNativeDialog(page, { type: 'confirm', message: `Mark "${deal.name}" as Won?` },
         () => page.getByRole('menuitem', { name: 'Mark Won' }).click());
       return expectWinRefused(page, api, deal.id, 'PROSPECTING');
@@ -388,7 +391,7 @@ export default {
 
     await runCheck(ctx, 'deals.list.menu.mark-lost-dialog', async () => {
       const deal = await ensure(ctx, 'deal');
-      await openRowMenu(page, deal.name);
+      await openDealRowMenu(page, deal.name);
       await page.getByRole('menuitem', { name: 'Mark Lost' }).click();
       const dialog = scopeLocator(page, detail.forms[0].scope);
       await controlLocator(dialog, detail.forms[0].fields[0]).fill('Lost from the list (UAT)');
@@ -399,15 +402,19 @@ export default {
 
     await runCheck(ctx, 'deals.list.menu.delete-native-confirm', async () => {
       const deal = await ensure(ctx, 'deal');
-      await openRowMenu(page, deal.name);
-      await withNativeDialog(page, { type: 'confirm', message: `Delete "${deal.name}"?`, accept: false },
-        () => page.getByRole('menuitem', { name: 'Delete' }).click());
-      await page.waitForTimeout(400);
-      if (await isGone(api, deal.id)) throw new Error('record was deleted although the confirm was cancelled');
-      await openRowMenu(page, deal.name);
+      await openDealRowMenu(page, deal.name);
+      await expectNoRequest(
+        page,
+        (r) => r.url().endsWith(`${API}/${deal.id}`) && r.request().method() === 'DELETE',
+        () => withNativeDialog(page, { type: 'confirm', message: `Delete "${deal.name}"?`, accept: false },
+          () => page.getByRole('menuitem', { name: 'Delete' }).click()),
+        { description: 'DELETE was sent although the confirm was cancelled' },
+      );
+      if (await isGone(api, `${API}/${deal.id}`)) throw new Error('record was deleted although the confirm was cancelled');
+      await openDealRowMenu(page, deal.name);
       await withNativeDialog(page, { type: 'confirm', message: `Delete "${deal.name}"?` },
         () => page.getByRole('menuitem', { name: 'Delete' }).click());
-      await waitUntil(() => isGone(api, deal.id), Boolean, { timeoutMs: 8000, describe: () => 'record still readable after confirming delete' });
+      await waitUntil(() => isGone(api, `${API}/${deal.id}`), Boolean, { timeoutMs: 8000, describe: () => 'record still readable after confirming delete' });
       api.untrack('deal', deal.id);
       await expectNoSnackbar(page);
     });
@@ -480,7 +487,7 @@ export default {
       await expectNoSnackbar(page);
       const dto = await api.get(`${API}/${id}`);
       if (dto.expectedCloseDate !== '2027-03-15') throw new Error(`typed 3/15/2027, API holds ${dto.expectedCloseDate}`);
-      const info = (await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText()).replace(/\s+/g, ' ');
+      const info = squash(await scopeLocator(page, { kind: 'card', title: 'Opportunity' }).innerText());
       if (!info.includes('Mar 15, 2027')) throw new Error(`detail does not show Mar 15, 2027: ${info}`);
       await goto(page, `/deals/${id}/edit`);
       await waitUntil(() => readField(formScope(), field('Expected Close Date')), (v) => v === '3/15/2027', {
@@ -552,11 +559,20 @@ export default {
     await runCheck(ctx, 'deals.form.edit-shows-linked-records', async () => {
       await goto(page, `/deals/${full.id}/edit`);
       await waitUntil(() => readField(formScope(), field('Name')), (v) => v === full.name, { describe: (v) => `Name holds "${v}"` });
-      await page.waitForTimeout(500);
-      const shownContact = await readField(formScope(), field('Contact'));
-      const shownOrg = await readField(formScope(), field('Organization'));
-      if (shownContact !== contactName || shownOrg !== org.name) {
-        throw defect(`deal is linked to "${contactName}" / "${org.name}" but the edit form shows Contact="${shownContact}", Organization="${shownOrg}"`);
+      let shown = { contact: '', org: '' };
+      await waitUntil(
+        async () => {
+          shown = {
+            contact: await readField(formScope(), field('Contact')),
+            org: await readField(formScope(), field('Organization')),
+          };
+          return shown;
+        },
+        (v) => v.contact === contactName && v.org === org.name,
+        { timeoutMs: 2500 },
+      ).catch(() => null);
+      if (shown.contact !== contactName || shown.org !== org.name) {
+        throw defect(`deal is linked to "${contactName}" / "${org.name}" but the edit form shows Contact="${shown.contact}", Organization="${shown.org}"`);
       }
     }, { hypothesis: 'H-CRM-035' });
   },

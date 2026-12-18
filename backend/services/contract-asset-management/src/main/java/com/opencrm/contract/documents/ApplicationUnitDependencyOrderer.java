@@ -50,6 +50,9 @@ public final class ApplicationUnitDependencyOrderer {
      * Fail-closed exception thrown when unit dependencies contain a cycle or violate create-before-terminate.
      */
     public static final class UnsafeUnitOrderException extends RuntimeException {
+        @java.io.Serial
+        private static final long serialVersionUID = -4699696559835416072L;
+
         private final String ruleId;
 
         public UnsafeUnitOrderException(String ruleId, String message) {
@@ -77,7 +80,7 @@ public final class ApplicationUnitDependencyOrderer {
                 continue;
             }
             targets.putIfAbsent(line.applicationUnitNo(), line.targetType());
-            actionsByUnit.computeIfAbsent(line.applicationUnitNo(), ignored -> EnumSet.noneOf(ActionCode.class))
+            actionsByUnit.computeIfAbsent(line.applicationUnitNo(), _ -> EnumSet.noneOf(ActionCode.class))
                     .add(line.action());
         }
         List<UnitSpec> specs = new ArrayList<>();
@@ -144,7 +147,7 @@ public final class ApplicationUnitDependencyOrderer {
                                     + " cannot depend on later-phase unit " + dep);
                 }
                 if (dependents.get(dep).add(spec.unitNo())) {
-                    inDegree.merge(spec.unitNo(), 1, Integer::sum);
+                    inDegree.merge(spec.unitNo(), 1, (left, right) -> Integer.sum(left, right));
                 }
             }
         }
@@ -170,7 +173,7 @@ public final class ApplicationUnitDependencyOrderer {
         // 3. Deterministic Kahn topological sort ordered by (phaseRank, unitNo)
         PriorityQueue<Integer> ready = new PriorityQueue<>(
                 Comparator.comparingInt((Integer u) -> phaseRank(active.get(u).actions()))
-                        .thenComparingInt(Integer::intValue));
+                        .thenComparingInt(number -> number.intValue()));
         for (Map.Entry<Integer, Integer> entry : inDegree.entrySet()) {
             if (entry.getValue() == 0) {
                 ready.add(entry.getKey());
@@ -183,7 +186,7 @@ public final class ApplicationUnitDependencyOrderer {
             Integer current = ready.poll();
             ordered.put(current, nextOrder++);
             for (Integer next : dependents.get(current)) {
-                int remaining = inDegree.merge(next, -1, Integer::sum);
+                int remaining = inDegree.merge(next, -1, (left, right) -> Integer.sum(left, right));
                 if (remaining == 0) {
                     ready.add(next);
                 }
@@ -307,7 +310,7 @@ public final class ApplicationUnitDependencyOrderer {
         for (UnitSpec e : earlier) {
             for (UnitSpec l : later) {
                 if (dependents.get(e.unitNo()).add(l.unitNo())) {
-                    inDegree.merge(l.unitNo(), 1, Integer::sum);
+                    inDegree.merge(l.unitNo(), 1, (left, right) -> Integer.sum(left, right));
                 }
             }
         }

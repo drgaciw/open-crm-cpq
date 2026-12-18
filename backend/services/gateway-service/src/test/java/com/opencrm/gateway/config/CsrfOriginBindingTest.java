@@ -38,7 +38,7 @@ class CsrfOriginBindingTest {
                         .header(HttpHeaders.ORIGIN, origin)
                         .build());
         AtomicBoolean chainInvoked = new AtomicBoolean(false);
-        filter.filter(exchange, ex -> {
+        filter.filter(exchange, _ -> {
             chainInvoked.set(true);
             return Mono.empty();
         }).block();

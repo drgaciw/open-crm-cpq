@@ -15,8 +15,8 @@ class PlaybookStageTest {
 
     @Test
     void storedKeysMatchDealStageNamesInOrder() {
-        String[] dealStageNames = Arrays.stream(DealStage.values()).map(Enum::name).toArray(String[]::new);
-        String[] playbookKeys = Arrays.stream(PlaybookStage.values()).map(PlaybookStage::storedKey).toArray(String[]::new);
+        String[] dealStageNames = Arrays.stream(DealStage.values()).map(item -> item.name()).toArray(String[]::new);
+        String[] playbookKeys = Arrays.stream(PlaybookStage.values()).map(playbookStage -> playbookStage.storedKey()).toArray(String[]::new);
 
         assertThat(playbookKeys).containsExactly(dealStageNames);
     }

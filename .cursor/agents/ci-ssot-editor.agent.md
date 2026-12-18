@@ -27,5 +27,4 @@ Delegate verification to **`ci-drift-guardian`** / run `verify-drift.py`.
 
 ## Constraints
 
-- Do not add Jenkins ai-assist to GHA.
 - Toolchain stage remains Jenkins-only (no GHA job).

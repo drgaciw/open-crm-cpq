@@ -24,7 +24,7 @@ public class ApprovalTierShadowReconciler {
 
     private static final int BATCH = 100;
     private static final Set<String> TIERS =
-            Arrays.stream(ApprovalTier.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+            Arrays.stream(ApprovalTier.values()).map(item -> item.name()).collect(Collectors.toUnmodifiableSet());
 
     private final QuoteRepository quoteRepository;
     private final JevDecisionLogStore decisionLog;

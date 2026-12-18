@@ -166,8 +166,8 @@ public class ConstraintSolver {
         // A hard REQUIRES outranks a soft DEFAULT within a pass (hub's choice, DRG-971 review F1); then rule id, target id.
         Comparator<ProductConfigurationRuleDto> order = Comparator
                 .comparing((ProductConfigurationRuleDto r) -> "REQUIRES".equals(ruleType(r)) ? 0 : 1)
-                .thenComparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(ProductConfigurationRuleDto::getTargetProductId,
+                .thenComparing(productConfigurationRule -> productConfigurationRule.getId(), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(productConfigurationRule -> productConfigurationRule.getTargetProductId(),
                         Comparator.nullsLast(Comparator.naturalOrder()));
         boolean changed = false;
         for (int pass = 0; pass < MAX_DEFAULT_PASSES; pass++) {
@@ -263,8 +263,8 @@ public class ConstraintSolver {
             }
         }
         needs.sort(Comparator
-                .comparing(ProductConfigurationRuleDto::getId, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(ProductConfigurationRuleDto::getTargetProductId));
+                .comparing((ProductConfigurationRuleDto productConfigurationRule) -> productConfigurationRule.getId(), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(productConfigurationRule -> productConfigurationRule.getTargetProductId()));
         for (ProductConfigurationRuleDto rule : needs) {
             Long next = rule.getTargetProductId();
             if (!selected.contains(next) && !out.contains(next) && !collectRequires(next, selected, out, depth + 1)) {

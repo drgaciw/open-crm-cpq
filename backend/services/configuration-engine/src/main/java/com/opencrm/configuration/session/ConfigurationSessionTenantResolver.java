@@ -19,9 +19,9 @@ public final class ConfigurationSessionTenantResolver {
 
     public static String currentTenantId() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(userContext -> userContext.getTenantId())
                 .filter(value -> value != null && !value.isBlank())
-                .map(String::strip)
+                .map(text -> text.strip())
                 .orElse(null);
     }
 

@@ -28,7 +28,7 @@ public final class CorrelationIdPropagation {
             return;
         }
         EventCorrelation.current()
-                .map(EventCorrelation.Context::correlationId)
+                .map(context -> context.correlationId())
                 .ifPresent(id -> request.getHeaders().set(CorrelationIdFilter.HEADER, id));
     }
 }

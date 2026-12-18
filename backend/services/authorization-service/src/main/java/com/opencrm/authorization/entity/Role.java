@@ -38,6 +38,8 @@ import java.util.Set;
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true, exclude = "permissions")
 public class Role extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -9025741382522286863L;
 
     @Column(name = "name", nullable = false, unique = true, length = 100)
     private String name;

@@ -22,8 +22,8 @@ class EventCorrelationTest {
     @Test
     @DisplayName("scopes nest, and closing one restores the one before")
     void scopesNest() {
-        try (EventCorrelation.Scope outer = EventCorrelation.begin("chain-1", null)) {
-            try (EventCorrelation.Scope inner = EventCorrelation.begin("chain-2", "event-9")) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin("chain-1", null)) {
+            try (EventCorrelation.Scope _ = EventCorrelation.begin("chain-2", "event-9")) {
                 assertThat(EventCorrelation.current()).contains(new EventCorrelation.Context("chain-2", "event-9"));
             }
             assertThat(EventCorrelation.current()).contains(new EventCorrelation.Context("chain-1", null));

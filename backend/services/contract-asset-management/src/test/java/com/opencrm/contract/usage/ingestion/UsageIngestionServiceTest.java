@@ -274,7 +274,7 @@ class UsageIngestionServiceTest {
             assertThat(ctx.getBean(UsageIngestionEventPort.class)).isInstanceOf(LoggingUsageIngestionEventPort.class);
         });
 
-        UsageIngestionEventPort custom = event -> {};
+        UsageIngestionEventPort custom = _ -> {};
         runner.withBean(UsageIngestionEventPort.class, () -> custom).run(ctx -> {
             assertThat(ctx).hasSingleBean(UsageIngestionEventPort.class);
             assertThat(ctx.getBean(UsageIngestionEventPort.class)).isSameAs(custom);

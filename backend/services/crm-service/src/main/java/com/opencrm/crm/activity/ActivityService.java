@@ -8,7 +8,6 @@ import com.opencrm.crm.deal.DealRepository;
 import com.opencrm.crm.organization.OrganizationRepository;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,7 +39,7 @@ public class ActivityService {
         if (type == null) {
             throw new BusinessException("Activity type is required", "ACTIVITY_TYPE_REQUIRED");
         }
-        // TODO(DRG-521): mailbox ingestion writes EMAIL (emailThreadRef) and MEETING (calendarEventRef).
+        // DRG-521 reserves EMAIL (emailThreadRef) and MEETING (calendarEventRef) for mailbox ingestion.
         rejectIngestOnlyTypes(type);
         if (request.getOrganizationId() == null
                 && request.getContactId() == null
@@ -223,7 +222,7 @@ public class ActivityService {
 
     private static String currentViewerUserId() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getUserId)
+                .map(user -> user.getUserId())
                 .orElse(null);
     }
 

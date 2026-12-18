@@ -38,6 +38,11 @@ public class RoutingMatrixSubmitRequest {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long matrixId;
     private List<Breach> breaches;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private PoolFacts poolFacts;
+
+    /** Only from a fresh, validated server snapshot. Never copied from the seller's submission. */
+    public record PoolFacts(String pricingState, String pricingTier, List<String> reasons) {}
 
     @Data
     @Builder

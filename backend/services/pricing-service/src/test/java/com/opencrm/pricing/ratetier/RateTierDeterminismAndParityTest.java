@@ -1,6 +1,7 @@
 package com.opencrm.pricing.ratetier;
 
 import com.opencrm.common.exception.BusinessException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -280,6 +281,118 @@ class RateTierDeterminismAndParityTest {
             var replay = RateTierEvaluator.evaluate(graduated, new BigDecimal("6500"), AS_OF);
             assertThat(replay).isEqualTo(grad6500);
             assertThat(replay.traceDigest()).isEqualTo(grad6500.traceDigest());
+        }
+    }
+
+    @Test
+    @DisplayName("W66.1 (DRG-1024/1022 L6-R06 T15/T16): v1 per-tier scale-2 ($0.005+$0.005=$0.02), v2 ISO 4217 (JPY->3023, KWD->12.346), and fail-closed unsupported combos")
+    void versionedRoundingV1PerTierAndV2IsoMinorUnitsAndUnsupportedCombosFailClosed() {
+        // 1. T15 signed v1 per-tier scale-2 rounding: two $0.005 USD graduated slices round per-tier to $0.01 + $0.01 = $0.02
+        //    (vs $0.01 if aggregated before rounding)
+        var twoHalfCentTiers = List.of(
+                new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, new BigDecimal("1"),
+                        new BigDecimal("0.0050"), BigDecimal.ZERO),
+                new RateTierEvaluator.TierSpec(2, new BigDecimal("1"), null,
+                        new BigDecimal("0.0050"), BigDecimal.ZERO));
+        var v1UsdDefault = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-t15-v1", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null, twoHalfCentTiers);
+        var v1Result = RateTierEvaluator.evaluate(v1UsdDefault, new BigDecimal("2"), AS_OF);
+        assertThat(v1Result.roundingPolicyVersion()).isEqualTo(RateTierEvaluator.ROUNDING_POLICY_V1);
+        assertThat(v1Result.tierBreakdowns()).extracting(RateTierBreakdownDto::tierAmount)
+                .containsExactly(new BigDecimal("0.01"), new BigDecimal("0.01"));
+        assertThat(v1Result.totalAmount()).isEqualTo(new BigDecimal("0.02"));
+
+        // 2. T16 v2 ISO 4217 minor-unit rounding: JPY (0 minor units) 3023.4875 -> 3023
+        var jpySchedule = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-t16-jpy", 1, "tenant-a", "PROD-API", "API_CALL", "JPY",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null,
+                List.of(new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, null,
+                        new BigDecimal("3023.4875"), BigDecimal.ZERO)),
+                RateTierEvaluator.ROUNDING_POLICY_V2);
+        var jpyResult = RateTierEvaluator.evaluate(jpySchedule, BigDecimal.ONE, AS_OF);
+        assertThat(jpyResult.roundingPolicyVersion()).isEqualTo(RateTierEvaluator.ROUNDING_POLICY_V2);
+        assertThat(jpyResult.totalAmount()).isEqualTo(new BigDecimal("3023"));
+        assertThat(jpyResult.totalAmount().scale()).isZero();
+
+        // 3. T16 v2 ISO 4217 minor-unit rounding: KWD (3 minor units) 12.3456 -> 12.346 (graduated & stairstep flatFee)
+        var kwdGraduated = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-t16-kwd", 1, "tenant-a", "PROD-API", "API_CALL", "KWD",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null,
+                List.of(new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, null,
+                        new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                RateTierEvaluator.ROUNDING_POLICY_V2);
+        var kwdResult = RateTierEvaluator.evaluate(kwdGraduated, BigDecimal.ONE, AS_OF);
+        assertThat(kwdResult.roundingPolicyVersion()).isEqualTo(RateTierEvaluator.ROUNDING_POLICY_V2);
+        assertThat(kwdResult.totalAmount()).isEqualTo(new BigDecimal("12.346"));
+        assertThat(kwdResult.totalAmount().scale()).isEqualTo(3);
+
+        var kwdStairstep = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-t16-kwd-stair", 1, "tenant-a", "PROD-API", "API_CALL", "KWD",
+                RateTierModel.STAIRSTEP, "CALL", VALID_FROM, null,
+                List.of(new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, null,
+                        BigDecimal.ZERO, new BigDecimal("12.346"))),
+                RateTierEvaluator.ROUNDING_POLICY_V2);
+        var kwdStairResult = RateTierEvaluator.evaluate(kwdStairstep, BigDecimal.TEN, AS_OF);
+        assertThat(kwdStairResult.totalAmount()).isEqualTo(new BigDecimal("12.346"));
+        assertThat(kwdStairResult.totalAmount().scale()).isEqualTo(3);
+
+        // 4. Persisted pre-V27 legacy v1 JPY/KWD schedules MUST still replay byte-for-byte with signed scale-2
+        //    after V27 defaults them to v1, while creating NEW v1 schedules for non-scale-2 currencies fails closed!
+        var legacyJpyV1 = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-legacy-jpy-v1", 1, "tenant-a", "PROD-API", "API_CALL", "JPY",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null,
+                List.of(new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, null,
+                        new BigDecimal("3023.4875"), BigDecimal.ZERO)),
+                RateTierEvaluator.ROUNDING_POLICY_V1);
+        var legacyJpyReplay = RateTierEvaluator.evaluate(legacyJpyV1, BigDecimal.ONE, AS_OF);
+        assertThat(legacyJpyReplay.roundingPolicyVersion()).isEqualTo(RateTierEvaluator.ROUNDING_POLICY_V1);
+        assertThat(legacyJpyReplay.totalAmount()).isEqualTo(new BigDecimal("3023.49"));
+        assertThat(legacyJpyReplay.totalAmount().scale()).isEqualTo(2);
+
+        var legacyKwdV1 = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-legacy-kwd-v1", 1, "tenant-a", "PROD-API", "API_CALL", "KWD",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null,
+                List.of(new RateTierEvaluator.TierSpec(1, BigDecimal.ZERO, null,
+                        new BigDecimal("12.3456"), BigDecimal.ZERO)),
+                RateTierEvaluator.ROUNDING_POLICY_V1);
+        var legacyKwdReplay = RateTierEvaluator.evaluate(legacyKwdV1, BigDecimal.ONE, AS_OF);
+        assertThat(legacyKwdReplay.roundingPolicyVersion()).isEqualTo(RateTierEvaluator.ROUNDING_POLICY_V1);
+        assertThat(legacyKwdReplay.totalAmount()).isEqualTo(new BigDecimal("12.35"));
+        assertThat(legacyKwdReplay.totalAmount().scale()).isEqualTo(2);
+
+        // New schedules under v1 with non-scale-2 currencies (JPY/KWD) fail closed
+        for (String nonScale2 : List.of("JPY", "KWD")) {
+            assertThatThrownBy(() -> RateTierEvaluator.resolveNewScheduleAmountScale(
+                    nonScale2, RateTierEvaluator.ROUNDING_POLICY_V1))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo(RateTierEvaluator.INVALID_SCHEDULE_CODE);
+                    });
+        }
+
+        // 5. Fail-closed unsupported version & unsupported v2 currency combinations
+        var unknownVersion = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-bad-ver", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null, twoHalfCentTiers, "v3");
+        var blankVersion = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-blank-ver", 1, "tenant-a", "PROD-API", "API_CALL", "USD",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null, twoHalfCentTiers, "   ");
+        var unknownCurrencyV2 = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-bad-ccy", 1, "tenant-a", "PROD-API", "API_CALL", "ZZZ",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null, twoHalfCentTiers,
+                RateTierEvaluator.ROUNDING_POLICY_V2);
+        var noMinorUnitV2 = new RateTierEvaluator.ScheduleSnapshot(
+                "sched-bad-xau", 1, "tenant-a", "PROD-API", "API_CALL", "XAU",
+                RateTierModel.GRADUATED, "CALL", VALID_FROM, null, twoHalfCentTiers,
+                RateTierEvaluator.ROUNDING_POLICY_V2);
+
+        for (var invalid : List.of(unknownVersion, blankVersion, unknownCurrencyV2, noMinorUnitV2)) {
+            assertThatThrownBy(() -> RateTierEvaluator.evaluate(invalid, BigDecimal.ONE, AS_OF))
+                    .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(ex.getErrorCode()).isEqualTo(RateTierEvaluator.INVALID_SCHEDULE_CODE);
+                    });
         }
     }
 

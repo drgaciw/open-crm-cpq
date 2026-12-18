@@ -43,7 +43,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -86,8 +86,11 @@ class ContractDocumentsSchemaIntegrationTest {
     private static final String APP_ROLE = "cam_app_it";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -184,7 +187,7 @@ class ContractDocumentsSchemaIntegrationTest {
 
     @Test
     void acS12_rowsWrittenBeforeAndAfterV17KeepThePreviousShape() throws Exception {
-        try (var baseline = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var baseline = new PostgreSQLContainer("postgres:16-alpine")) {
             baseline.start();
             String url = schemaUrl(baseline, "s1_from_v16");
             Flyway.configure().dataSource(url, baseline.getUsername(), baseline.getPassword())
@@ -366,7 +369,7 @@ class ContractDocumentsSchemaIntegrationTest {
         UUID tenant = UUID.randomUUID();
         UUID lifecycleChangeId = UUID.randomUUID();
         UUID targetSubscription = UUID.randomUUID();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             ContractHeader header = contracts.saveAndFlush(ContractHeader.builder()
                     .tenantId(tenant)
                     .contractNumber("C-ROUND")
@@ -714,12 +717,12 @@ class ContractDocumentsSchemaIntegrationTest {
                 """, String.class));
     }
 
-    private static String schemaUrl(PostgreSQLContainer<?> postgres, String schema) {
+    private static String schemaUrl(PostgreSQLContainer postgres, String schema) {
         String url = postgres.getJdbcUrl();
         return url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema;
     }
 
-    private void withTransaction(PostgreSQLContainer<?> postgres, String schema, SqlConsumer work) throws Exception {
+    private void withTransaction(PostgreSQLContainer postgres, String schema, SqlConsumer work) throws Exception {
         try (Connection connection = DriverManager.getConnection(
                 schemaUrl(postgres, schema), postgres.getUsername(), postgres.getPassword())) {
             connection.setAutoCommit(false);

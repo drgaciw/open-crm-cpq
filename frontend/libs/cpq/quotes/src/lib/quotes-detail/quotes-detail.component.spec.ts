@@ -906,6 +906,39 @@ describe('QuotesDetailComponent', () => {
       expect(rows[1].querySelector('[data-testid="line-margin"]')?.textContent?.trim()).toBe('—');
     });
 
+    it('shows server unit, extended, revision, and reason on the pricing waterfall', () => {
+      const quote = toQuoteDto(MOCK_QUOTES[0]);
+      const line = quote.lineItems![0];
+      selectedQuote.set({
+        ...quote,
+        currency: 'USD',
+        lineItems: [
+          {
+            ...line,
+            productName: 'Named seats',
+            quantity: 500,
+            listPrice: 100,
+            unitPrice: 88,
+            extendedAmount: 44000,
+            pricingRevision: '4',
+            pricingReason: 'DISC_VOLUME_NAMED_SEAT',
+          },
+        ],
+      });
+      fixture.detectChanges();
+      selectTab(fixture, 'Pricing');
+
+      const waterfall = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="quote-waterfall-line-1"]',
+      );
+      expect(waterfall?.querySelector('[data-testid="waterfall-unit"]')?.textContent).toContain('88.00');
+      expect(waterfall?.querySelector('[data-testid="waterfall-extended"]')?.textContent).toContain('44,000.00');
+      expect(waterfall?.querySelector('[data-testid="waterfall-revision"]')?.textContent?.trim()).toBe('4');
+      expect(waterfall?.querySelector('[data-testid="waterfall-reason"]')?.textContent?.trim()).toBe(
+        'DISC_VOLUME_NAMED_SEAT',
+      );
+    });
+
     it('re-prices automatically after a flat line change and shows the server result', () => {
       getByIdSpy.mockClear();
       component.lineForm.setValue({ productExternalId: 'prod-x', productName: '', listPrice: 10, quantity: 1, notes: '' });
@@ -944,6 +977,82 @@ describe('QuotesDetailComponent', () => {
       expect(component.actionBusy()).toBe(false);
       expect(component.actionError()).toContain('automatic re-pricing failed');
       expect(component.actionError()).toContain('Pricing service unavailable');
+    });
+
+    it('refreshes the edited line row immediately even when automatic re-pricing fails', () => {
+      calculateSpy.mockReturnValue(
+        throwError(() => ({
+          error: {
+            message: 'Customer with external ID: CUST-GOLD-001',
+            errorCode: 'PRICING_EXECUTION_FAILED',
+          },
+        })),
+      );
+      // Simulate an in-flight background getById refresh that has not yet returned.
+      getByIdSpy.mockClear();
+      getByIdSpy.mockImplementation(() => undefined);
+      const line = selectedQuote()?.lineItems?.[0];
+      if (!line) {
+        throw new Error('Expected a quote fixture line');
+      }
+      component.startLineEdit(line);
+      component.editForm.setValue({
+        productName: 'Updated name',
+        listPrice: 250,
+        quantity: 3,
+      });
+
+      component.onSaveLineEdit(line);
+      fixture.detectChanges();
+
+      expect(updateLineItemSpy).toHaveBeenCalledWith(1, line.id, {
+        productExternalId: line.productExternalId,
+        productName: 'Updated name',
+        listPrice: 250,
+        quantity: 3,
+        sortOrder: line.sortOrder,
+      });
+      expect(calculateSpy).toHaveBeenCalledWith(1);
+      expect(getByIdSpy).toHaveBeenCalledWith(1);
+      expect(component.editingLineId()).toBeNull();
+      expect(component.actionBusy()).toBe(false);
+      expect(component.actionError()).toContain('automatic re-pricing failed');
+      expect(component.actionError()).toContain('PRICING_EXECUTION_FAILED');
+
+      const firstRow = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="quote-lines-table"] .line-row:not(.line-head)',
+      ) as HTMLElement | null;
+      expect(firstRow?.textContent).toContain('Updated name');
+      expect(firstRow?.textContent).toContain('3');
+      expect(firstRow?.textContent).toContain('250.00');
+      expect(firstRow?.textContent).not.toContain('Product 0');
+    });
+
+    it('refreshes the edited line row immediately while automatic re-pricing is still in flight', () => {
+      const pendingCalculate = new Subject<QuoteDto>();
+      calculateSpy.mockReturnValueOnce(pendingCalculate);
+      const line = selectedQuote()?.lineItems?.[0];
+      if (!line) {
+        throw new Error('Expected a quote fixture line');
+      }
+      component.startLineEdit(line);
+      component.editForm.setValue({
+        productName: 'Updated name',
+        listPrice: 250,
+        quantity: 3,
+      });
+
+      component.onSaveLineEdit(line);
+      fixture.detectChanges();
+
+      expect(component.editingLineId()).toBeNull();
+      const firstRow = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="quote-lines-table"] .line-row:not(.line-head)',
+      ) as HTMLElement | null;
+      expect(firstRow?.textContent).toContain('Updated name');
+      expect(firstRow?.textContent).toContain('250.00');
+      expect(firstRow?.textContent).not.toContain('Product 0');
+      pendingCalculate.complete();
     });
   });
 

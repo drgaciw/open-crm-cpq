@@ -35,14 +35,10 @@ class DuplicateCandidateBoundariesTest {
     }
 
     private static void assertReadOnly(Class<?> repository, String name) throws Exception {
-        Method method = null;
-        for (Method candidate : repository.getMethods()) {
-            if (candidate.getName().equals(name)) {
-                method = candidate;
-                break;
-            }
-        }
-        assertThat(method).isNotNull();
+        Method method = java.util.Arrays.stream(repository.getMethods())
+                .filter(candidate -> candidate.getName().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing repository method " + name));
         assertThat(method.getAnnotation(Modifying.class)).isNull();
     }
 }

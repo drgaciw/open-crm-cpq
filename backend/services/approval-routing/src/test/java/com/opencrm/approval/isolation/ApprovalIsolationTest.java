@@ -262,7 +262,7 @@ class ApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_B, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovals())
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(approvalRequest -> approvalRequest.getId())
                 .containsExactly(2L);
     }
 
@@ -275,7 +275,7 @@ class ApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovals())
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(approvalRequest -> approvalRequest.getId())
                 .containsExactly(1L);
     }
 
@@ -287,7 +287,7 @@ class ApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovals())
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(approvalRequest -> approvalRequest.getId())
                 .containsExactly(1L);
     }
 
@@ -299,7 +299,7 @@ class ApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_B, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovalsByTier("DEAL_DESK"))
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(approvalRequest -> approvalRequest.getId())
                 .containsExactly(2L);
     }
 
@@ -311,7 +311,7 @@ class ApprovalIsolationTest {
         ApprovalCallerScope.signIn("manager-1", TENANT_A, ACCOUNT_1);
 
         assertThat(approvalService.getPendingApprovalsByTier("DEAL_DESK"))
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(approvalRequest -> approvalRequest.getId())
                 .containsExactly(1L);
     }
 

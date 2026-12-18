@@ -211,7 +211,7 @@ class DroolsRuleCompilerTest {
         DroolsCompilationResult result = compiler.validateDrl(" \n ");
 
         assertThat(result.isValid()).isFalse();
-        assertThat(result.getErrors()).extracting(DroolsCompilationMessage::getCode).containsExactly("EMPTY");
+        assertThat(result.getErrors()).extracting(droolsCompilationMessage -> droolsCompilationMessage.getCode()).containsExactly("EMPTY");
     }
 
     @Test

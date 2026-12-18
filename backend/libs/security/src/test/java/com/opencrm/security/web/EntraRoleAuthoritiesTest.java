@@ -4,7 +4,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
@@ -43,7 +42,7 @@ class EntraRoleAuthoritiesTest {
                 .build();
 
         List<String> authorities = new EntraRoleAuthorities("roles").convert(jwt).stream()
-                .map(GrantedAuthority::getAuthority)
+                .map(grantedAuthority -> grantedAuthority.getAuthority())
                 .toList();
 
         assertThat(authorities).containsExactlyInAnyOrder("SCOPE_Quotes.Read", "ROLE_CPQ_USER", "ROLE_DEAL_DESK");
@@ -55,7 +54,7 @@ class EntraRoleAuthoritiesTest {
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "RS256").subject("svc").claim("scp", "a b").build();
 
         assertThat(new EntraRoleAuthorities("roles").convert(jwt))
-                .extracting(GrantedAuthority::getAuthority)
+                .extracting(grantedAuthority -> grantedAuthority.getAuthority())
                 .containsExactlyInAnyOrder("SCOPE_a", "SCOPE_b");
     }
 }

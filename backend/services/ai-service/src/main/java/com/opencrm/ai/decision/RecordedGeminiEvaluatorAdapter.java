@@ -6,7 +6,6 @@ import com.opencrm.ai.decision.DecisionModels.NoulResponse;
 import com.opencrm.ai.decision.DecisionModels.ProviderKind;
 import com.opencrm.ai.decision.DecisionModels.QuestionKind;
 import com.opencrm.ai.decision.DecisionModels.RawEvaluationPayload;
-import com.opencrm.ai.decision.DecisionModels.RubricLevel;
 import com.opencrm.ai.decision.DecisionModels.RubricQuestion;
 import com.opencrm.ai.decision.DecisionModels.RubricVersionRecord;
 import com.opencrm.ai.decision.DecisionModels.ScoreResponse;
@@ -60,7 +59,7 @@ public class RecordedGeminiEvaluatorAdapter implements DecisionEvaluatorAdapter 
                 nouls.add(new NoulResponse(q.questionId(), new BigDecimal("0.20"),
                         new BigDecimal("0.80"), model, responseId, FIXTURE_COST));
             } else if (q.kind() == QuestionKind.SCORE) {
-                List<String> anchors = q.levels().stream().map(RubricLevel::anchorId).toList();
+                List<String> anchors = q.levels().stream().map(rubricLevel -> rubricLevel.anchorId()).toList();
                 List<BigDecimal> probs = new ArrayList<>();
                 for (int i = 0; i < anchors.size(); i++) {
                     probs.add(i == anchors.size() - 1 ? new BigDecimal("0.75")

@@ -45,6 +45,8 @@ public interface QuoteMapper {
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "approvalSubmissionId", ignore = true)
+    @Mapping(target = "approvalSubmissionVersion", ignore = true)
     Quote toEntity(QuoteCreateRequest request);
 
     @Mapping(target = "lineItems", source = "lineItems")
@@ -55,6 +57,8 @@ public interface QuoteMapper {
     @Mapping(target = "pricedPeriods", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.pricedPeriods(lineItem))")
     @Mapping(target = "hybridMigration", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.hybridMigration(lineItem))")
     @Mapping(target = "initialProration", expression = "java(com.opencrm.quote.ramp.RampPricingSnapshot.initialProration(lineItem))")
+    @Mapping(target = "pricingRevision", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedRevision(lineItem))")
+    @Mapping(target = "pricingReason", expression = "java(com.opencrm.quote.quote.QuotePricingTrace.storedReason(lineItem))")
     QuoteLineItemDto toLineItemDto(QuoteLineItem lineItem);
 
     @Mapping(target = "id", ignore = true)
@@ -92,6 +96,8 @@ public interface QuoteMapper {
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "deleted", ignore = true)
+    @Mapping(target = "approvalSubmissionId", ignore = true)
+    @Mapping(target = "approvalSubmissionVersion", ignore = true)
     void updateEntity(QuoteUpdateRequest request, @MappingTarget Quote quote);
 
     List<QuoteDto> toDtoList(List<Quote> quotes);

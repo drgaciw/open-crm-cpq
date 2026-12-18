@@ -17,7 +17,6 @@ import com.opencrm.order.saga.model.SagaStepLogEntry;
 import com.opencrm.order.saga.model.SagaStepOutcome;
 import com.opencrm.order.saga.model.SagaStepReply;
 import com.opencrm.order.saga.model.StepClass;
-import com.opencrm.order.saga.persistence.SagaNotFoundException;
 import com.opencrm.order.saga.persistence.SagaRepository;
 import com.opencrm.order.saga.persistence.SagaTenantMismatchException;
 import com.opencrm.order.saga.port.ContractRequirementPolicy;
@@ -188,7 +187,7 @@ public class QuoteToRevenueSagaEngine {
             return reloadExistingOrFail(quoteId, tenantId);
         }
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(quoteId, effectiveCausation)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(quoteId, effectiveCausation)) {
             if (!contractRequired) {
                 repository.appendStepLog(new SagaStepLogEntry(
                         UUID.randomUUID(),
@@ -226,8 +225,10 @@ public class QuoteToRevenueSagaEngine {
         Objects.requireNonNull(reply.direction(), "reply.direction must not be null");
         Objects.requireNonNull(reply.status(), "reply.status must not be null");
 
-        SagaInstance saga = repository.findById(reply.sagaId())
-                .orElseThrow(() -> new SagaNotFoundException(reply.sagaId()));
+        return repository.withLockedSaga(reply.sagaId(), saga -> handleReplyLocked(saga, reply));
+    }
+
+    private SagaInstance handleReplyLocked(SagaInstance saga, SagaStepReply reply) {
         enforceTenantMatch(saga, reply.tenantId());
 
         if (saga.state() == SagaState.ON_HOLD) {
@@ -275,8 +276,12 @@ public class QuoteToRevenueSagaEngine {
     @Transactional
     public SagaInstance placeHold(UUID sagaId, String tenantId, SagaHoldReason holdReason, String actor, String details) {
         Objects.requireNonNull(holdReason, "holdReason must not be null");
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> placeHoldLocked(saga, tenantId, holdReason, actor, details));
+    }
+
+    private SagaInstance placeHoldLocked(
+            SagaInstance saga, String tenantId, SagaHoldReason holdReason, String actor, String details) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state() == SagaState.ON_HOLD && saga.holdReason() == holdReason) {
@@ -337,8 +342,12 @@ public class QuoteToRevenueSagaEngine {
      */
     @Transactional
     public SagaInstance releaseHold(UUID sagaId, String tenantId, String actor, String reason) {
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> releaseHoldLocked(saga, tenantId, actor, reason));
+    }
+
+    private SagaInstance releaseHoldLocked(
+            SagaInstance saga, String tenantId, String actor, String reason) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state() != SagaState.ON_HOLD) {
@@ -401,7 +410,7 @@ public class QuoteToRevenueSagaEngine {
                 saved, activeStep, SagaStepOutcome.HOLD_RELEASED, null, actor,
                 blankToNull(reason) != null ? reason : "Hold released", now));
         if (needsInitialDispatch) {
-            try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), "hold-release:" + saved.id())) {
+            try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), "hold-release:" + saved.id())) {
                 dispatchCommand(saved, activeStep, SagaStepDirection.FORWARD, 1, restoredDeadline,
                         "hold-release:" + saved.id(), now);
             }
@@ -423,12 +432,16 @@ public class QuoteToRevenueSagaEngine {
     public SagaInstance manualResume(UUID sagaId, String tenantId, String actor, String reason) {
         String verifiedActor = requireOperatorActor(actor);
         String verifiedReason = requireReason(reason);
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> manualResumeLocked(saga, tenantId, verifiedActor, verifiedReason));
+    }
+
+    private SagaInstance manualResumeLocked(
+            SagaInstance saga, String tenantId, String verifiedActor, String verifiedReason) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state() == SagaState.ON_HOLD) {
-            return releaseHold(sagaId, tenantId, verifiedActor, verifiedReason);
+            return releaseHoldLocked(saga, tenantId, verifiedActor, verifiedReason);
         }
         if (saga.state().isTerminal()) {
             throw new IllegalStateException("Cannot manually resume terminal saga " + sagaId + " in state " + saga.state());
@@ -475,7 +488,7 @@ public class QuoteToRevenueSagaEngine {
             SagaInstance saved = repository.updateWithOptimisticLock(resumed, saga.version());
             repository.appendStepLog(lifecycleLog(
                     saved, step, SagaStepOutcome.MANUAL_RESUMED, causationId, verifiedActor, verifiedReason, now));
-            try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+            try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
                 dispatchCommand(saved, step, SagaStepDirection.COMPENSATION, nextAttempt, nextDeadline, causationId, now);
             }
             return saved;
@@ -516,7 +529,7 @@ public class QuoteToRevenueSagaEngine {
         SagaInstance saved = repository.updateWithOptimisticLock(resumed, saga.version());
         repository.appendStepLog(lifecycleLog(
                 saved, step, SagaStepOutcome.MANUAL_RESUMED, causationId, verifiedActor, verifiedReason, now));
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             dispatchCommand(saved, step, SagaStepDirection.FORWARD, nextAttempt, nextDeadline, causationId, now);
         }
         return saved;
@@ -532,8 +545,12 @@ public class QuoteToRevenueSagaEngine {
     public SagaInstance manualCompensate(UUID sagaId, String tenantId, String actor, String reason) {
         String verifiedActor = requireOperatorActor(actor);
         String verifiedReason = requireReason(reason);
-        SagaInstance saga = repository.findById(sagaId)
-                .orElseThrow(() -> new SagaNotFoundException(sagaId));
+        return repository.withLockedSaga(sagaId, saga -> manualCompensateLocked(saga, tenantId, verifiedActor, verifiedReason));
+    }
+
+    private SagaInstance manualCompensateLocked(
+            SagaInstance saga, String tenantId, String verifiedActor, String verifiedReason) {
+        UUID sagaId = saga.id();
         enforceTenantMatch(saga, tenantId);
 
         if (saga.state().isTerminal()) {
@@ -623,7 +640,7 @@ public class QuoteToRevenueSagaEngine {
                 saved, firstCompStep, SagaStepDirection.COMPENSATION, firstCompStep.compensationCommand(), null, 1,
                 SagaStepOutcome.COMPENSATION_STARTED, causationId, null,
                 "Manual reverse compensation plan: " + plan, now));
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             dispatchCommand(saved, firstCompStep, SagaStepDirection.COMPENSATION, 1, compDeadline, causationId, now);
         }
         return saved;
@@ -697,7 +714,7 @@ public class QuoteToRevenueSagaEngine {
                 null
         );
         SagaInstance saved = repository.updateWithOptimisticLock(dispatched, leasedSaga.version());
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             dispatchCommand(saved, step, direction, attempt, nextDeadline, causationId, now);
         }
         return saved;
@@ -711,7 +728,7 @@ public class QuoteToRevenueSagaEngine {
         Instant now = clock.instant();
         String causationId = "sweeper:" + leasedSaga.id();
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(leasedSaga.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(leasedSaga.correlationId(), causationId)) {
             if (leasedSaga.state() == SagaState.RUNNING) {
                 Q2rSagaStep step = leasedSaga.currentStep();
                 int attempt = leasedSaga.currentAttempt();
@@ -829,7 +846,7 @@ public class QuoteToRevenueSagaEngine {
         Q2rSagaStep step = reply.step();
         String causationId = blankToNull(reply.causationId());
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saga.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saga.correlationId(), causationId)) {
             if (reply.status() == SagaStepReply.ReplyStatus.SUCCEEDED) {
                 List<Q2rSagaStep> updatedCompleted = appendUnique(saga.completedSteps(), step);
                 Optional<Q2rSagaStep> nextStepOpt = Q2rSagaDefinition.nextStep(step);
@@ -963,7 +980,7 @@ public class QuoteToRevenueSagaEngine {
         Q2rSagaStep step = reply.step();
         String causationId = blankToNull(reply.causationId());
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saga.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saga.correlationId(), causationId)) {
             if (reply.status() == SagaStepReply.ReplyStatus.SUCCEEDED) {
                 List<Q2rSagaStep> updatedCompensated = appendUnique(saga.compensatedSteps(), step);
                 Optional<Q2rSagaStep> nextCompOpt = Q2rSagaDefinition.nextCompensationStep(
@@ -1242,7 +1259,7 @@ public class QuoteToRevenueSagaEngine {
         repository.appendStepLog(lifecycleLog(
                 saved, firstStep, SagaStepOutcome.HOLD_RELEASED, causationId, null,
                 "Re-emitted QuoteAccepted supplied missing lineItems (ADR-024 D-04)", now));
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(saved.correlationId(), causationId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(saved.correlationId(), causationId)) {
             if (!contractRequired) {
                 repository.appendStepLog(new SagaStepLogEntry(
                         UUID.randomUUID(),

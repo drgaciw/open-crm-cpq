@@ -3,14 +3,12 @@ package com.opencrm.product.relationship;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
 /**
  * Append-only repository for {@link ProductRelationshipDisputeAudit}.
  */
-@Repository
 public interface ProductRelationshipDisputeAuditRepository
         extends JpaRepository<ProductRelationshipDisputeAudit, Long> {
 

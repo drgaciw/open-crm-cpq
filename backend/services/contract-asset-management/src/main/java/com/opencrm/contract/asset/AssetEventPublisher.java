@@ -39,7 +39,7 @@ public class AssetEventPublisher {
                 asset.getUuid(), asset.getAccountId(), asset.getContractLineId(), asset.getSubscriptionId(),
                 asset.getEntitlementId(), asset.getProductRef(), asset.getQuantity(),
                 asset.getStatus().name(), asset.getEffectiveStart(), asset.getEffectiveEnd());
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(
                 AssetAuditOutbox.envelopeCorrelation(correlationId), causationId)) {
             publisher.publish(AGGREGATE_TYPE, asset.getUuid(),
                     EventContractRegistry.ASSET_CREATED_V1, created, eventId);
@@ -50,7 +50,7 @@ public class AssetEventPublisher {
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID publishAmended(Asset asset, AssetAmendedEvent event, String correlationId) {
         UUID eventId = UUID.randomUUID();
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(
                 AssetAuditOutbox.envelopeCorrelation(correlationId), null)) {
             publisher.publish(AGGREGATE_TYPE, asset.getUuid(),
                     EventContractRegistry.ASSET_AMENDED_V1, event, eventId);
@@ -61,7 +61,7 @@ public class AssetEventPublisher {
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID publishTerminated(Asset asset, AssetTerminatedEvent event, String correlationId) {
         UUID eventId = UUID.randomUUID();
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(
                 AssetAuditOutbox.envelopeCorrelation(correlationId), null)) {
             publisher.publish(AGGREGATE_TYPE, asset.getUuid(),
                     EventContractRegistry.ASSET_TERMINATED_V1, event, eventId);
@@ -72,7 +72,7 @@ public class AssetEventPublisher {
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID publishSuperseded(Asset asset, AssetSupersededEvent event, String correlationId) {
         UUID eventId = UUID.randomUUID();
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(
                 AssetAuditOutbox.envelopeCorrelation(correlationId), null)) {
             publisher.publish(AGGREGATE_TYPE, asset.getUuid(),
                     EventContractRegistry.ASSET_SUPERSEDED_V1, event, eventId);

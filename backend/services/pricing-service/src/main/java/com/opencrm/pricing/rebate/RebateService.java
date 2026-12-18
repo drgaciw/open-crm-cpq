@@ -325,7 +325,7 @@ public class RebateService {
         }
         TransactionTemplate template = new TransactionTemplate(txManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        return template.execute(status -> accrualRepository.saveAndFlush(accrual));
+        return template.execute(_ -> accrualRepository.saveAndFlush(accrual));
     }
 
     private Optional<RebateProgram> findProgramInFreshReadOnlyTx(UUID programId, String tenantId) {
@@ -338,7 +338,7 @@ public class RebateService {
         TransactionTemplate template = new TransactionTemplate(txManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.setReadOnly(true);
-        Optional<RebateProgram> found = template.execute(status -> programRepository.findByIdAndTenantId(programId, tenantId));
+        Optional<RebateProgram> found = template.execute(_ -> programRepository.findByIdAndTenantId(programId, tenantId));
         return found != null ? found : Optional.empty();
     }
 
@@ -355,7 +355,7 @@ public class RebateService {
         TransactionTemplate template = new TransactionTemplate(txManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.setReadOnly(true);
-        Optional<RebateAccrual> found = template.execute(status ->
+        Optional<RebateAccrual> found = template.execute(_ ->
                 accrualRepository.findByTenantIdAndProgramIdAndIdempotencyKey(tenantId, programId, idempotencyKey));
         return found != null ? found : Optional.empty();
     }
@@ -380,7 +380,7 @@ public class RebateService {
 
         Map<String, List<RebateAccrual>> byCurrency = new TreeMap<>();
         for (RebateAccrual accrual : accruals) {
-            byCurrency.computeIfAbsent(accrual.getCurrency(), ignored -> new ArrayList<>()).add(accrual);
+            byCurrency.computeIfAbsent(accrual.getCurrency(), _ -> new ArrayList<>()).add(accrual);
         }
 
         List<CurrencyRebateBalance> currencyBalances = new ArrayList<>();
@@ -391,7 +391,7 @@ public class RebateService {
             Map<UUID, List<RebateAccrual>> byProgram = new HashMap<>();
             for (RebateAccrual row : currencyRows) {
                 currencyTotal = currencyTotal.add(row.getAccruedAmount());
-                byProgram.computeIfAbsent(row.getProgramId(), ignored -> new ArrayList<>()).add(row);
+                byProgram.computeIfAbsent(row.getProgramId(), _ -> new ArrayList<>()).add(row);
             }
 
             List<ProgramBalanceSummary> programSummaries = byProgram.entrySet().stream()
@@ -399,8 +399,8 @@ public class RebateService {
                         UUID progId = pEntry.getKey();
                         List<RebateAccrual> progRows = pEntry.getValue();
                         BigDecimal progTotal = progRows.stream()
-                                .map(RebateAccrual::getAccruedAmount)
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                                .map(rebateAccrual -> rebateAccrual.getAccruedAmount())
+                                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
                         RebateProgram prog = programsById.get(progId);
                         return new ProgramBalanceSummary(
                                 progId,
@@ -410,7 +410,7 @@ public class RebateService {
                                 currencyRounding.round(progTotal, currency),
                                 progRows.size());
                     })
-                    .sorted(Comparator.comparing(ProgramBalanceSummary::programCode))
+                    .sorted(Comparator.comparing((ProgramBalanceSummary programBalanceSummary) -> programBalanceSummary.programCode()))
                     .toList();
 
             currencyBalances.add(new CurrencyRebateBalance(
@@ -475,7 +475,7 @@ public class RebateService {
                 throw unprocessable("Tier ratePct must be between 0 and 100", INVALID_REBATE_TIERS);
             }
         }
-        sorted.sort(Comparator.comparing(RebateTier::minAmount));
+        sorted.sort(Comparator.comparing((RebateTier rebateTier) -> rebateTier.minAmount()));
         for (int i = 1; i < sorted.size(); i++) {
             RebateTier prev = sorted.get(i - 1);
             RebateTier curr = sorted.get(i);

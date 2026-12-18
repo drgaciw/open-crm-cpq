@@ -288,7 +288,7 @@ class OutboxRelayPublisherTest {
     @DisplayName("draining stops at max-drain-iterations")
     void drainIsBounded() {
         properties.setMaxDrainIterations(2);
-        when(repository.leaseDueBatch(NOW, 100)).thenAnswer(inv -> List.of(row(System.nanoTime(), "q-" + System.nanoTime())));
+        when(repository.leaseDueBatch(NOW, 100)).thenAnswer(_ -> List.of(row(System.nanoTime(), "q-" + System.nanoTime())));
         when(kafkaTemplate.send(anyRecord())).thenReturn(acked());
 
         relay.publishPendingEvents();

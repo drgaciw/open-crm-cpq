@@ -15,7 +15,6 @@ import com.opencrm.product.relationship.ProductRelationshipDtos.ResolveDisputeRe
 import com.opencrm.security.Caller;
 import com.opencrm.security.CurrentActor;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -502,7 +501,7 @@ public class ProductRelationshipService {
 
     private String resolveActorId() {
         return SecurityUtils.getCurrentCaller()
-                .map(Caller::actorId)
+                .map(item -> item.actorId())
                 .orElseGet(() -> {
                     CurrentActor currentActor = currentActorProvider != null ? currentActorProvider.getIfAvailable() : null;
                     return currentActor != null ? currentActor.self() : Caller.SERVICE_PREFIX + "product-service";
@@ -517,9 +516,9 @@ public class ProductRelationshipService {
 
     private String resolveTenantWithoutThrowing() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(user -> user.getTenantId())
                 .filter(t -> t != null && !t.isBlank())
-                .map(String::strip)
+                .map(text -> text.strip())
                 .orElse(null);
     }
 

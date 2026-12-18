@@ -103,7 +103,7 @@ class PriceLinesTransactionTest {
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), publisher, audit,
                 new CurrentActor("service:pricing-service", true), MAPPER, clock,
-                (account, sku, currency, date) -> Optional.empty());
+                (_, _, _, _) -> Optional.empty());
 
         PriceLinesResponse response = transaction.price(new PriceLinesRequest(HASH,
                 customerNode.get("externalId").asText(), "USD", input.get("durationInMonths").asInt(),
@@ -116,7 +116,7 @@ class PriceLinesTransactionTest {
             assertThat(steps.getFirst().getStepType()).isEqualTo(WaterfallStepType.LIST_PRICE);
             assertThat(steps.getLast().getStepType()).isEqualTo(WaterfallStepType.NET_PRICE);
             BigDecimal summed = steps.subList(0, steps.size() - 1).stream()
-                    .map(PricingWaterfallStep::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .map(step -> step.getAmount()).reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
             assertThat(summed).isEqualByComparingTo(steps.getLast().getAmount());
             assertThat(line.finalPrice().amount())
                     .isEqualTo(steps.getLast().getAmount().setScale(2, RoundingMode.HALF_UP));
@@ -124,7 +124,7 @@ class PriceLinesTransactionTest {
             assertThat(steps).allSatisfy(step -> assertThat(step.getLineIndex()).isEqualTo(line.lineIndex()));
         });
         assertThat(response.total().amount()).isEqualByComparingTo(response.lines().stream()
-                .map(line -> line.finalPrice().amount()).reduce(BigDecimal.ZERO, BigDecimal::add));
+                .map(line -> line.finalPrice().amount()).reduce(BigDecimal.ZERO, (left, right) -> left.add(right)));
 
         // the requested date, not today, selects the rule set, and it is in the recorded input
         verify(ruleSets).findByStatusAndEffectiveDateLessThanEqualAndDeletedFalse(any(), eq(LocalDate.of(2026, 3, 15)));

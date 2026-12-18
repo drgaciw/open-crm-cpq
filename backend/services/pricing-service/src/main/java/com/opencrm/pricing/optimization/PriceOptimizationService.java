@@ -19,7 +19,6 @@ import com.opencrm.pricing.waterfall.PricingLineResult;
 import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.security.CurrentActor;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
@@ -28,7 +27,6 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -71,7 +69,7 @@ public class PriceOptimizationService {
     public PriceOptimizationResponse optimize(PriceOptimizationRequest request) {
         PricingResult priced = pricingExecutionService.simulate(context(request), PriceLinesCurrencyCheck.requiring(
                 request.currency(),
-                request.lines().stream().map(PriceOptimizationRequest.Line::productExternalId).toList(),
+                request.lines().stream().map(item -> item.productExternalId()).toList(),
                 CURRENCY_MISMATCH));
         Customer customer = customerRepository.findByExternalIdAndDeletedFalse(request.customerExternalId())
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -117,24 +115,24 @@ public class PriceOptimizationService {
 
     private void record(PriceOptimizationResponse response) {
         AppendAuditEntryCommand command = new AppendAuditEntryCommand(
-                SecurityUtils.getCurrentUser().map(UserContext::getTenantId).orElse(null),
+                SecurityUtils.getCurrentUser().map(user -> user.getTenantId()).orElse(null),
                 AGGREGATE_TYPE,
                 response.recommendationId(),
                 currentActor.id(),
                 ACTION,
                 json(response),
                 response.recommendedAt());
-        ConcurrencyFailureException conflict = null;
-        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+        for (int attempt = 1; ; attempt++) {
             try {
                 auditTrailService.append(command);
                 return;
             } catch (ConcurrencyFailureException ex) {
-                conflict = ex;
+                if (attempt >= ATTEMPTS) {
+                    throw new BusinessException("The recommendation could not be recorded ("
+                            + ex.getClass().getSimpleName() + "); retry", HttpStatus.CONFLICT, "PRICE_OPTIMIZATION_CONFLICT");
+                }
             }
         }
-        throw new BusinessException("The recommendation could not be recorded ("
-                + conflict.getClass().getSimpleName() + "); retry", HttpStatus.CONFLICT, "PRICE_OPTIMIZATION_CONFLICT");
     }
 
     private static PricingContext context(PriceOptimizationRequest request) {

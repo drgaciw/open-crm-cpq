@@ -330,7 +330,7 @@ class AmendmentApprovalDecisionHttpTest {
     void routeInventory() {
         RequestMappingHandlerMapping mapping = context.getBean(RequestMappingHandlerMapping.class);
         Set<String> routes = new TreeSet<>();
-        mapping.getHandlerMethods().forEach((info, handler) -> {
+        mapping.getHandlerMethods().forEach((info, _) -> {
             Set<String> patterns = info.getPathPatternsCondition() == null ? Set.of()
                     : info.getPathPatternsCondition().getPatternValues();
             for (String pattern : patterns) {

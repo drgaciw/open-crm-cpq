@@ -55,10 +55,10 @@ class GatewaySecurityChainTest {
         @Bean
         RouterFunction<ServerResponse> echoRoutes() {
             return RouterFunctions.route()
-                    .GET("/api/v1/echo", request -> whoami())
-                    .GET("/quotes", request -> whoami())
-                    .GET("/actuator/health", request -> whoami())
-                    .POST("/api/v1/echo", request -> whoami())
+                    .GET("/api/v1/echo", _ -> whoami())
+                    .GET("/quotes", _ -> whoami())
+                    .GET("/actuator/health", _ -> whoami())
+                    .POST("/api/v1/echo", _ -> whoami())
                     .build();
         }
 

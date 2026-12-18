@@ -56,7 +56,7 @@ public record QuoteSnapshot(
     private static Line line(QuoteLineItem l) {
         List<RampStep> steps = l.getRampSteps().stream()
                 .filter(step -> !step.isDeleted())
-                .sorted(Comparator.comparingInt(QuoteRampStep::getSequence))
+                .sorted(Comparator.comparingInt((QuoteRampStep quoteRampStep) -> quoteRampStep.getSequence()))
                 .map(s -> new RampStep(s.getSequence(), s.getStartMonth(), s.getMonths(), s.getQuantity(),
                         s.getPriceBasis(), s.getUnitPrice(), s.getDiscountFraction()))
                 .toList();

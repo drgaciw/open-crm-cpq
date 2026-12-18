@@ -90,3 +90,85 @@ test('residueHint mentions the purge script only when it can help', () => {
   const hint = residueHint([{ type: 'lead', id: 7, reason: 'CONVERTED leads cannot be deleted' }]);
   assert.equal(hint, '1 record(s) the API would not delete: lead 7.');
 });
+
+test('records durationMs metadata on entries across outcomes including zero', () => {
+  const r = quiet();
+  r.pass('p1', 'ok', { durationMs: 0 });
+  r.fail('f1', 'boom', { hypothesis: 'H-1', evidence: { url: '/a' }, durationMs: 145 });
+  r.blocked('b1', 'down', { blockedBy: 'p0', durationMs: 12 });
+  r.inconclusive('i1', 'unsure', { durationMs: 88 });
+  r.gap('g1', 'missing', { hypothesis: 'H-2', durationMs: 5 });
+  r.pass('no-time', 'legacy');
+
+  assert.equal(r.entries[0].durationMs, 0);
+  assert.equal(r.entries[1].durationMs, 145);
+  assert.equal(r.entries[1].hypothesis, 'H-1');
+  assert.deepEqual(r.entries[1].evidence, { url: '/a' });
+  assert.equal(r.entries[2].durationMs, 12);
+  assert.equal(r.entries[2].blockedBy, 'p0');
+  assert.equal(r.entries[3].durationMs, 88);
+  assert.equal(r.entries[4].durationMs, 5);
+  assert.equal(r.entries[4].hypothesis, 'H-2');
+  assert.equal('durationMs' in r.entries[5], false);
+});
+
+test('document omits slowestChecks when no entries carry numeric durationMs', () => {
+  const r = quiet();
+  r.pass('a');
+  r.fail('b', 'err');
+  const doc = r.document();
+  assert.equal('slowestChecks' in doc, false);
+});
+
+test('document includes top 5 slowestChecks sorted descending with id, status, durationMs', () => {
+  const r = quiet();
+  r.pass('c1', '', { durationMs: 100 });
+  r.fail('c2', 'err', { durationMs: 4200 });
+  r.pass('c3', '', { durationMs: 2500 });
+  r.blocked('c4', 'down', { durationMs: 3100 });
+  r.gap('c5', 'missing', { durationMs: 800 });
+  r.inconclusive('c6', 'unsure', { durationMs: 1500 });
+  r.pass('c7', '', { durationMs: 50 });
+  r.pass('c8', 'untimed');
+  r.pass('c9', 'non-numeric', { durationMs: Number.NaN });
+
+  const doc = r.document();
+  assert.deepEqual(doc.slowestChecks, [
+    { id: 'c2', status: 'FAIL', durationMs: 4200 },
+    { id: 'c4', status: 'BLOCKED', durationMs: 3100 },
+    { id: 'c3', status: 'PASS', durationMs: 2500 },
+    { id: 'c6', status: 'INCONCLUSIVE', durationMs: 1500 },
+    { id: 'c5', status: 'GAP', durationMs: 800 },
+  ]);
+});
+
+test('finish prints a concise one-line Slowest summary when log is true and slowestChecks exist', () => {
+  const logged = [];
+  const origLog = console.log;
+  console.log = (...args) => logged.push(args.join(' '));
+  try {
+    const r = createReport('unit', { write: false, log: true });
+    r.pass('slow.one', '', { durationMs: 4200 });
+    r.fail('slow.two', 'bad', { hypothesis: 'H-1', durationMs: 3100 });
+    r.pass('fast.one', '', { durationMs: 250 });
+    logged.length = 0;
+
+    r.finish();
+    assert.equal(logged.length, 1);
+    assert.equal(logged[0], 'Slowest: slow.one (4.2s), slow.two (3.1s), fast.one (250ms)');
+
+    const untimed = createReport('unit', { write: false, log: true });
+    untimed.pass('plain');
+    logged.length = 0;
+    untimed.finish();
+    assert.equal(logged.length, 0);
+
+    const silent = createReport('unit', { write: false, log: false });
+    silent.pass('quiet.one', '', { durationMs: 5000 });
+    logged.length = 0;
+    silent.finish();
+    assert.equal(logged.length, 0);
+  } finally {
+    console.log = origLog;
+  }
+});

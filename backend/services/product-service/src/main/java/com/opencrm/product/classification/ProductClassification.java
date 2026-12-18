@@ -24,6 +24,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductClassification extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 616457849187834423L;
 
     @Column(name = "product_id", nullable = false, updatable = false)
     private Long productId;

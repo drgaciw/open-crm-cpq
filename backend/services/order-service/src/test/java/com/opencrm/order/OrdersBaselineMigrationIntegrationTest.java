@@ -3,7 +3,7 @@ package com.opencrm.order;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +29,7 @@ class OrdersBaselineMigrationIntegrationTest {
 
     @Test
     void baselineCreatesTheSchemaAndNoBusinessTablesAndRollbackRemovesIt() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
@@ -62,7 +62,7 @@ class OrdersBaselineMigrationIntegrationTest {
 
     @Test
     void sagaMigrationCreatesSagaInboxOutboxTablesAndRollbackRevertsToBaseline() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
@@ -116,7 +116,7 @@ class OrdersBaselineMigrationIntegrationTest {
 
     @Test
     void orderMigrationCreatesOrderTablesAndRollbackRevertsToSagaBaseline() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
@@ -182,7 +182,7 @@ class OrdersBaselineMigrationIntegrationTest {
 
     @Test
     void q2rStabilizationV14MigrateRollbackRemigrateAndFullChainRollback() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
@@ -261,7 +261,7 @@ class OrdersBaselineMigrationIntegrationTest {
 
     @Test
     void auditEntriesV15MigrateRollbackRemigrateAndFullChainRollback() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway flyway = Flyway.configure()
                     .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())

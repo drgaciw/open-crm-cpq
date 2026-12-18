@@ -1,5 +1,6 @@
 package com.opencrm.ai.ledger;
 
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -18,7 +19,7 @@ class AgentLedgerRepositoryTest {
     UUID id=UUID.randomUUID();
     @Test void runLookupAlwaysScopesTenantAndLocksForWrites() {
         repo.find("tenant",id,true);
-        verify(jdbc).query(contains("WHERE tenant_id=? AND id=? FOR UPDATE"),any(RowMapper.class),eq("tenant"),eq(id));
+        verify(jdbc).query(contains("WHERE tenant_id=? AND id=? FOR UPDATE"),ArgumentMatchers.<RowMapper<Run>>notNull(),eq("tenant"),eq(id));
     }
     @Test void auditPersistenceIsInsertOnlyAndScoped() {
         Audit audit=new Audit(UUID.randomUUID(),id,"REVIEWED","actor",Instant.now()); repo.append("tenant",audit);
@@ -33,10 +34,10 @@ class AgentLedgerRepositoryTest {
     }
     @Test void aggregateQueriesAreBoundToTenantAndOptionalTask() {
         Usage total=new Usage(2,3,7,new BigDecimal("0.000003"));
-        when(jdbc.query(anyString(),any(RowMapper.class),eq("tenant"))).thenReturn(List.of(total));
-        when(jdbc.query(anyString(),any(RowMapper.class),eq("tenant"),eq(id))).thenReturn(List.of(total));
+        when(jdbc.query(anyString(),ArgumentMatchers.<RowMapper<Usage>>notNull(),eq("tenant"))).thenReturn(List.of(total));
+        when(jdbc.query(anyString(),ArgumentMatchers.<RowMapper<Usage>>notNull(),eq("tenant"),eq(id))).thenReturn(List.of(total));
         assertThat(repo.usage("tenant",null)).isEqualTo(total); assertThat(repo.usage("tenant",id)).isEqualTo(total);
-        verify(jdbc).query(contains("WHERE tenant_id=? AND task_id=?"),any(RowMapper.class),eq("tenant"),eq(id));
+        verify(jdbc).query(contains("WHERE tenant_id=? AND task_id=?"),ArgumentMatchers.<RowMapper<Usage>>notNull(),eq("tenant"),eq(id));
     }
     @Test void migrationEnforcesTenantCorrelationAndAppendOnlyHistory() throws Exception {
         String sql=Files.readString(Path.of("src/main/resources/db/migration/V4__agent_run_ledger.sql"));

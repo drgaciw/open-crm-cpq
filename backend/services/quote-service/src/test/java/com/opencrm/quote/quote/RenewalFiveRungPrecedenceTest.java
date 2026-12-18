@@ -62,6 +62,7 @@ class RenewalFiveRungPrecedenceTest {
     private static final UUID ACCOUNT_POLICY_ID = UUID.fromString("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
     private static final UUID RULES_ID = UUID.fromString("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
     private static final LocalDate TERM_END = LocalDate.of(2029, 12, 31);
+    private static final LocalDate RENEWAL_START = TERM_END.plusDays(1);
 
     private SubscriptionScheduleClient schedules;
     private QuoteRepository quotes;
@@ -152,7 +153,7 @@ class RenewalFiveRungPrecedenceTest {
 
         // End-to-end AssetRenewalDrafts authoring uses 3% uplift from CLAUSE on $100 exit price -> $103.00
         // and records fieldSources in commercial_decision_audit inputs_json!
-        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(TERM_END)))
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START)))
                 .thenReturn(List.of(rules, account, agreement, line, clause));
 
         QuoteDto draft = continuations.author(assetRenewalRequest());
@@ -172,15 +173,36 @@ class RenewalFiveRungPrecedenceTest {
     }
 
     @Test
-    @DisplayName("T04b: RULES rung acts as 5th rung when higher rungs do not supply mode/uplift, and higher policyVersion wins within same rung")
-    void t04bRulesRungAndVersionTieBreak() {
+    @DisplayName("T04b: RULES-only rungs cannot supply mode and fail closed with 422 UNRESOLVED_RENEWAL_MODE")
+    void t04bRulesOnlyFailsClosedWithUnresolvedRenewalMode() {
         RenewalPolicyView rulesV1 = new RenewalPolicyView(
                 RULES_ID, "RULES", null, 1, "UPLIFT_PCT", "CONTRACTED_NET", new BigDecimal("5"), null, null);
         RenewalPolicyView rulesV2 = new RenewalPolicyView(
                 UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff"),
                 "RULES", null, 2, "UPLIFT_PCT", "CONTRACTED_NET", new BigDecimal("7"), null, null);
-        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(TERM_END)))
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START)))
                 .thenReturn(List.of(rulesV1, rulesV2));
+
+        assertThatThrownBy(() -> continuations.author(assetRenewalRequest()))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_RENEWAL_MODE");
+                });
+        verifyNoInteractions(quotes, lines, jdbc);
+    }
+
+    @Test
+    @DisplayName("T04c: RULES supplies upliftPercentPoints when a higher rung supplies valid mode, and higher policyVersion wins within RULES")
+    void t04cRulesUpliftAndVersionTieBreakOnValidMode() {
+        RenewalPolicyView agreement = new RenewalPolicyView(
+                AGREEMENT_ID, "AGREEMENT", null, 1, "UPLIFT_PCT", "CONTRACTED_NET", null, null, null);
+        RenewalPolicyView rulesV1 = new RenewalPolicyView(
+                RULES_ID, "RULES", null, 1, null, null, new BigDecimal("5"), null, null);
+        RenewalPolicyView rulesV2 = new RenewalPolicyView(
+                UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff"),
+                "RULES", null, 2, null, null, new BigDecimal("7"), null, null);
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START)))
+                .thenReturn(List.of(agreement, rulesV1, rulesV2));
 
         QuoteDto draft = continuations.author(assetRenewalRequest());
         assertThat(draft.getLineItems()).singleElement()
@@ -191,7 +213,7 @@ class RenewalFiveRungPrecedenceTest {
     @DisplayName("T05: missing mode fails closed with 422 UNRESOLVED_RENEWAL_MODE and UPLIFT_PCT missing uplift fails closed with 422 UNRESOLVED_UPLIFT")
     void t05MissingModeOrMissingUpliftFailsClosedWithoutSilentFallback() {
         // 1. Empty rungs -> 422 UNRESOLVED_RENEWAL_MODE
-        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(TERM_END))).thenReturn(List.of());
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START))).thenReturn(List.of());
         assertThatThrownBy(() -> continuations.preview(assetRenewalRequest()))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
                     assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -199,7 +221,7 @@ class RenewalFiveRungPrecedenceTest {
                 });
 
         // 2. Rungs with uplift only, no mode anywhere -> 422 UNRESOLVED_RENEWAL_MODE
-        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(TERM_END))).thenReturn(List.of(
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START))).thenReturn(List.of(
                 new RenewalPolicyView(CLAUSE_ID, "CLAUSE", null, 1, null, "CONTRACTED_NET", new BigDecimal("4"), null, null)));
         assertThatThrownBy(() -> continuations.author(assetRenewalRequest()))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> {
@@ -208,7 +230,7 @@ class RenewalFiveRungPrecedenceTest {
                 });
 
         // 3. Mode = UPLIFT_PCT resolved from AGREEMENT, upliftPercentPoints null across all 5 rungs -> 422 UNRESOLVED_UPLIFT
-        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(TERM_END))).thenReturn(List.of(
+        when(policies.fetchRungs(eq(ACCOUNT), isNull(), isNull(), eq(RENEWAL_START))).thenReturn(List.of(
                 new RenewalPolicyView(AGREEMENT_ID, "AGREEMENT", null, 1, "UPLIFT_PCT", "CONTRACTED_NET", null, null, null),
                 new RenewalPolicyView(RULES_ID, "RULES", null, 1, "SAME", "CONTRACTED_NET", null, null, null)));
         assertThatThrownBy(() -> continuations.author(assetRenewalRequest()))

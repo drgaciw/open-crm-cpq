@@ -55,7 +55,7 @@ public class AgentSpendReservationRepository {
     }
 
     private static RowMapper<AgentSpendReservationRow> mapper() {
-        return (rs, rowNum) -> new AgentSpendReservationRow(
+        return (rs, _) -> new AgentSpendReservationRow(
                 rs.getObject("id", UUID.class),
                 rs.getString("tenant_id"),
                 rs.getString("task_id"),

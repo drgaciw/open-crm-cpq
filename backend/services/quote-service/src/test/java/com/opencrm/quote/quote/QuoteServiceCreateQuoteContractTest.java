@@ -9,6 +9,7 @@ import com.opencrm.quote.client.ProductServiceClient;
 import com.opencrm.quote.event.QuoteEventPublisher;
 import com.opencrm.quote.lineitem.QuoteLineItemRepository;
 import com.opencrm.security.CurrentActor;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -167,7 +168,7 @@ class QuoteServiceCreateQuoteContractTest {
 
         Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 20);
         Page<Quote> page = new PageImpl<>(List.of(persisted), pageable, 1);
-        when(quoteRepository.findAll(any(Specification.class), eq(pageable))).thenReturn(page);
+        when(quoteRepository.findAll(ArgumentMatchers.<Specification<Quote>>notNull(), eq(pageable))).thenReturn(page);
 
         Page<QuoteDto> result = quoteService.list(pageable, null, null, "acct-123");
 

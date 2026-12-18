@@ -21,6 +21,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class Contact extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 4987960334688407646L;
 
     @Column(name = "first_name", nullable = false)
     private String firstName;

@@ -18,7 +18,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -56,8 +56,11 @@ class DocumentApplyNullStartReplayIntegrationTest {
             "apply:START_DATE_MISSING:the change line or source period has no start date";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -195,7 +198,7 @@ class DocumentApplyNullStartReplayIntegrationTest {
         UUID lifecycleId = UUID.randomUUID();
         UUID quoteId = UUID.randomUUID();
         UUID customer = UUID.randomUUID();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.update("""
                     insert into contracts (id, tenant_id, contract_number, customer_account_id, term_model, start_date, end_date,
                         status, last_executed_seq, created_by)

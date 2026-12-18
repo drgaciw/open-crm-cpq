@@ -23,7 +23,7 @@ public class DefaultWorkflowOrchestrator implements WorkflowOrchestrator {
             @Value("${opencrm.ai.agents.enabled:false}") boolean enabled
     ) {
         this.agentRegistry = agents.stream()
-                .collect(java.util.stream.Collectors.toMap(CpqAgent::getAgentId, java.util.function.Function.identity()));
+                .collect(java.util.stream.Collectors.toMap(cpqAgent -> cpqAgent.getAgentId(), java.util.function.Function.identity()));
         this.enabled = enabled;
     }
 

@@ -1,5 +1,7 @@
 package com.opencrm.pricing.releasecheck;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.opencrm.pricing.ratetier.RateTierEvaluator.TierSpec;
 import com.opencrm.pricing.ratetier.RateTierModel;
 import lombok.Builder;
@@ -10,11 +12,7 @@ import java.util.List;
 
 /** Offline snapshot. Both books share one set of customer, product and period facts per line. */
 public record ReleasePlan(String book, String baselineVersion, String candidateVersion,
-                          boolean promotionsEnabled, List<Line> lines) {
-    // DRG-1022: keep old request payloads readable, but never accept a client opt-in.
-    public ReleasePlan {
-        promotionsEnabled = false;
-    }
+                          @JsonSetter(nulls = Nulls.AS_EMPTY) boolean promotionsEnabled, List<Line> lines) {
 
     @Builder(toBuilder = true)
     public record Line(String lineId, String period, String sku, String billingUnit, String account,

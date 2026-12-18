@@ -180,7 +180,7 @@ class DecisionServiceA2A3AcceptanceTest {
                         .amount(new BigDecimal("250000"))
                         .build()))
                 .build());
-        assertThat(routed).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(routed).extracting(request -> request.getApprovalTier())
                 .containsExactly(QuoteApprovalTier.CFO.name(), QuoteApprovalTier.SALES_VP.name());
 
         ApprovalMatrixResolver.ResolvedRoute resolvedRoute = ApprovalMatrixResolver.resolve(

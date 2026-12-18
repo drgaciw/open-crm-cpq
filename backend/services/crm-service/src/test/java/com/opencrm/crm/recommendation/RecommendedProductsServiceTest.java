@@ -89,14 +89,14 @@ class RecommendedProductsServiceTest {
         when(dealRepository.findAllByOrganization_Id(7L)).thenReturn(List.of(deal));
         when(evidenceRepository.findPeerWins(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        List<RecommendedProductDto> all = service((subject, ids) -> Set.of()).recommend(DEAL_ID);
+        List<RecommendedProductDto> all = service((_, _) -> Set.of()).recommend(DEAL_ID);
         assertThat(all).hasSizeGreaterThan(1);
         String rejected = all.get(0).productId();
         List<RecommendedProductDto> expected = all.subList(1, all.size());
 
-        List<RecommendedProductDto> filtered = service((subject, ids) -> Set.of(rejected)).recommend(DEAL_ID);
+        List<RecommendedProductDto> filtered = service((_, _) -> Set.of(rejected)).recommend(DEAL_ID);
 
-        assertThat(filtered).extracting(RecommendedProductDto::productId).doesNotContain(rejected);
+        assertThat(filtered).extracting(product -> product.productId()).doesNotContain(rejected);
         assertThat(filtered).containsExactlyElementsOf(expected);
         assertThat(filtered).allSatisfy(item -> assertThat(item.rationale()).isNotBlank());
         assertThat(deal.getStage()).isEqualTo(DealStage.PROPOSAL);
@@ -109,13 +109,13 @@ class RecommendedProductsServiceTest {
     @DisplayName("missing and deleted deals are not found and are not ranked")
     void missingOrDeletedDealIsNotFound() {
         when(dealRepository.findById(9L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service((subject, ids) -> Set.of()).recommend(9L))
+        assertThatThrownBy(() -> service((_, _) -> Set.of()).recommend(9L))
                 .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(organizationRepository, evidenceRepository);
 
         Deal deleted = Deal.builder().id(4L).name("Gone").stage(DealStage.PROPOSAL).deleted(true).build();
         when(dealRepository.findById(4L)).thenReturn(Optional.of(deleted));
-        assertThatThrownBy(() -> service((subject, ids) -> Set.of()).recommend(4L))
+        assertThatThrownBy(() -> service((_, _) -> Set.of()).recommend(4L))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(dealRepository, never()).save(any());
     }
@@ -129,7 +129,7 @@ class RecommendedProductsServiceTest {
         when(evidenceRepository.findPeerWins(eq(DealStage.WON), eq(7L), eq(DEAL_ID), eq("Software"), any(Pageable.class)))
                 .thenReturn(List.of());
 
-        assertThat(service((subject, ids) -> Set.of()).recommend(DEAL_ID)).isNotEmpty();
+        assertThat(service((_, _) -> Set.of()).recommend(DEAL_ID)).isNotEmpty();
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(evidenceRepository).findPeerWins(eq(DealStage.WON), eq(7L), eq(DEAL_ID), eq("Software"), pageable.capture());
@@ -144,7 +144,7 @@ class RecommendedProductsServiceTest {
         when(dealRepository.findById(DEAL_ID)).thenReturn(Optional.of(deal));
         when(organizationRepository.findById(7L)).thenReturn(Optional.of(organization));
 
-        List<RecommendedProductDto> ranked = service((subject, ids) -> Set.of()).recommend(DEAL_ID);
+        List<RecommendedProductDto> ranked = service((_, _) -> Set.of()).recommend(DEAL_ID);
 
         assertThat(ranked).isNotEmpty();
         verify(dealRepository, never()).findAllByOrganization_Id(any());

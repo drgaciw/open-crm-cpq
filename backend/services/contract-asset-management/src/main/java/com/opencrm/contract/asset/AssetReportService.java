@@ -34,7 +34,6 @@ public class AssetReportService {
     private static final String VALIDATION = "VALIDATION_REJECTED";
 
     private final AssetHistoryProjection history;
-    private final AssetHistoryStore store;
     private final Clock clock;
 
     @Autowired
@@ -44,7 +43,6 @@ public class AssetReportService {
 
     AssetReportService(AssetHistoryProjection history, AssetHistoryStore store, Clock clock) {
         this.history = history;
-        this.store = store;
         this.clock = clock;
     }
 
@@ -56,8 +54,8 @@ public class AssetReportService {
         List<InstalledAssetDto> assets = scope.open()
                 ? history.installedBase(accountId, window.end()).stream()
                     .filter(asset -> endsInWindow(asset, window))
-                    .sorted(Comparator.comparing(InstalledAssetDto::getEffectiveEnd)
-                            .thenComparing(InstalledAssetDto::getAssetId))
+                    .sorted(Comparator.comparing((InstalledAssetDto installedAsset) -> installedAsset.getEffectiveEnd())
+                            .thenComparing(installedAsset -> installedAsset.getAssetId()))
                     .toList()
                 : List.of();
         return UpcomingRenewalsReport.builder()
@@ -76,10 +74,10 @@ public class AssetReportService {
         List<AssetHistoryEntry> rows = scope.open() ? history.accountRows(accountId) : List.of();
         List<AssetChurnEventDto> events = churnEvents(rows, periodStart, periodEnd);
         BigDecimal quantity = events.stream()
-                .map(AssetChurnEventDto::getQuantityChurned)
+                .map(event -> event.getQuantityChurned())
                 .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        int assets = (int) events.stream().map(AssetChurnEventDto::getAssetId).distinct().count();
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
+        int assets = (int) events.stream().map(event -> event.getAssetId()).distinct().count();
         return AssetChurnReport.builder()
                 .accountId(accountId)
                 .periodStart(periodStart)
@@ -99,16 +97,16 @@ public class AssetReportService {
                     || row.getEffectiveDate() == null || row.getEventType() == null) {
                 continue;
             }
-            byAsset.computeIfAbsent(row.getAssetId(), ignored -> new ArrayList<>()).add(row);
+            byAsset.computeIfAbsent(row.getAssetId(), _ -> new ArrayList<>()).add(row);
         }
         List<AssetChurnEventDto> events = new ArrayList<>();
         for (List<AssetHistoryEntry> assetRows : byAsset.values()) {
-            assetRows.sort(Comparator.comparing(AssetHistoryEntry::getEffectiveDate)
-                    .thenComparingLong(AssetHistoryEntry::getAppliedOrder));
+            assetRows.sort(Comparator.comparing((AssetHistoryEntry entry) -> entry.getEffectiveDate())
+                    .thenComparingLong(entry -> entry.getAppliedOrder()));
             events.addAll(churnForAsset(assetRows, periodStart, periodEnd));
         }
-        events.sort(Comparator.comparing(AssetChurnEventDto::getEffectiveDate)
-                .thenComparing(AssetChurnEventDto::getAssetId));
+        events.sort(Comparator.comparing((AssetChurnEventDto event) -> event.getEffectiveDate())
+                .thenComparing(event -> event.getAssetId()));
         return events;
     }
 
@@ -116,8 +114,8 @@ public class AssetReportService {
                                                          LocalDate periodEnd) {
         LocalDate supersededOn = rows.stream()
                 .filter(row -> row.getEventType() == AssetHistoryKind.SUPERSEDED)
-                .map(AssetHistoryEntry::getEffectiveDate)
-                .min(LocalDate::compareTo)
+                .map(entry -> entry.getEffectiveDate())
+                .min((left, right) -> left.compareTo(right))
                 .orElse(null);
         BigDecimal quantity = null;
         String productRef = null;

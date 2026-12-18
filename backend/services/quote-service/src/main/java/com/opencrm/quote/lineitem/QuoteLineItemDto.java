@@ -42,6 +42,10 @@ public class QuoteLineItemDto {
     /** DRG-448. GroupLines label, when the line is grouped. */
     private String groupName;
     private String pricingExplanationCode;
+    /** Server policy version from the last calculate. Absent when no managed policy applied. */
+    private String pricingRevision;
+    /** Server explanation, rule, or skip reason. Absent when pricing recorded none. */
+    private String pricingReason;
     /** DRG-449. Cost-basis margin from the last calculate, as a fraction (0.35 = 35%); null when none. */
     private BigDecimal marginFraction;
     private String notes;

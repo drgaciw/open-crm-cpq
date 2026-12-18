@@ -1,0 +1,6 @@
+{
+  "properties": [
+    {"name": "services.product.rules-cache-ttl", "type": "java.time.Duration"},
+    {"name": "services.product.url", "type": "java.lang.String"}
+  ]
+}

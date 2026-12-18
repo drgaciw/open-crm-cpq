@@ -113,7 +113,7 @@ class QuoteAcceptedKafkaEventFactoryTest {
         QuoteAcceptedEvent event = QuoteAcceptedKafkaEventFactory.from(quote, List.of(support, seats));
 
         assertThat(event.getLineItems())
-                .extracting(QuoteAcceptedEvent.LineItemSnapshot::getLineUuid)
+                .extracting(lineItemSnapshot -> lineItemSnapshot.getLineUuid())
                 .containsExactly("line-uuid-seats", "line-uuid-support");
         QuoteAcceptedEvent.LineItemSnapshot first = event.getLineItems().getFirst();
         assertThat(first.getProductExternalId()).isEqualTo("prod-seat");
@@ -165,7 +165,7 @@ class QuoteAcceptedKafkaEventFactoryTest {
         assertThat(event.getAmendmentDocumentId()).isNull();
         assertThat(event.getTenantId()).isNull();
         assertThat(event.getLineItems()).singleElement()
-                .extracting(QuoteAcceptedEvent.LineItemSnapshot::getApplicationUnitNo)
+                .extracting(lineItemSnapshot -> lineItemSnapshot.getApplicationUnitNo())
                 .isNull();
         assertThat(event.getEventType()).isEqualTo(EventContractRegistry.QUOTE_ACCEPTED_V1.eventType());
         assertThat(event.getEventVersion()).isEqualTo(1);

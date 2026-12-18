@@ -22,6 +22,8 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @SuperBuilder
 public class Customer extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 1623075213501342694L;
 
     @Column(name = "external_id", nullable = false, unique = true)
     private String externalId;

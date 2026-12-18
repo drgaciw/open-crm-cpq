@@ -16,7 +16,6 @@ import com.opencrm.quote.quote.QuoteStatus;
 import com.opencrm.quote.quote.QuoteTenantResolver;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -95,7 +94,7 @@ public class ApprovalService {
     public QuotePolicyEvaluationResponse evaluatePolicy(Long quoteId) {
         requireSeller();
         // A user without a tenant is refused as before, whatever the principal type (DRG-962).
-        SecurityUtils.getCurrentUser().map(UserContext::getTenantId).filter(value -> !value.isBlank())
+        SecurityUtils.getCurrentUser().map(userContext -> userContext.getTenantId()).filter(value -> !value.isBlank())
                 .orElseThrow(() -> new BusinessException(
                         "Tenant identity is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED"));
         // 404 for a missing, another tenant's, or untenanted quote (DRG-962), as on the core quote routes.
@@ -154,7 +153,7 @@ public class ApprovalService {
             );
         }
 
-        if (quote.getPoolVersion() != null) poolPricing.verifySubmission(quote);
+        var pool = quote.getPoolVersion() == null ? null : poolPricing.verifySubmission(quote);
         String fingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote);
         com.opencrm.quote.ramp.RampGovernanceDto governance = com.opencrm.quote.ramp.RampPricingSnapshot.governance(quote);
         if (governance != null) {
@@ -173,6 +172,17 @@ public class ApprovalService {
         QuotePolicyVerdict policyVerdict = quotePolicyEvaluation.evaluate(quote);
         if (policyVerdict.refusesSubmission()) {
             throw new PolicyBlockedException(policyVerdict.summary(), policyVerdict.reasonCodes());
+        }
+
+        if (pool != null) {
+            if (!policyVerdict.configured() || !"PASS".equals(policyVerdict.verdict()) || pool.requiredTiers().size() > 1) {
+                throw new BusinessException("Pooled quote requires matrix submission",
+                        HttpStatus.CONFLICT, "POOL_MATRIX_REQUIRED");
+            }
+            if (pool.requiredTiers().isEmpty()) {
+                throw new BusinessException("Pooled quote requires no approval",
+                        HttpStatus.CONFLICT, "APPROVAL_NOT_REQUIRED");
+            }
         }
 
         // DRG-960 AC-4: the tier priced for this quote is the tier submitted. The quote mapper never takes
@@ -457,7 +467,7 @@ public class ApprovalService {
         }
         try {
             return quoteRepository.findByIdAndDeletedFalse(parseQuoteId(remote.getQuoteId()))
-                    .map(Quote::getVersion)
+                    .map(item -> item.getVersion())
                     .orElse(null);
         } catch (BusinessException ex) {
             return null;

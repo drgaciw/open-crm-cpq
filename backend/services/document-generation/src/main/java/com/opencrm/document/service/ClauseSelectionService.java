@@ -25,7 +25,7 @@ public class ClauseSelectionService {
         }
         return newest.values().stream()
                 .filter(v -> evaluator.matches(library.decode(v.getConditionDefinition()), context))
-                .sorted(Comparator.comparingInt(ClauseVersion::getSortOrder).thenComparing(ClauseVersion::getClauseKey))
+                .sorted(Comparator.comparingInt((ClauseVersion clauseVersion) -> clauseVersion.getSortOrder()).thenComparing(clauseVersion -> clauseVersion.getClauseKey()))
                 .map(v -> new SelectedClauseDto(v.getClauseId(), v.getId(), v.getClauseKey(), v.getVersionNumber(),
                         v.getTitle(), v.getBodyContent(), v.getSortOrder())).toList();
     }

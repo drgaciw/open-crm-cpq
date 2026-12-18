@@ -76,7 +76,7 @@ public class DecisionRecordEventConsumer {
         // The record interceptor opens no scope for a record with neither header, so open one here with the id the
         // record is persisted under; otherwise the outbox would stamp DecisionRecorded's envelope with a fresh UUID.
         // For a headered record this repeats the interceptor's values, and closing it restores the outer scope.
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(correlationId, eventId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(correlationId, eventId)) {
             decisionRecordService.recordApprovalDecision(decision);
         }
     }

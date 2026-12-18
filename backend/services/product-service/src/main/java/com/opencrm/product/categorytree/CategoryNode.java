@@ -19,6 +19,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class CategoryNode extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -5172306605811800411L;
 
     @Column(name = "tenant_id", length = 128, updatable = false)
     private String tenantId;

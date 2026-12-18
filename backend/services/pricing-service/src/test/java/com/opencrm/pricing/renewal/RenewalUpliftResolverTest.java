@@ -580,7 +580,8 @@ class RenewalUpliftResolverTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = RenewalUpliftMode.class, mode = EnumSource.Mode.EXCLUDE, names = {"UPLIFT_PCT", "SAME"})
+    @EnumSource(value = RenewalUpliftMode.class, mode = EnumSource.Mode.EXCLUDE,
+            names = {"UPLIFT_PCT", "SAME", "START_FROM_SCRATCH"})
     void otherModesAreOutsideThisSlice(RenewalUpliftMode mode) {
         assertThatThrownBy(() -> resolver.resolve(request("40.0000", "1", 12, scenarioPins(),
                 account("acct", mode, "7"))))
@@ -750,7 +751,8 @@ class RenewalUpliftResolverTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = RenewalUpliftMode.class, mode = EnumSource.Mode.EXCLUDE, names = {"UPLIFT_PCT", "SAME"})
+    @EnumSource(value = RenewalUpliftMode.class, mode = EnumSource.Mode.EXCLUDE,
+            names = {"UPLIFT_PCT", "SAME", "START_FROM_SCRATCH"})
     void unsupportedModesIgnoreUnusedLowerPercentAndRetentionProvenance(RenewalUpliftMode mode) {
         assertThatThrownBy(() -> resolver.resolve(request("40", "1", 12, scenarioPins(),
                 new RenewalUpliftRung(RenewalUpliftRungKind.CLAUSE, "clause-mode", mode,

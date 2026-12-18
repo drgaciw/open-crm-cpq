@@ -7,6 +7,8 @@ import java.util.UUID;
 
 /** Business refusal. {@code audit} is written only after the business transaction rolls back. */
 public class AmendmentCommandException extends BusinessException {
+    @java.io.Serial
+    private static final long serialVersionUID = -1989480425554435927L;
 
     private final String ruleId;
     private final UUID documentId;
@@ -45,7 +47,7 @@ public class AmendmentCommandException extends BusinessException {
     }
 
     static AmendmentCommandException rule(UUID documentId, String ruleId, String message, CommandContext context) {
-        return new AmendmentCommandException(ruleId + ": " + message, HttpStatus.UNPROCESSABLE_ENTITY,
+        return new AmendmentCommandException(ruleId + ": " + message, HttpStatus.UNPROCESSABLE_CONTENT,
                 "VALIDATION_REJECTED", ruleId, documentId, "VALIDATION_REJECTED", documentId != null, context);
     }
 
@@ -59,7 +61,7 @@ public class AmendmentCommandException extends BusinessException {
 
     static AmendmentCommandException signature(UUID documentId, CommandContext context) {
         return new AmendmentCommandException("signature policy is not supported in this slice",
-                HttpStatus.UNPROCESSABLE_ENTITY, "SIGNATURE_NOT_SUPPORTED_IN_SLICE", null, documentId,
+                HttpStatus.UNPROCESSABLE_CONTENT, "SIGNATURE_NOT_SUPPORTED_IN_SLICE", null, documentId,
                 "VALIDATION_REJECTED", documentId != null, context);
     }
 

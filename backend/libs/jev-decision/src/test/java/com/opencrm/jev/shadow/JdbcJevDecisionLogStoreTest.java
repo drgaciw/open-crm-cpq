@@ -1,5 +1,6 @@
 package com.opencrm.jev.shadow;
 
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,7 +54,7 @@ class JdbcJevDecisionLogStoreTest {
     void neverThrows() {
         when(jdbc.update(anyString(), any(SqlParameterSource.class)))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
-        when(jdbc.query(anyString(), any(SqlParameterSource.class), any(RowMapper.class)))
+        when(jdbc.query(anyString(), any(SqlParameterSource.class), ArgumentMatchers.<RowMapper<Object>>notNull()))
                 .thenThrow(new DataAccessResourceFailureException("db down"));
         when(jdbc.queryForList(anyString(), any(SqlParameterSource.class), eq(String.class)))
                 .thenThrow(new DataAccessResourceFailureException("db down"));

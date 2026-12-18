@@ -8,7 +8,6 @@ import com.opencrm.contract.repository.documents.ContractHeaderRepository;
 import com.opencrm.contract.restructure.RestructurePlanDtos.PlannedRestructureUnit;
 import com.opencrm.contract.restructure.RestructurePlanDtos.RestructureLineAction;
 import com.opencrm.contract.restructure.RestructurePlanDtos.RestructureLineInput;
-import com.opencrm.contract.restructure.RestructurePlanDtos.RestructureLineRole;
 import com.opencrm.contract.restructure.RestructurePlanDtos.RestructurePlanRequest;
 import com.opencrm.contract.restructure.RestructurePlanDtos.RestructurePlanResponse;
 import com.opencrm.contract.restructure.RestructurePlanDtos.RestructureUnitKind;

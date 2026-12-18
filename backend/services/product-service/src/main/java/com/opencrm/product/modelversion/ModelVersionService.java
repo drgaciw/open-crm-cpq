@@ -10,7 +10,6 @@ import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.product.catalog.ProductTenantResolver;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -293,7 +292,7 @@ public class ModelVersionService {
 
     private static String currentActorId() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getUserId)
+                .map(user -> user.getUserId())
                 .filter(value -> value != null && !value.isBlank())
                 .orElse(null);
     }

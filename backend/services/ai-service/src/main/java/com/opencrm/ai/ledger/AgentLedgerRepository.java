@@ -12,7 +12,7 @@ import static com.opencrm.ai.ledger.LedgerTypes.*;
 public class AgentLedgerRepository {
     private final JdbcTemplate jdbc;
     public AgentLedgerRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
-    private static final RowMapper<Run> RUN = (rs, n) -> new Run(rs.getObject("id", UUID.class),
+    private static final RowMapper<Run> RUN = (rs, _) -> new Run(rs.getObject("id", UUID.class),
             rs.getString("tenant_id"), rs.getObject("task_id", UUID.class), Status.valueOf(rs.getString("status")),
             rs.getString("provider"), rs.getString("model"), rs.getLong("prompt_tokens"),
             rs.getLong("completion_tokens"), rs.getLong("total_tokens"), rs.getBigDecimal("cost_usd"),
@@ -59,7 +59,7 @@ public class AgentLedgerRepository {
     }
     public List<Action> actions(String tenant, UUID id) {
         return jdbc.query("SELECT * FROM ai.agent_action WHERE tenant_id=? AND run_id=? ORDER BY created_at,id",
-                (rs,n) -> new Action(rs.getObject("id",UUID.class), id,
+                (rs,_) -> new Action(rs.getObject("id",UUID.class), id,
                     new ActionInput(rs.getString("kind"),rs.getString("tool"),rs.getString("provider"),rs.getString("model"),
                         rs.getLong("prompt_tokens"),rs.getLong("completion_tokens"),rs.getBigDecimal("input_usd_per_million"),
                         rs.getBigDecimal("output_usd_per_million"),rs.getLong("latency_ms")),
@@ -67,13 +67,13 @@ public class AgentLedgerRepository {
     }
     public List<Audit> audits(String tenant, UUID id) {
         return jdbc.query("SELECT * FROM ai.agent_audit_event WHERE tenant_id=? AND run_id=? ORDER BY created_at,id",
-                (rs,n) -> new Audit(rs.getObject("id",UUID.class),id,rs.getString("event_type"),rs.getString("actor"),
+                (rs,_) -> new Audit(rs.getObject("id",UUID.class),id,rs.getString("event_type"),rs.getString("actor"),
                         rs.getTimestamp("created_at").toInstant()),tenant,id);
     }
     public Usage usage(String tenant, UUID task) {
         String sql = "SELECT count(*) runs, coalesce(sum(prompt_tokens),0) prompt, coalesce(sum(completion_tokens),0) completion, "
                 + "coalesce(sum(cost_usd),0) cost FROM ai.agent_run WHERE tenant_id=?" + (task == null ? "" : " AND task_id=?");
-        RowMapper<Usage> mapper = (rs,n) -> new Usage(rs.getLong("runs"), rs.getLong("prompt"),
+        RowMapper<Usage> mapper = (rs,_) -> new Usage(rs.getLong("runs"), rs.getLong("prompt"),
                 rs.getLong("completion"),rs.getBigDecimal("cost"));
         return (task == null ? jdbc.query(sql,mapper,tenant) : jdbc.query(sql,mapper,tenant,task)).getFirst();
     }

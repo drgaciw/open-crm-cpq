@@ -23,6 +23,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class DocumentGenerationJob extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -5730630366376587187L;
 
     /** Owning tenant (DRG-951). Null on rows written without one; the job API does not serve those. */
     @Column(name = "tenant_id", updatable = false, length = 100)

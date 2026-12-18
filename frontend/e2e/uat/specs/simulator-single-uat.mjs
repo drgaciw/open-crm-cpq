@@ -16,8 +16,12 @@ import { controlLocator, fillField, scopeLocator } from '../../lib/fields.mjs';
 import { dismissSnackbars } from '../../lib/overlays.mjs';
 import { createReport } from '../../lib/report.mjs';
 import { APPROVAL_STATES, page as spec } from './simulator.mjs';
+import {
+  DEFAULT_LINE_TYPE,
+  EXECUTE_ENDPOINT as EXECUTE,
+  SIMULATE_ENDPOINT as SIMULATE,
+} from './simulator-acceptance.mjs';
 
-const EXECUTE = '/api/v1/pricing/execute';
 const CSRF = '/api/v1/csrf';
 const TOKEN = 'single-uat-csrf';
 const TIMESTAMP = '2026-11-29T12:00:00Z';
@@ -33,9 +37,10 @@ const [
   OVERRIDE,
   REGION,
   CURRENCY,
-  TERM,
+  termField,
   SUBSCRIPTION,
 ] = FIELDS;
+const TERM = { ...termField, label: 'Term (months)' };
 
 // Every pair of levels across quantity, region, subscription, currency and term occurs at
 // least once. S03 also exercises the three adjacent quantities with all other inputs fixed.
@@ -83,7 +88,7 @@ function fixtureContext(seed, options = {}) {
     lineItems: [
       {
         productExternalId: product,
-        lineItemType: 'SUBSCRIPTION',
+        lineItemType: DEFAULT_LINE_TYPE,
         quantity,
         ...(override === undefined ? {} : { listPriceOverride: override }),
       },
@@ -91,13 +96,14 @@ function fixtureContext(seed, options = {}) {
   };
 }
 
-function fixtureResult(
+export function fixtureResult(
   context,
   {
     approvalState = 'APPROVED',
     priceSource = 'MOCK_DEFAULT',
     executionTimeMs = 7,
     variant = 0,
+    audited = false,
   } = {},
 ) {
   // Wire number + independently specified two-decimal display. These are sentinels for binding
@@ -120,7 +126,9 @@ function fixtureResult(
   ][variant];
   const { productExternalId, quantity, lineItemType } = context.lineItems[0];
   const cash = (amount) => `${SYMBOL[context.currency]}${amount[1]}`;
+  const banner = audited ? 'Audited execute OK' : 'Simulation OK — not audited';
   return {
+    endpoint: audited ? EXECUTE : SIMULATE,
     json: {
       success: true,
       timestamp: TIMESTAMP,
@@ -144,7 +152,7 @@ function fixtureResult(
       },
     },
     display: {
-      status: `Execute OK — approval ${approvalState} · ${executionTimeMs} ms`,
+      status: `${banner} — approval ${approvalState} · ${executionTimeMs} ms`,
       net: cash(net),
       arr: cash(arr),
       margin: '40%',
@@ -181,30 +189,26 @@ async function visibleText(locator) {
   return (await locator.innerText()).trim().replace(/\s+/g, ' ');
 }
 
-async function mockExecute(route, evidence, reply) {
+async function fulfillSinglePost(route, evidence, reply) {
   const request = route.request();
-  reply?.onRequest?.();
+  reply.onRequest?.();
   let input;
   try {
     input = request.postDataJSON();
   } catch {
-    evidence.violations.push('Execute POST did not contain JSON');
+    evidence.violations.push('Single POST did not contain JSON');
     return route.abort();
   }
   const post = {
-    endpoint: EXECUTE,
+    endpoint: new URL(request.url()).pathname,
     method: 'POST',
     input,
-    status: reply ? (reply.status ?? 200) : null,
+    status: reply.status ?? 200,
     ...(reply?.abort ? { transportError: reply.abort } : {}),
   };
   evidence.posts.push(post);
-  if (!reply || request.headers()['x-xsrf-token'] !== TOKEN) {
-    evidence.violations.push(
-      !reply
-        ? 'Unexpected execute POST (no queued mock)'
-        : 'Missing synthetic CSRF header',
-    );
+  if (request.headers()['x-xsrf-token'] !== TOKEN) {
+    evidence.violations.push('Missing synthetic CSRF header');
     return route.abort();
   }
   const started = Date.now();
@@ -218,7 +222,7 @@ async function mockExecute(route, evidence, reply) {
   }
 }
 
-async function mockApi(context, origin, evidence, mockQueue) {
+export async function mockApi(context, origin, evidence, mockQueue) {
   await context.route('**/*', (route) => {
     const request = route.request();
     const { origin: target, pathname, search } = new URL(request.url());
@@ -238,8 +242,13 @@ async function mockApi(context, origin, evidence, mockQueue) {
         headers: { 'set-cookie': `XSRF-TOKEN=${TOKEN}; Path=/; SameSite=Lax` },
       });
     }
-    if (pathname === EXECUTE && !search && method === 'POST')
-      return mockExecute(route, evidence, mockQueue.shift());
+    // Exercise manual entry without a seeded demo catalog.
+    if (method === 'GET' && pathname === '/api/v1/price-books' && search === '?region=DEMO-NA&size=1') {
+      return route.fulfill({ status: 200, json: { content: [] } });
+    }
+    // Only the selected action may consume the next response. Never forward writes.
+    if (pathname === mockQueue[0]?.endpoint && !search && method === 'POST')
+      return fulfillSinglePost(route, evidence, mockQueue.shift());
     if (isApi || !['GET', 'HEAD'].includes(method)) {
       evidence.violations.push(`Unmocked same-origin ${method} ${pathname}`);
       return route.abort();
@@ -267,7 +276,8 @@ async function singlePage(context, origin, evidence, mockQueue) {
     .waitFor();
   const scope = scopeLocator(page, spec.forms[0].scope);
   const result = scopeLocator(page, { kind: 'card', title: 'Result' });
-  const button = page.getByRole('button', { name: /\bSimulate$/ });
+  const button = page.getByTestId('simulator-simulate');
+  const auditedButton = page.getByTestId('simulator-audited-execute');
   const control = (field) => controlLocator(scope, field);
   const fill = (field, value) => fillField(page, scope, field, value);
   const resultStatus = (text) =>
@@ -286,7 +296,10 @@ async function singlePage(context, origin, evidence, mockQueue) {
       [TERM, body.durationInMonths],
       [SUBSCRIPTION, body.subscriptionType],
     ]) {
-      await fill(field, value);
+      const label = field.options?.find(
+        (option) => option.value === value,
+      )?.label;
+      await fill(field, label ?? value);
     }
   }
 
@@ -317,9 +330,10 @@ async function singlePage(context, origin, evidence, mockQueue) {
     return actual;
   }
 
-  function checkPost(index, body) {
+  function checkPost(index, body, endpoint = SIMULATE) {
     const sent = evidence.posts[index];
-    assert(sent, `Expected ${EXECUTE} POST #${index + 1}`);
+    assert(sent, `Expected ${endpoint} POST #${index + 1}`);
+    assert.equal(sent.endpoint, endpoint);
     assert.deepEqual(
       sent.input,
       body,
@@ -328,7 +342,7 @@ async function singlePage(context, origin, evidence, mockQueue) {
     assert.equal(
       evidence.posts.length,
       index + 1,
-      'Expected exactly one execute POST per accepted action',
+      'Expected exactly one pricing POST per accepted action',
     );
   }
 
@@ -337,16 +351,17 @@ async function singlePage(context, origin, evidence, mockQueue) {
     const index = evidence.posts.length;
     evidence.expectedInputs.push(body);
     mockQueue.push(reply);
-    await (options.keyboard ? page.keyboard.press('Enter') : button.click());
+    const action = options.audited ? auditedButton : button;
+    await (options.keyboard ? page.keyboard.press('Enter') : action.click());
     const actual = await checkResult(reply);
-    checkPost(index, body);
+    checkPost(index, body, reply.endpoint);
     return actual;
   }
 
   async function failure(body, reply, message) {
     const index = evidence.posts.length;
     evidence.expectedInputs.push(body);
-    mockQueue.push(reply);
+    mockQueue.push({ ...reply, endpoint: SIMULATE });
     await button.click();
     const status = result
       .getByRole('status')
@@ -371,10 +386,7 @@ async function singlePage(context, origin, evidence, mockQueue) {
 
   async function noPost(action) {
     const attempt = page
-      .waitForRequest(
-        (r) => new URL(r.url()).pathname === EXECUTE && r.method() === 'POST',
-        { timeout: 300 },
-      )
+      .waitForRequest((r) => r.method() === 'POST', { timeout: 300 })
       .then(
         () => true,
         (err) => {
@@ -383,11 +395,7 @@ async function singlePage(context, origin, evidence, mockQueue) {
         },
       );
     const [observed] = await Promise.all([attempt, action()]);
-    assert.equal(
-      observed,
-      false,
-      'Unexpected execute POST after blocked action',
-    );
+    assert.equal(observed, false, 'Unexpected POST after blocked action');
   }
 
   async function invalid(field, value, message) {
@@ -414,6 +422,16 @@ async function singlePage(context, origin, evidence, mockQueue) {
   return {
     page,
     button,
+    auditedButton,
+    holdSimulation(body) {
+      const { promise: hold, resolve: release } = Promise.withResolvers();
+      const { promise: requested, resolve: onRequest } =
+        Promise.withResolvers();
+      const reply = { ...fixtureResult(body), hold, onRequest };
+      evidence.expectedInputs.push(body);
+      mockQueue.push(reply);
+      return { reply, release, requested };
+    },
     result,
     control,
     setForm,
@@ -431,15 +449,6 @@ function httpError(status, message, errorCode) {
     status,
     json: { success: false, timestamp: TIMESTAMP, message, errorCode },
   };
-}
-
-function holdExecute(body, queue, evidence) {
-  const { promise: hold, resolve: release } = Promise.withResolvers();
-  const { promise: requested, resolve: onRequest } = Promise.withResolvers();
-  const reply = { ...fixtureResult(body), hold, onRequest };
-  evidence.expectedInputs.push(body);
-  queue.push(reply);
-  return { reply, release, requested };
 }
 
 const CASES = [
@@ -584,7 +593,7 @@ const CASES = [
   ],
   [
     'S08',
-    'Identical execute inputs repeat stable monetary fields; timing varies',
+    'Identical simulation inputs repeat stable monetary fields; timing varies',
     AMBER,
     async (sim, seed) => {
       const body = fixtureContext(seed, {
@@ -597,6 +606,16 @@ const CASES = [
       const first = money(await sim.success(body, { executionTimeMs: 2 }));
       const second = money(await sim.success(body, { executionTimeMs: 3 }));
       assert.deepEqual(second, first);
+    },
+  ],
+  [
+    'S09',
+    'Explicit Audited execute sends one mocked execute POST and no simulation',
+    COBALT,
+    async (sim, seed) => {
+      const body = fixtureContext(seed);
+      await sim.setForm(body);
+      await sim.success(body, { audited: true });
     },
   ],
   [
@@ -616,24 +635,24 @@ const CASES = [
       await sim.failure(
         body,
         { status: 0, abort: 'timedout' },
-        /Http failure response for .*\/api\/v1\/pricing\/execute: 0 Unknown Error/,
+        /Http failure response for .*\/api\/v1\/pricing\/simulate: 0 Unknown Error/,
       );
       await sim.success(body);
     },
   ],
   [
     'R02',
-    'Immediate double-click submits exactly once while execute is held',
+    'Immediate double-click submits exactly once while simulation is held',
     AMBER,
-    async (sim, seed, queue, evidence) => {
+    async (sim, seed) => {
       const body = fixtureContext(seed);
       await sim.setForm(body);
-      const { release, reply, requested } = holdExecute(body, queue, evidence);
+      const { release, reply, requested } = sim.holdSimulation(body);
       try {
         await Promise.all([
           sim.page.waitForRequest(
             (request) =>
-              request.url().endsWith(EXECUTE) && request.method() === 'POST',
+              request.url().endsWith(SIMULATE) && request.method() === 'POST',
           ),
           sim.button.dblclick(),
         ]);
@@ -661,12 +680,12 @@ const CASES = [
   ],
   [
     'R02-tabs',
-    'Switch modes while execute is held without submitting Bulk; next Single intent renders',
+    'Switch modes while simulation is held without submitting Bulk; next Single intent renders',
     AMBER,
-    async (sim, seed, queue, evidence) => {
+    async (sim, seed) => {
       const body = fixtureContext(seed);
       await sim.setForm(body);
-      const { release, reply } = holdExecute(body, queue, evidence);
+      const { release, reply } = sim.holdSimulation(body);
       try {
         await sim.button.click();
         await sim.page
@@ -710,6 +729,13 @@ const CASES = [
       await page.keyboard.press('Enter');
       await sim.control(CUSTOMER).waitFor();
       await single.focus();
+      for (const action of [
+        page.getByTestId('simulator-compare-link'),
+        sim.auditedButton,
+      ]) {
+        await page.keyboard.press('Shift+Tab');
+        assert.ok(await action.evaluate((el) => el === document.activeElement));
+      }
       await page.keyboard.press('Shift+Tab');
       assert.equal(
         await button.evaluate((el) => el === document.activeElement),
@@ -773,7 +799,7 @@ export async function runSimulatorSingleUat({
       let problem;
       try {
         const sim = await singlePage(context, origin, evidence, queue);
-        await test(sim, seed, queue, evidence);
+        await test(sim, seed);
         assert.deepEqual(
           evidence.violations,
           [],
@@ -782,7 +808,7 @@ export async function runSimulatorSingleUat({
         assert.equal(
           queue.length,
           0,
-          'Every queued execute response must be consumed',
+          'Every queued pricing response must be consumed',
         );
       } catch (err) {
         problem = String(err.stack ?? err).replaceAll(

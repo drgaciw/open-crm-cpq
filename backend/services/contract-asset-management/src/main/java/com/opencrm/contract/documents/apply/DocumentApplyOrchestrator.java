@@ -134,7 +134,7 @@ public class DocumentApplyOrchestrator {
             throw new DocumentApplyException(
                     "Amendment creator cannot apply their own document", HttpStatus.FORBIDDEN, "CREATOR_CANNOT_APPLY");
         }
-        Preflight preflight = unitTransaction.execute(status -> classifyUnderLock(command.amendmentId(), command));
+        Preflight preflight = unitTransaction.execute(_ -> classifyUnderLock(command.amendmentId(), command));
         if (preflight == null) throw new IllegalStateException("apply preflight did not complete");
         document = preflight.document();
         List<AmendmentApplicationUnit> ordered = preflight.units();
@@ -148,7 +148,7 @@ public class DocumentApplyOrchestrator {
         }
         if (preflight.kind() == PreflightKind.ALL_LEDGER_CONFLICT) {
             AmendmentDocument lockedDocument = document;
-            unitTransaction.executeWithoutResult(status -> {
+            unitTransaction.executeWithoutResult(_ -> {
                 for (AmendmentApplicationUnit unit : ordered) {
                     events.appendApplyDecision(event(lockedDocument, command, EVENT_UNIT_BLOCKED, null, null,
                             unit.getUnitNo(), "DIGEST_CONFLICT",
@@ -171,7 +171,7 @@ public class DocumentApplyOrchestrator {
         for (AmendmentApplicationUnit unit : ordered) {
             try {
                 changed |= Boolean.TRUE.equals(unitTransaction.execute(
-                        status -> applyUnit(applyDocument, unit, command)));
+                        _ -> applyUnit(applyDocument, unit, command)));
             } catch (DocumentApplyException ex) {
                 if (ex instanceof AssetLifecycleHold) {
                     refuseForAssetLifecycleHold(document, command);
@@ -185,13 +185,13 @@ public class DocumentApplyOrchestrator {
                 }
                 // Nothing has committed yet: keep the pre-loop refusal (409, no outcome change).
                 if (!changed && !Boolean.TRUE.equals(unitTransaction.execute(
-                        status -> hasPriorUnitProgressUnderLock(applyDocument.getId())))) {
+                        _ -> hasPriorUnitProgressUnderLock(applyDocument.getId())))) {
                     audit(document, command, "DIGEST_CONFLICT", "apply key digest does not match the ledger");
                     throw ex;
                 }
                 try {
                     changed |= Boolean.TRUE.equals(unitTransaction.execute(
-                            status -> blockDigestConflict(applyDocument, unit, command)));
+                            _ -> blockDigestConflict(applyDocument, unit, command)));
                 } catch (DocumentApplyException terminalConflict) {
                     if (terminalConflict instanceof AssetLifecycleHold) {
                         refuseForAssetLifecycleHold(document, command);
@@ -203,7 +203,7 @@ public class DocumentApplyOrchestrator {
         }
         Finalization finalization;
         try {
-            finalization = unitTransaction.execute(status -> finalizeUnderLock(applyDocument.getId(), command));
+            finalization = unitTransaction.execute(_ -> finalizeUnderLock(applyDocument.getId(), command));
         } catch (DocumentApplyException ex) {
             audit(document, command, "DIGEST_CONFLICT", "apply outcome is inconsistent");
             throw ex;
@@ -337,6 +337,9 @@ public class DocumentApplyOrchestrator {
     }
 
     private static final class AssetLifecycleHold extends DocumentApplyException {
+        @java.io.Serial
+        private static final long serialVersionUID = -2238187499547960253L;
+
         private AssetLifecycleHold() {
             super("Installed-asset lifecycle work is held until it is ready",
                     HttpStatus.SERVICE_UNAVAILABLE, "ASSET_LIFECYCLE_HOLD");
@@ -466,6 +469,9 @@ public class DocumentApplyOrchestrator {
     }
 
     private static final class PendingLedgerInconsistency extends DocumentApplyException {
+        @java.io.Serial
+        private static final long serialVersionUID = -6027939333999840161L;
+
         private PendingLedgerInconsistency() {
             super("ledger exists for a unit that is not applied", HttpStatus.CONFLICT, "DIGEST_CONFLICT");
         }
@@ -552,6 +558,7 @@ public class DocumentApplyOrchestrator {
             return true;
         }
         int revisionNo = document.getExecutedRevisionNo() == null ? document.getCurrentRevisionNo() : document.getExecutedRevisionNo();
+        if (subscription == null) throw new IllegalStateException("Missing subscription passed apply preconditions");
         var opened = DocumentApplyPeriods.write(subscription, revisionNo, lines, periods, rates, gateway);
         if (assetChanges != null) {
             assetChanges.onUnitApplied(subscription, lines, document.getId(), unit.getUnitNo(),
@@ -665,7 +672,7 @@ public class DocumentApplyOrchestrator {
     }
 
     private void audit(AmendmentDocument document, ApplyCommand command, String reason, String detail) {
-        unitTransaction.executeWithoutResult(status ->
+        unitTransaction.executeWithoutResult(_ ->
                 events.appendApplyDecision(event(document, command, EVENT_REFUSED, document.getStatus(), null, null,
                         reason, "apply:" + reason + ":" + detail)));
         if (auditTrailService != null) {
@@ -707,8 +714,8 @@ public class DocumentApplyOrchestrator {
 
     private List<AmendmentApplicationUnit> orderedUnits(AmendmentDocument document) {
         return units.findByDocumentIdOrderByDependencyOrderAscUnitNoAsc(document.getId()).stream()
-                .sorted(Comparator.comparing(AmendmentApplicationUnit::getDependencyOrder)
-                        .thenComparing(AmendmentApplicationUnit::getUnitNo))
+                .sorted(Comparator.comparing((AmendmentApplicationUnit unit) -> unit.getDependencyOrder())
+                        .thenComparing(unit -> unit.getUnitNo()))
                 .toList();
     }
 

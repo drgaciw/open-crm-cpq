@@ -12,7 +12,6 @@ import com.opencrm.approval.dto.ApprovalMatrixDto;
 import com.opencrm.approval.dto.ApprovalRequestDto;
 import com.opencrm.approval.dto.DefineApprovalMatrixRequest;
 import com.opencrm.approval.dto.MatrixRuleRequest;
-import com.opencrm.approval.dto.MatrixStepDto;
 import com.opencrm.approval.dto.PolicyBreachRequest;
 import com.opencrm.approval.dto.SubmitForApprovalRequest;
 import com.opencrm.approval.mapper.ApprovalRequestMapper;
@@ -141,8 +140,8 @@ class ApprovalMatrixServiceTest {
 
         verify(matrices).save(any(ApprovalMatrix.class));
         assertThat(defined.getSteps()).extracting(
-                        MatrixStepDto::getSequence, MatrixStepDto::getMode, MatrixStepDto::getRoles,
-                        MatrixStepDto::getMinAmountInclusive, MatrixStepDto::getMaxAmountExclusive)
+                        step -> step.getSequence(), step -> step.getMode(), step -> step.getRoles(),
+                        step -> step.getMinAmountInclusive(), step -> step.getMaxAmountExclusive())
                 .containsExactly(
                         tuple(1, MatrixStepMode.SERIAL, List.of(QuoteApprovalTier.DEAL_DESK),
                                 new BigDecimal("0"), new BigDecimal("10000")),
@@ -163,7 +162,7 @@ class ApprovalMatrixServiceTest {
         ApprovalMatrixDto defined = service.define(serialCommand());
 
         verify(matrices).save(any(ApprovalMatrix.class));
-        assertThat(defined.getSteps()).extracting(MatrixStepDto::getSequence, MatrixStepDto::getMode, MatrixStepDto::getRoles)
+        assertThat(defined.getSteps()).extracting(step -> step.getSequence(), step -> step.getMode(), step -> step.getRoles())
                 .containsExactly(
                         tuple(1, MatrixStepMode.SERIAL, List.of(QuoteApprovalTier.DEAL_DESK)),
                         tuple(2, MatrixStepMode.SERIAL, List.of(QuoteApprovalTier.SALES_VP)),
@@ -225,7 +224,7 @@ class ApprovalMatrixServiceTest {
         assertThat(second.getSupersedesMatrixId()).isEqualTo(first.getId());
         ApprovalMatrixDto reread = service.getById(first.getId());
         assertThat(reread.getMatrixVersion()).isEqualTo(first.getMatrixVersion());
-        assertThat(reread.getSteps()).extracting(MatrixStepDto::getSequence, MatrixStepDto::getRoles)
+        assertThat(reread.getSteps()).extracting(matrixStep -> matrixStep.getSequence(), matrixStep -> matrixStep.getRoles())
                 .containsExactlyElementsOf(first.getSteps().stream()
                         .map(step -> tuple(step.getSequence(), step.getRoles()))
                         .toList());
@@ -241,15 +240,15 @@ class ApprovalMatrixServiceTest {
 
         List<ApprovalRequestDto> created = service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL));
 
-        assertThat(created).extracting(ApprovalRequestDto::getStatus)
+        assertThat(created).extracting(request -> request.getStatus())
                 .containsExactly(ApprovalStatus.PENDING, ApprovalStatus.PENDING);
-        assertThat(created).extracting(ApprovalRequestDto::getApprovalTier).containsExactly("DEAL_DESK", "SALES_VP");
+        assertThat(created).extracting(request -> request.getApprovalTier()).containsExactly("DEAL_DESK", "SALES_VP");
         assertThat(created).allMatch(row -> row.getMatrixVersion() == 4);
         ArgumentCaptor<ApprovalRequestedEvent> event = ArgumentCaptor.forClass(ApprovalRequestedEvent.class);
         verify(outbox).publish(any(), any(), org.mockito.ArgumentMatchers.eq(EventContractRegistry.APPROVAL_REQUESTED_V1),
                 event.capture());
         assertThat(event.getValue().approvalRequestIds()).containsExactly(101L, 102L);
-        assertThat(event.getValue().steps()).extracting(ApprovalRequestedEvent.RequestedStep::status)
+        assertThat(event.getValue().steps()).extracting(requestedStep -> requestedStep.status())
                 .containsExactly("PENDING", "PENDING");
     }
 
@@ -265,7 +264,7 @@ class ApprovalMatrixServiceTest {
 
         assertThat(created).hasSize(2);
         assertThat(created).allMatch(row -> row.getStatus() == ApprovalStatus.PENDING);
-        assertThat(created).extracting(ApprovalRequestDto::getStepMode).containsOnly(MatrixStepMode.PARALLEL);
+        assertThat(created).extracting(request -> request.getStepMode()).containsOnly(MatrixStepMode.PARALLEL);
     }
 
     @Test
@@ -351,7 +350,7 @@ class ApprovalMatrixServiceTest {
         when(requests.findPendingVisibleToTenant(MatrixSessions.TENANT_A)).thenReturn(List.of(dealDesk, salesVp, otherTenant));
 
         MatrixSessions.user("desk", MatrixSessions.TENANT_A, "DealDesk");
-        assertThat(service.listPendingApprovals(null, null)).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(service.listPendingApprovals(null, null)).extracting(request -> request.getApprovalTier())
                 .containsExactly("DEAL_DESK");
 
         assertThatThrownBy(() -> service.listPendingApprovals("CFO", null))
@@ -421,9 +420,9 @@ class ApprovalMatrixServiceTest {
                 .thenReturn(List.of(sameVersionAmendment));
 
         List<ApprovalRequestDto> sameVersionCreated = service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL));
-        assertThat(sameVersionCreated).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(sameVersionCreated).extracting(approvalRequest -> approvalRequest.getApprovalTier())
                 .containsExactly("DEAL_DESK", "SALES_VP");
-        assertThat(sameVersionCreated).extracting(ApprovalRequestDto::getId).doesNotContain(901L);
+        assertThat(sameVersionCreated).extracting(approvalRequest -> approvalRequest.getId()).doesNotContain(901L);
 
         // (b) Pending CONTRACT_MODIFICATION on DIFFERENT quoteVersion ("6") must NOT throw 409 APPROVAL_ALREADY_OPEN
         ApprovalRequest diffVersionAmendment = ApprovalRequest.builder()
@@ -440,9 +439,9 @@ class ApprovalMatrixServiceTest {
                 .thenReturn(List.of(diffVersionAmendment));
 
         List<ApprovalRequestDto> diffVersionCreated = service.submitForApproval(submission(PolicyVerdict.REQUIRES_APPROVAL));
-        assertThat(diffVersionCreated).extracting(ApprovalRequestDto::getApprovalTier)
+        assertThat(diffVersionCreated).extracting(request -> request.getApprovalTier())
                 .containsExactly("DEAL_DESK", "SALES_VP");
-        assertThat(diffVersionCreated).extracting(ApprovalRequestDto::getId).doesNotContain(902L);
+        assertThat(diffVersionCreated).extracting(request -> request.getId()).doesNotContain(902L);
     }
 
     @Test
@@ -459,7 +458,7 @@ class ApprovalMatrixServiceTest {
 
         ArgumentCaptor<ApprovalRequest> savedCaptor = ArgumentCaptor.forClass(ApprovalRequest.class);
         verify(requests, org.mockito.Mockito.times(2)).save(savedCaptor.capture());
-        assertThat(savedCaptor.getAllValues()).extracting(ApprovalRequest::getAccountId)
+        assertThat(savedCaptor.getAllValues()).extracting(approvalRequest -> approvalRequest.getAccountId())
                 .containsOnly("acct-alpha");
 
         ApprovalRequest acctAlpha = pending("DEAL_DESK", MatrixSessions.TENANT_A);
@@ -476,7 +475,7 @@ class ApprovalMatrixServiceTest {
 
         MatrixSessions.userInAccount("desk", MatrixSessions.TENANT_A, "acct-alpha", "DealDesk");
         assertThat(service.listPendingApprovals(null, null))
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(request -> request.getId())
                 .containsExactly(11L);
     }
 
@@ -519,19 +518,19 @@ class ApprovalMatrixServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getStatus(),
                         ex -> ((BusinessException) ex).getErrorCode(),
-                        Throwable::getMessage)
+                        throwable -> throwable.getMessage())
                 .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
         assertThatThrownBy(() -> service.getById(1L))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getStatus(),
                         ex -> ((BusinessException) ex).getErrorCode(),
-                        Throwable::getMessage)
+                        throwable -> throwable.getMessage())
                 .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
         assertThatThrownBy(() -> service.listPendingApprovals(null, null))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getStatus(),
                         ex -> ((BusinessException) ex).getErrorCode(),
-                        Throwable::getMessage)
+                        throwable -> throwable.getMessage())
                 .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
 
         MatrixSessions.serviceWithTenant("quote-service", null);
@@ -539,7 +538,7 @@ class ApprovalMatrixServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getStatus(),
                         ex -> ((BusinessException) ex).getErrorCode(),
-                        Throwable::getMessage)
+                        throwable -> throwable.getMessage())
                 .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
         verify(matrices, never()).save(any());
         verify(requests, never()).save(any());
@@ -571,7 +570,7 @@ class ApprovalMatrixServiceTest {
 
         MatrixSessions.clear();
         assertThat(devService.listPendingApprovals(null, null))
-                .extracting(ApprovalRequestDto::getId)
+                .extracting(request -> request.getId())
                 .containsExactly(1L);
 
         MatrixSessions.user("desk-no-tid", null, "DealDesk");
@@ -579,7 +578,7 @@ class ApprovalMatrixServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getStatus(),
                         ex -> ((BusinessException) ex).getErrorCode(),
-                        Throwable::getMessage)
+                        throwable -> throwable.getMessage())
                 .containsExactly(HttpStatus.FORBIDDEN, "TENANT_REQUIRED", "A tenant claim is required");
     }
 

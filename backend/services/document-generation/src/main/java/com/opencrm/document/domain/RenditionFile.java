@@ -19,6 +19,9 @@ import org.hibernate.annotations.Immutable;
 @NoArgsConstructor
 @SuperBuilder
 public class RenditionFile extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 2442519539640067652L;
+
     @Column(name = "tenant_id", nullable = false, updatable = false, length = 100)
     private String tenantId;
     @Column(name = "rendition_id", nullable = false, updatable = false)

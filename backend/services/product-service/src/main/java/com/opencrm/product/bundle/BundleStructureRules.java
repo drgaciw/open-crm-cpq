@@ -58,7 +58,7 @@ class BundleStructureRules {
     @Transactional(propagation = Propagation.MANDATORY)
     void lock(String tenantId) {
         // A waiter that cannot get the lock in time gives up, so waiters cannot hold every pooled connection.
-        jdbc.query("SELECT set_config('lock_timeout', ?, true)", rs -> null, lockTimeoutMs + "ms");
+        jdbc.query("SELECT set_config('lock_timeout', ?, true)", _ -> null, lockTimeoutMs + "ms");
         try {
             advisoryLock.lock("bundle-compose:" + Objects.toString(tenantId, ""));
         } catch (DataAccessException e) {
@@ -67,7 +67,7 @@ class BundleStructureRules {
         } finally {
             // Best effort: after a timeout the transaction is aborted and this is skipped by the rollback.
             try {
-                jdbc.query("SELECT set_config('lock_timeout', '0', true)", rs -> null);
+                jdbc.query("SELECT set_config('lock_timeout', '0', true)", _ -> null);
             } catch (DataAccessException ignored) {
                 // the transaction is already aborted
             }
@@ -154,7 +154,7 @@ class BundleStructureRules {
                 return new Shape(0, 0);
             }
             components = bundle.get().getItems().stream()
-                    .filter(item -> !item.isDeleted()).map(BundleItem::getProductId).toList();
+                    .filter(item -> !item.isDeleted()).map(bundleItem -> bundleItem.getProductId()).toList();
         }
         path.add(productId);
         if (path.size() > MAX_LEVELS) {

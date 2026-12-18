@@ -26,6 +26,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class OutboxEvent extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -6301385460596145051L;
 
     @Column(name = "aggregate_type", nullable = false, length = 100)
     private String aggregateType;

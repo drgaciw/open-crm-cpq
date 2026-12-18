@@ -118,7 +118,7 @@ class RampStepContractTest {
                 .build();
         RampStep readAbsolute = mapper.readValue(mapper.writeValueAsString(absolute), RampStep.class);
         assertThat(readAbsolute).usingRecursiveComparison()
-                .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .withComparatorForType((left, right) -> left.compareTo(right), BigDecimal.class)
                 .isEqualTo(absolute);
         assertThat(mapper.writeValueAsString(absolute)).doesNotContain("discountFraction");
 
@@ -143,7 +143,7 @@ class RampStepContractTest {
                 .build();
         RampEscalator readEscalator = mapper.readValue(mapper.writeValueAsString(escalator), RampEscalator.class);
         assertThat(readEscalator).usingRecursiveComparison()
-                .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .withComparatorForType((left, right) -> left.compareTo(right), BigDecimal.class)
                 .isEqualTo(escalator);
         assertThat(readEscalator.getMode()).isEqualTo(RampEscalator.Mode.PERCENT);
     }

@@ -357,8 +357,8 @@ class QuoteServiceCalculateTest {
         assertThat(quote.getExitArr()).isEqualByComparingTo("30000.00");
         assertThat(view.getLineItems().getFirst().getPricedPeriods()).containsExactlyElementsOf(periods);
         assertThat(view.getLineItems().getFirst().getPricedPeriods())
-                .extracting(PricedPeriodView::getPeriodAmount)
-                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .extracting(pricedPeriodView -> pricedPeriodView.getPeriodAmount())
+                .usingComparatorForType((left, right) -> left.compareTo(right), BigDecimal.class)
                 .containsExactly(new BigDecimal("24000.00"), new BigDecimal("27000.00"), new BigDecimal("30000.00"));
 
         @SuppressWarnings("unchecked")
@@ -369,6 +369,7 @@ class QuoteServiceCalculateTest {
                 (List<Map<String, Object>>) contextCaptor.getValue().get("lineItems");
         assertThat(sentLines).hasSize(1);
         assertThat(sentLines.getFirst().get("billingFrequency")).isEqualTo("MONTHLY");
+        assertThat(sentLines.getFirst()).doesNotContainKey("listPriceOverride");
         assertThat(sentLines.getFirst()).doesNotContainKeys("steps", "escalator");
         JsonNode sentLine = objectMapper.valueToTree(sentLines.getFirst());
         assertThat(sentLine.get("schedule").isArray()).isTrue();

@@ -52,9 +52,12 @@ public final class HttpRenewalPolicyClient implements RenewalPolicyClient {
                 throw new IllegalArgumentException("Missing renewal policy data");
             }
             for (RenewalPolicyView policy : response.getData()) {
-                if (policy == null || policy.id() == null || policy.scopeRef() == null || policy.policyVersion() < 1
+                boolean isRules = policy != null && policy.scopeKind() != null
+                        && "RULES".equalsIgnoreCase(policy.scopeKind().trim());
+                if (policy == null || policy.id() == null || policy.policyVersion() < 1
                         || policy.scopeKind() == null || policy.scopeKind().isBlank()
-                        || policy.mode() == null || policy.mode().isBlank()) {
+                        || (!isRules && policy.scopeRef() == null)
+                        || !hasAnyPolicyFact(policy)) {
                     throw new IllegalArgumentException("Incomplete renewal policy facts");
                 }
             }
@@ -67,5 +70,21 @@ public final class HttpRenewalPolicyClient implements RenewalPolicyClient {
                     HttpStatus.BAD_GATEWAY,
                     "RENEWAL_POLICY_UNAVAILABLE");
         }
+    }
+
+    private static boolean hasAnyPolicyFact(RenewalPolicyView policy) {
+        return (policy.mode() != null && !policy.mode().isBlank())
+                || (policy.basis() != null && !policy.basis().isBlank())
+                || policy.upliftPercentPoints() != null
+                || policy.maxIncreasePct() != null
+                || policy.maxDecreasePct() != null
+                || policy.minIncreasePct() != null
+                || policy.minUnitAmount() != null
+                || policy.notAboveList() != null
+                || policy.notBelowExitNet() != null
+                || (policy.priceAsOf() != null && !policy.priceAsOf().isBlank())
+                || policy.overrideUnitAmount() != null
+                || policy.priceLockUntil() != null
+                || (policy.retentionMarker() != null && !policy.retentionMarker().isBlank());
     }
 }

@@ -40,7 +40,7 @@ public class CurrentActor {
 
     /** The caller's actor id, or {@link #self()} when there is no caller. */
     public String id() {
-        return caller().map(Caller::actorId).orElse(self);
+        return caller().map(item -> item.actorId()).orElse(self);
     }
 
     /** This service as an actor: {@code service:<client-id>}, or {@code service:<application-name>} locally. */

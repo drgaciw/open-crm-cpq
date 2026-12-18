@@ -49,7 +49,7 @@ class RenditionRenderServiceTest {
         when(renditions.lockByIdAndTenantId(20L, "tenant-a")).thenReturn(Optional.of(rendition));
         job(DocumentType.QUOTE_PDF);
         when(files.findByRenditionIdAndTenantIdAndQuoteVersionAndLocaleAndFormat(any(), any(), anyInt(), any(), any()))
-                .thenAnswer(i -> stored.stream().findFirst());
+                .thenAnswer(_ -> stored.stream().findFirst());
         when(files.saveAndFlush(any())).thenAnswer(i -> {
             RenditionFile file = i.getArgument(0);
             file.setId(30L);

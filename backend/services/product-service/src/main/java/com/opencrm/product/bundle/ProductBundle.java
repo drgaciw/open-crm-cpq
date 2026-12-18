@@ -21,6 +21,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductBundle extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -7082755064027056622L;
 
     @Column(name = "product_id", nullable = false)
     private Long productId;

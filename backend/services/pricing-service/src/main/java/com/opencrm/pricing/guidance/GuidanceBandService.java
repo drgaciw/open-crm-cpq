@@ -80,8 +80,8 @@ public class GuidanceBandService {
                         .comparing((GuidanceBand b) -> b.getProductExternalId() == null) // product-specific first
                         .thenComparing(GuidanceBandService::volumeSpan,
                                 Comparator.nullsLast(Comparator.<BigDecimal>naturalOrder())) // narrowest first
-                        .thenComparing(GuidanceBand::getEffectiveFrom, Comparator.reverseOrder())
-                        .thenComparing(GuidanceBand::getId, Comparator.nullsLast(Comparator.<Long>reverseOrder())));
+                        .thenComparing(guidanceBand -> guidanceBand.getEffectiveFrom(), Comparator.reverseOrder())
+                        .thenComparing(guidanceBand -> guidanceBand.getId(), Comparator.nullsLast(Comparator.<Long>reverseOrder())));
         if (best.isEmpty()) {
             return GuidanceBandResolution.notFound(String.format(
                     "No guidance band for segment %s, product %s, volume %s as of %s",

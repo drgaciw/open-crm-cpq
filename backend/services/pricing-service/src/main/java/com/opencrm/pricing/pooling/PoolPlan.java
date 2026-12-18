@@ -40,12 +40,11 @@ public record PoolPlan(Map<String, ContractedUnitPrice> contracts, List<Price> p
     public void govern(PricingResult result) {
         for (Price price : prices) {
             for (String reason : price.evidence().reasons()) {
-                if (!REVIEW.contains(reason)) continue;
-                result.setApprovalState("PENDING");
-                if (result.getApprovalTier() == null || "MANAGER".equals(result.getApprovalTier())) {
-                    result.setApprovalTier("DEAL_DESK");
+                // The complete reasons and measured values stay on each PoolEvidence.
+                // Only approval-routing may combine them with other approval requirements.
+                if (REVIEW.contains(reason) && !result.getExplanationCodes().contains(reason)) {
+                    result.getExplanationCodes().add(reason);
                 }
-                if (!result.getExplanationCodes().contains(reason)) result.getExplanationCodes().add(reason);
             }
         }
     }

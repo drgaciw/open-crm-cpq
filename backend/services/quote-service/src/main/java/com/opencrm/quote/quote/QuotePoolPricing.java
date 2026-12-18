@@ -1,48 +1,80 @@
 package com.opencrm.quote.quote;
 
+import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.common.dto.PooledQuote;
 import com.opencrm.quote.client.PoolPricingClient;
 import com.opencrm.quote.client.PricingExecuteView;
 import com.opencrm.quote.client.PricingLineResultView;
+import com.opencrm.quote.client.RoutingMatrixSubmitRequest.PoolFacts;
 import com.opencrm.quote.lineitem.QuoteLineItem;
 import com.opencrm.quote.ramp.RampScheduleViews;
 import com.opencrm.security.SecurityUtils;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 
 import static com.opencrm.common.dto.PooledQuote.miss;
 
 @Component
-@RequiredArgsConstructor
 public class QuotePoolPricing {
     private final QuoteRepository quotes;
     private final PoolBundleCatalog catalog;
     private final PoolPricingClient client;
+    private final RestClient routing;
+    private static final List<String> TIERS = List.of("DEAL_DESK", "SALES_VP", "CFO");
+
+    @Autowired
+    public QuotePoolPricing(QuoteRepository quotes, PoolBundleCatalog catalog, PoolPricingClient client,
+                            @Qualifier("approvalRoutingSubmitRestClient") RestClient routing) {
+        this.quotes = quotes;
+        this.catalog = catalog;
+        this.client = client;
+        this.routing = routing;
+    }
+
+    public QuotePoolPricing(QuoteRepository quotes, PoolBundleCatalog catalog, PoolPricingClient client) {
+        this(quotes, catalog, client, null);
+    }
+
+    private record Decision(String verdict, List<String> requiredTiers) {}
+    public record Review(PoolFacts facts, List<String> requiredTiers) {
+        String highestTier() {
+            return requiredTiers.isEmpty() ? null : requiredTiers.getLast();
+        }
+    }
 
     PricingExecuteView calculate(Quote candidate, List<QuoteLineItem> items) {
         var result = price(candidate, items);
+        Review review = evaluate(result);
+        result.setApprovalTier(review.highestTier());
+        if (!review.requiredTiers().isEmpty()) result.setApprovalState("PENDING");
         candidate.setPoolInputHash(hash(result.getLineResults().getFirst()));
         return result;
     }
 
     // Never use stored economics to price. Compare at the quote columns' persisted precision before
     // forwarding an approval: a mismatch requires an explicit calculate, not a silent new approval.
-    public void verifySubmission(Quote quote) {
+    public Review verifySubmission(Quote quote) {
         var items = quote.getLineItems();
         var result = price(quote, items);
-        if (!hash(result.getLineResults().getFirst()).equals(quote.getPoolInputHash())
-                || !Objects.equals(quote.getApprovalTier(), result.getApprovalTier())) throw mismatch();
+        if (!hash(result.getLineResults().getFirst()).equals(quote.getPoolInputHash())) throw mismatch();
+        Review review = evaluate(result);
+        if (!Objects.equals(quote.getApprovalTier(), review.highestTier())) throw mismatch();
         BigDecimal subtotal = BigDecimal.ZERO, discount = BigDecimal.ZERO, total = BigDecimal.ZERO;
         for (int i = 0; i < items.size(); i++) {
             var item = items.get(i);
@@ -60,6 +92,47 @@ public class QuotePoolPricing {
         check(quote.getSubtotal(), subtotal, 2);
         check(quote.getTotalDiscount(), discount, 2);
         check(quote.getTotalAmount(), total, 2);
+        return review;
+    }
+
+    /** Ask BC-04 on both calculate and replay. Keep unrelated quote-level explanations out of this mapping. */
+    private Review evaluate(PricingExecuteView result) {
+        var reasons = new LinkedHashSet<String>();
+        for (var row : result.getLineResults()) {
+            var codes = row.getPool().path("reasons");
+            if (!codes.isArray() || codes.isEmpty()) throw mismatch();
+            for (var code : codes) {
+                if (!code.isTextual() || code.textValue().isBlank()) throw mismatch();
+                reasons.add(code.textValue());
+            }
+        }
+        var facts = new PoolFacts(result.getApprovalState(), result.getApprovalTier(), List.copyOf(reasons));
+        if (routing == null) throw unavailable();
+        ApiResponse<Decision> response;
+        try {
+            response = routing.post().uri("/api/v1/approvals/internal/pool-evaluation").body(facts)
+                    .retrieve().body(new ParameterizedTypeReference<>() {});
+        } catch (RestClientException ex) {
+            throw unavailable();
+        }
+        if (response == null || !response.isSuccess() || response.getData() == null) throw unavailable();
+        Decision decision = response.getData();
+        if ("BLOCKED".equals(decision.verdict())) {
+            throw new BusinessException("Pool approval facts blocked submission", HttpStatus.CONFLICT, "POLICY_BLOCKED");
+        }
+        List<String> tiers = decision.requiredTiers();
+        // Reject unknown, duplicate, out-of-order and inconsistent responses instead of lowering authority.
+        if (tiers == null || !TIERS.stream().filter(tiers::contains).toList().equals(tiers)
+                || !(tiers.isEmpty() ? "PASS" : "REQUIRES_APPROVAL").equals(decision.verdict())
+                || ("PENDING".equals(facts.pricingState()) && tiers.isEmpty())
+                || (facts.pricingTier() != null && TIERS.contains(facts.pricingTier())
+                    && !tiers.contains(facts.pricingTier()))) throw unavailable();
+        return new Review(facts, List.copyOf(tiers));
+    }
+
+    private static BusinessException unavailable() {
+        return new BusinessException("Pool approval evaluation unavailable",
+                HttpStatus.SERVICE_UNAVAILABLE, "POOL_APPROVAL_UNAVAILABLE");
     }
 
     private PricingExecuteView price(Quote candidate, List<QuoteLineItem> items) {

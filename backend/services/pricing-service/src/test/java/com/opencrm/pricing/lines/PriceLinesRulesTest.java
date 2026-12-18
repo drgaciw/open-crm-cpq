@@ -59,7 +59,7 @@ class PriceLinesRulesTest {
 
         List<PricingWaterfallStep> steps = LineWaterfall.steps(3, line, List.of());
 
-        assertThat(steps).extracting(PricingWaterfallStep::getStepType).containsExactly(
+        assertThat(steps).extracting(pricingWaterfallStep -> pricingWaterfallStep.getStepType()).containsExactly(
                 WaterfallStepType.LIST_PRICE, WaterfallStepType.DISCOUNT, WaterfallStepType.SURCHARGE,
                 WaterfallStepType.DISCOUNT, WaterfallStepType.NET_PRICE);
         assertThat(steps).extracting(step -> step.getAmount().toPlainString())

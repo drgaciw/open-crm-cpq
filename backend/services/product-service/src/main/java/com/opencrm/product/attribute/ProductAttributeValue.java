@@ -16,6 +16,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductAttributeValue extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -2836050371080599739L;
 
     @Column(name = "product_id", nullable = false)
     private Long productId;

@@ -263,7 +263,7 @@ class ActivityServiceTest {
 
         Page<ActivityDto> page = activityService.timeline(null, null, 9L, ActivityType.NOTE, pageable);
 
-        assertThat(page.getContent()).extracting(ActivityDto::getBody).containsExactly("Recap");
+        assertThat(page.getContent()).extracting(activity -> activity.getBody()).containsExactly("Recap");
         verify(activityRepository).findByDeletedFalseAndDealIdAndType(9L, ActivityType.NOTE, pageable);
     }
 

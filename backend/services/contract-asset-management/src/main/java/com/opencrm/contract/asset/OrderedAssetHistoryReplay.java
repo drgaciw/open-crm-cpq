@@ -49,7 +49,7 @@ public class OrderedAssetHistoryReplay {
                   from asset_activation_receipts
                  where activation_id = ? and status = 'APPLIED'
                    for no key update
-                """, (row, index) -> new Activation(
+                """, (row, _) -> new Activation(
                 row.getString("asset_id"), UUID.fromString(row.getString("created_event_id")),
                 row.getLong("subscription_id"), row.getObject("contract_line_id", UUID.class),
                 row.getObject("tenant_id", UUID.class), row.getObject("customer_account_id", UUID.class),
@@ -61,7 +61,7 @@ public class OrderedAssetHistoryReplay {
         List<UUID> existing = jdbc.query("""
                 select event_id from asset_history_replay_events
                  where activation_id = ? order by source_outbox_id
-                """, (row, index) -> row.getObject("event_id", UUID.class), activationId);
+                """, (row, _) -> row.getObject("event_id", UUID.class), activationId);
         if (!existing.isEmpty()) {
             require(existing.equals(manifest), "The activation already has a different replay manifest");
             return;
@@ -73,13 +73,13 @@ public class OrderedAssetHistoryReplay {
                  where aggregate_type = ? and aggregate_id = ? and not is_deleted
                    and coalesce(topic, event_type) in (?, ?, ?, ?)
                  order by id for share
-                """, (row, index) -> new OutboxRow(row.getLong("id"), UUID.fromString(row.getString("uuid")),
+                """, (row, _) -> new OutboxRow(row.getLong("id"), UUID.fromString(row.getString("uuid")),
                 row.getString("lifecycle_topic"), row.getInt("event_version"), row.getString("status"),
                 row.getString("payload")),
                 AssetEventPublisher.AGGREGATE_TYPE, activation.assetId(), KafkaTopics.ASSET_CREATED,
                 KafkaTopics.ASSET_AMENDED, KafkaTopics.ASSET_TERMINATED, KafkaTopics.ASSET_SUPERSEDED);
         require(manifest.getFirst().equals(activation.createdEvent())
-                && source.stream().map(OutboxRow::eventId).toList().equals(manifest)
+                && source.stream().map(outboxRow -> outboxRow.eventId()).toList().equals(manifest)
                 && source.stream().allMatch(row -> "PUBLISHED".equals(row.status())),
                 "The manifest must match the retained published CAM lifecycle events");
 
@@ -105,7 +105,7 @@ public class OrderedAssetHistoryReplay {
                   from asset_history_replay_events
                  where activation_id = ? and effective_date <= ?
                  order by effective_date, source_outbox_id
-                """, (row, index) -> new ReplayEvent(row.getObject("event_id", UUID.class),
+                """, (row, _) -> new ReplayEvent(row.getObject("event_id", UUID.class),
                 row.getLong("source_outbox_id"), row.getString("topic"), row.getInt("event_version"),
                 row.getObject("effective_date", LocalDate.class), row.getString("payload")), activationId, asOf));
     }
@@ -223,7 +223,7 @@ public class OrderedAssetHistoryReplay {
 
     private static void requireValidEffectiveOrder(List<ReplayEvent> events) {
         List<ReplayEvent> effectiveOrder = events.stream()
-                .sorted(Comparator.comparing(ReplayEvent::effectiveDate).thenComparingLong(ReplayEvent::sourceOrder))
+                .sorted(Comparator.comparing((ReplayEvent replayEvent) -> replayEvent.effectiveDate()).thenComparingLong(replayEvent -> replayEvent.sourceOrder()))
                 .toList();
         boolean closed = false;
         for (ReplayEvent event : effectiveOrder) {

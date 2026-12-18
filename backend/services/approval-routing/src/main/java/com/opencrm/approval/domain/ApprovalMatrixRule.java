@@ -33,6 +33,8 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @SuperBuilder
 public class ApprovalMatrixRule extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 6664583660859006094L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "matrix_id", nullable = false)

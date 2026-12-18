@@ -86,7 +86,7 @@ class ApprovalRoutingRoleSecurityConfiguration {
                 .requestMatchers("/api/v1/approvals/matrices", "/api/v1/approvals/matrices/**")
                 .hasAnyAuthority(tiersAndAdmin)
                 .requestMatchers(HttpMethod.POST, "/api/v1/approvals/matrix-submissions")
-                .access((authentication, context) -> new AuthorizationDecision(submitters.permits(authentication.get())))
+                .access((authentication, _) -> new AuthorizationDecision(submitters.permits(authentication.get())))
                 .requestMatchers("/api/v1/approvals/matrix-submissions", "/api/v1/approvals/matrix-submissions/**")
                 .denyAll()
                 .requestMatchers("/api/v1/approvals/inbox", "/api/v1/approvals/inbox/**")
@@ -96,9 +96,14 @@ class ApprovalRoutingRoleSecurityConfiguration {
                         "/api/v1/approvals/*/comments", "/api/v1/approvals/*/approve",
                         "/api/v1/approvals/*/reject", "/api/v1/approvals/*/escalate")
                 .hasAnyAuthority(tiers)
+                // Only the allowlisted quote service may ask for a pool decision, with its own app token.
+                .requestMatchers(HttpMethod.POST, "/api/v1/approvals/internal/pool-evaluation")
+                .access((authentication, _) -> new AuthorizationDecision(
+                        isInternalServiceCaller(authentication.get(), internalAuthority)
+                                && submitters.permits(authentication.get())))
                 // internal approval reference verification (DRG-1007): Internal.Invoke app-only service tokens only
                 .requestMatchers(HttpMethod.GET, "/api/v1/approvals/internal/verify")
-                .access((authentication, context) -> new AuthorizationDecision(
+                .access((authentication, _) -> new AuthorizationDecision(
                         isInternalServiceCaller(authentication.get(), internalAuthority)))
                 .requestMatchers("/api/v1/approvals/internal", "/api/v1/approvals/internal/**")
                 .denyAll()
@@ -117,7 +122,7 @@ class ApprovalRoutingRoleSecurityConfiguration {
                 .denyAll()
                 // submit and reads
                 .requestMatchers(HttpMethod.POST, "/api/v1/approvals")
-                .access((authentication, context) -> new AuthorizationDecision(submitters.permits(authentication.get())))
+                .access((authentication, _) -> new AuthorizationDecision(submitters.permits(authentication.get())))
                 .requestMatchers(HttpMethod.GET, "/api/v1/approvals/pending", "/api/v1/approvals/pending/tier/*",
                         "/api/v1/approvals/quote/*", "/api/v1/approvals/*")
                 .hasAnyAuthority(submittersAndService)

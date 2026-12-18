@@ -2,8 +2,6 @@ package com.opencrm.quote.approval;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
-import com.opencrm.quote.approval.ApprovalRequestDto;
-import com.opencrm.quote.approval.ApprovalStatus;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
@@ -110,7 +108,7 @@ class ApprovalServiceSingleWriterTest {
 
         List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
 
-        assertThat(pending).extracting(ApprovalRequestDto::getId).containsExactly(2L);
+        assertThat(pending).extracting(request -> request.getId()).containsExactly(2L);
     }
 
     @Test
@@ -208,8 +206,8 @@ class ApprovalServiceSingleWriterTest {
 
         List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
 
-        assertThat(pending).extracting(ApprovalRequestDto::getId).containsExactly(10L, 100L);
-        assertThat(pending).extracting(ApprovalRequestDto::getQuoteId).containsExactly(7L, 8L);
+        assertThat(pending).extracting(request -> request.getId()).containsExactly(10L, 100L);
+        assertThat(pending).extracting(request -> request.getQuoteId()).containsExactly(7L, 8L);
     }
 
     @Test
@@ -288,7 +286,7 @@ class ApprovalServiceSingleWriterTest {
 
         List<ApprovalRequestDto> pending = routingOnly.getPendingApprovals();
 
-        assertThat(pending).extracting(ApprovalRequestDto::getId).containsExactly(10L);
+        assertThat(pending).extracting(request -> request.getId()).containsExactly(10L);
         verify(approvalRepository, never()).findByStatusAndDeletedFalse(any());
         verify(approvalRepository, never()).findByQuoteIdAndDeletedFalseOrderByCreatedAtDesc(any());
     }
@@ -305,9 +303,9 @@ class ApprovalServiceSingleWriterTest {
 
         List<ApprovalRequestDto> history = routingOnly.getByQuoteId(42L);
 
-        assertThat(history).extracting(ApprovalRequestDto::getStatus)
+        assertThat(history).extracting(request -> request.getStatus())
                 .containsExactly(ApprovalStatus.PENDING, ApprovalStatus.APPROVED, ApprovalStatus.REJECTED);
-        assertThat(history).extracting(ApprovalRequestDto::getQuoteId).containsOnly(42L);
+        assertThat(history).extracting(request -> request.getQuoteId()).containsOnly(42L);
         verify(approvalRepository, never()).findByQuoteIdAndDeletedFalseOrderByCreatedAtDesc(any());
     }
 
@@ -326,7 +324,7 @@ class ApprovalServiceSingleWriterTest {
         when(approvalRepository.findByQuoteIdAndDeletedFalseOrderByCreatedAtDesc(42L))
                 .thenReturn(List.of(duplicateId, duplicatePending, legacyDecision));
 
-        assertThat(approvalService.getByQuoteId(42L)).extracting(ApprovalRequestDto::getId)
+        assertThat(approvalService.getByQuoteId(42L)).extracting(request -> request.getId())
                 .containsExactly(1L, 2L, 3L, 100L);
         verify(approvalRoutingClient, never()).getPending();
         verify(approvalRepository, never()).save(any());
@@ -341,7 +339,7 @@ class ApprovalServiceSingleWriterTest {
         when(approvalRepository.findByQuoteIdAndDeletedFalseOrderByCreatedAtDesc(42L))
                 .thenReturn(List.of(local));
 
-        assertThat(approvalService.getByQuoteId(42L)).extracting(ApprovalRequestDto::getId)
+        assertThat(approvalService.getByQuoteId(42L)).extracting(request -> request.getId())
                 .containsExactly(100L);
     }
 

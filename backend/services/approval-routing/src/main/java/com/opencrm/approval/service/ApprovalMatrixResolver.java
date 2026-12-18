@@ -88,14 +88,14 @@ public final class ApprovalMatrixResolver {
                         "UNROUTED_BREACH");
             }
             for (Rule rule : matched) {
-                StepBuilder step = steps.computeIfAbsent(rule.stepOrder(), StepBuilder::new);
+                StepBuilder step = steps.computeIfAbsent(rule.stepOrder(), order -> new StepBuilder(order));
                 step.accept(rule, type);
             }
         }
 
         List<ResolvedStep> ordered = steps.values().stream()
-                .sorted(Comparator.comparingInt(StepBuilder::order))
-                .map(StepBuilder::build)
+                .sorted(Comparator.comparingInt((StepBuilder stepBuilder) -> stepBuilder.order()))
+                .map(stepBuilder -> stepBuilder.build())
                 .toList();
         return new ResolvedRoute(matrixId, matrixVersion, List.copyOf(ordered));
     }

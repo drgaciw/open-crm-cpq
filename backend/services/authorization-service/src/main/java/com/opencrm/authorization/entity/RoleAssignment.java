@@ -34,6 +34,8 @@ import java.time.Instant;
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
 public class RoleAssignment extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -7613017926437229873L;
 
     @Column(name = "principal_id", nullable = false, length = 255)
     private String principalId;

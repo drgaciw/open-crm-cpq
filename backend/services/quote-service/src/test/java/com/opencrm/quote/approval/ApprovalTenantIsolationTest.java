@@ -109,8 +109,8 @@ class ApprovalTenantIsolationTest {
 
         List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
 
-        assertThat(pending).extracting(ApprovalRequestDto::getId).containsExactly(11L, 101L);
-        assertThat(pending).extracting(ApprovalRequestDto::getQuoteId).containsOnly(8L);
+        assertThat(pending).extracting(request -> request.getId()).containsExactly(11L, 101L);
+        assertThat(pending).extracting(request -> request.getQuoteId()).containsOnly(8L);
         verify(approvalRepository, never()).findByStatusAndDeletedFalse(any());
         assertThat(localOtherTenant.getQuoteId()).isEqualTo(7L);
     }
@@ -171,7 +171,7 @@ class ApprovalTenantIsolationTest {
         when(quoteRepository.findByIdAndTenantIdAndDeletedFalse(42L, TENANT_A)).thenReturn(Optional.of(own));
         when(approvalRoutingClient.getByQuoteId(42L)).thenReturn(List.of(routing(9L, "42", "PENDING")));
 
-        assertThat(approvalService.getByQuoteId(42L)).extracting(ApprovalRequestDto::getId).containsExactly(9L);
+        assertThat(approvalService.getByQuoteId(42L)).extracting(request -> request.getId()).containsExactly(9L);
     }
 
     @Test

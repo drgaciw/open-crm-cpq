@@ -246,7 +246,7 @@ public class DocumentBlockedUnitRecoveryService {
             throw unknown(initial.getId());
         }
 
-        LockedExecution execution = unitTransaction.execute(status -> executeRecoveryUnderLock(command));
+        LockedExecution execution = unitTransaction.execute(_ -> executeRecoveryUnderLock(command));
         if (execution == null) {
             throw new IllegalStateException("blocked-unit recovery transaction did not complete");
         }
@@ -374,6 +374,7 @@ public class DocumentBlockedUnitRecoveryService {
 
         // R1 commit for ONLY the target blocked unit (APPLIED siblings untouched; prior evidence preserved)
         int revisionNo = attemptRevision(document);
+        if (subscription == null) throw new IllegalStateException("Missing subscription passed apply preconditions");
         var opened = DocumentApplyPeriods.write(subscription, revisionNo, unitLines, periods, rates, gateway);
         if (assetChanges != null) {
             assetChanges.onUnitApplied(subscription, unitLines, document.getId(), unit.getUnitNo(),
@@ -697,8 +698,8 @@ public class DocumentBlockedUnitRecoveryService {
 
     private List<AmendmentApplicationUnit> orderedUnits(AmendmentDocument document) {
         return units.findByDocumentIdOrderByDependencyOrderAscUnitNoAsc(document.getId()).stream()
-                .sorted(Comparator.comparing(AmendmentApplicationUnit::getDependencyOrder)
-                        .thenComparing(AmendmentApplicationUnit::getUnitNo))
+                .sorted(Comparator.comparing((AmendmentApplicationUnit amendmentApplicationUnit) -> amendmentApplicationUnit.getDependencyOrder())
+                        .thenComparing(amendmentApplicationUnit -> amendmentApplicationUnit.getUnitNo()))
                 .toList();
     }
 

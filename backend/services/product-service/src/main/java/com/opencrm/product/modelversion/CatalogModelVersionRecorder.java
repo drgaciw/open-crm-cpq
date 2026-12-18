@@ -3,6 +3,7 @@ package com.opencrm.product.modelversion;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.opencrm.product.catalog.CatalogVersion;
 import com.opencrm.product.catalog.CatalogVersionFrozen;
@@ -44,9 +45,10 @@ public class CatalogModelVersionRecorder {
 
     static final String ARTEFACT_KEY = "catalog";
 
-    private static final ObjectMapper CANONICAL = new ObjectMapper()
+    private static final ObjectMapper CANONICAL = JsonMapper.builder()
             .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
-            .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+            .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true)
+            .build();
 
     private final ModelVersionService modelVersionService;
     private final CatalogVersionRepository catalogVersionRepository;

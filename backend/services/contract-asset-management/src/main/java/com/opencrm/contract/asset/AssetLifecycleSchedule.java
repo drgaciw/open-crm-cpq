@@ -37,7 +37,7 @@ public class AssetLifecycleSchedule {
 
     private AssetLifecycleChange insert(Enqueue command) {
         try {
-            return inserts.execute(status -> {
+            return inserts.execute(_ -> {
                 AssetLifecycleChange row = command.newPending(changes.nextSequence());
                 return changes.saveAndFlush(row);
             });

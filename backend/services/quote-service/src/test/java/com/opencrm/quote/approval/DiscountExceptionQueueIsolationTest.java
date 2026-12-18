@@ -30,7 +30,6 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -93,8 +92,8 @@ class DiscountExceptionQueueIsolationTest {
 
         List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
 
-        assertThat(pending).extracting(ApprovalRequestDto::getId).containsExactly(101L, 102L, 103L, 500L);
-        assertThat(pending).extracting(ApprovalRequestDto::getTier)
+        assertThat(pending).extracting(request -> request.getId()).containsExactly(101L, 102L, 103L, 500L);
+        assertThat(pending).extracting(request -> request.getTier())
                 .containsExactly(ApprovalTier.DEAL_DESK, ApprovalTier.SALES_VP, ApprovalTier.CFO, ApprovalTier.DEAL_DESK);
         assertThat(pending.getFirst().getSlaDeadline()).isEqualTo(sla);
     }
@@ -116,7 +115,7 @@ class DiscountExceptionQueueIsolationTest {
 
         List<ApprovalRequestDto> pending = approvalService.getPendingApprovals();
 
-        assertThat(pending).extracting(ApprovalRequestDto::getId).containsExactly(101L);
+        assertThat(pending).extracting(request -> request.getId()).containsExactly(101L);
         assertThat(pending.getFirst().getQuoteId()).isEqualTo(42L);
         assertThat(pending.getFirst().getTier()).isEqualTo(ApprovalTier.DEAL_DESK);
         assertThat(pending.getFirst().getSlaDeadline()).isEqualTo(sla);

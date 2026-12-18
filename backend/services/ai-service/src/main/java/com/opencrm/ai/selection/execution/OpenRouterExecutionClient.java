@@ -13,7 +13,6 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,7 +71,7 @@ public final class OpenRouterExecutionClient {
             HttpRequest httpRequest = HttpRequest.newBuilder(endpoint).timeout(timeout)
                     .header("Authorization", "Bearer " + key).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(mapper.writeValueAsBytes(body))).build();
-            HttpResponse<byte[]> response = client.send(httpRequest, ignored -> new LimitedBodySubscriber(2 * 1024 * 1024));
+            HttpResponse<byte[]> response = client.send(httpRequest, _ -> new LimitedBodySubscriber(2 * 1024 * 1024));
             if (response.statusCode() != 200) {
                 int status = response.statusCode();
                 throw new TransportFailure("HTTP_" + status, status == 429 || status == 502 || status == 503 || status == 504);

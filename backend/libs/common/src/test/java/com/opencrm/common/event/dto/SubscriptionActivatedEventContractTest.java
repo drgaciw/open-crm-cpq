@@ -71,7 +71,7 @@ class SubscriptionActivatedEventContractTest {
                 SubscriptionActivatedEvent.class);
 
         assertThat(read.getSubscriptionNumber()).isEqualTo("SUB-1");
-        assertThat(read.getLines()).extracting(SubscriptionActivatedEvent.Line::getAcceptedLineUuid)
+        assertThat(read.getLines()).extracting(item -> item.getAcceptedLineUuid())
                 .containsExactly("l");
     }
 }

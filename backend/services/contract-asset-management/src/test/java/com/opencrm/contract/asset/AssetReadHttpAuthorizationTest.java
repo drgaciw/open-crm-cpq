@@ -1,6 +1,7 @@
 package com.opencrm.contract.asset;
 
 import com.opencrm.contract.config.GlobalExceptionHandler;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.domain.Specification;
@@ -15,7 +16,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 import java.util.Optional;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -58,7 +58,7 @@ class AssetReadHttpAuthorizationTest {
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
                 List.of(new SimpleGrantedAuthority("ROLE_INSTALLED_BASE_READ"))));
         Asset asset = Asset.builder().id(1L).build();
-        when(assets.findOne(any(Specification.class))).thenReturn(Optional.of(asset));
+        when(assets.findOne(ArgumentMatchers.<Specification<Asset>>notNull())).thenReturn(Optional.of(asset));
         when(mapper.toDto(asset)).thenReturn(AssetDto.builder().id(1L).build());
         mvc.perform(get("/api/v1/assets")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/assets/1")).andExpect(status().isOk());

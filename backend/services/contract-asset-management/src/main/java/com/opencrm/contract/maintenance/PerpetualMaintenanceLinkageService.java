@@ -59,7 +59,7 @@ public class PerpetualMaintenanceLinkageService {
         UUID verifiedTenant = requireTenant(tenantId);
         requireContract(verifiedTenant, contractId);
         return contractLineRepository.findByTenantIdAndContractId(verifiedTenant, contractId).stream()
-                .sorted(Comparator.comparing(ContractLine::getLineNo))
+                .sorted(Comparator.comparing((ContractLine contractLine) -> contractLine.getLineNo()))
                 .map(PerpetualMaintenanceLinkageService::toDto)
                 .toList();
     }
@@ -176,7 +176,7 @@ public class PerpetualMaintenanceLinkageService {
             if (action == RenewalLineAction.RENEW || action == RenewalLineAction.REMOVE) {
                 throw new BusinessException(
                         "Permanent perpetual licence line cannot be commercially renewed or removed (RN5)",
-                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        HttpStatus.UNPROCESSABLE_CONTENT,
                         PERPETUAL_LINE_NOT_RENEWABLE);
             }
             List<UUID> activeMaintenanceIds = contractLineRepository
@@ -184,8 +184,8 @@ public class PerpetualMaintenanceLinkageService {
                     .filter(m -> contractId.equals(m.getContractId())
                             && m.getLicenseModel() == LicenseModel.MAINTENANCE
                             && isActiveOrPending(m.getStatus()))
-                    .sorted(Comparator.comparing(ContractLine::getLineNo))
-                    .map(ContractLine::getId)
+                    .sorted(Comparator.comparing((ContractLine contractLine) -> contractLine.getLineNo()))
+                    .map(contractLine -> contractLine.getId())
                     .toList();
             return new RenewalEligibilityResponse(
                     contractId,
@@ -259,13 +259,13 @@ public class PerpetualMaintenanceLinkageService {
         if (relatedPerpetualLineId == null) {
             throw new BusinessException(
                     "Maintenance line is missing relatedPerpetualLineId",
-                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    HttpStatus.UNPROCESSABLE_CONTENT,
                     INVALID_PERPETUAL_LINK);
         }
         ContractLine parent = contractLineRepository.findByTenantIdAndId(tenantId, relatedPerpetualLineId)
                 .orElseThrow(() -> new BusinessException(
                         "Related perpetual line not found in tenant: " + relatedPerpetualLineId,
-                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        HttpStatus.UNPROCESSABLE_CONTENT,
                         INVALID_PERPETUAL_LINK));
         if (!contractId.equals(parent.getContractId())
                 || parent.getLicenseModel() != LicenseModel.PERPETUAL
@@ -273,7 +273,7 @@ public class PerpetualMaintenanceLinkageService {
                 || !isActiveOrPending(parent.getStatus())) {
             throw new BusinessException(
                     "Related perpetual line must be an active PERPETUAL line on the same contract",
-                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    HttpStatus.UNPROCESSABLE_CONTENT,
                     INVALID_PERPETUAL_LINK);
         }
         if (maintenanceQuantity == null
@@ -281,7 +281,7 @@ public class PerpetualMaintenanceLinkageService {
                 || maintenanceQuantity.compareTo(parent.getQuantity()) != 0) {
             throw new BusinessException(
                     "Maintenance quantity must equal linked perpetual line quantity (no subset coverage)",
-                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    HttpStatus.UNPROCESSABLE_CONTENT,
                     MAINTENANCE_QUANTITY_MISMATCH);
         }
         return parent;

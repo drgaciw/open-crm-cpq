@@ -2,6 +2,7 @@ package com.opencrm.contract.asset;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.contract.config.GlobalExceptionHandler;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.domain.Specification;
@@ -16,7 +17,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -58,7 +58,7 @@ class AssetReadRequestValidationTest {
 
         AssetReadTestCaller.signIn();
         AssetRepository assets = mock(AssetRepository.class);
-        when(assets.findAll(any(Specification.class))).thenReturn(List.of());
+        when(assets.findAll(ArgumentMatchers.<Specification<Asset>>notNull())).thenReturn(List.of());
         MockMvc scoped = MockMvcBuilders.standaloneSetup(
                         new AssetQueryController(new AssetHistoryProjection(store, assets)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();

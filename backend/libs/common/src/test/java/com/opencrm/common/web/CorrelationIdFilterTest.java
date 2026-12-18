@@ -26,10 +26,10 @@ class CorrelationIdFilterTest {
 
     private Seen run(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
         AtomicReference<Seen> seen = new AtomicReference<>();
-        FilterChain chain = (req, res) -> seen.set(new Seen(
+        FilterChain chain = (_, res) -> seen.set(new Seen(
                 res instanceof MockHttpServletResponse r ? r.getHeader(CorrelationIdFilter.HEADER) : null,
                 MDC.get(CorrelationIdFilter.MDC_KEY),
-                EventCorrelation.current().map(EventCorrelation.Context::correlationId).orElse(null)));
+                EventCorrelation.current().map(item -> item.correlationId()).orElse(null)));
         filter.doFilter(request, response, chain);
         return seen.get();
     }
@@ -90,7 +90,7 @@ class CorrelationIdFilterTest {
     void contextIsClearedAfterwards() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/x");
         request.addHeader(CorrelationIdFilter.HEADER, "abc-123");
-        FilterChain failing = (req, res) -> {
+        FilterChain failing = (_, _) -> {
             throw new IllegalStateException("boom");
         };
 
@@ -135,7 +135,7 @@ class CorrelationIdFilterTest {
         AtomicReference<String> traceId = new AtomicReference<>();
 
         filter.doFilter(request, new MockHttpServletResponse(),
-                (req, res) -> traceId.set(MDC.get(CorrelationIdFilter.TRACE_ID_MDC_KEY)));
+                (_, _) -> traceId.set(MDC.get(CorrelationIdFilter.TRACE_ID_MDC_KEY)));
 
         assertThat(traceId.get()).isEqualTo("abc-123");
         assertThat(MDC.get(CorrelationIdFilter.TRACE_ID_MDC_KEY)).isNull();
@@ -149,7 +149,7 @@ class CorrelationIdFilterTest {
         AtomicReference<String> resolved = new AtomicReference<>();
         AtomicReference<String> mdc = new AtomicReference<>();
 
-        filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+        filter.doFilter(request, new MockHttpServletResponse(), (req, _) -> {
             resolved.set(CorrelationIdFilter.resolvedId((jakarta.servlet.http.HttpServletRequest) req));
             mdc.set(MDC.get(CorrelationIdFilter.MDC_KEY));
         });

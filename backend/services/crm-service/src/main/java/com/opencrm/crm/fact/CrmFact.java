@@ -34,6 +34,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class CrmFact extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 1154808625897672921L;
 
     @Column(name = "tenant_id", nullable = false, length = 64)
     private String tenantId;

@@ -109,8 +109,8 @@ public class CostBasisIngestionService {
                 throw tooLarge(bytes + " bytes");
             }
             parsed = CostExportCsv.read(csv, properties.getMaxRows());
-            exportVersion = single(parsed.rows(), CostExportRow::version, "version", "COST_EXPORT_MIXED_VERSIONS");
-            approvedBy = single(parsed.rows(), CostExportRow::approvedBy, "approvedBy", "COST_EXPORT_MIXED_APPROVERS");
+            exportVersion = single(parsed.rows(), row -> row.version(), "version", "COST_EXPORT_MIXED_VERSIONS");
+            approvedBy = single(parsed.rows(), row -> row.approvedBy(), "approvedBy", "COST_EXPORT_MIXED_APPROVERS");
         } catch (BusinessException refused) {
             warnRefused(ingestedBy, contentSha256, refused);
             throw refused;
@@ -123,8 +123,8 @@ public class CostBasisIngestionService {
         candidates = withConsistentGroups(candidates, rejections);
 
         List<CostBasisRow> stored = candidates.isEmpty() ? List.of() : rows.findByProductExternalIdInAndEffectiveFromIn(
-                candidates.stream().map(CostExportRow::productExternalId).collect(Collectors.toSet()),
-                candidates.stream().map(CostExportRow::effectiveFrom).collect(Collectors.toSet()));
+                candidates.stream().map(row -> row.productExternalId()).collect(Collectors.toSet()),
+                candidates.stream().map(row -> row.effectiveFrom()).collect(Collectors.toSet()));
         Map<CostExportRow.Key, List<CostBasisRow>> storedByKey = stored.stream()
                 .collect(Collectors.groupingBy(CostBasisIngestionService::keyOf));
 
@@ -151,8 +151,8 @@ public class CostBasisIngestionService {
 
         Instant ingestedAt = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
         int accepted = toInsert.size() + unchanged + superseded;
-        rejections.sort(Comparator.comparingInt(RowRejection::line));
-        Set<Integer> rejectedLines = rejections.stream().map(RowRejection::line).collect(Collectors.toSet());
+        rejections.sort(Comparator.comparingInt((RowRejection rowRejection) -> rowRejection.line()));
+        Set<Integer> rejectedLines = rejections.stream().map(rowRejection -> rowRejection.line()).collect(Collectors.toSet());
         int unitUncheckedAccepted = (int) unitUnchecked.stream().filter(line -> !rejectedLines.contains(line)).count();
 
         CostBasisImport audit = imports.save(CostBasisImport.builder()
@@ -192,7 +192,7 @@ public class CostBasisIngestionService {
 
     @Transactional(readOnly = true)
     public Page<CostBasisImportSummary> list(Pageable pageable) {
-        return imports.findAllByOrderByIngestedAtDescIdDesc(pageable).map(CostBasisImport::toSummary);
+        return imports.findAllByOrderByIngestedAtDescIdDesc(pageable).map(costBasisImport -> costBasisImport.toSummary());
     }
 
     /**
@@ -238,7 +238,7 @@ public class CostBasisIngestionService {
         Set<T> values = rows.stream().map(field).collect(Collectors.toCollection(java.util.LinkedHashSet::new));
         if (values.size() > 1) {
             throw new BusinessException("A cost export carries one " + name + "; this one has " + values,
-                    HttpStatus.UNPROCESSABLE_ENTITY, code);
+                    HttpStatus.UNPROCESSABLE_CONTENT, code);
         }
         return values.isEmpty() ? null : values.iterator().next();
     }
@@ -249,8 +249,8 @@ public class CostBasisIngestionService {
             return List.of();
         }
         Map<String, PricingProduct> catalog = products.findByExternalIdInAndDeletedFalse(
-                        parsed.stream().map(CostExportRow::productExternalId).collect(Collectors.toSet()))
-                .stream().collect(Collectors.toMap(PricingProduct::getExternalId, Function.identity(), (a, b) -> a));
+                        parsed.stream().map(costExportRow -> costExportRow.productExternalId()).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(pricingProduct -> pricingProduct.getExternalId(), Function.identity(), (a, _) -> a));
         List<CostExportRow> known = new ArrayList<>();
         for (CostExportRow row : parsed) {
             PricingProduct product = catalog.get(row.productExternalId());
@@ -297,7 +297,7 @@ public class CostBasisIngestionService {
     private static List<CostExportRow> withoutDuplicateKeys(List<CostExportRow> candidates,
                                                             List<RowRejection> rejections) {
         Map<CostExportRow.Key, Long> counts = candidates.stream()
-                .collect(Collectors.groupingBy(CostExportRow::key, Collectors.counting()));
+                .collect(Collectors.groupingBy(costExportRow -> costExportRow.key(), Collectors.counting()));
         List<CostExportRow> unique = new ArrayList<>();
         for (CostExportRow row : candidates) {
             if (counts.get(row.key()) > 1) {
@@ -318,7 +318,7 @@ public class CostBasisIngestionService {
         for (CostExportRow row : candidates) {
             List<CostExportRow> group = groups.get(Group.ofRow(row));
             boolean oneUnit = group.stream().map(r -> normalise(r.billingUnit())).distinct().count() == 1;
-            boolean oneCurrency = group.stream().map(CostExportRow::currency).distinct().count() == 1;
+            boolean oneCurrency = group.stream().map(costExportRow -> costExportRow.currency()).distinct().count() == 1;
             if (oneUnit && oneCurrency) {
                 consistent.add(row);
             } else {
@@ -341,8 +341,8 @@ public class CostBasisIngestionService {
                             new Effective(s.getVersion(), normalise(s.getBillingUnit()), s.getCurrency()), Effective::max));
             rowsOfGroup.forEach(r -> effective.merge(r.component(),
                     new Effective(r.version(), normalise(r.billingUnit()), r.currency()), Effective::max));
-            boolean oneUnit = effective.values().stream().map(Effective::unit).distinct().count() == 1;
-            boolean oneCurrency = effective.values().stream().map(Effective::currency).distinct().count() == 1;
+            boolean oneUnit = effective.values().stream().map(item -> item.unit()).distinct().count() == 1;
+            boolean oneCurrency = effective.values().stream().map(item -> item.currency()).distinct().count() == 1;
             if (!oneUnit || !oneCurrency) {
                 conflicting.add(group);
             }

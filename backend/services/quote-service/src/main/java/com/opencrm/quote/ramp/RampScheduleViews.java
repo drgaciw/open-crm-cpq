@@ -24,7 +24,7 @@ public final class RampScheduleViews {
         }
         return item.getRampSteps().stream()
                 .filter(step -> step != null && !step.isDeleted())
-                .sorted(Comparator.comparingInt(QuoteRampStep::getSequence))
+                .sorted(Comparator.comparingInt((QuoteRampStep quoteRampStep) -> quoteRampStep.getSequence()))
                 .toList();
     }
 

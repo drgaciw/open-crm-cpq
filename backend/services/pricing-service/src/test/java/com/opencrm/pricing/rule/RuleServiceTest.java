@@ -248,6 +248,10 @@ class RuleServiceTest {
         assertThat(impact.getRuleId()).isEqualTo(1L);
         assertThat(impact.isActiveRuleSet()).isTrue();
         assertThat(impact.getTotalRulesInRuleSet()).isEqualTo(4L);
+        assertThat(impact.getCountScope()).isEqualTo(RuleImpactDto.COUNT_SCOPE_RULE_SET);
+        assertThat(impact.getCountScopeNote())
+                .contains("whole rule set")
+                .contains("not for this rule alone");
     }
 
     // ---- DRG-435: conflicting rules / conflictPolicy / priority range ----
@@ -361,7 +365,7 @@ class RuleServiceTest {
         when(ruleRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(rule));
         when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
         rule.setContent(MINIMAL_DRL);
-        doAnswer(inv -> { rule.setPriority(500); return null; }).when(ruleMapper).updateEntity(any(), eq(rule));
+        doAnswer(_ -> { rule.setPriority(500); return null; }).when(ruleMapper).updateEntity(any(), eq(rule));
         when(ruleRepository.findByRuleSetIdAndDeletedFalse(9L)).thenReturn(List.of(
                 rule, existing(1L, RuleType.PRICING, 500, "c", RuleStatus.ACTIVE)));
         assertThatThrownBy(() -> ruleService.update(2L, RuleUpdateRequest.builder().priority(500).build()))
@@ -387,7 +391,7 @@ class RuleServiceTest {
         rule.setContent(MINIMAL_DRL);
         when(ruleRepository.findByIdAndDeletedFalse(2L)).thenReturn(Optional.of(rule));
         when(ruleSetRepository.findByIdAndDeletedFalse(9L)).thenReturn(Optional.of(draftSet()));
-        doAnswer(inv -> { rule.setConflictPolicy("NOPE"); return null; }).when(ruleMapper).updateEntity(any(), eq(rule));
+        doAnswer(_ -> { rule.setConflictPolicy("NOPE"); return null; }).when(ruleMapper).updateEntity(any(), eq(rule));
         assertThatThrownBy(() -> ruleService.update(2L, RuleUpdateRequest.builder().conflictPolicy("NOPE").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", "RULE_CONFLICT_POLICY_INVALID");

@@ -1,7 +1,6 @@
 package com.opencrm.quote.approval;
 
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingPolicyExceptionDto;
 import com.opencrm.quote.client.RoutingRecordPolicyExceptionRequest;
@@ -9,7 +8,6 @@ import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -83,9 +81,9 @@ public class QuotePolicyExceptionService {
 
     private static String requireTenant() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(userContext -> userContext.getTenantId())
                 .filter(value -> !value.isBlank())
-                .map(String::strip)
+                .map(text -> text.strip())
                 .orElseThrow(() -> new BusinessException(
                         "Tenant identity is required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED"));
     }

@@ -4,6 +4,7 @@ import com.opencrm.pricing.product.PricingProduct;
 import com.opencrm.pricing.waterfall.*;
 import com.opencrm.rules.drools.*;
 import com.opencrm.rules.engine.RuleDefinition;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,7 +57,7 @@ class PeriodGovernanceTest {
         assertThat(result.getApprovalTier()).isEqualTo("SALES_VP");
         assertThat(governance(result).get("governingPeriod")).isEqualTo(3);
         assertThat(governance(result).get("stepDown")).isEqualTo(true);
-        assertThat((List<String>) governance(result).get("reasons")).contains("RAMP_STEP_DOWN");
+        assertThat(governance(result).get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class)).contains("RAMP_STEP_DOWN");
     }
 
     @Test void configuredAcvFloorSeesAggregateMetricAndRoutesRequiredCommitment() throws Exception {
@@ -65,7 +66,7 @@ class PeriodGovernanceTest {
         result.getFinancialMetrics().setAcv(new BigDecimal("60000"));
         new PeriodGovernance().evaluate(context(), result, port, Map.of(), List.of(rule("acv-minimum-commitment.drl")));
         assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
-        assertThat((List<String>) governance(result).get("reasons"))
+        assertThat(governance(result).get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class))
                 .anyMatch(reason -> reason.contains("required 100000 USD, scheduled 60000"));
         assertThat(result.getFinancialMetrics().getTcv()).isEqualByComparingTo("60000");
         result = result("50", "50", "50", 50, 50, 50);
@@ -80,7 +81,7 @@ class PeriodGovernanceTest {
         result.getFinancialMetrics().setTcv(new BigDecimal("500000"));
         result.getFinancialMetrics().setAcv(new BigDecimal("166666.67"));
         new PeriodGovernance().evaluate(context(), result, port, Map.of(), List.of(rule("tcv-pricing-tiers.drl")));
-        assertThat((List<String>) governance(result).get("reasons"))
+        assertThat(governance(result).get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class))
                 .anyMatch(reason -> reason.contains("required 550000 USD, scheduled 500000"));
         assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
     }
@@ -105,11 +106,11 @@ class PeriodGovernanceTest {
         PricingResult priced = result("34", "45", "50", 50, 50, 50);
         new PeriodGovernance().evaluate(renewalContext(80, null), priced, port, Map.of(), List.of());
         assertThat(priced.getApprovalTier()).isEqualTo("SALES_VP");
-        assertThat((List<String>) governance(priced).get("reasons"))
+        assertThat(governance(priced).get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class))
                 .contains("RAMP_DISCOUNT_THRESHOLD").doesNotContain("RENEWAL_UPLIFT_POLICY");
         assertThat(priced.getLineResults().getFirst().getPricedPeriods())
-                .extracting(PricedPeriod::getNetUnitPrice)
-                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .extracting(pricedPeriod -> pricedPeriod.getNetUnitPrice())
+                .usingComparatorForType((left, right) -> left.compareTo(right), BigDecimal.class)
                 .containsExactly(new BigDecimal("34"), new BigDecimal("45"), new BigDecimal("50"));
         Map<String, Object> metadata = priced.getLineResults().getFirst().getMetadata();
         assertThat(metadata.get("renewalUpliftPct")).isEqualTo("0.03");

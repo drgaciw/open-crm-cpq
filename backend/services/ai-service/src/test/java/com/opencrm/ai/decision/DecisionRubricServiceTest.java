@@ -36,11 +36,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @ExtendWith(MockitoExtension.class)
@@ -106,7 +104,7 @@ class DecisionRubricServiceTest {
             String k = inv.getArgument(1);
             return store.values().stream()
                     .filter(r -> t.equals(r.tenantId()) && k.equals(r.rubricKey()))
-                    .mapToInt(RubricVersionRecord::versionNumber)
+                    .mapToInt(rubricVersionRecord -> rubricVersionRecord.versionNumber())
                     .max().orElse(0) + 1;
         });
     }
@@ -137,7 +135,7 @@ class DecisionRubricServiceTest {
                 .satisfies(ex -> {
                     DecisionValidationException dve = (DecisionValidationException) ex;
                     assertThat(dve.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-                    assertThat(dve.getErrors()).extracting(ValidationError::constraint)
+                    assertThat(dve.getErrors()).extracting(validationError -> validationError.constraint())
                             .contains("DUPLICATE_LEVEL_ANCHOR", "BLANK_RUBRIC_LEVEL", "UNAPPROVED_FEATURE_REFERENCE",
                                     "DUPLICATE_QUESTION_ID", "QUESTION_KEY_TOO_LONG", "WEIGHT_SUM_INVALID");
                 });

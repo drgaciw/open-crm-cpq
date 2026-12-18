@@ -49,7 +49,7 @@ public class AmendmentHistoryBackfillService {
         requireTenant(tenantId);
         DryRunResult result = jdbcTemplate.queryForObject(
                 SQL_DRY_RUN,
-                (rs, rowNum) -> new DryRunResult(
+                (rs, _) -> new DryRunResult(
                         rs.getLong("original_candidates"),
                         rs.getLong("backfilled_candidates"),
                         rs.getLong("total_candidates"),

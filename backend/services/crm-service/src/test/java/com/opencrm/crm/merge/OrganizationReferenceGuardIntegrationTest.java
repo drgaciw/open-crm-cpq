@@ -2,7 +2,7 @@ package com.opencrm.crm.merge;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.util.concurrent.Executors;
@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("integration")
 class OrganizationReferenceGuardIntegrationTest {
     @Test void childWritesWaitForMergeAndRejectDeletedTarget() throws Exception {
-        try (var db = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var db = new PostgreSQLContainer("postgres:16-alpine")) {
             db.start();
             try (var setup = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword());
                  var statement = setup.createStatement()) {

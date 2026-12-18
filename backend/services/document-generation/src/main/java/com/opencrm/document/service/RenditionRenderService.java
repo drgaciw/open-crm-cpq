@@ -63,7 +63,7 @@ public class RenditionRenderService {
                 .orElseThrow(() -> new ResourceNotFoundException("DocumentGenerationJob", rendition.getJobId()));
         if (job.getDocumentType() != DocumentType.QUOTE_PDF) {
             throw new BusinessException("Only quote renditions can be rendered",
-                    HttpStatus.UNPROCESSABLE_ENTITY, "UNSUPPORTED_DOCUMENT_TYPE");
+                    HttpStatus.UNPROCESSABLE_CONTENT, "UNSUPPORTED_DOCUMENT_TYPE");
         }
         String snapshot = json(request.quote());
         String snapshotHash = sha256(snapshot.getBytes(StandardCharsets.UTF_8));

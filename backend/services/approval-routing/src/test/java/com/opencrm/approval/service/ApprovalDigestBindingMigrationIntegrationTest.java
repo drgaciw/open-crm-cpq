@@ -4,7 +4,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -30,10 +30,10 @@ class ApprovalDigestBindingMigrationIntegrationTest {
         assertThat(rollbackSql).doesNotContainIgnoringCase("CASCADE");
         assertThat(rollbackSql).contains("DELETE FROM flyway_schema_history WHERE version = '1.19';");
 
-        try (PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("opencrm_approval_v119")
+        try (PostgreSQLContainer db = new PostgreSQLContainer("postgres:16-alpine")) {
+            db.withDatabaseName("opencrm_approval_v119")
                 .withUsername("test")
-                .withPassword("test")) {
+                .withPassword("test");
             db.start();
 
             Flyway first = Flyway.configure()

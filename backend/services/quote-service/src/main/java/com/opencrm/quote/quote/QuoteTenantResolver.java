@@ -1,7 +1,6 @@
 package com.opencrm.quote.quote;
 
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 
 /**
  * Entra {@code tid} of the current user token. Service tokens, anonymous callers, and
@@ -14,9 +13,9 @@ public final class QuoteTenantResolver {
 
     public static String currentTenantId() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(userContext -> userContext.getTenantId())
                 .filter(value -> !value.isBlank())
-                .map(String::strip)
+                .map(text -> text.strip())
                 .orElse(null);
     }
 }

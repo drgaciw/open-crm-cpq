@@ -24,6 +24,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class CostBook extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -7997233824049138473L;
 
     @Column(name = "name", nullable = false)
     private String name;

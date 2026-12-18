@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.UUID;
 
+import static com.opencrm.contract.commitment.CommitmentLedger.conflict;
 import static com.opencrm.contract.commitment.MinimumSpend.*;
 
 @Service
@@ -18,13 +19,18 @@ import static com.opencrm.contract.commitment.MinimumSpend.*;
 public class MinimumSpendService {
     private final CommitmentLedger ledger;
     private final CommitmentProperties properties;
+    private final CommitmentCloseAuditor auditor;
 
-    @Transactional
     public Settlement close(UUID tenant, String actor, ClosePeriod request) {
+        return auditor.close(tenant, actor, request, () -> settle(tenant, actor, request));
+    }
+
+    private CommitmentCloseAuditor.Outcome settle(UUID tenant, String actor, ClosePeriod request) {
         checkAccess(tenant);
-        require(key(actor) && request != null && key(request.agreementId())
-                        && request.agreementVersion() > 0 && request.periodStart() != null,
-                "Actor, agreement ID and version, and period start required");
+        if (!key(actor) || request == null || !key(request.agreementId()) || request.agreementId().contains("\0")
+                || request.agreementVersion() <= 0 || request.periodStart() == null) {
+            throw MinimumSpend.invalid("Actor, agreement ID and version, and period start required");
+        }
         // Serialize even the first close. Version is evidence, not part of the period's identity.
         ledger.lock(tenant, request.agreementId());
         var recorded = ledger.recorded(tenant, request.agreementId(), request.agreementVersion(), request.periodStart())
@@ -41,7 +47,9 @@ public class MinimumSpendService {
         if ((request.revision() != null && request.revision() != input.revision())
                 || (request.supersedes() != null && !request.supersedes().equals(input.supersedes()))
                 || (request.billedEvidenceRef() != null && !request.billedEvidenceRef().equals(ref))) throw conflict();
-        if (current.isPresent() && current.get().input().equals(input)) return current.get();
+        if (current.isPresent() && current.get().input().equals(input)) {
+            return new CommitmentCloseAuditor.Outcome(current.get(), true);
+        }
         // A closed period can still replay, but changing its carry would invalidate downstream debits.
         if (frozen) throw conflict();
 
@@ -68,7 +76,7 @@ public class MinimumSpendService {
                 result.priceReduction().subtract(previous == null ? BigDecimal.ZERO : previous.priceReduction()));
         var row = new Settlement(id, tenant, actor, input, result, event);
         ledger.append(row);
-        return row;
+        return new CommitmentCloseAuditor.Outcome(row, false);
     }
 
     private static Settlement.Input resolveInput(RecordedAgreement recorded, String ref, Settlement current) {
@@ -107,10 +115,5 @@ public class MinimumSpendService {
         if (tenant == null) {
             throw new BusinessException("Verified tenant required", HttpStatus.FORBIDDEN, "TENANT_REQUIRED");
         }
-    }
-
-    static BusinessException conflict() {
-        return new BusinessException("Conflicting period, revision or source", HttpStatus.CONFLICT,
-                "MINIMUM_SPEND_CONFLICT");
     }
 }

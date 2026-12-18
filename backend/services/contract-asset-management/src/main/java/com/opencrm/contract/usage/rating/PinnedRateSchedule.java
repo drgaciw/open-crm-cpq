@@ -9,5 +9,18 @@ public record PinnedRateSchedule(
         String metricCode,
         String currencyCode,
         UsageTierModel tierModel,
-        List<PinnedRateTier> tiers) {
+        List<PinnedRateTier> tiers,
+        String roundingPolicyVersion) {
+
+    /** Backward-compatible 6-argument constructor defaulting {@code roundingPolicyVersion} to signed {@code v1}. */
+    public PinnedRateSchedule(
+            String rateScheduleUuid,
+            int rateScheduleVersion,
+            String metricCode,
+            String currencyCode,
+            UsageTierModel tierModel,
+            List<PinnedRateTier> tiers) {
+        this(rateScheduleUuid, rateScheduleVersion, metricCode, currencyCode, tierModel, tiers,
+                UsagePeriodRateCalculator.DEFAULT_ROUNDING_POLICY_VERSION);
+    }
 }

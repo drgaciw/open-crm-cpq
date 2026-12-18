@@ -31,6 +31,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class RateTierSchedule extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4278129803341877608L;
 
     @Column(name = "tenant_id", nullable = false, updatable = false, length = 128)
     private String tenantId;
@@ -64,6 +66,10 @@ public class RateTierSchedule extends BaseEntity {
 
     @Column(name = "description", updatable = false, length = 500)
     private String description;
+
+    @Column(name = "rounding_policy_version", nullable = false, updatable = false, length = 16)
+    @Builder.Default
+    private String roundingPolicyVersion = RateTierEvaluator.DEFAULT_ROUNDING_POLICY_VERSION;
 
     @OneToMany(mappedBy = "schedule", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("tierOrder ASC")

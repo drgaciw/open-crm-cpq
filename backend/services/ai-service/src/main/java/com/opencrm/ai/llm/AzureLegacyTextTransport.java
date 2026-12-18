@@ -75,7 +75,7 @@ final class AzureLegacyTextTransport implements LegacyTextClient {
     public Flux<String> stream(String systemPrompt, List<String> userMessages) {
         return streamChunks(systemPrompt, userMessages)
                 .filter(chunk -> chunk.text() != null)
-                .map(TextChunk::text);
+                .map(textChunk -> textChunk.text());
     }
 
     @Override

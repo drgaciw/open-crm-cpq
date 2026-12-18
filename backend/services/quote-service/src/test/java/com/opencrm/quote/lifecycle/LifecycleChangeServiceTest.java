@@ -19,7 +19,6 @@ import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -275,7 +274,7 @@ class LifecycleChangeServiceTest {
 
         LifecycleChange saved = stored.values().iterator().next();
         assertThat(saved.getTid()).isEqualTo(TENANT);
-        assertThat(saved.getLines()).extracting(ChangeLine::getActionCode).containsExactly("UPDATE", "ADD");
+        assertThat(saved.getLines()).extracting(changeLine -> changeLine.getActionCode()).containsExactly("UPDATE", "ADD");
         verify(audit, never()).record(any());
     }
 
@@ -288,7 +287,7 @@ class LifecycleChangeServiceTest {
 
         service().create(request, null);
 
-        assertThat(stored.values()).singleElement().extracting(LifecycleChange::getTid).isEqualTo(TENANT);
+        assertThat(stored.values()).singleElement().extracting(lifecycleChange -> lifecycleChange.getTid()).isEqualTo(TENANT);
         verify(audit, never()).record(any());
     }
 
@@ -526,7 +525,7 @@ class LifecycleChangeServiceTest {
     @DisplayName("DRG-936: the submit command has no tier for the client to choose")
     void submitCommandHasNoTier() {
         assertThat(java.util.Arrays.stream(VersionedCommand.class.getDeclaredFields())
-                .map(Field::getName))
+                .map(field -> field.getName()))
                 .doesNotContain("tier", "approvalTier", "approverRole", "approver");
     }
 

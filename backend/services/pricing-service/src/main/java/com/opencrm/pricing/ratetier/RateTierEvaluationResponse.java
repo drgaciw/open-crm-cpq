@@ -28,5 +28,28 @@ public record RateTierEvaluationResponse(
         BigDecimal effectiveUnitRate,
         List<PriceElement> priceElements,
         List<RateTierBreakdownDto> tierBreakdowns,
-        String traceDigest) {
+        String traceDigest,
+        String roundingPolicyVersion) {
+
+    /** Backward-compatible 15-argument constructor defaulting {@code roundingPolicyVersion} to {@code v1}. */
+    public RateTierEvaluationResponse(
+            String scheduleUuid,
+            int scheduleVersion,
+            String tenantId,
+            String productExternalId,
+            String metricCode,
+            String currencyCode,
+            RateTierModel tierModel,
+            String unitOfMeasure,
+            LocalDate asOfDate,
+            BigDecimal estimatedQuantity,
+            BigDecimal totalAmount,
+            BigDecimal effectiveUnitRate,
+            List<PriceElement> priceElements,
+            List<RateTierBreakdownDto> tierBreakdowns,
+            String traceDigest) {
+        this(scheduleUuid, scheduleVersion, tenantId, productExternalId, metricCode, currencyCode,
+                tierModel, unitOfMeasure, asOfDate, estimatedQuantity, totalAmount, effectiveUnitRate,
+                priceElements, tierBreakdowns, traceDigest, RateTierEvaluator.DEFAULT_ROUNDING_POLICY_VERSION);
+    }
 }

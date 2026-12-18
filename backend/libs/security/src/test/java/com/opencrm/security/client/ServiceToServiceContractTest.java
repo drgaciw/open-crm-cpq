@@ -66,7 +66,7 @@ class ServiceToServiceContractTest {
         String whoami() {
             // The actor the called service would record (ADR-016 decision 6).
             return com.opencrm.security.SecurityUtils.getCurrentCaller()
-                    .map(com.opencrm.security.Caller::actorId).orElse("anonymous");
+                    .map(caller -> caller.actorId()).orElse("anonymous");
         }
 
         @RequestMapping("/**")
@@ -106,7 +106,7 @@ class ServiceToServiceContractTest {
                 .requestInterceptor(interceptor)
                 .build()
                 .get().uri("http://called.test" + path)
-                .exchange((request, response) -> new Result(response.getStatusCode().value(),
+                .exchange((_, response) -> new Result(response.getStatusCode().value(),
                         new String(response.getBody().readAllBytes())));
     }
 

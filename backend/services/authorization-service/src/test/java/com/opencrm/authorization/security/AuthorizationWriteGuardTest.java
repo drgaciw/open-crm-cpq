@@ -22,7 +22,7 @@ class AuthorizationWriteGuardTest extends AuthorizationWriteGuardTestSupport {
     @Test
     @DisplayName("write routes are discovered from the handler mapping: assign, revoke and grant")
     void discoversWriteRoutes() {
-        assertThat(writeRoutes().stream().map(Route::toString)).containsExactlyInAnyOrder(
+        assertThat(writeRoutes().stream().map(route -> route.toString())).containsExactlyInAnyOrder(
                 "POST /internal/v1/authorization/role-assignments",
                 "DELETE /internal/v1/authorization/role-assignments",
                 "POST /internal/v1/authorization/permission-grants");

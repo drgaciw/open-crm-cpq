@@ -18,6 +18,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class ProductOptionGroup extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -8251689993749827219L;
 
     @Column(name = "product_id", nullable = false)
     private Long productId;

@@ -111,10 +111,10 @@ public class QuoteAnalyticsService {
             String segmentKey = quote.dealType() != null ? quote.dealType().name() : UNASSIGNED;
             String regionKey = normalizeLabel(quote.region(), UNASSIGNED);
 
-            countsByStatus.merge(statusKey, 1L, Long::sum);
-            countsByApprovalState.merge(approvalStateKey, 1L, Long::sum);
+            countsByStatus.merge(statusKey, 1L, (left, right) -> Long.sum(left, right));
+            countsByApprovalState.merge(approvalStateKey, 1L, (left, right) -> Long.sum(left, right));
             if (quote.approvalTier() != null && !quote.approvalTier().isBlank()) {
-                countsByApprovalTier.merge(quote.approvalTier().trim().toUpperCase(Locale.ROOT), 1L, Long::sum);
+                countsByApprovalTier.merge(quote.approvalTier().trim().toUpperCase(Locale.ROOT), 1L, (left, right) -> Long.sum(left, right));
             }
 
             BigDecimal cycleHours = cycleHoursOf(quote);
@@ -122,9 +122,9 @@ public class QuoteAnalyticsService {
                 allCycleHours.add(cycleHours);
             }
 
-            bySegment.computeIfAbsent(segmentKey, ignored -> new ArrayList<>()).add(quote);
-            byRegion.computeIfAbsent(regionKey, ignored -> new ArrayList<>()).add(quote);
-            byStatus.computeIfAbsent(statusKey, ignored -> new ArrayList<>()).add(quote);
+            bySegment.computeIfAbsent(segmentKey, _ -> new ArrayList<>()).add(quote);
+            byRegion.computeIfAbsent(regionKey, _ -> new ArrayList<>()).add(quote);
+            byStatus.computeIfAbsent(statusKey, _ -> new ArrayList<>()).add(quote);
         }
 
         CycleTimeSummary overall = summarizeCycleHours(allCycleHours);
@@ -168,7 +168,7 @@ public class QuoteAnalyticsService {
         Map<String, List<QuoteFact>> quotesByCurrency = new TreeMap<>();
         for (QuoteFact quote : filtered) {
             String currencyKey = normalizeCurrencyKey(quote.currency());
-            quotesByCurrency.computeIfAbsent(currencyKey, ignored -> new ArrayList<>()).add(quote);
+            quotesByCurrency.computeIfAbsent(currencyKey, _ -> new ArrayList<>()).add(quote);
         }
 
         List<CurrencyErosionReport> currencyReports = new ArrayList<>(quotesByCurrency.size());
@@ -209,20 +209,20 @@ public class QuoteAnalyticsService {
                         quote.id(), gross, discount, net, guidancePct, null, false);
 
                 overall.record(obs);
-                bySegment.computeIfAbsent(segmentKey, ignored -> new ErosionAccumulator()).record(obs);
-                byRegion.computeIfAbsent(regionKey, ignored -> new ErosionAccumulator()).record(obs);
-                byProductFamily.computeIfAbsent(UNCLASSIFIED, ignored -> new ErosionAccumulator()).record(obs);
-                byQuarter.computeIfAbsent(quarterKey, ignored -> new ErosionAccumulator()).record(obs);
+                bySegment.computeIfAbsent(segmentKey, _ -> new ErosionAccumulator()).record(obs);
+                byRegion.computeIfAbsent(regionKey, _ -> new ErosionAccumulator()).record(obs);
+                byProductFamily.computeIfAbsent(UNCLASSIFIED, _ -> new ErosionAccumulator()).record(obs);
+                byQuarter.computeIfAbsent(quarterKey, _ -> new ErosionAccumulator()).record(obs);
             } else {
                 for (LineFact line : lines) {
                     ErosionObservation obs = toLineObservation(quote.id(), line, quoteGuidancePct);
                     String familyKey = productFamilyOf(line);
 
                     overall.record(obs);
-                    bySegment.computeIfAbsent(segmentKey, ignored -> new ErosionAccumulator()).record(obs);
-                    byRegion.computeIfAbsent(regionKey, ignored -> new ErosionAccumulator()).record(obs);
-                    byProductFamily.computeIfAbsent(familyKey, ignored -> new ErosionAccumulator()).record(obs);
-                    byQuarter.computeIfAbsent(quarterKey, ignored -> new ErosionAccumulator()).record(obs);
+                    bySegment.computeIfAbsent(segmentKey, _ -> new ErosionAccumulator()).record(obs);
+                    byRegion.computeIfAbsent(regionKey, _ -> new ErosionAccumulator()).record(obs);
+                    byProductFamily.computeIfAbsent(familyKey, _ -> new ErosionAccumulator()).record(obs);
+                    byQuarter.computeIfAbsent(quarterKey, _ -> new ErosionAccumulator()).record(obs);
                 }
             }
         }

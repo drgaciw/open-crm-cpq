@@ -13,6 +13,9 @@ class BaseEntityTest {
 
     // Concrete subclass for testing the abstract BaseEntity
     private static class TestEntity extends BaseEntity {
+        @java.io.Serial
+        private static final long serialVersionUID = -4508018708769242077L;
+
         // No additional properties needed for these tests
     }
 

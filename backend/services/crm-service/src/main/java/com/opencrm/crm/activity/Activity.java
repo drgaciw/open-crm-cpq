@@ -26,6 +26,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class Activity extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4691006693870172191L;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "type", nullable = false, length = 16)

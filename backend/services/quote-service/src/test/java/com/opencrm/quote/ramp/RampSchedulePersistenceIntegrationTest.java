@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,8 +55,11 @@ class RampSchedulePersistenceIntegrationTest {
     @EnableJpaRepositories(basePackages = {"com.opencrm.quote.quote", "com.opencrm.quote.lineitem", "com.opencrm.quote.ramp"})
     static class PersistenceConfiguration {}
 
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
     @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {
         properties.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
                 + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=quote");
@@ -77,7 +80,7 @@ class RampSchedulePersistenceIntegrationTest {
         Long id = service.addLineItem(quote.getId(), request).getId();
         entityManager.flush(); entityManager.clear();
         QuoteLineItem line = lines.findById(id).orElseThrow();
-        List<Long> originalIds = line.getRampSteps().stream().map(QuoteRampStep::getId).toList();
+        List<Long> originalIds = line.getRampSteps().stream().map(quoteRampStep -> quoteRampStep.getId()).toList();
         String priced = "{\"pricedPeriods\":[{\"sequence\":1,\"netUnitPrice\":34},{\"sequence\":2,\"netUnitPrice\":45},{\"sequence\":3,\"netUnitPrice\":50}]}";
         line.setPricingWaterfallJson(priced); line.setExtendedAmount(new BigDecimal("77400"));
         line.getQuote().setPricingWaterfallJson("{\"pricingFingerprint\":\"bound-snapshot\"}");
@@ -89,7 +92,7 @@ class RampSchedulePersistenceIntegrationTest {
         entityManager.flush(); entityManager.clear();
 
         line = lines.findById(id).orElseThrow();
-        assertThat(line.getRampSteps()).extracting(QuoteRampStep::getId).containsExactlyElementsOf(originalIds);
+        assertThat(line.getRampSteps()).extracting(quoteRampStep -> quoteRampStep.getId()).containsExactlyElementsOf(originalIds);
         assertThat(line.getPricingWaterfallJson()).isEqualTo(priced);
         assertThat(line.getExtendedAmount()).isEqualByComparingTo("77400");
         assertThat(line.getQuote().getTcv()).isEqualByComparingTo("77400");
@@ -135,7 +138,7 @@ class RampSchedulePersistenceIntegrationTest {
         assertThat(reloaded.getDurationInMonths()).isEqualTo(48);
         assertThat(reloaded.getVersion()).isEqualTo(returnedVersion);
         assertThat(reloaded.isRampScheduleStale()).isTrue();
-        assertThat(lines.findById(id).orElseThrow().getRampSteps()).extracting(QuoteRampStep::getMonths)
+        assertThat(lines.findById(id).orElseThrow().getRampSteps()).extracting(quoteRampStep -> quoteRampStep.getMonths())
                 .containsExactly(36, 12);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.persistExtendedRamp(quote.getId(), id,
                 60, expectedVersion, schedule)).isInstanceOf(com.opencrm.common.exception.BusinessException.class)
@@ -156,7 +159,7 @@ class RampSchedulePersistenceIntegrationTest {
         Quote reloaded = quotes.findById(quote.getId()).orElseThrow();
         assertThat(reloaded.getDurationInMonths()).isEqualTo(36);
         assertThat(reloaded.getVersion()).isEqualTo(expectedVersion);
-        assertThat(lines.findById(id).orElseThrow().getRampSteps()).extracting(QuoteRampStep::getMonths)
+        assertThat(lines.findById(id).orElseThrow().getRampSteps()).extracting(quoteRampStep -> quoteRampStep.getMonths())
                 .containsExactly(36);
     }
 
@@ -175,7 +178,7 @@ class RampSchedulePersistenceIntegrationTest {
         assertThat(reloaded.getRampEscalatorCompounding()).isFalse();
         RampScheduleDto read = RampScheduleViews.toDto(reloaded);
         assertThat(read.getEscalator().getCompounding()).isFalse();
-        assertThat(read.getSteps()).extracting(RampStepDto::getUnitPrice)
+        assertThat(read.getSteps()).extracting(rampStep -> rampStep.getUnitPrice())
                 .containsExactly(new BigDecimal("100.0000"), new BigDecimal("110.0000"), new BigDecimal("120.0000"));
         assertThat(new RampEscalatorExpander().extend(read.getSteps(), 48, read.getEscalator()).getLast().getUnitPrice())
                 .isEqualByComparingTo("130.0000");
@@ -187,19 +190,19 @@ class RampSchedulePersistenceIntegrationTest {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         PersistedRamp fixture = persistedRamp(transaction, "ROLLBACK");
 
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+        assertThatThrownBy(() -> transaction.executeWithoutResult(_ -> {
             service().persistExtendedRamp(fixture.quoteId(), fixture.lineId(), 48, fixture.version(),
                     RampScheduleDto.builder().steps(List.of(step(1, 1, 48, "42"))).build());
             entityManager.flush();
             throw new IllegalStateException("Fail after the extension SQL has been flushed");
         })).isInstanceOf(IllegalStateException.class);
 
-        transaction.executeWithoutResult(status -> {
+        transaction.executeWithoutResult(_ -> {
             Quote reloaded = quotes.findById(fixture.quoteId()).orElseThrow();
             assertThat(reloaded.getDurationInMonths()).isEqualTo(36);
             assertThat(reloaded.getVersion()).isEqualTo(fixture.version());
             assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps())
-                    .extracting(QuoteRampStep::getMonths).containsExactly(36);
+                    .extracting(quoteRampStep -> quoteRampStep.getMonths()).containsExactly(36);
         });
     }
 
@@ -214,17 +217,17 @@ class RampSchedulePersistenceIntegrationTest {
             var first = executor.submit(() -> concurrentAttempt(fixture, bothLoaded, "42"));
             var second = executor.submit(() -> concurrentAttempt(fixture, bothLoaded, "43"));
             List<ExtensionAttempt> attempts = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
-            assertThat(attempts).filteredOn(ExtensionAttempt::committed).hasSize(1);
+            assertThat(attempts).filteredOn(extensionAttempt -> extensionAttempt.committed()).hasSize(1);
             assertThat(attempts).filteredOn(attempt -> !attempt.committed())
-                    .extracting(ExtensionAttempt::errorCode).containsExactly("QUOTE_VERSION_CONFLICT");
-            committed = attempts.stream().filter(ExtensionAttempt::committed).findFirst().orElseThrow();
+                    .extracting(extensionAttempt -> extensionAttempt.errorCode()).containsExactly("QUOTE_VERSION_CONFLICT");
+            committed = attempts.stream().filter(extensionAttempt -> extensionAttempt.committed()).findFirst().orElseThrow();
         }
-        transaction.executeWithoutResult(status -> {
+        transaction.executeWithoutResult(_ -> {
             Quote reloaded = quotes.findById(fixture.quoteId()).orElseThrow();
             assertThat(reloaded.getDurationInMonths()).isEqualTo(48);
             assertThat(reloaded.getVersion()).isGreaterThan(fixture.version()).isEqualTo(committed.version());
             assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps())
-                    .extracting(QuoteRampStep::getMonths).containsExactly(48);
+                    .extracting(quoteRampStep -> quoteRampStep.getMonths()).containsExactly(48);
             assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps().getFirst().getUnitPrice())
                     .isEqualByComparingTo(committed.price());
         });
@@ -235,14 +238,14 @@ class RampSchedulePersistenceIntegrationTest {
     void extensionWithOldQuoteVersionMustNotOverwriteNewerScheduleEdit() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         PersistedRamp fixture = persistedRamp(tx, "STALE-LINE-EDIT");
-        tx.executeWithoutResult(status -> service().updateLineItem(fixture.quoteId(), fixture.lineId(),
+        tx.executeWithoutResult(_ -> service().updateLineItem(fixture.quoteId(), fixture.lineId(),
                 request(List.of(step(1, 1, 36, "41")))));
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> service().persistExtendedRamp(
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> service().persistExtendedRamp(
                 fixture.quoteId(), fixture.lineId(), 48, fixture.version(),
                 RampScheduleDto.builder().steps(List.of(step(1, 1, 48, "40"))).build())))
                 .isInstanceOf(com.opencrm.common.exception.BusinessException.class)
                 .extracting("errorCode").isEqualTo("QUOTE_VERSION_CONFLICT");
-        tx.executeWithoutResult(status -> assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps().getFirst().getUnitPrice())
+        tx.executeWithoutResult(_ -> assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps().getFirst().getUnitPrice())
                 .isEqualByComparingTo("41"));
     }
 
@@ -251,15 +254,15 @@ class RampSchedulePersistenceIntegrationTest {
     void addAndRemoveAdvanceQuoteVersionEvenWhenTotalsAreUnchanged() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         PersistedRamp fixture = persistedRamp(tx, "VERSION-LINE-OPS");
-        Long zeroLineId = tx.execute(status -> {
+        Long zeroLineId = tx.execute(_ -> {
             var zero = request(List.of(step(1, 1, 36, "0")));
             zero.setListPrice(BigDecimal.ZERO);
             return service().addLineItem(fixture.quoteId(), zero).getId();
         });
-        long committedAfterAdd = tx.execute(status -> quotes.findById(fixture.quoteId()).orElseThrow().getVersion());
+        long committedAfterAdd = tx.execute(_ -> quotes.findById(fixture.quoteId()).orElseThrow().getVersion());
         assertThat(committedAfterAdd).isGreaterThan(fixture.version());
-        tx.executeWithoutResult(status -> service().removeLineItem(fixture.quoteId(), zeroLineId));
-        Long committedAfterRemove = tx.execute(status -> quotes.findById(fixture.quoteId()).orElseThrow().getVersion());
+        tx.executeWithoutResult(_ -> service().removeLineItem(fixture.quoteId(), zeroLineId));
+        Long committedAfterRemove = tx.execute(_ -> quotes.findById(fixture.quoteId()).orElseThrow().getVersion());
         assertThat(committedAfterRemove).isGreaterThan(committedAfterAdd);
     }
 
@@ -281,7 +284,7 @@ class RampSchedulePersistenceIntegrationTest {
 
     private String raceEditOrExtend(PersistedRamp fixture, CountDownLatch loaded, boolean extend) {
         try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
                 quotes.findById(fixture.quoteId()).orElseThrow();
                 lines.findById(fixture.lineId()).orElseThrow().getRampSteps().size();
                 loaded.countDown();
@@ -300,19 +303,19 @@ class RampSchedulePersistenceIntegrationTest {
     void unchangedTermAndScheduleStillAdvanceVersionAndReturnCommittedVersion() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         PersistedRamp fixture = persistedRamp(tx, "SAME-TERM-VERSION");
-        Long returned = tx.execute(status -> {
+        Long returned = tx.execute(_ -> {
             Quote q = quotes.findById(fixture.quoteId()).orElseThrow();
             assertThat(q.isRampScheduleStale()).isTrue();
             return service().persistExtendedRamp(fixture.quoteId(), fixture.lineId(), 36, fixture.version(),
                     RampScheduleDto.builder().steps(List.of(step(1, 1, 36, "40"))).build()).getVersion();
         });
-        Long committed = tx.execute(status -> quotes.findById(fixture.quoteId()).orElseThrow().getVersion());
+        Long committed = tx.execute(_ -> quotes.findById(fixture.quoteId()).orElseThrow().getVersion());
         assertThat(committed).isGreaterThan(fixture.version()).isEqualTo(returned);
     }
 
     private ExtensionAttempt concurrentAttempt(PersistedRamp fixture, CountDownLatch bothLoaded, String price) {
         try {
-            return new TransactionTemplate(transactionManager).execute(status -> {
+            return new TransactionTemplate(transactionManager).execute(_ -> {
                 assertThat(quotes.findById(fixture.quoteId()).orElseThrow().getVersion()).isEqualTo(fixture.version());
                 // Both persistence contexts hold the same row versions before either writes.
                 assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps()).hasSize(1);
@@ -334,7 +337,7 @@ class RampSchedulePersistenceIntegrationTest {
     }
 
     private PersistedRamp persistedRamp(TransactionTemplate transaction, String number) {
-        return transaction.execute(status -> {
+        return transaction.execute(_ -> {
             Quote quote = quote(number);
             Long lineId = service().addLineItem(quote.getId(), request(List.of(step(1, 1, 36, "40")))).getId();
             entityManager.flush();
@@ -374,7 +377,7 @@ class RampSchedulePersistenceIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void datedExtensionRollsBackDatesWithTermScheduleAndVersion() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        PersistedRamp fixture = tx.execute(status -> {
+        PersistedRamp fixture = tx.execute(_ -> {
             Quote quote = quote("DATED-ROLLBACK");
             quote.setStartDate(LocalDate.of(2027, 1, 31));
             quote.setEndDate(LocalDate.of(2030, 1, 30));
@@ -382,20 +385,20 @@ class RampSchedulePersistenceIntegrationTest {
             entityManager.flush();
             return new PersistedRamp(quote.getId(), id, quote.getVersion());
         });
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> {
             Quote saved = service().persistExtendedRamp(fixture.quoteId(), fixture.lineId(), 48, fixture.version(),
                     RampScheduleDto.builder().steps(List.of(step(1, 1, 48, "42"))).build());
             assertThat(saved.getEndDate()).isEqualTo(LocalDate.of(2031, 1, 30));
             throw new IllegalStateException("rollback dated extension after flush");
         })).isInstanceOf(IllegalStateException.class).hasMessage("rollback dated extension after flush");
-        tx.executeWithoutResult(status -> {
+        tx.executeWithoutResult(_ -> {
             Quote reloaded = quotes.findById(fixture.quoteId()).orElseThrow();
             assertThat(reloaded.getDurationInMonths()).isEqualTo(36);
             assertThat(reloaded.getStartDate()).isEqualTo(LocalDate.of(2027, 1, 31));
             assertThat(reloaded.getEndDate()).isEqualTo(LocalDate.of(2030, 1, 30));
             assertThat(reloaded.getVersion()).isEqualTo(fixture.version());
             assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps())
-                    .extracting(QuoteRampStep::getMonths).containsExactly(36);
+                    .extracting(quoteRampStep -> quoteRampStep.getMonths()).containsExactly(36);
         });
     }
 
@@ -404,7 +407,7 @@ class RampSchedulePersistenceIntegrationTest {
     void savedStandaloneExtensionWritesOneAuditRowWithNullSubscription() {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         PersistedRamp fixture = persistedRamp(tx, "AUDIT-ONE");
-        Long saved = tx.execute(status -> service().persistExtendedRamp(fixture.quoteId(), fixture.lineId(), 48,
+        Long saved = tx.execute(_ -> service().persistExtendedRamp(fixture.quoteId(), fixture.lineId(), 48,
                 fixture.version(), RampScheduleDto.builder().steps(List.of(step(1, 1, 36, "40"), step(2, 37, 12, "42")))
                         .build()).getVersion());
         var rows = jdbc.queryForList("SELECT * FROM commercial_decision_audit WHERE quote_id = ?", fixture.quoteId());
@@ -431,16 +434,16 @@ class RampSchedulePersistenceIntegrationTest {
         var failing = org.mockito.Mockito.spy(jdbc);
         org.mockito.Mockito.doReturn(0).when(failing).update(org.mockito.ArgumentMatchers.startsWith(
                 "INSERT INTO commercial_decision_audit"), org.mockito.ArgumentMatchers.any(Object[].class));
-        assertThatThrownBy(() -> tx.executeWithoutResult(status -> service(failing).persistExtendedRamp(
+        assertThatThrownBy(() -> tx.executeWithoutResult(_ -> service(failing).persistExtendedRamp(
                 fixture.quoteId(), fixture.lineId(), 48, fixture.version(),
                 RampScheduleDto.builder().steps(List.of(step(1, 1, 48, "42"))).build())))
                 .isInstanceOf(IllegalStateException.class);
-        tx.executeWithoutResult(status -> {
+        tx.executeWithoutResult(_ -> {
             Quote reloaded = quotes.findById(fixture.quoteId()).orElseThrow();
             assertThat(reloaded.getDurationInMonths()).isEqualTo(36);
             assertThat(reloaded.getVersion()).isEqualTo(fixture.version());
             assertThat(lines.findById(fixture.lineId()).orElseThrow().getRampSteps())
-                    .extracting(QuoteRampStep::getMonths).containsExactly(36);
+                    .extracting(quoteRampStep -> quoteRampStep.getMonths()).containsExactly(36);
         });
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM commercial_decision_audit WHERE quote_id = ?",
                 Long.class, fixture.quoteId())).isZero();
@@ -456,7 +459,7 @@ class RampSchedulePersistenceIntegrationTest {
             var first = executor.submit(() -> concurrentAttempt(fixture, bothLoaded, "42"));
             var second = executor.submit(() -> concurrentAttempt(fixture, bothLoaded, "43"));
             List<ExtensionAttempt> attempts = List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS));
-            assertThat(attempts).filteredOn(ExtensionAttempt::committed).hasSize(1);
+            assertThat(attempts).filteredOn(extensionAttempt -> extensionAttempt.committed()).hasSize(1);
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM commercial_decision_audit WHERE quote_id = ?",
                 Long.class, fixture.quoteId())).isEqualTo(1L);

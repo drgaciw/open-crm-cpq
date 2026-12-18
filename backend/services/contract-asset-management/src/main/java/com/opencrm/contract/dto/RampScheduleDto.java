@@ -22,5 +22,13 @@ public record RampScheduleDto(String subscriptionNumber, String customerId, Stri
     public record Period(Integer sequence, Integer startMonth, Integer months, LocalDate startDate, LocalDate endDate,
             LocalDate contractedEndDate, BigDecimal quantity, BigDecimal netUnitPrice, BigDecimal netMonthly,
             BigDecimal periodAmount, BigDecimal grossPeriodAmount, BigDecimal migrationCredit, boolean applied,
-            boolean retired) {}
+            boolean retired, BigDecimal discountRate, List<String> explanationCodes) {
+        public Period(Integer sequence, Integer startMonth, Integer months, LocalDate startDate, LocalDate endDate,
+                LocalDate contractedEndDate, BigDecimal quantity, BigDecimal netUnitPrice, BigDecimal netMonthly,
+                BigDecimal periodAmount, BigDecimal grossPeriodAmount, BigDecimal migrationCredit, boolean applied,
+                boolean retired) {
+            this(sequence, startMonth, months, startDate, endDate, contractedEndDate, quantity, netUnitPrice,
+                    netMonthly, periodAmount, grossPeriodAmount, migrationCredit, applied, retired, null, null);
+        }
+    }
 }

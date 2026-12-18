@@ -30,6 +30,6 @@ public class LifecycleCreateLock {
         String input = "lifecycle-create-v1|" + tenant.length() + ":" + tenant + "|" + key.length() + ":" + key;
         String digest = CommercialDigest.sha256(input.getBytes(StandardCharsets.UTF_8));
         long lockKey = ByteBuffer.wrap(HexFormat.of().parseHex(digest.substring(0, 16))).getLong();
-        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> null, lockKey);
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", _ -> null, lockKey);
     }
 }

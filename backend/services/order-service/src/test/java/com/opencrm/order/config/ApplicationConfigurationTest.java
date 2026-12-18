@@ -1,11 +1,19 @@
 package com.opencrm.order.config;
 
+import com.opencrm.order.saga.config.SagaProperties;
+import com.opencrm.order.saga.model.Q2rSagaStep;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.beans.factory.config.YamlProcessor;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.io.ClassPathResource;
 
+import java.io.IOException;
+import java.time.Duration;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,10 +58,18 @@ class ApplicationConfigurationTest {
         assertThat(config.getProperty("opencrm.saga.enabled")).isEqualTo("${OPENCRM_SAGA_ENABLED:false}");
         assertThat(config.getProperty("opencrm.saga.backoff-jitter-factor")).isEqualTo("${OPENCRM_SAGA_BACKOFF_JITTER_FACTOR:0.0}");
         assertThat(config.getProperty("opencrm.outbox.relay.enabled")).isNotEqualTo("true");
-        assertThat(config.getProperty("opencrm.saga.step-deadlines.CREATE_CONTRACT")).isNotBlank();
-        assertThat(config.getProperty("opencrm.saga.step-deadlines.SUBMIT_ORDER")).isNotBlank();
-        assertThat(config.getProperty("opencrm.saga.step-deadlines.CREATE_BILLING_SCHEDULE")).isNotBlank();
-        assertThat(config.getProperty("opencrm.saga.step-deadlines.IDENTIFY_OBLIGATIONS")).isNotBlank();
+    }
+
+    @Test
+    void bindsDeadlinesByExactSagaStepName() throws IOException {
+        var sources = new YamlPropertySourceLoader().load("order", new ClassPathResource("application.yml"));
+        var saga = new Binder(ConfigurationPropertySources.from(sources), new PropertySourcesPlaceholdersResolver(sources))
+                .bind("opencrm.saga", SagaProperties.class).get();
+        for (Q2rSagaStep step : Q2rSagaStep.values()) {
+            Duration expected = Duration.ofMinutes(step == Q2rSagaStep.CREATE_CONTRACT ? 15 : 30);
+            assertThat(saga.getStepDeadlines()).containsEntry(step.name(), expected);
+            assertThat(saga.deadlineFor(step)).isEqualTo(expected);
+        }
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.opencrm.pricing.commitment;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -25,7 +24,7 @@ public class CommitmentController {
     @PostMapping("/preview")
     @Operation(summary = "Preview minimum spend at low, expected and high usage using pinned USD schedules")
     public ApiResponse<CommitmentPreview.Preview> preview(@RequestBody CommitmentPreview.Request request) {
-        String tenant = SecurityUtils.getCurrentUser().map(UserContext::getTenantId).filter(t -> !t.isBlank())
+        String tenant = SecurityUtils.getCurrentUser().map(user -> user.getTenantId()).filter(t -> !t.isBlank())
                 .orElseThrow(() -> new BusinessException("Verified tenant required", HttpStatus.FORBIDDEN,
                         "TENANT_REQUIRED"));
         return ApiResponse.success(service.preview(tenant.strip(), request));

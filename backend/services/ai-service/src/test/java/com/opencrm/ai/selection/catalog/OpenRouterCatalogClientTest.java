@@ -80,7 +80,7 @@ class OpenRouterCatalogClientTest {
         CatalogSnapshot restored = json.copy().findAndRegisterModules().readValue(
                 Files.readString(snapshots.resolve(snapshot.version() + ".json")), CatalogSnapshot.class);
         assertThat(restored).usingRecursiveComparison()
-                .withComparatorForType(java.math.BigDecimal::compareTo, java.math.BigDecimal.class).isEqualTo(snapshot);
+                .withComparatorForType((left, right) -> left.compareTo(right), java.math.BigDecimal.class).isEqualTo(snapshot);
         var persisted = json.readTree(Files.readString(snapshots.resolve(snapshot.version() + ".evidence.json")));
         assertThat(persisted.path("source").asText()).isEqualTo("http://127.0.0.1:" + server.getAddress().getPort() + "/api/v1/");
         assertThat(persisted.path("currency").asText()).isEqualTo("USD");

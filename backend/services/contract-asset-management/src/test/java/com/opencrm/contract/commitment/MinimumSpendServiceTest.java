@@ -1,8 +1,13 @@
 package com.opencrm.contract.commitment;
 
+import com.opencrm.audit.AuditTrailService;
+import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
@@ -17,6 +22,7 @@ import java.util.UUID;
 import static com.opencrm.contract.commitment.MinimumSpend.*;
 import static com.opencrm.contract.commitment.MinimumSpendTest.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class MinimumSpendServiceTest {
     static final UUID TENANT = UUID.randomUUID();
@@ -50,7 +56,11 @@ class MinimumSpendServiceTest {
         }
         public void append(Settlement row) { rows.add(row); }
     };
-    private final MinimumSpendService service = new MinimumSpendService(ledger, new CommitmentProperties(true));
+    private final AuditTrailService trail = mock(AuditTrailService.class);
+    private final CommitmentCloseAuditor auditor = new CommitmentCloseAuditor(
+            new StaticListableBeanFactory(Map.of("trail", trail)).getBeanProvider(AuditTrailService.class),
+            mock(PlatformTransactionManager.class));
+    private final MinimumSpendService service = new MinimumSpendService(ledger, new CommitmentProperties(true), auditor);
 
     private static ClosePeriod withoutAssertions() {
         return JsonMapper.builder().build().readValue("""
@@ -242,7 +252,7 @@ class MinimumSpendServiceTest {
     void n4Ac3_tenantScopedCloseAndReadAndDefaultOff() {
         var other = UUID.randomUUID();
         var request = input("invoice-1", 1, null);
-        assertThatThrownBy(() -> new MinimumSpendService(ledger, new CommitmentProperties(false))
+        assertThatThrownBy(() -> new MinimumSpendService(ledger, new CommitmentProperties(false), auditor)
                 .close(TENANT, "actor", request)).isInstanceOf(BusinessException.class);
         assertThat(rows).isEmpty();
         var first = service.close(TENANT, "actor", request);
@@ -268,5 +278,50 @@ class MinimumSpendServiceTest {
         assertThat(service.close(TENANT, "retry", withoutAssertions())).isEqualTo(first);
         agreements.put(TENANT, List.of(correctedStatement()));
         assertConflict(input("invoice-2", 2, first.id()));
+    }
+
+    @Test
+    void closeCorrectionAndRetriesRecordTheCurrentPrincipalWithoutChangingOriginalEvidence() {
+        var first = service.close(TENANT, "writer", withoutAssertions());
+        assertThat(service.close(TENANT, "reader", withoutAssertions()).actor()).isEqualTo("writer");
+        agreements.put(TENANT, List.of(correctedStatement()));
+        var corrected = service.close(TENANT, "corrector", withoutAssertions());
+        assertThat(service.close(TENANT, "retry", withoutAssertions())).isEqualTo(corrected);
+        assertThat(rows).containsExactly(first, corrected);
+
+        var entries = ArgumentCaptor.forClass(AppendAuditEntryCommand.class);
+        verify(trail, times(4)).append(entries.capture());
+        assertThat(entries.getAllValues()).extracting(AppendAuditEntryCommand::principal)
+                .containsExactly("writer", "reader", "corrector", "retry");
+        assertThat(entries.getAllValues()).extracting(AppendAuditEntryCommand::action)
+                .containsExactly("COMMITMENT_CLOSE_ACCEPTED", "COMMITMENT_CLOSE_REPLAYED",
+                        "COMMITMENT_CLOSE_CORRECTED", "COMMITMENT_CLOSE_REPLAYED");
+        assertThat(entries.getAllValues()).allSatisfy(entry -> assertThat(entry.tenantId()).isEqualTo(TENANT.toString()));
+        assertThat(entries.getValue().details()).contains(corrected.id().toString(), first.id().toString(), "invoice-2");
+    }
+
+    @Test
+    void refusalsAreAttributedWithoutCopyingClientSuppliedEvidence() {
+        var other = UUID.randomUUID();
+        assertThatThrownBy(() -> service.close(TENANT, "bad", null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.close(other, "missing", withoutAssertions())).isInstanceOf(BusinessException.class);
+        assertConflict(input("forged-commercial-value", 1, null));
+        var disabled = new MinimumSpendService(ledger, new CommitmentProperties(false), auditor);
+        assertThatThrownBy(() -> disabled.close(TENANT, "off", withoutAssertions())).isInstanceOf(BusinessException.class);
+        assertThat(rows).isEmpty();
+
+        var entries = ArgumentCaptor.forClass(AppendAuditEntryCommand.class);
+        verify(trail, times(4)).append(entries.capture());
+        var json = JsonMapper.builder().build();
+        assertThat(entries.getAllValues()).allSatisfy(entry -> {
+            assertThat(entry.action()).isEqualTo("COMMITMENT_CLOSE_REJECTED");
+            assertThat(entry.details()).doesNotContain("forged-commercial-value");
+        });
+        assertThat(entries.getAllValues().get(1).tenantId()).isEqualTo(other.toString());
+        assertThat(entries.getAllValues()).extracting(e -> json.readTree(e.details()).path("status").asInt())
+                .containsExactly(400, 404, 409, 404);
+        assertThat(entries.getAllValues()).extracting(e -> json.readTree(e.details()).path("errorCode").asString())
+                .containsExactly("INVALID_MINIMUM_SPEND", "COMMITMENT_AGREEMENT_NOT_FOUND",
+                        "MINIMUM_SPEND_CONFLICT", "MINIMUM_SPEND_DISABLED");
     }
 }

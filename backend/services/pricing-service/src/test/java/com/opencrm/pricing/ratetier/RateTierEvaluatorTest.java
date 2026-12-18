@@ -1,7 +1,6 @@
 package com.opencrm.pricing.ratetier;
 
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.pricing.procedure.PriceElement;
 import com.opencrm.pricing.procedure.ProcedureStageType;
 import com.opencrm.pricing.waterfall.WaterfallStepType;
 import org.junit.jupiter.api.DisplayName;
@@ -65,14 +64,14 @@ class RateTierEvaluatorTest {
         assertThat(result.tierBreakdowns().get(2).tierAmount()).isEqualTo(new BigDecimal("75.00"));
 
         assertThat(result.priceElements()).hasSize(3);
-        assertThat(result.priceElements()).extracting(PriceElement::stage)
+        assertThat(result.priceElements()).extracting(element -> element.stage())
                 .containsOnly(ProcedureStageType.TIER_VOLUME);
         assertThat(result.priceElements().get(0).stepType()).isEqualTo(WaterfallStepType.BASE_PRICE);
         assertThat(result.priceElements().get(1).stepType()).isEqualTo(WaterfallStepType.SURCHARGE);
         assertThat(result.priceElements().get(2).stepType()).isEqualTo(WaterfallStepType.SURCHARGE);
         BigDecimal sumElements = result.priceElements().stream()
-                .map(PriceElement::amount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(element -> element.amount())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         assertThat(sumElements).isEqualTo(result.totalAmount());
         assertThat(result.traceDigest()).matches("^[0-9a-f]{64}$");
     }

@@ -28,7 +28,7 @@ public final class PlaybookNextStepSelector {
                 .filter(step -> step != null && !step.isDeleted())
                 .filter(step -> stage == step.getStage())
                 .filter(step -> step.getId() == null || !completed.contains(step.getId()))
-                .min(Comparator.comparingInt(PlaybookStep::getSortOrder)
-                        .thenComparing(PlaybookStep::getId, Comparator.nullsLast(Comparator.naturalOrder())));
+                .min(Comparator.comparingInt((PlaybookStep playbookStep) -> playbookStep.getSortOrder())
+                        .thenComparing(playbookStep -> playbookStep.getId(), Comparator.nullsLast(Comparator.naturalOrder())));
     }
 }

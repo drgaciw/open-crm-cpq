@@ -14,12 +14,12 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,16 +36,20 @@ import java.util.stream.Collectors;
  * from the verified JWT {@code tid} UUID claim (missing/non-UUID -> {@code 403 TENANT_REQUIRED}).</p>
  */
 @RestController
+@RequestMapping(UsageIngestionController.BASE_PATH)
 @RequiredArgsConstructor
 @Tag(name = "Usage Ingestion & Meters", description = "Tenant-scoped capacity meter definitions and idempotent usage ingestion (DRG-557 / DRG-470)")
 public class UsageIngestionController {
 
-    public static final String METERS_PATH = "/api/v1/contracts/meters";
-    public static final String USAGE_RECORDS_PATH = "/api/v1/contracts/usage-records";
+    static final String BASE_PATH = "/api/v1/contracts";
+    private static final String METERS = "/meters";
+    public static final String METERS_PATH = BASE_PATH + METERS;
+    private static final String USAGE_RECORDS = "/usage-records";
+    public static final String USAGE_RECORDS_PATH = BASE_PATH + USAGE_RECORDS;
 
     private final UsageIngestionService service;
 
-    @PostMapping(METERS_PATH)
+    @PostMapping(METERS)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "CreateMeterDefinition",
             description = "Admin only. Registers a tenant-scoped capacity/usage meter definition. 409 METER_CODE_EXISTS on duplicate metricCode.")
@@ -55,7 +59,7 @@ public class UsageIngestionController {
                 "Meter definition created successfully");
     }
 
-    @GetMapping(METERS_PATH)
+    @GetMapping(METERS)
     @Operation(summary = "ListMeterDefinitions",
             description = "Admin only. Lists capacity/usage meter definitions scoped strictly to the caller's verified JWT tenant.")
     public ApiResponse<List<MeterDefinitionDto>> listMeters() {
@@ -63,7 +67,7 @@ public class UsageIngestionController {
         return ApiResponse.success(service.listMeters(caller.tenantId()));
     }
 
-    @PostMapping(USAGE_RECORDS_PATH)
+    @PostMapping(USAGE_RECORDS)
     @Operation(summary = "IngestUsage",
             description = "Admin only. Idempotently ingests a usage reading: 201 on initial create, 200 on matching replay, 409 IDEMPOTENCY_CONFLICT on digest mismatch.")
     public ResponseEntity<ApiResponse<UsageRecordDto>> ingest(@Valid @RequestBody IngestUsageRequest request) {
@@ -74,7 +78,7 @@ public class UsageIngestionController {
         return ResponseEntity.status(status).body(ApiResponse.success(outcome.record(), message));
     }
 
-    @GetMapping(USAGE_RECORDS_PATH)
+    @GetMapping(USAGE_RECORDS)
     @Operation(summary = "ListUsageRecords",
             description = "Admin only. Lists tenant-scoped usage records filtered by subscriptionId and optional metricCode, from, and to instants.")
     public ApiResponse<List<UsageRecordDto>> listUsageRecords(
@@ -119,7 +123,7 @@ public class UsageIngestionController {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
         String details = ex.getBindingResult().getFieldErrors().stream()
-                .map(FieldError::getField)
+                .map(fieldError -> fieldError.getField())
                 .distinct()
                 .collect(Collectors.joining(", "));
         return ResponseEntity.badRequest().body(ApiResponse.error(

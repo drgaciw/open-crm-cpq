@@ -19,7 +19,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -40,8 +40,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CostBasisReplayIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     private JdbcTemplate jdbc;
     private ApplicationContextRunner context;
@@ -68,7 +71,7 @@ class CostBasisReplayIntegrationTest {
         flyway.migrate();
         jdbc = new JdbcTemplate(dataSource);
         CostExportCsv.read(CostExportCsvTest.fixtureV1(), 10_000).rows().stream()
-                .map(CostExportRow::productExternalId).distinct()
+                .map(row -> row.productExternalId()).distinct()
                 .forEach(id -> jdbc.update("insert into pricing.pricing_products (uuid, external_id, name, product_type)"
                         + " values (?, ?, ?, 'SAAS_SEAT_NAMED')", UUID.randomUUID().toString(), id, id));
 

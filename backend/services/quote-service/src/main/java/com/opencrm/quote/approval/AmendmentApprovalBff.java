@@ -116,7 +116,7 @@ public class AmendmentApprovalBff {
     }
 
     private static void requireMayDecide(String tier) {
-        Set<String> authorities = SecurityUtils.getCurrentCaller().map(Caller::authorities).orElse(Set.of());
+        Set<String> authorities = SecurityUtils.getCurrentCaller().map(caller -> caller.authorities()).orElse(Set.of());
         if (!mayDecide(authorities, tier)) {
             throw new BusinessException("Caller lacks authority to decide tier " + tier,
                     HttpStatus.FORBIDDEN, "INSUFFICIENT_APPROVAL_TIER");

@@ -27,7 +27,7 @@ public class AgentRouter {
     ) {
         // Collect all CpqAgent beans into a map by their getAgentId()
         this.agentRegistry = agents.stream()
-                .collect(java.util.stream.Collectors.toMap(CpqAgent::getAgentId, java.util.function.Function.identity()));
+                .collect(java.util.stream.Collectors.toMap(cpqAgent -> cpqAgent.getAgentId(), java.util.function.Function.identity()));
         this.agentsEnabled = agentsEnabled;
     }
 

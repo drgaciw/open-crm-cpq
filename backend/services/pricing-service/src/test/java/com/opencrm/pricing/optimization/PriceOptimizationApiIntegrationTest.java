@@ -42,7 +42,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -85,8 +85,11 @@ import static org.mockito.Mockito.when;
 class PriceOptimizationApiIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(256L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -102,7 +105,8 @@ class PriceOptimizationApiIntegrationTest {
     @EnableConfigurationProperties({MigrationWindowProperties.class, RampPricingProperties.class})
     // execution (not pooling) is what this slice scans. QuantityPoolingConfiguration lives there
     // so the required QuantityPooling bean is registered with pooling left off.
-    @ComponentScan(basePackages = {"com.opencrm.pricing.execution", "com.opencrm.pricing.cost",
+    @ComponentScan(basePackages = {"com.opencrm.pricing.execution", "com.opencrm.pricing.managed",
+            "com.opencrm.pricing.cost",
             "com.opencrm.pricing.guidance"},
             excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*Test.*"))
     @EntityScan(basePackages = {"com.opencrm.pricing", "com.opencrm.common"})

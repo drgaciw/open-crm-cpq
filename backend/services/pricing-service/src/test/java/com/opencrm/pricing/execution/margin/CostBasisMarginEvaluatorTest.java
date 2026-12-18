@@ -73,7 +73,7 @@ class CostBasisMarginEvaluatorTest {
                 .assess(context("USD", "PROD-SEAT"), List.of(line), null);
 
         List<PeriodMargin> periods = assessment.getLines().getFirst().getPeriods();
-        assertThat(periods).extracting(PeriodMargin::getCostAsOf)
+        assertThat(periods).extracting(periodMargin -> periodMargin.getCostAsOf())
                 .containsExactly("2026-10-15", "2027-10-15", "2028-10-15");
         assertThat(pricedOnSeen).containsOnly(PRICED_ON);
         assertThat(periods.get(0).getUnitCost().getVersion()).isEqualTo(1L);
@@ -94,14 +94,14 @@ class CostBasisMarginEvaluatorTest {
     @Test
     @DisplayName("mock v1 AC-02 ramp: 73.8% in period 1 and 71.8% at the 7% tier")
     void ac02MockMargins() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "10.48", "USD", LocalDate.of(2026, 10, 1), 1));
         PricingLineResult line = ramp("PROD-SEAT", period(1, 1, 50, "40.00"), period(2, 13, 100, "37.20"),
                 period(3, 25, 150, "37.20"));
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
                 .assess(context("USD", "PROD-SEAT"), List.of(line), null);
-        assertThat(assessment.getLines().getFirst().getPeriods()).extracting(PeriodMargin::getMarginFraction)
-                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+        assertThat(assessment.getLines().getFirst().getPeriods()).extracting(periodMargin -> periodMargin.getMarginFraction())
+                .usingComparatorForType((left, right) -> left.compareTo(right), BigDecimal.class)
                 .containsExactly(new BigDecimal("0.7380"), new BigDecimal("0.7182"), new BigDecimal("0.7182"));
         // Period net is the period amount: 24000.00, 44640.00, 66960.00.
         assertThat(assessment.getLines().getFirst().getPeriods()).extracting(p -> p.getNet().toPlainString())
@@ -126,7 +126,7 @@ class CostBasisMarginEvaluatorTest {
                 .netUnitPrice(new BigDecimal("100.00")).netMonthly(new BigDecimal("0.00"))
                 .periodAmount(new BigDecimal("0.00")).discountRate(BigDecimal.ZERO).build();
         // Mock v1 ONPREM_SUPPORT: 58.33 per licence per month.
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "58.33", "USD", LocalDate.of(2026, 10, 1), 1));
 
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
@@ -153,19 +153,19 @@ class CostBasisMarginEvaluatorTest {
     @Test
     @DisplayName("an empty lookup (no row or stale) fails closed: no margin on the line or the quote")
     void missingCost() {
-        MarginAssessment assessment = new CostBasisMarginEvaluator((product, effectiveOn, pricedOn) -> Optional.empty(), CLOCK)
+        MarginAssessment assessment = new CostBasisMarginEvaluator((_, _, _) -> Optional.empty(), CLOCK)
                 .assess(context("USD", "PROD-SEAT", "PROD-NEW"),
                         List.of(flat("PROD-SEAT", 1, "40.00"), flat("PROD-NEW", 1, "100.00")), null);
-        assertThat(assessment.getLines()).extracting(LineMargin::getMissingCostReason)
+        assertThat(assessment.getLines()).extracting(lineMargin -> lineMargin.getMissingCostReason())
                 .containsOnly(CostBasisMarginEvaluator.COST_MISSING);
-        assertThat(assessment.getLines()).extracting(LineMargin::getMarginFraction).containsOnlyNulls();
+        assertThat(assessment.getLines()).extracting(lineMargin -> lineMargin.getMarginFraction()).containsOnlyNulls();
         assertThat(assessment.getQuoteMarginFraction()).isNull();
     }
 
     @Test
     @DisplayName("one missing line removes the quote margin but keeps the other line's own margin")
     void partiallyMissing() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) -> "PROD-SEAT".equals(product)
+        CostBasisLookup lookup = (product, _, _) -> "PROD-SEAT".equals(product)
                 ? Optional.of(cost(product, "10.48", "USD", LocalDate.of(2026, 10, 1), 1)) : Optional.empty();
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
                 .assess(context("USD", "PROD-SEAT", "PROD-NEW"),
@@ -178,7 +178,7 @@ class CostBasisMarginEvaluatorTest {
     @Test
     @DisplayName("a cost in another currency has no conversion in pricing-service, so it fails closed")
     void otherCurrency() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "10.48", "EUR", LocalDate.of(2026, 10, 1), 1));
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
                 .assess(context("USD", "PROD-SEAT"), List.of(flat("PROD-SEAT", 1, "40.00")), null);
@@ -193,7 +193,7 @@ class CostBasisMarginEvaluatorTest {
     @Test
     @DisplayName("m1: a line with net exactly 0 is not applicable, excluded from the quote margin, with the reason traced")
     void zeroNetLineIsNotApplicable() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "10.48", "USD", LocalDate.of(2026, 10, 1), 1));
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
                 .assess(context("USD", "PROD-SEAT", "PROD-FREE"),
@@ -209,7 +209,7 @@ class CostBasisMarginEvaluatorTest {
     @Test
     @DisplayName("m1: a negative net still has no margin and reports MARGIN_NET_NOT_POSITIVE")
     void negativeNetIsNotPositive() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "10.48", "USD", LocalDate.of(2026, 10, 1), 1));
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
                 .assess(context("USD", "PROD-SEAT"), List.of(flat("PROD-SEAT", 1, "-5.00")), null);
@@ -224,9 +224,9 @@ class CostBasisMarginEvaluatorTest {
     @Test
     @DisplayName("replay: a fresh, complete recorded assessment pins the original unit cost, whatever the lookup says now")
     void replayPinsRecordedCost() {
-        CostBasisLookup original = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup original = (product, _, _) ->
                 Optional.of(cost(product, "10.48", "USD", LocalDate.of(2026, 10, 1), 1));
-        CostBasisLookup changed = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup changed = (product, _, _) ->
                 Optional.of(cost(product, "20.00", "USD", LocalDate.of(2026, 10, 1), 2));
         PricingLineResult line = ramp("PROD-SEAT", period(1, 1, 50, "40.00"), period(2, 13, 100, "37.20"));
         MarginAssessment first = new CostBasisMarginEvaluator(original, CLOCK)
@@ -239,9 +239,9 @@ class CostBasisMarginEvaluatorTest {
 
         assertThat(replayed.getLines().getFirst().getPeriods()).extracting(p -> p.getUnitCost().getVersion())
                 .containsExactly(1L, 1L);
-        assertThat(replayed.getLines().getFirst().getPeriods()).extracting(PeriodMargin::getCostAsOf)
+        assertThat(replayed.getLines().getFirst().getPeriods()).extracting(periodMargin -> periodMargin.getCostAsOf())
                 .containsExactlyElementsOf(first.getLines().getFirst().getPeriods().stream()
-                        .map(PeriodMargin::getCostAsOf).toList());
+                        .map(periodMargin -> periodMargin.getCostAsOf()).toList());
         assertThat(replayed.getQuoteMarginFraction()).isEqualByComparingTo(first.getQuoteMarginFraction());
         assertThat(replayed.getReplayedFromAuditId()).isEqualTo("audit-1");
         assertThat(replayed.getCostBasisAsOf()).isEqualTo(first.getCostBasisAsOf());
@@ -252,12 +252,12 @@ class CostBasisMarginEvaluatorTest {
     void replayNeverQueriesLookup() {
         List<LocalDate> asked = new ArrayList<>();
         PricingLineResult line = ramp("PROD-SEAT", period(1, 1, 50, "40.00"), period(2, 13, 100, "37.20"));
-        MarginAssessment first = new CostBasisMarginEvaluator((product, effectiveOn, pricedOn) ->
+        MarginAssessment first = new CostBasisMarginEvaluator((product, _, _) ->
                 Optional.of(cost(product, "10.48", "USD", LocalDate.of(2026, 10, 1), 1)), CLOCK)
                 .assess(context("USD", "PROD-SEAT"), List.of(line), null);
 
         // L1's adapter returns the highest version effective on the date: same date, version 2, new cost.
-        CostBasisLookup sameDateNewerVersion = (product, effectiveOn, pricedOn) -> {
+        CostBasisLookup sameDateNewerVersion = (product, effectiveOn, _) -> {
             asked.add(effectiveOn);
             return Optional.of(cost(product, "25.00", "USD", LocalDate.of(2026, 10, 1), 2));
         };
@@ -275,7 +275,7 @@ class CostBasisMarginEvaluatorTest {
     @DisplayName("M1: a recorded missing cost is not pinned; once the cost is loaded a re-execute gives a real margin")
     void missingThenLoadedGivesRealMargin() {
         AtomicReference<UnitCost> stored = new AtomicReference<>();
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) -> Optional.ofNullable(stored.get());
+        CostBasisLookup lookup = (_, _, _) -> Optional.ofNullable(stored.get());
         PricingLineResult line = ramp("PROD-SEAT", period(1, 1, 50, "40.00"), period(2, 13, 100, "37.20"),
                 period(3, 25, 150, "37.20"));
         MarginAssessment missing = new CostBasisMarginEvaluator(lookup, CLOCK)
@@ -287,7 +287,7 @@ class CostBasisMarginEvaluatorTest {
                 .assess(context("USD", "PROD-SEAT"), List.of(line), missing.withReplayedFrom("audit-1"));
 
         assertThat(again.getReplayedFromAuditId()).isNull();
-        assertThat(again.getLines().getFirst().getPeriods()).extracting(PeriodMargin::getMissingCostReason)
+        assertThat(again.getLines().getFirst().getPeriods()).extracting(periodMargin -> periodMargin.getMissingCostReason())
                 .containsOnlyNulls();
         assertThat(again.getQuoteMarginFraction()).isEqualByComparingTo("0.7217");
     }
@@ -297,7 +297,7 @@ class CostBasisMarginEvaluatorTest {
     void replayOnRecordedDateIgnoresTodaysClock() {
         UnitCost v1 = cost("PROD-SEAT", "10.48", "USD", LocalDate.of(2026, 10, 1), 1);
         List<LocalDate> pricedOnSeen = new ArrayList<>();
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) -> {
+        CostBasisLookup lookup = (_, _, pricedOn) -> {
             pricedOnSeen.add(pricedOn);
             return CostBasisStaleness.isStale(v1.effectiveFrom(), pricedOn) ? Optional.empty() : Optional.of(v1);
         };
@@ -324,7 +324,7 @@ class CostBasisMarginEvaluatorTest {
         // Honours the port: no cost once the newest row is stale on the pricing date.
         UnitCost v1 = cost("PROD-SEAT", "10.48", "USD", LocalDate.of(2026, 10, 1), 1);
         List<LocalDate> pricedOnSeen = new ArrayList<>();
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) -> {
+        CostBasisLookup lookup = (_, _, pricedOn) -> {
             pricedOnSeen.add(pricedOn);
             return CostBasisStaleness.isStale(v1.effectiveFrom(), pricedOn) ? Optional.empty() : Optional.of(v1);
         };
@@ -341,7 +341,7 @@ class CostBasisMarginEvaluatorTest {
         assertThat(reexecuted.getReplayedFromAuditId()).isNull();
         assertThat(reexecuted.getCostBasisAsOf()).isEqualTo("2027-04-01");
         assertThat(pricedOnSeen).contains(april);
-        assertThat(reexecuted.getLines().getFirst().getPeriods()).extracting(PeriodMargin::getMissingCostReason)
+        assertThat(reexecuted.getLines().getFirst().getPeriods()).extracting(periodMargin -> periodMargin.getMissingCostReason())
                 .containsOnly(CostBasisMarginEvaluator.COST_MISSING);
         assertThat(reexecuted.getQuoteMarginFraction()).isNull();
     }
@@ -359,14 +359,14 @@ class CostBasisMarginEvaluatorTest {
                                         .unitCost(new BigDecimal("10.48")).currency("USD")
                                         .effectiveFrom("2026-10-01").version(1L).build()).build())).build()))
                 .build();
-        MarginAssessment replayed = new CostBasisMarginEvaluator((product, effectiveOn, pricedOn) -> {
+        MarginAssessment replayed = new CostBasisMarginEvaluator((_, effectiveOn, _) -> {
             asked.add(effectiveOn);
             return Optional.empty();
         }, CLOCK).assess(context("USD", "PROD-SEAT"), List.of(line), recordedWithoutPeriod2);
 
         assertThat(asked).hasSize(2);
         assertThat(replayed.getReplayedFromAuditId()).isNull();
-        assertThat(replayed.getLines().getFirst().getPeriods()).extracting(PeriodMargin::getMissingCostReason)
+        assertThat(replayed.getLines().getFirst().getPeriods()).extracting(periodMargin -> periodMargin.getMissingCostReason())
                 .containsOnly(CostBasisMarginEvaluator.COST_MISSING);
         assertThat(replayed.getQuoteMarginFraction()).isNull();
     }

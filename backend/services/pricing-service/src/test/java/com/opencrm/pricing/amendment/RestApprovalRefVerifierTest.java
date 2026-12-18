@@ -155,7 +155,7 @@ class RestApprovalRefVerifierTest {
         // Timeout -> VERIFIER_UNAVAILABLE
         server.expect(requestTo(BASE_URL + "/api/v1/approvals/internal/verify?ref=APR-SLOW&tenantId=tenant-1"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(req -> {
+                .andRespond(_ -> {
                     throw new ResourceAccessException("Read timed out", new SocketTimeoutException("Read timed out"));
                 });
 

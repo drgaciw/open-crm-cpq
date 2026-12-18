@@ -39,5 +39,5 @@ public interface JevDecisionLogStore {
     }
 
     /** Used when a service has no DataSource; decisions are simply not recorded. */
-    JevDecisionLogStore NONE = record -> { };
+    JevDecisionLogStore NONE = _ -> { };
 }

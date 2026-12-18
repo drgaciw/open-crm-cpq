@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.contract.documents.events.AmendmentEventWriter;
 import com.opencrm.contract.domain.documents.ActorType;
 import com.opencrm.contract.domain.documents.AmendmentDocument;
+import com.opencrm.contract.domain.documents.AmendmentDocumentLine;
 import com.opencrm.contract.domain.documents.AmendmentDocumentRevision;
 import com.opencrm.contract.domain.documents.AmendmentDocumentStatus;
 import com.opencrm.contract.domain.documents.SignaturePolicy;
@@ -177,10 +178,15 @@ class AmendmentApprovalRefVerificationTest {
         when(verifier.verify(eq("APR-42"), eq(TENANT.toString()), eq(CONTRACT_MODIFICATION), argThat(AmendmentApprovalRefVerificationTest::isQuoteCandidates)))
                 .thenReturn(ApprovalRefVerifier.ApprovalRefVerificationResult.validApproved(42L, TENANT.toString()));
 
-        TypedQuery revQuery = mock(TypedQuery.class);
+        TypedQuery<AmendmentDocumentRevision> revQuery = mock(TypedQuery.class);
         when(revQuery.setParameter(anyString(), any())).thenReturn(revQuery);
         when(revQuery.getResultList()).thenReturn(List.of());
-        when(entityManager.createQuery(anyString(), any(Class.class))).thenReturn(revQuery);
+        when(entityManager.createQuery(anyString(), eq(AmendmentDocumentRevision.class))).thenReturn(revQuery);
+
+        TypedQuery<AmendmentDocumentLine> lineQuery = mock(TypedQuery.class);
+        when(lineQuery.setParameter(anyString(), any())).thenReturn(lineQuery);
+        when(lineQuery.getResultList()).thenReturn(List.of());
+        when(entityManager.createQuery(anyString(), eq(AmendmentDocumentLine.class))).thenReturn(lineQuery);
 
         AmendmentView view = workflow.recordApproval(DOC_ID, 1, "APR-42", context());
 

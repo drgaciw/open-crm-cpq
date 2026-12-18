@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -42,8 +42,11 @@ class AssetCreatedReplayIntegrationTest {
     @AfterEach void clearReadAuthorization() { AssetReadTestCaller.clear(); }
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -79,7 +82,7 @@ class AssetCreatedReplayIntegrationTest {
             assertThat(asset.getEntitlementId()).isNull();
             assertThat(asset.getSubscriptionId()).isNotNull();
         });
-        assertThat(listed.getData()).extracting(AssetDto::getContractLineId)
+        assertThat(listed.getData()).extracting(item -> item.getContractLineId())
                 .containsExactlyInAnyOrder(
                         "11111111-1111-4111-8111-000000000201",
                         "11111111-1111-4111-8111-000000000202");

@@ -277,7 +277,7 @@ public class PartnerOnboardingService {
         boolean matchedScope = scopeRepository
                 .findByTenantIdAndPartnerAccountIdOrderByAssignedAtAscIdAsc(cleanTenant, partner.getId())
                 .stream()
-                .map(PartnerAccountScope::getPriceListId)
+                .map(partnerAccountScope -> partnerAccountScope.getPriceListId())
                 .map(PartnerOnboardingService::blankToNull)
                 .anyMatch(cleanPriceList::equals);
         if (!matchedScope) {

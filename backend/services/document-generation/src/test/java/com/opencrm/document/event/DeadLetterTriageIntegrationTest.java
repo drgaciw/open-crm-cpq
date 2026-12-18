@@ -46,7 +46,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
@@ -79,7 +79,7 @@ class DeadLetterTriageIntegrationTest {
     private static final String DLT = TOPIC + ".DLT";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @Container
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.1");
@@ -150,7 +150,7 @@ class DeadLetterTriageIntegrationTest {
 
         ConsumerRecord<String, String> replayed = awaitRecord(TOPIC, quoteId);
         assertThat(header(replayed, EventHeaders.EVENT_ID)).as("the envelope survives the replay").isEqualTo(eventId);
-        assertThat(StreamSupport.stream(replayed.headers().spliterator(), false).map(Header::key))
+        assertThat(StreamSupport.stream(replayed.headers().spliterator(), false).map(item -> item.key()))
                 .as("Spring Kafka's DLT headers are not replayed")
                 .noneMatch(key -> key.startsWith("kafka_dlt-"));
     }
@@ -173,7 +173,7 @@ class DeadLetterTriageIntegrationTest {
 
     private long total() throws Exception {
         return new DeadLetterTriage(Map.of(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()),
-                Duration.ofSeconds(30)).depth(DLT).values().stream().mapToLong(Long::longValue).sum();
+                Duration.ofSeconds(30)).depth(DLT).values().stream().mapToLong(number -> number.longValue()).sum();
     }
 
     private void awaitDepth(long expected) throws Exception {

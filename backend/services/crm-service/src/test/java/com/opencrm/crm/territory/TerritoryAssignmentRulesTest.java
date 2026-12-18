@@ -21,7 +21,7 @@ class TerritoryAssignmentRulesTest {
         if (expectedId == null) {
             assertThat(selected).as(name).isEmpty();
         } else {
-            assertThat(selected).as(name).map(TerritoryAssignmentRule::getId).contains(expectedId);
+            assertThat(selected).as(name).map(territoryAssignmentRule -> territoryAssignmentRule.getId()).contains(expectedId);
         }
     }
 

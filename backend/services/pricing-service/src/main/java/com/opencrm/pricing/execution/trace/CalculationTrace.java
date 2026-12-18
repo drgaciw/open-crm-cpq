@@ -36,7 +36,9 @@ public record CalculationTrace(
         Map<String, ContractedUnitPrice> contractedPrices,
         PricingResult result) {
 
+    /** Default for existing callers. The persisted version is selected per calculation. */
     public static final int CURRENT_VERSION = 1;
+    public static final int LATEST_SUPPORTED_VERSION = 2;
 
     /** The header of this trace without its body: what an overflowed trace keeps. */
     @JsonIgnore

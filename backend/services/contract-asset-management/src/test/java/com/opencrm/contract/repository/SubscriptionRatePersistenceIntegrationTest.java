@@ -25,7 +25,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -53,8 +53,11 @@ import static org.mockito.Mockito.doAnswer;
         "opencrm.erp-sync.enabled=false", "opencrm.subscription-ramp.enabled=false",
         "opencrm.outbox.relay.enabled=false"})
 class SubscriptionRatePersistenceIntegrationTest {
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
                 + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "currentSchema=contract");
@@ -151,7 +154,7 @@ class SubscriptionRatePersistenceIntegrationTest {
 
     @Test void manualActivationMustAcquireCommercialLockBeforeApplyingRatesOrCallingErp() throws Exception {
         var subscription = create(false);
-        tx().executeWithoutResult(status -> {
+        tx().executeWithoutResult(_ -> {
             var fresh = repository.findByIdForUpdate(subscription.getId()).orElseThrow();
             fresh.setStatus(SubscriptionStatus.PENDING);
             repository.saveAndFlush(fresh);
@@ -161,10 +164,10 @@ class SubscriptionRatePersistenceIntegrationTest {
         var release = new CountDownLatch(1);
         var erpCalled = new CountDownLatch(1);
         var activatingStarted = new CountDownLatch(1);
-        doAnswer(call -> { erpCalled.countDown(); return "ERP-test"; }).when(erp).syncToErp(any());
+        doAnswer(_ -> { erpCalled.countDown(); return "ERP-test"; }).when(erp).syncToErp(any());
         boolean externalBeforeRelease;
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var holder = executor.submit(() -> tx().executeWithoutResult(status -> {
+            var holder = executor.submit(() -> tx().executeWithoutResult(_ -> {
                 repository.findByIdForUpdate(subscription.getId()).orElseThrow();
                 locked.countDown();
                 try { if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("lock test timed out"); }
@@ -201,7 +204,7 @@ class SubscriptionRatePersistenceIntegrationTest {
     }
     private SubscriptionRatePeriod duePeriod(Subscription subscription) {
         LocalDate start = LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1);
-        return tx().execute(status -> {
+        return tx().execute(_ -> {
             var locked = repository.findByIdForUpdate(subscription.getId()).orElseThrow();
             locked.setStartDate(start);
             locked.setEndDate(start.plusMonths(12).minusDays(1));
@@ -225,8 +228,8 @@ class SubscriptionRatePersistenceIntegrationTest {
         long oldVersion = inserted.getVersion();
         try (var executor = Executors.newFixedThreadPool(2)) {
             List<Callable<Integer>> attempts = List.of(
-                    () -> tx().execute(status -> repository.claimErpSync(inserted.getId(), "owner-a", Instant.now())),
-                    () -> tx().execute(status -> repository.claimErpSync(inserted.getId(), "owner-b", Instant.now())));
+                    () -> tx().execute(_ -> repository.claimErpSync(inserted.getId(), "owner-a", Instant.now())),
+                    () -> tx().execute(_ -> repository.claimErpSync(inserted.getId(), "owner-b", Instant.now())));
             var results = executor.invokeAll(attempts);
             assertThat(results.get(0).get() + results.get(1).get()).isEqualTo(1);
         }
@@ -238,9 +241,9 @@ class SubscriptionRatePersistenceIntegrationTest {
 
     @Test void olderCompletionCannotOverwriteCommercialMutationQueuedAfterClaim() {
         var inserted = create(false);
-        assertThat(tx().<Integer>execute(status -> repository.claimErpSync(inserted.getId(), "old-owner", Instant.now()))).isEqualTo(1);
+        assertThat(tx().<Integer>execute(_ -> repository.claimErpSync(inserted.getId(), "old-owner", Instant.now()))).isEqualTo(1);
         long claimedVersion = repository.findById(inserted.getId()).orElseThrow().getVersion();
-        tx().executeWithoutResult(status -> {
+        tx().executeWithoutResult(_ -> {
             var fresh = repository.findByIdForUpdate(inserted.getId()).orElseThrow();
             fresh.setCommercialRevision(1L);
             fresh.setMrr(new BigDecimal("500"));
@@ -250,7 +253,7 @@ class SubscriptionRatePersistenceIntegrationTest {
             fresh.setErpSyncClaimRevision(null);
             repository.saveAndFlush(fresh);
         });
-        assertThat(tx().<Integer>execute(status -> repository.finishErpSyncClaim(inserted.getId(), "old-owner", 0L, "SYNCED", Instant.now())))
+        assertThat(tx().<Integer>execute(_ -> repository.finishErpSyncClaim(inserted.getId(), "old-owner", 0L, "SYNCED", Instant.now())))
                 .isZero();
         var fresh = repository.findById(inserted.getId()).orElseThrow();
         assertThat(fresh.getErpSyncStatus()).isEqualTo("QUEUED");
@@ -272,7 +275,7 @@ class SubscriptionRatePersistenceIntegrationTest {
     }
 
     @Test void deletedQueuedRowsCannotStarveBoundedErpSelection() {
-        tx().executeWithoutResult(status -> {
+        tx().executeWithoutResult(_ -> {
             for (var subscription : repository.findAll()) {
                 subscription.setErpSyncStatus("SYNCED");
                 repository.save(subscription);
@@ -281,7 +284,7 @@ class SubscriptionRatePersistenceIntegrationTest {
         var deleted = create(true);
         var live = create(false);
         assertThat(repository.findIdsByErpSyncStatus("QUEUED", PageRequest.of(0, 1))).containsExactly(live.getId());
-        assertThat(tx().<Integer>execute(status -> repository.claimErpSync(deleted.getId(), "never", Instant.now()))).isZero();
+        assertThat(tx().<Integer>execute(_ -> repository.claimErpSync(deleted.getId(), "never", Instant.now()))).isZero();
     }
 
     @Test void migrationBackfillsRealLegacyFactsWithoutInventingUnitPriceOrQuantity() throws Exception {
@@ -320,7 +323,7 @@ class SubscriptionRatePersistenceIntegrationTest {
 
     private Subscription create(boolean deleted) {
         String identity = UUID.randomUUID().toString();
-        return tx().execute(status -> repository.saveAndFlush(Subscription.builder().subscriptionNumber("SUB-" + identity)
+        return tx().execute(_ -> repository.saveAndFlush(Subscription.builder().subscriptionNumber("SUB-" + identity)
                 .customerId("C-DB").quoteId(identity).planName("Database fixture")
                 .startDate(LocalDate.of(2027, 1, 1)).endDate(LocalDate.of(2027, 12, 31))
                 .status(SubscriptionStatus.ACTIVE).mrr(new BigDecimal("100")).arr(new BigDecimal("1200"))

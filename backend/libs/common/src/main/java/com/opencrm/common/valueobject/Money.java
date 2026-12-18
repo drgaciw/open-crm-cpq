@@ -22,6 +22,8 @@ import java.util.Currency;
 @EqualsAndHashCode
 @ToString
 public class Money implements Serializable, Comparable<Money> {
+    @java.io.Serial
+    private static final long serialVersionUID = -1512707894057084980L;
     
     private static final RoundingMode DEFAULT_ROUNDING = RoundingMode.HALF_UP;
     private static final int DEFAULT_SCALE = 2;

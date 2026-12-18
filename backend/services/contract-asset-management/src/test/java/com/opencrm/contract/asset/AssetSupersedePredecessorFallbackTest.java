@@ -1,5 +1,6 @@
 package com.opencrm.contract.asset;
 
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,7 +10,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -31,16 +31,16 @@ class AssetSupersedePredecessorFallbackTest {
         projection.apply(link("s1", A, B));
 
         SupersedeChainDto fromB = projection.chain(B, "predecessors");
-        assertThat(fromB.getPredecessors()).extracting(SupersedeHopDto::getAssetId).containsExactly(A);
+        assertThat(fromB.getPredecessors()).extracting(supersedeHop -> supersedeHop.getAssetId()).containsExactly(A);
 
         SupersedeChainDto fromA = projection.chain(A, "successors");
-        assertThat(fromA.getSuccessors()).extracting(SupersedeHopDto::getAssetId).containsExactly(B);
+        assertThat(fromA.getSuccessors()).extracting(supersedeHop -> supersedeHop.getAssetId()).containsExactly(B);
     }
 
     @Test
     void aHiddenFallbackAssetStaysHidden() {
         AssetRepository assets = mock(AssetRepository.class);
-        when(assets.findAll(any(Specification.class))).thenReturn(List.of(asset(B)));
+        when(assets.findAll(ArgumentMatchers.<Specification<Asset>>notNull())).thenReturn(List.of(asset(B)));
         AssetHistoryStore store = mock(AssetHistoryStore.class);
         AssetHistoryEntry row = new AssetHistoryEntry();
         row.setEventId("s-hidden");

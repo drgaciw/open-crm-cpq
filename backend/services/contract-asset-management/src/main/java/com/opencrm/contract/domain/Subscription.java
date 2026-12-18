@@ -24,6 +24,8 @@ import java.util.UUID;
 @AllArgsConstructor
 @SuperBuilder
 public class Subscription extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 1127480894833653958L;
     
     @Column(name = "subscription_number", nullable = false, unique = true)
     private String subscriptionNumber;

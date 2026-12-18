@@ -32,6 +32,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class AccountMerge extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -927826129919703912L;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "survivor_organization_id", nullable = false)

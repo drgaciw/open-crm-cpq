@@ -9,7 +9,6 @@ import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -113,7 +112,7 @@ public class DecisionController {
 
     private static String requireTenant() {
         String tenantId = SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(user -> user.getTenantId())
                 .filter(t -> t != null && !t.isBlank())
                 .orElse(null);
         if (tenantId == null) {
@@ -125,7 +124,7 @@ public class DecisionController {
 
     private static String requireActor() {
         String actorId = SecurityUtils.getCurrentUser()
-                .map(UserContext::getUserId)
+                .map(user -> user.getUserId())
                 .filter(u -> u != null && !u.isBlank())
                 .orElse(null);
         if (actorId == null) {

@@ -20,7 +20,8 @@ import java.util.Optional;
  * Parent links are refused: {@code AccountHierarchyService} is the only writer, and it is
  * unavailable outside its test seam.
  * Subject load/mutate requires the authenticated tenant; foreign-tenant ledger history is 404.
- * TODO: project accepted custom keys onto {@code field_value} once that write is allowed for agents.
+ * Projection of accepted custom keys onto {@code field_value} requires agent write access,
+ * which remains disabled.
  */
 @Component
 @RequiredArgsConstructor
@@ -144,7 +145,7 @@ public class JpaRecordFieldAccess implements RecordFieldAccess {
     private void requireUniqueEmail(Contact contact, String email) {
         contactRepository.findByEmailIgnoreCase(email)
                 .filter(other -> !other.isDeleted() && !other.getId().equals(contact.getId()))
-                .ifPresent(other -> {
+                .ifPresent(_ -> {
                     throw new BusinessException(
                             "Contact with email '" + email + "' already exists",
                             HttpStatus.CONFLICT,

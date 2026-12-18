@@ -378,14 +378,14 @@ public class PerpetualLicenceSurrenderService {
         if (writeTx == null) {
             return action.get();
         }
-        return writeTx.execute(status -> action.get());
+        return writeTx.execute(_ -> action.get());
     }
 
     private <T> T inReadTx(Supplier<T> action) {
         if (readTx == null) {
             return action.get();
         }
-        return readTx.execute(status -> action.get());
+        return readTx.execute(_ -> action.get());
     }
 
     private static String serializeConvertedFromLineIds(List<String> ids) {
@@ -394,7 +394,7 @@ public class PerpetualLicenceSurrenderService {
         }
         String joined = ids.stream()
                 .filter(s -> s != null && !s.isBlank())
-                .map(String::trim)
+                .map(text -> text.trim())
                 .collect(Collectors.joining(","));
         return joined.isEmpty() ? null : joined;
     }

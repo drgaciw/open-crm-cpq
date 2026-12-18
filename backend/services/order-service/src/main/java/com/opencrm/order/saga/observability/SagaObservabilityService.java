@@ -78,12 +78,12 @@ public class SagaObservabilityService {
                 .map(saga -> toSummary(saga, now, threshold, repository.findStepLogs(saga.id(), verifiedTenant).size()))
                 .toList();
 
-        long stuckCount = allMapped.stream().filter(SagaSummaryDto::stuck).count();
+        long stuckCount = allMapped.stream().filter(sagaSummary -> sagaSummary.stuck()).count();
         long inFlightCount = allMapped.stream().filter(s -> !s.state().isTerminal()).count();
         long compensatingCount = allMapped.stream().filter(s -> s.state() == SagaState.COMPENSATING).count();
 
         List<SagaSummaryDto> filtered = stuckOnly
-                ? allMapped.stream().filter(SagaSummaryDto::stuck).toList()
+                ? allMapped.stream().filter(sagaSummary -> sagaSummary.stuck()).toList()
                 : allMapped;
 
         return new SagaDashboardResponse(

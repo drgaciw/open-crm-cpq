@@ -27,6 +27,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class CatalogVersion extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 455621826512233092L;
 
     @Column(name = "version_number", nullable = false)
     private Integer versionNumber;

@@ -105,7 +105,7 @@ class WriteRouteRateLimit429Test {
 
         @Bean
         RouteLocator priceBookWrites(RouteLocatorBuilder builder, BurstOneLimiter limiter) {
-            KeyResolver keys = exchange -> Mono.just("client");
+            KeyResolver keys = _ -> Mono.just("client");
             var config = new RequestRateLimiterGatewayFilterFactory.Config();
             config.setRateLimiter(limiter);
             config.setKeyResolver(keys);

@@ -37,7 +37,7 @@ public class AssetAuditOutbox {
         AssetAuditEvent publication = new AssetAuditEvent(
                 asset.getUuid(), asset.getAccountId(), asset.getContractLineId(), asset.getSubscriptionId(),
                 asset.getEntitlementId(), digest(asset), correlationId, createdEventId);
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(
                 envelopeCorrelation(correlationId), createdEventId.toString())) {
             publisher.publish(AGGREGATE_TYPE, asset.getUuid(),
                     EventContractRegistry.ASSET_AUDIT_RECORDED_V1, publication, UUID.randomUUID());

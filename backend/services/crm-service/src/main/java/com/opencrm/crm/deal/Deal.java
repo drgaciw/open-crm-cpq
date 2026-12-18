@@ -29,6 +29,8 @@ import java.util.Map;
 @AllArgsConstructor
 @SuperBuilder
 public class Deal extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 7342209529258841393L;
 
     @Column(name = "name", nullable = false)
     private String name;

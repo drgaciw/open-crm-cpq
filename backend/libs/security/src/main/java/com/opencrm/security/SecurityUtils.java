@@ -2,7 +2,6 @@ package com.opencrm.security;
 
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -63,7 +62,7 @@ public final class SecurityUtils {
      */
     public static String getCurrentUserId() {
         return getCurrentUser()
-                .map(UserContext::getUserId)
+                .map(userContext -> userContext.getUserId())
                 .orElseThrow(() -> new SecurityException("No authenticated user found"));
     }
 
@@ -71,7 +70,7 @@ public final class SecurityUtils {
      * Get the current user email.
      */
     public static Optional<String> getCurrentUserEmail() {
-        return getCurrentUser().map(UserContext::getEmail);
+        return getCurrentUser().map(userContext -> userContext.getEmail());
     }
 
     /**
@@ -126,7 +125,7 @@ public final class SecurityUtils {
 
     private static Set<String> authorities(Authentication authentication) {
         return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
+                .map(authority -> authority.getAuthority())
                 .collect(Collectors.toSet());
     }
 

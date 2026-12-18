@@ -17,7 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -48,8 +48,11 @@ class AssetHistoryReplayIntegrationTest {
     private static final String ACCOUNT = "cust-replay";
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -74,9 +77,9 @@ class AssetHistoryReplayIntegrationTest {
         List<AssetHistoryEntryDto> first = api.history(ASSET).getData();
         SupersedeChainDto chain = api.supersedeChain(ASSET, "both").getData();
         assertThat(count("select count(*) from asset_history")).isEqualTo(4L);
-        assertThat(first).extracting(AssetHistoryEntryDto::getEventType)
+        assertThat(first).extracting(entry -> entry.getEventType())
                 .containsExactly("CREATED", "AMENDED", "SUPERSEDED", "TERMINATED");
-        assertThat(chain.getSuccessors()).extracting(SupersedeHopDto::getAssetId).containsExactly(SUCCESSOR);
+        assertThat(chain.getSuccessors()).extracting(supersedeHop -> supersedeHop.getAssetId()).containsExactly(SUCCESSOR);
 
         projection.dropProjection();
         assertThat(count("select count(*) from asset_history")).isZero();
@@ -84,13 +87,13 @@ class AssetHistoryReplayIntegrationTest {
         applyAll();
         List<AssetHistoryEntryDto> second = api.history(ASSET).getData();
         assertThat(second).usingRecursiveComparison()
-                .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .withComparatorForType((left, right) -> left.compareTo(right), BigDecimal.class)
                 .isEqualTo(first);
         assertThat(api.supersedeChain(ASSET, "successors").getData().getSuccessors())
-                .extracting(SupersedeHopDto::getAssetId).containsExactly(SUCCESSOR);
+                .extracting(supersedeHop -> supersedeHop.getAssetId()).containsExactly(SUCCESSOR);
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-01-01")).getData()).isEmpty();
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-05-01")).getData())
-                .extracting(InstalledAssetDto::getAssetId).containsExactly(ASSET);
+                .extracting(asset -> asset.getAssetId()).containsExactly(ASSET);
         assertThat(api.installedBase(ACCOUNT, LocalDate.parse("2026-09-01")).getData()).isEmpty();
     }
 

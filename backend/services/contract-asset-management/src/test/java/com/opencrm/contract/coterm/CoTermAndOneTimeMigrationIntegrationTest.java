@@ -46,7 +46,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -89,8 +89,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class CoTermAndOneTimeMigrationIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -116,7 +119,7 @@ class CoTermAndOneTimeMigrationIntegrationTest {
         assertThat(columnExists(jdbc, "amendment_documents", "merged_from_ids")).isFalse();
 
         UUID docId = UUID.randomUUID();
-        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(TENANT_A)
                         .contractNumber("C-554-" + UUID.randomUUID().toString().substring(0, 6))
@@ -130,7 +133,7 @@ class CoTermAndOneTimeMigrationIntegrationTest {
                         .build()));
 
         // Valid co-term snapshot + ONE_TIME retroactive service period persists cleanly
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             documents.saveAndFlush(AmendmentDocument.builder()
                     .id(docId)
                     .tenantId(TENANT_A)

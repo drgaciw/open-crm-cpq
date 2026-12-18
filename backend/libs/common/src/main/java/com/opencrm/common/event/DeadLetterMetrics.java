@@ -103,7 +103,7 @@ public class DeadLetterMetrics implements MeterBinder, ApplicationListener<Appli
         }
         try {
             long depth = DeadLetterTriage.depth(admin(), dlt, timeout).values().stream()
-                    .mapToLong(Long::longValue).sum();
+                    .mapToLong(number -> number.longValue()).sum();
             cache.put(dlt, new Cached(depth, now));
             return depth;
         } catch (InterruptedException e) {

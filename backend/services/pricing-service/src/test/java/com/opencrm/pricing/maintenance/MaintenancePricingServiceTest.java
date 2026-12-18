@@ -59,7 +59,7 @@ class MaintenancePricingServiceTest {
 
         MaintenancePricingResponse resp = service.evaluate(req);
         Map<String, FieldSource> sources = resp.fieldSources().stream()
-                .collect(Collectors.toMap(FieldSource::field, s -> s));
+                .collect(Collectors.toMap(fieldSource -> fieldSource.field(), s -> s));
 
         assertThat(resp.maintenancePercent()).isEqualByComparingTo("21");
         assertThat(sources.get("maintenancePercent").winningRung()).isEqualTo(PrecedenceRung.CLAUSE);

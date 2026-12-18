@@ -5,6 +5,8 @@ import org.springframework.http.HttpStatus;
 
 /** Domain exception for deterministic usage rating and capacity true-up validation/immutability refusals. */
 public class UsageRatingException extends BusinessException {
+    @java.io.Serial
+    private static final long serialVersionUID = 5438130155868698563L;
 
     public static final String PERIOD_FROZEN = "PERIOD_FROZEN";
     public static final String INVALID_SCHEDULE = "INVALID_RATE_TIER_SCHEDULE";

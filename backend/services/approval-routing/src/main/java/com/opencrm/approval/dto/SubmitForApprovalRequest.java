@@ -1,6 +1,7 @@
 package com.opencrm.approval.dto;
 
 import com.opencrm.approval.domain.PolicyVerdict;
+import com.opencrm.approval.pooling.PoolApprovalRouting;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,8 +14,8 @@ import java.util.List;
 
 /**
  * {@code SubmitForApproval}. DRG-980: the caller is an allowlisted service; the requester is {@link #actingUserId}. {@code quoteTenantId} is the quote row's tenant, copied by
- * the quote BFF from the quote, and must match the caller's {@code tid}. There is no approver tier on this body:
- * the matrix chooses the role.
+ * the quote BFF from the quote, and must match the caller's {@code tid}. The caller cannot select the approver.
+ * BC-04 resolves matrix roles and pool requirements.
  */
 @Data
 @Builder
@@ -61,4 +62,7 @@ public class SubmitForApprovalRequest {
 
     @Valid
     private List<PolicyBreachRequest> breaches;
+
+    /** Optional facts from server-side repricing. Only BC-04 selects the required roles. */
+    private PoolApprovalRouting.Facts poolFacts;
 }

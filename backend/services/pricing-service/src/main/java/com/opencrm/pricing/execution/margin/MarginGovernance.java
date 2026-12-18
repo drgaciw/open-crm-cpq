@@ -1,6 +1,7 @@
 package com.opencrm.pricing.execution.margin;
 
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.pricing.execution.PricingAuditViews;
 import com.opencrm.pricing.waterfall.PricingLineResult;
 import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.rules.engine.RuleDefinition;
@@ -39,6 +40,8 @@ import java.util.Map;
 public final class MarginGovernance {
 
     public static final String BELOW_FLOOR = "MARGIN_BELOW_FLOOR";
+    public static final String PLACEHOLDER_SOURCE_LABEL = "placeholder-non-authoritative";
+    public static final String COST_BASIS_SOURCE_LABEL = "cost-basis";
     static final String MARGIN_KEY = "margin";
     static final String GOVERNANCE_KEY = "marginGovernance";
     /** Present on a line the floor does not govern, naming its product type (owner decision 2). */
@@ -195,6 +198,99 @@ public final class MarginGovernance {
             case "MANAGER", "DEAL_DESK" -> 1;
             default -> 0;
         };
+    }
+
+    /**
+     * Produces role-filtered observe-only BC-04 handoff facts for downstream approval evaluation (DRG-1023 A6.2).
+     *
+     * <p>When {@code source} is {@link MarginSource#PLACEHOLDER} (or null), the emitted fact explicitly labels the
+     * source {@value #PLACEHOLDER_SOURCE_LABEL} with {@code authoritative = false}, {@code placeholderFallback = true},
+     * {@code marginFloorProven = false}, and {@code canRouteMarginApproval = false} — placeholder margin can never
+     * prove a margin floor or route an approval. Commercial authority stays strictly in BC-04.
+     *
+     * <p>Cost visibility is derived solely from the trusted security context ({@link PricingAuditViews#isAdminCaller()}).
+     */
+    public Bc04ObserveOnlyHandoffFact toObserveOnlyBc04Facts(
+            MarginAssessment assessment,
+            MarginSource source,
+            List<String> approvalReasons) {
+        MarginSource resolved = source == null ? MarginSource.PLACEHOLDER : source;
+        boolean costBasisConfigured = resolved == MarginSource.COST_BASIS;
+        boolean isAdmin = PricingAuditViews.isAdminCaller();
+        String sourceLabel = costBasisConfigured ? COST_BASIS_SOURCE_LABEL : PLACEHOLDER_SOURCE_LABEL;
+
+        List<String> safeReasons = new ArrayList<>();
+        if (approvalReasons != null) {
+            for (String reason : approvalReasons) {
+                if (reason == null || reason.isBlank()) {
+                    continue;
+                }
+                if (!costBasisConfigured && PricingAuditViews.isCostOrMarginReason(reason)) {
+                    // Placeholder margin cannot route a margin approval (DRG-1023 AC-MG-5).
+                    continue;
+                }
+                String filtered = isAdmin ? reason : PricingAuditViews.sanitizeReasonForNonAdmin(reason);
+                if (filtered != null && !safeReasons.contains(filtered)) {
+                    safeReasons.add(filtered);
+                }
+            }
+        }
+
+        boolean anyMissingCost = false;
+        List<LineHandoffFact> lineFacts = new ArrayList<>();
+        if (assessment != null && assessment.getLines() != null) {
+            for (LineMargin line : assessment.getLines()) {
+                boolean missingCost = (line.getMissingCostReason() != null && !line.getMissingCostReason().isBlank())
+                        || (costBasisConfigured && line.getMarginFraction() == null);
+                anyMissingCost |= missingCost;
+                boolean lineBelowFloor = isAdmin && costBasisConfigured && (safeReasons.contains(BELOW_FLOOR)
+                        || missingCost);
+                lineFacts.add(new LineHandoffFact(
+                        line.getLineIndex(),
+                        line.getProductExternalId(),
+                        isAdmin ? line.getMarginFraction() : null,
+                        isAdmin ? line.getMissingCostReason() : null,
+                        lineBelowFloor));
+            }
+        }
+
+        boolean hasAssessmentLines = assessment != null
+                && assessment.getLines() != null && !assessment.getLines().isEmpty();
+        boolean authoritativeEvidence = costBasisConfigured && hasAssessmentLines && !anyMissingCost;
+        return new Bc04ObserveOnlyHandoffFact(
+                isAdmin ? sourceLabel : null,
+                isAdmin && authoritativeEvidence,
+                true,
+                "BC-04",
+                isAdmin && !costBasisConfigured,
+                isAdmin && authoritativeEvidence,
+                isAdmin && costBasisConfigured && !safeReasons.isEmpty(),
+                isAdmin && assessment != null ? assessment.getQuoteMarginFraction() : null,
+                List.copyOf(safeReasons),
+                List.copyOf(lineFacts),
+                !isAdmin);
+    }
+
+    public record Bc04ObserveOnlyHandoffFact(
+            String marginSource,
+            boolean authoritative,
+            boolean observeOnly,
+            String approvalAuthorityOwner,
+            boolean placeholderFallback,
+            boolean marginFloorProven,
+            boolean canRouteMarginApproval,
+            BigDecimal quoteMarginFraction,
+            List<String> approvalReasons,
+            List<LineHandoffFact> lines,
+            boolean costRedacted) {
+    }
+
+    public record LineHandoffFact(
+            int lineIndex,
+            String productExternalId,
+            BigDecimal marginFraction,
+            String missingCostReason,
+            boolean belowFloor) {
     }
 
     private static String classpathRule(String path) {

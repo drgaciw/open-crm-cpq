@@ -328,8 +328,8 @@ public class RecordPurgeService {
                     """ + " WHERE " + (numericId != null ? "l.uuid = ? OR l.id = ?" : "l.uuid = ?") + " LIMIT 1";
         };
         List<PurgeSubject> rows = numericId != null
-                ? jdbcTemplate.query(sql, (rs, rowNum) -> mapSubject(rs), key, numericId)
-                : jdbcTemplate.query(sql, (rs, rowNum) -> mapSubject(rs), key);
+                ? jdbcTemplate.query(sql, (rs, _) -> mapSubject(rs), key, numericId)
+                : jdbcTemplate.query(sql, (rs, _) -> mapSubject(rs), key);
         if (rows.isEmpty()) {
             throw new ResourceNotFoundException(type.name(), rawRecordId);
         }

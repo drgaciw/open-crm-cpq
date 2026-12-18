@@ -50,7 +50,7 @@ class EventEnvelopeAutoConfigurationTest {
     @Test
     @DisplayName("a service's own RecordInterceptor replaces the correlation interceptor")
     void ownInterceptorWins() {
-        RecordInterceptor<Object, Object> own = (record, consumer) -> record;
+        RecordInterceptor<Object, Object> own = (record, _) -> record;
         context.withBean("ownInterceptor", RecordInterceptor.class, () -> own)
                 .run(ctx -> assertThat(ctx).doesNotHaveBean(EventCorrelationRecordInterceptor.class));
     }

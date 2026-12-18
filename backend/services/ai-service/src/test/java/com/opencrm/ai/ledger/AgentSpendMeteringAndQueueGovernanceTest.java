@@ -17,12 +17,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
-import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -234,7 +231,7 @@ class AgentSpendMeteringAndQueueGovernanceTest {
         verify(taskRepo, never()).saveAndFlush(any());
 
         // 2. Committed business transaction dispatches afterCommit cleanly
-        businessTx.executeWithoutResult(status -> {
+        businessTx.executeWithoutResult(_ -> {
             AgentTaskEnqueueOutcome deferred = taskService.enqueueAfterCommit(req);
             assertThat(deferred.status()).isEqualTo(AgentTaskEnqueueOutcome.Status.DEFERRED_AFTER_COMMIT);
         });
@@ -248,7 +245,7 @@ class AgentSpendMeteringAndQueueGovernanceTest {
         assertThat(reservationRepo.findById(TENANT_A, saturated.saturationAuditId()))
                 .isPresent()
                 .get()
-                .extracting(AgentSpendReservationRow::status)
+                .extracting(agentSpendReservationRow -> agentSpendReservationRow.status())
                 .isEqualTo(SpendReservationStatus.DROPPED_SATURATION);
         verify(taskRepo, times(1)).saveAndFlush(any());
 
@@ -308,7 +305,7 @@ class AgentSpendMeteringAndQueueGovernanceTest {
                             || r.status() == SpendReservationStatus.UNCERTAIN_HELD)
                     .map(r -> (r.actualCostUsd() != null ? r.actualCostUsd() : r.reservedCostUsd())
                             .add(r.gatewayFeeUsd()))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         }
 
         @Override
@@ -333,6 +330,9 @@ class AgentSpendMeteringAndQueueGovernanceTest {
     }
 
     private static final class SyncCapableTxManager extends AbstractPlatformTransactionManager {
+        @java.io.Serial
+        private static final long serialVersionUID = 7380070278693251240L;
+
         SyncCapableTxManager() {
             setTransactionSynchronization(SYNCHRONIZATION_ALWAYS);
         }

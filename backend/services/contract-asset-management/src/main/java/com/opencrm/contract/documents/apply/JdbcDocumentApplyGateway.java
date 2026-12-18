@@ -41,7 +41,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
                     select id, uuid, commercial_revision
                     from subscriptions
                     where uuid = ? and is_deleted = false
-                    """, (rs, row) -> new ApplyTarget(rs.getLong("id"), rs.getString("uuid"),
+                    """, (rs, _) -> new ApplyTarget(rs.getLong("id"), rs.getString("uuid"),
                     rs.getLong("commercial_revision")), subscriptionUuid));
         } catch (EmptyResultDataAccessException missing) {
             return Optional.empty();
@@ -57,7 +57,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
         List<UUID> linked = jdbc.query("""
                 select s.contract_id from subscriptions s
                 where s.id = ? and s.is_deleted = false
-                """, (rs, row) -> rs.getObject(1, UUID.class), subscriptionId);
+                """, (rs, _) -> rs.getObject(1, UUID.class), subscriptionId);
         if (linked.isEmpty()) {
             return TargetContractMembership.MISMATCH;
         }
@@ -72,7 +72,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
                 select c.id from contracts c
                 where c.id = ? and c.tenant_id = ?
                 for share of c
-                """, (rs, row) -> rs.getObject(1, UUID.class), contractId, tenantId).isEmpty();
+                """, (rs, _) -> rs.getObject(1, UUID.class), contractId, tenantId).isEmpty();
         return matched ? TargetContractMembership.MATCHED : TargetContractMembership.MISMATCH;
     }
 
@@ -83,7 +83,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
                 from subscriptions s
                 left join contracts c on c.id = s.contract_id
                 where s.id = ? and s.is_deleted = false
-                """, (rs, row) -> new TenantLink(
+                """, (rs, _) -> new TenantLink(
                 rs.getObject("contract_id", UUID.class),
                 rs.getObject("subscription_tenant", UUID.class),
                 rs.getObject("contract_tenant", UUID.class)), subscriptionId);
@@ -115,7 +115,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
                 from subscriptions s
                 left join contracts c on c.id = s.contract_id
                 where s.id = ? and s.is_deleted = false
-                """, (rs, row) -> new AccountLink(
+                """, (rs, _) -> new AccountLink(
                 rs.getObject("contract_id", UUID.class),
                 rs.getObject("subscription_account", UUID.class),
                 rs.getObject("contract_account", UUID.class)), subscriptionId);
@@ -147,7 +147,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
                 where document_id = ? and revision_no = ?
                   and apply_target_type <> 'NONE'
                 order by line_no
-                """, (rs, row) -> new ApplyLine(
+                """, (rs, _) -> new ApplyLine(
                 rs.getObject("id", UUID.class),
                 rs.getInt("line_no"),
                 rs.getInt("application_unit_no"),
@@ -170,7 +170,7 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
                 select end_date
                 from contracts
                 where id = ?
-                """, (rs, row) -> rs.getObject("end_date", LocalDate.class), contractId);
+                """, (rs, _) -> rs.getObject("end_date", LocalDate.class), contractId);
         if (rows.isEmpty()) {
             return Optional.empty();
         }
@@ -189,6 +189,6 @@ public class JdbcDocumentApplyGateway implements DocumentApplyGateway {
     private void lock(String seed) {
         String hex = CommercialDigest.sha256(seed.getBytes(StandardCharsets.UTF_8));
         long key = ByteBuffer.wrap(HexFormat.of().parseHex(hex.substring(0, 16))).getLong();
-        jdbc.query("SELECT pg_advisory_xact_lock(?)", rs -> null, key);
+        jdbc.query("SELECT pg_advisory_xact_lock(?)", _ -> null, key);
     }
 }

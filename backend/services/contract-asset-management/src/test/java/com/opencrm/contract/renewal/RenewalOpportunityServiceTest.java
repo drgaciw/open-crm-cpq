@@ -84,7 +84,7 @@ class RenewalOpportunityServiceTest {
                 ratePeriodRepository,
                 renewalPolicyRecordRepository,
                 renewalOpportunityRepository,
-                new RenewalUpliftCalculator(),
+                new RenewalUpliftCalculator(FakePricingResolveHttpServer.client(false)),
                 eventPort,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -144,11 +144,13 @@ class RenewalOpportunityServiceTest {
         SubscriptionRatePeriod yr1 = SubscriptionRatePeriod.builder()
                 .subscriptionId(10L).acceptedLineUuid("line-1").sequence(1)
                 .startDate(LocalDate.of(2024, 1, 1)).endDate(LocalDate.of(2024, 12, 31))
-                .annualRunRate(new BigDecimal("24000.00")).retired(false).build();
+                .netUnitPrice(new BigDecimal("200.0000")).quantity(new BigDecimal("10"))
+                .billingFrequency("MONTHLY").annualRunRate(new BigDecimal("24000.00")).retired(false).build();
         SubscriptionRatePeriod yr3 = SubscriptionRatePeriod.builder()
                 .subscriptionId(10L).acceptedLineUuid("line-1").sequence(3)
                 .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
-                .annualRunRate(new BigDecimal("30000.00")).retired(false).build();
+                .netUnitPrice(new BigDecimal("250.0000")).quantity(new BigDecimal("10"))
+                .billingFrequency("MONTHLY").annualRunRate(new BigDecimal("30000.00")).retired(false).build();
         when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(10L))
                 .thenReturn(List.of(yr1, yr3));
 
@@ -202,15 +204,28 @@ class RenewalOpportunityServiceTest {
         when(subscriptionRepository.findByTenantIdAndContractIdAndStatusAndDeletedFalse(
                 TENANT_A, contractId, SubscriptionStatus.ACTIVE))
                 .thenReturn(List.of(sub));
+        SubscriptionRatePeriod period20 = SubscriptionRatePeriod.builder()
+                .subscriptionId(20L).acceptedLineUuid("line-20").sequence(1)
+                .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
+                .netUnitPrice(new BigDecimal("500.0000")).quantity(new BigDecimal("100"))
+                .billingFrequency("ANNUAL").annualRunRate(new BigDecimal("50000.00")).retired(false).build();
         when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(20L))
-                .thenReturn(List.of());
+                .thenReturn(List.of(period20));
 
         ContractLine line = ContractLine.builder()
                 .id(lineId).tenantId(TENANT_A).contractId(contractId).lineNo(1)
                 .status(ContractLineStatus.ACTIVE).build();
         when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, contractId)).thenReturn(List.of(line));
+        RenewalPolicyRecord explicitAccountSame = RenewalPolicyRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.ACCOUNT)
+                .scopeRef(ACCOUNT_1).policyVersion(1).mode("SAME")
+                .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
         when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
-                eq(TENANT_A), any(), any())).thenReturn(List.of());
+                TENANT_A, RenewalPolicyScopeKind.LINE, lineId)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.AGREEMENT, contractId)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.ACCOUNT, ACCOUNT_1)).thenReturn(List.of(explicitAccountSame));
         when(renewalOpportunityRepository.saveAndFlush(any(RenewalOpportunity.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
@@ -229,7 +244,7 @@ class RenewalOpportunityServiceTest {
         assertThat(created.upliftMode()).isEqualTo("SAME");
         assertThat(created.upliftPercentPoints()).isEqualByComparingTo("0.0000");
         assertThat(created.upliftBasis()).isEqualTo("CONTRACTED_NET");
-        assertThat(created.upliftPrecedenceLevel()).isEqualTo("DEFAULT");
+        assertThat(created.upliftPrecedenceLevel()).isEqualTo("ACCOUNT");
 
         ArgumentCaptor<RenewalOpportunityCreatedPayload> payloadCaptor =
                 ArgumentCaptor.forClass(RenewalOpportunityCreatedPayload.class);
@@ -346,11 +361,22 @@ class RenewalOpportunityServiceTest {
         when(subscriptionRepository.findByTenantIdAndContractIdAndStatusAndDeletedFalse(
                 TENANT_A, contractId, SubscriptionStatus.ACTIVE))
                 .thenReturn(List.of(sub));
+        SubscriptionRatePeriod period30 = SubscriptionRatePeriod.builder()
+                .subscriptionId(30L).acceptedLineUuid("line-30").sequence(1)
+                .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
+                .netUnitPrice(new BigDecimal("500.0000")).quantity(new BigDecimal("10"))
+                .billingFrequency("MONTHLY").annualRunRate(new BigDecimal("60000.00")).retired(false).build();
         when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(30L))
-                .thenReturn(List.of());
+                .thenReturn(List.of(period30));
         when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, contractId)).thenReturn(List.of());
+        RenewalPolicyRecord accountSame = RenewalPolicyRecord.builder()
+                .id(UUID.randomUUID()).tenantId(TENANT_A).scopeKind(RenewalPolicyScopeKind.ACCOUNT)
+                .scopeRef(ACCOUNT_1).policyVersion(1).mode("SAME")
+                .status(RenewalPolicyRecord.STATUS_ACTIVE).createdBy("admin").build();
         when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
-                eq(TENANT_A), any(), any())).thenReturn(List.of());
+                TENANT_A, RenewalPolicyScopeKind.AGREEMENT, contractId)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                TENANT_A, RenewalPolicyScopeKind.ACCOUNT, ACCOUNT_1)).thenReturn(List.of(accountSame));
 
         List<RenewalCandidateDto> candidates = service.getRenewalCandidates(TENANT_A, windowStart, windowEnd);
         assertThat(candidates).hasSize(1);
@@ -423,11 +449,13 @@ class RenewalOpportunityServiceTest {
         SubscriptionRatePeriod p1 = SubscriptionRatePeriod.builder()
                 .subscriptionId(40L).acceptedLineUuid("acc-line-1").sequence(1)
                 .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
-                .annualRunRate(new BigDecimal("100.00")).retired(false).build();
+                .netUnitPrice(new BigDecimal("100.0000")).quantity(BigDecimal.ONE)
+                .billingFrequency("ANNUAL").annualRunRate(new BigDecimal("100.00")).retired(false).build();
         SubscriptionRatePeriod p2 = SubscriptionRatePeriod.builder()
                 .subscriptionId(40L).acceptedLineUuid("acc-line-2").sequence(1)
                 .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
-                .annualRunRate(new BigDecimal("100.00")).retired(false).build();
+                .netUnitPrice(new BigDecimal("100.0000")).quantity(BigDecimal.ONE)
+                .billingFrequency("ANNUAL").annualRunRate(new BigDecimal("100.00")).retired(false).build();
         when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(40L))
                 .thenReturn(List.of(p1, p2));
 
@@ -500,8 +528,13 @@ class RenewalOpportunityServiceTest {
         when(subscriptionRepository.findByTenantIdAndContractIdAndStatusAndDeletedFalse(
                 TENANT_A, contractId, SubscriptionStatus.ACTIVE))
                 .thenReturn(List.of(sub));
+        SubscriptionRatePeriod period77 = SubscriptionRatePeriod.builder()
+                .subscriptionId(77L).acceptedLineUuid("line-77").sequence(1)
+                .startDate(LocalDate.of(2026, 4, 1)).endDate(LocalDate.of(2027, 3, 31))
+                .netUnitPrice(new BigDecimal("100.0000")).quantity(BigDecimal.ONE)
+                .billingFrequency("ANNUAL").annualRunRate(new BigDecimal("100.00")).retired(false).build();
         when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(77L))
-                .thenReturn(List.of());
+                .thenReturn(List.of(period77));
 
         ContractLine line = ContractLine.builder()
                 .id(lineId).tenantId(TENANT_A).contractId(contractId).lineNo(1)
@@ -557,6 +590,52 @@ class RenewalOpportunityServiceTest {
         assertThat(repeat.created()).isFalse();
         assertThat(repeat.upliftedArr()).isEqualByComparingTo("105.00");
         verify(eventPort, times(1)).publishCreated(any());
+    }
+
+    @Test
+    void failsClosedWhenRenewalPolicyOrExitRateEvidenceIsMissing() throws Exception {
+        UUID contractId = UUID.randomUUID();
+        ContractHeader contract = contract(contractId, "C-MISSING", LocalDate.of(2026, 4, 1), LocalDate.of(2027, 3, 31));
+        when(contractHeaderRepository.findByIdAndTenantIdForUpdate(contractId, TENANT_A))
+                .thenReturn(Optional.of(contract));
+        when(renewalOpportunityRepository.findByTenantIdAndContractIdAndCurrentEndDateAndStatus(
+                TENANT_A, contractId, LocalDate.of(2027, 3, 31), RenewalOpportunityStatus.OPEN))
+                .thenReturn(Optional.empty());
+        when(amendmentDocumentRepository.existsOpenDocument(
+                TENANT_A, contractId, DocumentKind.RENEWAL, RenewalOpportunityService.TERMINAL_RENEWAL_DOC_STATUSES, NOW))
+                .thenReturn(false);
+
+        Subscription sub = subscription(88L, contractId, "CUST-MISS", "USD", new BigDecimal("1000.00"));
+        when(subscriptionRepository.findByTenantIdAndContractIdAndStatusAndDeletedFalse(
+                TENANT_A, contractId, SubscriptionStatus.ACTIVE))
+                .thenReturn(List.of(sub));
+        when(contractLineRepository.findByTenantIdAndContractId(TENANT_A, contractId)).thenReturn(List.of());
+        when(renewalPolicyRecordRepository.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
+                eq(TENANT_A), any(), any())).thenReturn(List.of());
+
+        // 1. Missing exit rate period -> 422 UNRESOLVED_BASIS (never fabricates ARR as unit price!)
+        when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(88L))
+                .thenReturn(List.of());
+        assertThatThrownBy(() -> service.createRenewalOpportunity(TENANT_A, "actor", contractId, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_BASIS");
+                });
+
+        // 2. Real exit rate period present, but NO policy on any rung -> 422 UNRESOLVED_RENEWAL_MODE (never defaults to SAME!)
+        SubscriptionRatePeriod period88 = SubscriptionRatePeriod.builder()
+                .subscriptionId(88L).acceptedLineUuid("line-88").sequence(1)
+                .startDate(LocalDate.of(2026, 4, 1)).endDate(LocalDate.of(2027, 3, 31))
+                .netUnitPrice(new BigDecimal("100.0000")).quantity(new BigDecimal("10"))
+                .billingFrequency("ANNUAL").annualRunRate(new BigDecimal("1000.00")).retired(false).build();
+        when(ratePeriodRepository.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(88L))
+                .thenReturn(List.of(period88));
+        assertThatThrownBy(() -> service.createRenewalOpportunity(TENANT_A, "actor", contractId, null))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNRESOLVED_RENEWAL_MODE");
+                });
+        verify(eventPort, never()).publishCreated(any());
     }
 
     private static ContractHeader contract(UUID id, String number, LocalDate start, LocalDate end) {

@@ -7,6 +7,8 @@ import java.util.UUID;
  * (same 404 for unknown and foreign-tenant order ids).
  */
 public class LicenceDeterminationNotFoundException extends RuntimeException {
+    @java.io.Serial
+    private static final long serialVersionUID = 2469558624440556169L;
 
     private final UUID orderId;
 

@@ -1,5 +1,6 @@
 package com.opencrm.contract.usage.persistence;
 
+import com.opencrm.contract.usage.rating.UsagePeriodRateCalculator;
 import com.opencrm.contract.usage.rating.UsageTierModel;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -64,7 +65,7 @@ public class RatedUsagePeriod {
     @Column(name = "excluded_late_count", nullable = false, updatable = false)
     private int excludedLateCount;
 
-    @Column(name = "rated_amount", nullable = false, updatable = false, precision = 19, scale = 2)
+    @Column(name = "rated_amount", nullable = false, updatable = false, precision = 21, scale = 4)
     private BigDecimal ratedAmount;
 
     @Column(name = "effective_unit_rate", nullable = false, updatable = false, precision = 19, scale = 4)
@@ -82,6 +83,10 @@ public class RatedUsagePeriod {
 
     @Column(name = "rate_schedule_version", nullable = false, updatable = false)
     private int rateScheduleVersion;
+
+    @Column(name = "rounding_policy_version", nullable = false, updatable = false, length = 16)
+    @Builder.Default
+    private String roundingPolicyVersion = UsagePeriodRateCalculator.DEFAULT_ROUNDING_POLICY_VERSION;
 
     @Column(name = "frozen", nullable = false)
     @Builder.Default

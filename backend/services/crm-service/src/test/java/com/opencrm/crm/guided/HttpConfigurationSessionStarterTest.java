@@ -78,7 +78,7 @@ class HttpConfigurationSessionStarterTest {
                 Map.entry("edition", "enterprise"),
                 Map.entry("support", "premium"));
         assertThat(starter.recordedIntents()).singleElement()
-                .extracting(RecordedSessionIntent::productId)
+                .extracting(recordedSessionIntent -> recordedSessionIntent.productId())
                 .isEqualTo("prod-governed-suite");
         server.verify();
     }

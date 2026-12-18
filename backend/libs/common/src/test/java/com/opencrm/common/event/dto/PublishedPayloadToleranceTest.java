@@ -39,7 +39,7 @@ class PublishedPayloadToleranceTest {
     static Stream<Class<?>> payloadTypes() {
         Set<Class<?>> types = new LinkedHashSet<>();
         EventContractRegistry.all().stream()
-                .map(EventContractRegistry.EventContract::payloadClass)
+                .map(eventContract -> eventContract.payloadClass())
                 .filter(type -> type != null)
                 .forEach(root -> types.addAll(reachableTypes(root)));
         return types.stream();

@@ -24,7 +24,6 @@ Follow **`jenkins-jcasc-multibranch`** — includes mandatory Context7 Jenkins d
 1. JCasC multibranch job definition (GitHub/Git SCM as appropriate).
 2. Credential guidance: scan vs checkout tokens.
 3. Webhook or “Scan Repository Now” runbook snippet for README.
-4. Note to disable conflicting `opencrm-cpq-ci` seed when multibranch is primary.
 
 ## Handoffs
 

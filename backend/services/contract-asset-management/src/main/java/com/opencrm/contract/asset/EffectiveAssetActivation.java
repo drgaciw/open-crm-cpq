@@ -39,7 +39,7 @@ public class EffectiveAssetActivation {
                and s.status = 'ACTIVE' and l.status = 'ACTIVE' and c.status = 'ACTIVE' and not s.is_deleted
                and btrim(s.customer_id) <> '' and btrim(l.product_external_id) <> '' and l.quantity > 0
             """;
-    private static final RowMapper<Receipt> RECEIPT = (row, index) -> new Receipt(
+    private static final RowMapper<Receipt> RECEIPT = (row, _) -> new Receipt(
             row.getObject("activation_id", UUID.class), row.getObject("activated_on", LocalDate.class),
             Evidence.read(row));
 
@@ -144,7 +144,7 @@ public class EffectiveAssetActivation {
         }
 
         String entitlementId = entitlements.findEntitlementId(saved.tenantId(), saved.lineId().toString())
-                .map(String::strip)
+                .map(text -> text.strip())
                 .filter(value -> !value.isEmpty())
                 .orElse(null);
 
@@ -187,7 +187,7 @@ public class EffectiveAssetActivation {
         List<String> resolvable = new ArrayList<>();
         for (String lineId : missingLines) {
             if (entitlements.findEntitlementId(lineId)
-                    .map(String::strip)
+                    .map(text -> text.strip())
                     .filter(value -> !value.isEmpty())
                     .isPresent()) {
                 resolvable.add(lineId);
@@ -212,7 +212,7 @@ public class EffectiveAssetActivation {
 
     private Optional<Evidence> evidence(long subscriptionId, UUID lineId, LocalDate activatedOn, boolean lock) {
         String statement = lock ? ACTIVATION_EVIDENCE + " for no key update of s, l, c" : ACTIVATION_EVIDENCE;
-        return jdbc.query(statement, (row, index) -> Evidence.read(row), activatedOn, subscriptionId, lineId)
+        return jdbc.query(statement, (row, _) -> Evidence.read(row), activatedOn, subscriptionId, lineId)
                 .stream().filter(evidence -> !evidence.end().isBefore(evidence.start())).findFirst();
     }
 

@@ -108,7 +108,7 @@ class ErpSyncJobTest {
     @DisplayName("an older ERP completion cannot discard a commercial mutation queued during its external call")
     void preservesMutationQueuedDuringOlderSync() {
         subscription.setStatus(SubscriptionStatus.ACTIVE);
-        when(erpAdapter.syncToErp(subscription)).thenAnswer(invocation -> {
+        when(erpAdapter.syncToErp(subscription)).thenAnswer(_ -> {
             // Simulate a separately committed accepted mutation while this ERP call is outside a transaction.
             subscription.setErpSyncStatus(ErpSyncStatus.QUEUED);
             return "ERP-OLD-REVISION";
@@ -124,7 +124,7 @@ class ErpSyncJobTest {
 
     @Test
     void olderCompletionCannotFinishAnotherClaimAtTheSameRevision() {
-        when(erpAdapter.syncToErp(subscription)).thenAnswer(invocation -> {
+        when(erpAdapter.syncToErp(subscription)).thenAnswer(_ -> {
             subscription.setErpSyncClaimToken("another-replica-claim");
             return "ERP-OLD-CLAIM";
         });
@@ -138,7 +138,7 @@ class ErpSyncJobTest {
 
     @Test
     void olderCompletionCannotSyncANewerCommercialRevision() {
-        when(erpAdapter.syncToErp(subscription)).thenAnswer(invocation -> {
+        when(erpAdapter.syncToErp(subscription)).thenAnswer(_ -> {
             subscription.setCommercialRevision(1L);
             return "ERP-OLD-REVISION";
         });
@@ -152,7 +152,7 @@ class ErpSyncJobTest {
 
     @Test
     void claimLostBeforeSnapshotReadMakesNoExternalCall() {
-        when(repository.findById(5L)).thenAnswer(invocation -> {
+        when(repository.findById(5L)).thenAnswer(_ -> {
             subscription.setErpSyncStatus(ErpSyncStatus.QUEUED);
             subscription.setErpSyncClaimToken(null);
             return Optional.of(subscription);

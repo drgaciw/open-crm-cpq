@@ -90,13 +90,13 @@ public class CoTermPolicyService {
             switch (resolvedMode) {
                 case LATEST_END -> {
                     resolvedEnd = agreements.stream()
-                            .map(CandidateAgreementInput::currentEndDate)
+                            .map(candidateAgreementInput -> candidateAgreementInput.currentEndDate())
                             .max(Comparator.naturalOrder())
                             .orElseThrow();
                 }
                 case EARLIEST_END -> {
                     resolvedEnd = agreements.stream()
-                            .map(CandidateAgreementInput::currentEndDate)
+                            .map(candidateAgreementInput -> candidateAgreementInput.currentEndDate())
                             .min(Comparator.naturalOrder())
                             .orElseThrow();
                 }
@@ -149,7 +149,7 @@ public class CoTermPolicyService {
                     throw new BusinessException("Each line requires agreementId and currentEndDate",
                             HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
                 }
-                if (!Boolean.TRUE.equals(line.includedInChange()) || resolvedMode == CoTermMode.NONE) {
+                if (!Boolean.TRUE.equals(line.includedInChange()) || resolvedEnd == null) {
                     // A3: only lines in the change move; unchanged lines stay on their existing end date
                     lineOutcomes.add(new CoTermLineOutcome(
                             line.lineRef(),

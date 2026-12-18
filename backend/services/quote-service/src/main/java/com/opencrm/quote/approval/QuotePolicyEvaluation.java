@@ -11,6 +11,6 @@ public interface QuotePolicyEvaluation {
     QuotePolicyVerdict evaluate(Quote quote);
 
     static QuotePolicyEvaluation notConfigured() {
-        return quote -> QuotePolicyVerdict.notConfigured();
+        return _ -> QuotePolicyVerdict.notConfigured();
     }
 }

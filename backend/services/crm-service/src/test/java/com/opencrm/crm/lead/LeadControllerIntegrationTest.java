@@ -4,7 +4,6 @@ import tools.jackson.databind.ObjectMapper;
 import com.opencrm.crm.BaseIntegrationTest;
 import com.opencrm.crm.contact.Contact;
 import com.opencrm.crm.contact.ContactRepository;
-import com.opencrm.crm.deal.DealRepository;
 import com.opencrm.crm.organization.Organization;
 import com.opencrm.crm.organization.OrganizationRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,9 +44,6 @@ class LeadControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private DealRepository dealRepository;
 
     private Long testContactId;
     private Long testOrganizationId;
@@ -112,7 +108,7 @@ class LeadControllerIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/leads")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").exists());
     }
@@ -128,7 +124,7 @@ class LeadControllerIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/leads")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.success").value(false));
     }
 
@@ -461,7 +457,7 @@ class LeadControllerIntegrationTest extends BaseIntegrationTest {
         MvcResult result2 = mockMvc.perform(post("/api/v1/leads")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request2))).andReturn();
-        MvcResult result3 = mockMvc.perform(post("/api/v1/leads")
+        mockMvc.perform(post("/api/v1/leads")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request3))).andReturn();
 

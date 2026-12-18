@@ -85,7 +85,7 @@ class AgentLedgerServiceTest {
         Audit audit=service.audit("tenant",id,"REVIEWED","user");
         verify(repo).append("tenant",audit);
         assertThat(Audit.class.isRecord()).isTrue(); assertThat(Action.class.isRecord()).isTrue();
-        assertThat(Arrays.stream(AgentLedgerRepository.class.getDeclaredMethods()).map(java.lang.reflect.Method::getName))
+        assertThat(Arrays.stream(AgentLedgerRepository.class.getDeclaredMethods()).map(method -> method.getName()))
                 .doesNotContain("delete","updateAction","updateAudit");
     }
     @Test void foreignTenantCannotReadOrAppend() {

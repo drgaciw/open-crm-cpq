@@ -20,7 +20,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -45,7 +45,7 @@ class OrderedAssetHistoryReplayIntegrationTest {
     private static final LocalDate END = LocalDate.of(2030, 12, 31);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -68,7 +68,7 @@ class OrderedAssetHistoryReplayIntegrationTest {
         UUID future = amend(origin, START.plusMonths(2), "5", origin.customer());
         UUID first = amend(origin, START.plusMonths(1), "6", origin.customer());
         UUID second = amend(origin, START.plusMonths(1), "7", origin.customer());
-        UUID terminated = new TransactionTemplate(transactions).execute(status -> publisher.publishTerminated(
+        UUID terminated = new TransactionTemplate(transactions).execute(_ -> publisher.publishTerminated(
                 origin.asset(), new AssetTerminatedEvent(origin.asset().getUuid(), origin.customer(),
                 origin.asset().getContractLineId(), origin.asset().getSubscriptionId(), "product-replay", "TERMINATED",
                 START.plusMonths(3), UUID.randomUUID().toString(), "1"), null));
@@ -137,7 +137,7 @@ class OrderedAssetHistoryReplayIntegrationTest {
         Origin predecessor = origin(tenant, account);
         Origin successor = origin(tenant, account);
         LocalDate day = START.plusMonths(1);
-        UUID superseded = new TransactionTemplate(transactions).execute(status -> publisher.publishSuperseded(
+        UUID superseded = new TransactionTemplate(transactions).execute(_ -> publisher.publishSuperseded(
                 predecessor.asset(), new AssetSupersededEvent(predecessor.asset().getUuid(), predecessor.customer(),
                 successor.asset().getUuid(), predecessor.asset().getUuid(), "SUPERSEDED", day,
                 UUID.randomUUID().toString(), "1"), null));
@@ -243,14 +243,14 @@ class OrderedAssetHistoryReplayIntegrationTest {
     }
 
     private UUID terminate(Origin origin, LocalDate day) {
-        return new TransactionTemplate(transactions).execute(status -> publisher.publishTerminated(
+        return new TransactionTemplate(transactions).execute(_ -> publisher.publishTerminated(
                 origin.asset(), new AssetTerminatedEvent(origin.asset().getUuid(), origin.customer(),
                 origin.asset().getContractLineId(), origin.asset().getSubscriptionId(), "product-replay", "TERMINATED",
                 day, UUID.randomUUID().toString(), "1"), null));
     }
 
     private UUID supersede(Origin predecessor, Origin successor, LocalDate day) {
-        return new TransactionTemplate(transactions).execute(status -> publisher.publishSuperseded(
+        return new TransactionTemplate(transactions).execute(_ -> publisher.publishSuperseded(
                 predecessor.asset(), new AssetSupersededEvent(predecessor.asset().getUuid(), predecessor.customer(),
                 successor.asset().getUuid(), predecessor.asset().getUuid(), "SUPERSEDED", day,
                 UUID.randomUUID().toString(), "1"), null));
@@ -289,11 +289,11 @@ class OrderedAssetHistoryReplayIntegrationTest {
 
     private List<UUID> eventIds(Origin origin, LocalDate asOf) {
         return replay.historyThrough(origin.activation(), asOf).stream()
-                .map(OrderedAssetHistoryReplay.ReplayEvent::eventId).toList();
+                .map(replayEvent -> replayEvent.eventId()).toList();
     }
 
     private UUID amend(Origin origin, LocalDate day, String quantity, String customer) {
-        return new TransactionTemplate(transactions).execute(status -> publisher.publishAmended(origin.asset(),
+        return new TransactionTemplate(transactions).execute(_ -> publisher.publishAmended(origin.asset(),
                 new AssetAmendedEvent(origin.asset().getUuid(), customer, origin.asset().getContractLineId(),
                 origin.asset().getSubscriptionId(), null, "product-replay", new BigDecimal(quantity), "AMENDED",
                 START, END, day, UUID.randomUUID().toString(), "1"), null));
@@ -336,7 +336,7 @@ class OrderedAssetHistoryReplayIntegrationTest {
                 """, Long.class, UUID.randomUUID().toString(), "SUB-" + line, customer, quote,
                 start, end, tenant, account, contract, line);
         UUID activationId = UUID.randomUUID();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> activation.stage(subscription, line,
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> activation.stage(subscription, line,
                 activationId, start));
         assertThat(activation.applyNext(start)).isTrue();
         Asset asset = assets.findBySubscriptionIdAndContractLineIdAndDeletedFalse(subscription, line.toString()).orElseThrow();

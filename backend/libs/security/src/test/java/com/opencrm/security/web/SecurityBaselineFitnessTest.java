@@ -123,7 +123,7 @@ class SecurityBaselineFitnessTest {
     @Test
     @DisplayName("the scan sees every service")
     void scanSeesServices() {
-        assertThat(services).extracting(ServiceSources::name)
+        assertThat(services).extracting(serviceSources -> serviceSources.name())
                 .contains("quote-service", "pricebook-service", "configuration-engine", "ai-service", "gateway-service")
                 .hasSizeGreaterThanOrEqualTo(11);
         assertThat(services.stream().mapToInt(s -> s.javaFiles().size()).sum()).isGreaterThan(100);
@@ -515,7 +515,7 @@ class SecurityBaselineFitnessTest {
         List<String> missing = services.stream()
                 .filter(service -> !OWN_CHAIN_ALLOWLIST.containsKey(service.name()))
                 .filter(service -> !service.pom().contains("<artifactId>security</artifactId>"))
-                .map(ServiceSources::name)
+                .map(serviceSources -> serviceSources.name())
                 .toList();
         assertThat(missing).isEmpty();
     }

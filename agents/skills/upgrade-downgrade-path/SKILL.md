@@ -11,7 +11,7 @@ Use this skill when a customer needs to change their current product tier, and y
 
 - Generate upgrade paths from a current product to higher-tier alternatives
 - Analyze downgrade options with feature loss impact assessment
-- Calculate migration credits at 30% of remaining contract value via migration-credit.drl (salience 560)
+- When `hasPerpetualEntitlement` and `migrationProgramActive` are true, calculate migration credit as 30% of `perpetualBookValue` via migration-credit.drl (salience 560)
 - Provide total cost of ownership (TCO) comparison across paths
 
 ## Inputs
@@ -19,6 +19,7 @@ Use this skill when a customer needs to change their current product tier, and y
 - Current product ID
 - Customer external ID
 - Remaining contract term and value
+- `perpetualBookValue`, `hasPerpetualEntitlement`, and `migrationProgramActive` for migration-credit eligibility
 - Desired direction (upgrade or downgrade)
 - Feature requirements (optional)
 
@@ -27,7 +28,7 @@ Use this skill when a customer needs to change their current product tier, and y
 1. Retrieve the current product details and its position in the product hierarchy.
 2. Identify available upgrade or downgrade targets based on product family and compatibility.
 3. For each target, retrieve pricing via the pricing execution engine.
-4. Apply the migration-credit.drl rule (salience 560) to calculate the 30% migration credit on remaining contract value.
+4. Apply migration-credit.drl (salience 560) only when `hasPerpetualEntitlement` and `migrationProgramActive` are true, calculating `perpetualBookValue * 0.30`.
 5. Build a TCO comparison showing current cost, new cost, migration credit, and net impact over 1, 2, and 3 year horizons.
 6. For downgrades, identify features that will be lost and assess business impact.
 7. Return ranked path options with TCO analysis and migration credit details.
@@ -35,7 +36,7 @@ Use this skill when a customer needs to change their current product tier, and y
 ## Minimum Checks
 
 - Current product exists and has valid upgrade/downgrade targets
-- Migration credit is calculated at 30% of remaining contract value
+- Migration credit equals 30% of `perpetualBookValue` only when `hasPerpetualEntitlement` and `migrationProgramActive` are true
 - TCO analysis covers at least the next contract term
 - Downgrade paths include feature loss documentation
 - Pricing is validated through the pricing execution engine

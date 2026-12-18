@@ -19,7 +19,11 @@ final class ReleasePricing {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     static void require(boolean condition, String code) {
-        if (!condition) throw new BusinessException("Invalid release evidence", code);
+        if (!condition) throw invalidRelease(code);
+    }
+
+    static BusinessException invalidRelease(String code) {
+        return new BusinessException("Invalid release evidence", code);
     }
 
     static boolean named(String text) {
@@ -39,8 +43,9 @@ final class ReleasePricing {
     }
 
     static Price price(String tenant, Line line, Terms terms, LocalDate date, BigDecimal usage) {
-        require(terms != null && named(terms.procedure()) && named(terms.rulesVersion()) && terms.rules() != null,
-                "INCOMPLETE_EVIDENCE");
+        if (terms == null || !named(terms.procedure()) || !named(terms.rulesVersion()) || terms.rules() == null) {
+            throw invalidRelease("INCOMPLETE_EVIDENCE");
+        }
         int scale = switch (line.currency()) {
             case "JPY" -> 0;
             case "KWD" -> 3;
@@ -89,8 +94,9 @@ final class ReleasePricing {
             source = "LIST";
         } else {
             Fx fx = terms.fx();
-            require(fx != null && positive(fx.rate()) && positive(fx.foreignList()) && named(fx.version()),
-                    "MISSING_PRICE");
+            if (fx == null || !positive(fx.rate()) || !positive(fx.foreignList()) || !named(fx.version())) {
+                throw invalidRelease("MISSING_PRICE");
+            }
             require(fx.authorized() && fx.from() != null && fx.through() != null
                     && !date.isBefore(fx.from()) && !date.isAfter(fx.through()), "FX_NOT_COVERED");
             require(!fx.aged() || fx.agedExceptionApproved(), "FX_AGED");
@@ -129,7 +135,7 @@ final class ReleasePricing {
         for (var rule : rules) {
             require(rule != null && named(rule.id()) && ids.add(rule.id()), "INVALID_RULE");
         }
-        rules.sort(Comparator.comparingInt(Adjustment::priority).reversed().thenComparing(Adjustment::id));
+        rules.sort(Comparator.comparingInt((Adjustment adjustment) -> adjustment.priority()).reversed().thenComparing(adjustment -> adjustment.id()));
         var groups = new HashSet<String>();
         BigDecimal net = selected.base();
         for (var rule : rules) {

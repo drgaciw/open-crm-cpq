@@ -223,7 +223,7 @@ public class MigrationPhaseManifestService {
         }
         List<CoexistenceRow> rows = jdbcTemplate.query(
                 SQL_COEXISTENCE_LOOKUP,
-                (rs, rowNum) -> new CoexistenceRow(
+                (rs, _) -> new CoexistenceRow(
                         rs.getLong("id"),
                         rs.getObject("contract_id", UUID.class)),
                 subscriptionId,
@@ -239,7 +239,7 @@ public class MigrationPhaseManifestService {
     private List<EligibleSubscriptionRow> queryEligibleUnmigrated(UUID tenantId) {
         return jdbcTemplate.query(
                 SQL_ELIGIBLE_UNMIGRATED,
-                (rs, rowNum) -> new EligibleSubscriptionRow(
+                (rs, _) -> new EligibleSubscriptionRow(
                         rs.getLong("id"),
                         rs.getObject("end_date", LocalDate.class)),
                 tenantId);

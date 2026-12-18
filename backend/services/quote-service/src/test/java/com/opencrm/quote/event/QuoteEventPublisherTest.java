@@ -52,7 +52,7 @@ class QuoteEventPublisherTest {
                 .forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
         verify(redis, never()).convertAndSend(anyString(), anyString());
 
-        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        TransactionSynchronizationManager.getSynchronizations().forEach(transactionSynchronization -> transactionSynchronization.afterCommit());
         verify(redis).convertAndSend(eq(QuoteEventPublisher.QUOTE_ACCEPTED_CHANNEL), contains("\"quoteUuid\":\"uuid-1\""));
     }
 

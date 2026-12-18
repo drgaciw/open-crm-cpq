@@ -13,14 +13,14 @@ The Jev Playwright MCP UAT (DRG-753) found that the webapp has no Assets or Cont
   - `/contracts/:id`: contract detail from `GET /api/v1/subscriptions/{id}`, with its assets from `GET /api/v1/assets?subscriptionId=`.
   - `/assets`: the installed base from `GET /api/v1/assets`.
 - Sidebar links for Contracts and Assets.
-- Asset reads require `InstalledBase.Read` (see `docs/runbooks/asset-read-access.md`). In dev mode the API answers 403 to anonymous requests by design. The screens say so plainly instead of showing an error or an empty list.
+- JWT asset reads require `InstalledBase.Read`. In local dev mode, anonymous asset GETs use one server-configured development tenant (see [asset read access](../runbooks/asset-read-access.md)). The screens explain a genuine 403.
 
 ## Still held
 
 - Subscription lifecycle actions: activate (which syncs ERP), suspend and cancel. Renew is retired (DRG-543).
 - Amendments, asset history and supersede-chain views, and asset reports.
 - Any write to contract-asset-management from the browser.
-- Any change to asset access rules or a dev bypass for `InstalledBase.Read` (ADR-016).
+- Changes to asset access rules outside the local read exception above (ADR-016).
 
 ## How contracts appear in a local stack
 

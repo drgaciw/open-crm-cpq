@@ -1,12 +1,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  OnInit,
+  ElementRef,
   computed,
   inject,
   signal,
+  viewChildren,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -14,6 +16,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
 import { PageEvent } from '@angular/material/paginator';
 import {
+  DataTableCellDefDirective,
   DataTableComponent,
   EmptyStateComponent,
   ListViewComponent,
@@ -28,6 +31,11 @@ import {
 } from '@frontend/shared-models';
 import { RuleSetService } from '@frontend/cpq-pricing-data-access';
 import { RuleSetCreateDialogComponent } from '../rule-set-create-dialog/rule-set-create-dialog.component';
+import { RuleLibraryComponent } from '../rule-library/rule-library.component';
+import { ManagedPoliciesComponent } from '../managed/managed-policies.component';
+
+type RuleAdminTab = 'library' | 'sets' | 'managed';
+const TAB_ORDER: RuleAdminTab[] = ['library', 'sets', 'managed'];
 
 const STATUSES: RuleSetStatus[] = [
   'DRAFT',
@@ -46,12 +54,15 @@ interface RuleSetTableRow {
   engineType: string;
   version: string;
   effectiveDate: string;
+  counts: string;
 }
 
 @Component({
   selector: 'cpq-rule-set-list',
   standalone: true,
   imports: [
+    RouterLink,
+    DataTableCellDefDirective,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
@@ -60,9 +71,70 @@ interface RuleSetTableRow {
     PageHeaderComponent,
     DataTableComponent,
     EmptyStateComponent,
+    RuleLibraryComponent,
+    ManagedPoliciesComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div class="rule-admin">
+      <div
+        role="tablist"
+        aria-label="Pricing rules"
+        class="rule-tabs"
+        (keydown)="onTabKeydown($event)"
+      >
+        <button
+          #tabButton
+          type="button"
+          role="tab"
+          id="pricing-rules-tab-library"
+          aria-controls="pricing-rules-panel-library"
+          [attr.aria-selected]="tab() === 'library'"
+          [attr.tabindex]="tab() === 'library' ? 0 : -1"
+          (click)="selectTab('library')"
+        >
+          All pricing rules
+        </button>
+        <button
+          #tabButton
+          type="button"
+          role="tab"
+          id="pricing-rules-tab-sets"
+          aria-controls="pricing-rules-panel-sets"
+          [attr.aria-selected]="tab() === 'sets'"
+          [attr.tabindex]="tab() === 'sets' ? 0 : -1"
+          (click)="selectTab('sets')"
+        >
+          Rule sets
+        </button>
+        <button
+          #tabButton
+          type="button"
+          role="tab"
+          id="pricing-rules-tab-managed"
+          aria-controls="pricing-rules-panel-managed"
+          [attr.aria-selected]="tab() === 'managed'"
+          [attr.tabindex]="tab() === 'managed' ? 0 : -1"
+          (click)="selectTab('managed')"
+        >
+          Managed policies
+        </button>
+      </div>
+
+      @if (tab() === 'library') {
+        <div
+          role="tabpanel"
+          id="pricing-rules-panel-library"
+          aria-labelledby="pricing-rules-tab-library"
+        >
+          <cpq-rule-library />
+        </div>
+      } @else if (tab() === 'sets') {
+        <div
+          role="tabpanel"
+          id="pricing-rules-panel-sets"
+          aria-labelledby="pricing-rules-tab-sets"
+        >
     <app-list-view object="rule-set" tone="info" icon="rule" [meta]="listMeta()">
       <app-page-header
         listViewHeader
@@ -128,12 +200,50 @@ interface RuleSetTableRow {
           [pagination]="pagination()"
           (pageChange)="onPageChange($event)"
           (rowClick)="onRowClick($event)"
-        />
+        >
+          <ng-template appDataTableCell="counts" let-row>
+            <a [routerLink]="['/rule-sets']" [queryParams]="{ ruleSetId: row.id }"
+              [attr.aria-label]="'View rules in ' + row.name + ' · ' + row.counts"
+              (keydown)="$event.stopPropagation()"
+              (click)="$event.stopPropagation()">{{ row.counts }}</a>
+          </ng-template>
+        </app-data-table>
       }
     </app-list-view>
+        </div>
+      } @else {
+        <div
+          role="tabpanel"
+          id="pricing-rules-panel-managed"
+          aria-labelledby="pricing-rules-tab-managed"
+        >
+          <cpq-managed-policies />
+        </div>
+      }
+    </div>
   `,
   styles: [
     `
+      .rule-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 12px;
+      }
+
+      .rule-tabs [role='tab'] {
+        border: 1px solid #d8dde6;
+        background: #fff;
+        border-radius: 999px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+
+      .rule-tabs [role='tab'][aria-selected='true'] {
+        background: #eef4ff;
+        border-color: #1b96ff;
+      }
+
       .list-filters {
         display: flex;
         flex-wrap: wrap;
@@ -171,7 +281,7 @@ interface RuleSetTableRow {
     `,
   ],
 })
-export class RuleSetListComponent implements OnInit {
+export class RuleSetListComponent {
   readonly service = inject(RuleSetService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -181,6 +291,7 @@ export class RuleSetListComponent implements OnInit {
 
   readonly columns: TableColumn[] = [
     { key: 'name', header: 'Name', sortable: true },
+    { key: 'counts', header: 'Rules in set', sortable: false },
     { key: 'status', header: 'Status', sortable: true },
     { key: 'engineType', header: 'Engine', sortable: true },
     { key: 'version', header: 'Version', sortable: true },
@@ -188,6 +299,8 @@ export class RuleSetListComponent implements OnInit {
   ];
 
   readonly statusFilter = signal<RuleSetStatus | ''>('');
+  readonly tab = signal<RuleAdminTab>('library');
+  private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
 
   protected readonly listErrorDismissed = signal(false);
 
@@ -210,8 +323,54 @@ export class RuleSetListComponent implements OnInit {
     ),
   );
 
-  ngOnInit(): void {
-    this.reload();
+  constructor() {
+    inject(ActivatedRoute).queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const tab = params.get('tab');
+      this.showTab(tab === 'sets' || tab === 'managed' ? tab : 'library');
+    });
+  }
+
+  selectTab(next: RuleAdminTab): void {
+    if (next === this.tab()) return;
+    this.showTab(next);
+    void this.router.navigate(['/rule-sets'], {
+      queryParams: next === 'library' ? {} : { tab: next },
+      replaceUrl: true,
+    });
+  }
+
+  private showTab(next: RuleAdminTab): void {
+    if (next === this.tab()) return;
+    this.tab.set(next);
+    if (next === 'sets') {
+      this.reload();
+    }
+  }
+
+  onTabKeydown(event: KeyboardEvent): void {
+    const index = TAB_ORDER.indexOf(this.tab());
+    let nextIndex = index;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (index + 1) % TAB_ORDER.length;
+        break;
+      case 'ArrowLeft':
+        nextIndex = (index - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = TAB_ORDER.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.selectTab(TAB_ORDER[nextIndex]);
+    queueMicrotask(() => {
+      this.tabButtons()[nextIndex]?.nativeElement.focus();
+    });
   }
 
   hasActiveFilters(): boolean {
@@ -269,6 +428,8 @@ export class RuleSetListComponent implements OnInit {
     return {
       id: r.id,
       name: r.name,
+      counts: r.rulesInSet == null ? 'View rules' :
+        `${r.rulesInSet} total · ${r.activeRulesInSet ?? '—'} active · ${r.readyRulesInSet ?? '—'} ready`,
       status: RULE_SET_STATUS_LABELS[r.status] ?? r.status,
       engineType: r.engineType ?? 'DROOLS',
       version:

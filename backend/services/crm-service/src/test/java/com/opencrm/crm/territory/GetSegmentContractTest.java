@@ -127,7 +127,7 @@ class GetSegmentContractTest {
         assertThat(data.get("segment").isNull()).isTrue();
         assertThat(data.get("territory").isNull()).isTrue();
         assertThat(data.get("ruleId").isNull()).isTrue();
-        assertThat(data.get("organizationId").asText()).isEqualTo(ACCOUNT);
+        assertThat(data.get("organizationId").asString()).isEqualTo(ACCOUNT);
     }
 
     @Test

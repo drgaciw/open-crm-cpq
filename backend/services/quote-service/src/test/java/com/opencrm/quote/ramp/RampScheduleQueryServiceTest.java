@@ -100,8 +100,8 @@ class RampScheduleQueryServiceTest {
         when(quoteRepository.findByIdAndDeletedFalse(7L)).thenReturn(Optional.of(quote()));
 
         RampScheduleDto result = service.expand(7L, request(14, 1));
-        assertThat(result.getSteps()).extracting(RampStepDto::getMonths).containsExactly(12, 2);
-        assertThat(result.getSteps()).extracting(RampStepDto::getStartMonth).containsExactly(1, 13);
+        assertThat(result.getSteps()).extracting(rampStep -> rampStep.getMonths()).containsExactly(12, 2);
+        assertThat(result.getSteps()).extracting(rampStep -> rampStep.getStartMonth()).containsExactly(1, 13);
 
         verify(quoteRepository, never()).save(org.mockito.ArgumentMatchers.any());
     }
@@ -150,7 +150,7 @@ class RampScheduleQueryServiceTest {
                 .containsExactly("42.8000", "45.7960", "49.0017", "52.4318", "56.1020");
         assertThat(second.getSteps()).extracting(step -> step.getUnitPrice().toPlainString())
                 .containsExactly("42.8000", "45.7960", "49.0017", "52.4318", "56.1020");
-        assertThat(first.getSteps()).extracting(RampStepDto::getStartMonth).containsExactly(1, 13, 25, 37, 49);
+        assertThat(first.getSteps()).extracting(rampStep -> rampStep.getStartMonth()).containsExactly(1, 13, 25, 37, 49);
         verify(quoteRepository, never()).save(org.mockito.ArgumentMatchers.any());
         verify(quoteRepository, never()).flush();
         verify(quoteRepository, never()).saveAndFlush(org.mockito.ArgumentMatchers.any());

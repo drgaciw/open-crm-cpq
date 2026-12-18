@@ -5,7 +5,6 @@ import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.CatalogPublishedEvent;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -208,7 +207,7 @@ public class CatalogPublishService {
 
     private static String currentActorId() {
         return SecurityUtils.getCurrentUser()
-                .map(UserContext::getUserId)
+                .map(user -> user.getUserId())
                 .filter(value -> value != null && !value.isBlank())
                 .orElse(null);
     }

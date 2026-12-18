@@ -55,11 +55,11 @@ public final class EvaluationHarness {
     public Report run(TaskProfile profile, CatalogSnapshot catalog, List<Endpoint> candidates,
                       List<Fixture> fixtures, Settings settings, CandidateExecutor executor,
                       JevDecisionAdapter evaluator, EvaluationBudget budget) {
-        if (fixtures.isEmpty() || fixtures.stream().noneMatch(Fixture::heldOut)
-                || fixtures.stream().noneMatch(f -> !f.heldOut()) || fixtures.stream().noneMatch(Fixture::capabilityProbe)
-                || fixtures.stream().map(Fixture::id).distinct().count() != fixtures.size()
+        if (fixtures.isEmpty() || fixtures.stream().noneMatch(item -> item.heldOut())
+                || fixtures.stream().noneMatch(f -> !f.heldOut()) || fixtures.stream().noneMatch(item -> item.capabilityProbe())
+                || fixtures.stream().map(item -> item.id()).distinct().count() != fixtures.size()
                 || (long) fixtures.size() * settings.repetitions() < profile.minSamples()
-                || candidates.stream().map(Endpoint::key).distinct().count() != candidates.size()
+                || candidates.stream().map(endpoint -> endpoint.key()).distinct().count() != candidates.size()
                 || candidates.stream().anyMatch(c -> !catalog.endpoints().contains(c)))
             throw new IllegalArgumentException("Insufficient, duplicated, or unbound benchmark coverage");
         for (Fixture fixture : fixtures) parse(fixture.expectedJson());
@@ -120,12 +120,12 @@ public final class EvaluationHarness {
             } catch (Exception ex) {
                 reason = "EVALUATOR_UNAVAILABLE_OR_INVALID"; complete = false;
             }
-            int successes = (int) samples.stream().filter(Sample::passed).count();
+            int successes = (int) samples.stream().filter(item -> item.passed()).count();
             BigDecimal quality = samples.isEmpty() ? BigDecimal.ZERO :
                     BigDecimal.valueOf(successes).divide(BigDecimal.valueOf(samples.size()), 10, RoundingMode.HALF_UP);
-            long[] latencies = samples.stream().mapToLong(Sample::latencyMillis).sorted().toArray();
+            long[] latencies = samples.stream().mapToLong(item -> item.latencyMillis()).sorted().toArray();
             long p95 = latencies.length == 0 ? 0 : latencies[(int) Math.ceil(latencies.length * 0.95) - 1];
-            boolean probes = fixtures.stream().filter(Fixture::capabilityProbe).allMatch(f ->
+            boolean probes = fixtures.stream().filter(item -> item.capabilityProbe()).allMatch(f ->
                     samples.stream().filter(s -> s.fixtureId().equals(f.id()) && s.passed()).count() == settings.repetitions());
             EvaluationEvidence result = new EvaluationEvidence(endpoint.key(), profile.id(), profile.version(), catalog.version(),
                     settings.benchmarkVersion(), samples.size(), successes, budget.spent().subtract(before), quality, p95,

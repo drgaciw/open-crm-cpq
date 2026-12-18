@@ -220,12 +220,12 @@ class QuoteLineItemServiceRampTest {
                 1L,
                 request(RampScheduleDto.builder().escalator(escalator()).build()));
         QuoteLineItem persisted = saved();
-        assertThat(persisted.getRampSteps()).extracting(QuoteRampStep::getStartMonth).containsExactly(1, 13);
-        assertThat(persisted.getRampSteps()).extracting(QuoteRampStep::getMonths).containsExactly(12, 2);
+        assertThat(persisted.getRampSteps()).extracting(quoteRampStep -> quoteRampStep.getStartMonth()).containsExactly(1, 13);
+        assertThat(persisted.getRampSteps()).extracting(quoteRampStep -> quoteRampStep.getMonths()).containsExactly(12, 2);
         assertThat(persisted.getRampSteps()).extracting(row -> row.getUnitPrice().toPlainString())
                 .containsExactly("40.0000", "42.0000");
-        assertThat(persisted.getRampSteps().stream().mapToInt(QuoteRampStep::getMonths).sum()).isEqualTo(14);
-        assertThat(dto.getSchedule().getSteps()).extracting(RampStepDto::getMonths).containsExactly(12, 2);
+        assertThat(persisted.getRampSteps().stream().mapToInt(quoteRampStep -> quoteRampStep.getMonths()).sum()).isEqualTo(14);
+        assertThat(dto.getSchedule().getSteps()).extracting(rampStep -> rampStep.getMonths()).containsExactly(12, 2);
     }
 
     @Test

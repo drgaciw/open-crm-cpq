@@ -10,7 +10,6 @@ import com.opencrm.pricing.integration.pricebook.ProductEntryResolveDto;
 import com.opencrm.pricing.integration.pricebook.ResolveBatchResponse;
 import com.opencrm.pricing.product.PricingProductRepository;
 import com.opencrm.pricing.rule.RuleRepository;
-import com.opencrm.pricing.ruleset.RuleSet;
 import com.opencrm.pricing.ruleset.RuleSetRepository;
 import com.opencrm.pricing.customer.CustomerRegion;
 import com.opencrm.pricing.waterfall.*;
@@ -24,7 +23,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -256,7 +254,7 @@ class PricingExecutionServiceTest {
         assertEquals(3, response.getFailedRequests());
         List<PricingResult> results = response.getResults();
         assertEquals(List.of(true, false, false, false, true),
-                results.stream().map(PricingResult::isSuccess).toList());
+                results.stream().map(pricingResult -> pricingResult.isSuccess()).toList());
         assertEquals("RESOURCE_NOT_FOUND: Customer with external ID: CUST-MISSING", results.get(1).getErrorMessage());
         assertEquals("INVALID_CONTEXT: Pricing context cannot be null", results.get(2).getErrorMessage());
         assertEquals("PRICING_EXECUTION_ERROR: An unexpected error occurred during pricing calculation",

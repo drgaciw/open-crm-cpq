@@ -26,7 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -38,11 +38,14 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class CatalogVersionMigrationIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig()
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig()
                     .withMemory(256L * 1024 * 1024)
                     .withMemorySwap(256L * 1024 * 1024)
                     .withNanoCPUs(1_000_000_000L));
+    }
 
     @BeforeEach
     void cleanSchema() {
@@ -178,11 +181,11 @@ class CatalogVersionMigrationIntegrationTest {
             if (!start.await(20, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("timed out waiting for concurrent start");
             }
-            Integer next = tx.execute(status -> {
+            Integer next = tx.execute(_ -> {
                 // Same SQL + RowCallbackHandler as CatalogPublishLock.lock (Spring JDBC, not Spring Data).
                 jdbc.query(
                         "SELECT pg_advisory_xact_lock(hashtext(CAST(? AS text)))",
-                        rs -> null,
+                        _ -> null,
                         tenantId);
                 Integer max = jdbc.queryForObject(
                         "SELECT COALESCE(MAX(version_number), 0) FROM product.catalog_versions "

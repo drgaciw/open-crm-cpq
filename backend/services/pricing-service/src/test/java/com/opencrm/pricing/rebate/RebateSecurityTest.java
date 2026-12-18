@@ -109,7 +109,8 @@ class RebateSecurityTest {
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
-        reset(programRepository, accrualRepository);
+        reset(programRepository);
+        reset(accrualRepository);
     }
 
     @Test

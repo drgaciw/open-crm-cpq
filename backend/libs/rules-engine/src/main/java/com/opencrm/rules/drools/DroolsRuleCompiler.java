@@ -25,8 +25,8 @@ public class DroolsRuleCompiler {
      * Compile multiple rule definitions into a KieBase.
      */
     public KieBase compileRules(List<RuleDefinition> rules) {
-        log.debug("Compiling {} rules", rules == null ? 0 : rules.size());
         requireContent(rules);
+        log.debug("Compiling {} rules", rules.size());
         DroolsCompilationResult result = KieFileSystemCompiler.compile(toResources(rules));
         if (!result.isValid()) {
             log.error("Failed to build KieBase: {}", result.joinedErrors());

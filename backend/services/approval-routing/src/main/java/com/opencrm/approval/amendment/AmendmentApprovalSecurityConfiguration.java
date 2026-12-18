@@ -35,14 +35,14 @@ class AmendmentApprovalSecurityConfiguration {
                 .requestMatchers(HttpMethod.POST,
                         AmendmentApprovalController.PATH + "/evaluate-and-submit",
                         AmendmentApprovalController.PATH + "/supersede-pending")
-                .access((authentication, context) -> new AuthorizationDecision(submitters.permits(authentication.get())))
+                .access((authentication, _) -> new AuthorizationDecision(submitters.permits(authentication.get())))
                 .requestMatchers(HttpMethod.POST,
                         AmendmentApprovalController.PATH + "/*/approve",
                         AmendmentApprovalController.PATH + "/*/reject")
-                .access((authentication, context) -> new AuthorizationDecision(deciders.permits(authentication.get())))
+                .access((authentication, _) -> new AuthorizationDecision(deciders.permits(authentication.get())))
                 .requestMatchers(HttpMethod.GET,
                         AmendmentApprovalController.PATH + "/quote/*")
-                .access((authentication, context) -> new AuthorizationDecision(deciders.permits(authentication.get())))
+                .access((authentication, _) -> new AuthorizationDecision(deciders.permits(authentication.get())))
                 .requestMatchers(AmendmentApprovalController.PATH, AmendmentApprovalController.PATH + "/**")
                 .denyAll();
     }

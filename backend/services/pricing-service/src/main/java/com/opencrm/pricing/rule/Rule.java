@@ -21,6 +21,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class Rule extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 8057502590723713791L;
 
     @Column(name = "rule_set_id", nullable = false)
     private Long ruleSetId;

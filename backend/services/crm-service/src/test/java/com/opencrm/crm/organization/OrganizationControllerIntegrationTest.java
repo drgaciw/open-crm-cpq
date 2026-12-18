@@ -4,8 +4,6 @@ import tools.jackson.databind.ObjectMapper;
 import com.opencrm.crm.BaseIntegrationTest;
 import com.opencrm.crm.contact.Contact;
 import com.opencrm.crm.contact.ContactRepository;
-import com.opencrm.crm.deal.DealRepository;
-import com.opencrm.crm.lead.LeadRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -38,12 +36,6 @@ class OrganizationControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ContactRepository contactRepository;
-
-    @Autowired
-    private LeadRepository leadRepository;
-
-    @Autowired
-    private DealRepository dealRepository;
 
     @BeforeEach
     void setUp() {
@@ -95,7 +87,7 @@ class OrganizationControllerIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/organizations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").exists());
     }

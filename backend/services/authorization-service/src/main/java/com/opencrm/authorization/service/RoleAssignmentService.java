@@ -80,7 +80,7 @@ public class RoleAssignmentService {
 
     /** Revokes a principal's active hold on a role. No-op-free: a missing active assignment is a 404. */
     public RoleAssignmentDto revokeRole(RevokeRoleCommand command) {
-        RoleAssignment revoked = transactions.execute(status -> {
+        RoleAssignment revoked = transactions.execute(_ -> {
             RoleAssignment assignment = roleAssignmentRepository
                     .findActiveAssignment(command.principalId(), command.roleName())
                     .orElseThrow(() -> new ResourceNotFoundException(
@@ -101,7 +101,7 @@ public class RoleAssignmentService {
 
         RoleAssignment created;
         try {
-            created = transactions.execute(status -> {
+            created = transactions.execute(_ -> {
                 RoleAssignment assignment = RoleAssignment.builder()
                         .principalId(principalId)
                         .role(role)
@@ -121,7 +121,7 @@ public class RoleAssignmentService {
             // caller's own after-commit evict (below) already invalidated the cache; the idempotent outcome here
             // is simply to return what it created, read fresh (the transaction above rolled back, so nothing it
             // attempted — including the outbox write — took effect).
-            RoleAssignment winner = transactions.execute(status ->
+            RoleAssignment winner = transactions.execute(_ ->
                     roleAssignmentRepository.findActiveAssignment(principalId, role.getName()).orElse(null));
             if (winner == null) {
                 throw ex;

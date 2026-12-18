@@ -120,7 +120,7 @@ class NeedsSolutionDerivationTest {
     @Test
     @DisplayName("the catalog is the three needs questions")
     void catalogListsQuestions() {
-        assertThat(NeedsSolutionDerivation.catalog()).extracting(NeedsSolutionDerivation.Question::key)
+        assertThat(NeedsSolutionDerivation.catalog()).extracting(question -> question.key())
                 .containsExactly("deployment", "team-size", "priority");
     }
 }

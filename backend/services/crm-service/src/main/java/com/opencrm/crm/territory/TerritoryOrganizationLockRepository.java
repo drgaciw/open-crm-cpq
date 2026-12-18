@@ -20,7 +20,7 @@ class TerritoryOrganizationLockRepository {
         return jdbc.query("""
                 select id, uuid, is_deleted, country, state, industry, employee_count
                 from organizations where id = ? for update
-                """, (row, number) -> {
+                """, (row, _) -> {
                     Organization organization = new Organization();
                     organization.setId(row.getLong("id"));
                     organization.setUuid(row.getString("uuid"));

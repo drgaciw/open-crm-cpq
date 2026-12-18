@@ -23,9 +23,9 @@ class EnrichmentEvaluationHarnessTest {
     void evaluatesImmutableLabelledDatasetReportingExactPrecisionPerBand() {
         List<EnrichmentEvalCase> dataset = EnrichmentEvalDataset.defaultDataset();
         assertThat(dataset).hasSizeGreaterThanOrEqualTo(12);
-        assertThat(dataset).extracting(EnrichmentEvalCase::subjectType)
+        assertThat(dataset).extracting(enrichmentEvalCase -> enrichmentEvalCase.subjectType())
                 .contains(SubjectType.CONTACT, SubjectType.ORGANIZATION);
-        assertThat(dataset).extracting(EnrichmentEvalCase::band)
+        assertThat(dataset).extracting(enrichmentEvalCase -> enrichmentEvalCase.band())
                 .contains(ConfidenceBand.HIGH, ConfidenceBand.MEDIUM, ConfidenceBand.LOW);
 
         EnrichmentProperties properties = new EnrichmentProperties();

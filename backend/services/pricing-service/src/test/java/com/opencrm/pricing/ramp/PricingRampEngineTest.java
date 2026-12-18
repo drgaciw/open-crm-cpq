@@ -292,7 +292,7 @@ class PricingRampEngineTest {
 
         List<PricedPeriod> datedPeriods = datedResult.getLineResults().getFirst().getPricedPeriods();
         assertThat(datedPeriods)
-                .extracting(PricedPeriod::getEffectiveDate)
+                .extracting(pricedPeriod -> pricedPeriod.getEffectiveDate())
                 .containsExactly(
                         LocalDate.of(2027, 1, 1),
                         LocalDate.of(2028, 1, 1),
@@ -304,7 +304,7 @@ class PricingRampEngineTest {
 
         List<PricedPeriod> fallbackPeriods = fallbackResult.getLineResults().getFirst().getPricedPeriods();
         assertThat(fallbackPeriods)
-                .extracting(PricedPeriod::getEffectiveDate)
+                .extracting(pricedPeriod -> pricedPeriod.getEffectiveDate())
                 .containsExactly(
                         LocalDate.of(2026, 6, 10),
                         LocalDate.of(2027, 6, 10),
@@ -340,12 +340,12 @@ class PricingRampEngineTest {
                 .build();
 
         List<PricedPeriod> legacy = pricer.price(threeMonthRamp, new BigDecimal("50.00"), 3, 36);
-        assertThat(legacy).extracting(PricedPeriod::getEffectiveDate).containsOnlyNulls();
+        assertThat(legacy).extracting(pricedPeriod -> pricedPeriod.getEffectiveDate()).containsOnlyNulls();
 
         List<PricedPeriod> nonLeap = pricer.price(
                 threeMonthRamp, new BigDecimal("50.00"), 3, 36, LocalDate.of(2027, 1, 31));
         assertThat(nonLeap)
-                .extracting(PricedPeriod::getEffectiveDate)
+                .extracting(pricedPeriod -> pricedPeriod.getEffectiveDate())
                 .containsExactly(
                         LocalDate.of(2027, 1, 31),
                         LocalDate.of(2027, 2, 28),
@@ -354,7 +354,7 @@ class PricingRampEngineTest {
         List<PricedPeriod> leap = pricer.price(
                 threeMonthRamp, new BigDecimal("50.00"), 3, 36, LocalDate.of(2028, 1, 31));
         assertThat(leap)
-                .extracting(PricedPeriod::getEffectiveDate)
+                .extracting(pricedPeriod -> pricedPeriod.getEffectiveDate())
                 .containsExactly(
                         LocalDate.of(2028, 1, 31),
                         LocalDate.of(2028, 2, 29),
@@ -453,7 +453,7 @@ class PricingRampEngineTest {
                 .thenReturn(Optional.of(customer));
 
         Map<String, ProductEntryResolveDto> entries = new HashMap<>();
-        Iterator<Map.Entry<String, JsonNode>> fields = root.get("stubs").get("priceBookEntries").fields();
+        Iterator<Map.Entry<String, JsonNode>> fields = root.get("stubs").get("priceBookEntries").properties().iterator();
         while (fields.hasNext()) {
             Map.Entry<String, JsonNode> field = fields.next();
             entries.put(field.getKey(), ProductEntryResolveDto.builder()

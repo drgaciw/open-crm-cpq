@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -42,8 +42,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SubscriptionDetailIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -85,7 +88,7 @@ class SubscriptionDetailIntegrationTest {
         assertThat(dto.getStartDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         assertThat(dto.getEndDate()).isEqualTo(LocalDate.of(2028, 12, 31));
         assertThat(dto.getTermMonths()).isEqualTo(24);
-        assertThat(dto.getLines()).extracting(SubscriptionLineDto::acceptedLineUuid)
+        assertThat(dto.getLines()).extracting(subscriptionLine -> subscriptionLine.acceptedLineUuid())
                 .containsExactlyInAnyOrder(rampLine, flatLine);
         SubscriptionLineDto ramp = line(dto, rampLine);
         assertThat(ramp.contractLineId()).isEqualTo(contractLineId);

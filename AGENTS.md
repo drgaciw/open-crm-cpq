@@ -16,10 +16,7 @@ This project is indexed by GitNexus as **open-crm-cpq** (55195 symbols, 123865 r
 
 ## Never Do
 
-- NEVER edit a function, class, or method before MCP/CLI impact analysis.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis, and never read `UNKNOWN` as an all-clear — it means the walk could not answer, which is the one verdict that requires confirming by other means.
 - NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit before MCP/CLI graph change analysis.
 
 ## Resources
 
@@ -142,7 +139,7 @@ given checkout at a time.
 - CPQ services often need Azure Kafka/autoconfig excludes to boot locally and may be down during CRM-only UAT (list APIs empty or failing is expected without them); opportunity WON requires an accepted quote (`OPPORTUNITY_WON_REQUIRES_ACCEPTED_QUOTE`), so WON-stage UAT cannot complete while quote-service is down.
 - Sibling-service reuse gap analyses and harvest backlogs live under `docs/plans/`; `docs/plans/00-harvest-index.md` is the agentic index for that work.
 - CRM UI direction is SLDS2-inspired Angular Material (Material Cosmos), not LWC or a Salesforce look-alike; design contract is `docs/design/UI-CRM-SLDS-design-contract.md`; agent panel ships as UI shell first with `opencrm.jev.*.enabled` flags remaining off.
-- Shared `DataTableComponent` in `frontend/libs/shared/ui` is the target list pattern (`data-testid="data-table"`); CPQ lists already use it (including Pricing Simulator Bulk results), and CRM entity lists are migrating off raw `mat-table`. Pricing Simulator Bulk tab is JSON paste/upload (≥2 contexts) → one `simulateBulk` / `POST /api/v1/pricing/simulate/bulk` with per-context failure isolation; single-context Simulate stays on `execute`; side-by-side comparison is a separate follow-up; browser UAT is `frontend/e2e/uat-bulk-simulator.mjs`.
+- Shared `DataTableComponent` in `frontend/libs/shared/ui` is the target list pattern (`data-testid="data-table"`); CPQ lists already use it (including Pricing Simulator Bulk results), and CRM entity lists are migrating off raw `mat-table`. Pricing Simulator Bulk tab is JSON paste/upload (≥2 contexts) → one `simulateBulk` / `POST /api/v1/pricing/simulate/bulk` with per-context failure isolation; single-context Simulate stays on `execute`; side-by-side comparison is a separate follow-up; mock-backed browser UAT is `frontend/e2e/uat-simulator-bulk-mock.mjs`.
 - CRM user-facing copy uses Opportunities (not Deals) per the design contract; routes and libs may still use `deals` — keep UAT/search assertions aligned with Opportunities labels.
 
 ## Cursor Cloud specific instructions

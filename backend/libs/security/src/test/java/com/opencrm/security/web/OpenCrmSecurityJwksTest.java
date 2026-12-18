@@ -15,7 +15,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -94,7 +93,7 @@ class OpenCrmSecurityJwksTest {
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             // Spring Security 7 also adds the factor authority FACTOR_BEARER; only the app roles matter here.
             return authentication.getName() + " " + authentication.getAuthorities().stream()
-                    .map(GrantedAuthority::getAuthority).filter(authority -> authority.startsWith("ROLE_"))
+                    .map(grantedAuthority -> grantedAuthority.getAuthority()).filter(authority -> authority.startsWith("ROLE_"))
                     .sorted().collect(Collectors.joining(","));
         }
 

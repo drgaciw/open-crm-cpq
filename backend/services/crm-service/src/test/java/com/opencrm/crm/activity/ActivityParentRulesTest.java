@@ -3,7 +3,6 @@ package com.opencrm.crm.activity;
 import com.opencrm.common.entity.BaseEntity;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
-import com.opencrm.crm.contact.Contact;
 import com.opencrm.crm.contact.ContactRepository;
 import com.opencrm.crm.deal.Deal;
 import com.opencrm.crm.deal.DealRepository;

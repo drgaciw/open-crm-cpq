@@ -15,6 +15,7 @@ export type ListViewObject =
   | 'price-book'
   | 'product-bundle'
   | 'rule-set'
+  | 'pricing-rule'
   | 'pricing-customer'
   | 'contract'
   | 'asset';

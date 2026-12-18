@@ -56,7 +56,7 @@ class MinimumSpendTest {
         assertThat(result.eligibleBilled()).isEqualByComparingTo("70");
         assertThat(result.due()).isEqualByComparingTo("9930");
         assertThat(result.carryForward()).singleElement().satisfies(c -> assertThat(c.amount()).isEqualByComparingTo("90"));
-        assertThat(result.lines()).extracting(Line::reason).containsExactlyInAnyOrder(
+        assertThat(result.lines()).extracting(item -> item.reason()).containsExactlyInAnyOrder(
                 Reason.ELIGIBLE, Reason.FEE, Reason.SKU, Reason.WINDOW);
         assertThat(calculate(TERMS, lines.reversed(), credits.reversed())).isEqualTo(result);
         assertThat(calculate(terms(Billing.ARREARS, Carry.EXPIRE, "USD"), lines, credits).carryForward()).isEmpty();

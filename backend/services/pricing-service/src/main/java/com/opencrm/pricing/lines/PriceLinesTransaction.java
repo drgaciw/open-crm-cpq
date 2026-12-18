@@ -19,7 +19,6 @@ import com.opencrm.pricing.waterfall.PricingLineResult;
 import com.opencrm.pricing.waterfall.PricingResult;
 import com.opencrm.security.CurrentActor;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
@@ -59,7 +58,7 @@ class PriceLinesTransaction {
         PricingContext context = context(request);
         PricingResult result = pricingExecutionService.execute(context, PriceLinesCurrencyCheck.requiring(
                 request.currency(),
-                request.lines().stream().map(PriceLinesRequest.Line::productExternalId).toList()),
+                request.lines().stream().map(line -> line.productExternalId()).toList()),
                 QuantityPooling.requested(context) ? Map.of() : contractedPrices(request), request.configurationHash());
         PriceLinesResponse response = response(request, result);
 
@@ -67,7 +66,7 @@ class PriceLinesTransaction {
                 event(response, request.currency()), UUID.fromString(response.pricingId()));
 
         auditTrailService.append(new AppendAuditEntryCommand(
-                SecurityUtils.getCurrentUser().map(UserContext::getTenantId).orElse(null),
+                SecurityUtils.getCurrentUser().map(user -> user.getTenantId()).orElse(null),
                 AGGREGATE_TYPE,
                 response.pricingId(),
                 currentActor.id(),

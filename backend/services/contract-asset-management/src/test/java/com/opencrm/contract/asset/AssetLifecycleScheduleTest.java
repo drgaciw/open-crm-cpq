@@ -57,7 +57,7 @@ class AssetLifecycleScheduleTest {
     @Test
     void concurrentDuplicateInsertReturnsTheRowThatWonTheUniqueKey() {
         AssetLifecycleChange winner = stored("same-key");
-        when(changes.findByDedupeKey("same-key")).thenReturn(Optional.empty(), Optional.of(winner));
+        when(changes.findByDedupeKey("same-key")).thenReturn(Optional.empty()).thenReturn(Optional.of(winner));
         when(changes.nextSequence()).thenReturn(8L);
         when(changes.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate dedupe_key"));
 

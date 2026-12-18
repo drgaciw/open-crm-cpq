@@ -28,13 +28,13 @@ public class RampScheduleValidator {
             String lineItemType,
             int maxPeriods) {
         if (!lineAllowsSchedule(billingFrequency, lineItemType)) {
-            fail(RampReasons.NOT_ALLOWED_FOR_LINE_TYPE);
+            throw RampScheduleException.invalid(List.of(RampReasons.NOT_ALLOWED_FOR_LINE_TYPE));
         }
         if (steps == null || steps.isEmpty()) {
-            fail(RampReasons.PERIOD_EMPTY);
+            throw RampScheduleException.invalid(List.of(RampReasons.PERIOD_EMPTY));
         }
         if (steps.size() > maxPeriods) {
-            fail(RampReasons.TOO_MANY_PERIODS);
+            throw RampScheduleException.invalid(List.of(RampReasons.TOO_MANY_PERIODS));
         }
 
         List<RampStepDto> ordered = steps.stream()
@@ -51,25 +51,25 @@ public class RampScheduleValidator {
         int coveredMonths = 0;
         for (RampStepDto step : ordered) {
             if (step == null) {
-                fail(RampReasons.PERIOD_EMPTY);
+                throw RampScheduleException.invalid(List.of(RampReasons.PERIOD_EMPTY));
             }
             Integer months = step.getMonths();
             if (months == null || months < 1) {
-                fail(RampReasons.PERIOD_EMPTY);
+                throw RampScheduleException.invalid(List.of(RampReasons.PERIOD_EMPTY));
             }
             Integer start = step.getStartMonth();
             if (start == null || start < 1 || start > expectedStart) {
-                fail(RampReasons.GAP);
+                throw RampScheduleException.invalid(List.of(RampReasons.GAP));
             }
             if (start < expectedStart) {
-                fail(RampReasons.OVERLAP);
+                throw RampScheduleException.invalid(List.of(RampReasons.OVERLAP));
             }
             expectedStart = start + months;
             coveredMonths += months;
             rejectPriceAndQuantity(step);
         }
         if (durationInMonths < 1 || coveredMonths != durationInMonths) {
-            fail(RampReasons.TERM_MISMATCH);
+            throw RampScheduleException.invalid(List.of(RampReasons.TERM_MISMATCH));
         }
     }
 
@@ -91,31 +91,27 @@ public class RampScheduleValidator {
     private static void rejectPriceAndQuantity(RampStepDto step) {
         if (step.getPriceBasis() == RampPriceBasis.ABSOLUTE) {
             if (step.getUnitPrice() == null || step.getDiscountFraction() != null) {
-                fail(RampReasons.PRICE_BASIS);
+                throw RampScheduleException.invalid(List.of(RampReasons.PRICE_BASIS));
             } else if (step.getUnitPrice().signum() < 0) {
-                fail(RampReasons.NEGATIVE_VALUE);
+                throw RampScheduleException.invalid(List.of(RampReasons.NEGATIVE_VALUE));
             }
         } else if (step.getPriceBasis() == RampPriceBasis.DISCOUNT_FRACTION) {
             BigDecimal discount = step.getDiscountFraction();
             if (discount == null || step.getUnitPrice() != null || discount.compareTo(BigDecimal.ONE) > 0) {
-                fail(RampReasons.PRICE_BASIS);
+                throw RampScheduleException.invalid(List.of(RampReasons.PRICE_BASIS));
             } else if (discount.signum() < 0) {
-                fail(RampReasons.NEGATIVE_VALUE);
+                throw RampScheduleException.invalid(List.of(RampReasons.NEGATIVE_VALUE));
             }
         } else {
-            fail(RampReasons.PRICE_BASIS);
+            throw RampScheduleException.invalid(List.of(RampReasons.PRICE_BASIS));
         }
         Integer quantity = step.getQuantity();
         if (quantity != null && quantity < 0) {
-            fail(RampReasons.NEGATIVE_VALUE);
+            throw RampScheduleException.invalid(List.of(RampReasons.NEGATIVE_VALUE));
         }
         if (quantity == null) {
-            fail(RampReasons.PERIOD_EMPTY);
+            throw RampScheduleException.invalid(List.of(RampReasons.PERIOD_EMPTY));
         }
-    }
-
-    private static void fail(String reason) {
-        throw RampScheduleException.invalid(List.of(reason));
     }
 
     private static String normalize(String raw) {

@@ -43,7 +43,7 @@ class AuthorizationWriteGuardUserTokenTest extends AuthorizationWriteGuardTestSu
     void onlyAuthorizeOptsOut() {
         var optedOut = Arrays.stream(AuthorizationController.class.getDeclaredMethods())
                 .filter(m -> isPermitAll(m))
-                .map(Method::getName)
+                .map(item -> item.getName())
                 .toList();
         assertThat(optedOut).containsExactly("authorize");
         var classGuard = AuthorizationController.class.getAnnotation(PreAuthorize.class);

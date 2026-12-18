@@ -110,7 +110,7 @@ class AcceptedQuoteSubscriptionServiceTest {
         event.setCustomerId(customer);
         event.getCustomer().setCustomerId(customer);
         AtomicReference<AppliedQuoteAcceptance> saved = new AtomicReference<>();
-        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(call -> Optional.ofNullable(saved.get()));
+        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(_ -> Optional.ofNullable(saved.get()));
         when(ledger.save(any())).thenAnswer(call -> { saved.set(call.getArgument(0)); return saved.get(); });
 
         service.apply(event, TENANT.toString());
@@ -219,7 +219,7 @@ class AcceptedQuoteSubscriptionServiceTest {
         line.setLineItemType("SERVICE");
         line.setProductType(type);
         service.apply(event);
-        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> captured = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> captured = ArgumentCaptor.captor();
         verify(rates).saveAll(captured.capture());
         assertThat(captured.getValue()).singleElement().satisfies(period -> {
             assertThat(period.getProvenance()).isEqualTo("LEGACY_AGGREGATE");
@@ -242,7 +242,7 @@ class AcceptedQuoteSubscriptionServiceTest {
     @Test void sameQuoteNewTransportMetadataCannotReapply() throws Exception {
         var event = AcceptedRampValidatorTest.fixture("ramp-new");
         AtomicReference<AppliedQuoteAcceptance> saved = new AtomicReference<>();
-        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(call -> Optional.ofNullable(saved.get()));
+        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(_ -> Optional.ofNullable(saved.get()));
         when(ledger.save(any())).thenAnswer(call -> { saved.set(call.getArgument(0)); return saved.get(); });
         service.apply(event);
         event.setAcceptedAt(event.getAcceptedAt().plusSeconds(60));
@@ -274,7 +274,7 @@ class AcceptedQuoteSubscriptionServiceTest {
         assertThat(target.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
         assertThat(target.getCommercialRevision()).isEqualTo(4L);
         assertThat(target.getErpSyncStatus()).isEqualTo("QUEUED");
-        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> saved = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> saved = ArgumentCaptor.captor();
         verify(rates).saveAll(saved.capture());
         assertThat(saved.getValue()).allSatisfy(period -> assertThat(period.getSubscriptionId()).isEqualTo(42L));
         verify(subscriptions, never()).existsBySubscriptionNumber("SUB-" + event.getQuoteId());
@@ -356,9 +356,9 @@ class AcceptedQuoteSubscriptionServiceTest {
         when(subscriptions.findByNumberForUpdate("SUB-OLD")).thenReturn(Optional.of(partialTarget()));
         when(rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(42L)).thenReturn(List.of(source));
         service.apply(event);
-        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> captured = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> captured = ArgumentCaptor.captor();
         verify(rates).saveAll(captured.capture());
-        assertThat(captured.getValue()).extracting(SubscriptionRatePeriod::getNetMonthly)
+        assertThat(captured.getValue()).extracting(period -> period.getNetMonthly())
                 .containsExactly(new BigDecimal("900"), new BigDecimal("1000"));
     }
 
@@ -387,7 +387,7 @@ class AcceptedQuoteSubscriptionServiceTest {
         when(subscriptions.findByNumberForUpdate("SUB-OLD")).thenReturn(Optional.of(target));
         when(rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(42L)).thenReturn(List.of(source));
         service.apply(event);
-        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> captured = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> captured = ArgumentCaptor.captor();
         verify(rates).saveAll(captured.capture());
         assertThat(captured.getValue()).allSatisfy(period -> assertThat(period.getBillingAnchorDate()).isEqualTo(LocalDate.of(2028,4,30)));
     }
@@ -411,7 +411,7 @@ class AcceptedQuoteSubscriptionServiceTest {
         when(subscriptions.findByNumberForUpdate("SUB-OLD")).thenReturn(Optional.of(target));
         when(rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(42L)).thenReturn(List.of(oldExit));
         AtomicReference<AppliedQuoteAcceptance> saved = new AtomicReference<>();
-        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(call -> Optional.ofNullable(saved.get()));
+        when(ledger.findByAcceptedQuoteId(any())).thenAnswer(_ -> Optional.ofNullable(saved.get()));
         when(ledger.save(any())).thenAnswer(call -> { saved.set(call.getArgument(0)); return saved.get(); });
         service.apply(event);
         service.apply(event);
@@ -430,7 +430,7 @@ class AcceptedQuoteSubscriptionServiceTest {
         when(subscriptions.findByNumberForUpdate("SUB-OLD")).thenReturn(Optional.of(target));
         when(rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(42L)).thenReturn(List.of(original));
         service.apply(event);
-        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> saved = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> saved = ArgumentCaptor.captor();
         verify(rates).saveAll(saved.capture());
         var stored = java.util.stream.StreamSupport.stream(saved.getValue().spliterator(), false).toList();
         assertThat(stored).hasSize(2);
@@ -451,7 +451,7 @@ class AcceptedQuoteSubscriptionServiceTest {
         when(subscriptions.findByNumberForUpdate("SUB-OLD")).thenReturn(Optional.of(target));
         when(rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(42L)).thenReturn(List.of(original));
         service.apply(event);
-        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> saved = ArgumentCaptor.forClass(Iterable.class);
+        ArgumentCaptor<Iterable<SubscriptionRatePeriod>> saved = ArgumentCaptor.captor();
         verify(rates).saveAll(saved.capture());
         assertThat(saved.getValue()).singleElement().satisfies(period -> {
             assertThat(period.getSequence()).isZero();
@@ -488,8 +488,8 @@ class AcceptedQuoteSubscriptionServiceTest {
     }
 
     private static void totals(QuoteAcceptedEvent event, String tcv, String arr, String exitArr) {
-        event.setTotalAmount(event.getLineItems().stream().map(QuoteAcceptedEvent.LineItemSnapshot::getExtendedAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        event.setTotalAmount(event.getLineItems().stream().map(lineItemSnapshot -> lineItemSnapshot.getExtendedAmount())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right)));
         event.getPricing().setTcv(new BigDecimal(tcv));
         event.getPricing().setAcv(new BigDecimal(tcv).multiply(BigDecimal.valueOf(12))
                 .divide(BigDecimal.valueOf(event.getTerms().getTermMonths()), 2, java.math.RoundingMode.HALF_UP));

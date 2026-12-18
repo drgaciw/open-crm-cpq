@@ -98,7 +98,7 @@ public class SubmitOrderCommandHandler {
         }
 
         String correlationId = quoteId;
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin(correlationId, commandId)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin(correlationId, commandId)) {
             if (!inboxClaimer.claimKey(INBOX_NAMESPACE, commandId)) {
                 log.info("Duplicate SubmitOrder commandId={} quoteId={}; skipping", commandId, quoteId);
                 Optional<Order> existing = orderRepository.findBySource(tenantId, OrderSourceType.QUOTE, quoteId, 0);

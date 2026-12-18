@@ -26,8 +26,6 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
@@ -36,7 +34,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -77,7 +74,7 @@ class QuoteAnalyticsSecurityHttpTest {
     @ComponentScan(basePackages = "com.opencrm.quote.security")
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
     @Import({TestJwtDecoderConfiguration.class, GlobalExceptionHandler.class, QuoteAnalyticsController.class})
-    static class App implements WebMvcConfigurer {
+    static class App {
         @Bean
         ObjectMapper objectMapper() {
             return new ObjectMapper()
@@ -88,11 +85,6 @@ class QuoteAnalyticsSecurityHttpTest {
         @Bean
         QuoteAnalyticsService quoteAnalyticsService(ObjectMapper mapper) {
             return new QuoteAnalyticsService(FACTS, mapper);
-        }
-
-        @Override
-        public void extendMessageConverters(List<HttpMessageConverter<?>> converters) {
-            converters.add(0, new MappingJackson2HttpMessageConverter(objectMapper()));
         }
     }
 

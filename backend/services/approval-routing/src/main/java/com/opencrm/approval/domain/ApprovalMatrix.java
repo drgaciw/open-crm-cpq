@@ -35,6 +35,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class ApprovalMatrix extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -8274224369258012098L;
 
     @Column(name = "name", nullable = false)
     private String name;

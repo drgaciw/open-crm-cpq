@@ -28,5 +28,22 @@ public record CreateRateTierScheduleRequest(
         LocalDate validTo,
         @Min(1) Integer scheduleVersion,
         @Size(max = 500) String description,
-        @NotEmpty List<@NotNull @Valid RateTierDto> tiers) {
+        @NotEmpty List<@NotNull @Valid RateTierDto> tiers,
+        @Size(max = 16) String roundingPolicyVersion) {
+
+    /** Backward-compatible 10-argument constructor defaulting {@code roundingPolicyVersion} to signed {@code v1}. */
+    public CreateRateTierScheduleRequest(
+            String productExternalId,
+            String metricCode,
+            String currencyCode,
+            RateTierModel tierModel,
+            String unitOfMeasure,
+            LocalDate validFrom,
+            LocalDate validTo,
+            Integer scheduleVersion,
+            String description,
+            List<RateTierDto> tiers) {
+        this(productExternalId, metricCode, currencyCode, tierModel, unitOfMeasure,
+                validFrom, validTo, scheduleVersion, description, tiers, null);
+    }
 }

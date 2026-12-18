@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 
 class ApprovalProjectionRecoveryTest {
     private final QuoteRepository quotes = mock(QuoteRepository.class);
@@ -60,7 +59,7 @@ class ApprovalProjectionRecoveryTest {
         when(candidates.pendingAfter(eq(0L), any())).thenReturn(List.of(pending()));
         when(candidates.pendingAfter(eq(42L), any())).thenReturn(List.of());
         when(routing.getById(90L)).thenThrow(new IllegalStateException("offline"));
-        ApprovalProjectionReconciler sweep = new ApprovalProjectionReconciler(candidates, routing, writes, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), Runnable::run);
+        ApprovalProjectionReconciler sweep = new ApprovalProjectionReconciler(candidates, routing, writes, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), runnable -> runnable.run());
         sweep.reconcile(); sweep.reconcile(); sweep.reconcile();
         verify(candidates, times(2)).pendingAfter(eq(0L), any());
         verify(candidates).pendingAfter(eq(42L), any());
@@ -90,7 +89,7 @@ class ApprovalProjectionRecoveryTest {
         var canonical = canonical("APPROVED");
         when(routing.getById(90L)).thenReturn(canonical);
         when(writes.reconcile(42L, 8L, 90L, canonical)).thenReturn(ApprovalProjectionWriter.Outcome.STALE_BINDING);
-        new ApprovalProjectionReconciler(candidates, routing, writes, meters, Runnable::run).reconcile();
+        new ApprovalProjectionReconciler(candidates, routing, writes, meters, runnable -> runnable.run()).reconcile();
         assertThat(meters.get("approval.projection.reconcile").tag("outcome", "STALE_BINDING").counter().count()).isEqualTo(1);
     }
     @Test void slaEscalatedTerminalDecisionReconcilesAndSyncsTierWhileUnescalatedMismatchBlocks() {

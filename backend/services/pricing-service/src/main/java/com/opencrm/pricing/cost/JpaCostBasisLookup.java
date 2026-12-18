@@ -76,7 +76,7 @@ public class JpaCostBasisLookup implements CostBasisLookup {
         }
         List<CostBasisRow> selected = List.copyOf(newest.values());
         long units = selected.stream().map(row -> CostBasisIngestionService.normalise(row.getBillingUnit())).distinct().count();
-        long currencies = selected.stream().map(CostBasisRow::getCurrency).distinct().count();
+        long currencies = selected.stream().map(costBasisRow -> costBasisRow.getCurrency()).distinct().count();
         if (units != 1 || currencies != 1) {
             log.warn("Cost basis of {} on {} mixes billing units or currencies; treated as missing",
                     productExternalId, effectiveFrom);
@@ -100,6 +100,6 @@ public class JpaCostBasisLookup implements CostBasisLookup {
     /** The newest effective date of any row of the product on or before {@code date}. */
     private Optional<LocalDate> newestOnOrBefore(String productExternalId, LocalDate date) {
         return rows.findFirstByProductExternalIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
-                productExternalId, date).map(CostBasisRow::getEffectiveFrom);
+                productExternalId, date).map(costBasisRow -> costBasisRow.getEffectiveFrom());
     }
 }

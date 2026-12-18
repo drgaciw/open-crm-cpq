@@ -130,7 +130,7 @@ class SubscriptionActivatedEmissionTest {
         service.activate(1L);
 
         SubscriptionActivatedEvent event = captureEvent();
-        assertThat(event.getLines()).extracting(SubscriptionActivatedEvent.Line::getAcceptedLineUuid)
+        assertThat(event.getLines()).extracting(item -> item.getAcceptedLineUuid())
                 .containsExactly(LINE_A, LINE_B);
         assertThat(event.getLines().get(0).getContractLineId()).isEqualTo(CONTRACT_LINE.toString());
         assertThat(event.getLines().get(1).getContractLineId()).isNull();

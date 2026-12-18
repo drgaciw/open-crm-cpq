@@ -71,8 +71,8 @@ public class RenewalPolicyRecordService {
         if (replay.isPresent()) {
             return replay.get();
         }
-        int next = existing.stream().map(RenewalPolicyRecord::getPolicyVersion).filter(Objects::nonNull)
-                .mapToInt(Integer::intValue).max().orElse(0) + 1;
+        int next = existing.stream().map(renewalPolicyRecord -> renewalPolicyRecord.getPolicyVersion()).filter(Objects::nonNull)
+                .mapToInt(number -> number.intValue()).max().orElse(0) + 1;
         if (draft.expectedVersion() != null && draft.expectedVersion() != next) {
             throw new RenewalPolicyConflictException("expected policy version does not match the next version");
         }
@@ -93,7 +93,7 @@ public class RenewalPolicyRecordService {
     private Optional<RenewalPolicyRecordDto> select(UUID tenantId, RenewalPolicyScopeKind kind, UUID scopeRef, LocalDate on) {
         return visible(tenantId, kind, scopeRef).stream()
                 .filter(row -> effective(row, on))
-                .max(Comparator.comparingInt(RenewalPolicyRecord::getPolicyVersion))
+                .max(Comparator.comparingInt((RenewalPolicyRecord renewalPolicyRecord) -> renewalPolicyRecord.getPolicyVersion()))
                 .map(RenewalPolicyRecordService::toDto);
     }
 

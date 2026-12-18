@@ -11,7 +11,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -33,8 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RenewalPolicyRecordRepositoryIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -55,7 +58,7 @@ class RenewalPolicyRecordRepositoryIntegrationTest {
         UUID tenantA = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
         UUID tenantB = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
         UUID account = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
-        new TransactionTemplate(transactions).executeWithoutResult(status -> records.save(RenewalPolicyRecord.builder()
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> records.save(RenewalPolicyRecord.builder()
                 .tenantId(tenantA)
                 .createdBy("service:quote-service")
                 .scopeKind(RenewalPolicyScopeKind.ACCOUNT)
@@ -73,7 +76,7 @@ class RenewalPolicyRecordRepositoryIntegrationTest {
         assertThat(records.findByTenantIdAndScopeKindAndScopeRefOrderByPolicyVersionAsc(
                 tenantA, RenewalPolicyScopeKind.ACCOUNT, account))
                 .singleElement()
-                .extracting(RenewalPolicyRecord::getRetentionMarker)
+                .extracting(renewalPolicyRecord -> renewalPolicyRecord.getRetentionMarker())
                 .isEqualTo("marker-tenant-a");
     }
 }

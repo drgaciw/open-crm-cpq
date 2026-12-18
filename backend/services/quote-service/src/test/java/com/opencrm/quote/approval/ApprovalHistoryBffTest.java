@@ -115,7 +115,7 @@ class ApprovalHistoryBffTest {
             ApprovalHistoryEntryDto comment = approvalService.addCaseComment(42L, 7L,
                     ApprovalCommentRequest.builder().body("try 12 percent").parentCommentId(null).build());
 
-            assertThat(rows).extracting(ApprovalHistoryEntryDto::getQuoteId).containsExactly("42");
+            assertThat(rows).extracting(entry -> entry.getQuoteId()).containsExactly("42");
             assertThat(rows.getFirst().getEventName()).isEqualTo("ApprovalEscalated");
             assertThat(rows.getFirst().getQuoteVersion()).isEqualTo(2L);
             assertThat(comment.getCommentId()).isEqualTo(100L);

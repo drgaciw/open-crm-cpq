@@ -4,7 +4,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.opencrm.common.event.dto.QuoteAcceptedCrmMessage;
 import com.opencrm.crm.contact.ContactCreateRequest;
-import com.opencrm.crm.contact.ContactRepository;
 import com.opencrm.crm.deal.Deal;
 import com.opencrm.crm.deal.DealRepository;
 import com.opencrm.crm.deal.DealLoseRequest;
@@ -13,9 +12,7 @@ import com.opencrm.crm.event.QuoteAcceptedOutcome;
 import com.opencrm.crm.lead.LeadCreateRequest;
 import com.opencrm.crm.lead.LeadLoseRequest;
 import com.opencrm.crm.lead.LeadPriority;
-import com.opencrm.crm.lead.LeadRepository;
 import com.opencrm.crm.organization.OrganizationCreateRequest;
-import com.opencrm.crm.organization.OrganizationRepository;
 import com.opencrm.crm.organization.OrganizationType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,15 +59,6 @@ class LeadToDealLifecycleTest extends BaseIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private ContactRepository contactRepository;
-
-    @Autowired
-    private LeadRepository leadRepository;
 
     @Autowired
     private DealRepository dealRepository;

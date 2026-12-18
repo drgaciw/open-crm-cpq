@@ -97,7 +97,8 @@ class ApprovalAnalyticsControllerSecurityTest {
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
-        reset(approvalRequestRepository, policyExceptionRepository);
+        reset(approvalRequestRepository);
+        reset(policyExceptionRepository);
     }
 
     @Test

@@ -45,7 +45,7 @@ public class VerifiedTrueUpService {
                 WHERE s.tenant_id=? AND s.id=? AND s.status='FROZEN' AND s.policy_version=t.policy_version::text
                   AND NOT EXISTS (SELECT 1 FROM jsonb_each_text(t.field_sources) f WHERE nullif(btrim(f.value),'') IS NULL)
                 FOR UPDATE OF s
-                """, (rs, n) -> new Terms(rs.getObject("contract_id", UUID.class), rs.getString("subscription_id"),
+                """, (rs, _) -> new Terms(rs.getObject("contract_id", UUID.class), rs.getString("subscription_id"),
                 rs.getString("metric_code"), rs.getTimestamp("window_start").toInstant(),
                 rs.getTimestamp("window_end").toInstant(), rs.getString("currency"), rs.getBigDecimal("entitlement"),
                 new TrueUpPolicyRule(rs.getObject("policy_id", UUID.class), rs.getInt("policy_version"),
@@ -74,7 +74,7 @@ public class VerifiedTrueUpService {
                 JOIN trueup_meter_snapshot_readings p ON p.snapshot_id=s.id AND p.tenant_id=s.tenant_id
                 JOIN usage_records u ON u.id=p.usage_record_id
                 WHERE s.tenant_id=? AND s.id=? ORDER BY u.window_start,u.id FOR SHARE OF u,p
-                """, (rs, n) -> !rs.getBoolean("ok") ? null : new UsageObservation(rs.getObject("id", UUID.class),
+                """, (rs, _) -> !rs.getBoolean("ok") ? null : new UsageObservation(rs.getObject("id", UUID.class),
                 rs.getBigDecimal("pinned_quantity"), rs.getTimestamp("window_start").toInstant(),
                 rs.getTimestamp("window_end").toInstant(), rs.getBoolean("late_arrival")), tenant, snapshot);
         Instant covered = t.start;
@@ -126,7 +126,7 @@ public class VerifiedTrueUpService {
     }
 
     private Assessment lookup(UUID tenant, UUID snapshot) {
-        return db.query("SELECT * FROM verified_trueup_ledger WHERE tenant_id=? AND snapshot_id=?", (rs, n) -> {
+        return db.query("SELECT * FROM verified_trueup_ledger WHERE tenant_id=? AND snapshot_id=?", (rs, _) -> {
             UUID prior = rs.getObject("prior_id", UUID.class);
             return new Assessment(prior == null ? State.FINALIZED : State.PROPOSED, rs.getObject("id", UUID.class),
                     prior, rs.getBigDecimal("peak"), rs.getBigDecimal("threshold"), rs.getBigDecimal("raw_excess"),

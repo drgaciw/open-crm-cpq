@@ -362,6 +362,22 @@ import {
                           @if (line.pricingExplanationCode) {
                             <span class="explanation-chip">{{ line.pricingExplanationCode }}</span>
                           }
+                          <span class="waterfall-trace" [attr.data-testid]="'pricing-waterfall-' + line.id">
+                            <span data-testid="waterfall-unit">{{
+                              line.unitPrice !== null && line.unitPrice !== undefined
+                                ? (line.unitPrice | currencyFormat: currencyCode())
+                                : '—'
+                            }}</span>
+                            <span data-testid="waterfall-extended">{{
+                              line.extendedAmount !== null && line.extendedAmount !== undefined
+                                ? (line.extendedAmount | currencyFormat: currencyCode())
+                                : '—'
+                            }}</span>
+                            <span data-testid="waterfall-revision">{{ line.pricingRevision || '—' }}</span>
+                            <span data-testid="waterfall-reason">{{
+                              line.pricingReason || line.pricingExplanationCode || '—'
+                            }}</span>
+                          </span>
                           @if (line.pricedPeriods && line.pricedPeriods.length > 0) {
                             <span class="period-chip">
                               {{ line.pricedPeriods.length }} priced period(s)
@@ -570,6 +586,14 @@ import {
         display: flex;
         flex-direction: column;
         gap: var(--crm-space-4, 1rem);
+      }
+
+      .waterfall-trace {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--crm-space-2, 0.5rem);
+        margin-top: var(--crm-space-1, 0.25rem);
+        font-size: 0.75rem;
       }
 
       .stage-banner {

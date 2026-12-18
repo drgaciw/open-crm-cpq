@@ -72,7 +72,7 @@ public class CategoryTreeService {
     public List<CategoryNodeDto> getTree() {
         Map<Long, List<CategoryNode>> byParent = new HashMap<>();
         for (CategoryNode node : nodeRepository.findAllOfTenant(ProductTenantResolver.currentTenantId())) {
-            byParent.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node);
+            byParent.computeIfAbsent(node.getParentId(), _ -> new ArrayList<>()).add(node);
         }
         return subtrees(null, byParent);
     }
@@ -116,7 +116,7 @@ public class CategoryTreeService {
     public AttributeSchemaDto getProductSchema(Long productId) {
         requireProductOfCallerTenant(productId);
         Long nodeId = assignmentRepository.findByProductIdAndDeletedFalse(productId)
-                .map(ProductCategoryAssignment::getCategoryNodeId)
+                .map(productCategoryAssignment -> productCategoryAssignment.getCategoryNodeId())
                 .orElse(null);
         Map<Long, Long> sources = new LinkedHashMap<>();
         if (nodeId != null) {
@@ -139,7 +139,7 @@ public class CategoryTreeService {
         List<Long> path = pathToRoot(node, nodeRepository.findAllOfTenant(node.getTenantId()));
         Map<Long, List<CategoryNodeAttribute>> byNode = nodeAttributeRepository
                 .findByCategoryNodeIdInAndDeletedFalse(path).stream()
-                .collect(Collectors.groupingBy(CategoryNodeAttribute::getCategoryNodeId));
+                .collect(Collectors.groupingBy(categoryNodeAttribute -> categoryNodeAttribute.getCategoryNodeId()));
         Map<Long, Long> sources = new LinkedHashMap<>();
         for (Long id : path) {
             byNode.getOrDefault(id, List.of())
@@ -154,8 +154,8 @@ public class CategoryTreeService {
             return List.of();
         }
         return attributeRepository.findByIdInAndDeletedFalse(sources.keySet()).stream()
-                .sorted(Comparator.comparingInt(ProductAttribute::getSortOrder)
-                        .thenComparing(ProductAttribute::getName))
+                .sorted(Comparator.comparingInt((ProductAttribute productAttribute) -> productAttribute.getSortOrder())
+                        .thenComparing(productAttribute -> productAttribute.getName()))
                 .map(attribute -> new AttributeSchemaDto.Entry(
                         attributeMapper.toDto(attribute), sources.get(attribute.getId())))
                 .toList();
@@ -164,7 +164,7 @@ public class CategoryTreeService {
     /** Node ids from {@code node} to its root. */
     private static List<Long> pathToRoot(CategoryNode node, List<CategoryNode> tenantNodes) {
         Map<Long, CategoryNode> byId = tenantNodes.stream()
-                .collect(Collectors.toMap(CategoryNode::getId, Function.identity()));
+                .collect(Collectors.toMap(categoryNode -> categoryNode.getId(), Function.identity()));
         List<Long> path = new ArrayList<>();
         for (CategoryNode current = node;
                 current != null && path.size() < MAX_DEPTH;

@@ -1,6 +1,7 @@
 package com.opencrm.pricing.renewal;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -18,7 +19,10 @@ public record RenewalUpliftRequest(
         String productExternalId,
         String region,
         Long priceBookId,
-        String unitOfMeasure) {
+        String unitOfMeasure,
+        LocalDate effectiveOn,
+        Boolean upliftAlreadyApplied,
+        BigDecimal priorListUnit) {
 
     public RenewalUpliftRequest(
             String currency,
@@ -27,6 +31,21 @@ public record RenewalUpliftRequest(
             Integer termMonths,
             RenewalPriceAsOfPins pins,
             List<RenewalUpliftRung> rungs) {
-        this(currency, exitNet, quantity, termMonths, pins, rungs, null, null, null, null);
+        this(currency, exitNet, quantity, termMonths, pins, rungs, null, null, null, null, null, null, null);
+    }
+
+    public RenewalUpliftRequest(
+            String currency,
+            BigDecimal exitNet,
+            BigDecimal quantity,
+            Integer termMonths,
+            RenewalPriceAsOfPins pins,
+            List<RenewalUpliftRung> rungs,
+            String productExternalId,
+            String region,
+            Long priceBookId,
+            String unitOfMeasure) {
+        this(currency, exitNet, quantity, termMonths, pins, rungs,
+                productExternalId, region, priceBookId, unitOfMeasure, null, null, null);
     }
 }

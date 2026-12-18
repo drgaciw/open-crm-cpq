@@ -145,10 +145,10 @@ class QuoteMultiLineContinuationTest {
         QuoteDto authored = service.author(request);
         assertThat(authored.getDealType()).isEqualTo(DealType.AMENDMENT);
         assertThat(authored.getLineItems()).hasSize(3);
-        assertThat(savedQuote.getLineItems()).extracting(QuoteLineItem::getLineNumber).containsExactly(1, 2, 3);
-        assertThat(savedQuote.getLineItems()).extracting(QuoteLineItem::getSourceSubscriptionLineUuid)
+        assertThat(savedQuote.getLineItems()).extracting(quoteLineItem -> quoteLineItem.getLineNumber()).containsExactly(1, 2, 3);
+        assertThat(savedQuote.getLineItems()).extracting(quoteLineItem -> quoteLineItem.getSourceSubscriptionLineUuid())
                 .containsExactly("source-line-1", null, null);
-        assertThat(savedQuote.getLineItems()).extracting(QuoteLineItem::getProductExternalId)
+        assertThat(savedQuote.getLineItems()).extracting(quoteLineItem -> quoteLineItem.getProductExternalId())
                 .containsExactly("product-core", "addon-sku", "addon-sku");
         verify(jdbc).update(eq(QuoteContinuationService.AUDIT_INSERT), eq(1L), eq("Q-MULTI-1"),
                 eq(QuoteContinuationService.MULTI_LINE_CONTINUATION_DRAFT), eq("service:quote-service"),

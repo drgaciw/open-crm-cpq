@@ -754,6 +754,33 @@ function httpErrorMessage(err: unknown): string {
                 </mat-card-content>
               </mat-card>
 
+              <mat-card data-testid="quote-pricing-waterfall">
+                <mat-card-header>
+                  <mat-card-title>Pricing waterfall</mat-card-title>
+                </mat-card-header>
+                <mat-card-content>
+                  @for (line of lineItems(); track line.id) {
+                    <div class="waterfall-line" [attr.data-testid]="'quote-waterfall-line-' + line.id">
+                      <span class="label">{{ line.productName || line.productExternalId }}</span>
+                      <span data-testid="waterfall-unit">{{
+                        line.unitPrice !== null && line.unitPrice !== undefined
+                          ? (line.unitPrice | currencyFormat: quote.currency || 'USD')
+                          : '—'
+                      }}</span>
+                      <span data-testid="waterfall-extended">{{
+                        line.extendedAmount !== null && line.extendedAmount !== undefined
+                          ? (line.extendedAmount | currencyFormat: quote.currency || 'USD')
+                          : '—'
+                      }}</span>
+                      <span data-testid="waterfall-revision">{{ line.pricingRevision || '—' }}</span>
+                      <span data-testid="waterfall-reason">{{
+                        line.pricingReason || line.pricingExplanationCode || '—'
+                      }}</span>
+                    </div>
+                  }
+                </mat-card-content>
+              </mat-card>
+
               <cpq-quote-ramp-editor
                 [quoteId]="numericId()"
                 [lines]="lineItems()"
@@ -863,6 +890,13 @@ function httpErrorMessage(err: unknown): string {
 
       .ramp-feedback p {
         margin: var(--crm-space-sm, 8px) 0 0;
+      }
+
+      .waterfall-line {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--crm-space-md, 12px);
+        padding: var(--crm-space-sm, 8px) 0;
       }
 
       .info-grid {
@@ -1641,7 +1675,8 @@ export class QuotesDetailComponent {
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.updateLineItem(numericId, line.id, request).subscribe({
-      next: () => {
+      next: (updatedLine) => {
+        this.applyUpdatedLine(updatedLine);
         this.editingLineId.set(null);
         this.actionBusy.set(false);
         this.refreshAfterLineChange(numericId, reprice);
@@ -1650,6 +1685,24 @@ export class QuotesDetailComponent {
         this.actionBusy.set(false);
         this.actionError.set(httpErrorMessage(err));
       },
+    });
+  }
+
+  /** Patch the edited line in place so the row never renders stale pre-edit values while re-pricing runs or fails. */
+  private applyUpdatedLine(updatedLine: QuoteLineItemDto | null | undefined): void {
+    if (!updatedLine) {
+      return;
+    }
+    this.quoteService.selectedQuote.update((current) => {
+      if (!current?.lineItems) {
+        return current;
+      }
+      return {
+        ...current,
+        lineItems: current.lineItems.map((item) =>
+          item.id === updatedLine.id ? { ...item, ...updatedLine } : item,
+        ),
+      };
     });
   }
 

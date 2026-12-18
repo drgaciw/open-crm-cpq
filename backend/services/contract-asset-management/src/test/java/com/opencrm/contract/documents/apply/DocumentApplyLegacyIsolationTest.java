@@ -40,10 +40,11 @@ class DocumentApplyLegacyIsolationTest {
 
     private static Path repositoryFile(String relative) {
         Path cursor = Path.of("").toAbsolutePath();
-        while (cursor != null && !Files.exists(cursor.resolve(relative))) {
+        while (cursor != null) {
+            Path file = cursor.resolve(relative);
+            if (Files.exists(file)) return file;
             cursor = cursor.getParent();
         }
-        assertThat(cursor).as(relative).isNotNull();
-        return cursor.resolve(relative);
+        throw new AssertionError("Missing repository file " + relative);
     }
 }

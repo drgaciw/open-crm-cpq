@@ -82,7 +82,7 @@ class CsrfProtectionFilterTest {
                         .build());
 
         AtomicBoolean chainInvoked = new AtomicBoolean(false);
-        WebFilterChain chain = ex -> {
+        WebFilterChain chain = _ -> {
             chainInvoked.set(true);
             return Mono.empty();
         };
@@ -103,7 +103,7 @@ class CsrfProtectionFilterTest {
                         .build());
 
         AtomicBoolean chainInvoked = new AtomicBoolean(false);
-        WebFilterChain chain = ex -> {
+        WebFilterChain chain = _ -> {
             chainInvoked.set(true);
             return Mono.empty();
         };
@@ -124,7 +124,7 @@ class CsrfProtectionFilterTest {
                         .build());
 
         AtomicBoolean chainInvoked = new AtomicBoolean(false);
-        WebFilterChain chain = ex -> {
+        WebFilterChain chain = _ -> {
             chainInvoked.set(true);
             return Mono.empty();
         };
@@ -147,7 +147,7 @@ class CsrfProtectionFilterTest {
                         .build());
 
         AtomicBoolean chainInvoked = new AtomicBoolean(false);
-        filter.filter(exchange, ex -> {
+        filter.filter(exchange, _ -> {
             chainInvoked.set(true);
             return Mono.empty();
         }).block();
@@ -168,7 +168,7 @@ class CsrfProtectionFilterTest {
                         .header(HttpHeaders.ORIGIN, "https://crm-portal.azurewebsites.net")
                         .build());
         AtomicBoolean allowedChain = new AtomicBoolean(false);
-        filter.filter(allowed, ex -> {
+        filter.filter(allowed, _ -> {
             allowedChain.set(true);
             return Mono.empty();
         }).block();
@@ -180,7 +180,7 @@ class CsrfProtectionFilterTest {
                         .header(HttpHeaders.ORIGIN, "https://other-app.azurewebsites.net")
                         .build());
         AtomicBoolean siblingChain = new AtomicBoolean(false);
-        filter.filter(sibling, ex -> {
+        filter.filter(sibling, _ -> {
             siblingChain.set(true);
             return Mono.empty();
         }).block();
@@ -199,7 +199,7 @@ class CsrfProtectionFilterTest {
                         .header(HttpHeaders.ORIGIN, "https://evil.example.com")
                         .build());
         AtomicBoolean getChain = new AtomicBoolean(false);
-        filter.filter(get, ex -> {
+        filter.filter(get, _ -> {
             getChain.set(true);
             return Mono.empty();
         }).block();
@@ -210,7 +210,7 @@ class CsrfProtectionFilterTest {
                         .header(HttpHeaders.ORIGIN, "https://evil.example.com")
                         .build());
         AtomicBoolean postChain = new AtomicBoolean(false);
-        filter.filter(noCookie, ex -> {
+        filter.filter(noCookie, _ -> {
             postChain.set(true);
             return Mono.empty();
         }).block();

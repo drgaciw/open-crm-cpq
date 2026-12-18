@@ -59,7 +59,7 @@ public class OneTimeChargeLineValidator {
             throw new BusinessException("servicePeriodStart and servicePeriodEnd must both be set or both be null",
                     HttpStatus.UNPROCESSABLE_CONTENT, INVALID_SERVICE_PERIOD);
         }
-        if (periodStart != null && periodEnd.isBefore(periodStart)) {
+        if (periodStart != null && periodEnd != null && periodEnd.isBefore(periodStart)) {
             throw new BusinessException("servicePeriodEnd must be on or after servicePeriodStart",
                     HttpStatus.UNPROCESSABLE_CONTENT, INVALID_SERVICE_PERIOD);
         }

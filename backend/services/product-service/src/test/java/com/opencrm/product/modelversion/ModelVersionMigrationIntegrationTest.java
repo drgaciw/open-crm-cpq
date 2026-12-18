@@ -50,11 +50,14 @@ class ModelVersionMigrationIntegrationTest {
     private static final String HASH_B = "sha256:" + "b".repeat(64);
 
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig()
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig()
                     .withMemory(256L * 1024 * 1024)
                     .withMemorySwap(256L * 1024 * 1024)
                     .withNanoCPUs(1_000_000_000L));
+    }
 
     private static EntityManagerFactory factory;
     private static JdbcTemplate jdbc;

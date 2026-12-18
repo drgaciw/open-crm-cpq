@@ -79,7 +79,7 @@ public class ContinuationEvaluationService {
                     .filter(set -> eligible(set, asOf)
                             && String.valueOf(set.getRuleSetVersion()).equals(request.policyVersion()))
                     .orElseThrow(() -> new BusinessException("The pinned policy is not an active policy as of the date",
-                            HttpStatus.UNPROCESSABLE_ENTITY, "POLICY_NOT_FOUND"));
+                            HttpStatus.UNPROCESSABLE_CONTENT, "POLICY_NOT_FOUND"));
             return pinned;
         }
         List<RuleSet> eligible = ruleSets
@@ -87,7 +87,7 @@ public class ContinuationEvaluationService {
                 .filter(set -> eligible(set, asOf))
                 .toList();
         if (eligible.isEmpty()) {
-            throw new BusinessException("No active policy as of the date", HttpStatus.UNPROCESSABLE_ENTITY,
+            throw new BusinessException("No active policy as of the date", HttpStatus.UNPROCESSABLE_CONTENT,
                     "POLICY_NOT_FOUND");
         }
         if (eligible.size() > 1) {
@@ -120,7 +120,7 @@ public class ContinuationEvaluationService {
             String action = line.action();
             if (action != null && NOT_IN_SLICE.contains(action)) {
                 throw new BusinessException("Action " + action + " is not supported in this slice",
-                        HttpStatus.UNPROCESSABLE_ENTITY, "ACTION_NOT_SUPPORTED_IN_SLICE");
+                        HttpStatus.UNPROCESSABLE_CONTENT, "ACTION_NOT_SUPPORTED_IN_SLICE");
             }
             if (action == null || !ACTIONS.contains(action)) {
                 throw rejected("action must be ADD, UPDATE or REMOVE");
@@ -191,6 +191,6 @@ public class ContinuationEvaluationService {
     }
 
     private static BusinessException rejected(String message) {
-        return new BusinessException(message, HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_REJECTED");
+        return new BusinessException(message, HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_REJECTED");
     }
 }

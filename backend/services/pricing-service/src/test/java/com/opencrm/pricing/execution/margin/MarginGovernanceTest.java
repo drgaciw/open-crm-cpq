@@ -8,6 +8,7 @@ import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.drools.DroolsSessionFactory;
 import com.opencrm.rules.engine.RulesEngine;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MarginGovernanceTest {
 
     private final RulesEngine port = new DroolsRulesEngine(new DroolsSessionFactory(new DroolsRuleCompiler()));
-    private final CostBasisLookup seatCost = (product, effectiveOn, pricedOn) ->
+    private final CostBasisLookup seatCost = (product, _, _) ->
             Optional.of(cost(product, "10.48", "USD", LocalDate.of(2026, 10, 1), 1));
 
     @Test
@@ -53,14 +54,14 @@ class MarginGovernanceTest {
         assertThat((BigDecimal) governing.get("marginFraction")).isEqualByComparingTo("0.3013");
         assertThat((BigDecimal) governing.get("marginPercent")).isEqualByComparingTo("30.13");
         assertThat(governing.get("approvalTier")).isEqualTo("DEAL_DESK");
-        assertThat((List<Object>) governing.get("reasons")).containsExactly("MARGIN_BELOW_FLOOR");
+        assertThat(governing.get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class)).containsExactly("MARGIN_BELOW_FLOOR");
         assertThat(governing.get("productExternalId")).isEqualTo("PROD-SEAT");
     }
 
     @Test
     @DisplayName("exactly 35% is at the floor, not under it, so it is not routed")
     void exactlyAtFloorIsApproved() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "6.50", "USD", LocalDate.of(2026, 10, 1), 1));
         PricingResult result = result(flat("PROD-X", 1, "10.00"));
         MarginAssessment assessment = govern(result, lookup);
@@ -76,7 +77,7 @@ class MarginGovernanceTest {
     @Test
     @DisplayName("just under 35% (0.3499) is routed")
     void justUnderFloorIsRouted() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "6.5001", "USD", LocalDate.of(2026, 10, 1), 1));
         PricingResult result = result(flat("PROD-X", 1, "10.00"));
         govern(result, lookup);
@@ -103,7 +104,7 @@ class MarginGovernanceTest {
         Map<?, ?> governing = marginGovernance(result, 1);
         assertThat(governing.get("marginFraction")).isNull();
         assertThat(governing.get("productExternalId")).isEqualTo("PROD-NEW");
-        assertThat((List<Object>) governing.get("reasons")).containsExactly("MARGIN_COST_MISSING: PROD-NEW");
+        assertThat(governing.get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class)).containsExactly("MARGIN_COST_MISSING: PROD-NEW");
         assertThat(result.getLineResults().get(0).getMetadata()).doesNotContainKey("marginGovernance");
     }
 
@@ -117,14 +118,14 @@ class MarginGovernanceTest {
 
         Map<?, ?> governing = marginGovernance(result, 0);
         assertThat(governing.get("governingPeriod")).isEqualTo(2);
-        assertThat((List<Object>) governing.get("reasons")).containsExactly("MARGIN_COST_MISSING: PROD-SEAT");
+        assertThat(governing.get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class)).containsExactly("MARGIN_COST_MISSING: PROD-SEAT");
         assertThat(result.getExplanationCodes()).contains("MARGIN_COST_MISSING: PROD-SEAT");
     }
 
     @Test
     @DisplayName("currency mismatch routes and names both currencies")
     void currencyMismatchRoutes() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "10.48", "EUR", LocalDate.of(2026, 10, 1), 1));
         PricingResult result = result(flat("PROD-SEAT", 1, "40.00"));
         govern(result, lookup);
@@ -157,7 +158,7 @@ class MarginGovernanceTest {
         assertThat(result.getApprovalState()).isEqualTo("PENDING");
         assertThat(result.getApprovalTier()).isEqualTo("DEAL_DESK");
         assertThat(result.getExplanationCodes()).contains("MARGIN_NET_NOT_POSITIVE: PROD-SEAT");
-        assertThat((List<Object>) marginGovernance(result, 0).get("reasons"))
+        assertThat(marginGovernance(result, 0).get("reasons")).asInstanceOf(InstanceOfAssertFactories.list(String.class))
                 .containsExactly("MARGIN_NET_NOT_POSITIVE: PROD-SEAT");
     }
 
@@ -194,7 +195,7 @@ class MarginGovernanceTest {
     void ruleSeesFractionNotPlaceholder() {
         PricingResult result = result(flat("PROD-SEAT", 1, "40.00"));
         result.getFinancialMetrics().setEstimatedMarginPct(new BigDecimal("40.0"));
-        govern(result, (product, effectiveOn, pricedOn) -> Optional.of(cost(product, "39.00", "USD", LocalDate.of(2026, 10, 1), 1)));
+        govern(result, (product, _, _) -> Optional.of(cost(product, "39.00", "USD", LocalDate.of(2026, 10, 1), 1)));
         // 2.5% margin: if the rule had read 40.0 it would not fire.
         assertThat(result.getExplanationCodes()).contains("MARGIN_BELOW_FLOOR");
     }
@@ -233,7 +234,7 @@ class MarginGovernanceTest {
     @DisplayName("HARDWARE under the floor gets a computed margin but no DEAL_DESK routing")
     void hardwareBelowFloorIsNotRouted() {
         // 800.00 cost on a 1000.00 net: 0.2000, under the floor, as in mock cost basis v1.
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "800.00", "USD", LocalDate.of(2026, 10, 1), 1));
         PricingResult result = result(flat("MOCK-HARDWARE", 1, "1000.00"));
         govern(result, lookup, Map.of("MOCK-HARDWARE", "HARDWARE"));
@@ -244,7 +245,7 @@ class MarginGovernanceTest {
         LineMargin hardware = (LineMargin) result.getLineResults().getFirst().getMetadata().get("margin");
         assertThat(hardware.getMarginFraction()).isEqualByComparingTo("0.2000");
         assertThat(result.getLineResults().getFirst().getMetadata()).doesNotContainKey("marginGovernance");
-        assertThat((Map<String, Object>) result.getLineResults().getFirst().getMetadata().get("marginFloor"))
+        assertThat(result.getLineResults().getFirst().getMetadata().get("marginFloor")).asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
                 .containsEntry("productType", "HARDWARE").containsEntry("floorApplies", false);
     }
 
@@ -252,7 +253,7 @@ class MarginGovernanceTest {
     @DisplayName("a HARDWARE line with no cost has no margin and a reason, but does not route")
     void hardwareMissingCostIsNotRouted() {
         PricingResult result = result(flat("MOCK-HARDWARE", 1, "1000.00"));
-        govern(result, (product, effectiveOn, pricedOn) -> Optional.empty(), Map.of("MOCK-HARDWARE", "HARDWARE"));
+        govern(result, (_, _, _) -> Optional.empty(), Map.of("MOCK-HARDWARE", "HARDWARE"));
 
         assertThat(result.getApprovalTier()).isNull();
         LineMargin hardware = (LineMargin) result.getLineResults().getFirst().getMetadata().get("margin");
@@ -263,7 +264,7 @@ class MarginGovernanceTest {
     @Test
     @DisplayName("a hardware line does not hide a SaaS line under the floor on the same quote")
     void saasStillRoutesBesideHardware() {
-        CostBasisLookup lookup = (product, effectiveOn, pricedOn) ->
+        CostBasisLookup lookup = (product, _, _) ->
                 Optional.of(cost(product, "39.00", "USD", LocalDate.of(2026, 10, 1), 1));
         PricingResult result = result(flat("MOCK-HARDWARE", 1, "100.00"), flat("PROD-SEAT", 1, "40.00"));
         govern(result, lookup, Map.of("MOCK-HARDWARE", "HARDWARE", "PROD-SEAT", "SAAS_SEAT_NAMED"));
@@ -296,7 +297,7 @@ class MarginGovernanceTest {
     }
 
     private MarginAssessment govern(PricingResult result, CostBasisLookup lookup, Map<String, String> productTypes) {
-        List<String> products = result.getLineResults().stream().map(PricingLineResult::getProductExternalId).toList();
+        List<String> products = result.getLineResults().stream().map(pricingLineResult -> pricingLineResult.getProductExternalId()).toList();
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
                 .assess(context("USD", products.toArray(String[]::new)), result.getLineResults(), null);
         new MarginGovernance().evaluate(result, assessment, port, "USD", productTypes);
@@ -304,7 +305,7 @@ class MarginGovernanceTest {
     }
 
     private MarginAssessment govern(PricingResult result, CostBasisLookup lookup) {
-        List<String> products = result.getLineResults().stream().map(PricingLineResult::getProductExternalId).toList();
+        List<String> products = result.getLineResults().stream().map(pricingLineResult -> pricingLineResult.getProductExternalId()).toList();
         MarginAssessment assessment = new CostBasisMarginEvaluator(lookup, CLOCK)
                 .assess(context("USD", products.toArray(String[]::new)), result.getLineResults(), null);
         new MarginGovernance().evaluate(result, assessment, port, "USD");

@@ -53,7 +53,7 @@ public final class CostExportCsv {
         List<Record> data = records.subList(1, records.size());
         if (data.size() > maxRows) {
             throw new BusinessException("A cost export may hold at most " + maxRows + " data rows; this one has "
-                    + data.size(), HttpStatus.UNPROCESSABLE_ENTITY, "COST_EXPORT_TOO_LARGE");
+                    + data.size(), HttpStatus.UNPROCESSABLE_CONTENT, "COST_EXPORT_TOO_LARGE");
         }
         List<CostExportRow> rows = new ArrayList<>();
         List<RowRejection> rejections = new ArrayList<>();
@@ -67,12 +67,12 @@ public final class CostExportCsv {
     }
 
     private static List<String> header(Record record) {
-        return record.fields().stream().map(String::trim).toList();
+        return record.fields().stream().map(text -> text.trim()).toList();
     }
 
     /** Adds the parsed row to {@code rows} and returns null, or returns why the record is rejected. */
     private static RowRejection validate(Record record, List<CostExportRow> rows) {
-        List<String> f = record.fields().stream().map(String::trim).toList();
+        List<String> f = record.fields().stream().map(text -> text.trim()).toList();
         String id = f.isEmpty() ? null : f.get(0);
         String component = f.size() > 1 ? f.get(1) : null;
         if (record.malformed() || f.size() != HEADER.size()) {

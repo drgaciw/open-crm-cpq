@@ -25,7 +25,7 @@ class CorrelationIdPropagationTest {
                 .andExpect(header(CorrelationIdFilter.HEADER, "corr-9"))
                 .andRespond(withSuccess());
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin("corr-9", null)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin("corr-9", null)) {
             builder.build().get().uri("/x").retrieve().toBodilessEntity();
         }
         server.verify();
@@ -49,7 +49,7 @@ class CorrelationIdPropagationTest {
                 .andExpect(header(CorrelationIdFilter.HEADER, "explicit"))
                 .andRespond(withSuccess());
 
-        try (EventCorrelation.Scope ignored = EventCorrelation.begin("corr-9", null)) {
+        try (EventCorrelation.Scope _ = EventCorrelation.begin("corr-9", null)) {
             builder.build().get().uri("/x").header(CorrelationIdFilter.HEADER, "explicit").retrieve()
                     .toBodilessEntity();
         }

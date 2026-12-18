@@ -12,6 +12,6 @@ class CostBasisConfiguration {
     @Bean
     @ConditionalOnMissingBean(CostBasisLookup.class)
     CostBasisLookup emptyCostBasisLookup() {
-        return (productExternalId, effectiveOn, pricedOn) -> Optional.empty();
+        return (_, _, _) -> Optional.empty();
     }
 }

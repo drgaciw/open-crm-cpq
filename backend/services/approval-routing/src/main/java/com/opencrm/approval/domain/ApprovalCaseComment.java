@@ -24,6 +24,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class ApprovalCaseComment extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -7559126880842968619L;
 
     @Column(name = "approval_request_id", nullable = false)
     private Long approvalRequestId;

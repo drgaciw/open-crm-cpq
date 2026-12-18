@@ -7,6 +7,8 @@ import org.springframework.web.client.RestClientException;
  * handles it like any other failed downstream call.
  */
 public class ServiceTokenException extends RestClientException {
+    @java.io.Serial
+    private static final long serialVersionUID = 4618475904494436203L;
 
     public ServiceTokenException(String message) {
         super(message);

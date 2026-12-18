@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("PermissiveEligibilityGate")
+@SuppressWarnings("deprecation") // Compatibility tests deliberately exercise the legacy gate.
 class PermissiveEligibilityGateTest {
 
     private final RecommendationSubject subject = new RecommendationSubject(3L, 7L, "Software", DealType.NEW_BUSINESS);

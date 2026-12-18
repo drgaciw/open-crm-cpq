@@ -46,7 +46,7 @@ class SagaFeatureFlagGatingTest {
             .withBean(ObjectMapper.class, ObjectMapper::new)
             .withBean(OutboxEventRepository.class, () -> Mockito.mock(OutboxEventRepository.class))
             .withBean(SagaRepository.class, InMemorySagaRepository::new)
-            .withBean(SagaInboxClaimer.class, () -> (ns, key) -> true)
+            .withBean(SagaInboxClaimer.class, () -> (_, _) -> true)
             .withBean(AuditTrailService.class, () -> Mockito.mock(AuditTrailService.class))
             .withConfiguration(AutoConfigurations.of(OrderOutboxAutoConfiguration.class))
             .withUserConfiguration(
@@ -67,7 +67,7 @@ class SagaFeatureFlagGatingTest {
             .withBean(JdbcTemplate.class, () -> Mockito.mock(JdbcTemplate.class))
             .withBean(ObjectMapper.class, ObjectMapper::new)
             .withBean(SagaRepository.class, InMemorySagaRepository::new)
-            .withBean(SagaInboxClaimer.class, () -> (ns, key) -> true)
+            .withBean(SagaInboxClaimer.class, () -> (_, _) -> true)
             .withConfiguration(AutoConfigurations.of(OrderOutboxAutoConfiguration.class))
             .withUserConfiguration(
                     SagaConfiguration.class,

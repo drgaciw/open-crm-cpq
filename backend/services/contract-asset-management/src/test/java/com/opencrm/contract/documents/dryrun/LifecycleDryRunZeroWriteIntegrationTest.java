@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -82,8 +82,11 @@ class LifecycleDryRunZeroWriteIntegrationTest {
     );
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -115,7 +118,7 @@ class LifecycleDryRunZeroWriteIntegrationTest {
     @DisplayName("POST /preview (both modes) and GET /reversibility/{id} produce exact zero row delta across all 12 tables")
     void zeroRowDeltaAcrossAllTenCamTablesPlusOutboxAndAudit() throws Exception {
         UUID customerAccountId = UUID.randomUUID();
-        ContractHeader contract = new TransactionTemplate(transactions).execute(tx -> contracts.saveAndFlush(
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
                 ContractHeader.builder()
                         .tenantId(TENANT_A)
                         .contractNumber("C-551-" + UUID.randomUUID().toString().substring(0, 6))
@@ -128,7 +131,7 @@ class LifecycleDryRunZeroWriteIntegrationTest {
                         .createdBy("it-seed")
                         .build()));
 
-        Subscription sub = new TransactionTemplate(transactions).execute(tx -> {
+        Subscription sub = new TransactionTemplate(transactions).execute(_ -> {
             Subscription saved = subscriptions.saveAndFlush(Subscription.builder()
                     .subscriptionNumber("SUB-551-" + UUID.randomUUID().toString().substring(0, 6))
                     .tenantId(TENANT_A)
@@ -238,7 +241,7 @@ class LifecycleDryRunZeroWriteIntegrationTest {
         String provNum = "PROV-551-" + docId.toString().substring(0, 8);
         String amendNum = amendmentSeq == null ? null : "AMD-551-" + amendmentSeq;
 
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.execute("SET CONSTRAINTS ALL DEFERRED");
             jdbc.update("""
                     INSERT INTO amendment_documents (

@@ -123,7 +123,7 @@ public final class SelectionEvaluationCli {
             EvaluationHarness.Report report = new EvaluationHarness(clock).run(config.profile(), catalog, eligible, fixtures,
                     config.settings(), executor, evaluator, budget);
             new EvaluationReplayStore().save(directory.resolve("evaluation.json"), report);
-            List<EvaluationEvidence> evidence = report.candidates().stream().map(EvaluationHarness.CandidateResult::evidence).toList();
+            List<EvaluationEvidence> evidence = report.candidates().stream().map(candidateResult -> candidateResult.evidence()).toList();
             write(directory.resolve("evidence.json"), evidence);
             SelectionReport selection = new SelectionEngine().select(config.profile(), catalog, evidence, clock.instant(),
                     "proposal-" + UUID.randomUUID(), null, report.complete());

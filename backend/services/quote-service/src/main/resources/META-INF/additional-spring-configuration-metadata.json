@@ -1,0 +1,14 @@
+{
+  "properties": [
+    {"name": "approvals.legacy-local-read-enabled", "type": "java.lang.Boolean", "description": "Whether legacy local approval reads remain available."},
+    {"name": "opencrm.pricing.ramp.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.pricing.ramp.max-periods", "type": "java.lang.Integer"},
+    {"name": "opencrm.quote.expiry.batch-size", "type": "java.lang.Integer"},
+    {"name": "opencrm.quote.expiry.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.quote.expiry.poll-interval", "type": "java.time.Duration"},
+    {"name": "services.approval-routing.url", "type": "java.lang.String"},
+    {"name": "services.configuration-engine.url", "type": "java.lang.String"},
+    {"name": "services.pricing.url", "type": "java.lang.String"},
+    {"name": "services.product.url", "type": "java.lang.String"}
+  ]
+}

@@ -39,10 +39,10 @@ public record LineInputs(
         volumeTiers = volumeTiers == null ? List.of() : List.copyOf(volumeTiers);
         adjustments = adjustments == null ? List.of() : List.copyOf(adjustments);
         allowedAdjustments = allowedAdjustments == null ? List.of() : List.copyOf(allowedAdjustments);
-        if (volumeTiers.stream().map(VolumeTier::fromQuantity).distinct().count() != volumeTiers.size()) {
+        if (volumeTiers.stream().map(volumeTier -> volumeTier.fromQuantity()).distinct().count() != volumeTiers.size()) {
             throw new IllegalArgumentException("volume tiers must have distinct fromQuantity values");
         }
-        if (adjustments.stream().map(Adjustment::ruleId).distinct().count() != adjustments.size()) {
+        if (adjustments.stream().map(item -> item.ruleId()).distinct().count() != adjustments.size()) {
             throw new IllegalArgumentException("adjustments must have distinct ruleId values");
         }
     }

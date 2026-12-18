@@ -99,10 +99,9 @@ class PerpetualMaintenanceLinkageTest {
         assertThat(sub.isPermanent()).isFalse();
 
         for (LicenseModel nonMaint : List.of(LicenseModel.PERPETUAL, LicenseModel.TERM_LICENSE, LicenseModel.SUBSCRIPTION)) {
-            BusinessException ex = catchThrowableOfType(
+            BusinessException ex = catchThrowableOfType(BusinessException.class,
                     () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                            request(4, nonMaint, null, UUID.randomUUID(), new BigDecimal("10.0000"), ChargeType.RECURRING)),
-                    BusinessException.class);
+                            request(4, nonMaint, null, UUID.randomUUID(), new BigDecimal("10.0000"), ChargeType.RECURRING)));
             assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
             assertThat(ex.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.UNEXPECTED_PERPETUAL_LINK);
         }
@@ -110,17 +109,15 @@ class PerpetualMaintenanceLinkageTest {
 
     @Test
     void registerRejectsExplicitIsPermanentMismatch() {
-        BusinessException perpetualFalse = catchThrowableOfType(
+        BusinessException perpetualFalse = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(1, LicenseModel.PERPETUAL, false, null, new BigDecimal("10.0000"), ChargeType.ONE_TIME)),
-                BusinessException.class);
+                        request(1, LicenseModel.PERPETUAL, false, null, new BigDecimal("10.0000"), ChargeType.ONE_TIME)));
         assertThat(perpetualFalse.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(perpetualFalse.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.PERMANENT_FLAG_MISMATCH);
 
-        BusinessException subTrue = catchThrowableOfType(
+        BusinessException subTrue = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(2, LicenseModel.SUBSCRIPTION, true, null, new BigDecimal("10.0000"), ChargeType.RECURRING)),
-                BusinessException.class);
+                        request(2, LicenseModel.SUBSCRIPTION, true, null, new BigDecimal("10.0000"), ChargeType.RECURRING)));
         assertThat(subTrue.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(subTrue.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.PERMANENT_FLAG_MISMATCH);
         verify(lineRepo, never()).saveAndFlush(any());
@@ -129,10 +126,9 @@ class PerpetualMaintenanceLinkageTest {
     @Test
     void registerMaintenanceEnforcesRequiredActiveSameContractPerpetualAndEqualQuantity() {
         // Missing relatedPerpetualLineId -> 400 MAINTENANCE_LINK_REQUIRED
-        BusinessException missingLink = catchThrowableOfType(
+        BusinessException missingLink = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(2, LicenseModel.MAINTENANCE, false, null, new BigDecimal("64.0000"), ChargeType.RECURRING)),
-                BusinessException.class);
+                        request(2, LicenseModel.MAINTENANCE, false, null, new BigDecimal("64.0000"), ChargeType.RECURRING)));
         assertThat(missingLink.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(missingLink.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.MAINTENANCE_LINK_REQUIRED);
 
@@ -140,54 +136,49 @@ class PerpetualMaintenanceLinkageTest {
         UUID otherContractParentId = UUID.randomUUID();
         when(lineRepo.findByTenantIdAndId(TENANT_A, otherContractParentId)).thenReturn(Optional.of(
                 line(otherContractParentId, CONTRACT_B, LicenseModel.PERPETUAL, true, ContractLineStatus.ACTIVE, "64.0000", null)));
-        BusinessException crossContract = catchThrowableOfType(
+        BusinessException crossContract = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(2, LicenseModel.MAINTENANCE, false, otherContractParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)),
-                BusinessException.class);
-        assertThat(crossContract.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        request(2, LicenseModel.MAINTENANCE, false, otherContractParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)));
+        assertThat(crossContract.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(crossContract.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.INVALID_PERPETUAL_LINK);
 
         // Cross-tenant / missing parent -> 422 INVALID_PERPETUAL_LINK
         UUID foreignParentId = UUID.randomUUID();
         when(lineRepo.findByTenantIdAndId(TENANT_A, foreignParentId)).thenReturn(Optional.empty());
-        BusinessException crossTenant = catchThrowableOfType(
+        BusinessException crossTenant = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(2, LicenseModel.MAINTENANCE, false, foreignParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)),
-                BusinessException.class);
-        assertThat(crossTenant.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        request(2, LicenseModel.MAINTENANCE, false, foreignParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)));
+        assertThat(crossTenant.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(crossTenant.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.INVALID_PERPETUAL_LINK);
 
         // Non-perpetual target -> 422 INVALID_PERPETUAL_LINK
         UUID subParentId = UUID.randomUUID();
         when(lineRepo.findByTenantIdAndId(TENANT_A, subParentId)).thenReturn(Optional.of(
                 line(subParentId, CONTRACT_A, LicenseModel.SUBSCRIPTION, false, ContractLineStatus.ACTIVE, "64.0000", null)));
-        BusinessException nonPerpetual = catchThrowableOfType(
+        BusinessException nonPerpetual = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(2, LicenseModel.MAINTENANCE, false, subParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)),
-                BusinessException.class);
-        assertThat(nonPerpetual.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        request(2, LicenseModel.MAINTENANCE, false, subParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)));
+        assertThat(nonPerpetual.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(nonPerpetual.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.INVALID_PERPETUAL_LINK);
 
         // Inactive (TERMINATED) perpetual target -> 422 INVALID_PERPETUAL_LINK
         UUID terminatedParentId = UUID.randomUUID();
         when(lineRepo.findByTenantIdAndId(TENANT_A, terminatedParentId)).thenReturn(Optional.of(
                 line(terminatedParentId, CONTRACT_A, LicenseModel.PERPETUAL, true, ContractLineStatus.TERMINATED, "64.0000", null)));
-        BusinessException inactive = catchThrowableOfType(
+        BusinessException inactive = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(2, LicenseModel.MAINTENANCE, false, terminatedParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)),
-                BusinessException.class);
-        assertThat(inactive.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        request(2, LicenseModel.MAINTENANCE, false, terminatedParentId, new BigDecimal("64.0000"), ChargeType.RECURRING)));
+        assertThat(inactive.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(inactive.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.INVALID_PERPETUAL_LINK);
 
         // Equal-quantity mismatch (subset 32 vs 64) -> 422 MAINTENANCE_QUANTITY_MISMATCH
         UUID activePerpetualId = UUID.randomUUID();
         when(lineRepo.findByTenantIdAndId(TENANT_A, activePerpetualId)).thenReturn(Optional.of(
                 line(activePerpetualId, CONTRACT_A, LicenseModel.PERPETUAL, true, ContractLineStatus.ACTIVE, "64.0000", null)));
-        BusinessException qtyMismatch = catchThrowableOfType(
+        BusinessException qtyMismatch = catchThrowableOfType(BusinessException.class,
                 () -> service.registerLine(TENANT_A, "ops-admin", CONTRACT_A,
-                        request(2, LicenseModel.MAINTENANCE, false, activePerpetualId, new BigDecimal("32.0000"), ChargeType.RECURRING)),
-                BusinessException.class);
-        assertThat(qtyMismatch.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                        request(2, LicenseModel.MAINTENANCE, false, activePerpetualId, new BigDecimal("32.0000"), ChargeType.RECURRING)));
+        assertThat(qtyMismatch.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(qtyMismatch.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.MAINTENANCE_QUANTITY_MISMATCH);
 
         // Happy path: active same-contract perpetual with exact equal quantity
@@ -215,11 +206,10 @@ class PerpetualMaintenanceLinkageTest {
 
         // RN5: PERPETUAL RENEW & REMOVE refused with 422 PERPETUAL_LINE_NOT_RENEWABLE
         for (RenewalLineAction forbidden : List.of(RenewalLineAction.RENEW, RenewalLineAction.REMOVE)) {
-            BusinessException ex = catchThrowableOfType(
+            BusinessException ex = catchThrowableOfType(BusinessException.class,
                     () -> service.evaluateRenewalEligibility(TENANT_A, CONTRACT_A,
-                            new RenewalEligibilityRequest(perpId, forbidden)),
-                    BusinessException.class);
-            assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                            new RenewalEligibilityRequest(perpId, forbidden)));
+            assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
             assertThat(ex.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.PERPETUAL_LINE_NOT_RENEWABLE);
         }
 
@@ -257,9 +247,8 @@ class PerpetualMaintenanceLinkageTest {
     void crossTenantContractReturns404() {
         UUID foreignTenant = UUID.randomUUID();
         when(contractRepo.findByIdAndTenantId(CONTRACT_A, foreignTenant)).thenReturn(Optional.empty());
-        BusinessException ex = catchThrowableOfType(
-                () -> service.listLines(foreignTenant, CONTRACT_A),
-                BusinessException.class);
+        BusinessException ex = catchThrowableOfType(BusinessException.class,
+                () -> service.listLines(foreignTenant, CONTRACT_A));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(ex.getErrorCode()).isEqualTo(PerpetualMaintenanceLinkageService.CONTRACT_NOT_FOUND);
     }

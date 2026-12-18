@@ -62,7 +62,7 @@ public final class DeadLetterTool {
                     depth.forEach((partition, count) ->
                             out.printf("%s-%d untriaged=%d%n", command.dltTopic(), partition, count));
                     out.printf("%s depth=%d%n", command.dltTopic(),
-                            depth.values().stream().mapToLong(Long::longValue).sum());
+                            depth.values().stream().mapToLong(number -> number.longValue()).sum());
                 }
                 case "peek" -> print(out, triage.peek(command.dltTopic(), command.max()));
                 case "replay" -> {

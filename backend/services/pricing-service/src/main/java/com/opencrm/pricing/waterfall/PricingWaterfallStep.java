@@ -29,4 +29,10 @@ public class PricingWaterfallStep {
     /** Product of the priced line this step belongs to; null for quote-level steps and pre-attribution audits. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String productExternalId;
+    /** Compiler policy version. Absent on legacy steps and when no managed policy applied. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String revision;
+    /** Compiler explanation, rule, or skip reason. Absent when pricing recorded none. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String reason;
 }

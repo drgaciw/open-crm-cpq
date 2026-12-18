@@ -18,12 +18,12 @@ import java.util.Optional;
 public final class TerritoryAssignmentRules {
 
     private static final Comparator<TerritoryAssignmentRule> WINNER = Comparator
-            .comparingInt(TerritoryAssignmentRule::getPriority)
+            .comparingInt((TerritoryAssignmentRule territoryAssignmentRule) -> territoryAssignmentRule.getPriority())
             .thenComparingInt(TerritoryAssignmentRules::geographyRank)
             .thenComparingLong(TerritoryAssignmentRules::sizeSpan)
-            .thenComparing(TerritoryAssignmentRule::getId, Comparator.nullsLast(Long::compareTo))
-            .thenComparing(rule -> normalize(rule.getTerritoryCode()), Comparator.nullsLast(String::compareTo))
-            .thenComparing(rule -> normalize(rule.getSegmentCode()), Comparator.nullsLast(String::compareTo));
+            .thenComparing(territoryAssignmentRule -> territoryAssignmentRule.getId(), Comparator.nullsLast((left, right) -> left.compareTo(right)))
+            .thenComparing(rule -> normalize(rule.getTerritoryCode()), Comparator.nullsLast((left, right) -> left.compareTo(right)))
+            .thenComparing(rule -> normalize(rule.getSegmentCode()), Comparator.nullsLast((left, right) -> left.compareTo(right)));
 
     private TerritoryAssignmentRules() {
     }

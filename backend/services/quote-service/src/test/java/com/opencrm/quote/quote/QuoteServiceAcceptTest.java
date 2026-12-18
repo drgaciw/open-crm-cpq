@@ -119,8 +119,8 @@ class QuoteServiceAcceptTest {
                 eq("Quote"), eq("Q-1"), eq(EventContractRegistry.QUOTE_ACCEPTED_V1), payload.capture());
         QuoteAcceptedEvent event = (QuoteAcceptedEvent) payload.getValue();
         BigDecimal lineTotal = event.getLineItems().stream()
-                .map(QuoteAcceptedEvent.LineItemSnapshot::getExtendedAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(lineItemSnapshot -> lineItemSnapshot.getExtendedAmount())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
 
         assertThat(quote.getStatus()).isEqualTo(QuoteStatus.ACCEPTED);
         assertThat(quote.getTotalAmount()).isEqualByComparingTo("1000.00");

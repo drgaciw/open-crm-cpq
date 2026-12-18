@@ -3,7 +3,7 @@ package com.opencrm.crm.audit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -27,7 +27,7 @@ class AuditEntriesImmutabilityIntegrationTest {
 
     @Test
     void updateOnAuditEntriesIsRejectedByTheDatabase() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             migrate(database);
             try (Connection connection = jdbc(database); Statement statement = connection.createStatement()) {
@@ -43,7 +43,7 @@ class AuditEntriesImmutabilityIntegrationTest {
 
     @Test
     void deleteOnAuditEntriesIsRejectedByTheDatabase() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             migrate(database);
             try (Connection connection = jdbc(database); Statement statement = connection.createStatement()) {
@@ -62,7 +62,7 @@ class AuditEntriesImmutabilityIntegrationTest {
 
     @Test
     void insertOfASecondEntryChainingOffTheFirstSucceeds() throws Exception {
-        try (var database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             migrate(database);
             try (Connection connection = jdbc(database); Statement statement = connection.createStatement()) {
@@ -103,7 +103,7 @@ class AuditEntriesImmutabilityIntegrationTest {
     /** A brand-new container with no prior history applies every migration in plain order, so the plain
      * {@code migrate()} here behaves the same as crm-service's own {@code FlywayMigrationStrategy} would for
      * this (fresh-schema) case; see {@code CrmFlywayMigrationIntegrationTest#freshSchemaUsesTheNormalMigrationOrder}. */
-    private static void migrate(PostgreSQLContainer<?> database) {
+    private static void migrate(PostgreSQLContainer database) {
         Flyway.configure()
                 .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
                 .schemas("crm")
@@ -113,7 +113,7 @@ class AuditEntriesImmutabilityIntegrationTest {
                 .migrate();
     }
 
-    private static Connection jdbc(PostgreSQLContainer<?> database) throws SQLException {
+    private static Connection jdbc(PostgreSQLContainer database) throws SQLException {
         return DriverManager.getConnection(database.getJdbcUrl(), database.getUsername(), database.getPassword());
     }
 }

@@ -3,6 +3,7 @@ package com.opencrm.contract.asset;
 import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.KafkaTopics;
 import com.opencrm.common.event.dto.AssetCreatedEvent;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -63,8 +63,8 @@ class AssetReconciliationServiceTest {
         counts.put("assets", 0L);
         counts.put("history_rows", 0L);
         counts.put("contract_lines", 0L);
-        when(jdbc.queryForMap(anyString())).thenAnswer(invocation -> Map.copyOf(counts));
-        when(jdbc.query(anyString(), any(RowMapper.class))).thenAnswer(invocation -> {
+        when(jdbc.queryForMap(anyString())).thenAnswer(_ -> Map.copyOf(counts));
+        when(jdbc.query(anyString(), ArgumentMatchers.<RowMapper<Object>>notNull())).thenAnswer(invocation -> {
             String sql = invocation.getArgument(0);
             RowMapper<?> mapper = invocation.getArgument(1);
             List<Map<String, Object>> rows = rowsFor(sql);
@@ -146,7 +146,7 @@ class AssetReconciliationServiceTest {
         assertThat(delta.getSubscriptionId()).isEqualTo(11L);
         assertThat(delta.getDetail()).containsIgnoringCase("not invented");
         assertThat(report.getDeltas())
-                .extracting(AssetReconciliationDelta::getKind)
+                .extracting(assetReconciliationDelta -> assetReconciliationDelta.getKind())
                 .doesNotContain(AssetReconciliationDeltaKind.ACCEPTANCE_WITHOUT_ASSET);
     }
 
@@ -180,7 +180,7 @@ class AssetReconciliationServiceTest {
 
         AssetReconciliationReport report = service.inventory(AS_OF);
 
-        assertThat(report.getDeltas()).extracting(AssetReconciliationDelta::getKind)
+        assertThat(report.getDeltas()).extracting(assetReconciliationDelta -> assetReconciliationDelta.getKind())
                 .containsExactly(AssetReconciliationDeltaKind.ASSET_WITHOUT_CREATED_EVENT);
         assertThat(report.getAssetEventCount()).isZero();
     }

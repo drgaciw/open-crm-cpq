@@ -14,7 +14,6 @@ import com.opencrm.common.event.dto.QuoteCreatedEvent;
 import com.opencrm.common.event.dto.QuoteExpiredEvent;
 import com.opencrm.common.event.dto.QuotePricedEvent;
 import com.opencrm.common.exception.BusinessException;
-import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.client.PricedPeriodView;
 import com.opencrm.quote.client.PricingExecuteView;
@@ -52,6 +51,7 @@ import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -524,7 +524,7 @@ public class QuoteService {
 
         // ADR-018 D4: the envelope headers carry the same correlation as the payload's snapshot (the quote UUID).
         QuoteAcceptedEvent.CorrelationSnapshot correlation = kafkaEvent.getCorrelation();
-        try (EventCorrelation.Scope ignored =
+        try (EventCorrelation.Scope _ =
                      EventCorrelation.begin(correlation.getCorrelationId(), correlation.getCausationId())) {
             outboxEventPublisher.publish(
                     "Quote",
@@ -803,10 +803,10 @@ public class QuoteService {
         // Same rollup as QuoteLineItemService.recalculateQuoteTotals — do not call Quote.recalculateTotals()
         BigDecimal subtotal = clonedLines.stream()
                 .map(i -> i.getExtendedAmount() != null ? i.getExtendedAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal totalDiscount = clonedLines.stream()
                 .map(i -> i.getDiscountAmount() != null ? i.getDiscountAmount() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         saved.setSubtotal(subtotal);
         saved.setTotalDiscount(totalDiscount);
         saved.setTotalAmount(subtotal.subtract(totalDiscount));
@@ -985,7 +985,10 @@ public class QuoteService {
 
         quote.setApprovalTier(pricingData.getApprovalTier());
 
-        JsonNode waterfall = pricingData.getWaterfall();
+        JsonNode waterfall = QuotePricingTrace.quoteWaterfall(objectMapper, pricingData);
+        if (waterfall != null && waterfall != pricingData.getWaterfall()) {
+            pricingData.setWaterfall(waterfall);
+        }
         if (waterfall != null && !waterfall.isMissingNode() && !waterfall.isNull()) {
             try {
                 quote.setPricingWaterfallJson(objectMapper.writeValueAsString(waterfall));
@@ -1006,7 +1009,7 @@ public class QuoteService {
         BigDecimal totalAmount = BigDecimal.ZERO;
 
         for (QuoteLineItem lineItem : lineItems) {
-            String key = lineKey(lineItem.getProductExternalId(), lineItem.getLineItemType());
+            String key = lineKey(lineItem.getProductExternalId(), QuotePricingTrace.lineType(lineItem));
             ArrayDeque<PricingLineResultView> queue = pricingResultByLine.get(key);
             PricingLineResultView lineResult = queue != null ? queue.pollFirst() : null;
 
@@ -1051,14 +1054,19 @@ public class QuoteService {
                     if (lineResult.getMetadata() != null && lineResult.getMetadata().get("rampGovernance") != null) {
                         snapshot.put("rampGovernance", lineResult.getMetadata().get("rampGovernance"));
                     }
+                    QuotePricingTrace.stampLine(snapshot, lineResult);
                     lineItem.setPricingWaterfallJson(objectMapper.writeValueAsString(snapshot));
                 } catch (JsonProcessingException ex) {
                     throw new BusinessException("Cannot persist ramp pricing", "RAMP_PRICING_SNAPSHOT_INVALID");
                 }
             } else {
                 try {
-                    lineItem.setPricingWaterfallJson(authoritativeType instanceof String
-                            ? objectMapper.writeValueAsString(Map.of("authoritativeProductType",authoritativeType)) : null);
+                    Map<String, Object> snapshot = new LinkedHashMap<>();
+                    if (authoritativeType instanceof String type) {
+                        snapshot.put("authoritativeProductType", type);
+                    }
+                    QuotePricingTrace.stampLine(snapshot, lineResult);
+                    lineItem.setPricingWaterfallJson(snapshot.isEmpty() ? null : objectMapper.writeValueAsString(snapshot));
                 } catch (JsonProcessingException ex) { throw new BusinessException("Cannot persist pricing product authority", "RAMP_PRICING_SNAPSHOT_INVALID"); }
             }
             if (lineItem.getId() != null && periods != null && !periods.isEmpty()) {
@@ -1107,7 +1115,7 @@ public class QuoteService {
         }
         String fingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote, lines);
         long distinctPairs=lines.stream().map(com.opencrm.quote.ramp.RampPricingSnapshot::hybridMigration)
-                .filter(Objects::nonNull).map(com.opencrm.quote.ramp.HybridMigrationContext::pairId).distinct().count();
+                .filter(Objects::nonNull).map(hybridMigrationContext -> hybridMigrationContext.pairId()).distinct().count();
         if (governing != null && distinctPairs > 1) governing.setHybridMigration(null);
         com.fasterxml.jackson.databind.node.ObjectNode snapshot = objectMapper.createObjectNode();
         snapshot.set("waterfall", com.opencrm.quote.ramp.RampPricingSnapshot.read(quote.getPricingWaterfallJson()));
@@ -1213,9 +1221,8 @@ public class QuoteService {
     }
 
     /**
-     * Flat lines send product, type, and quantity. A line with steps also sends
-     * {@code billingFrequency} and {@code schedule}. Pricing refuses a schedule
-     * that has no recurring frequency.
+     * Pricing resolves the list price from the price book. The stored quote list price
+     * is not a manual override. Scheduled lines also send billing frequency and steps.
      */
     private Map<String, Object> buildPricingContext(Quote quote, List<QuoteLineItem> lineItems) {
         List<Map<String, Object>> contextLineItems = lineItems.stream()
@@ -1250,7 +1257,7 @@ public class QuoteService {
 
         for (PricingLineResultView lineResult : lineResults) {
             String key = lineKey(lineResult.getProductExternalId(), lineResult.getLineItemType());
-            indexed.computeIfAbsent(key, ignored -> new ArrayDeque<>()).addLast(lineResult);
+            indexed.computeIfAbsent(key, _ -> new ArrayDeque<>()).addLast(lineResult);
         }
         return indexed;
     }
@@ -1266,10 +1273,14 @@ public class QuoteService {
     private Map<String, Object> toPricingLine(QuoteLineItem item) {
         Map<String, Object> line = new HashMap<>();
         line.put("productExternalId", item.getProductExternalId());
-        line.put("lineItemType", item.getLineItemType());
+        line.put("lineItemType", QuotePricingTrace.lineType(item));
         line.put("quantity", item.getQuantity());
         if (item.getHybridMigrationJson() != null) {
-            line.put("metadata", Map.of("hybridMigration",com.opencrm.quote.ramp.RampPricingSnapshot.hybridMigration(item)));
+            Map<String, Object> metadata = QuotePricingTrace.outboundMetadata(Map.of(
+                    "hybridMigration", com.opencrm.quote.ramp.RampPricingSnapshot.hybridMigration(item)));
+            if (metadata != null) {
+                line.put("metadata", metadata);
+            }
         }
         List<QuoteRampStep> steps = RampScheduleViews.activeSteps(item);
         if (!steps.isEmpty()) {
@@ -1459,7 +1470,10 @@ public class QuoteService {
             String key = lineKey(lineItem.getProductExternalId(), lineItem.getLineItemType());
             ArrayDeque<PricingLineResultView> queue = pending.get(key);
             PricingLineResultView lineResult = queue != null ? queue.pollFirst() : null;
-            List<PricedPeriodView> periods = lineResult != null ? lineResult.getPricedPeriods() : null;
+            if (lineResult == null) {
+                throw RampScheduleException.notSupported();
+            }
+            List<PricedPeriodView> periods = lineResult.getPricedPeriods();
             if (periods == null || periods.isEmpty() || lineResult.getMetadata() == null
                     || !Boolean.TRUE.equals(lineResult.getMetadata().get("rampGovernanceEvaluated"))) {
                 throw RampScheduleException.notSupported();

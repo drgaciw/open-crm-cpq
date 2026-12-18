@@ -366,7 +366,7 @@ public class MailboxSyncService {
                 ORDER BY id ASC
                 LIMIT 1
                 """,
-                (rs, rowNum) -> new ContactMatch(
+                (rs, _) -> new ContactMatch(
                         rs.getLong("id"),
                         rs.getObject("organization_id") == null ? null : rs.getLong("organization_id")
                 ),

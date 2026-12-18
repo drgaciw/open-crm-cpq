@@ -145,7 +145,7 @@ class SavedViewServiceTest {
     void listAndGetOnlyReturnOwnOrTenantSharedViews() {
         when(store.listVisible(FixtureTenants.A, FieldEntityKind.ORGANIZATION, OWNER))
                 .thenReturn(List.of(row(1L, OWNER, SavedViewVisibility.PRIVATE)));
-        assertThat(service.list(FixtureTenants.A, FieldEntityKind.ORGANIZATION)).extracting(SavedViewResponse::id)
+        assertThat(service.list(FixtureTenants.A, FieldEntityKind.ORGANIZATION)).extracting(savedViewResponse -> savedViewResponse.id())
                 .containsExactly(1L);
 
         when(store.find(FixtureTenants.A, 2L)).thenReturn(Optional.of(row(2L, OTHER, SavedViewVisibility.PRIVATE)));

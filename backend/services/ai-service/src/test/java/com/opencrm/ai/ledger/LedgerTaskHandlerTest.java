@@ -37,7 +37,7 @@ class LedgerTaskHandlerTest {
     }
     @Test void reportsActualUsageInCurrentRun() {
         ActionInput usage=new ActionInput("LLM","chat","azure","gpt",100,20,BigDecimal.ONE,BigDecimal.TEN,7);
-        doAnswer(call -> { LedgerTaskHandler.meter(usage); return null; }).when(handler).handle(task);
+        doAnswer(_ -> { LedgerTaskHandler.meter(usage); return null; }).when(handler).handle(task);
         new LedgerTaskHandler(handler,ledger).handle(task);
         verify(ledger).recordAction("tenant",id,usage,"task-handler");
     }

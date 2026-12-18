@@ -11,7 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -50,8 +50,11 @@ class AssetReconciliationIntegrationTest {
     private static final String DIGEST = "a".repeat(64);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -154,7 +157,7 @@ class AssetReconciliationIntegrationTest {
                 });
         assertThat(ofKind(report, AssetReconciliationDeltaKind.ASSET_WITHOUT_CREATED_EVENT))
                 .singleElement()
-                .extracting(AssetReconciliationDelta::getAssetUuid)
+                .extracting(assetReconciliationDelta -> assetReconciliationDelta.getAssetUuid())
                 .isEqualTo(LEGACY_ASSET);
         assertThat(ofKind(report, AssetReconciliationDeltaKind.EVENT_WITHOUT_ASSET))
                 .singleElement()
@@ -175,7 +178,7 @@ class AssetReconciliationIntegrationTest {
                     assertThat(delta.getContractLineId()).isEqualTo(SUCCESSOR_LINE);
                     assertThat(delta.getDetail()).contains(":successor");
                 });
-        assertThat(report.getDeltas()).extracting(AssetReconciliationDelta::getAssetUuid)
+        assertThat(report.getDeltas()).extracting(assetReconciliationDelta -> assetReconciliationDelta.getAssetUuid())
                 .doesNotContain(CLEAN_ASSET);
         assertThat(report.getDeltas()).hasSize(5);
     }

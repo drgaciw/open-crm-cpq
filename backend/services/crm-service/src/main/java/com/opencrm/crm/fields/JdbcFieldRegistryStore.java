@@ -25,7 +25,7 @@ public class JdbcFieldRegistryStore implements FieldRegistryStore {
             agent_filled, agent_brief, archived_at, created_by, updated_by, version
             """;
 
-    private static final RowMapper<FieldRows.Definition> DEFINITION_MAPPER = (rs, rowNum) -> new FieldRows.Definition(
+    private static final RowMapper<FieldRows.Definition> DEFINITION_MAPPER = (rs, _) -> new FieldRows.Definition(
             rs.getLong("id"),
             rs.getString("tenant"),
             FieldEntityKind.fromStored(rs.getString("entity")),
@@ -43,7 +43,7 @@ public class JdbcFieldRegistryStore implements FieldRegistryStore {
             rs.getString("updated_by"),
             rs.getLong("version"));
 
-    private static final RowMapper<FieldRows.Option> OPTION_MAPPER = (rs, rowNum) -> new FieldRows.Option(
+    private static final RowMapper<FieldRows.Option> OPTION_MAPPER = (rs, _) -> new FieldRows.Option(
             rs.getLong("id"),
             rs.getLong("definition_id"),
             rs.getString("label"),
@@ -53,7 +53,7 @@ public class JdbcFieldRegistryStore implements FieldRegistryStore {
             rs.getString("updated_by"),
             rs.getLong("version"));
 
-    private static final RowMapper<FieldRows.Value> VALUE_MAPPER = (rs, rowNum) -> new FieldRows.Value(
+    private static final RowMapper<FieldRows.Value> VALUE_MAPPER = (rs, _) -> new FieldRows.Value(
             rs.getLong("id"),
             rs.getLong("definition_id"),
             nullableLong(rs, "organization_id"),

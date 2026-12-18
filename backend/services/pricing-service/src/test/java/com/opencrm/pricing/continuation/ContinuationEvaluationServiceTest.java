@@ -69,7 +69,7 @@ class ContinuationEvaluationServiceTest {
         ContinuationEvaluateResponse out = service.evaluate(request(ok("a"), line("b", "ADD", "ABSOLUTE", "0", "2", "2")));
         assertThat(out.policyId()).isEqualTo("rs-1");
         assertThat(out.policyVersion()).isEqualTo("7");
-        assertThat(out.lines()).extracting(ContinuationEvaluateResponse.Line::policyDecisionId).doesNotHaveDuplicates();
+        assertThat(out.lines()).extracting(item -> item.policyDecisionId()).doesNotHaveDuplicates();
         assertThat(out.lines()).allSatisfy(l -> {
             assertThat(l.traceId()).isEqualTo(out.traceId());
             assertThat(l.procedureStatus()).isEqualTo("UNBOUND");

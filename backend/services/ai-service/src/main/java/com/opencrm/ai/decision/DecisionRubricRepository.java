@@ -32,7 +32,7 @@ public class DecisionRubricRepository {
     }
 
     private RowMapper<RubricVersionRecord> versionMapper() {
-        return (rs, rowNum) -> new RubricVersionRecord(
+        return (rs, _) -> new RubricVersionRecord(
                 rs.getObject("id", UUID.class),
                 rs.getString("tenant_id"),
                 rs.getString("rubric_key"),

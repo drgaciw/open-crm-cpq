@@ -27,7 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -76,8 +76,11 @@ class AssetChangeOutboxAndReplayIntegrationTest {
     private static final LocalDate EFFECTIVE_DATE = LocalDate.of(2026, 6, 1);
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -124,7 +127,7 @@ class AssetChangeOutboxAndReplayIntegrationTest {
         UUID swapLineId = UUID.randomUUID();
         String openedSuccessorLine = "line-swap-succ-" + UUID.randomUUID();
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             assetChangeApply.onUnitApplied(
                     subscription,
                     List.of(new ApplyLine(UUID.randomUUID(), 1, 1, ActionCode.UPDATE,
@@ -258,7 +261,7 @@ class AssetChangeOutboxAndReplayIntegrationTest {
 
     private Subscription seedSubscription(UUID tenant, UUID customer, String accountId) {
         UUID subUuid = UUID.randomUUID();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> jdbc.update("""
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> jdbc.update("""
                 insert into subscriptions (uuid, subscription_number, customer_id, quote_id, status, plan_name,
                     start_date, end_date, commercial_revision, tenant_id, customer_account_id, created_by)
                 values (?, ?, ?, ?, 'ACTIVE', 'Plan', ?, ?, 0, ?, ?, 'test')
@@ -269,7 +272,7 @@ class AssetChangeOutboxAndReplayIntegrationTest {
 
     private Asset seedAsset(Subscription subscription, String accountId, String contractLineId,
                             String productRef, BigDecimal quantity) {
-        return new TransactionTemplate(transactions).execute(status -> assets.save(Asset.builder()
+        return new TransactionTemplate(transactions).execute(_ -> assets.save(Asset.builder()
                 .uuid(UUID.randomUUID().toString())
                 .accountId(accountId)
                 .contractLineId(contractLineId)
@@ -291,7 +294,7 @@ class AssetChangeOutboxAndReplayIntegrationTest {
         UUID customer = UUID.randomUUID();
         String accountId = "acct-replay-" + UUID.randomUUID();
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.update("""
                     insert into contracts (id, tenant_id, contract_number, customer_account_id, term_model,
                         start_date, end_date, status, last_executed_seq, created_by)
@@ -388,7 +391,7 @@ class AssetChangeOutboxAndReplayIntegrationTest {
         // Compute exact digests/pin fingerprints and record matching applied ledger rows.
         var document = documents.findById(documentId).orElseThrow();
         var lines = gateway.lines(documentId, 1);
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             for (var unit : units.findByDocumentIdOrderByDependencyOrderAscUnitNoAsc(documentId)) {
                 String digest = DocumentApplyDigest.unitDigest(documentId, unit,
                         lines.stream().filter(line -> line.unitNo() == unit.getUnitNo()).toList());
@@ -430,7 +433,7 @@ class AssetChangeOutboxAndReplayIntegrationTest {
                 where aggregate_id = ? and topic = ?
                 order by id asc
                 """,
-                (rs, rowNum) -> new OutboxRow(
+                (rs, _) -> new OutboxRow(
                         rs.getLong("id"),
                         rs.getString("uuid"),
                         rs.getString("aggregate_type"),

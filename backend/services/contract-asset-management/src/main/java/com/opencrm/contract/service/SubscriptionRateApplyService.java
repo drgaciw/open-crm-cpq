@@ -48,8 +48,8 @@ public class SubscriptionRateApplyService {
         LocalDate today = LocalDate.now(clock);
         var stored = rates.findBySubscriptionIdAndDeletedFalseOrderByStartDateAscAcceptedLineUuidAscSequenceAsc(subscription.getId());
         var due = stored.stream().filter(period -> !period.isDeleted() && !period.isRetired() && !period.isApplied()
-                && !period.getStartDate().isAfter(today)).sorted(Comparator.comparing(SubscriptionRatePeriod::getStartDate)
-                .thenComparing(SubscriptionRatePeriod::getAcceptedLineUuid).thenComparing(SubscriptionRatePeriod::getSequence)).toList();
+                && !period.getStartDate().isAfter(today)).sorted(Comparator.comparing((SubscriptionRatePeriod subscriptionRatePeriod) -> subscriptionRatePeriod.getStartDate())
+                .thenComparing(subscriptionRatePeriod -> subscriptionRatePeriod.getAcceptedLineUuid()).thenComparing(subscriptionRatePeriod -> subscriptionRatePeriod.getSequence())).toList();
         if (due.isEmpty()) return 0;
         for (var period : due) {
             RampAppliedEvent event = RampAppliedEvent.builder().subscriptionNumber(subscription.getSubscriptionNumber())
@@ -60,9 +60,9 @@ public class SubscriptionRateApplyService {
             period.setApplied(true);
         }
         BigDecimal mrr = stored.stream().filter(period -> RampScheduleService.covers(period, today))
-                .map(SubscriptionRatePeriod::getNetMonthly).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(subscriptionRatePeriod -> subscriptionRatePeriod.getNetMonthly()).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal arr = stored.stream().filter(period -> RampScheduleService.covers(period, today))
-                .map(SubscriptionRatePeriod::getAnnualRunRate).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(subscriptionRatePeriod -> subscriptionRatePeriod.getAnnualRunRate()).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         boolean changed = subscription.getMrr() == null || subscription.getArr() == null
                 || subscription.getMrr().compareTo(mrr) != 0 || subscription.getArr().compareTo(arr) != 0;
         subscription.setMrr(mrr);

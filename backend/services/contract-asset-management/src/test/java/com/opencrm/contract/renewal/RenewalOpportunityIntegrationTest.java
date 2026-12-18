@@ -13,7 +13,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import com.opencrm.security.client.OutboundAuth;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.web.client.RestClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,7 +30,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -54,7 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @Tag("integration")
 @Testcontainers
-@Import(TestJwtDecoderConfiguration.class)
+@Import({TestJwtDecoderConfiguration.class, RenewalOpportunityIntegrationTest.PricingResolveTestConfig.class})
 @SpringBootTest(classes = ContractAssetManagementApplication.class, properties = {
         "spring.profiles.active=test",
         "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
@@ -64,9 +69,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "opencrm.outbox.relay.enabled=false"})
 class RenewalOpportunityIntegrationTest {
 
+    @TestConfiguration
+    static class PricingResolveTestConfig {
+        @Bean
+        @Primary
+        PricingRenewalResolveClient testPricingRenewalResolveClient(OutboundAuth outboundAuth) {
+            RestClient restClient = RestClient.builder()
+                    .baseUrl("http://pricing.test")
+                    .requestInterceptor(outboundAuth.serviceToken())
+                    .requestInterceptor(FakePricingResolveHttpServer.interceptor(false))
+                    .build();
+            return RestPricingRenewalResolveClient.forRestClient(restClient);
+        }
+    }
+
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withCreateContainerCmdModifier(command -> command.getHostConfig().withMemory(384L * 1024 * 1024));
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -91,7 +113,7 @@ class RenewalOpportunityIntegrationTest {
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.update("DELETE FROM outbox_events");
             jdbc.update("DELETE FROM renewal_opportunities");
             jdbc.update("DELETE FROM renewal_policy_record");
@@ -159,6 +181,7 @@ class RenewalOpportunityIntegrationTest {
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
         seedSubscriptionWithExitPeriod(TENANT_A, accountId, contractId, "CUST-IDEM",
                 new BigDecimal("100000.00"), new BigDecimal("100000.00"));
+        seedPolicy(TENANT_A, "ACCOUNT", accountId, 1, "SAME", null, null, null);
 
         // Concurrent creation race: exactly one 201 (created=true) and one 200 (created=false), one DB row, one event
         CountDownLatch start = new CountDownLatch(1);
@@ -206,7 +229,7 @@ class RenewalOpportunityIntegrationTest {
         assertThat(payload.renewalEndDate()).isEqualTo(LocalDate.of(2027, 12, 31));
         assertThat(payload.upliftMode()).isEqualTo("SAME");
         assertThat(payload.upliftPercentPoints()).isEqualByComparingTo("0.0000");
-        assertThat(payload.upliftPrecedenceLevel()).isEqualTo("DEFAULT");
+        assertThat(payload.upliftPrecedenceLevel()).isEqualTo("ACCOUNT");
 
         // Explicit sequential repeat call writes zero additional outbox rows
         mvc.perform(as(TENANT_A, post("/api/v1/contracts/" + contractId + "/renewal-opportunity")
@@ -244,6 +267,7 @@ class RenewalOpportunityIntegrationTest {
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
         seedSubscriptionWithExitPeriod(TENANT_A, accountId, contractId, "CUST-APP-1",
                 new BigDecimal("35000.00"), new BigDecimal("42000.00"));
+        seedPolicy(TENANT_A, "ACCOUNT", accountId, 1, "SAME", null, null, null);
         seedRenewalAmendmentDoc(TENANT_A, contractId, "APPLIED");
 
         mvc.perform(as(TENANT_A, get("/api/v1/contracts/renewal-candidates")
@@ -429,7 +453,11 @@ class RenewalOpportunityIntegrationTest {
             case "APPLIED" -> "EXECUTED";
             default -> "OPEN";
         };
-        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+        LocalDate docEffectiveDate = "APPLIED".equals(status)
+                ? LocalDate.of(2026, 1, 1)
+                : LocalDate.of(2027, 1, 1);
+        LocalDate actionDate = "APPLIED".equals(status) ? docEffectiveDate : LocalDate.of(2026, 11, 1);
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             jdbc.update("""
                     INSERT INTO amendment_documents (
                         id, tenant_id, contract_id, lifecycle_change_id, lifecycle_change_revision,
@@ -438,10 +466,11 @@ class RenewalOpportunityIntegrationTest {
                         currency_code, tcv_delta, arr_delta, one_time_total, credit_total, content_digest,
                         evidence_class, legal_hold, is_deleted, created_by, version)
                     VALUES (?, ?, ?, ?, 1, 'RENEW', 'MANUAL', ?, ?, 'RENEWAL', ?,
-                        1, 'CLICK_THROUGH', DATE '2026-11-01', DATE '2027-01-01',
+                        1, 'CLICK_THROUGH', ?, ?,
                         'USD', 0, 0, 0, 0, ?,
                         'STANDARD', false, false, 'it', 0)
-                    """, id, tenantId, contractId, UUID.randomUUID(), "REQ-" + id, "PROV-" + id, status, digest);
+                    """, id, tenantId, contractId, UUID.randomUUID(), "REQ-" + id, "PROV-" + id,
+                    status, actionDate, docEffectiveDate, digest);
             jdbc.update("""
                     INSERT INTO amendment_document_revisions (
                         document_id, revision_no, tenant_id, lifecycle_change_revision, target_quote_id,

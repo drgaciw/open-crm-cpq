@@ -17,7 +17,7 @@ public class RetentionPolicyStore {
     public record PolicyRow(RetentionRecordType recordType, int retentionDays, Instant updatedAt, String updatedBy) {
     }
 
-    private static final RowMapper<PolicyRow> MAPPER = (rs, rowNum) -> {
+    private static final RowMapper<PolicyRow> MAPPER = (rs, _) -> {
         Timestamp updated = rs.getTimestamp("changed_at");
         return new PolicyRow(
                 RetentionRecordType.valueOf(rs.getString("record_type")),

@@ -99,7 +99,7 @@ public class ApprovalTierSuggestionService {
     /** @return true when the caller should start the evaluation for this state */
     boolean claim(String hash, long now) {
         boolean[] claimed = {false};
-        inFlight.compute(hash, (key, startedAt) -> {
+        inFlight.compute(hash, (_, startedAt) -> {
             if (startedAt == null || now - startedAt > IN_FLIGHT_TTL_MS) {
                 claimed[0] = true;
                 return now;

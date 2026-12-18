@@ -8,6 +8,8 @@ Monorepo for OpenCRM CPQ: Java/Spring backend, Angular/NX frontend, and CPQ beta
 
 **Contract:** [docs/ci-contract.yaml](docs/ci-contract.yaml) — machine-readable stage graph for drift checks between GHA and Jenkins.
 
+The [shared docs and skills check](.github/workflows/shared-docs-guidance-pilot.yml) validates the Markdown files listed in that workflow. It runs alongside the existing documentation validator and does not replace required CI or code review. A PR that mixes documentation and application code still goes through the normal review process.
+
 ## Optional Jenkins CI
 
 On-prem or local Jenkins mirrors the same `scripts/ci/*` stages as GitHub Actions. **AI assist** (code review, test suggestions, log triage) runs **only on Jenkins** when `AI_CI_ENABLED=true`; GHA does not invoke `infra/jenkins/ai-assist/`.

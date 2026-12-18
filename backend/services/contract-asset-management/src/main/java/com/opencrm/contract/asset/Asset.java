@@ -35,6 +35,8 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @SuperBuilder
 public class Asset extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -3825431886229676786L;
 
     /**
      * QuoteAcceptedEvent.customerId (CustomerSnapshot). Same key CAM subscriptions store as customer_id.

@@ -7,8 +7,6 @@ import com.opencrm.common.event.KafkaTopics;
 import com.opencrm.common.event.NonRetryableEventException;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.dto.CancelOrderCommand;
-import com.opencrm.common.event.dto.OrderCancellationRejectedEvent;
-import com.opencrm.common.event.dto.OrderCancelledEvent;
 import com.opencrm.common.event.dto.OrderSubmissionRejectedEvent;
 import com.opencrm.common.event.dto.OrderSubmittedEvent;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
@@ -113,7 +111,7 @@ class OrderCommandHandlersUnitTest {
         assertThat(res.order().sourceAmendmentNo()).isZero();
         List<OrderLine> lines = orderRepository.findLinesByOrderId(res.order().id());
         assertThat(lines).hasSize(2);
-        assertThat(lines).extracting(OrderLine::lineNo, OrderLine::productExternalId, OrderLine::state)
+        assertThat(lines).extracting(orderLine -> orderLine.lineNo(), orderLine -> orderLine.productExternalId(), orderLine -> orderLine.state())
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(1, "SKU-A", OrderLineState.PENDING),
                         org.assertj.core.groups.Tuple.tuple(2, "SKU-B", OrderLineState.PENDING));
@@ -492,7 +490,7 @@ class OrderCommandHandlersUnitTest {
         @Override
         public void insertLines(List<OrderLine> lines) {
             for (OrderLine line : lines) {
-                linesByOrder.computeIfAbsent(line.orderId(), k -> new ArrayList<>()).add(line);
+                linesByOrder.computeIfAbsent(line.orderId(), _ -> new ArrayList<>()).add(line);
             }
         }
 

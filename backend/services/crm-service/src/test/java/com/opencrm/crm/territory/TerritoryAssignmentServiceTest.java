@@ -109,7 +109,7 @@ class TerritoryAssignmentServiceTest {
         when(ruleRepository.findApplicable()).thenReturn(List.of(matchingRule()));
         AtomicReference<OrganizationTerritoryAssignment> stored = new AtomicReference<>();
         when(assignmentRepository.findByOrganizationId(ORG_ID))
-                .thenAnswer(invocation -> Optional.ofNullable(stored.get()));
+                .thenAnswer(_ -> Optional.ofNullable(stored.get()));
         when(assignmentRepository.save(any())).thenAnswer(invocation -> {
             OrganizationTerritoryAssignment row = invocation.getArgument(0);
             row.setId(50L);

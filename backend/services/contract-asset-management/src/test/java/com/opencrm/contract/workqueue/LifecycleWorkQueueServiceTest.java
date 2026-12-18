@@ -7,6 +7,7 @@ import com.opencrm.contract.workqueue.LifecycleWorkQueueDtos.QueueAssignmentResp
 import com.opencrm.contract.workqueue.LifecycleWorkQueueDtos.UpdateQueueAssignmentRequest;
 import com.opencrm.contract.workqueue.LifecycleWorkQueueDtos.WorkQueueItemDto;
 import com.opencrm.contract.workqueue.LifecycleWorkQueueDtos.WorkQueueListResponse;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -67,7 +68,7 @@ class LifecycleWorkQueueServiceTest {
         WorkQueueItemDto row = new WorkQueueItemDto(
                 DOC_ID, LC_ID, CONTRACT_ID, "RENEW", "DRAFT", OWNER.actorId(), null, null);
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        when(jdbc.query(sqlCaptor.capture(), any(RowMapper.class), any(Object[].class)))
+        when(jdbc.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<WorkQueueItemDto>>notNull(), any(Object[].class)))
                 .thenReturn(List.of(row));
 
         WorkQueueListResponse response = service.listQueue(TENANT_A, OWNER, WorkQueuePreset.RENEWALS, false);
@@ -88,7 +89,7 @@ class LifecycleWorkQueueServiceTest {
     @DisplayName("Read-only Sales Ops sees all tenant items in AMENDMENTS queue without owner filter and can include terminal")
     void salesOpsSeesAllTenantItemsIncludingTerminalWhenRequested() {
         ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        when(jdbc.query(sqlCaptor.capture(), any(RowMapper.class), any(Object[].class)))
+        when(jdbc.query(sqlCaptor.capture(), ArgumentMatchers.<RowMapper<WorkQueueItemDto>>notNull(), any(Object[].class)))
                 .thenReturn(List.of());
 
         WorkQueueListResponse response = service.listQueue(TENANT_A, SALES_OPS, WorkQueuePreset.AMENDMENTS, true);
@@ -109,7 +110,7 @@ class LifecycleWorkQueueServiceTest {
         docRefCtor.setAccessible(true);
         Object docRef = docRefCtor.newInstance(DOC_ID, TENANT_A, CONTRACT_ID, LC_ID);
 
-        when(jdbc.query(contains("FROM amendment_documents"), any(RowMapper.class), eq(DOC_ID)))
+        when(jdbc.query(contains("FROM amendment_documents"), ArgumentMatchers.<RowMapper<Object>>notNull(), eq(DOC_ID)))
                 .thenReturn(List.of(docRef));
         when(visibilityService.findOwnerActorId(CONTRACT_ID)).thenReturn(OWNER.actorId());
 
@@ -146,7 +147,7 @@ class LifecycleWorkQueueServiceTest {
         docRefCtor.setAccessible(true);
         Object docRef = docRefCtor.newInstance(DOC_ID, TENANT_A, CONTRACT_ID, LC_ID);
 
-        when(jdbc.query(contains("FROM amendment_documents"), any(RowMapper.class), eq(DOC_ID)))
+        when(jdbc.query(contains("FROM amendment_documents"), ArgumentMatchers.<RowMapper<Object>>notNull(), eq(DOC_ID)))
                 .thenReturn(List.of(docRef));
         when(visibilityService.findOwnerActorId(CONTRACT_ID)).thenReturn(OWNER.actorId());
 
@@ -178,7 +179,7 @@ class LifecycleWorkQueueServiceTest {
         docRefCtor.setAccessible(true);
         Object docRef = docRefCtor.newInstance(DOC_ID, TENANT_A, CONTRACT_ID, LC_ID);
 
-        when(jdbc.query(contains("FROM amendment_documents"), any(RowMapper.class), eq(DOC_ID)))
+        when(jdbc.query(contains("FROM amendment_documents"), ArgumentMatchers.<RowMapper<Object>>notNull(), eq(DOC_ID)))
                 .thenReturn(List.of(docRef));
         when(visibilityService.findOwnerActorId(CONTRACT_ID)).thenReturn("rep-new-owner-2");
 

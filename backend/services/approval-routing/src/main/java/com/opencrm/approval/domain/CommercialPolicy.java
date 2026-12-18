@@ -48,6 +48,8 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 public class CommercialPolicy extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 2135275753903867694L;
 
     @Column(name = "name", nullable = false)
     private String name;

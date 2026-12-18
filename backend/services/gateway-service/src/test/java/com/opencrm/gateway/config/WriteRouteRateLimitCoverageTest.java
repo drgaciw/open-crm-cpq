@@ -30,7 +30,7 @@ class WriteRouteRateLimitCoverageTest {
             assertThat(in).as("gateway application.yml").isNotNull();
             yaml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        String[] documents = yaml.split("\\n---\\n");
+        String[] documents = yaml.split("\\R---\\R");
         assertThat(documents.length).isGreaterThanOrEqualTo(2);
         String defaults = documents[0];
         String dev = documents[1];

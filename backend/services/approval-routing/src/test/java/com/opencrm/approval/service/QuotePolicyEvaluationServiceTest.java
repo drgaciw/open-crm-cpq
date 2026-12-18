@@ -109,7 +109,7 @@ class QuotePolicyEvaluationServiceTest {
                 eq(EventContractRegistry.QUOTE_EVALUATED_V1),
                 events.capture(),
                 any());
-        assertThat(events.getAllValues()).extracting(QuoteEvaluatedEvent::verdict)
+        assertThat(events.getAllValues()).extracting(quoteEvaluatedEvent -> quoteEvaluatedEvent.verdict())
                 .containsExactly("PASS", "REQUIRES_APPROVAL", "BLOCKED");
         assertThat(events.getAllValues().get(1).breaches()).singleElement().satisfies(breach -> {
             assertThat(breach.actual()).isEqualTo("32");
@@ -127,7 +127,7 @@ class QuotePolicyEvaluationServiceTest {
             assertThat(command.tenantId()).isEqualTo("tenant-1");
         });
         assertThat(events.getAllValues().get(2).breaches()).singleElement()
-                .extracting(QuoteEvaluatedEvent.BreachExplained::reasonCode)
+                .extracting(breachExplained -> breachExplained.reasonCode())
                 .isEqualTo("MARGIN_BELOW_FLOOR");
         assertThat(audits.getAllValues().get(2).details()).contains("15").contains("20").contains("MARGIN_BELOW_FLOOR");
     }
@@ -149,7 +149,7 @@ class QuotePolicyEvaluationServiceTest {
 
         assertThat(verdict.getVerdict()).isEqualTo(PolicyVerdict.BLOCKED);
         assertThat(verdict.getBreaches()).singleElement()
-                .extracting(com.opencrm.approval.dto.PolicyBreachDto::getReasonCode)
+                .extracting(policyBreach -> policyBreach.getReasonCode())
                 .isEqualTo("MARGIN_UNKNOWN");
     }
 

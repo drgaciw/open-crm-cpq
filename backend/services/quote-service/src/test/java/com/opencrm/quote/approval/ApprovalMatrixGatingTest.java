@@ -103,7 +103,7 @@ class ApprovalMatrixGatingTest {
     void cancelledRowsAreNotShownInQuoteApprovals() {
         when(routing.getByQuoteId(42L)).thenReturn(List.of(row(1L, "REJECTED"), row(2L, "CANCELLED")));
 
-        assertThat(service.getByQuoteId(42L)).extracting(ApprovalRequestDto::getId).containsExactly(1L);
+        assertThat(service.getByQuoteId(42L)).extracting(request -> request.getId()).containsExactly(1L);
     }
 
     @Test

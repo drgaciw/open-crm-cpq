@@ -25,7 +25,7 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.time.Clock;
@@ -49,7 +49,7 @@ class ApprovalEscalationIntegrationTest {
 
     private static final Instant NOW = Instant.parse("2026-11-24T12:00:00Z");
 
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
     private static EntityManagerFactory emf;
     private static TransactionTemplate tx;
     private static ApprovalRequestRepository requests;
@@ -59,7 +59,7 @@ class ApprovalEscalationIntegrationTest {
 
     @BeforeAll
     static void database() {
-        postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+        postgres = new PostgreSQLContainer("postgres:16-alpine");
         postgres.start();
         DataSource data = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         Flyway.configure()
@@ -96,7 +96,7 @@ class ApprovalEscalationIntegrationTest {
     void service() {
         publisher = mock(OutboxEventPublisher.class);
         ApprovalRequestMapper mapper = mock(ApprovalRequestMapper.class);
-        when(mapper.toDto(any())).thenAnswer(invocation -> null);
+        when(mapper.toDto(any())).thenAnswer(_ -> null);
         approvals = new ApprovalService(requests, publisher, mapper, new CurrentActor("service:approval-routing", true));
         approvals.setClock(Clock.fixed(NOW, ZoneOffset.UTC));
         approvals.setSlaWindow(Duration.ofHours(24));
@@ -104,7 +104,7 @@ class ApprovalEscalationIntegrationTest {
 
     @Test
     void overdueRequestEscalatesOnceAfterTheSlaWindow() {
-        Long id = tx.execute(status -> {
+        Long id = tx.execute(_ -> {
             ApprovalRequest request = ApprovalRequest.builder()
                     .quoteId("42")
                     .approvalType(ApprovalType.QUOTE)
@@ -121,10 +121,10 @@ class ApprovalEscalationIntegrationTest {
             return requests.saveAndFlush(request).getId();
         });
 
-        Integer advanced = tx.execute(status -> approvals.escalateDue());
+        Integer advanced = tx.execute(_ -> approvals.escalateDue());
         assertThat(advanced).isEqualTo(1);
 
-        ApprovalRequest stored = tx.execute(status -> requests.findById(id).orElseThrow());
+        ApprovalRequest stored = tx.execute(_ -> requests.findById(id).orElseThrow());
         assertThat(stored.getStatus()).isEqualTo(ApprovalStatus.PENDING);
         assertThat(stored.getApprovalTier()).isEqualTo("SALES_VP");
         assertThat(stored.getEscalatedFromTier()).isEqualTo("DEAL_DESK");
@@ -138,9 +138,9 @@ class ApprovalEscalationIntegrationTest {
         assertThat(event.getValue().toTier()).isEqualTo("SALES_VP");
         assertThat(event.getValue().approvalId()).isEqualTo(id);
 
-        Integer second = tx.execute(status -> approvals.escalateDue());
+        Integer second = tx.execute(_ -> approvals.escalateDue());
         assertThat(second).isZero();
-        ApprovalRequest still = tx.execute(status -> requests.findById(id).orElseThrow());
+        ApprovalRequest still = tx.execute(_ -> requests.findById(id).orElseThrow());
         assertThat(still.getApprovalTier()).isEqualTo("SALES_VP");
     }
 
@@ -157,7 +157,7 @@ class ApprovalEscalationIntegrationTest {
         production.setClock(Clock.fixed(NOW, ZoneOffset.UTC));
         production.setSlaWindow(Duration.ofHours(24));
 
-        Long id = tx.execute(status -> {
+        Long id = tx.execute(_ -> {
             ApprovalRequest request = ApprovalRequest.builder()
                     .quoteId("43")
                     .approvalType(ApprovalType.QUOTE)
@@ -174,10 +174,10 @@ class ApprovalEscalationIntegrationTest {
             return requests.saveAndFlush(request).getId();
         });
 
-        Integer advanced = tx.execute(status -> production.escalateDue());
+        Integer advanced = tx.execute(_ -> production.escalateDue());
 
         assertThat(advanced).isGreaterThanOrEqualTo(1);
-        ApprovalRequest stored = tx.execute(status -> requests.findById(id).orElseThrow());
+        ApprovalRequest stored = tx.execute(_ -> requests.findById(id).orElseThrow());
         assertThat(stored.getApprovalTier()).isEqualTo("SALES_VP");
         assertThat(stored.getEscalatedFromTier()).isEqualTo("DEAL_DESK");
     }

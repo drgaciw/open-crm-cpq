@@ -31,7 +31,7 @@ class ComparisonServiceTest {
     }
 
     @Test void rejectsMissingTenantWithoutReadingAnything() {
-        try (var tenant = mockStatic(QuoteTenantResolver.class)) {
+        try (var _ = mockStatic(QuoteTenantResolver.class)) {
             assertThatThrownBy(() -> service.compare("deal", null)).isInstanceOf(BusinessException.class)
                     .hasMessageContaining("Tenant");
             assertThatThrownBy(() -> service.markPrimary(1L)).isInstanceOf(BusinessException.class);
@@ -134,7 +134,7 @@ class ComparisonServiceTest {
             Query lock = mock(Query.class);
             when(entityManager.createNativeQuery(anyString())).thenReturn(lock);
             when(lock.setParameter(eq("scope"), any())).thenReturn(lock);
-            doAnswer(inv -> {
+            doAnswer(_ -> {
                 assertThat(first.isPrimary()).isFalse();
                 return null;
             }).when(repository).flush();

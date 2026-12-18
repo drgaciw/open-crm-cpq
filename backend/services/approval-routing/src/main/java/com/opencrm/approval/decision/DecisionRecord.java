@@ -31,6 +31,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class DecisionRecord extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 8053364270117787482L;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "decision_type", nullable = false, length = 32, updatable = false)

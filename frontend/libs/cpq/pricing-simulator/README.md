@@ -2,10 +2,15 @@
 
 Nx library for `@frontend/cpq-pricing-simulator`.
 
-Pricing simulator UI (Wave G8): form builds a `PricingContext` and calls
-`PricingExecutionService.execute` → `POST /api/v1/pricing/execute`. HTTP and
-`success=false` failures surface via an error empty-state. Mock fixtures
-(`mockExecuteOk` / `MOCK_PRICING_*`) remain for Vitest only.
+Pricing simulator UI (Wave G8): the default Simulate action builds a `PricingContext`
+and calls `PricingExecutionService.simulate` → `POST /api/v1/pricing/simulate`
+(no audit write). Audited execute stays a separate labeled action and calls
+`PricingExecutionService.execute` → `POST /api/v1/pricing/execute`. The single
+form sends a real pricing line type (default `SAAS_SEAT_NAMED`), term
+(`durationInMonths`), and a price book region including `DEMO-NA`. Managed
+comparison links to `/rule-sets`. HTTP and `success=false` failures surface via
+an error empty-state. Mock fixtures (`mockExecuteOk` / `MOCK_PRICING_*`) remain
+for Vitest only.
 
 ## Route
 

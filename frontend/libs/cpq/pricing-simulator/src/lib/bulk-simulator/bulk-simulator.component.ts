@@ -2,8 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   inject,
+  OnDestroy,
   signal,
 } from '@angular/core';
+import type { Subscription } from 'rxjs';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { TextFieldModule } from '@angular/cdk/text-field';
 import { MatButtonModule } from '@angular/material/button';
@@ -270,7 +272,13 @@ function toRow(
           </div>
         </div>
 
-        <div data-testid="data-table" class="virtual-table">
+        <div
+          data-testid="data-table"
+          class="virtual-table"
+          role="region"
+          aria-label="Bulk simulation results"
+          tabindex="0"
+        >
           <div class="virtual-header" role="row">
             @for (col of columns; track col.key) {
               <span class="virtual-th" role="columnheader">{{ col.header }}</span>
@@ -437,13 +445,30 @@ function toRow(
         border: 1px solid var(--crm-color-line, #e5e5e5);
         border-radius: var(--crm-radius-lg, 20px);
         box-shadow: var(--crm-shadow-card, 0 2px 2px rgba(0, 0, 0, 0.1));
-        overflow: hidden;
+        overflow-x: auto;
+      }
+
+      .virtual-table:focus-visible {
+        outline: 2px solid var(--crm-color-brand, #066afe);
+        outline-offset: -2px;
+      }
+
+      /* Scroll the header and virtual viewport together. Reserve the same vertical gutter. */
+      .virtual-header,
+      .virtual-viewport {
+        min-width: 65rem;
+        scrollbar-gutter: stable;
+      }
+
+      .virtual-header,
+      .virtual-row {
+        display: grid;
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+        align-items: center;
       }
 
       .virtual-header {
-        display: grid;
-        grid-template-columns: repeat(10, 1fr);
-        align-items: center;
+        overflow: hidden;
         min-height: 32px;
         background: var(--crm-color-neutral-container, #f3f3f3);
         border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
@@ -467,9 +492,6 @@ function toRow(
       }
 
       .virtual-row {
-        display: grid;
-        grid-template-columns: repeat(10, 1fr);
-        align-items: center;
         box-sizing: border-box;
         height: 36px;
         border-bottom: 1px solid var(--crm-color-line, #e5e5e5);
@@ -520,8 +542,12 @@ function toRow(
     `,
   ],
 })
-export class BulkSimulatorComponent {
+export class BulkSimulatorComponent implements OnDestroy {
   private readonly pricingExecution = inject(PricingExecutionService);
+
+  private sequence = 0;
+  private request?: Subscription;
+  private reader?: FileReader;
 
   readonly softCap = BULK_SOFT_CAP;
   readonly rowHeight = RESULT_ROW_HEIGHT;
@@ -564,12 +590,35 @@ export class BulkSimulatorComponent {
     if (!(target instanceof HTMLTextAreaElement)) {
       return;
     }
+    this.invalidateResults();
     this.jsonText.set(target.value);
   }
 
   loadSample(): void {
+    this.invalidateResults();
     this.jsonText.set(JSON.stringify(MOCK_BULK_CONTEXTS));
+  }
+
+  ngOnDestroy(): void {
+    this.cancelPending();
+  }
+
+  private cancelPending(): void {
+    // Invalidate callbacks before cancellation, including already queued file reads.
+    this.sequence++;
+    this.request?.unsubscribe();
+    this.request = undefined;
+    this.reader?.abort();
+    this.reader = undefined;
+  }
+
+  private invalidateResults(): void {
+    this.cancelPending();
     this.clearErrors();
+    this.response.set(null);
+    this.rows.set([]);
+    this.resultsJson.set('');
+    this.overCap.set(false);
   }
 
   private clearErrors(): void {
@@ -587,17 +636,22 @@ export class BulkSimulatorComponent {
     if (!file) {
       return;
     }
+    this.invalidateResults();
+    this.jsonText.set('');
+    const sequence = this.sequence;
     const reader = new FileReader();
+    this.reader = reader;
     reader.onload = () => {
+      if (sequence !== this.sequence) return;
+      this.reader = undefined;
       this.jsonText.set(typeof reader.result === 'string' ? reader.result : '');
-      this.clearErrors();
     };
     reader.readAsText(file);
   }
 
   simulate(): void {
+    this.invalidateResults();
     const parsed = parseContexts(this.jsonText());
-    this.clearErrors();
     if (!parsed.ok) {
       if (parsed.reason === 'context-errors') {
         const shown = parsed.issues.slice(0, MAX_REPORTED_ISSUES);
@@ -615,16 +669,14 @@ export class BulkSimulatorComponent {
             : 'At least 2 pricing contexts are required.',
         );
       }
-      this.response.set(null);
-      this.rows.set([]);
-      this.resultsJson.set('');
-      this.overCap.set(false);
       return;
     }
 
     this.overCap.set(parsed.contexts.length > BULK_SOFT_CAP);
-    this.pricingExecution.simulateBulk({ contexts: parsed.contexts }).subscribe({
+    const sequence = this.sequence;
+    this.request = this.pricingExecution.simulateBulk({ contexts: parsed.contexts }).subscribe({
       next: (response) => {
+        if (sequence !== this.sequence) return;
         this.response.set(response);
         this.rows.set(
           parsed.contexts.map((context, index) => toRow(context, response.results[index], index)),
@@ -632,6 +684,7 @@ export class BulkSimulatorComponent {
         this.resultsJson.set(JSON.stringify(response, null, 2));
       },
       error: (err: unknown) => {
+        if (sequence !== this.sequence) return;
         this.response.set(null);
         this.rows.set([]);
         this.resultsJson.set('');

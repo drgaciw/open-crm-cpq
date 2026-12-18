@@ -74,7 +74,7 @@ public class BundleStructureService {
         rules.verify(bundle.getId(), bundle.getProductId(),
                 components.stream().map(component -> component.snapshot().getProductId()).toList(), tenantId);
 
-        bundle.getItems().forEach(BundleItem::softDelete);
+        bundle.getItems().forEach(bundleItem -> bundleItem.softDelete());
         List<BundleItem> added = components.stream().map(component -> toItem(bundle, component)).toList();
         bundleItemRepository.saveAll(added);
         bundle.getItems().addAll(added);
@@ -136,7 +136,7 @@ public class BundleStructureService {
                         + "minQuantity..maxQuantity", "BUNDLE_INVALID_CARDINALITY");
             }
             CatalogVersionProduct snapshot = findSnapshot(component.catalogVersionId(), component.sku(), tenantId)
-                    .map(Snapshot::product)
+                    .map(item -> item.product())
                     .orElseThrow(() -> new BusinessException("SKU " + component.sku()
                             + " is not published in catalog version " + component.catalogVersionId(),
                             "BUNDLE_COMPONENT_NOT_PUBLISHED"));
@@ -191,7 +191,7 @@ public class BundleStructureService {
         path.add(bundle.getProductId());
         List<ResolvedBundleDto.Component> components = bundle.getItems().stream()
                 .filter(item -> !item.isDeleted())
-                .sorted(Comparator.comparingInt(BundleItem::getSortOrder))
+                .sorted(Comparator.comparingInt((BundleItem bundleItem) -> bundleItem.getSortOrder()))
                 .map(item -> expandItem(item, level, path, tenantId, expansion))
                 .toList();
         path.remove(bundle.getProductId());

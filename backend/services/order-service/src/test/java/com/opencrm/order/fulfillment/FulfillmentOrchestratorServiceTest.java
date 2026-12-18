@@ -1,7 +1,6 @@
 package com.opencrm.order.fulfillment;
 
 import com.opencrm.order.domain.OrderLineState;
-import com.opencrm.order.fulfillment.FulfillmentRepository.OrderLineSummary;
 import com.opencrm.order.fulfillment.FulfillmentStepLogEntry.Direction;
 import com.opencrm.order.fulfillment.FulfillmentStepLogEntry.Outcome;
 import com.opencrm.order.saga.model.Q2rSagaDefinition;
@@ -115,7 +114,7 @@ class FulfillmentOrchestratorServiceTest {
         assertThat(delivered.currentStep()).isNull();
         assertThat(delivered.pnrCrossedAt()).isEqualTo(pnrMoment);
         assertThat(repository.line(lineId).state()).isEqualTo(OrderLineState.DELIVERED);
-        assertThat(stepPort.commands).extracting(FulfillmentStepPort.Command::commandName).containsExactly(
+        assertThat(stepPort.commands).extracting(command -> command.commandName()).containsExactly(
                 "RESERVE_ENTITLEMENT",
                 "PROVISION_TENANT_RESOURCE",
                 "DISPATCH_ACTIVATION",
@@ -284,7 +283,7 @@ class FulfillmentOrchestratorServiceTest {
         public List<FulfillmentStepLogEntry> findStepLog(UUID fulfillmentRequestId) {
             return logs.stream()
                     .filter(e -> e.fulfillmentRequestId().equals(fulfillmentRequestId))
-                    .sorted(Comparator.comparing(FulfillmentStepLogEntry::recordedAt))
+                    .sorted(Comparator.comparing((FulfillmentStepLogEntry fulfillmentStepLogEntry) -> fulfillmentStepLogEntry.recordedAt()))
                     .toList();
         }
 

@@ -70,7 +70,7 @@ class PriceLinesTraceCaptureTest {
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), mock(OutboxEventPublisher.class),
                 mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), MAPPER, clock,
-                (account, sku, currency, date) -> Optional.empty());
+                (_, _, _, _) -> Optional.empty());
 
         transaction.price(new PriceLinesRequest(HASH, "C-311", "USD", 12, LocalDate.of(2026, 12, 1), "Q-311", "NA",
                 null, null, List.of(new PriceLinesRequest.Line("SKU-1", 2, "SUBSCRIPTION", null, null))));

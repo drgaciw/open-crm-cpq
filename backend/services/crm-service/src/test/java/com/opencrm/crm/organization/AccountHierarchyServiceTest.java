@@ -99,7 +99,7 @@ class AccountHierarchyServiceTest {
         assertThat(child.getParentOrganizationId()).isEqualTo(1L);
         assertThat(result.getParentOrganizationId()).isEqualTo(1L);
         assertThat(result.getAncestorIds()).containsExactly(ROOT_ID);
-        assertThat(result.getChain()).extracting(AccountHierarchyNodeDto::getAccountId)
+        assertThat(result.getChain()).extracting(accountHierarchyNode -> accountHierarchyNode.getAccountId())
                 .containsExactly(ROOT_ID, CHILD_ID);
 
         ArgumentCaptor<HierarchyChangedEvent> payload = ArgumentCaptor.forClass(HierarchyChangedEvent.class);
@@ -212,7 +212,7 @@ class AccountHierarchyServiceTest {
 
         assertThat(child.getParentOrganizationId()).isNull();
         assertThat(result.getAncestorIds()).isEmpty();
-        assertThat(result.getChain()).extracting(AccountHierarchyNodeDto::getAccountId).containsExactly(CHILD_ID);
+        assertThat(result.getChain()).extracting(accountHierarchyNode -> accountHierarchyNode.getAccountId()).containsExactly(CHILD_ID);
         ArgumentCaptor<HierarchyChangedEvent> payload = ArgumentCaptor.forClass(HierarchyChangedEvent.class);
         verify(outboxEventPublisher, times(1)).publish(
                 eq("Organization"),
@@ -331,9 +331,9 @@ class AccountHierarchyServiceTest {
         assertThat(result.getAccountId()).isEqualTo(CHILD_ID);
         assertThat(result.getParentOrganizationId()).isEqualTo(2L);
         assertThat(result.getAncestorIds()).containsExactly(PARENT_ID, ROOT_ID);
-        assertThat(result.getChain()).extracting(AccountHierarchyNodeDto::getName)
+        assertThat(result.getChain()).extracting(accountHierarchyNode -> accountHierarchyNode.getName())
                 .containsExactly("Root", "Parent", "Child");
-        assertThat(result.getChain()).extracting(AccountHierarchyNodeDto::getId)
+        assertThat(result.getChain()).extracting(accountHierarchyNode -> accountHierarchyNode.getId())
                 .containsExactly(1L, 2L, 3L);
         verify(outboxEventPublisher, never()).publish(any(), any(), any(), any());
         verifyNoInteractions(hierarchyChangeRepository);
@@ -347,7 +347,7 @@ class AccountHierarchyServiceTest {
         AccountHierarchyDto result = service.resolveHierarchy(AccountId.of(ROOT_ID));
 
         assertThat(result.getAncestorIds()).isEmpty();
-        assertThat(result.getChain()).extracting(AccountHierarchyNodeDto::getAccountId).containsExactly(ROOT_ID);
+        assertThat(result.getChain()).extracting(accountHierarchyNode -> accountHierarchyNode.getAccountId()).containsExactly(ROOT_ID);
     }
 
     @Test

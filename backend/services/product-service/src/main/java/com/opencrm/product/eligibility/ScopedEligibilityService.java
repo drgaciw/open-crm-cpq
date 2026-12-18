@@ -327,7 +327,7 @@ public class ScopedEligibilityService {
 
         Comparator<ScopedEligibilityRule> specificityDesc = Comparator
                 .comparingInt(ScopedEligibilityService::specificityScore).reversed()
-                .thenComparing(Comparator.comparingInt(ScopedEligibilityRule::getPolicyVersion).reversed())
+                .thenComparing(Comparator.comparingInt((ScopedEligibilityRule scopedEligibilityRule) -> scopedEligibilityRule.getPolicyVersion()).reversed())
                 .thenComparing(Comparator.comparingLong((ScopedEligibilityRule r) -> r.getId() == null ? 0L : r.getId()).reversed());
 
         // Fail-closed: any matching active INELIGIBLE rule blocks eligibility with its authorized reason code.
@@ -483,7 +483,7 @@ public class ScopedEligibilityService {
 
     private static String currentActorId() {
         return SecurityUtils.getCurrentCaller()
-                .map(Caller::actorId)
+                .map(item -> item.actorId())
                 .filter(id -> !id.isBlank())
                 .orElse("service:product-service");
     }

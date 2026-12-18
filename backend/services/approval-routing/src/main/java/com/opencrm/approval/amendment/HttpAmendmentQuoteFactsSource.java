@@ -6,7 +6,6 @@ import com.opencrm.approval.domain.PolicyStatus;
 import com.opencrm.approval.repository.CommercialPolicyRepository;
 import com.opencrm.common.exception.BusinessException;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -115,10 +114,10 @@ final class HttpAmendmentQuoteFactsSource implements AmendmentQuoteFactsSource {
             body = schedules.get()
                     .uri("/api/v1/subscriptions/by-number/{number}/ramp-schedule", number.trim())
                     .retrieve()
-                    .onStatus(status -> status.value() == HttpStatus.NOT_FOUND.value(), (request, response) -> {
+                    .onStatus(status -> status.value() == HttpStatus.NOT_FOUND.value(), (_, _) -> {
                         throw new ScheduleMissing();
                     })
-                    .onStatus(HttpStatusCode::isError, (request, response) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, _) -> {
                         throw quoteReadFailed();
                     })
                     .body(String.class);
@@ -152,10 +151,10 @@ final class HttpAmendmentQuoteFactsSource implements AmendmentQuoteFactsSource {
         return quotes.get()
                 .uri(numeric ? "/api/v1/quotes/{id}" : "/api/v1/quotes/number/{quoteNumber}", quoteId)
                 .retrieve()
-                .onStatus(status -> status.value() == HttpStatus.NOT_FOUND.value(), (request, response) -> {
+                .onStatus(status -> status.value() == HttpStatus.NOT_FOUND.value(), (_, _) -> {
                     throw new QuoteMissing();
                 })
-                .onStatus(HttpStatusCode::isError, (request, response) -> {
+                .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, _) -> {
                     throw quoteReadFailed();
                 })
                 .body(String.class);
@@ -267,8 +266,12 @@ final class HttpAmendmentQuoteFactsSource implements AmendmentQuoteFactsSource {
     }
 
     private static final class QuoteMissing extends RuntimeException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1394055562229469183L;
     }
 
     private static final class ScheduleMissing extends RuntimeException {
+        @java.io.Serial
+        private static final long serialVersionUID = 6124436092170726170L;
     }
 }

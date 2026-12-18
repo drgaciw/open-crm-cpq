@@ -9,7 +9,6 @@ import com.opencrm.pricing.procedure.LineInputs.Adjustment;
 import com.opencrm.pricing.procedure.LineInputs.Guidance;
 import com.opencrm.pricing.procedure.LineInputs.VolumeTier;
 import com.opencrm.pricing.procedure.MarginFacts.BandPosition;
-import com.opencrm.pricing.procedure.PriceElement;
 import com.opencrm.pricing.procedure.ProcedureDefinition;
 import com.opencrm.pricing.procedure.ProcedureStageType;
 import com.opencrm.pricing.procedure.WaterfallExecution;
@@ -75,7 +74,7 @@ class ContractedPriceApplicationModeTest {
         assertThat(resolved.contractedApplicationMode()).isEqualTo(ContractedPriceApplicationMode.FINAL);
         assertThat(result.netUnitPrice()).isEqualTo(d("80.000000"));
         assertThat(result.netLinePrice()).isEqualByComparingTo("9600.00");
-        assertThat(result.elements()).extracting(PriceElement::stage)
+        assertThat(result.elements()).extracting(element -> element.stage())
                 .containsExactly(LIST_PRICE, CONTRACTED_PRICE);
         // Margin guidance still evaluates against $80 unit price / $55 cost -> (80-55)/80 = 0.3125 BELOW_TARGET
         assertThat(result.margin()).isNotNull();
@@ -105,7 +104,7 @@ class ContractedPriceApplicationModeTest {
         assertThat(resolved.contractedApplicationMode()).isEqualTo(ContractedPriceApplicationMode.BASE);
         assertThat(result.netUnitPrice()).isEqualTo(d("73.600000"));
         assertThat(result.netLinePrice()).isEqualByComparingTo("8832.00");
-        assertThat(result.elements()).extracting(PriceElement::stage)
+        assertThat(result.elements()).extracting(priceElement -> priceElement.stage())
                 .containsExactly(LIST_PRICE, CONTRACTED_PRICE, TIER_VOLUME);
         // Margin at $73.60 / $55.00 -> (73.60 - 55.00) / 73.60 = 0.2527 BELOW_TARGET (>= 0.25 floor)
         assertThat(result.margin()).isNotNull();

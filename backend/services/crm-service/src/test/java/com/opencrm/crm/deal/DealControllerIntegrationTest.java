@@ -4,7 +4,6 @@ import tools.jackson.databind.ObjectMapper;
 import com.opencrm.crm.BaseIntegrationTest;
 import com.opencrm.crm.contact.Contact;
 import com.opencrm.crm.contact.ContactRepository;
-import com.opencrm.crm.lead.LeadRepository;
 import com.opencrm.crm.organization.Organization;
 import com.opencrm.crm.organization.OrganizationRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,9 +44,6 @@ class DealControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private LeadRepository leadRepository;
 
     private Long testContactId;
     private Long testOrganizationId;
@@ -112,7 +108,7 @@ class DealControllerIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/deals")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").exists());
     }
@@ -128,7 +124,7 @@ class DealControllerIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/deals")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.success").value(false));
     }
 
@@ -159,7 +155,7 @@ class DealControllerIntegrationTest extends BaseIntegrationTest {
         mockMvc.perform(post("/api/v1/deals")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.success").value(false));
     }
 

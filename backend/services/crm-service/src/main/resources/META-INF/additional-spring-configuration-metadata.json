@@ -1,0 +1,9 @@
+{
+  "properties": [
+    {"name": "opencrm.configuration.base-url", "type": "java.lang.String"},
+    {"name": "opencrm.crm.duplicate-hints.enabled", "type": "java.lang.Boolean", "defaultValue": false, "description": "Reserved for local duplicate candidate lookup using pg_trgm."},
+    {"name": "opencrm.crm.fx.base-currency", "type": "java.lang.String", "description": "Three-letter ISO 4217 base currency for the CRM tenant."},
+    {"name": "opencrm.crm.quote-accepted.kafka.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.crm.renewal-opportunity.kafka.enabled", "type": "java.lang.Boolean"}
+  ]
+}

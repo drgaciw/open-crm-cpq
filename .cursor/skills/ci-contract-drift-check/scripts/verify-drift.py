@@ -181,6 +181,46 @@ def mapping_body(text: str, key: str, indent: int = 0) -> str:
     return ""
 
 
+def nightly_report_errors(gha: str) -> list[str]:
+    """Pin the main-red decision to all nightly jobs, including browser UAT."""
+    jobs = mapping_body(gha, "jobs")
+    report = mapping_body(jobs, "report", 2)
+    report = re.sub(r"(?m)^[ \t]*#.*|[ \t]+#.*", "", report)
+    errors: list[str] = []
+
+    required = {
+        "shared-libraries", "backend-unit", "backend-integration", "cpq-beta-python",
+        "frontend", "frontend-uat", "security-audit",
+    }
+    needs = re.findall(r"^    needs:\s*\[([^\]]*)\][ \t]*$", report, re.MULTILINE)
+    actual = [job.strip().strip("'\"") for row in needs for job in row.split(",") if job.strip()]
+    if len(needs) != 1 or sorted(actual) != sorted(required):
+        errors.append("GHA ci.yml report.needs must include all seven checks once, including frontend-uat")
+
+    def compact(expr: str) -> str:
+        # Ignore expression spacing but preserve string literals exactly.
+        return "".join(re.findall(r"'[^']*'|\S", expr))
+
+    conditions = re.findall(r"^    if:\s*\$\{\{([^{}]+)\}\}[ \t]*$", report, re.MULTILINE)
+    guards = [
+        "!cancelled()",
+        "github.ref=='refs/heads/main'",
+        "!contains(needs.*.result,'cancelled')",
+        "(contains(needs.*.result,'failure')||!contains(needs.*.result,'skipped'))",
+    ]
+    if len(conditions) != 1 or sorted(compact(conditions[0]).split("&&")) != sorted(guards):
+        errors.append("GHA ci.yml report must ignore non-main, cancelled and incomplete runs but report failures")
+
+    steps = mapping_body(report, "steps", 4)
+    verdicts = re.findall(
+        r'^        run:\s+bash\s+scripts/ci/report-main-status\.sh\s+"\$\{\{([^{}]+)\}\}"[ \t]*$',
+        steps, re.MULTILINE,
+    )
+    if [compact(expr) for expr in verdicts] != ["contains(needs.*.result,'failure')&&'failure'||'success'"]:
+        errors.append("GHA ci.yml report must pass failure to report-main-status.sh if any check failed")
+    return errors
+
+
 def nightly_schedule_errors(contract: str, gha: str) -> list[str]:
     """Require the declared nightly cron on the workflow's actual on.schedule trigger."""
     actions = mapping_body(contract, "github_actions")
@@ -295,6 +335,7 @@ def main() -> int:
     errors.extend(pr_gate_errors(repo, contract))
     errors.extend(pr_integration_errors(repo, contract))
     errors.extend(main_gate_errors(repo, contract))
+    errors.extend(nightly_report_errors(gha))
     errors.extend(nightly_schedule_errors(contract, gha))
 
     if "run-core.sh" not in jenkins:

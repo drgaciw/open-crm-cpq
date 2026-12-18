@@ -30,7 +30,7 @@ public class JpaQuoteAnalyticsFactReader implements QuoteAnalyticsFactReader {
             return List.of();
         }
         List<Long> quoteIds = quotes.stream()
-                .map(Quote::getId)
+                .map(item -> item.getId())
                 .filter(id -> id != null)
                 .toList();
 
@@ -43,7 +43,7 @@ public class JpaQuoteAnalyticsFactReader implements QuoteAnalyticsFactReader {
                     continue;
                 }
                 linesByQuoteId
-                        .computeIfAbsent(item.getQuote().getId(), ignored -> new ArrayList<>())
+                        .computeIfAbsent(item.getQuote().getId(), _ -> new ArrayList<>())
                         .add(toLineFact(item));
             }
         }

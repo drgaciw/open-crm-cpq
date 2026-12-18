@@ -6,6 +6,7 @@ import com.opencrm.contract.visibility.ContractVisibilityDtos.ContractOwnershipD
 import com.opencrm.contract.visibility.ContractVisibilityDtos.EvaluateVisibilityResponse;
 import com.opencrm.contract.visibility.ContractVisibilityDtos.OwnershipAuditEventDto;
 import com.opencrm.contract.visibility.ContractVisibilityDtos.TransferOwnerRequest;
+import org.mockito.ArgumentMatchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 
 import java.time.Instant;
@@ -60,9 +62,9 @@ class ContractVisibilityServiceTest {
     }
 
     private void stubContractAndOwner(UUID contractTenant, String ownerActorId) {
-        when(jdbc.query(contains("FROM contracts WHERE id = ?"), any(RowMapper.class), eq(CONTRACT_ID)))
+        when(jdbc.query(contains("FROM contracts WHERE id = ?"), ArgumentMatchers.<RowMapper<UUID>>notNull(), eq(CONTRACT_ID)))
                 .thenReturn(contractTenant == null ? List.of() : List.of(contractTenant));
-        when(jdbc.query(contains("SELECT owner_actor_id FROM contract_owners"), any(RowMapper.class), eq(CONTRACT_ID)))
+        when(jdbc.query(contains("SELECT owner_actor_id FROM contract_owners"), ArgumentMatchers.<RowMapper<String>>notNull(), eq(CONTRACT_ID)))
                 .thenReturn(ownerActorId == null ? List.of() : List.of(ownerActorId));
     }
 
@@ -102,7 +104,7 @@ class ContractVisibilityServiceTest {
     void readAuditSameTenantVsCrossTenant() {
         stubContractAndOwner(TENANT_A, OWNER.actorId());
         UUID ownershipEventId = UUID.randomUUID();
-        when(jdbc.query(contains("FROM contract_ownership_audit"), any(RowMapper.class), eq(TENANT_A), eq(CONTRACT_ID)))
+        when(jdbc.query(contains("FROM contract_ownership_audit"), ArgumentMatchers.<RowMapper<OwnershipAuditEventDto>>notNull(), eq(TENANT_A), eq(CONTRACT_ID)))
                 .thenReturn(List.of(new OwnershipAuditEventDto(
                         ownershipEventId, CONTRACT_ID, ContractVisibilityService.EVENT_OWNER_ASSIGNED,
                         null, OWNER.actorId(), ADMIN.actorId(), "Initial", Instant.now())));
@@ -185,11 +187,11 @@ class ContractVisibilityServiceTest {
         stubContractAndOwner(TENANT_A, OWNER.actorId());
         UUID ownershipEventId = UUID.randomUUID();
         UUID amendmentEventId = UUID.randomUUID();
-        when(jdbc.query(contains("FROM contract_ownership_audit"), any(RowMapper.class), eq(TENANT_A), eq(CONTRACT_ID)))
+        when(jdbc.query(contains("FROM contract_ownership_audit"), ArgumentMatchers.<RowMapper<OwnershipAuditEventDto>>notNull(), eq(TENANT_A), eq(CONTRACT_ID)))
                 .thenReturn(List.of(new OwnershipAuditEventDto(
                         ownershipEventId, CONTRACT_ID, ContractVisibilityService.EVENT_OWNER_ASSIGNED,
                         null, OWNER.actorId(), ADMIN.actorId(), "Initial", Instant.now())));
-        when(jdbc.query(contains("FROM amendment_document_events"), any(RowMapper.class), eq(TENANT_A), eq(CONTRACT_ID)))
+        when(jdbc.query(contains("FROM amendment_document_events"), ArgumentMatchers.<RowMapper<UUID>>notNull(), eq(TENANT_A), eq(CONTRACT_ID)))
                 .thenReturn(List.of(amendmentEventId));
 
         AuditVisibilityResponse audit = service.readAuditEvents(TENANT_A, FINANCE, CONTRACT_ID);
@@ -198,7 +200,7 @@ class ContractVisibilityServiceTest {
         assertThat(audit.auditEventIds()).containsExactly(ownershipEventId, amendmentEventId);
 
         service.assignOrTransferOwner(TENANT_A, OWNER, CONTRACT_ID, new TransferOwnerRequest("rep-next", "Handoff"));
-        verify(jdbc).query(contains("pg_advisory_xact_lock"), any(org.springframework.jdbc.core.ResultSetExtractor.class),
+        verify(jdbc).query(contains("pg_advisory_xact_lock"), ArgumentMatchers.<ResultSetExtractor<Object>>notNull(),
                 eq("cam:contract-ownership:" + TENANT_A + ":" + CONTRACT_ID));
     }
 }

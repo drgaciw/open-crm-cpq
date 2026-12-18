@@ -207,6 +207,31 @@ describe('WizardPricingStageComponent (DRG-708)', () => {
     expect(setItemSpy).not.toHaveBeenCalled();
   });
 
+  it('shows the server waterfall unit, extended amount, revision, and reason', () => {
+    const { fixture } = setupStage(
+      makeQuote({
+        lineItems: [
+          makeLine(11, {
+            quantity: 500,
+            listPrice: 100,
+            unitPrice: 88,
+            netPrice: 88,
+            extendedAmount: 44000,
+            pricingRevision: '4',
+            pricingReason: 'DISC_VOLUME_NAMED_SEAT',
+          }),
+        ],
+      }),
+    );
+    const row = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="pricing-waterfall-11"]');
+    expect(row?.querySelector('[data-testid="waterfall-unit"]')?.textContent).toContain('88.00');
+    expect(row?.querySelector('[data-testid="waterfall-extended"]')?.textContent).toContain('44,000.00');
+    expect(row?.querySelector('[data-testid="waterfall-revision"]')?.textContent?.trim()).toBe('4');
+    expect(row?.querySelector('[data-testid="waterfall-reason"]')?.textContent?.trim()).toBe(
+      'DISC_VOLUME_NAMED_SEAT',
+    );
+  });
+
   it('calculates pricing via QuoteService.calculate and emits quoteUpdated with server QuoteDto', () => {
     const staleQuote = makeQuote({ totalAmount: undefined, rampScheduleStale: false });
     const { fixture, quoteServiceMock, quoteUpdatedSpy } = setupStage(staleQuote);

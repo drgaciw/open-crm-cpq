@@ -59,7 +59,7 @@ public class ComparisonService {
             }
         }
         // Stable id baseline avoids nonsensical lowest-price ordering across currencies.
-        Quote baseline = selected.stream().filter(Quote::isPrimary).findFirst()
+        Quote baseline = selected.stream().filter(quote -> quote.isPrimary()).findFirst()
                 .orElse(selected.isEmpty() ? null : selected.getFirst());
         Quote base = baseline;
         return new QuoteComparisonDto(deal, base == null ? null : base.getId(),
@@ -81,7 +81,7 @@ public class ComparisonService {
     private static QuoteComparisonDto.Column column(Quote q, Quote base) {
         List<QuoteLineItem> lines = lines(q);
         BigDecimal listTotal = lines.stream().map(l -> zero(l.getListPrice()).multiply(BigDecimal.valueOf(l.getQuantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         boolean sameCurrency = q.getCurrency() != null && q.getCurrency().equals(base.getCurrency());
         BigDecimal totalDelta = sameCurrency ? zero(q.getTotalAmount()).subtract(zero(base.getTotalAmount())) : null;
         var delta = new QuoteComparisonDto.Delta(sameCurrency,
@@ -93,7 +93,7 @@ public class ComparisonService {
                 q.getCurrency(), zero(q.getSubtotal()), listTotal, zero(q.getTotalDiscount()),
                 percent(zero(q.getTotalDiscount()), zero(q.getSubtotal())), zero(q.getTotalTax()), zero(q.getTotalAmount()),
                 zero(q.getSubtotal()).subtract(zero(q.getTotalDiscount())), null, null,
-                lines.stream().map(QuoteLineItem::getBillingFrequency).filter(Objects::nonNull).distinct().sorted().toList(),
+                lines.stream().map(line -> line.getBillingFrequency()).filter(Objects::nonNull).distinct().sorted().toList(),
                 q.getDurationInMonths(), null, null, lines.size(), delta, diff(q, base));
     }
 
@@ -111,7 +111,7 @@ public class ComparisonService {
     }
 
     private static Map<String, List<String>> skus(Quote q) {
-        return lines(q).stream().collect(Collectors.groupingBy(QuoteLineItem::getProductExternalId,
+        return lines(q).stream().collect(Collectors.groupingBy(line -> line.getProductExternalId(),
                 Collectors.mapping(l -> l.getQuantity() + ":" + zero(l.getListPrice()).stripTrailingZeros().toPlainString()
                         + ":" + zero(l.getUnitPrice()).stripTrailingZeros().toPlainString()
                         + ":" + zero(l.getDiscountRate()).stripTrailingZeros().toPlainString()
@@ -123,7 +123,7 @@ public class ComparisonService {
     private static List<String> rampSignature(QuoteLineItem line) {
         return line.getRampSteps().stream()
                 .filter(step -> !step.isDeleted())
-                .sorted(Comparator.comparingInt(QuoteRampStep::getSequence))
+                .sorted(Comparator.comparingInt((QuoteRampStep quoteRampStep) -> quoteRampStep.getSequence()))
                 .map(step -> step.getStartMonth() + ":" + step.getMonths() + ":" + step.getQuantity()
                         + ":" + step.getPriceBasis() + ":" + decimalSignature(step.getUnitPrice())
                         + ":" + decimalSignature(step.getDiscountFraction()))

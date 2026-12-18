@@ -4,7 +4,7 @@ import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +55,7 @@ class AssetRollbackIntegrationTest {
 
     @Test
     void rollbackRemovesAssetObjectsAndRemigrationRestoresThem() throws Exception {
-        try (PostgreSQLContainer<?> database = new PostgreSQLContainer<>("postgres:16-alpine")) {
+        try (PostgreSQLContainer database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             Flyway flyway = flyway(database, false);
             assertThat(flyway.info().applied()).isEmpty();
@@ -193,7 +193,7 @@ class AssetRollbackIntegrationTest {
         }
     }
 
-    private static Flyway flyway(PostgreSQLContainer<?> database, boolean outOfOrder) {
+    private static Flyway flyway(PostgreSQLContainer database, boolean outOfOrder) {
         return Flyway.configure()
                 .dataSource(database.getJdbcUrl(), database.getUsername(), database.getPassword())
                 .schemas(SCHEMA)
@@ -204,7 +204,7 @@ class AssetRollbackIntegrationTest {
                 .load();
     }
 
-    private static Connection jdbc(PostgreSQLContainer<?> database) throws SQLException {
+    private static Connection jdbc(PostgreSQLContainer database) throws SQLException {
         return DriverManager.getConnection(
                 database.getJdbcUrl(), database.getUsername(), database.getPassword());
     }

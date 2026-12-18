@@ -20,6 +20,8 @@ import java.math.RoundingMode;
 @EqualsAndHashCode
 @ToString
 public class Percentage implements Serializable, Comparable<Percentage> {
+    @java.io.Serial
+    private static final long serialVersionUID = -4155204433206122781L;
     
     private static final RoundingMode DEFAULT_ROUNDING = RoundingMode.HALF_UP;
     private static final int DEFAULT_SCALE = 4;

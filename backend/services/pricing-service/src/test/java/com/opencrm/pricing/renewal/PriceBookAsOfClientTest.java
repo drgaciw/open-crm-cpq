@@ -102,7 +102,7 @@ class PriceBookAsOfClientTest {
 
         server.expect(requestTo(BASE_URL + RestPriceBookAsOfClient.RESOLVE_AS_OF_PATH))
                 .andExpect(method(HttpMethod.POST))
-                .andRespond(req -> {
+                .andRespond(_ -> {
                     throw new ResourceAccessException("Read timed out", new SocketTimeoutException("Read timed out"));
                 });
 

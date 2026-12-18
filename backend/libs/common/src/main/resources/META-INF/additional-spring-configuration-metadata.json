@@ -1,0 +1,6 @@
+{
+  "properties": [
+    {"name": "opencrm.kafka.inbox.enabled", "type": "java.lang.Boolean", "description": "Enable the transactional inbox for Kafka consumers."},
+    {"name": "spring.cloud.azure.compatibility-verifier.enabled", "type": "java.lang.Boolean", "description": "Whether the optional Spring Cloud Azure compatibility check runs at startup when Azure auto-configuration is present."}
+  ]
+}

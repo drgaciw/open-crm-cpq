@@ -63,7 +63,7 @@ class PricingProductAuthorityTest {
     @Test void scheduledUsageCannotMasqueradeAsFixedRecurring() {
         catalog(ProductType.SAAS_USAGE); scheduled(); line.setLineItemType("SAAS_SEAT_NAMED");
         assertThatThrownBy(() -> service.execute(context)).isInstanceOfSatisfying(BusinessException.class,
-                ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+                ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
     }
     @Test void genuineFixedProductKeepsGenericScheduledKindAndReturnsServerProof() {
         catalog(ProductType.SAAS_SEAT_CONCURRENT); scheduled();

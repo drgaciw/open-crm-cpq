@@ -53,7 +53,7 @@ public class AssetActivation {
             if (period.getAcceptedLineUuid() == null || period.getAcceptedLineUuid().isBlank()) {
                 continue;
             }
-            byLine.computeIfAbsent(period.getAcceptedLineUuid(), ignored -> new ArrayList<>()).add(period);
+            byLine.computeIfAbsent(period.getAcceptedLineUuid(), _ -> new ArrayList<>()).add(period);
         }
         if (entityManager != null) {
             entityManager.flush();
@@ -69,10 +69,10 @@ public class AssetActivation {
             }
             List<SubscriptionRatePeriod> linePeriods = entry.getValue();
             SubscriptionRatePeriod first = linePeriods.getFirst();
-            LocalDate start = linePeriods.stream().map(SubscriptionRatePeriod::getStartDate)
-                    .min(LocalDate::compareTo).orElseThrow();
-            LocalDate end = linePeriods.stream().map(SubscriptionRatePeriod::getEndDate)
-                    .max(LocalDate::compareTo).orElseThrow();
+            LocalDate start = linePeriods.stream().map(subscriptionRatePeriod -> subscriptionRatePeriod.getStartDate())
+                    .min((left, right) -> left.compareTo(right)).orElseThrow();
+            LocalDate end = linePeriods.stream().map(subscriptionRatePeriod -> subscriptionRatePeriod.getEndDate())
+                    .max((left, right) -> left.compareTo(right)).orElseThrow();
             String productRef = first.getProductExternalId();
             if (productRef == null || productRef.isBlank()) {
                 productRef = first.getProductName();

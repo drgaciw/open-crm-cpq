@@ -11,7 +11,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -27,12 +27,12 @@ public abstract class BaseIntegrationTest {
 
     private static final DockerImageName REDIS_IMAGE = DockerImageName.parse("redis:7-alpine");
 
-    static final PostgreSQLContainer<?> POSTGRES;
+    static final PostgreSQLContainer POSTGRES;
     static final GenericContainer<?> REDIS;
 
     static {
-        POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-                .withDatabaseName("opencrm")
+        POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+        POSTGRES.withDatabaseName("opencrm")
                 .withUsername("test")
                 .withPassword("test")
                 .withInitScript("db/init-test.sql");
@@ -70,7 +70,7 @@ public abstract class BaseIntegrationTest {
 
     @BeforeEach
     void cleanupDatabase() {
-        transactionTemplate.executeWithoutResult(status -> {
+        transactionTemplate.executeWithoutResult(_ -> {
             entityManager.createNativeQuery(
                     "TRUNCATE TABLE crm.outbox_events, crm.leads, crm.deals, crm.contacts, crm.organizations RESTART IDENTITY CASCADE"
             ).executeUpdate();

@@ -23,7 +23,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OrderServiceScaffoldIntegrationTest {
 
     @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -94,7 +94,9 @@ class OrderServiceScaffoldIntegrationTest {
                 "audit_entries",
                 "delivery_audit_entries",
                 "flyway_schema_history",
+                "fulfillment_handoff_effects",
                 "fulfillment_requests",
+                "fulfillment_sku_mappings",
                 "fulfillment_step_log",
                 "licence_rules",
                 "order_cancellation_fences",
@@ -103,6 +105,7 @@ class OrderServiceScaffoldIntegrationTest {
                 "orders",
                 "outbox_events",
                 "processed_events",
+                "reconciliation_events",
                 "saga_held_replies",
                 "saga_instance",
                 "saga_step_log"

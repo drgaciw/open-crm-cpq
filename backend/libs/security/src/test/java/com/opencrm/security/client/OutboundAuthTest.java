@@ -68,7 +68,7 @@ class OutboundAuthTest {
             server.expect(requestTo("http://peer.test/api/v1/x"))
                     .andExpect(header("X-Correlation-Id", "corr-42"))
                     .andRespond(withSuccess());
-            try (com.opencrm.common.event.EventCorrelation.Scope ignored =
+            try (com.opencrm.common.event.EventCorrelation.Scope _ =
                          com.opencrm.common.event.EventCorrelation.begin("corr-42", null)) {
                 builder.build().get().uri("/api/v1/x").retrieve().toBodilessEntity();
             }
@@ -109,7 +109,7 @@ class OutboundAuthTest {
         OutboundAuth auth = new OutboundAuth(SERVICE_TOKEN, false);
         for (Function<OutboundAuth, ClientHttpRequestInterceptor> kind :
                 List.<Function<OutboundAuth, ClientHttpRequestInterceptor>>of(
-                        OutboundAuth::relayUserToken, OutboundAuth::serviceToken)) {
+                        outboundAuth -> outboundAuth.relayUserToken(), outboundAuth -> outboundAuth.serviceToken())) {
             RestClient.Builder builder = RestClient.builder().requestInterceptor(kind.apply(auth));
             MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
             server.expect(requestTo("http://peer.test/x")).andExpect(header(HttpHeaders.AUTHORIZATION, "Basic abc"))

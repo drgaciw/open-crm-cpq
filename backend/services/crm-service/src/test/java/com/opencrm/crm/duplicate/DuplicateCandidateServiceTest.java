@@ -86,7 +86,7 @@ class DuplicateCandidateServiceTest {
                 .thenReturn(List.of(match, otherSite));
 
         assertThat(service.organizationCandidates(1L))
-                .extracting(DuplicateCandidateDto::getCandidateId)
+                .extracting(duplicateCandidate -> duplicateCandidate.getCandidateId())
                 .containsExactly(2L);
 
         when(organizationRepository.findById(3L)).thenReturn(Optional.of(otherSite));
@@ -116,7 +116,7 @@ class DuplicateCandidateServiceTest {
         when(organizationRepository.findById(1L)).thenReturn(Optional.of(source));
         when(organizationRepository.findActiveDomainCandidates(eq(1L), eq("%notgmail.com%"), any()))
                 .thenReturn(List.of(other));
-        assertThat(service.organizationCandidates(1L)).extracting(DuplicateCandidateDto::getMatchedValue)
+        assertThat(service.organizationCandidates(1L)).extracting(duplicateCandidate -> duplicateCandidate.getMatchedValue())
                 .containsExactly("notgmail.com");
 
         Organization company = organization(3L, "gmail.company.com", null);
@@ -124,7 +124,7 @@ class DuplicateCandidateServiceTest {
         when(organizationRepository.findById(3L)).thenReturn(Optional.of(company));
         when(organizationRepository.findActiveDomainCandidates(eq(3L), eq("%gmail.company.com%"), any()))
                 .thenReturn(List.of(companyPeer));
-        assertThat(service.organizationCandidates(3L)).extracting(DuplicateCandidateDto::getCandidateId)
+        assertThat(service.organizationCandidates(3L)).extracting(duplicateCandidate -> duplicateCandidate.getCandidateId())
                 .containsExactly(4L);
     }
 
@@ -275,7 +275,7 @@ class DuplicateCandidateServiceTest {
         when(contactRepository.findActiveByNormalizedEmail(eq(1L), eq("ann@acme.com"), eq(ContactStatus.ACTIVE), any()))
                 .thenReturn(List.of(emailMatch, nameMatch));
 
-        assertThat(service.contactCandidates(1L)).extracting(DuplicateCandidateDto::getCandidateId)
+        assertThat(service.contactCandidates(1L)).extracting(duplicateCandidate -> duplicateCandidate.getCandidateId())
                 .containsExactly(2L);
         verify(contactRepository, never()).findActiveInOrganization(any(), any(), any(), any(), any());
     }

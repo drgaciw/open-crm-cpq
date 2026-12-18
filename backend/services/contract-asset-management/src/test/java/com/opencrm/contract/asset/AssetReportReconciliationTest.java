@@ -60,27 +60,27 @@ class AssetReportReconciliationTest {
                 ACCOUNT, WINDOW_START, PERIOD_END, null, null);
         AssetChurnReport churn = reports.churn(ACCOUNT, PERIOD_START, PERIOD_END);
 
-        assertThat(active).extracting(InstalledAssetDto::getAssetId)
+        assertThat(active).extracting(asset -> asset.getAssetId())
                 .containsExactly(ACTIVE, DOWNSIZED, SUCCESSOR, UPSIZED, END_MOVED);
-        assertThat(before).extracting(InstalledAssetDto::getAssetId)
+        assertThat(before).extracting(installedAsset -> installedAsset.getAssetId())
                 .containsExactly(ACTIVE, TERMINATED, DOWNSIZED, SUPERSEDED, UPSIZED, END_MOVED);
 
         List<InstalledAssetDto> expectedRenewals = active.stream()
                 .filter(asset -> asset.getEffectiveEnd() != null
                         && !asset.getEffectiveEnd().isBefore(WINDOW_START)
                         && !asset.getEffectiveEnd().isAfter(PERIOD_END))
-                .sorted(java.util.Comparator.comparing(InstalledAssetDto::getEffectiveEnd)
-                        .thenComparing(InstalledAssetDto::getAssetId))
+                .sorted(java.util.Comparator.comparing((InstalledAssetDto installedAsset) -> installedAsset.getEffectiveEnd())
+                        .thenComparing(installedAsset -> installedAsset.getAssetId()))
                 .toList();
         assertThat(renewals.getAssetCount()).isEqualTo(expectedRenewals.size());
         assertThat(renewals.getAssets()).containsExactlyElementsOf(expectedRenewals);
-        assertThat(renewals.getAssets()).extracting(InstalledAssetDto::getAssetId)
+        assertThat(renewals.getAssets()).extracting(installedAsset -> installedAsset.getAssetId())
                 .containsExactly(ACTIVE, SUCCESSOR, END_MOVED);
         assertThat(one(renewals.getAssets(), END_MOVED).getEffectiveEnd()).isEqualTo(LocalDate.parse("2026-06-20"));
         assertThat(one(renewals.getAssets(), END_MOVED).getQuantity()).isEqualByComparingTo("1");
         assertThat(one(renewals.getAssets(), END_MOVED).getStatus()).isEqualTo(AssetStatus.AMENDED);
 
-        assertThat(churn.getEvents()).extracting(AssetChurnEventDto::getAssetId, AssetChurnEventDto::getChurnKind)
+        assertThat(churn.getEvents()).extracting(event -> event.getAssetId(), event -> event.getChurnKind())
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(TERMINATED, AssetChurnKind.TERMINATED),
                         org.assertj.core.groups.Tuple.tuple(DOWNSIZED, AssetChurnKind.DOWNSIZED));
@@ -90,10 +90,10 @@ class AssetReportReconciliationTest {
         InstalledAssetDto terminatedBefore = one(
                 ohs.installedBase(ACCOUNT, LocalDate.parse("2026-04-30")).getData(), TERMINATED);
         assertThat(ohs.installedBase(ACCOUNT, LocalDate.parse("2026-05-01")).getData())
-                .extracting(InstalledAssetDto::getAssetId).doesNotContain(TERMINATED);
+                .extracting(installedAsset -> installedAsset.getAssetId()).doesNotContain(TERMINATED);
         AssetChurnEventDto termination = churn.getEvents().get(0);
         assertThat(termination.getQuantityChurned()).isEqualByComparingTo(terminatedBefore.getQuantity());
-        assertThat(active).extracting(InstalledAssetDto::getAssetId).doesNotContain(termination.getAssetId());
+        assertThat(active).extracting(installedAsset -> installedAsset.getAssetId()).doesNotContain(termination.getAssetId());
 
         InstalledAssetDto downsizedBefore = one(
                 ohs.installedBase(ACCOUNT, LocalDate.parse("2026-05-14")).getData(), DOWNSIZED);
@@ -106,17 +106,17 @@ class AssetReportReconciliationTest {
         assertThat(downsize.getQuantityChurned()).isEqualByComparingTo(
                 downsizedBefore.getQuantity().subtract(downsizedOn.getQuantity()));
 
-        assertThat(churn.getEvents()).extracting(AssetChurnEventDto::getAssetId).doesNotContain(SUPERSEDED);
-        assertThat(before).extracting(InstalledAssetDto::getAssetId).contains(SUPERSEDED);
-        assertThat(active).extracting(InstalledAssetDto::getAssetId).doesNotContain(SUPERSEDED);
-        assertThat(ohs.history(SUPERSEDED).getData()).extracting(AssetHistoryEntryDto::getEventType)
+        assertThat(churn.getEvents()).extracting(event -> event.getAssetId()).doesNotContain(SUPERSEDED);
+        assertThat(before).extracting(asset -> asset.getAssetId()).contains(SUPERSEDED);
+        assertThat(active).extracting(asset -> asset.getAssetId()).doesNotContain(SUPERSEDED);
+        assertThat(ohs.history(SUPERSEDED).getData()).extracting(entry -> entry.getEventType())
                 .contains("SUPERSEDED");
-        assertThat(ohs.history(SUPERSEDED).getData()).extracting(AssetHistoryEntryDto::getAssetId)
+        assertThat(ohs.history(SUPERSEDED).getData()).extracting(entry -> entry.getAssetId())
                 .doesNotContain(OUTSIDER);
 
-        assertThat(active).extracting(InstalledAssetDto::getAssetId).doesNotContain(OUTSIDER);
-        assertThat(churn.getEvents()).extracting(AssetChurnEventDto::getAssetId).doesNotContain(OUTSIDER);
-        assertThat(renewals.getAssets()).extracting(InstalledAssetDto::getAssetId).doesNotContain(OUTSIDER);
+        assertThat(active).extracting(asset -> asset.getAssetId()).doesNotContain(OUTSIDER);
+        assertThat(churn.getEvents()).extracting(event -> event.getAssetId()).doesNotContain(OUTSIDER);
+        assertThat(renewals.getAssets()).extracting(asset -> asset.getAssetId()).doesNotContain(OUTSIDER);
 
         assertQuantityIdentity(before, active, churn);
     }
@@ -127,26 +127,26 @@ class AssetReportReconciliationTest {
         BigDecimal end = sum(after);
         BigDecimal terminated = churn.getEvents().stream()
                 .filter(event -> event.getChurnKind() == AssetChurnKind.TERMINATED)
-                .map(AssetChurnEventDto::getQuantityChurned)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(assetChurnEvent -> assetChurnEvent.getQuantityChurned())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal downsized = churn.getEvents().stream()
                 .filter(event -> event.getChurnKind() == AssetChurnKind.DOWNSIZED)
-                .map(AssetChurnEventDto::getQuantityChurned)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        Set<String> afterIds = after.stream().map(InstalledAssetDto::getAssetId).collect(Collectors.toSet());
+                .map(assetChurnEvent -> assetChurnEvent.getQuantityChurned())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
+        Set<String> afterIds = after.stream().map(installedAsset -> installedAsset.getAssetId()).collect(Collectors.toSet());
         BigDecimal superseded = before.stream()
                 .filter(asset -> !afterIds.contains(asset.getAssetId()))
                 .filter(asset -> ohs.history(asset.getAssetId()).getData().stream()
                         .anyMatch(entry -> "SUPERSEDED".equals(entry.getEventType())
                                 && !entry.getEffectiveDate().isBefore(PERIOD_START)
                                 && !entry.getEffectiveDate().isAfter(PERIOD_END)))
-                .map(InstalledAssetDto::getQuantity)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        Set<String> beforeIds = before.stream().map(InstalledAssetDto::getAssetId).collect(Collectors.toSet());
+                .map(installedAsset -> installedAsset.getQuantity())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
+        Set<String> beforeIds = before.stream().map(installedAsset -> installedAsset.getAssetId()).collect(Collectors.toSet());
         BigDecimal arrived = after.stream()
                 .filter(asset -> !beforeIds.contains(asset.getAssetId()))
-                .map(InstalledAssetDto::getQuantity)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(installedAsset -> installedAsset.getQuantity())
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         BigDecimal upsized = BigDecimal.ZERO;
         for (InstalledAssetDto earlier : before) {
             var later = after.stream().filter(asset -> asset.getAssetId().equals(earlier.getAssetId())).findFirst();
@@ -203,6 +203,6 @@ class AssetReportReconciliationTest {
     }
 
     private static BigDecimal sum(List<InstalledAssetDto> rows) {
-        return rows.stream().map(InstalledAssetDto::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return rows.stream().map(asset -> asset.getQuantity()).reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
     }
 }

@@ -16,10 +16,7 @@ This project is indexed by GitNexus as **open-crm-cpq** (55195 symbols, 123865 r
 
 ## Never Do
 
-- NEVER edit a function, class, or method before MCP/CLI impact analysis.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis, and never read `UNKNOWN` as an all-clear — it means the walk could not answer, which is the one verdict that requires confirming by other means.
 - NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit before MCP/CLI graph change analysis.
 
 ## Resources
 
@@ -82,8 +79,7 @@ npx nx test crm-leads -- -t "name"   # single spec
 ```
 
 Never add a `pnpm-lock.yaml` or `yarn.lock` under `frontend/` — it breaks the Nx project graph.
-`nx.json` has **no `plugins` array**, so no targets are inferred; declare every target explicitly in
-`project.json`.
+`nx.json` configures ESLint and Vitest inference plugins; declare targets not supplied by those plugins in `project.json`.
 
 Browser UAT / chaos (`frontend/e2e/`, plain `.mjs`, driven by Playwright):
 

@@ -65,8 +65,8 @@ final class ApplyFixture {
     private final AtomicLong periodIds = new AtomicLong(100);
     private final ReentrantLock documentLock = new ReentrantLock();
     private final java.util.concurrent.atomic.AtomicInteger lockCalls = new java.util.concurrent.atomic.AtomicInteger();
-    java.util.function.IntConsumer afterDocumentLock = ignored -> {};
-    java.util.function.IntConsumer afterDocumentUnlock = ignored -> {};
+    java.util.function.IntConsumer afterDocumentLock = _ -> {};
+    java.util.function.IntConsumer afterDocumentUnlock = _ -> {};
 
     ApplyFixture() {
         this(true);
@@ -99,10 +99,10 @@ final class ApplyFixture {
             return document.getId().equals(id) ? Optional.of(document) : Optional.empty();
         });
         when(documents.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(unitRepository.findByDocumentIdOrderByDependencyOrderAscUnitNoAsc(any())).thenAnswer(invocation ->
+        when(unitRepository.findByDocumentIdOrderByDependencyOrderAscUnitNoAsc(any())).thenAnswer(_ ->
                 units.stream()
-                        .sorted(Comparator.comparing(AmendmentApplicationUnit::getDependencyOrder)
-                                .thenComparing(AmendmentApplicationUnit::getUnitNo))
+                        .sorted(Comparator.comparing((AmendmentApplicationUnit unit) -> unit.getDependencyOrder())
+                                .thenComparing(unit -> unit.getUnitNo()))
                         .toList());
         when(unitRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(ledgerRepository.findById(any())).thenAnswer(invocation -> {
@@ -124,10 +124,10 @@ final class ApplyFixture {
         when(subscriptions.findByIdForUpdate(any())).thenAnswer(invocation -> {
             Long id = invocation.getArgument(0);
             return periodsView().stream()
-                    .map(SubscriptionRatePeriod::getSubscriptionId)
+                    .map(period -> period.getSubscriptionId())
                     .filter(id::equals)
                     .findFirst()
-                    .map(ignored -> subscription(id))
+                    .map(_ -> subscription(id))
                     .or(() -> Optional.ofNullable(subscription(id)));
         });
         when(subscriptions.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -154,7 +154,7 @@ final class ApplyFixture {
         });
         when(documentService.applyTransition(any(), any())).thenAnswer(invocation ->
                 AmendmentStateMachine.apply(invocation.getArgument(0), invocation.getArgument(1)));
-        when(gateway.lines(any(), anyInt())).thenAnswer(invocation -> List.copyOf(lines));
+        when(gateway.lines(any(), anyInt())).thenAnswer(_ -> List.copyOf(lines));
         when(gateway.subscription(any())).thenAnswer(invocation -> {
             String uuid = invocation.getArgument(0);
             Subscription match = subscriptionByUuid(uuid);
@@ -167,7 +167,7 @@ final class ApplyFixture {
             binds.add(new LineBind(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
             return null;
         }).when(gateway).bindAmendmentLine(anyLong(), any(), anyInt());
-        doAnswer(invocation -> {
+        doAnswer(_ -> {
             documentLock.lock();
             int call = lockCalls.incrementAndGet();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -295,6 +295,9 @@ final class ApplyFixture {
     }
 
     private static final class DirectTransactions extends AbstractPlatformTransactionManager {
+        @java.io.Serial
+        private static final long serialVersionUID = -6714735423800771446L;
+
         private DirectTransactions() {
             setTransactionSynchronization(SYNCHRONIZATION_ALWAYS);
         }

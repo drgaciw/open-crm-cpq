@@ -55,8 +55,8 @@ class AdvisoryRevisionGuardTest {
 
         // v8 remains CURRENT & visible; exactly 1 logical record for v8 and 1 logical record for v7; 0 lead mutations
         assertThat(guard.currentVisible(TENANT_A, "LEAD", 500L)).get()
-                .extracting(AdvisoryEvaluationRecord::subjectVersion, AdvisoryEvaluationRecord::evaluationId,
-                        AdvisoryEvaluationRecord::disposition)
+                .extracting(advisoryEvaluationRecord -> advisoryEvaluationRecord.subjectVersion(), advisoryEvaluationRecord -> advisoryEvaluationRecord.evaluationId(),
+                        advisoryEvaluationRecord -> advisoryEvaluationRecord.disposition())
                 .containsExactly(8L, "eval-v8", RevisionDisposition.CURRENT);
         assertThat(guard.logicalRecordCount(TENANT_A, "LEAD", 500L, 7L)).isEqualTo(1L);
         assertThat(guard.logicalRecordCount(TENANT_A, "LEAD", 500L, 8L)).isEqualTo(1L);
@@ -74,11 +74,11 @@ class AdvisoryRevisionGuardTest {
 
         assertThat(v9.disposition()).isEqualTo(RevisionDisposition.CURRENT);
         assertThat(guard.currentVisible(TENANT_A, "LEAD", 500L)).get()
-                .extracting(AdvisoryEvaluationRecord::subjectVersion).isEqualTo(9L);
+                .extracting(advisoryEvaluationRecord -> advisoryEvaluationRecord.subjectVersion()).isEqualTo(9L);
         assertThat(guard.history(TENANT_A, "LEAD", 500L))
                 .filteredOn(r -> r.subjectVersion() == 8L)
                 .singleElement()
-                .extracting(AdvisoryEvaluationRecord::disposition)
+                .extracting(advisoryEvaluationRecord -> advisoryEvaluationRecord.disposition())
                 .isEqualTo(RevisionDisposition.SUPERSEDED);
 
         // Tenant B is completely isolated from Tenant A's high-water mark
@@ -86,6 +86,6 @@ class AdvisoryRevisionGuardTest {
                 new AdvisoryEvaluationCommand(TENANT_B, "LEAD", 500L, 7L, "eval-b-v7", "b-v7"));
         assertThat(tenantBv7.disposition()).isEqualTo(RevisionDisposition.CURRENT);
         assertThat(guard.currentVisible(TENANT_B, "LEAD", 500L)).get()
-                .extracting(AdvisoryEvaluationRecord::subjectVersion).isEqualTo(7L);
+                .extracting(advisoryEvaluationRecord -> advisoryEvaluationRecord.subjectVersion()).isEqualTo(7L);
     }
 }

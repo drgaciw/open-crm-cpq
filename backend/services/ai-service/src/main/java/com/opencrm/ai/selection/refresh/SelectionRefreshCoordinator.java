@@ -142,11 +142,11 @@ public final class SelectionRefreshCoordinator implements AutoCloseable {
                 }
                 // Link only a still-eligible predecessor. An invalid policy is never a rollback target.
                 if (proposal.rollbackVersion() != null
-                        && (!currentValid || (!current.version().equals(proposal.version())
+                        && (current == null || !currentValid || (!current.version().equals(proposal.version())
                         && !current.version().equals(proposal.rollbackVersion())))) {
                     return publish(new Outcome(now, "CONFLICTING_ROLLBACK_VERSION", version(current), currentValid, null, report, false));
                 }
-                if (currentValid && !current.version().equals(proposal.version()) && proposal.rollbackVersion() == null) {
+                if (current != null && currentValid && !current.version().equals(proposal.version()) && proposal.rollbackVersion() == null) {
                     proposal = new SelectionPolicy(proposal.version(), proposal.profileId(), proposal.profileVersion(),
                             proposal.catalogVersion(), proposal.routes(), proposal.effectiveAt(), proposal.expiresAt(), current.version());
                 }
@@ -154,7 +154,7 @@ public final class SelectionRefreshCoordinator implements AutoCloseable {
                 if (settings.mode() == Mode.SHADOW) {
                     return publish(new Outcome(now, "SHADOW_PROPOSAL", version(current), currentValid, proposal, report, false));
                 }
-                if (currentValid) {
+                if (current != null && currentValid) {
                     String reason = retainReason(current, proposal, now);
                     if (reason != null) return publish(new Outcome(now, reason, current.version(), true, proposal, report, false));
                 }

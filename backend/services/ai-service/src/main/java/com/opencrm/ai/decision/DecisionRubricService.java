@@ -84,7 +84,7 @@ public class DecisionRubricService {
                     parentRules, definition == null ? List.of() : definition.sharedHardRules()));
             parentHardRulesHash = hashHardRules(parentRules);
         }
-        if (!errors.isEmpty()) {
+        if (definition == null || !errors.isEmpty()) {
             boolean relaxed = errors.stream().anyMatch(e -> SHARED_HARD_RULE_RELAXED.equals(e.constraint()));
             throw new DecisionValidationException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
@@ -298,7 +298,7 @@ public class DecisionRubricService {
 
     public String hashHardRules(List<HardRule> hardRules) {
         List<HardRule> sorted = hardRules == null ? List.of() : hardRules.stream()
-                .sorted(Comparator.comparing(HardRule::ruleId))
+                .sorted(Comparator.comparing((HardRule hardRule) -> hardRule.ruleId()))
                 .toList();
         return sha256Hex(toCanonicalJson(sorted));
     }

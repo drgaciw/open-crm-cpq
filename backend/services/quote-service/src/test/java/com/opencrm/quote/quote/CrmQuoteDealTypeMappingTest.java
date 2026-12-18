@@ -28,7 +28,7 @@ class CrmQuoteDealTypeMappingTest {
                 "RENEWAL",
                 "UPSELL",
                 "CROSS_SELL");
-        assertThat(DealType.values()).extracting(Enum::name)
+        assertThat(DealType.values()).extracting(item -> item.name())
                 .containsExactly("NEW", "AMENDMENT", "RENEWAL", "EXPANSION");
     }
 

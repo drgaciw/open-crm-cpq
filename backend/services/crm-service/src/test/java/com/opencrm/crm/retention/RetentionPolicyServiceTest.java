@@ -38,7 +38,7 @@ class RetentionPolicyServiceTest {
 
         List<RetentionPolicyResponse> list = new RetentionPolicyService(store, currentActor).list(TENANT);
 
-        assertThat(list).extracting(RetentionPolicyResponse::recordType)
+        assertThat(list).extracting(retentionPolicyResponse -> retentionPolicyResponse.recordType())
                 .containsExactlyElementsOf(Arrays.asList(RetentionRecordType.values()));
         assertThat(list).filteredOn(p -> p.recordType() == RetentionRecordType.DEAL).singleElement()
                 .satisfies(p -> {
@@ -91,7 +91,7 @@ class RetentionPolicyServiceTest {
 
     @Test
     void theRecordTypesAreTheSoftDeletableCrmAggregatesOnly() {
-        assertThat(RetentionRecordType.values()).extracting(Enum::name)
+        assertThat(RetentionRecordType.values()).extracting(item -> item.name())
                 .containsExactly("CONTACT", "ORGANIZATION", "DEAL", "LEAD")
                 .noneMatch(name -> name.contains("AUDIT"));
     }

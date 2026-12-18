@@ -113,7 +113,7 @@ class RetentionPostgresIntegrationTest extends BaseIntegrationTest {
                 new RetentionCandidate(RetentionRecordType.CONTACT, RECORD, now.minus(Duration.ofDays(400))),
                 new RetentionCandidate(RetentionRecordType.CONTACT, OTHER, now.minus(Duration.ofDays(400))));
 
-        assertThat(evaluator.evaluate(TENANT_A, candidates, now)).extracting(RetentionDecision::outcome)
+        assertThat(evaluator.evaluate(TENANT_A, candidates, now)).extracting(retentionDecision -> retentionDecision.outcome())
                 .containsExactly(RetentionDecision.Outcome.LEGAL_HOLD, RetentionDecision.Outcome.PURGE_ELIGIBLE);
         assertThatThrownBy(() -> legalHoldService.assertPurgeAllowed(TENANT_A, RetentionRecordType.CONTACT, RECORD))
                 .isInstanceOf(BusinessException.class)
@@ -125,7 +125,7 @@ class RetentionPostgresIntegrationTest extends BaseIntegrationTest {
 
         assertThat(released.active()).isFalse();
         assertThat(released.releasedBy()).isNotBlank();
-        assertThat(evaluator.evaluate(TENANT_A, candidates, now)).extracting(RetentionDecision::outcome)
+        assertThat(evaluator.evaluate(TENANT_A, candidates, now)).extracting(retentionDecision -> retentionDecision.outcome())
                 .containsOnly(RetentionDecision.Outcome.PURGE_ELIGIBLE);
         assertThat(legalHoldService.list(TENANT_A, false)).singleElement()
                 .satisfies(hold -> assertThat(hold.releaseReason()).isEqualTo("Matter closed"));

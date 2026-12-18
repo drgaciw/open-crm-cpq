@@ -219,7 +219,7 @@ public class UsageIngestionService {
             boolean callerLateArrival) {
         Optional<MeterDefinition> activeMeterOpt = meterRepository
                 .findByTenantIdAndMetricCode(verifiedTenant, metricCode)
-                .filter(MeterDefinition::isActive);
+                .filter(meterDefinition -> meterDefinition.isActive());
 
         Optional<UsageRecord> existingOpt = usageRepository.findByTenantIdAndIdempotencyKey(
                 verifiedTenant, idempotencyKey);
@@ -227,7 +227,7 @@ public class UsageIngestionService {
             UsageRecord existing = existingOpt.get();
             String unitForDigest = requestedUnit != null
                     ? requestedUnit
-                    : activeMeterOpt.map(MeterDefinition::getUnitOfMeasure).orElse(existing.getUnitOfMeasure());
+                    : activeMeterOpt.map(meterDefinition -> meterDefinition.getUnitOfMeasure()).orElse(existing.getUnitOfMeasure());
             String digest = UsagePayloadDigest.compute(
                     verifiedTenant, subscriptionId, contractId, metricCode,
                     normalizedQuantity, unitForDigest, windowStart, windowEnd,
@@ -342,7 +342,7 @@ public class UsageIngestionService {
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.setReadOnly(readOnly);
-        return template.execute(status -> action.get());
+        return template.execute(_ -> action.get());
     }
 
     private static boolean isIdempotencyConstraintViolation(DataIntegrityViolationException ex) {

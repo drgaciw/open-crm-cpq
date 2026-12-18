@@ -68,7 +68,7 @@ class PermissionGrantServiceTest {
         PermissionDto result = service.grantPermission(new GrantPermissionCommand(ROLE_NAME, ACTION, RESOURCE));
 
         assertThat(result).isEqualTo(new PermissionDto(ACTION, RESOURCE));
-        assertThat(role.getPermissions()).extracting(Permission::getAction, Permission::getResource)
+        assertThat(role.getPermissions()).extracting(item -> item.getAction(), item -> item.getResource())
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(ACTION, RESOURCE));
         verify(roleRepository).save(role);
         verify(authorizationQueryService).evictAll();

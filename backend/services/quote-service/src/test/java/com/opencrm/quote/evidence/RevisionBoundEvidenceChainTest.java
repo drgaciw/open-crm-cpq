@@ -34,7 +34,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -114,7 +113,7 @@ class RevisionBoundEvidenceChainTest {
                 "sha256:identical-features", "jev-1.13", "cal-v1"))
                 .isPresent()
                 .get()
-                .extracting(QuoteAdvisoryEvidenceRecord::advisoryEvaluationId)
+                .extracting(quoteAdvisoryEvidenceRecord -> quoteAdvisoryEvidenceRecord.advisoryEvaluationId())
                 .isEqualTo("eval-a-v2");
 
         // Different quote (Quote B) with IDENTICAL featureHash -> NEVER reused!
@@ -160,7 +159,7 @@ class RevisionBoundEvidenceChainTest {
         assertThat(viaUuid.quoteUuid()).isEqualTo(QUOTE_A_UUID);
         assertThat(viaUuid.evaluatorInvoked()).isFalse();
         assertThat(viaUuid.advisoryEvidence())
-                .extracting(QuoteAdvisoryEvidenceRecord::advisoryEvaluationId, QuoteAdvisoryEvidenceRecord::status)
+                .extracting(quoteAdvisoryEvidenceRecord -> quoteAdvisoryEvidenceRecord.advisoryEvaluationId(), quoteAdvisoryEvidenceRecord -> quoteAdvisoryEvidenceRecord.status())
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("eval-stale", AdvisoryEvidenceStatus.STALE),
                         org.assertj.core.groups.Tuple.tuple("eval-superseded", AdvisoryEvidenceStatus.SUPERSEDED),

@@ -48,9 +48,9 @@ class PlaybookServiceTest {
 
         assertThat(created.getName()).isEqualTo("Discovery");
         assertThat(created.getVersion()).isEqualTo(1);
-        assertThat(created.getSteps()).extracting(PlaybookStepDto::getStage)
+        assertThat(created.getSteps()).extracting(playbookStep -> playbookStep.getStage())
                 .containsExactly("PROSPECTING", "QUALIFICATION");
-        assertThat(created.getSteps().get(0).getQuestions()).extracting(PlaybookQuestionDto::getPrompt)
+        assertThat(created.getSteps().get(0).getQuestions()).extracting(playbookQuestion -> playbookQuestion.getPrompt())
                 .containsExactly("Who is the buyer?");
     }
 
@@ -75,7 +75,7 @@ class PlaybookServiceTest {
         PlaybookDto updated = playbookService.updateStep(4L, 1L, stepRequest("PROSPECTING", 0, "Who signs?"));
 
         assertThat(updated.getVersion()).isEqualTo(2);
-        assertThat(updated.getSteps().get(0).getQuestions()).extracting(PlaybookQuestionDto::getPrompt)
+        assertThat(updated.getSteps().get(0).getQuestions()).extracting(playbookQuestion -> playbookQuestion.getPrompt())
                 .containsExactly("Who signs?");
     }
 
@@ -136,7 +136,7 @@ class PlaybookServiceTest {
         assertThat(response.getStage()).isEqualTo("PROSPECTING");
         assertThat(response.getStep().getId()).isEqualTo(2L);
         assertThat(response.getStep().getStage()).isEqualTo("PROSPECTING");
-        assertThat(response.getStep().getQuestions()).extracting(PlaybookQuestionDto::getPrompt)
+        assertThat(response.getStep().getQuestions()).extracting(playbookQuestion -> playbookQuestion.getPrompt())
                 .containsExactly("What is the timeline?");
         verify(playbookStepRepository).findActiveForStage(4L, PlaybookStage.PROSPECTING);
     }

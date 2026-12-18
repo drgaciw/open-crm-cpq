@@ -52,16 +52,16 @@ class AssetHistoryProjectionTest {
 
         List<AssetHistoryEntryDto> history = api.history(ASSET).getData();
 
-        assertThat(history).extracting(AssetHistoryEntryDto::getEventType)
+        assertThat(history).extracting(entry -> entry.getEventType())
                 .containsExactly("CREATED", "AMENDED", "SUPERSEDED", "TERMINATED");
-        assertThat(history).extracting(AssetHistoryEntryDto::getEffectiveDate)
+        assertThat(history).extracting(entry -> entry.getEffectiveDate())
                 .containsExactly(
                         LocalDate.parse("2026-01-15"),
                         LocalDate.parse("2026-04-01"),
                         LocalDate.parse("2026-07-01"),
                         LocalDate.parse("2026-09-01"));
         assertThat(history).extracting(
-                        AssetHistoryEntryDto::getSourceAmendmentId, AssetHistoryEntryDto::getSourceApplyUnit)
+                        entry -> entry.getSourceAmendmentId(), entry -> entry.getSourceApplyUnit())
                 .containsExactly(
                         tuple(null, null),
                         tuple("amd-1", "1"),

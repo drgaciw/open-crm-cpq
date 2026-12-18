@@ -27,6 +27,7 @@ import java.util.UUID;
 public class CommitmentController {
     static final String PATH = "/api/v1/contracts/commitments";
     private final MinimumSpendService service;
+    private final CommitmentCloseAuditor auditor;
 
     @PostMapping("/close")
     @Operation(summary = "Admin: close or correct a recorded minimum-spend period",
@@ -49,14 +50,19 @@ public class CommitmentController {
     }
 
     private static UUID tenant(UserContext user) {
+        UUID verified = verifiedTenant(user);
+        if (verified == null) throw forbidden();
+        return verified;
+    }
+
+    private static UUID verifiedTenant(UserContext user) {
         String tid = user.getTenantId();
-        if (tid == null || tid.length() != 36) throw forbidden();
+        if (tid == null || tid.length() != 36) return null;
         try {
             UUID parsed = UUID.fromString(tid);
-            if (!parsed.toString().equalsIgnoreCase(tid)) throw forbidden();
-            return parsed;
+            return parsed.toString().equalsIgnoreCase(tid) ? parsed : null;
         } catch (IllegalArgumentException e) {
-            throw forbidden();
+            return null;
         }
     }
 
@@ -67,6 +73,7 @@ public class CommitmentController {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ApiResponse<Void> malformed() {
+        SecurityUtils.getCurrentUser().ifPresent(user -> auditor.malformed(verifiedTenant(user), user.getUserId()));
         return ApiResponse.error("Malformed commitment request", "INVALID_MINIMUM_SPEND", null);
     }
 }

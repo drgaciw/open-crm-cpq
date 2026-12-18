@@ -144,7 +144,7 @@ class PublishedSchemaCompatibilityTest {
 
     private static Set<String> contractKeys() {
         Set<String> keys = new TreeSet<>();
-        EventContractRegistry.all().stream().filter(EventContract::isPublished).forEach(c -> keys.add(key(c)));
+        EventContractRegistry.all().stream().filter(eventContract -> eventContract.isPublished()).forEach(c -> keys.add(key(c)));
         return keys;
     }
 

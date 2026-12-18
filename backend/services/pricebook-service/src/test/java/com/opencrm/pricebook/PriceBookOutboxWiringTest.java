@@ -13,7 +13,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,8 +32,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class PriceBookOutboxWiringTest {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-            .withInitScript("db/init-test.sql");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+    static {
+        POSTGRES.withInitScript("db/init-test.sql");
+    }
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -57,7 +60,7 @@ class PriceBookOutboxWiringTest {
     void publisherPersistsCommittedEventsAndRollsBackWithCaller() {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         long before = repository.count();
-        transaction.executeWithoutResult(status ->
+        transaction.executeWithoutResult(_ ->
             publisher.publish("PriceBook", "uat-commit", CONTRACT, payload("USD")));
         assertThat(repository.count()).isEqualTo(before + 1);
         transaction.executeWithoutResult(status -> {

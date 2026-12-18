@@ -26,6 +26,8 @@ import java.time.Instant;
 @AllArgsConstructor
 @SuperBuilder
 public class Lead extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 1862093327049040887L;
 
     @Column(name = "title", nullable = false)
     private String title;

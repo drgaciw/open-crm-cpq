@@ -173,8 +173,8 @@ public class WinLossForecastService {
         BigDecimal avgLossCycle = computeAverage(lossCycleTotalDays, lossCycleSamples);
 
         List<CorrelationBucket> amountBands = amountBandMap.values().stream()
-                .filter(BucketAccumulator::hasDeals)
-                .map(BucketAccumulator::toDto)
+                .filter(bucketAccumulator -> bucketAccumulator.hasDeals())
+                .map(bucketAccumulator -> bucketAccumulator.toDto())
                 .toList();
 
         return new WinLossSummaryResponse(
@@ -193,7 +193,7 @@ public class WinLossForecastService {
                 toBuckets(dealTypeMap),
                 amountBands,
                 toBuckets(ownerMap),
-                lossReasonMap.values().stream().map(LossAccumulator::toDto).toList());
+                lossReasonMap.values().stream().map(lossAccumulator -> lossAccumulator.toDto()).toList());
     }
 
     public PipelineForecastResponse forecastPipeline(LocalDate targetCloseBefore) {
@@ -270,7 +270,7 @@ public class WinLossForecastService {
 
         List<StageForecastBucket> stageBuckets = OPEN_STAGES.stream()
                 .map(byStage::get)
-                .map(StageAccumulator::toDto)
+                .map(stageAccumulator -> stageAccumulator.toDto())
                 .toList();
 
         return new PipelineForecastResponse(
@@ -412,7 +412,7 @@ public class WinLossForecastService {
     }
 
     private static List<CorrelationBucket> toBuckets(Map<String, BucketAccumulator> map) {
-        return map.values().stream().map(BucketAccumulator::toDto).toList();
+        return map.values().stream().map(bucketAccumulator -> bucketAccumulator.toDto()).toList();
     }
 
     private static final class BucketAccumulator {

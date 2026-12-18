@@ -230,7 +230,7 @@ class ContactConsentServiceTest {
                         row(TENANT_A, 7L, "marketing_email", ConsentStatus.GRANTED)));
 
         assertThat(service.history(7L, TENANT_A))
-                .extracting(ConsentResponse::status)
+                .extracting(consentResponse -> consentResponse.status())
                 .containsExactly(ConsentStatus.REVOKED, ConsentStatus.GRANTED);
         verify(consentRepository, never()).findByTenantIdAndContactIdOrderByIdDesc(TENANT_B, 7L);
     }

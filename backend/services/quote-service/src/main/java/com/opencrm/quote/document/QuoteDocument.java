@@ -15,6 +15,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class QuoteDocument extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = 249043337912509466L;
 
     @Column(name = "quote_id", nullable = false)
     private Long quoteId;

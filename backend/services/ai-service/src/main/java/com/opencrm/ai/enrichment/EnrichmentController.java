@@ -8,7 +8,6 @@ import com.opencrm.ai.task.AgentTask;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
-import com.opencrm.security.UserContext;
 import com.opencrm.security.web.EntraRoleAuthorities;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -118,7 +117,7 @@ public class EnrichmentController {
                     .body(ApiResponse.error("Authenticated caller required", AUTH_REQUIRED_CODE, null));
         }
         String tenantId = SecurityUtils.getCurrentUser()
-                .map(UserContext::getTenantId)
+                .map(user -> user.getTenantId())
                 .filter(t -> t != null && !t.isBlank())
                 .orElse(null);
         if (tenantId == null) {

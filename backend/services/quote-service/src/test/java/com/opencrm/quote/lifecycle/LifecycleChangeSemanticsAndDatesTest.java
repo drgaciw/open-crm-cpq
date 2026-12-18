@@ -156,7 +156,7 @@ class LifecycleChangeSemanticsAndDatesTest {
         LifecycleChangeResponse created = service().create(request, null).body();
         LifecycleChange saved = stored.get(created.getId());
 
-        assertThat(saved.getLines()).extracting(ChangeLine::getBusinessCategory)
+        assertThat(saved.getLines()).extracting(changeLine -> changeLine.getBusinessCategory())
                 .containsExactly("TERMS_AND_CONDITIONS", "DOWNSELL", "UPSELL", "CANCELLATION", "UPSELL");
     }
 

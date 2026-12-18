@@ -40,7 +40,7 @@ public class DroolsCompilationResult {
             return "";
         }
         return errors.stream()
-                .map(DroolsCompilationMessage::format)
+                .map(droolsCompilationMessage -> droolsCompilationMessage.format())
                 .collect(Collectors.joining(", "));
     }
 

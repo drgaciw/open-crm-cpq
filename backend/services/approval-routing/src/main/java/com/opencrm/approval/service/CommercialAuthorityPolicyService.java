@@ -122,10 +122,16 @@ public class CommercialAuthorityPolicyService {
 
         QuoteApprovalTier minimumPolicyTier = highestTier(routeTiers);
 
-        boolean advisoryAbsent = advisory == null || !advisory.present();
-        String advisoryTier = advisoryAbsent ? null : DecisionTierVocabulary.normalize(advisory.tier());
-        DecisionTierVocabulary advisoryVocabulary = advisoryAbsent ? null : advisory.vocabulary();
-        BigDecimal advisoryConfidence = advisoryAbsent ? null : advisory.confidence();
+        String advisoryTier = null;
+        DecisionTierVocabulary advisoryVocabulary = null;
+        BigDecimal advisoryConfidence = null;
+        boolean advisoryAbsent = true;
+        if (advisory != null && advisory.present()) {
+            advisoryTier = DecisionTierVocabulary.normalize(advisory.tier());
+            advisoryVocabulary = advisory.vocabulary();
+            advisoryConfidence = advisory.confidence();
+            advisoryAbsent = false;
+        }
 
         DecisionTierComparator.ComparisonResult comparison = advisoryAbsent
                 ? null

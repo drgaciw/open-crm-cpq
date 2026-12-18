@@ -3,7 +3,6 @@ package com.opencrm.product.modelversion;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
@@ -11,7 +10,6 @@ import java.util.Optional;
  * Every lookup is tenant scoped: a null tenant matches only null-tenant rows, the same interim rule as
  * {@code CatalogVersionRepository}. A foreign id is therefore indistinguishable from a missing one.
  */
-@Repository
 public interface ModelVersionRepository extends JpaRepository<ModelVersion, Long> {
 
     @Query("SELECT v FROM ModelVersion v WHERE v.deleted = false AND v.uuid = :uuid AND "

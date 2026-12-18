@@ -15,7 +15,7 @@ class DealTypeTest {
     @DisplayName("CRM DealType names are exactly the opportunity-to-quote mapping keys")
     void catalogMatchesTheQuoteHandoffTable() {
         assertThat(DealType.values())
-                .extracting(Enum::name)
+                .extracting(item -> item.name())
                 .containsExactlyInAnyOrder(
                         "NEW_BUSINESS",
                         "EXISTING_BUSINESS",

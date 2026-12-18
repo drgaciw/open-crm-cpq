@@ -144,7 +144,12 @@ class CategoryTreeHttpTest {
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
-        reset(NODES, NODE_ATTRIBUTES, PRODUCT_NODES, PRODUCTS, ATTRIBUTES, VALUES);
+        reset(NODES);
+        reset(NODE_ATTRIBUTES);
+        reset(PRODUCT_NODES);
+        reset(PRODUCTS);
+        reset(ATTRIBUTES);
+        reset(VALUES);
 
         List<CategoryNode> tree = List.of(
                 node(1L, TENANT_A, null, "Software"),

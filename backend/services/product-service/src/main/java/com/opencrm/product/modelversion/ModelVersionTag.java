@@ -24,6 +24,8 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @SuperBuilder
 public class ModelVersionTag extends BaseEntity {
+    @java.io.Serial
+    private static final long serialVersionUID = -4563231150794748216L;
 
     @Column(name = "model_version_id", nullable = false, updatable = false)
     private Long modelVersionId;

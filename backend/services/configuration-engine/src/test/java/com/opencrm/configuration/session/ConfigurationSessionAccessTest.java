@@ -98,18 +98,18 @@ class ConfigurationSessionAccessTest {
 
     static Stream<Route> routes() {
         return Stream.of(
-                new Route("GET /{id}", false, ConfigurationSessionService::getById),
+                new Route("GET /{id}", false, (configurationSessionService, sessionId) -> configurationSessionService.getById(sessionId)),
                 new Route("POST /{id}/selections", true, (s, id) -> s.addSelection(id, "color", "red")),
                 new Route("DELETE /{id}/selections/{optionKey}", true, (s, id) -> s.removeSelection(id, "color")),
-                new Route("POST /{id}/validate", true, ConfigurationSessionService::validate),
-                new Route("POST /{id}/defaults", true, ConfigurationSessionService::applyDefaults),
-                new Route("POST /{id}/complete", true, ConfigurationSessionService::complete),
-                new Route("POST /{id}/freeze", true, ConfigurationSessionService::freeze),
-                new Route("POST /{id}/cancel", true, ConfigurationSessionService::cancel));
+                new Route("POST /{id}/validate", true, (configurationSessionService, sessionId) -> configurationSessionService.validate(sessionId)),
+                new Route("POST /{id}/defaults", true, (configurationSessionService, sessionId) -> configurationSessionService.applyDefaults(sessionId)),
+                new Route("POST /{id}/complete", true, (configurationSessionService, sessionId) -> configurationSessionService.complete(sessionId)),
+                new Route("POST /{id}/freeze", true, (configurationSessionService, sessionId) -> configurationSessionService.freeze(sessionId)),
+                new Route("POST /{id}/cancel", true, (configurationSessionService, sessionId) -> configurationSessionService.cancel(sessionId)));
     }
 
     static Stream<Route> mutatingRoutes() {
-        return routes().filter(Route::mutates);
+        return routes().filter(item -> item.mutates());
     }
 
     static Stream<Arguments> routesAndForeignTenants() {

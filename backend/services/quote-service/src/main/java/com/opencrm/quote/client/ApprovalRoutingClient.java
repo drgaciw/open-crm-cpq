@@ -101,10 +101,10 @@ public class ApprovalRoutingClient {
                     })
                     .body(request)
                     .retrieve()
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_SUBMIT_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(status -> status.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing submit failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -131,10 +131,10 @@ public class ApprovalRoutingClient {
                     .uri("/api/v1/commercial-policies/evaluate")
                     .body(request)
                     .retrieve()
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "POLICY_EVALUATION_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(status -> status.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing evaluation failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -169,10 +169,10 @@ public class ApprovalRoutingClient {
                     .uri("/api/v1/policy-exceptions")
                     .body(request)
                     .retrieve()
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "POLICY_EXCEPTION_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(status -> status.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing exception record failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -204,10 +204,10 @@ public class ApprovalRoutingClient {
             ApiResponse<RoutingApprovalDto> response = approvalRoutingRestClient.get()
                     .uri("/api/v1/approvals/{id}", approvalId)
                     .retrieve()
-                    .onStatus(status -> status.value() == 404, (req, res) -> {
+                    .onStatus(status -> status.value() == 404, (_, _) -> {
                         throw new ResourceNotFoundException("ApprovalRequest", approvalId);
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing get failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -233,7 +233,7 @@ public class ApprovalRoutingClient {
             ApiResponse<List<RoutingApprovalDto>> response = approvalRoutingRestClient.get()
                     .uri("/api/v1/approvals/quote/{quoteId}", quoteId)
                     .retrieve()
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing history failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -265,7 +265,7 @@ public class ApprovalRoutingClient {
             ApiResponse<List<RoutingApprovalDto>> response = approvalRoutingRestClient.get()
                     .uri("/api/v1/approvals/pending")
                     .retrieve()
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(status -> status.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing pending failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -299,10 +299,10 @@ public class ApprovalRoutingClient {
                     .uri("/api/v1/approvals/matrix-submissions")
                     .body(request)
                     .retrieve()
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_SUBMIT_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(status -> status.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing matrix submit failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -336,10 +336,10 @@ public class ApprovalRoutingClient {
                         return uriBuilder.build();
                     })
                     .retrieve()
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_PENDING_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(status -> status.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing inbox failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -384,13 +384,13 @@ public class ApprovalRoutingClient {
                         return builder.build(approvalId);
                     })
                     .retrieve()
-                    .onStatus(status -> status.value() == 404, (req, res) -> {
+                    .onStatus(status -> status.value() == 404, (_, _) -> {
                         throw new ResourceNotFoundException("ApprovalRequest", approvalId);
                     })
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_APPROVE_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing approve failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -429,13 +429,13 @@ public class ApprovalRoutingClient {
                         return builder.build(approvalId);
                     })
                     .retrieve()
-                    .onStatus(status -> status.value() == 404, (req, res) -> {
+                    .onStatus(status -> status.value() == 404, (_, _) -> {
                         throw new ResourceNotFoundException("ApprovalRequest", approvalId);
                     })
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_REJECT_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing reject failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -471,13 +471,13 @@ public class ApprovalRoutingClient {
                         return builder.build(approvalId);
                     })
                     .retrieve()
-                    .onStatus(status -> status.value() == 404, (req, res) -> {
+                    .onStatus(status -> status.value() == 404, (_, _) -> {
                         throw new ResourceNotFoundException("ApprovalRequest", approvalId);
                     })
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_ESCALATE_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing escalate failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -504,10 +504,10 @@ public class ApprovalRoutingClient {
             ApiResponse<List<RoutingApprovalHistoryEntry>> response = approvalRoutingRestClient.get()
                     .uri("/api/v1/approvals/quote/{quoteId}/history", quoteId)
                     .retrieve()
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_HISTORY_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing history failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -540,13 +540,13 @@ public class ApprovalRoutingClient {
                     .uri("/api/v1/approvals/{id}/comments", approvalId)
                     .body(request)
                     .retrieve()
-                    .onStatus(status -> status.value() == 404, (req, res) -> {
+                    .onStatus(status -> status.value() == 404, (_, _) -> {
                         throw new ResourceNotFoundException("ApprovalRequest", approvalId);
                     })
-                    .onStatus(ApprovalRoutingClient::isRefusal, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::isRefusal, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_COMMENT_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing comment failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -593,16 +593,16 @@ public class ApprovalRoutingClient {
                     .uri("/api/v1/amendment-approvals/evaluate-and-submit")
                     .body(request)
                     .retrieve()
-                    .onStatus(status -> status.value() == 503, (req, res) -> {
+                    .onStatus(status -> status.value() == 503, (_, _) -> {
                         throw new BusinessException(
                                 "approval-routing is unavailable",
                                 HttpStatus.SERVICE_UNAVAILABLE,
                                 "APPROVAL_ROUTING_UNAVAILABLE");
                     })
-                    .onStatus(ApprovalRoutingClient::passThrough, (req, res) -> {
+                    .onStatus(ApprovalRoutingClient::passThrough, (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_AMENDMENT_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing evaluate-and-submit failed with HTTP "
                                         + res.getStatusCode().value(),
@@ -638,10 +638,10 @@ public class ApprovalRoutingClient {
             ApiResponse<List<AmendmentRoutingView>> response = approvalRoutingSubmitRestClient.get()
                     .uri("/api/v1/amendment-approvals/quote/{quoteId}", quoteId)
                     .retrieve()
-                    .onStatus(status -> passThrough(status), (req, res) -> {
+                    .onStatus(status -> passThrough(status), (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_AMENDMENT_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing amendment list failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,
@@ -682,10 +682,10 @@ public class ApprovalRoutingClient {
                     })
                     .body(new AmendmentDecisionBody(comment, reason))
                     .retrieve()
-                    .onStatus(status -> passThrough(status), (req, res) -> {
+                    .onStatus(status -> passThrough(status), (_, res) -> {
                         throw refusal(res, "APPROVAL_ROUTING_AMENDMENT_FAILED");
                     })
-                    .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    .onStatus(httpStatusCode -> httpStatusCode.isError(), (_, res) -> {
                         throw new BusinessException(
                                 "approval-routing amendment decision failed with HTTP " + res.getStatusCode().value(),
                                 HttpStatus.BAD_GATEWAY,

@@ -10,7 +10,6 @@ import com.openai.models.chat.completions.ChatCompletionAssistantMessageParam;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.openai.models.chat.completions.ChatCompletionFunctionTool;
 import com.openai.models.chat.completions.ChatCompletionMessage;
-import com.openai.models.chat.completions.ChatCompletionMessageToolCall;
 import com.openai.models.chat.completions.ChatCompletionToolMessageParam;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
@@ -61,7 +60,7 @@ final class AzureLegacyTools {
         }
         return FunctionToolCallback.builder(name, function)
                 .description(description).inputType(inputType.getType())
-                .toolCallResultConverter((result, type) -> jsonResult(result))
+                .toolCallResultConverter((result, _) -> jsonResult(result))
                 .build();
     }
 
@@ -78,7 +77,7 @@ final class AzureLegacyTools {
         try {
             var parameters = FunctionParameters.builder();
             var schema = JSON.readTree(tool.inputSchema());
-            schema.fields().forEachRemaining(field ->
+            schema.properties().forEach(field ->
                     parameters.putAdditionalProperty(field.getKey(), JsonValue.fromJsonNode(field.getValue())));
             return ChatCompletionFunctionTool.builder().function(FunctionDefinition.builder()
                     .name(tool.name()).description(tool.description()).parameters(parameters.build()).build()).build();
@@ -96,7 +95,7 @@ final class AzureLegacyTools {
         if (calls.isEmpty()) {
             throw new IllegalStateException("Azure OpenAI finished with tool calls but omitted the calls");
         }
-        var functions = calls.stream().map(ChatCompletionMessageToolCall::asFunction).toList();
+        var functions = calls.stream().map(chatCompletionMessageToolCall -> chatCompletionMessageToolCall.asFunction()).toList();
         // Validate the whole batch before invoking any local callback.
         for (var function : functions) {
             if (!callbacks.containsKey(function.function().name())) {

@@ -18,7 +18,6 @@ import com.opencrm.pricing.rule.Rule;
 import com.opencrm.pricing.rule.RuleRepository;
 import com.opencrm.pricing.ruleset.RuleSet;
 import com.opencrm.pricing.ruleset.RuleSetRepository;
-import com.opencrm.pricing.waterfall.PricingWaterfallStep;
 import com.opencrm.rules.drools.DroolsRuleCompiler;
 import com.opencrm.rules.drools.DroolsRulesEngine;
 import com.opencrm.rules.drools.DroolsSessionFactory;
@@ -104,19 +103,19 @@ class PriceLinesRealEngineTest {
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), mock(OutboxEventPublisher.class),
                 mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), mapper, clock,
-                (account, sku, currency, date) -> Optional.empty());
+                (_, _, _, _) -> Optional.empty());
 
         PriceLinesResponse response = transaction.price(new PriceLinesRequest("a".repeat(64), "C", "USD", 12,
                 LocalDate.of(2026, 12, 1), "Q", "NA", null, null, List.of(
                 new PriceLinesRequest.Line("P1", 50, null, null, null),
                 new PriceLinesRequest.Line("P2", 2, null, null, null))));
 
-        assertThat(response.lines().get(0).steps()).extracting(PricingWaterfallStep::getDescription,
+        assertThat(response.lines().get(0).steps()).extracting(pricingWaterfallStep -> pricingWaterfallStep.getDescription(),
                         step -> step.getAmount().stripTrailingZeros().toPlainString())
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("List price x quantity", "5000"),
                         org.assertj.core.groups.Tuple.tuple("Discount", "-600"),
                         org.assertj.core.groups.Tuple.tuple("Net price", "4400"));
-        assertThat(response.lines().get(1).steps()).extracting(PricingWaterfallStep::getDescription,
+        assertThat(response.lines().get(1).steps()).extracting(pricingWaterfallStep -> pricingWaterfallStep.getDescription(),
                         step -> step.getAmount().stripTrailingZeros().toPlainString())
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("List price x quantity", "200"),
                         org.assertj.core.groups.Tuple.tuple("Rule adjustment", "-20"),
@@ -147,7 +146,7 @@ class PriceLinesRealEngineTest {
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), publisher, audit,
                 new CurrentActor("service:pricing-service", true), mapper, clock,
-                (account, sku, currency, date) -> Optional.empty());
+                (_, _, _, _) -> Optional.empty());
 
         assertThatThrownBy(() -> transaction.price(new PriceLinesRequest("a".repeat(64), "C", "USD", 12,
                 LocalDate.of(2026, 12, 1), "Q", "NA", null, null,
@@ -180,7 +179,7 @@ class PriceLinesRealEngineTest {
         PriceLinesTransaction transaction = new PriceLinesTransaction(execution,
                 new CurrencyRounding(RoundingMode.HALF_UP), mock(OutboxEventPublisher.class),
                 mock(AuditTrailService.class), new CurrentActor("service:pricing-service", true), mapper, clock,
-                (account, sku, currency, date) -> Optional.empty());
+                (_, _, _, _) -> Optional.empty());
         List<RampStep> year = List.of(RampStep.builder().sequence(1).startMonth(1).months(12).quantity(1)
                 .priceBasis(RampPriceBasis.DISCOUNT_FRACTION).discountFraction(BigDecimal.ZERO).build());
 

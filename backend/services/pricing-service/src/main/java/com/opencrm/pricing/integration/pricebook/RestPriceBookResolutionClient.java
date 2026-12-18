@@ -7,7 +7,6 @@ import com.opencrm.common.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
@@ -41,7 +40,7 @@ public class RestPriceBookResolutionClient implements PriceBookResolutionClient 
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(new ResolveBatchHttpRequest(region, productExternalIds != null ? productExternalIds : List.of()))
                     .retrieve()
-                    .onStatus(HttpStatusCode::isError, (request, res) -> {
+                    .onStatus(status -> status.isError(), (_, res) -> {
                         try {
                             byte[] bodyBytes = res.getBody().readAllBytes();
                             String body = new String(bodyBytes, StandardCharsets.UTF_8);

@@ -25,7 +25,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
@@ -59,11 +59,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class QuoteEvaluationEvidenceIntegrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
 
     @Container
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.1")
-            .withEnv("KAFKA_HEAP_OPTS", "-Xms128m -Xmx256m");
+    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.3.1");
+
+    static {
+        KAFKA.withEnv("KAFKA_HEAP_OPTS", "-Xms128m -Xmx256m");
+    }
 
     @DynamicPropertySource
     static void infrastructure(DynamicPropertyRegistry registry) {
