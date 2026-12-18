@@ -1,6 +1,7 @@
 package com.opencrm.quote.approval;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.quote.client.*;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.*;
 import com.opencrm.quote.ramp.RampScheduleGuard;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,9 @@ class ApprovalSubmissionRecoveryTest {
     private final QuoteRepository quotes = mock(QuoteRepository.class);
     private final ApprovalRoutingClient routing = mock(ApprovalRoutingClient.class);
     private final ApprovalRequestRepository legacy = mock(ApprovalRequestRepository.class);
-    private final ApprovalService service = new ApprovalService(legacy, quotes, routing, false, mock(RampScheduleGuard.class));
+    private final ApprovalService service = new ApprovalService(
+            org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+            legacy, quotes, routing, false, mock(RampScheduleGuard.class));
     private Quote quote(long version) {
         Quote q = Quote.builder().quoteNumber("Q-42").status(QuoteStatus.DRAFT).approvalTier("DEAL_DESK").build();
         q.setId(42L); q.setUuid("quote-42"); q.setVersion(version); return q;

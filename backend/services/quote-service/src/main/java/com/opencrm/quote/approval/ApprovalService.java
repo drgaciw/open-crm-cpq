@@ -10,6 +10,7 @@ import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
 import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.CommercialDependencyDigest;
 import com.opencrm.quote.quote.Quote;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.QuoteAccountResolver;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -52,6 +53,7 @@ public class ApprovalService {
 
     private final ApprovalRequestRepository approvalRepository;
     private final QuoteRepository quoteRepository;
+    private final QuoteConfigurationPreflight configurationPreflight;
     private final ApprovalRoutingClient approvalRoutingClient;
     private final boolean legacyLocalReadEnabled;
     private final com.opencrm.quote.ramp.RampScheduleGuard rampScheduleGuard;
@@ -62,6 +64,7 @@ public class ApprovalService {
 
     @Autowired
     public ApprovalService(
+            QuoteConfigurationPreflight configurationPreflight,
             ApprovalRequestRepository approvalRepository,
             QuoteRepository quoteRepository,
             ApprovalRoutingClient approvalRoutingClient,
@@ -70,6 +73,7 @@ public class ApprovalService {
             QuotePolicyEvaluation quotePolicyEvaluation) {
         this.approvalRepository = approvalRepository;
         this.quoteRepository = quoteRepository;
+        this.configurationPreflight = configurationPreflight;
         this.approvalRoutingClient = approvalRoutingClient;
         this.legacyLocalReadEnabled = legacyLocalReadEnabled;
         this.rampScheduleGuard = rampScheduleGuard;
@@ -78,12 +82,13 @@ public class ApprovalService {
 
     /** Tests that predate EvaluateQuote keep the submit path that does not call approval-routing for a verdict. */
     public ApprovalService(
+            QuoteConfigurationPreflight configurationPreflight,
             ApprovalRequestRepository approvalRepository,
             QuoteRepository quoteRepository,
             ApprovalRoutingClient approvalRoutingClient,
             boolean legacyLocalReadEnabled,
             com.opencrm.quote.ramp.RampScheduleGuard rampScheduleGuard) {
-        this(approvalRepository, quoteRepository, approvalRoutingClient, legacyLocalReadEnabled, rampScheduleGuard,
+        this(configurationPreflight, approvalRepository, quoteRepository, approvalRoutingClient, legacyLocalReadEnabled, rampScheduleGuard,
                 QuotePolicyEvaluation.notConfigured());
     }
 
@@ -153,6 +158,7 @@ public class ApprovalService {
             );
         }
 
+        configurationPreflight.validate(quote);
         var pool = quote.getPoolVersion() == null ? null : poolPricing.verifySubmission(quote);
         String fingerprint = com.opencrm.quote.ramp.RampPricingSnapshot.fingerprint(quote);
         com.opencrm.quote.ramp.RampGovernanceDto governance = com.opencrm.quote.ramp.RampPricingSnapshot.governance(quote);

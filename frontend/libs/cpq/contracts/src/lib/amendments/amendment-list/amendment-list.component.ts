@@ -72,6 +72,7 @@ const SIGNATURE_POLICY_LABELS: Record<string, string> = {
             color="primary"
             type="button"
             data-testid="start-amendment-btn"
+            [disabled]="!canStart()"
             (click)="startAmendment()"
           >
             <mat-icon aria-hidden="true">add</mat-icon>
@@ -183,6 +184,7 @@ export class AmendmentListComponent implements OnInit {
   readonly amendments = signal<AmendmentSummaryDto[]>([]);
   readonly loading = signal(false);
   readonly error = signal<AmendmentApiError | null>(null);
+  readonly canStart = computed(() => !!this.contractId() && !this.loading() && !this.error());
   readonly pagination = signal<PaginationMeta>({
     page: 0,
     size: 20,
@@ -254,6 +256,9 @@ export class AmendmentListComponent implements OnInit {
   }
 
   startAmendment(): void {
+    if (!this.canStart()) {
+      return;
+    }
     void this.router.navigate(['/contracts', this.contractId(), 'amendments', 'new']);
   }
 

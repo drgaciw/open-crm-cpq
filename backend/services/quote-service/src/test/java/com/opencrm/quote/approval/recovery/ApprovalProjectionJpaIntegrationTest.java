@@ -2,6 +2,7 @@ package com.opencrm.quote.approval.recovery;
 
 import com.opencrm.quote.approval.*;
 import com.opencrm.quote.client.*;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.*;
 import com.opencrm.quote.ramp.RampScheduleGuard;
 import jakarta.persistence.EntityManagerFactory;
@@ -56,7 +57,9 @@ class ApprovalProjectionJpaIntegrationTest {
             return quotes.saveAndFlush(q);
         });
         routing = mock(ApprovalRoutingClient.class);
-        submitter = new ApprovalService(mock(ApprovalRequestRepository.class), quotes, routing, false, mock(RampScheduleGuard.class));
+        submitter = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                mock(ApprovalRequestRepository.class), quotes, routing, false, mock(RampScheduleGuard.class));
         writer = new ApprovalProjectionWriter(quotes);
     }
     private RoutingApprovalDto canonical(String status) {

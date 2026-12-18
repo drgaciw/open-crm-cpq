@@ -5,6 +5,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
@@ -48,6 +49,7 @@ class ApprovalServiceSingleWriterTest {
         // No SecurityContext here, so these single-writer tests run with the dev-only
         // unverified-actor fallback on; actor resolution itself is in ApprovalServiceActorTest.
         approvalService = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository,
                 quoteRepository,
                 approvalRoutingClient,
@@ -269,6 +271,7 @@ class ApprovalServiceSingleWriterTest {
     @DisplayName("H7: flag-off pending read is routing-only — never queries local ApprovalRequest")
     void getPendingWithLegacyFlagOffDoesNotReadLocal() {
         ApprovalService routingOnly = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository,
                 quoteRepository,
                 approvalRoutingClient,
@@ -294,6 +297,7 @@ class ApprovalServiceSingleWriterTest {
     @Test
     void historyRetainsDecisionsAndIsolatesQuoteWithLegacyDisabled() {
         ApprovalService routingOnly = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository, quoteRepository, approvalRoutingClient, false, org.mockito.Mockito.mock(com.opencrm.quote.ramp.RampScheduleGuard.class));
         when(approvalRoutingClient.getByQuoteId(42L)).thenReturn(List.of(
                 historyRow(1L, "42", "PENDING"),
@@ -346,6 +350,7 @@ class ApprovalServiceSingleWriterTest {
     @Test
     void historyPropagatesRoutingFailureWhenLegacyDisabled() {
         ApprovalService routingOnly = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository, quoteRepository, approvalRoutingClient, false, org.mockito.Mockito.mock(com.opencrm.quote.ramp.RampScheduleGuard.class));
         BusinessException failure = new BusinessException("unavailable", "APPROVAL_ROUTING_UNAVAILABLE");
         when(approvalRoutingClient.getByQuoteId(42L)).thenThrow(failure);
@@ -357,6 +362,7 @@ class ApprovalServiceSingleWriterTest {
     @Test
     void historyShowsASupersededRequestAndWhatReplacedIt() {
         ApprovalService routingOnly = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository, quoteRepository, approvalRoutingClient, false, org.mockito.Mockito.mock(com.opencrm.quote.ramp.RampScheduleGuard.class));
         Instant supersededAt = Instant.parse("2026-09-29T10:15:30Z");
         RoutingApprovalDto superseded = historyRow(1L, "42", "SUPERSEDED");

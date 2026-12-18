@@ -5,6 +5,7 @@ import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.client.RoutingApprovalSubmitRequest;
 import com.opencrm.quote.client.RoutingMatrixSubmitRequest;
 import com.opencrm.quote.lineitem.QuoteLineItem;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.CommercialDependencyDigest;
 import com.opencrm.quote.quote.Quote;
@@ -55,7 +56,9 @@ class ApprovalBffDigestForwardingTest {
     @Test
     @DisplayName("ApprovalMatrixBff forwards stored commercialDependencyDigest, server policyVersion, and quoteVersion")
     void matrixBffForwardsServerDerivedDigestPolicyVersionAndQuoteVersion() {
-        ApprovalMatrixBff bff = new ApprovalMatrixBff(quoteRepository, approvalRoutingClient, policyEvaluation);
+        ApprovalMatrixBff bff = new ApprovalMatrixBff(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                quoteRepository, approvalRoutingClient, policyEvaluation);
         Quote quote = Quote.builder()
                 .quoteNumber("Q-1025-M")
                 .customerExternalId("acct-42")
@@ -98,7 +101,9 @@ class ApprovalBffDigestForwardingTest {
     @Test
     @DisplayName("ApprovalMatrixBff computes server digest when quote has none stored and derives policyVersion from breaches")
     void matrixBffComputesFallbackDigestAndDerivesBreachPolicyVersion() {
-        ApprovalMatrixBff bff = new ApprovalMatrixBff(quoteRepository, approvalRoutingClient, policyEvaluation);
+        ApprovalMatrixBff bff = new ApprovalMatrixBff(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                quoteRepository, approvalRoutingClient, policyEvaluation);
         Quote quote = Quote.builder()
                 .quoteNumber("Q-1025-M2")
                 .customerExternalId("acct-42")
@@ -145,6 +150,7 @@ class ApprovalBffDigestForwardingTest {
     @DisplayName("ApprovalService forwards server-derived calculationDigest, policyVersion, and quoteVersion while ignoring client tier")
     void approvalServiceForwardsServerDigestPolicyVersionAndQuoteVersion() {
         ApprovalService approvalService = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRequestRepository,
                 quoteRepository,
                 approvalRoutingClient,

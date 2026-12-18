@@ -8,6 +8,7 @@ import com.opencrm.quote.client.RoutingMatrixSubmitRequest;
 import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.CommercialDependencyDigest;
 import com.opencrm.quote.quote.Quote;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
 import com.opencrm.quote.quote.QuoteTenantResolver;
@@ -42,6 +43,7 @@ public class ApprovalMatrixBff {
     private static final List<String> TIER_RANK = List.of("DEAL_DESK", "SALES_VP", "CFO");
 
     private final QuoteRepository quoteRepository;
+    private final QuoteConfigurationPreflight configurationPreflight;
     private final ApprovalRoutingClient approvalRoutingClient;
     private final QuotePolicyEvaluation policyEvaluation;
     @org.springframework.beans.factory.annotation.Autowired
@@ -51,11 +53,13 @@ public class ApprovalMatrixBff {
 
     @Autowired
     public ApprovalMatrixBff(
+            QuoteConfigurationPreflight configurationPreflight,
             QuoteRepository quoteRepository,
             ApprovalRoutingClient approvalRoutingClient,
             QuotePolicyEvaluation policyEvaluation,
             CurrentActor currentActor) {
         this.quoteRepository = quoteRepository;
+        this.configurationPreflight = configurationPreflight;
         this.approvalRoutingClient = approvalRoutingClient;
         this.policyEvaluation = policyEvaluation;
         this.currentActor = currentActor != null
@@ -64,10 +68,11 @@ public class ApprovalMatrixBff {
     }
 
     public ApprovalMatrixBff(
+            QuoteConfigurationPreflight configurationPreflight,
             QuoteRepository quoteRepository,
             ApprovalRoutingClient approvalRoutingClient,
             QuotePolicyEvaluation policyEvaluation) {
-        this(quoteRepository, approvalRoutingClient, policyEvaluation,
+        this(configurationPreflight, quoteRepository, approvalRoutingClient, policyEvaluation,
                 new CurrentActor("service:quote-service", false));
     }
 
@@ -95,6 +100,9 @@ public class ApprovalMatrixBff {
         if (quote.getPoolVersion() != null && quote.getStatus() == QuoteStatus.PENDING_APPROVAL) {
             throw new BusinessException("An approval route is already open for this quote",
                     HttpStatus.CONFLICT, "APPROVAL_ALREADY_OPEN");
+        }
+        if (quote.getStatus() != QuoteStatus.PENDING_APPROVAL) {
+            configurationPreflight.validate(quote);
         }
         var pool = quote.getPoolVersion() == null ? null : poolPricing.verifySubmission(quote);
         QuotePolicyVerdict verdict = policyEvaluation.evaluate(quote);

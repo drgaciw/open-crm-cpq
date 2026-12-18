@@ -4,6 +4,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.approval.suggestion.ApprovalTierSuggestionDto;
 import com.opencrm.quote.approval.suggestion.ApprovalTierSuggestionService;
 import com.opencrm.quote.client.ApprovalRoutingClient;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -91,7 +92,9 @@ class QuoteScopingGapsTest {
     @DisplayName("policy evaluation: another tenant's quote and a quote without a tenant are not found")
     void policyEvaluationIsScoped() {
         QuotePolicyEvaluation evaluation = mock(QuotePolicyEvaluation.class);
-        ApprovalService service = new ApprovalService(mock(ApprovalRequestRepository.class), quotes, routing, true,
+        ApprovalService service = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                mock(ApprovalRequestRepository.class), quotes, routing, true,
                 mock(com.opencrm.quote.ramp.RampScheduleGuard.class), evaluation);
 
         signIn("tenant-a", null, "ROLE_CPQ_USER");
