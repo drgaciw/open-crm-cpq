@@ -6,13 +6,15 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Tenant for an installed-base read, taken only from the authenticated caller's {@code tid}.
+ * Tenant for an installed-base read, from the caller's {@code tid} or the anonymous dev GET interceptor.
  * A missing or non-GUID tid is closed: every read returns nothing. Client parameters never set it.
  */
 final class InstalledBaseReadScope {
@@ -23,6 +25,11 @@ final class InstalledBaseReadScope {
     }
 
     static InstalledBaseReadScope current() {
+        RequestAttributes request = RequestContextHolder.getRequestAttributes();
+        if (request != null && request.getAttribute(DevAssetReadConfiguration.TENANT_ATTRIBUTE,
+                RequestAttributes.SCOPE_REQUEST) instanceof UUID devTenant) {
+            return new InstalledBaseReadScope(devTenant);
+        }
         InstalledBaseReadAccess.require();
         return new InstalledBaseReadScope(tenantOfCaller());
     }

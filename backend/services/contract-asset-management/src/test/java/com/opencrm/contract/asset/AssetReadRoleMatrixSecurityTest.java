@@ -83,6 +83,7 @@ class AssetReadRoleMatrixSecurityTest {
     @ImportAutoConfiguration(OpenCrmSecurityAutoConfiguration.class)
     @Import({
             TestJwtDecoderConfiguration.class,
+            DevAssetReadConfiguration.class,
             AssetController.class,
             AssetQueryController.class,
             AssetReportController.class,
