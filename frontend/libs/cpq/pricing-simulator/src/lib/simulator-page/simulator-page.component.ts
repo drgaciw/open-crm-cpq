@@ -1,9 +1,12 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   inject,
   signal,
 } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -35,7 +38,7 @@ import {
 } from '@frontend/shared-models';
 import { PricingExecutionService } from '@frontend/cpq-pricing-data-access';
 import { BulkSimulatorComponent } from '../bulk-simulator/bulk-simulator.component';
-import { MOCK_PRICING_CONTEXT } from '../pricing-simulator.mock';
+import { loadSimulatorExample } from './simulator-example';
 
 const wholeNumber: ValidatorFn = ({ value }) =>
   value == null || Number.isInteger(value) ? null : { wholeNumber: true };
@@ -118,7 +121,7 @@ function httpErrorMessage(err: unknown, fallback: string): string {
       <mat-card class="panel form-panel" appearance="outlined">
         <mat-card-header>
           <mat-card-title>Pricing context</mat-card-title>
-          <mat-card-subtitle>Named seat, term, and price book region. Simulate does not persist.</mat-card-subtitle>
+          <mat-card-subtitle>Use a pricing customer's external ID and a product SKU from the selected region's price book.</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>
           <form class="form-grid" [formGroup]="form" (ngSubmit)="onSimulate()">
@@ -480,30 +483,39 @@ export class SimulatorPageComponent {
 
   readonly form = this.fb.nonNullable.group({
     customerExternalId: [
-      MOCK_PRICING_CONTEXT.customerExternalId,
+      '',
       [Validators.required, Validators.pattern(/\S/)],
     ],
     productExternalId: [
-      MOCK_PRICING_CONTEXT.lineItems[0]?.productExternalId ?? 'PROD-001',
+      '',
       [Validators.required, Validators.pattern(/\S/)],
     ],
     lineItemType: ['SAAS_SEAT_NAMED' as PricingProductType, Validators.required],
     quantity: [
-      MOCK_PRICING_CONTEXT.lineItems[0]?.quantity ?? 1,
+      5,
       [Validators.required, Validators.min(1), wholeNumber],
     ],
     listPriceOverride: [null as number | null],
-    region: [MOCK_PRICING_CONTEXT.region ?? 'NA', Validators.required],
-    currency: [MOCK_PRICING_CONTEXT.currency ?? 'USD', Validators.required],
+    region: ['NA', Validators.required],
+    currency: ['USD', Validators.required],
     durationInMonths: [
-      MOCK_PRICING_CONTEXT.durationInMonths ?? 12,
+      12,
       [Validators.required, Validators.min(1), wholeNumber],
     ],
     subscriptionType: [
-      (MOCK_PRICING_CONTEXT.subscriptionType as SubscriptionType) ?? 'NEW',
+      'NEW' as SubscriptionType,
       Validators.required,
     ],
   });
+
+  constructor() {
+    const changeDetector = inject(ChangeDetectorRef);
+    loadSimulatorExample(inject(HttpClient)).pipe(takeUntilDestroyed()).subscribe(example => {
+      if (this.form.dirty) return;
+      this.form.patchValue(example);
+      changeDetector.markForCheck();
+    });
+  }
 
   onSimulate(): void {
     this.run('simulate');
@@ -611,7 +623,7 @@ export class SimulatorPageComponent {
     const override = v.listPriceOverride;
     return {
       customerExternalId: v.customerExternalId.trim(),
-      quoteExternalId: MOCK_PRICING_CONTEXT.quoteExternalId,
+      quoteExternalId: 'Q-SIM-001',
       region: v.region,
       currency: v.currency,
       durationInMonths: v.durationInMonths,

@@ -616,7 +616,10 @@ export class ApprovalsInboxComponent implements OnInit {
     return this.pending().map((request) => this.toRow(request, nowMs));
   });
 
-  readonly listMeta = computed(() => listViewMeta(this.pending().length));
+  readonly listMeta = computed(() => {
+    const count = this.pending().length;
+    return count > 0 || this.isEmpty() ? listViewMeta(count) : '';
+  });
 
   ngOnInit(): void {
     this.refresh();

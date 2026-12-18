@@ -46,7 +46,7 @@ resolve_java() {
 JAVA_BIN="$(resolve_java)"
 
 # Start order matters: backends first, gateway last.
-ALL_SERVICES=(crm-service pricing-service product-service quote-service contract-asset-management pricebook-service gateway-service)
+ALL_SERVICES=(crm-service pricing-service product-service approval-routing quote-service contract-asset-management pricebook-service gateway-service)
 
 port_of() {
   case "$1" in
@@ -54,6 +54,7 @@ port_of() {
     pricing-service) echo 8082 ;;
     product-service) echo 8083 ;;
     quote-service) echo 8084 ;;
+    approval-routing) echo 8085 ;;
     contract-asset-management) echo 8087 ;;
     pricebook-service) echo 8089 ;;
     gateway-service) echo 8080 ;;

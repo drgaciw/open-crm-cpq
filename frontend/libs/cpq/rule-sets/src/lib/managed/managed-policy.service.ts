@@ -1,5 +1,6 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { SHOW_ERROR_INLINE } from '@frontend/shared-data-access';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import {
   MANAGED_POLICIES_PATH,
@@ -21,9 +22,11 @@ export class ManagedPolicyService {
   readonly basePath = MANAGED_POLICIES_PATH;
 
   list(): Observable<PolicyRevision[]> {
-    return this.http.get<unknown>(this.basePath).pipe(
+    return this.http.get<unknown>(this.basePath, {
+      context: new HttpContext().set(SHOW_ERROR_INLINE, true),
+    }).pipe(
       map((body) => revisionsFrom(body)),
-      catchError((err: unknown) => throwError(() => asManagedError(err, 'Managed policy history failed'))),
+      catchError((err: unknown) => throwError(() => historyError(err))),
     );
   }
 
@@ -62,6 +65,20 @@ export class ManagedPolicyService {
       catchError((err: unknown) => throwError(() => asManagedError(err, 'Managed policy request failed'))),
     );
   }
+}
+
+function historyError(err: unknown): Error {
+  if (err instanceof HttpErrorResponse && err.status === 403) {
+    const code = err.error?.errorCode;
+    if (code === 'TENANT_REQUIRED' || code === 'ACTOR_REQUIRED') {
+      return new Error('Sign in with your organization’s work account to view managed pricing policies, then try again.');
+    }
+    return new Error('Ask your administrator for access to managed pricing policies, then try again.');
+  }
+  const fallback = 'Could not load policy history. Please try again.';
+  const message = asManagedError(err, fallback).message.trim() || fallback;
+  const traceId = err instanceof HttpErrorResponse ? err.error?.traceId : undefined;
+  return new Error(traceId ? `${message} (Trace ID: ${traceId})` : message);
 }
 
 function revisionsFrom(body: unknown): PolicyRevision[] {

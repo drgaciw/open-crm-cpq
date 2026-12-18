@@ -15,8 +15,8 @@ const REGION_LABELS = { NA: 'North America', EMEA: 'EMEA', APAC: 'APAC', LATAM: 
 const SUBSCRIPTION_TYPE_LABELS = { NEW: 'New', AMENDMENT: 'Amendment', RENEWAL: 'Renewal' };
 
 export const DEFAULTS = {
-  customerExternalId: 'CUST-GOLD-001',
-  productExternalId: 'PROD-001',
+  customerExternalId: '',
+  productExternalId: '',
   quantity: 5,
   region: 'NA',
   currency: 'USD',
@@ -215,13 +215,13 @@ async function setBulkInput(page, input) {
 }
 
 const singleContext = {
-  customerExternalId: DEFAULTS.customerExternalId,
+  customerExternalId: 'CUST-GOLD-001',
   quoteExternalId: 'Q-SIM-001',
   region: DEFAULTS.region,
   currency: DEFAULTS.currency,
   durationInMonths: DEFAULTS.durationInMonths,
   subscriptionType: DEFAULTS.subscriptionType,
-  lineItems: [{ productExternalId: DEFAULTS.productExternalId, lineItemType: DEFAULT_LINE_TYPE, quantity: DEFAULTS.quantity }],
+  lineItems: [{ productExternalId: 'PROD-001', lineItemType: DEFAULT_LINE_TYPE, quantity: DEFAULTS.quantity }],
 };
 
 /** Mock every API call and verify the complete set of writes between consecutive checks. */
@@ -381,6 +381,8 @@ export async function runBulkSuite(page, { base, mock }) {
   ]) {
     try {
       await openPage();
+      await page.getByRole('textbox', { name: 'Customer external ID' }).fill(singleContext.customerExternalId);
+      await page.getByRole('textbox', { name: 'Product external ID' }).fill(singleContext.lineItems[0].productExternalId);
       await page.getByTestId(button).click();
       const status = page.locator('.success-banner[role="status"] span');
       await status.waitFor();
