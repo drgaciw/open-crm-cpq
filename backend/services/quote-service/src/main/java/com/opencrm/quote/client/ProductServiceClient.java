@@ -3,6 +3,7 @@ package com.opencrm.quote.client;
 import com.opencrm.common.dto.ApiResponse;
 import com.opencrm.common.dto.ConfigurationValidationResult;
 import com.opencrm.common.exception.BusinessException;
+import com.opencrm.security.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
@@ -15,9 +16,8 @@ import java.util.List;
 
 /**
  * Configuration validate (S2D-3a): configuration-engine's stateless evaluate, which returns the Wave F structured
- * {@link ConfigurationValidationResult} (not product {@code List<String>}). Called directly on CE's
- * {@code /internal/v1/configurations/evaluate} with this service's token; ADR-016 step 2 removed the old hairpin
- * through the gateway's {@code /api/v1/configuration/validate} shim.
+ * {@link ConfigurationValidationResult}. Call the engine directly with the identity appropriate to the
+ * initiating caller (ADR-016 decision 5). Product rules are scoped to the authenticated user's tenant.
  */
 @Slf4j
 @Component
@@ -27,21 +27,26 @@ public class ProductServiceClient {
             new ParameterizedTypeReference<>() {};
 
     private final RestClient configurationEngineRestClient;
+    private final RestClient userEvaluationClient;
 
     public ProductServiceClient(
-            @Qualifier("configurationEngineRestClient") RestClient configurationEngineRestClient) {
+            @Qualifier("configurationEngineRestClient") RestClient configurationEngineRestClient,
+            @Qualifier("configurationEvaluationUserRestClient") RestClient userEvaluationClient) {
         this.configurationEngineRestClient = configurationEngineRestClient;
+        this.userEvaluationClient = userEvaluationClient;
     }
 
     /**
-     * CONFIGURATION_ONLY preflight: {@code POST /internal/v1/configurations/evaluate} on configuration-engine.
+     * Never retry a refused user evaluation as the service.
      */
     public ConfigurationValidationResult validateConfiguration(List<Long> productIds) {
         log.debug("Validating product configuration with configuration-engine for {} products", productIds.size());
         ApiResponse<ConfigurationValidationResult> response;
         try {
-            response = configurationEngineRestClient.post()
-                    .uri("/internal/v1/configurations/evaluate")
+            var evaluation = SecurityUtils.getCurrentUser().isPresent()
+                    ? userEvaluationClient.post().uri("/api/v1/configurations/evaluate")
+                    : configurationEngineRestClient.post().uri("/internal/v1/configurations/evaluate");
+            response = evaluation
                     .body(productIds)
                     .retrieve()
                     .body(VALIDATE_RESPONSE);

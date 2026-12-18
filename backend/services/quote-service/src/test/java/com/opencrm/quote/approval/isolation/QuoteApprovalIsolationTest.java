@@ -13,6 +13,7 @@ import com.opencrm.quote.approval.ApprovalSubmitRequest;
 import com.opencrm.quote.approval.ApprovalTier;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuoteRepository;
 import com.opencrm.quote.quote.QuoteStatus;
@@ -84,6 +85,7 @@ class QuoteApprovalIsolationTest {
     @BeforeEach
     void setUp() {
         approvalService = new ApprovalService(
+                org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
                 approvalRepository,
                 quoteRepository,
                 approvalRoutingClient,

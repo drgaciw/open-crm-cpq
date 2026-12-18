@@ -3,6 +3,7 @@ package com.opencrm.quote.approval;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.config.GlobalExceptionHandler;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.ApprovalState;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuotePoolPricing;
@@ -85,12 +86,16 @@ class ApprovalInboxSlaHttpTest {
         @Bean
         ApprovalService approvalService(ApprovalRequestRepository approvals, QuoteRepository quotes,
                                         ApprovalRoutingClient routing) {
-            return new ApprovalService(approvals, quotes, routing, true, Mockito.mock(RampScheduleGuard.class));
+            return new ApprovalService(
+                    org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                    approvals, quotes, routing, true, Mockito.mock(RampScheduleGuard.class));
         }
 
         @Bean
         ApprovalMatrixBff approvalMatrixBff(QuoteRepository quotes, ApprovalRoutingClient routing) {
-            return new ApprovalMatrixBff(quotes, routing, QuotePolicyEvaluation.notConfigured());
+            return new ApprovalMatrixBff(
+                    org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                    quotes, routing, QuotePolicyEvaluation.notConfigured());
         }
     }
 

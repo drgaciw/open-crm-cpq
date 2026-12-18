@@ -6,6 +6,7 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.client.RoutingApprovalDto;
 import com.opencrm.quote.config.GlobalExceptionHandler;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.quote.QuoteRepository;
@@ -75,7 +76,9 @@ class ApprovalEscalateTenantHttpTest {
         @Bean
         ApprovalService approvalService(ApprovalRequestRepository approvals, QuoteRepository quotes,
                                         ApprovalRoutingClient routing) {
-            return new ApprovalService(approvals, quotes, routing, true, Mockito.mock(RampScheduleGuard.class));
+            return new ApprovalService(
+                    org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                    approvals, quotes, routing, true, Mockito.mock(RampScheduleGuard.class));
         }
     }
 

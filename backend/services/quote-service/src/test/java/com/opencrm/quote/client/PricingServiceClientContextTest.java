@@ -54,13 +54,16 @@ class PricingServiceClientContextTest {
         assertThat(pricingRestClient).isNotNull();
         assertThat(context.getBean("pricingRestClient", RestClient.class)).isSameAs(pricingRestClient);
         assertThat(context.getBean("configurationEngineRestClient", RestClient.class)).isNotNull();
+        assertThat(context.getBean("configurationEvaluationUserRestClient", RestClient.class))
+                .isNotSameAs(context.getBean("configurationEngineRestClient", RestClient.class));
         assertThat(context.getBean("approvalRoutingRestClient", RestClient.class)).isNotNull();
         assertThat(context.getBean("subscriptionScheduleRestClient", RestClient.class)).isNotNull();
         assertThat(context.getBean("assetReadRestClient", RestClient.class)).isNotNull();
         assertThat(context.getBean(AssetReadClient.class)).isNotNull();
         assertThat(context.getBean(RenewalPolicyClient.class)).isInstanceOf(HttpRenewalPolicyClient.class);
         assertThat(context.getBeansOfType(RestClient.class))
-                .containsOnlyKeys("pricingRestClient", "poolPricingRestClient", "configurationEngineRestClient", "approvalRoutingRestClient", "approvalRoutingSubmitRestClient",
+                .containsOnlyKeys("pricingRestClient", "poolPricingRestClient", "configurationEngineRestClient",
+                        "configurationEvaluationUserRestClient", "approvalRoutingRestClient", "approvalRoutingSubmitRestClient",
                         "subscriptionScheduleRestClient", "subscriptionOwnershipRestClient", "assetReadRestClient");
         assertThat(context.getBean(OutboundAuth.class)).isNotNull();
     }

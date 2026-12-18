@@ -8,10 +8,13 @@ and databases belong to the disposable test deployment before setting the flag.
 
 Prerequisites:
 
-- Frontend → gateway → quote, approval-routing, product, pricebook and pricing
+- Frontend → gateway → quote, approval-routing, configuration engine, product, pricebook and pricing
   services available with their normal authentication and sanctioned APIs.
-- Two authenticated synthetic users in the same test tenant: a seller able to
-  create fixtures and submit a DEAL_DESK request, and a distinct DEAL_DESK approver.
+- Authenticate a synthetic seller and a distinct approver in the same test tenant.
+  The server derives the tier. With the default fixture and no pricing tier it
+  selects CFO even though the submission includes a DEAL_DESK hint.
+  Use a separate catalog administrator via `UAT_CATALOG_STORAGE_STATE` when the
+  seller lacks catalog or price book privileges. Only fixture preparation uses it.
   Export each login's Playwright storage state to a private path outside the repo.
   The runner requires distinct gateway `OPENCRM_SESSION` cookies (the documented default). Configure the correct
   actor IDs from the supported test identity setup; it checks the submitted
@@ -33,9 +36,10 @@ not replace verification of distinct synthetic principals and their roles.
 From `frontend`:
 
 ```sh
-UAT_BASE_URL=http://localhost:4200 \
+UAT_BASE_URL=http://127.0.0.1:14181 \
 UAT_ISOLATED_FIXTURES=1 \
 UAT_SELLER_STORAGE_STATE=/private/test-seller.json \
+UAT_CATALOG_STORAGE_STATE=/private/test-catalog.json \
 UAT_APPROVER_STORAGE_STATE=/private/test-approver.json \
 UAT_SELLER_ACTOR='<synthetic seller actor id>' \
 UAT_APPROVER_ACTOR='<distinct synthetic approver actor id>' \
@@ -43,8 +47,8 @@ node e2e/uat-pending-delete.mjs
 ```
 
 The runner probes availability with GETs, creates fresh `UAT-<runId>-` fixtures
-through `draftWithLine`, and submits through the existing BFF until DRG-756 adds
-seller submission UI. The submit response supplies the canonical routing ID.
+through `draftWithLine`, calculates the quote, then submits the refreshed version
+through the BFF. The submit response supplies the canonical routing ID.
 It then opens Quote Detail as seller, clicks More → Delete → Delete, and waits
 for that browser DELETE's 409 `QUOTE_APPROVAL_PENDING`. It checks the banner,
 seller URL, full quote snapshot and same original pending request before opening
@@ -74,7 +78,34 @@ The historical-orphan backend regression remains unchanged. This scenario does
 not validate cancellation races, retries/reconciliation, policy authority, or
 server authorization changes.
 
-## Local evidence, 2026-11-17
+## Approval decisions and competing requests
+
+For APPROVAL-01 and APPROVAL-02 use `node e2e/uat-approval-decisions.mjs` from
+`frontend` against the same disposable loopback deployment. Set `UAT_BASE_URL`
+to its browser origin and `UAT_ISOLATED_FIXTURES=1`. Set `UAT_APPROVAL_ACCOUNT`
+to the external ID of an existing synthetic pricing customer beginning with
+`UAT-`. Use the default fixture with a server-derived CFO tier.
+
+Set both `UAT_<ROLE>_STORAGE_STATE` and `UAT_<ROLE>_ACTOR` for each row below.
+Use five distinct gateway sessions and the corresponding signed actor IDs.
+Set the same tenant and matching account claim (`account_id`) for the seller
+and decision participants so approval history covers the test account.
+
+| ROLE | Test principal |
+| --- | --- |
+| SELLER | CPQ.User who creates and submits the quotes |
+| CATALOG | Admin who creates the catalog and price book fixtures |
+| RESTRICTED | DealDesk user below the required tier |
+| APPROVER | CFO who decides from the inbox |
+| SECOND_APPROVER | Another CFO who competes on a fresh request |
+
+The runner checks denial, approval, replay, cancellation, rejection and competing
+decisions. It reads back the quote, inbox and history, and prints the run ID
+and quote/request pairs. Dispose of the entire test stack and private session
+files after evidence review. The [December retest](../../../docs/uat/UAT-REMEDIATION-2026-12-16.md)
+records the results for both runners.
+
+## Historical local evidence, 2026-11-17
 
 The follow-up was developed from PR #1009 head
 `15e6d2bce1da6b4db62f4d76188bf0857b065098`. The new workflow and API-helper

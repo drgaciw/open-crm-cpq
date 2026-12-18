@@ -2,6 +2,7 @@ package com.opencrm.quote.approval;
 
 import com.opencrm.quote.client.ApprovalRoutingClient;
 import com.opencrm.quote.config.GlobalExceptionHandler;
+import com.opencrm.quote.quote.QuoteConfigurationPreflight;
 import com.opencrm.quote.quote.Quote;
 import com.opencrm.quote.quote.QuotePoolPricing;
 import com.opencrm.quote.quote.QuoteRepository;
@@ -92,7 +93,9 @@ class QuotePolicyEvaluationEndpointTest {
                 ApprovalRoutingClient approvalRoutingClient,
                 RampScheduleGuard rampScheduleGuard,
                 QuotePolicyEvaluation quotePolicyEvaluation) {
-            return new ApprovalService(approvalRequestRepository, quoteRepository, approvalRoutingClient, true,
+            return new ApprovalService(
+                    org.mockito.Mockito.mock(QuoteConfigurationPreflight.class),
+                    approvalRequestRepository, quoteRepository, approvalRoutingClient, true,
                     rampScheduleGuard, quotePolicyEvaluation);
         }
     }
