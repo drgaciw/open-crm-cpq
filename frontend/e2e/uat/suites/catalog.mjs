@@ -12,8 +12,8 @@ import { runCheck, runSteps, defect, gap, waitUntil } from '../../lib/health.mjs
 import { confirmMatDialog } from '../../lib/dialogs.mjs';
 import { expectSnackbar, dismissSnackbars } from '../../lib/overlays.mjs';
 import { scopeLocator, controlLocator, fillField, readField, fieldError, selectOptions, normalizeValue, readPath } from '../../lib/fields.mjs';
-import { ApiCallError } from '../../lib/api.mjs';
 import { ensure, uniqueName, runPrefix } from '../fixtures.mjs';
+import { squash, searchBox, findRow, expectGone } from '../lib/suite-helpers.mjs';
 import { list, detail, CATEGORY_FILTER_LABELS, STATUS_FILTER_LABELS } from '../specs/catalog.mjs';
 import { runShell } from '../runners/shell.mjs';
 import { runFieldContract, openForm } from '../runners/fieldContract.mjs';
@@ -29,8 +29,7 @@ const field = (form, label) => form.fields.find((f) => f.label === label);
 const CATEGORY_FILTER = { label: 'Category', ariaLabel: 'Filter by category', kind: 'select' };
 const STATUS_FILTER = { label: 'Status', ariaLabel: 'Filter by status', kind: 'select' };
 
-/** The real <input>; the <app-search-input> host repeats the placeholder attribute. */
-const searchBox = (page) => page.getByRole('textbox', { name: list.searchPlaceholder, exact: true });
+const catalogSearchBox = (page) => searchBox(page, list.searchPlaceholder);
 const dataRows = (page) => page.locator('tr.table-row');
 const main = (page) => scopeLocator(page, { kind: 'page' });
 
@@ -40,31 +39,22 @@ async function searchFor(page, term) {
   const responded = page
     .waitForResponse((r) => r.url().includes(`${API}/search`) && r.url().includes(encodeURIComponent(term)) && r.ok(), { timeout: 10000 })
     .catch(() => null);
-  await searchBox(page).fill(term);
+  await catalogSearchBox(page).fill(term);
   const response = await responded;
   if (!response) throw new Error(`no ${API}/search response for "${term}"`);
   return new URL(response.url());
 }
 
-async function findRow(page, term) {
-  await searchFor(page, term);
-  const row = dataRows(page).filter({ hasText: term }).first();
-  await row.waitFor({ state: 'visible' });
-  return row;
-}
+const findCatalogRow = (page, term) => findRow(page, {
+  path: list.path,
+  apiPath: API,
+  searchPlaceholder: list.searchPlaceholder,
+  query: term,
+  rowLocator: dataRows,
+});
 
 const cellTexts = async (page, column) =>
   (await dataRows(page).locator(`td:nth-child(${column + 1})`).allInnerTexts()).map((t) => t.trim());
-
-async function expectGone(api, path) {
-  try {
-    await api.get(path);
-  } catch (error) {
-    if (error instanceof ApiCallError && error.status === 404) return `GET ${path} -> 404`;
-    throw error;
-  }
-  throw new Error(`${path} is still readable through the API after delete`);
-}
 
 /** Compare what was typed against the API for every field the spec says persists in `mode`. */
 function persistProblems(form, typed, dto, mode) {
@@ -117,8 +107,8 @@ export default {
     await runCheck(ctx, 'catalog.dialog.escape-does-not-close', async () => {
       const dialog = await openForm(ctx, list, createForm);
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(500);
-      if (!(await dialog.isVisible())) throw new Error('Escape closed the dialog although it is opened with disableClose');
+      const closed = await dialog.waitFor({ state: 'hidden', timeout: 500 }).then(() => true).catch(() => false);
+      if (closed || !(await dialog.isVisible())) throw new Error('Escape closed the dialog although it is opened with disableClose');
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       await dialog.waitFor({ state: 'hidden' });
       if (new URL(page.url()).pathname !== list.path) throw new Error(`Cancel navigated to ${page.url()}`);
@@ -198,7 +188,7 @@ export default {
       await dialog.getByRole('button', { name: 'Create', exact: true }).click();
       const banner = dialog.getByRole('alert');
       await banner.waitFor({ state: 'visible' });
-      const text = (await banner.innerText()).replace(/\s+/g, ' ').trim();
+      const text = squash(await banner.innerText());
       if (!/already exists/i.test(text)) throw new Error(`banner says "${text}", expected the duplicate-SKU message`);
       if (!(await dialog.isVisible())) throw new Error('dialog closed although the create failed');
       if (new URL(page.url()).pathname !== list.path) throw new Error('navigated away although the create failed');
@@ -379,16 +369,16 @@ export default {
 
     // ── list behaviour ────────────────────────────────────────────────────────────────────────
     await runCheck(ctx, 'catalog.search.finds-by-name-and-sku', async () => {
-      const row = await findRow(page, fixture.name);
-      const bySku = await findRow(page, fixture.sku);
+      const row = await findCatalogRow(page, fixture.name);
+      const bySku = await findCatalogRow(page, fixture.sku);
       await bySku.waitFor({ state: 'visible' });
-      return (await row.innerText().catch(() => fixture.name)).replace(/\s+/g, ' ').slice(0, 100);
+      return squash(await row.innerText().catch(() => fixture.name)).slice(0, 100);
     });
 
     await runCheck(ctx, 'catalog.search.clear-restores-list', async () => {
-      await findRow(page, fixture.name);
+      await findCatalogRow(page, fixture.name);
       await page.getByRole('button', { name: 'Clear search', exact: true }).click();
-      await waitUntil(() => searchBox(page).inputValue(), (v) => v === '', {
+      await waitUntil(() => catalogSearchBox(page).inputValue(), (v) => v === '', {
         describe: (v) => `search box still holds "${v}" after Clear`,
       });
     });
@@ -402,7 +392,7 @@ export default {
     });
 
     await runCheck(ctx, 'catalog.row.click-opens-detail', async () => {
-      const row = await findRow(page, fixture.name);
+      const row = await findCatalogRow(page, fixture.name);
       await row.locator('td').first().click();
       await page.waitForURL((url) => url.pathname === `/catalog/${fixture.id}`);
     });
@@ -447,8 +437,15 @@ export default {
         await header.click();
         const announced = await waitUntil(() => header.getAttribute('aria-sort'), (v) => v === direction, { timeoutMs: 2000 }).catch(() => null);
         if (!announced) return `header never announced aria-sort=${direction} — columns are not presented as sortable`;
-        await page.waitForTimeout(600); // room for a (hypothetical) re-query to land
-        const skus = await cellTexts(page, 0);
+        const skus = await waitUntil(
+          () => cellTexts(page, 0),
+          (vals) => {
+            const expected = [...vals].sort();
+            if (direction === 'descending') expected.reverse();
+            return vals.length === 2 && JSON.stringify(vals) === JSON.stringify(expected);
+          },
+          { timeoutMs: 1000 },
+        ).catch(() => cellTexts(page, 0));
         const sorted = [...skus].sort();
         if (direction === 'descending') sorted.reverse();
         observed.push({ direction, skus, ok: JSON.stringify(skus) === JSON.stringify(sorted) });
@@ -462,7 +459,7 @@ export default {
 
     // Target the status column even when another product column is added.
     await runCheck(ctx, 'catalog.table.status-renders-as-badge', async () => {
-      const row = await findRow(page, fixture.name);
+      const row = await findCatalogRow(page, fixture.name);
       const cell = row.locator('td.mat-column-status');
       const shape = await cell.evaluate((el) => ({ text: el.textContent.trim(), children: el.children.length, html: el.innerHTML.trim().slice(0, 80) }));
       if (shape.children === 0) throw defect(`Status cell is the bare text "${shape.text}" — no chip/badge element (detail page uses <app-status-badge>)`);
@@ -471,7 +468,7 @@ export default {
 
     // List and detail should use the same human-readable label.
     await runCheck(ctx, 'catalog.consistency.status-wording', async () => {
-      const row = await findRow(page, fixture.name);
+      const row = await findCatalogRow(page, fixture.name);
       const listed = (await row.locator('td.mat-column-status').innerText()).trim();
       await goto(page, `/catalog/${fixture.id}`);
       const badge = (await page.locator('app-status-badge').first().innerText()).trim();

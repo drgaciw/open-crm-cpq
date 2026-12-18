@@ -170,6 +170,34 @@ describe('QuoteService', () => {
     expect(service.loading()).toBe(false);
   });
 
+  it('keeps selectedQuote populated while refreshing the same quote id, and clears it on 404 or a different id', () => {
+    const initial = quote({ id: 42, name: 'Before refresh', customerExternalId: 'cust-42' });
+    service.selectedQuote.set(initial);
+
+    service.getById(42);
+    expect(service.selectedQuote()).toEqual(initial);
+    const refreshReq = httpMock.expectOne('/api/v1/quotes/42');
+    const refreshed = quote({ id: 42, name: 'After refresh', customerExternalId: 'cust-42' });
+    refreshReq.flush(refreshed);
+    expect(service.selectedQuote()).toEqual(refreshed);
+
+    service.getById(42);
+    httpMock.expectOne('/api/v1/quotes/42').flush(
+      { message: 'Quote missing', errorCode: 'QUOTE_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    expect(service.selectedQuote()).toBeNull();
+    expect(service.missingQuoteId()).toBe(42);
+
+    service.selectedQuote.set(refreshed);
+    service.getById(99);
+    expect(service.selectedQuote()).toBeNull();
+    httpMock.expectOne('/api/v1/quotes/99').flush(
+      quote({ id: 99, name: 'Other', customerExternalId: 'cust-99' }),
+    );
+    expect(service.selectedQuote()?.id).toBe(99);
+  });
+
   it('cancels a pending detail read when the quote list opens', () => {
     service.getById(41);
     const detail = httpMock.expectOne('/api/v1/quotes/41');
