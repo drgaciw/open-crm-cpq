@@ -1675,7 +1675,8 @@ export class QuotesDetailComponent {
     this.actionBusy.set(true);
     this.actionError.set(null);
     this.quoteService.updateLineItem(numericId, line.id, request).subscribe({
-      next: () => {
+      next: (updatedLine) => {
+        this.applyUpdatedLine(updatedLine);
         this.editingLineId.set(null);
         this.actionBusy.set(false);
         this.refreshAfterLineChange(numericId, reprice);
@@ -1684,6 +1685,24 @@ export class QuotesDetailComponent {
         this.actionBusy.set(false);
         this.actionError.set(httpErrorMessage(err));
       },
+    });
+  }
+
+  /** Patch the edited line in place so the row never renders stale pre-edit values while re-pricing runs or fails. */
+  private applyUpdatedLine(updatedLine: QuoteLineItemDto | null | undefined): void {
+    if (!updatedLine) {
+      return;
+    }
+    this.quoteService.selectedQuote.update((current) => {
+      if (!current?.lineItems) {
+        return current;
+      }
+      return {
+        ...current,
+        lineItems: current.lineItems.map((item) =>
+          item.id === updatedLine.id ? { ...item, ...updatedLine } : item,
+        ),
+      };
     });
   }
 

@@ -41,6 +41,69 @@ async function findRow(page, name) {
 const dataRowNames = async (page) =>
   (await page.locator('tr.table-row td:nth-child(2)').allInnerTexts()).map(squash);
 
+/**
+ * H-CPQ-Q-003: verify column sort headers reorder the unfiltered list (server-side sort).
+ * Avoids applying a client-side `UAT-<runId>-` search first: on a seeded DB (e.g. 60 `DEMO-*`
+ * quotes), ascending `Name` sort moves `DEMO-*` ahead of `UAT-*` on page 0, causing client-side
+ * search to render the 0-item empty state and detach the table header before `aria-sort` is read.
+ */
+export async function verifySortHeaders(page, { apiPath = API } = {}) {
+  await waitUntil(() => dataRowNames(page), (names) => names.length >= 2, {
+    describe: (n) => `need >= 2 rows on page 0 to test sorting, saw: ${n.join(', ')}`,
+  });
+  const before = await dataRowNames(page);
+  const sortRequests = [];
+  const onRequest = (request) => {
+    if (request.url().includes(`${apiPath}?`)) sortRequests.push(new URL(request.url()).search);
+  };
+  page.on('request', onRequest);
+  const header = page.getByRole('columnheader', { name: 'Name', exact: true });
+  const orders = [];
+  const arrows = [];
+  try {
+    for (let click = 0; click < 2; click++) {
+      const responded = page.waitForResponse(
+        (r) => r.url().includes(`${apiPath}?`) && r.request().method() === 'GET' && r.ok(),
+        { timeout: 3000 },
+      ).catch(() => null);
+      await header.click();
+      await responded;
+      await page.waitForTimeout(300);
+      arrows.push(await header.getAttribute('aria-sort'));
+      orders.push(await dataRowNames(page));
+    }
+  } finally {
+    page.off('request', onRequest);
+  }
+  const reordered = orders.some((o) => JSON.stringify(o) !== JSON.stringify(before));
+  const hasNameSort = sortRequests.some((qs) => /[?&]sort=name(?:%2C|,)/i.test(qs));
+  if (!reordered && !hasNameSort) {
+    throw defect(`clicking "Name" twice set aria-sort to ${arrows.join(' then ')} but sent no sort request and left ${before.length} rows in the same order`);
+  }
+  return reordered ? `rows reordered (aria-sort ${arrows.join(', ')})` : `requests: ${sortRequests.join(' ')}`;
+}
+
+/**
+ * Seed the detail-page quote fixture with a run-isolated pricing customer so auto-reprice during
+ * line-item edits never collides with or depends on shared `CUST-GOLD-001` under concurrent UAT.
+ */
+export async function ensureDetailSubject(ctx) {
+  let customerExternalId;
+  if (ctx.preflight?.pricingExecute?.state !== 'down') {
+    try {
+      const customer = await ensure(ctx, 'pricingCustomer');
+      customerExternalId = customer.externalId;
+    } catch {
+      // Pricing-customer service unavailable; fall back to default quote customer so detail/header checks still run.
+    }
+  }
+  return ensure(ctx, 'quote', {
+    ...(customerExternalId ? { customerExternalId } : {}),
+    region: 'NA',
+    description: 'Detail fixture',
+  });
+}
+
 export default {
   id: 'quotes',
   backend: 'quote',
@@ -203,35 +266,7 @@ export default {
     // H-CPQ-Q-003: the headers take the click and show an arrow, but nothing is wired to it.
     await runCheck(ctx, 'quotes.list.sort-headers', async () => {
       await openList(page);
-      await searchBox(page).fill(`UAT-${ctx.runId}-`);
-      const prefix = `UAT-${ctx.runId}-`;
-      await waitUntil(() => dataRowNames(page), (names) => names.length >= 2 && names.every((n) => n.startsWith(prefix)), {
-        describe: (n) => `need >= 2 rows of this run only, saw: ${n.join(', ')}`,
-      });
-      const before = await dataRowNames(page);
-      const sortRequests = [];
-      const onRequest = (request) => {
-        if (request.url().includes(`${API}?`)) sortRequests.push(new URL(request.url()).search);
-      };
-      page.on('request', onRequest);
-      const header = page.getByRole('columnheader', { name: 'Name', exact: true });
-      const orders = [];
-      const arrows = [];
-      try {
-        for (let click = 0; click < 2; click++) {
-          await header.click();
-          await page.waitForTimeout(700);
-          arrows.push(await header.getAttribute('aria-sort'));
-          orders.push(await dataRowNames(page));
-        }
-      } finally {
-        page.off('request', onRequest);
-      }
-      const reordered = orders.some((o) => JSON.stringify(o) !== JSON.stringify(before));
-      if (!reordered && !sortRequests.length) {
-        throw defect(`clicking "Name" twice set aria-sort to ${arrows.join(' then ')} but sent no request and left ${before.length} rows in the same order`);
-      }
-      return reordered ? `rows reordered (aria-sort ${arrows.join(', ')})` : `requests: ${sortRequests.join(' ')}`;
+      return verifySortHeaders(page);
     }, { hypothesis: 'H-CPQ-Q-003' });
 
     // H-CPQ-Q-007: WebMCP tools are registered through an experimental Angular API; whether the
@@ -247,7 +282,7 @@ export default {
 
     /* ---------------------------------------------------------------- detail page */
 
-    const subject = await ensure(ctx, 'quote', { region: 'NA', description: 'Detail fixture' });
+    const subject = await ensureDetailSubject(ctx);
     await runShell(ctx, { ...detail, id: 'quotes.detail', tables: undefined }, { path: `/quotes/${subject.id}`, heading: subject.name });
     await runDetailStructure(ctx, subject);
     await runHeaderEdit(ctx, subject);
