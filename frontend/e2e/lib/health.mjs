@@ -114,6 +114,7 @@ export async function runCheck(ctx, id, fn, { hypothesis, expectedErrors = [] } 
   const { page, report, monitor } = ctx;
   if (ctx.only && !ctx.only.some((prefix) => id.startsWith(prefix))) return true;
 
+  const startedAt = Date.now();
   monitor?.drain();
   await dismissSnackbars(page).catch(() => {});
 
@@ -128,11 +129,15 @@ export async function runCheck(ctx, id, fn, { hypothesis, expectedErrors = [] } 
       throw new Error(`browser health: ${summary}`);
     }
 
-    report.pass(id, detail ?? '', hypothesis ? { hypothesis } : {});
+    report.pass(id, detail ?? '', { ...(hypothesis ? { hypothesis } : {}), durationMs: Date.now() - startedAt });
     return true;
   } catch (error) {
     if (error instanceof Outcome) {
-      report[error.kind](id, error.message, { ...(hypothesis ? { hypothesis } : {}), ...error.extra });
+      report[error.kind](id, error.message, {
+        ...(hypothesis ? { hypothesis } : {}),
+        ...error.extra,
+        durationMs: Date.now() - startedAt,
+      });
       return false;
     }
 
@@ -149,8 +154,11 @@ export async function runCheck(ctx, id, fn, { hypothesis, expectedErrors = [] } 
     }
     const message = String(error?.message ?? error).split('\n')[0];
     const confirms = hypothesis && error instanceof Defect;
-    report.fail(id, confirms || !hypothesis ? message : `not the claimed defect — ${message}`,
-      { evidence, ...(confirms ? { hypothesis } : {}) });
+    report.fail(id, confirms || !hypothesis ? message : `not the claimed defect — ${message}`, {
+      evidence,
+      ...(confirms ? { hypothesis } : {}),
+      durationMs: Date.now() - startedAt,
+    });
     await closeStrayOverlays(page).catch(() => {});
     monitor?.drain();
     return false;

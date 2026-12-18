@@ -33,6 +33,15 @@ export async function openForm(ctx, spec, form, { mode = 'create' } = {}) {
 const submitButton = (scope, form, mode = 'create') =>
   scope.getByRole('button', { name: form.modes?.[mode]?.submit ?? form.submit?.name, exact: true }).first();
 
+function isOnPath(page, expectedPath) {
+  if (!expectedPath) return true;
+  try {
+    return new URL(page.url()).pathname === expectedPath;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @param {object} ctx
  * @param {import('../contract.mjs').PageSpec} spec
@@ -41,25 +50,41 @@ const submitButton = (scope, form, mode = 'create') =>
 export async function runFieldContract(ctx, spec, form) {
   const { page } = ctx;
   const base = `${spec.id}.form.${form.id}`;
+  const expectedPath = form.modes?.create?.path ?? form.open?.path ?? spec.path;
+  let liveScope = null;
+
+  const ensureReadOnlyScope = async () => {
+    if (liveScope) {
+      const onPath = isOnPath(page, expectedPath);
+      const visible = onPath && (await liveScope.isVisible().catch(() => false));
+      if (visible) return liveScope;
+      liveScope = null;
+    }
+    liveScope = await openForm(ctx, spec, form);
+    return liveScope;
+  };
 
   const opened = await runCheck(ctx, `${base}.opens`, async () => {
     const scope = await openForm(ctx, spec, form);
     const heading = form.modes?.create?.heading;
     if (heading) {
       const text = (await scope.page().getByRole('heading').filter({ hasText: heading }).first().innerText()).trim();
+      liveScope = scope;
       return `heading "${text}"`;
     }
+    liveScope = scope;
   });
   if (!opened) return;
 
   const requiredFields = form.fields.filter((f) => f.required);
   if (requiredFields.length && form.submit) {
-    await runCheck(ctx, `${base}.submit.gated-when-empty`, async () => {
-      const scope = await openForm(ctx, spec, form);
+    const ok = await runCheck(ctx, `${base}.submit.gated-when-empty`, async () => {
+      const scope = await ensureReadOnlyScope();
       if (await submitButton(scope, form).isEnabled()) {
         throw new Error(`"${form.submit.name}" is enabled on an empty form with required fields: ${requiredFields.map((f) => f.label).join(', ')}`);
       }
     });
+    if (!ok) liveScope = null;
   }
 
   for (const field of form.fields) {
@@ -67,37 +92,42 @@ export async function runFieldContract(ctx, spec, form) {
 
     if (field.editOnly) {
       // The create form must not render it; the CRUD edit pass types its editSample.
-      await runCheck(ctx, `${fid}.absent-on-create`, async () => {
-        const scope = await openForm(ctx, spec, form);
+      const ok = await runCheck(ctx, `${fid}.absent-on-create`, async () => {
+        const scope = await ensureReadOnlyScope();
         if (await controlLocator(scope, field).count()) {
           throw new Error(`"${field.label}" is rendered on the create form, but the spec marks it edit-only`);
         }
         return 'edit-only: not on the create form';
       }, { hypothesis: field.hypothesis });
+      if (!ok) liveScope = null;
       continue;
     }
 
     const present = await runCheck(ctx, `${fid}.present`, async () => {
-      const scope = await openForm(ctx, spec, form);
+      const scope = await ensureReadOnlyScope();
       await controlLocator(scope, field).waitFor({ state: 'visible', timeout: 6000 });
       if (field.placeholder) {
         const actual = await controlLocator(scope, field).getAttribute('placeholder');
         if (actual !== field.placeholder) throw new Error(`placeholder is "${actual}", expected "${field.placeholder}"`);
       }
     }, { hypothesis: field.hypothesis });
-    if (!present) continue;
+    if (!present) {
+      liveScope = null;
+      continue;
+    }
 
     if (field.default !== undefined) {
-      await runCheck(ctx, `${fid}.default`, async () => {
-        const scope = await openForm(ctx, spec, form);
+      const ok = await runCheck(ctx, `${fid}.default`, async () => {
+        const scope = await ensureReadOnlyScope();
         const actual = await readField(scope, field);
         if (String(actual) !== String(field.default)) throw new Error(`default is "${actual}", expected "${field.default}"`);
       });
+      if (!ok) liveScope = null;
     }
 
     if (field.kind === 'select' && field.options) {
-      await runCheck(ctx, `${fid}.options`, async () => {
-        const scope = await openForm(ctx, spec, form);
+      const ok = await runCheck(ctx, `${fid}.options`, async () => {
+        const scope = await ensureReadOnlyScope();
         const actual = await selectOptions(page, scope, field);
         const expected = field.options.map((o) => o.label);
         if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -105,10 +135,12 @@ export async function runFieldContract(ctx, spec, form) {
         }
         return `${actual.length} options`;
       });
+      if (!ok) liveScope = null;
     }
 
     for (const validator of field.validators ?? []) {
       await runCheck(ctx, `${fid}.validator.${validator.kind}`, async () => {
+        liveScope = null;
         const scope = await openForm(ctx, spec, form);
 
         // Satisfy every *other* required field so the submit state isolates this validator.

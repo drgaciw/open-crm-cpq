@@ -148,11 +148,13 @@ class QuoteVersionHttpIntegrationTest {
     private final HttpClient http = HttpClient.newHttpClient();
 
     @Test
-    @DisplayName("revise, GetVersion and CompareVersions over HTTP; the frozen row refuses UPDATE and DELETE")
+    @DisplayName("revise, GetVersion and CompareVersions over HTTP; working changes leave the frozen quantity and total "
+            + "alone, and the frozen row refuses UPDATE and DELETE")
     void reviseReadCompareAndRefuseChanges() throws Exception {
         Quote quote = savedQuote();
         QuoteLineItem line = lines.saveAndFlush(QuoteLineItem.builder().quote(quote).lineNumber(1)
                 .productExternalId("PROD-1").quantity(2).listPrice(new BigDecimal("10.00")).build());
+        jdbc.update("UPDATE quote.quotes SET total_amount = 20.00 WHERE id = ?", quote.getId());
 
         HttpResponse<String> revised = revise(quote.getId(), quote.getVersion());
         assertThat(revised.statusCode()).isEqualTo(201);
@@ -161,15 +163,27 @@ class QuoteVersionHttpIntegrationTest {
         assertThat(data(revised).get("quoteVersion").asLong()).isGreaterThan(quote.getVersion());
 
         jdbc.update("UPDATE quote.quote_line_items SET quantity = 7 WHERE id = ?", line.getId());
+        jdbc.update("UPDATE quote.quotes SET total_amount = 70.00 WHERE id = ?", quote.getId());
 
         JsonNode frozen = data(get(quote.getId(), "/versions/1"));
         assertThat(frozen.get("current").asBoolean()).isFalse();
         assertThat(frozen.get("snapshot").get("lines").get(0).get("quantity").asInt()).isEqualTo(2);
+        assertThat(frozen.get("snapshot").get("totalAmount").decimalValue()).isEqualByComparingTo("20.00");
         assertThat(frozen.get("snapshot").get("startDate").asText()).isEqualTo("2027-01-01");
         assertThat(frozen.get("snapshot").get("validUntil").asText()).isEqualTo("2027-01-31");
+
+        JsonNode working = data(get(quote.getId(), "/versions/2"));
+        assertThat(working.get("current").asBoolean()).isTrue();
+        assertThat(working.get("snapshot").get("lines").get(0).get("quantity").asInt()).isEqualTo(7);
+        assertThat(working.get("snapshot").get("totalAmount").decimalValue()).isEqualByComparingTo("70.00");
         assertThat(data(get(quote.getId(), "/versions"))).hasSize(2);
 
         JsonNode diff = data(get(quote.getId(), "/versions/compare?from=1&to=2"));
+        assertThat(diff.get("headerChanges")).anySatisfy(change -> {
+            assertThat(change.get("field").asText()).isEqualTo("totalAmount");
+            assertThat(change.get("before").decimalValue()).isEqualByComparingTo("20.00");
+            assertThat(change.get("after").decimalValue()).isEqualByComparingTo("70.00");
+        });
         assertThat(diff.get("lines")).hasSize(1);
         assertThat(diff.get("lines").get(0).get("change").asText()).isEqualTo("CHANGED");
         assertThat(diff.get("lines").get(0).get("changes").get(0).get("field").asText()).isEqualTo("quantity");

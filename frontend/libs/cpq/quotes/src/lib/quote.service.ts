@@ -132,7 +132,9 @@ export class QuoteService {
 
   getById(id: number): void {
     const read = this.beginViewRead();
-    this.selectedQuote.set(null);
+    if (this.selectedQuote()?.id !== id) {
+      this.selectedQuote.set(null);
+    }
     this.missingQuoteId.set(null);
     this.pendingDetailRead = this.http
       .get<QuoteDto>(`${this.basePath}/${id}`)
@@ -141,6 +143,7 @@ export class QuoteService {
         next: (quote) => this.selectedQuote.set(quote),
         error: (err) => {
           if (err instanceof HttpErrorResponse && err.status === 404) {
+            this.selectedQuote.set(null);
             this.missingQuoteId.set(id);
           }
           this.error.set(httpErrorMessage(err));
