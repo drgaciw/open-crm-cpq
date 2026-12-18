@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
+import { SHOW_ERROR_INLINE } from '@frontend/shared-data-access';
 import { Observable, finalize, map, tap } from 'rxjs';
 import {
   ApprovalCommentRequest,
@@ -150,6 +151,7 @@ export class ApprovalService {
     this.http
       .get<RawApiEnvelope<RawApprovalWireRow[]> | RawApprovalWireRow[]>(
         `${this.basePath}/inbox`,
+        { context: new HttpContext().set(SHOW_ERROR_INLINE, true) },
       )
       .pipe(
         map((payload) => {
@@ -164,9 +166,13 @@ export class ApprovalService {
           this.listReadConfirmed.set(true);
         },
         error: (err) => {
-          this.error.set(
-            err?.error?.message || err?.message || 'An error occurred',
-          );
+          const unavailable = err?.status === 0 || err?.status >= 500 ||
+            err?.error?.errorCode === 'APPROVAL_ROUTING_UNAVAILABLE';
+          const message = unavailable
+            ? 'Approvals are temporarily unavailable. Please try again shortly.'
+            : err?.error?.message || err?.message || 'Could not load approvals.';
+          const traceId = err?.error?.traceId;
+          this.error.set(traceId ? `${message} (Trace ID: ${traceId})` : message);
         },
       });
   }

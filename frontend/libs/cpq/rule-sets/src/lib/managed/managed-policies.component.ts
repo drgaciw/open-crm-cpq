@@ -12,6 +12,7 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { EmptyStateComponent } from '@frontend/shared-ui';
 import {
   DIRTY_REVISION_BLOCKER,
   blankContextDraft,
@@ -70,6 +71,7 @@ const WORKFLOW: readonly ManagedEndpointAction[] = ['submit', 'approve', 'publis
   standalone: true,
   imports: [
     DecimalPipe,
+    EmptyStateComponent,
     NgTemplateOutlet,
     MatButtonModule,
     MatButtonToggleModule,
@@ -80,21 +82,32 @@ const WORKFLOW: readonly ManagedEndpointAction[] = ['submit', 'approve', 'publis
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="managed-policies" aria-labelledby="managed-policies-title" data-testid="managed-policies">
-      <header>
-        <h1 id="managed-policies-title">Managed pricing policies</h1>
-        <p>
-          Review tenant snapshots of line pricing, compare a draft with what is published, and
-          send a revision through approval. Saving a new draft invalidates previous pending
-          approvals for this policy key.
-        </p>
-      </header>
+      <h1 id="managed-policies-title">Managed pricing policies</h1>
 
       @if (loading()) {
         <div class="loading" role="status" aria-live="polite">
           <mat-spinner diameter="36"></mat-spinner>
           <span>Loading revision history</span>
         </div>
+      } @else if (historyError(); as message) {
+        <app-empty-state
+          icon=""
+          title="Managed policies unavailable"
+          [message]="message"
+          actionLabel="Try again"
+          (action)="reload()"
+        />
+      } @else {
+        <ng-container *ngTemplateOutlet="policyWorkspace" />
       }
+    </section>
+
+    <ng-template #policyWorkspace>
+      <p>
+        Review tenant snapshots of line pricing, compare a draft with what is published, and
+        send a revision through approval. Saving a new draft invalidates previous pending
+        approvals for this policy key.
+      </p>
 
       @if (error(); as message) {
         <div class="banner-error" role="alert">
@@ -541,7 +554,7 @@ const WORKFLOW: readonly ManagedEndpointAction[] = ['submit', 'approve', 'publis
           </div>
         </section>
       </div>
-    </section>
+    </ng-template>
 
     <ng-template #conditionNode let-condition let-ruleIndex="ruleIndex" let-path="path">
       @if (!condition) {
@@ -687,6 +700,7 @@ export class ManagedPoliciesComponent implements OnInit {
   readonly contexts = signal<ManagedContextDraft[]>([blankContextDraft()]);
   readonly comparison = signal<StoredComparison | null>(null);
   readonly loading = signal(false);
+  protected readonly historyError = signal<string | null>(null);
   readonly error = signal<string | null>(null);
 
   readonly selected = computed(() => this.revisions().find((row) => row.id === this.selectedId()) ?? null);
@@ -1056,7 +1070,9 @@ export class ManagedPoliciesComponent implements OnInit {
     });
   }
 
-  private reload(): void {
+  protected reload(): void {
+    if (this.loading()) return;
+    this.historyError.set(null);
     this.loading.set(true);
     this.service.list().subscribe({
       next: (rows) => {
@@ -1064,7 +1080,7 @@ export class ManagedPoliciesComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err: unknown) => {
-        this.error.set(errorMessage(err));
+        this.historyError.set(errorMessage(err));
         this.loading.set(false);
       },
     });
