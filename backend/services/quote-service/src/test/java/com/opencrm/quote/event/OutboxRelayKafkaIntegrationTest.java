@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.opencrm.common.event.EventContractRegistry;
 import com.opencrm.common.event.EventHeaders;
 import com.opencrm.common.event.KafkaTopics;
+import com.opencrm.common.event.OutboxEvent;
 import com.opencrm.common.event.OutboxEventPublisher;
 import com.opencrm.common.event.OutboxEventRepository;
+import com.opencrm.common.event.OutboxRelayObserver;
 import com.opencrm.common.event.OutboxRelayPublisher;
+import com.opencrm.common.event.OutboxStatus;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
 import com.opencrm.quote.QuoteServiceApplication;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
@@ -25,6 +29,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.filter.annotation.TypeExcludeFilters;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -44,6 +51,7 @@ import org.testcontainers.kafka.KafkaContainer;
  */
 @Tag("integration")
 @Testcontainers
+@Import(OutboxRelayKafkaIntegrationTest.FailOnceAfterAck.class)
 @ActiveProfiles("test")
 @TypeExcludeFilters(ExcludeSecurityManagementPortAppFilter.class)
 @SpringBootTest(
@@ -75,7 +83,57 @@ class OutboxRelayKafkaIntegrationTest {
     @Autowired OutboxEventPublisher publisher;
     @Autowired OutboxEventRepository repository;
     @Autowired PlatformTransactionManager transactionManager;
-    @Autowired OutboxRelayPublisher relay;
+    @Autowired FailOnceAfterAck failure;
+
+    // The observer runs inside the lease transaction, after Kafka acknowledges the record.
+    @TestConfiguration(proxyBeanMethods = false)
+    @Primary
+    static class FailOnceAfterAck implements OutboxRelayObserver {
+        private volatile String armedId;
+
+        @Override
+        public void published(OutboxEvent event) {
+            if (event.getUuid().equals(armedId)) {
+                armedId = null;
+                throw new IllegalStateException("Simulated crash after Kafka acknowledgment");
+            }
+        }
+    }
+
+    @Test
+    void rolledBackCommandLeavesNoOutboxRow() {
+        String aggregateId = "it-" + UUID.randomUUID();
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+            publisher.publish("Quote", aggregateId, EventContractRegistry.QUOTE_ACCEPTED_V1, acceptedEvent(aggregateId));
+            repository.flush();
+            assertThat(repository.findUnpublishedEvents()).anyMatch(e -> aggregateId.equals(e.getAggregateId()));
+            tx.setRollbackOnly();
+        });
+        assertThat(repository.findAll()).noneMatch(e -> aggregateId.equals(e.getAggregateId()));
+    }
+
+    @Test
+    void redeliveryAfterLeaseRollbackPreservesEventId() {
+        String aggregateId = "it-" + UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        failure.armedId = eventId.toString();
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> publisher.publish(
+                "Quote", aggregateId, EventContractRegistry.QUOTE_ACCEPTED_V1, acceptedEvent(aggregateId), eventId));
+
+        var records = awaitRecords(KafkaTopics.QUOTE_STATUS_ACCEPTED, aggregateId, 2, Duration.ofSeconds(60));
+        assertThat(failure.armedId).isNull();
+        assertThat(records).allSatisfy(record ->
+                assertThat(header(record, EventHeaders.EVENT_ID)).isEqualTo(eventId.toString()));
+        assertThat(records.getLast().partition()).isEqualTo(records.getFirst().partition());
+        assertThat(records.getLast().offset()).isGreaterThan(records.getFirst().offset());
+        assertThat(records.getLast().value()).isEqualTo(records.getFirst().value());
+        awaitPublished(aggregateId);
+        assertThat(repository.findAll()).filteredOn(row -> aggregateId.equals(row.getAggregateId()))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.getUuid()).isEqualTo(eventId.toString());
+                    assertThat(row.getStatus()).isEqualTo(OutboxStatus.PUBLISHED);
+                });
+    }
 
     @Test
     @DisplayName("committed outbox row reaches its Kafka topic and is marked published")
@@ -86,7 +144,7 @@ class OutboxRelayKafkaIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(_ ->
                 publisher.publish("Quote", aggregateId, EventContractRegistry.QUOTE_ACCEPTED_V1, acceptedEvent(aggregateId)));
 
-        ConsumerRecord<String, String> record = awaitRecord(topic, aggregateId, Duration.ofSeconds(60));
+        ConsumerRecord<String, String> record = awaitRecords(topic, aggregateId, 1, Duration.ofSeconds(60)).getFirst();
         assertThat(record.value()).contains(aggregateId).contains("USD");
 
         // ADR-018 D4: the envelope headers the relay writes. eventId is the outbox row UUID, the consumer dedupe key (D6).
@@ -110,6 +168,10 @@ class OutboxRelayKafkaIntegrationTest {
             assertThat(row.getEventVersion()).isEqualTo(1);
         });
 
+        awaitPublished(aggregateId);
+    }
+
+    private void awaitPublished(String aggregateId) {
         Instant deadline = Instant.now().plusSeconds(30);
         while (Instant.now().isBefore(deadline)
                 && repository.findUnpublishedEvents().stream().anyMatch(e -> aggregateId.equals(e.getAggregateId()))) {
@@ -120,7 +182,9 @@ class OutboxRelayKafkaIntegrationTest {
                 .noneMatch(e -> aggregateId.equals(e.getAggregateId()));
     }
 
-    private static ConsumerRecord<String, String> awaitRecord(String topic, String key, Duration timeout) {
+    private static List<ConsumerRecord<String, String>> awaitRecords(
+            String topic, String key, int count, Duration timeout) {
+        List<ConsumerRecord<String, String>> matches = new ArrayList<>();
         Properties props = new Properties();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
         props.put(ConsumerConfig.GROUP_ID_CONFIG, "it-" + UUID.randomUUID());
@@ -133,12 +197,15 @@ class OutboxRelayKafkaIntegrationTest {
             while (Instant.now().isBefore(deadline)) {
                 for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
                     if (key.equals(record.key())) {
-                        return record;
+                        matches.add(record);
+                        if (matches.size() == count) {
+                            return matches;
+                        }
                     }
                 }
             }
         }
-        throw new AssertionError("no record with key " + key + " on " + topic + " within " + timeout);
+        throw new AssertionError("received " + matches.size() + " of " + count + " records with key " + key + " on " + topic + " within " + timeout);
     }
 
     private static String header(ConsumerRecord<String, String> record, String name) {
