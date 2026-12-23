@@ -3,7 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatDialog } from '@angular/material/dialog';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { AssetDto, SubscriptionDto } from '@frontend/shared-models';
 import { AssetListComponent } from './asset-list.component';
 import { ContractService } from '../contract.service';
@@ -258,5 +258,71 @@ describe('AssetListComponent', () => {
   it('leaves the meta line empty when the read is refused', async () => {
     await render(throwError(() => new HttpErrorResponse({ status: 403 })));
     expect(el().querySelector('[data-testid="list-view-meta"]')?.textContent?.trim()).toBe('');
+  });
+
+  const meta = () => el().querySelector('[data-testid="list-view-meta"]')?.textContent?.trim();
+  const content = () => el().querySelector('[role="group"][aria-label="Asset list"]');
+  const clickRetry = () => {
+    const retry = Array.from(el().querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    ) as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    fixture.detectChanges();
+  };
+  const failure = () => throwError(() => new HttpErrorResponse({ status: 503 }));
+
+  it('announces loading and shows no count meanwhile', async () => {
+    await render(new Subject<AssetDto[]>());
+    expect(el().querySelector('[role="status"]')?.textContent).toContain('Loading assets');
+    expect(meta()).toBe('');
+  });
+
+  it('shows no count when the read fails', async () => {
+    await render(failure());
+    expect(meta()).toBe('');
+  });
+
+  it('retries a failed read and keeps focus on the list', async () => {
+    await render(failure());
+    assets.mockReturnValue(of(MOCK_ASSETS));
+    clickRetry();
+    expect(assets).toHaveBeenCalledTimes(2);
+    expect(el().querySelector('table[aria-label="Assets"]')).toBeTruthy();
+    expect(content()).toBeTruthy();
+    expect(document.activeElement).toBe(content());
+  });
+
+  it('keeps focus on the list when Retry fails again', async () => {
+    await render(failure());
+    clickRetry();
+    expect(el().querySelector('[role="alert"]')).toBeTruthy();
+    expect(content()).toBeTruthy();
+    expect(document.activeElement).toBe(content());
+  });
+
+  it('keeps focus on the list after a lifecycle action', async () => {
+    await render(of(MOCK_ASSETS), { subscription: { ...MOCK_CONTRACTS[0], status: 'PENDING' } });
+    const button = el().querySelector('[data-testid="asset-action-activate"]') as HTMLButtonElement;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    expect(content()).toBeTruthy();
+    expect(document.activeElement).toBe(content());
+  });
+
+  it('links disabled Amendments buttons to a visible reason', async () => {
+    await render(of(MOCK_ASSETS), { subscription: MOCK_CONTRACTS[0] });
+    const button = el().querySelector('[data-testid="asset-amendments-btn"]') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    const id = button.getAttribute('aria-describedby') ?? 'missing';
+    expect(el().querySelector('#' + id)?.textContent).toContain('CAM contract header UUID');
+  });
+
+  it('shows no Amendments reason when every row is linked', async () => {
+    await render();
+    const button = el().querySelector('[data-testid="asset-amendments-btn"]') as HTMLButtonElement;
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+    expect(el().querySelector('#asset-amendments-reason')).toBeNull();
   });
 });

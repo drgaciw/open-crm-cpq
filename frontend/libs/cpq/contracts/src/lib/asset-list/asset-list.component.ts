@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -129,9 +138,10 @@ const ROW_ACTION_META: Record<
         </div>
       }
 
+      <div #assetContent role="group" aria-label="Asset list" tabindex="-1">
       @switch (state()) {
         @case ('loading') {
-          <p class="note">Loading assets…</p>
+          <p class="note" role="status">Loading assets…</p>
         }
         @case ('denied') {
           <div class="notice" role="status">
@@ -146,7 +156,7 @@ const ROW_ACTION_META: Record<
           <div class="error-banner" role="alert">
             <mat-icon aria-hidden="true">error_outline</mat-icon>
             <span>Assets could not be loaded.</span>
-            <button mat-button type="button" (click)="load()">Retry</button>
+            <button mat-button type="button" (click)="retry()">Retry</button>
           </div>
         }
         @default {
@@ -160,6 +170,11 @@ const ROW_ACTION_META: Record<
             <p class="helper-note" data-testid="asset-lifecycle-helper">
               Lifecycle actions apply to the linked subscription; per-asset suspend awaits DRG-903.
             </p>
+            @if (hasUnlinkedRow()) {
+              <p class="helper-note" id="asset-amendments-reason">
+                Amendments require a linked CAM contract header UUID.
+              </p>
+            }
             <app-data-table
               [columns]="columns"
               [data]="rows()"
@@ -202,6 +217,7 @@ const ROW_ACTION_META: Record<
                     data-testid="asset-amendments-btn"
                     [attr.aria-label]="'Open amendments for ' + row.productRef"
                     [disabled]="!row.contractId"
+                    [attr.aria-describedby]="row.contractId ? null : 'asset-amendments-reason'"
                     [title]="
                       row.contractId
                         ? 'Open contract amendments'
@@ -251,6 +267,7 @@ const ROW_ACTION_META: Record<
           }
         }
       }
+      </div>
 
       <cpq-asset-history-drawer [asset]="selectedAsset()" (closed)="closeHistory()" />
     </app-list-view>
@@ -314,6 +331,9 @@ export class AssetListComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
 
+  /** Focus target that outlives the Retry and row buttons which disable or remove themselves. */
+  private readonly assetContent = viewChild<ElementRef<HTMLElement>>('assetContent');
+
   /** Installed-base columns plus lifecycle & history actions. */
   readonly columns: TableColumn[] = [
     { key: 'productRef', header: 'Product', sortable: false },
@@ -339,7 +359,14 @@ export class AssetListComponent implements OnInit {
   /** Item count once the read succeeds; nothing while loading or when the read is refused / fails. */
   readonly listMeta = computed(() => (this.state() === 'ready' ? listViewMeta(this.rows().length) : ''));
 
+  readonly hasUnlinkedRow = computed(() => this.rows().some((row) => !row.contractId));
+
   ngOnInit(): void {
+    this.load();
+  }
+
+  retry(): void {
+    this.assetContent()?.nativeElement.focus();
     this.load();
   }
 
@@ -461,6 +488,7 @@ export class AssetListComponent implements OnInit {
 
   private executeLifecycleAction(subscriptionId: number, action: SubscriptionLifecycleAction): void {
     const meta = ROW_ACTION_META[action];
+    this.assetContent()?.nativeElement.focus();
     this.pendingRowAction.set({ subscriptionId, action });
     this.lifecycleFeedback.set(null);
     this.lifecycleError.set(null);
