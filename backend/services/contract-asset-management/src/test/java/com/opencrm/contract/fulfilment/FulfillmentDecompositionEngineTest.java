@@ -132,6 +132,53 @@ class FulfillmentDecompositionEngineTest {
     }
 
     @Test
+    @DisplayName("DRG-578 OQ3/OQ9: SKU-replacement DOWNGRADE does not schedule REVOKE before a later entitlementEndDate")
+    void skuReplacementDowngradeWaitsForEntitlementEndDate() {
+        List<PlannedFulfillmentOperation> steps = engine.decompose(List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, ENT_END, true)));
+
+        assertThat(steps).extracting(PlannedFulfillmentOperation::operation)
+                .containsExactly(FulfillmentOperation.PROVISION, FulfillmentOperation.REVOKE);
+        assertThat(steps).extracting(PlannedFulfillmentOperation::dependencyOrder).containsExactly(1, 2);
+        assertThat(steps).extracting(PlannedFulfillmentOperation::requiresReplacementEvidence).containsExactly(false, true);
+        assertThat(steps.get(1).status()).isEqualTo(FulfillmentRequestStatus.SCHEDULED);
+        assertThat(steps.get(1).compensatable()).isFalse();
+        assertThat(steps.get(0).notBefore()).isNull();
+        assertThat(steps.get(1).notBefore()).isEqualTo(ENT_END);
+    }
+
+    @Test
+    @DisplayName("DRG-578 OQ3: SKU-replacement DOWNGRADE without entitlementEndDate falls back to effectiveDate")
+    void skuReplacementDowngradeWithoutEndDateFallsBackToEffectiveDate() {
+        List<PlannedFulfillmentOperation> steps = engine.decompose(List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, null, true)));
+
+        assertThat(steps).extracting(PlannedFulfillmentOperation::dependencyOrder).containsExactly(1, 2);
+        assertThat(steps).extracting(PlannedFulfillmentOperation::requiresReplacementEvidence).containsExactly(false, true);
+        assertThat(steps.get(1).notBefore()).isEqualTo(EFF);
+    }
+
+    @Test
+    @DisplayName("DRG-578 OQ9: persisted SKU-replacement DOWNGRADE REVOKE row carries entitlementEndDate as notBefore")
+    void persistedSkuReplacementDowngradeRevokeCarriesEntitlementEndDate() {
+        AmendmentDocumentRepository docRepo = mock(AmendmentDocumentRepository.class);
+        FulfillmentRequestRepository reqRepo = mock(FulfillmentRequestRepository.class);
+        FulfillmentDecompositionService service = new FulfillmentDecompositionService(docRepo, reqRepo, engine);
+        AmendmentDocument doc = AmendmentDocument.builder().id(DOC_ID).tenantId(TENANT_A).deleted(false).build();
+        when(docRepo.findById(DOC_ID)).thenReturn(Optional.of(doc));
+        when(reqRepo.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DecomposeFulfillmentResponse response = service.decomposeAndPersist(TENANT_A, "rep-1",
+                new DecomposeFulfillmentRequest(DOC_ID, List.of(new DecomposeUnitInput(
+                        1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, ENT_END, true))));
+
+        assertThat(response.persistedRequests())
+                .filteredOn(row -> row.operation() == FulfillmentOperation.REVOKE)
+                .singleElement()
+                .satisfies(row -> assertThat(row.notBefore()).isEqualTo(ENT_END));
+    }
+
+    @Test
     @DisplayName("UPGRADE/SWAP emit 2-step create-before-terminate; REMOVE/TERMINATE emit single shared non-compensatable REVOKE")
     void upgradeSwapRemoveAndTerminate() {
         for (ActionCode code : List.of(ActionCode.UPGRADE, ActionCode.SWAP)) {

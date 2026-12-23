@@ -304,6 +304,31 @@ class FulfillmentDecompositionIntegrationTest {
                 Long.class, TENANT_A, docId)).isEqualTo(3L);
     }
 
+    @Test
+    @DisplayName("DRG-578 OQ9: SKU-replacement DOWNGRADE stores the REVOKE not_before as entitlementEndDate")
+    void skuReplacementDowngradeStoresEntitlementEndDateAsNotBefore() {
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
+                ContractHeader.builder()
+                        .tenantId(TENANT_A)
+                        .contractNumber("C-578-DG-" + UUID.randomUUID().toString().substring(0, 6))
+                        .customerAccountId(UUID.randomUUID())
+                        .termModel(TermModel.TERMED)
+                        .startDate(LocalDate.of(2026, 1, 1))
+                        .endDate(LocalDate.of(2026, 12, 31))
+                        .status(ContractStatus.ACTIVE)
+                        .lastExecutedSeq(0)
+                        .createdBy("w23-it")
+                        .build()));
+        UUID docId = seedAmendmentDocument(TENANT_A, contract.getId());
+
+        service.decomposeAndPersist(TENANT_A, "rep-578", new DecomposeFulfillmentRequest(docId, List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, ENT_END, true))));
+
+        assertThat(jdbc.queryForObject(
+                "SELECT not_before FROM fulfilment_requests WHERE tenant_id = ? AND document_id = ? AND operation = 'REVOKE'",
+                LocalDate.class, TENANT_A, docId)).isEqualTo(ENT_END);
+    }
+
     private UUID seedAmendmentDocument(UUID tenantId, UUID contractId) {
         UUID docId = UUID.randomUUID();
         UUID lifecycleChangeId = UUID.randomUUID();
