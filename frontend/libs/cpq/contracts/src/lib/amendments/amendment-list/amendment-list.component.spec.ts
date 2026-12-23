@@ -44,7 +44,10 @@ describe('AmendmentListComponent', () => {
   let fixture: ComponentFixture<AmendmentListComponent>;
   let listByContract: ReturnType<typeof vi.fn>;
 
-  async function render(response: Observable<AmendmentListPage> = of(SAMPLE_PAGE)) {
+  async function render(
+    response: Observable<AmendmentListPage> = of(SAMPLE_PAGE),
+    query: Record<string, string> = {},
+  ) {
     listByContract = vi.fn().mockReturnValue(response);
     await TestBed.configureTestingModule({
       imports: [AmendmentListComponent],
@@ -54,7 +57,12 @@ describe('AmendmentListComponent', () => {
         { provide: LifecycleAmendmentService, useValue: { listByContract } },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id: CONTRACT_ID }) } },
+          useValue: {
+            snapshot: {
+              paramMap: convertToParamMap({ id: CONTRACT_ID }),
+              queryParamMap: convertToParamMap(query),
+            },
+          },
         },
       ],
     }).compileComponents();
@@ -83,7 +91,10 @@ describe('AmendmentListComponent', () => {
 
     const startBtn = el().querySelector('[data-testid="start-amendment-btn"]') as HTMLButtonElement;
     startBtn.click();
-    expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments', 'new']);
+    expect(navigate).toHaveBeenCalledWith(
+      ['/contracts', CONTRACT_ID, 'amendments', 'new'],
+      { queryParamsHandling: 'preserve' },
+    );
 
     fixture.componentInstance.openAmendment({
       id: '11111111-1111-4111-8111-111111111111',
@@ -95,12 +106,46 @@ describe('AmendmentListComponent', () => {
       actionDate: '2026-12-08',
       contractEffectiveDate: '2026-12-15',
     });
-    expect(navigate).toHaveBeenCalledWith([
-      '/contracts',
-      CONTRACT_ID,
-      'amendments',
-      '11111111-1111-4111-8111-111111111111',
-    ]);
+    expect(navigate).toHaveBeenCalledWith(
+      ['/contracts', CONTRACT_ID, 'amendments', '11111111-1111-4111-8111-111111111111'],
+      { queryParamsHandling: 'preserve' },
+    );
+  });
+
+  async function clickBack(query: Record<string, string>) {
+    await render(of(SAMPLE_PAGE), query);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    Array.from(el().querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Back to contract'))
+      ?.click();
+    return navigate;
+  }
+
+  it('goes back to the originating subscription contract detail', async () => {
+    const navigate = await clickBack({ subscriptionId: '7' });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/contracts', 7]);
+  });
+
+  it('goes back to the contracts list on a deep link without a subscription id', async () => {
+    const navigate = await clickBack({});
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/contracts']);
+  });
+
+  it.each([
+    '',
+    'abc',
+    'NaN',
+    '0',
+    '-7',
+    '7.5',
+    '1e3',
+    '0x7',
+    ' 7 ',
+    '9007199254740993',
+    CONTRACT_ID,
+  ])('goes back to the contracts list for the junk subscription id %j', async (value) => {
+    const navigate = await clickBack({ subscriptionId: value });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/contracts']);
   });
 
   it('shows honest empty state when the contract has no amendments', async () => {
@@ -136,7 +181,10 @@ describe('AmendmentListComponent', () => {
     fixture.detectChanges();
     expect(start.disabled).toBe(false);
     start.click();
-    expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments', 'new']);
+    expect(navigate).toHaveBeenCalledWith(
+      ['/contracts', CONTRACT_ID, 'amendments', 'new'],
+      { queryParamsHandling: 'preserve' },
+    );
   });
 
   it('shows fail-closed role=alert banner on 404', async () => {

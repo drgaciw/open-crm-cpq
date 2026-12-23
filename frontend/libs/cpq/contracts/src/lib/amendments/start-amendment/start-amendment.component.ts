@@ -500,7 +500,7 @@ export class StartAmendmentComponent implements OnInit {
           this.submitting.set(false);
           this.activeIdempotencyKey = null;
           this.cachedSubmission = null;
-          void this.router.navigate(['/contracts', contractId, 'amendments', created.id]);
+          void this.router.navigate(['/contracts', contractId, 'amendments', created.id], { queryParamsHandling: 'preserve' });
         },
         error: (err: unknown) => {
           this.submitting.set(false);
@@ -510,7 +510,7 @@ export class StartAmendmentComponent implements OnInit {
   }
 
   cancel(): void {
-    void this.router.navigate(['/contracts', this.contractId(), 'amendments']);
+    void this.router.navigate(['/contracts', this.contractId(), 'amendments'], { queryParamsHandling: 'preserve' });
   }
 
   private buildLineGroup(action: AmendmentActionCode = 'UPDATE'): FormGroup<AmendmentLineFormGroup> {

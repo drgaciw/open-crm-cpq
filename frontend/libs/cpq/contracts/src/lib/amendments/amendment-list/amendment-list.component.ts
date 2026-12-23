@@ -252,18 +252,21 @@ export class AmendmentListComponent implements OnInit {
   }
 
   openAmendment(row: AmendmentRow): void {
-    void this.router.navigate(['/contracts', this.contractId(), 'amendments', row.id]);
+    void this.router.navigate(['/contracts', this.contractId(), 'amendments', row.id], { queryParamsHandling: 'preserve' });
   }
 
   startAmendment(): void {
     if (!this.canStart()) {
       return;
     }
-    void this.router.navigate(['/contracts', this.contractId(), 'amendments', 'new']);
+    void this.router.navigate(['/contracts', this.contractId(), 'amendments', 'new'], { queryParamsHandling: 'preserve' });
   }
 
+  /** Contract detail is keyed by the numeric subscription id, not the contract header UUID. */
   backToContract(): void {
-    void this.router.navigate(['/contracts', this.contractId()]);
+    const raw = this.route.snapshot.queryParamMap.get('subscriptionId') ?? '';
+    const id = /^[1-9]\d*$/.test(raw) ? Number(raw) : NaN;
+    void this.router.navigate(Number.isSafeInteger(id) ? ['/contracts', id] : ['/contracts']);
   }
 
   private toRow(item: AmendmentSummaryDto): AmendmentRow {

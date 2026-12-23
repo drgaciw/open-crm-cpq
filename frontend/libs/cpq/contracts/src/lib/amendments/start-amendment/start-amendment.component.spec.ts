@@ -92,6 +92,13 @@ describe('StartAmendmentComponent', () => {
     expect(actions.filter((a) => /renew/i.test(a.textContent ?? ''))).toEqual([]);
   });
 
+  it('keeps the query params when cancelling back to the amendment list', async () => {
+    await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.componentInstance.cancel();
+    expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments'], { queryParamsHandling: 'preserve' });
+  });
+
   it('adds and removes amendment line rows cleanly', async () => {
     await render();
     const comp = fixture.componentInstance;
@@ -141,7 +148,10 @@ describe('StartAmendmentComponent', () => {
     expect(payload.lines).toHaveLength(1);
     expect(payload.lines[0].sourceAcceptedLineUuid).toBe('src-line-1');
     expect(idemKey).toBeTruthy();
-    expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments', CREATED_DOC.id]);
+    expect(navigate).toHaveBeenCalledWith(
+      ['/contracts', CONTRACT_ID, 'amendments', CREATED_DOC.id],
+      { queryParamsHandling: 'preserve' },
+    );
   });
 
   it('preserves Idempotency-Key and changeLineRef on unchanged retry, regenerates key on edit, and assigns fresh changeLineRef only to new rows', async () => {

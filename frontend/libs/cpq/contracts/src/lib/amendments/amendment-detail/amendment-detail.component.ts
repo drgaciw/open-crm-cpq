@@ -440,7 +440,7 @@ export class AmendmentDetailComponent implements OnInit {
   backToList(): void {
     const targetContractId = this.contractId() || this.amendment()?.contractId || '';
     if (targetContractId) {
-      void this.router.navigate(['/contracts', targetContractId, 'amendments']);
+      void this.router.navigate(['/contracts', targetContractId, 'amendments'], { queryParamsHandling: 'preserve' });
     } else {
       void this.router.navigate(['/contracts']);
     }

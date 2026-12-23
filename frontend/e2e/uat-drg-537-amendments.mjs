@@ -904,6 +904,59 @@ async function runMockJourneys(baseUrl) {
       }
       return { cases };
     });
+
+    // A7: Back to contract round trip through start amendment and amendment detail (in-app clicks only).
+    await runJourney('A7', 'Back to contract returns to the originating subscription; deep link falls back to the list', async () => {
+      const marker = mockState.requests.length;
+      const subscriptionId = String(MOCK_SUBSCRIPTION_ID);
+      const visited = [];
+      const atAmendmentStep = async (pathname) => {
+        await page.waitForURL((url) => url.pathname === pathname, { timeout: ACTION_TIMEOUT_MS });
+        const url = new URL(page.url());
+        assertCondition(
+          url.searchParams.get('subscriptionId') === subscriptionId,
+          `Expected ?subscriptionId=${subscriptionId} at ${pathname}, got "${url.search}"`
+        );
+        visited.push(`${url.pathname}${url.search}`);
+      };
+      const backToContract = page.getByRole('button', { name: /Back to contract/i });
+      const backToAmendments = page.getByRole('button', { name: /Back to amendments/i });
+
+      await page.goto(`${baseUrl}/contracts/${subscriptionId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('[data-testid="open-contract-amendments"]').click();
+      await atAmendmentStep(amendmentsPath);
+      await page.locator('[data-testid="start-amendment-btn"]').click();
+      await atAmendmentStep(`${amendmentsPath}/new`);
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await atAmendmentStep(amendmentsPath);
+      await page.locator('[data-testid="data-table"]').getByText('SUB-2026-0007-P001').click();
+      await atAmendmentStep(`${amendmentsPath}/amd-seeded-001`);
+      await backToAmendments.click();
+      await atAmendmentStep(amendmentsPath);
+
+      const beforeBack = mockState.requests.length;
+      await backToContract.click();
+      await page.waitForURL((url) => url.pathname === `/contracts/${subscriptionId}`, { timeout: ACTION_TIMEOUT_MS });
+      await page.locator('[data-testid="open-contract-amendments"]').waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
+      const afterBack = mockState.requests.slice(beforeBack).map((r) => `${r.method} ${r.pathname}${r.search}`);
+      assertCondition(
+        afterBack.includes(`GET /api/v1/subscriptions/${subscriptionId}`),
+        `Back to contract must reload subscription ${subscriptionId}: ${JSON.stringify(afterBack)}`
+      );
+      visited.push(new URL(page.url()).pathname);
+
+      const fallbacks = [];
+      for (const query of ['', '?subscriptionId=abc']) {
+        await page.goto(`${baseUrl}${amendmentsPath}${query}`, { waitUntil: 'domcontentloaded' });
+        await backToContract.click();
+        await page.waitForURL((url) => url.pathname === '/contracts', { timeout: ACTION_TIMEOUT_MS });
+        fallbacks.push({ query, landedOn: new URL(page.url()).pathname });
+      }
+
+      const bad = mockState.requests.slice(marker).filter((r) => `${r.pathname}${r.search}`.includes('NaN'));
+      assertCondition(bad.length === 0, `Expected no NaN requests, got ${JSON.stringify(bad)}`);
+      return { visited, fallbacks };
+    });
   } finally {
     await browser.close();
   }

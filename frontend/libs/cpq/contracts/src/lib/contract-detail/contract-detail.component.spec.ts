@@ -139,7 +139,9 @@ describe('ContractDetailComponent', () => {
     expect(amendmentsBtn.disabled).toBe(false);
     expect(el().querySelector('[data-testid="amendment-contract-id-missing"]')).toBeNull();
     amendmentsBtn.click();
-    expect(navigate).toHaveBeenCalledWith(['/contracts', camContractId, 'amendments']);
+    expect(navigate).toHaveBeenCalledWith(['/contracts', camContractId, 'amendments'], {
+      queryParams: { subscriptionId: MOCK_CONTRACTS[0].id },
+    });
   });
 
   it('disables Amendments and surfaces a notice when the subscription has no CAM contractId UUID', async () => {

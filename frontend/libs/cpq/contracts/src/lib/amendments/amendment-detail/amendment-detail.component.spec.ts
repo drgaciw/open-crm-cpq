@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
@@ -124,6 +124,13 @@ describe('AmendmentDetailComponent', () => {
     const alert = el().querySelector('[data-testid="amendment-action-error"]');
     expect(alert?.textContent).toContain('LEGAL_REVIEW_REQUIRED');
     expect(alert?.textContent).toContain('Non-price header edit requires legal review');
+  });
+
+  it('keeps the query params when going back to the amendment list', async () => {
+    await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.componentInstance.backToList();
+    expect(navigate).toHaveBeenCalledWith(['/contracts', CONTRACT_ID, 'amendments'], { queryParamsHandling: 'preserve' });
   });
 
   it('validates approvalRef on IN_REVIEW before calling recordApproval', async () => {

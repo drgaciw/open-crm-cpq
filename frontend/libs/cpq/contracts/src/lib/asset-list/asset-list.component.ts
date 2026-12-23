@@ -207,7 +207,7 @@ const ROW_ACTION_META: Record<
                         ? 'Open contract amendments'
                         : 'Amendments require a linked CAM contract header UUID'
                     "
-                    (click)="openAmendments(row.contractId)"
+                    (click)="openAmendments(row.contractId, row.subscriptionId)"
                   >
                     Amendments
                   </button>
@@ -364,11 +364,13 @@ export class AssetListComponent implements OnInit {
     void this.router.navigate(['/contracts', id]);
   }
 
-  openAmendments(contractId: string | null): void {
+  openAmendments(contractId: string | null, subscriptionId: number | null): void {
     if (!contractId) {
       return;
     }
-    void this.router.navigate(['/contracts', contractId, 'amendments']);
+    void this.router.navigate(['/contracts', contractId, 'amendments'], {
+      queryParams: { subscriptionId },
+    });
   }
 
   openHistory(asset: AssetDto): void {
