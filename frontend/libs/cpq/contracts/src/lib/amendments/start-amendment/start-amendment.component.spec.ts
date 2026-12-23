@@ -70,6 +70,28 @@ describe('StartAmendmentComponent', () => {
     expect(el().textContent).toContain('Opportunities');
   });
 
+  it('scope notice says renewal is unavailable here without stale acceptance gates', async () => {
+    await render();
+
+    const notice = el().querySelector('[data-testid="amend-first-notice"]') as HTMLElement;
+    const copy = (notice.textContent ?? '').replace(/\s+/g, ' ');
+    expect(copy).not.toMatch(/DRG-548|DRG-609|OQ9|gated/);
+    expect(copy).toContain('Renewals are not available on this screen');
+    expect(copy).toContain('amendment lines are not priced here');
+    expect(copy).toContain('Opportunities');
+  });
+
+  it('keeps intent fixed to AMEND and offers no renewal action', async () => {
+    await render();
+
+    const intentInput = el().querySelector('[data-testid="amendment-intent-input"]') as HTMLInputElement;
+    expect(intentInput.value).toBe('AMEND');
+    expect(intentInput.readOnly).toBe(true);
+    const actions = Array.from(el().querySelectorAll('button, a, [role="button"]'));
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.filter((a) => /renew/i.test(a.textContent ?? ''))).toEqual([]);
+  });
+
   it('adds and removes amendment line rows cleanly', async () => {
     await render();
     const comp = fixture.componentInstance;
