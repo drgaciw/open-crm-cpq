@@ -121,6 +121,14 @@ public class CoTermPolicyService {
                                 "anchorAgreementId " + targetId + " must be present in candidate agreements",
                                 HttpStatus.UNPROCESSABLE_CONTENT, CO_TERM_ANCHOR_AGREEMENT_REQUIRED);
                     }
+                    // Deterministic: the anchor agreement must state one end date, whatever the input order
+                    if (agreements.stream()
+                            .filter(a -> targetId.equals(a.agreementId()))
+                            .anyMatch(a -> !a.currentEndDate().equals(anchor.get().currentEndDate()))) {
+                        throw new BusinessException(
+                                "anchorAgreementId " + targetId + " has conflicting currentEndDate values",
+                                HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_ERROR);
+                    }
                     resolvedEnd = anchor.get().currentEndDate();
                 }
                 case NONE -> resolvedEnd = null;

@@ -141,4 +141,33 @@ class CoTermPolicyServiceTest {
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CoTermPolicyService.CO_TERM_INVALID_PERIOD_END));
     }
+
+    @Test
+    void alignToAgreementRefusesConflictingDuplicateAnchorInEveryInputOrder() {
+        CandidateAgreementInput september = new CandidateAgreementInput(AGR_A, LocalDate.of(2026, 9, 30));
+        CandidateAgreementInput december = new CandidateAgreementInput(AGR_A, LocalDate.of(2026, 12, 31));
+
+        for (List<CandidateAgreementInput> order : List.of(
+                List.of(september, december), List.of(december, september))) {
+            assertThatThrownBy(() -> service.evaluate(TENANT, new CoTermEvaluationRequest(
+                    CoTermMode.ALIGN_TO_AGREEMENT, null, null, AGR_A, null, null, false, null, order, null)))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        BusinessException be = (BusinessException) ex;
+                        assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(be.getErrorCode()).isEqualTo(CoTermPolicyService.VALIDATION_ERROR);
+                    });
+        }
+    }
+
+    @Test
+    void alignToAgreementStillResolvesIdenticalDuplicateAnchor() {
+        CandidateAgreementInput september = new CandidateAgreementInput(AGR_A, LocalDate.of(2026, 9, 30));
+
+        CoTermEvaluationResponse response = service.evaluate(TENANT, new CoTermEvaluationRequest(
+                CoTermMode.ALIGN_TO_AGREEMENT, null, null, AGR_A, null, null, false, null,
+                List.of(september, september), null));
+
+        assertThat(response.resolvedCoTermEndDate()).isEqualTo(LocalDate.of(2026, 9, 30));
+    }
 }
