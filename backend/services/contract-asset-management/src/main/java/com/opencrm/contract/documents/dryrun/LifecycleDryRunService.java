@@ -63,7 +63,7 @@ public class LifecycleDryRunService {
 
         DryRunMode mode = request.mode() == null ? DryRunMode.LIFECYCLE_CHANGE_PREVIEW : request.mode();
         // #667 D6-A / OQ-551-6: a true-up subject carries the F9 fields, so it cannot be previewed without input
-        if (mode == DryRunMode.TRUE_UP_SNAPSHOT && request.trueUp() == null) {
+        if (mode == DryRunMode.TRUE_UP_SNAPSHOT && isEmptyTrueUp(request.trueUp())) {
             throw new BusinessException("trueUp is required for TRUE_UP_SNAPSHOT",
                     HttpStatus.BAD_REQUEST, INVALID_DRY_RUN_REQUEST);
         }
@@ -140,6 +140,20 @@ public class LifecycleDryRunService {
             return null;
         }
         return active.get(0);
+    }
+
+    /** A block with every field null or "" carries no snapshot data; explicit zeros do count as data. */
+    private static boolean isEmptyTrueUp(TrueUpSnapshotInput input) {
+        return input == null
+                || (isNullOrEmpty(input.metricCode())
+                && input.committedQuantity() == null
+                && input.measuredQuantity() == null
+                && input.unitRate() == null
+                && isNullOrEmpty(input.currencyCode()));
+    }
+
+    private static boolean isNullOrEmpty(String value) {
+        return value == null || value.isEmpty();
     }
 
     private static TrueUpSummary buildTrueUpSummary(TrueUpSnapshotInput input) {

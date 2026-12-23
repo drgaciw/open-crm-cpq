@@ -1,5 +1,6 @@
 package com.opencrm.contract.documents.dryrun;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.controller.DocumentApplyController;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -43,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -157,6 +160,97 @@ class LifecycleDryRunServiceTest {
 
         assertThatThrownBy(() -> dryRunService.preview(TENANT_A, req))
                 .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo(LifecycleDryRunService.INVALID_DRY_RUN_REQUEST);
+                });
+    }
+
+    static Stream<TrueUpSnapshotInput> entirelyEmptyTrueUpBlocks() {
+        return Stream.of(
+                new TrueUpSnapshotInput(null, null, null, null, null),
+                new TrueUpSnapshotInput("", null, null, null, ""),
+                new TrueUpSnapshotInput("", null, null, null, null),
+                new TrueUpSnapshotInput(null, null, null, null, ""));
+    }
+
+    @ParameterizedTest
+    @MethodSource("entirelyEmptyTrueUpBlocks")
+    @DisplayName("TRUE_UP_SNAPSHOT with an entirely empty trueUp block is refused like a null block")
+    void previewTrueUpSnapshotRejectsEntirelyEmptyBlock(TrueUpSnapshotInput input) {
+        stubActiveSubscription();
+
+        assertTrueUpRequired(trueUpRequest(DryRunMode.TRUE_UP_SNAPSHOT, input));
+    }
+
+    @Test
+    @DisplayName("JSON trueUp {} binds to an all-null block and is refused")
+    void previewTrueUpSnapshotRejectsEmptyJsonObject() throws Exception {
+        stubActiveSubscription();
+        DryRunPreviewRequest req = new ObjectMapper().readValue("""
+                {"mode":"TRUE_UP_SNAPSHOT","contractId":"%s","subscriptionId":42,"trueUp":{}}
+                """.formatted(CONTRACT_ID), DryRunPreviewRequest.class);
+
+        assertThat(req.trueUp()).isEqualTo(new TrueUpSnapshotInput(null, null, null, null, null));
+        assertTrueUpRequired(req);
+    }
+
+    static Stream<TrueUpSnapshotInput> trueUpBlocksCarryingData() {
+        BigDecimal zero = BigDecimal.ZERO;
+        return Stream.of(
+                new TrueUpSnapshotInput(null, zero, zero, zero, null),
+                new TrueUpSnapshotInput("CORES", null, null, null, null),
+                new TrueUpSnapshotInput(null, zero, null, null, null),
+                new TrueUpSnapshotInput(null, null, zero, null, null),
+                new TrueUpSnapshotInput(null, null, null, zero, null),
+                new TrueUpSnapshotInput(null, null, null, null, "USD"),
+                // whitespace-only strings are unspecified by the owner rule: behaviour left as it was
+                new TrueUpSnapshotInput(" ", null, null, null, null),
+                new TrueUpSnapshotInput(null, null, null, null, " "));
+    }
+
+    @ParameterizedTest
+    @MethodSource("trueUpBlocksCarryingData")
+    @DisplayName("hold check: a trueUp block with any populated field, including an explicit zero, is accepted")
+    void previewTrueUpSnapshotAcceptsAnyPopulatedField(TrueUpSnapshotInput input) {
+        stubActiveSubscription();
+
+        DryRunPreviewResponse resp = dryRunService.preview(TENANT_A,
+                trueUpRequest(DryRunMode.TRUE_UP_SNAPSHOT, input));
+
+        assertThat(resp.applyOutcome()).isEqualTo(DryRunApplyOutcome.WOULD_APPLY);
+        assertThat(resp.trueUp()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("entirelyEmptyTrueUpBlocks")
+    @DisplayName("hold check: LIFECYCLE_CHANGE_PREVIEW ignores an entirely empty trueUp block")
+    void previewLifecycleChangeIgnoresEmptyTrueUpBlock(TrueUpSnapshotInput input) {
+        stubActiveSubscription();
+
+        DryRunPreviewResponse resp = dryRunService.preview(TENANT_A,
+                trueUpRequest(DryRunMode.LIFECYCLE_CHANGE_PREVIEW, input));
+
+        assertThat(resp.applyOutcome()).isEqualTo(DryRunApplyOutcome.WOULD_APPLY);
+        assertThat(resp.trueUp()).isNull();
+    }
+
+    private void stubActiveSubscription() {
+        ContractHeader contract = ContractHeader.builder().id(CONTRACT_ID).tenantId(TENANT_A).build();
+        Subscription sub = subscription(42L, TENANT_A, CONTRACT_ID, SubscriptionStatus.ACTIVE, 3L);
+        when(contracts.findByIdAndTenantId(CONTRACT_ID, TENANT_A)).thenReturn(Optional.of(contract));
+        when(subscriptions.findByIdAndTenantId(42L, TENANT_A)).thenReturn(Optional.of(sub));
+    }
+
+    private static DryRunPreviewRequest trueUpRequest(DryRunMode mode, TrueUpSnapshotInput input) {
+        return new DryRunPreviewRequest(mode, CONTRACT_ID, 42L, 3L, null, "trueup-v1", null, input);
+    }
+
+    private void assertTrueUpRequired(DryRunPreviewRequest req) {
+        assertThatThrownBy(() -> dryRunService.preview(TENANT_A, req))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("trueUp is required for TRUE_UP_SNAPSHOT")
                 .satisfies(ex -> {
                     BusinessException be = (BusinessException) ex;
                     assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
