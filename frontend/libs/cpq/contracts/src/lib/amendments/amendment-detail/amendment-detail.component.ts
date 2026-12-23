@@ -409,6 +409,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.submitAmendment(doc.id, doc.version, generateIdempotencyKey()),
+      'Submitted for review.',
     );
   }
 
@@ -420,6 +421,8 @@ export class AmendmentDetailComponent implements OnInit {
     this.approvalRefControl.markAsTouched();
     const ref = this.approvalRefControl.value.trim();
     if (!APPROVAL_REF_PATTERN.test(ref)) {
+      // A rejected approval must not sit next to an earlier step's success text.
+      this.notice.set('');
       this.actionError.set({
         status: 400,
         errorCode: 'VALIDATION_REJECTED',
@@ -451,6 +454,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.sendForSignature(doc.id, doc.version, generateIdempotencyKey()),
+      'Sent for signature.',
     );
   }
 
@@ -494,7 +498,7 @@ export class AmendmentDetailComponent implements OnInit {
 
   private runTransition(
     call: () => ReturnType<LifecycleAmendmentService['getAmendment']>,
-    successMessage = '',
+    successMessage: string,
   ): void {
     // The action button is disabled or removed by this transition; keep focus on the page.
     this.region().nativeElement.focus();

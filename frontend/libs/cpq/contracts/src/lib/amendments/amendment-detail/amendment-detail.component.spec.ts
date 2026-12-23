@@ -219,10 +219,14 @@ describe('AmendmentDetailComponent', () => {
     ['APPROVED', 'accept-amendment-btn', 'Amendment accepted.'],
     ['ACCEPTED', 'execute-amendment-btn', 'Amendment executed.'],
     ['DRAFT', 'withdraw-amendment-btn', 'Amendment withdrawn.'],
+    ['DRAFT', 'submit-amendment-btn', 'Submitted for review.'],
+    ['APPROVED', 'send-signature-btn', 'Sent for signature.'],
   ] as const)('announces success and keeps focus from %s via %s', async (status, id, message) => {
     await render(of(makeDoc({ status })));
     fixture.componentInstance.approvalRefControl.setValue('APR-1');
+    const region = live();
     clickFocused(button(id));
+    expect(live()).toBe(region);
     expect(live().getAttribute('role')).toBe('status');
     expect(live().textContent).toContain(message);
     expectFocusKept();
@@ -241,6 +245,41 @@ describe('AmendmentDetailComponent', () => {
     expect(button('accept-amendment-btn').hasAttribute('aria-describedby')).toBe(false);
     expectFocusKept();
   });
+
+  it('clears an earlier success notice when approval validation fails', async () => {
+    await render(of(makeDoc({ status: 'DRAFT' })));
+    button('submit-amendment-btn').click();
+    fixture.detectChanges();
+    button('record-approval-btn').click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="amendment-action-error"]')).toBeTruthy();
+    expect(live().textContent?.trim()).toBe('');
+  });
+
+  it.each([
+    ['DRAFT', 'submit-amendment-btn', 'submitAmendment'],
+    ['APPROVED', 'send-signature-btn', 'sendForSignature'],
+    ['IN_REVIEW', 'record-approval-btn', 'recordApproval'],
+    ['ACCEPTED', 'execute-amendment-btn', 'executeAmendment'],
+    ['DRAFT', 'withdraw-amendment-btn', 'withdrawAmendment'],
+  ] as const)(
+    'explains the disabled state and announces only the failure from %s via %s',
+    async (status, id, method) => {
+      await render(of(makeDoc({ status })));
+      const pending = new Subject<AmendmentViewDto>();
+      serviceMock[method].mockReturnValue(pending);
+      fixture.componentInstance.approvalRefControl.setValue('APR-1');
+      button(id).click();
+      fixture.detectChanges();
+      expect(button(id).disabled).toBe(true);
+      expect(button(id).getAttribute('aria-describedby')).toBe(live().id);
+      pending.error(new HttpErrorResponse({ status: 409 }));
+      fixture.detectChanges();
+      expect(el().querySelector('[data-testid="amendment-action-error"]')).toBeTruthy();
+      expect(live().textContent?.trim()).toBe('');
+      expect(fixture.componentInstance.amendment()?.status).toBe(status);
+    },
+  );
 
   it('announces loading in a status region', async () => {
     await render(new Subject<AmendmentViewDto>());
