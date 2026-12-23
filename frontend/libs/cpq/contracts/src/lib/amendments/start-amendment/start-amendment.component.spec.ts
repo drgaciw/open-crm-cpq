@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { StartAmendmentComponent } from './start-amendment.component';
 import { LifecycleAmendmentService } from '../lifecycle-amendment.service';
 import { AmendmentViewDto, CreateAmendmentRequest } from '../lifecycle-amendment.models';
@@ -245,5 +245,142 @@ describe('StartAmendmentComponent', () => {
 
     expect(createAmendment).not.toHaveBeenCalled();
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('sourceAcceptedLineUuid');
+  });
+
+  const q = (testId: string) => el().querySelector(`[data-testid="${testId}"]`) as HTMLElement;
+  const submitViaButton = () => {
+    const button = q('create-amendment-submit') as HTMLButtonElement;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+  };
+
+  describe('accessibility', () => {
+    beforeEach(() => document.body.replaceChildren());
+
+    async function renderAttached() {
+      await render();
+      document.body.appendChild(el());
+    }
+
+    const validLine = { targetSubscriptionId: SUB_ID, sourceAcceptedLineUuid: 'src-1' };
+
+    it('names every missing required field, marks and describes the inputs, and focuses the first', async () => {
+      await renderAttached();
+      fixture.componentInstance.form.controls.currency.setValue('');
+      submitViaButton();
+
+      const alert = q('start-amendment-error').textContent ?? '';
+      expect(alert).toContain('Currency');
+      expect(alert).toContain('Line 1 Target subscription ID (UUID)');
+      expect(alert).toContain('sourceAcceptedLineUuid');
+      for (const id of ['currency-input', 'line-subscription-0', 'line-source-uuid-0']) {
+        const input = q(id);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        const described = (input.getAttribute('aria-describedby') ?? '')
+          .split(' ')
+          .map((ref) => document.getElementById(ref)?.textContent ?? '')
+          .join(' ');
+        expect(described).toMatch(/required/i);
+      }
+      expect(document.activeElement).toBe(q('currency-input'));
+      expect(createAmendment).not.toHaveBeenCalled();
+    });
+
+    it('does not tell a negative-capable Delta qty to be 0 or more', async () => {
+      await renderAttached();
+      fixture.componentInstance.linesArray.at(0).patchValue({ ...validLine, deltaQty: 'abc' });
+      submitViaButton();
+
+      const described = (q('line-delta-qty-0').getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((ref) => document.getElementById(ref)?.textContent ?? '')
+        .join(' ');
+      expect(described).toContain('Enter a number with up to 4 decimals.');
+      expect(described).not.toContain('0 or more');
+    });
+
+    it('clears aria-invalid once an empty required field is filled', async () => {
+      await renderAttached();
+      fixture.componentInstance.form.controls.currency.setValue('');
+      submitViaButton();
+      expect(q('currency-input').getAttribute('aria-invalid')).toBe('true');
+
+      fixture.componentInstance.form.controls.currency.setValue('USD');
+      fixture.componentRef.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+      expect(q('currency-input').getAttribute('aria-invalid')).not.toBe('true');
+    });
+
+    it('flags effectiveTo before effectiveFrom on the field itself', async () => {
+      await renderAttached();
+      fixture.componentInstance.linesArray.at(0).patchValue({
+        ...validLine,
+        effectiveFrom: '2026-12-08',
+        effectiveTo: '2026-12-01',
+      });
+      submitViaButton();
+
+      expect(q('line-effective-to-0').getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(q('line-effective-to-0'));
+    });
+
+    it('announces the submitting state, keeps focus on the button and ignores a second submit', async () => {
+      await renderAttached();
+      createAmendment.mockReturnValue(new Subject());
+      fixture.componentInstance.linesArray.at(0).patchValue(validLine);
+      submitViaButton();
+
+      const button = q('create-amendment-submit') as HTMLButtonElement;
+      expect(q('submit-status').getAttribute('role')).toBe('status');
+      expect(q('submit-status').textContent).toContain('Creating amendment');
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.disabled).toBe(false);
+      expect(document.activeElement).toBe(button);
+      button.click();
+      expect(createAmendment).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows an API error as an alert and moves focus to it', async () => {
+      await renderAttached();
+      createAmendment.mockReturnValue(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 500,
+              error: { errorCode: 'SERVER_BROKE', message: 'Try again later' },
+            }),
+        ),
+      );
+      fixture.componentInstance.linesArray.at(0).patchValue(validLine);
+      submitViaButton();
+
+      const alert = q('start-amendment-error');
+      expect(alert.getAttribute('role')).toBe('alert');
+      expect(alert.textContent).toContain('SERVER_BROKE');
+      expect(document.activeElement).toBe(alert);
+      expect(q('submit-status').textContent?.trim()).toBe('');
+    });
+
+    it('keeps focus on the page after removing a line', async () => {
+      await renderAttached();
+      q('add-amendment-line-btn').click();
+      fixture.detectChanges();
+      const remove = q('remove-amendment-line-1');
+      remove.focus();
+      remove.click();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(q('add-amendment-line-btn'));
+    });
+
+    it('lets field subscripts grow so wrapped hints do not overlap the next row', async () => {
+      await render();
+      const fields = Array.from(el().querySelectorAll('.line-grid mat-form-field'));
+      expect(fields.length).toBeGreaterThan(0);
+      for (const field of fields) {
+        expect(field.querySelector('.mat-mdc-form-field-subscript-dynamic-size')).not.toBeNull();
+      }
+    });
   });
 });
