@@ -124,12 +124,14 @@ const ROW_ACTION_META: Record<
     <app-list-view object="asset" tone="warning" icon="inventory_2" [meta]="listMeta()">
       <app-page-header listViewHeader title="Assets" subtitle="Installed base: what customers own under their contracts" />
 
-      @if (lifecycleFeedback(); as feedback) {
-        <div class="status-banner" role="status" data-testid="asset-lifecycle-feedback">
-          <mat-icon aria-hidden="true">check_circle</mat-icon>
-          <span>{{ feedback }}</span>
-        </div>
-      }
+      <div role="status" data-testid="asset-lifecycle-status">
+        @if (lifecycleFeedback(); as feedback) {
+          <div class="status-banner" data-testid="asset-lifecycle-feedback">
+            <mat-icon aria-hidden="true">check_circle</mat-icon>
+            <span>{{ feedback }}</span>
+          </div>
+        }
+      </div>
 
       @if (lifecycleError(); as errMsg) {
         <div class="error-banner" role="alert" data-testid="asset-lifecycle-error">
@@ -139,10 +141,13 @@ const ROW_ACTION_META: Record<
       }
 
       <div #assetContent role="group" aria-label="Asset list" tabindex="-1">
-      @switch (state()) {
-        @case ('loading') {
-          <p class="note" role="status">Loading assets…</p>
+      <div role="status" data-testid="asset-load-status">
+        @if (state() === 'loading') {
+          <p class="note">Loading assets…</p>
         }
+      </div>
+      @switch (state()) {
+        @case ('loading') {}
         @case ('denied') {
           <div class="notice" role="status">
             <mat-icon aria-hidden="true">lock</mat-icon>
@@ -174,6 +179,9 @@ const ROW_ACTION_META: Record<
               <p class="helper-note" id="asset-amendments-reason">
                 Amendments require a linked CAM contract header UUID.
               </p>
+            }
+            @for (reason of rowActionReasons(); track reason.id) {
+              <p class="helper-note" [id]="reason.id">{{ reason.text }}</p>
             }
             <app-data-table
               [columns]="columns"
@@ -233,6 +241,7 @@ const ROW_ACTION_META: Record<
                     data-testid="asset-action-activate"
                     [attr.aria-label]="'Activate subscription for ' + row.productRef"
                     [disabled]="!canRunAction(row, 'activate')"
+                    [attr.aria-describedby]="reasonId(row, 'activate')"
                     [title]="actionTooltip(row, 'activate')"
                     (click)="requestLifecycleAction(row, 'activate')"
                   >
@@ -244,6 +253,7 @@ const ROW_ACTION_META: Record<
                     data-testid="asset-action-suspend"
                     [attr.aria-label]="'Suspend subscription for ' + row.productRef"
                     [disabled]="!canRunAction(row, 'suspend')"
+                    [attr.aria-describedby]="reasonId(row, 'suspend')"
                     [title]="actionTooltip(row, 'suspend')"
                     (click)="requestLifecycleAction(row, 'suspend')"
                   >
@@ -256,6 +266,7 @@ const ROW_ACTION_META: Record<
                     data-testid="asset-action-cancel"
                     [attr.aria-label]="'Terminate subscription for ' + row.productRef"
                     [disabled]="!canRunAction(row, 'cancel')"
+                    [attr.aria-describedby]="reasonId(row, 'cancel')"
                     [title]="actionTooltip(row, 'cancel')"
                     (click)="requestLifecycleAction(row, 'cancel')"
                   >
@@ -361,6 +372,20 @@ export class AssetListComponent implements OnInit {
 
   readonly hasUnlinkedRow = computed(() => this.rows().some((row) => !row.contractId));
 
+  /** Visible reasons referenced by disabled row actions, each rendered once. */
+  readonly rowActionReasons = computed(() => {
+    const reasons = new Map<string, string>();
+    for (const row of this.rows()) {
+      for (const action of ['activate', 'suspend', 'cancel'] as const) {
+        const id = this.reasonId(row, action);
+        if (id) {
+          reasons.set(id, this.actionTooltip(row, action));
+        }
+      }
+    }
+    return Array.from(reasons, ([id, text]) => ({ id, text }));
+  });
+
   ngOnInit(): void {
     this.load();
   }
@@ -440,7 +465,24 @@ export class AssetListComponent implements OnInit {
     return subStatus === 'PENDING' || subStatus === 'ACTIVE' || subStatus === 'SUSPENDED';
   }
 
+  /** Id of the note explaining why the action is disabled; null exactly when it is enabled. */
+  reasonId(row: AssetRow, action: SubscriptionLifecycleAction): string | null {
+    if (this.canRunAction(row, action)) {
+      return null;
+    }
+    if (this.pendingRowAction() !== null) {
+      return 'asset-reason-busy';
+    }
+    if (row.subscriptionId === null) {
+      return 'asset-reason-unlinked';
+    }
+    return row.subscriptionStatus === null ? 'asset-reason-unknown' : `asset-reason-${action}`;
+  }
+
   actionTooltip(row: AssetRow, action: SubscriptionLifecycleAction): string {
+    if (this.pendingRowAction() !== null) {
+      return 'A subscription change is in progress.';
+    }
     if (row.subscriptionId === null) {
       return 'No linked subscription; per-asset lifecycle writes await DRG-903.';
     }
@@ -457,9 +499,9 @@ export class AssetListComponent implements OnInit {
         ? 'Suspend linked subscription (per-asset suspend awaits DRG-903)'
         : 'Only ACTIVE subscriptions can be suspended (per-asset suspend awaits DRG-903).';
     }
-    return row.subscriptionStatus === 'CANCELLED' || row.subscriptionStatus === 'EXPIRED'
-      ? 'Subscription is already terminated or expired.'
-      : 'Cancel and terminate linked subscription';
+    return this.canRunAction(row, 'cancel')
+      ? 'Cancel and terminate linked subscription'
+      : 'Only PENDING, ACTIVE or SUSPENDED subscriptions can be terminated.';
   }
 
   requestLifecycleAction(row: AssetRow, action: SubscriptionLifecycleAction): void {

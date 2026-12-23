@@ -95,6 +95,12 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
   imports: [MatButtonModule, MatIconModule, PageHeaderComponent, AssetHistoryDrawerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div #contractContent role="group" aria-label="Contract" tabindex="-1">
+    <div role="status" data-testid="contract-load-status">
+      @if (!contract() && !error()) {
+        <p class="loading">Loading contract…</p>
+      }
+    </div>
     @if (contract(); as c) {
       <app-page-header [title]="c.subscriptionNumber ?? 'Contract ' + c.id" subtitle="Contract">
         <div
@@ -113,6 +119,7 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
             data-testid="contract-action-activate"
             aria-label="Activate subscription"
             [disabled]="!canActivate()"
+            [attr.aria-describedby]="canActivate() ? null : 'contract-activate-reason-text'"
             (click)="requestLifecycleAction('activate')"
           >
             <mat-icon aria-hidden="true">play_arrow</mat-icon>
@@ -125,6 +132,7 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
             aria-label="Suspend subscription"
             title="Suspends this subscription (per-asset suspend awaits DRG-903)"
             [disabled]="!canSuspend()"
+            [attr.aria-describedby]="canSuspend() ? null : 'contract-suspend-reason-text'"
             (click)="requestLifecycleAction('suspend')"
           >
             <mat-icon aria-hidden="true">pause</mat-icon>
@@ -137,6 +145,7 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
             data-testid="contract-action-cancel"
             aria-label="Terminate subscription"
             [disabled]="!canCancel()"
+            [attr.aria-describedby]="canCancel() ? null : 'contract-cancel-reason-text'"
             (click)="requestLifecycleAction('cancel')"
           >
             <mat-icon aria-hidden="true">cancel</mat-icon>
@@ -161,12 +170,20 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
         </div>
       </app-page-header>
 
-      @if (lifecycleFeedback(); as feedback) {
-        <div class="status-banner" role="status" data-testid="lifecycle-feedback">
-          <mat-icon aria-hidden="true">check_circle</mat-icon>
-          <span>{{ feedback }}</span>
-        </div>
+      @for (reason of actionReasons(); track reason.action) {
+        <p class="action-reason">
+          {{ reason.label }}: <span [id]="'contract-' + reason.action + '-reason-text'">{{ reason.text }}</span>
+        </p>
       }
+
+      <div role="status" data-testid="lifecycle-status">
+        @if (lifecycleFeedback(); as feedback) {
+          <div class="status-banner" data-testid="lifecycle-feedback">
+            <mat-icon aria-hidden="true">check_circle</mat-icon>
+            <span>{{ feedback }}</span>
+          </div>
+        }
+      </div>
 
       @if (lifecycleError(); as errMessage) {
         <div class="error-banner" role="alert" data-testid="lifecycle-error">
@@ -199,13 +216,16 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
 
       <section class="card" aria-labelledby="assets-heading">
         <h2 #assetsHeading id="assets-heading" tabindex="-1">Assets</h2>
+        <div role="status" data-testid="assets-status">
+          @if (assetState() === 'loading') {
+            <p>Loading assets…</p>
+          } @else if (assetState() === 'denied') {
+            <p>Viewing assets requires the InstalledBase.Read role.</p>
+          }
+        </div>
         @switch (assetState()) {
-          @case ('loading') {
-            <p role="status">Loading assets…</p>
-          }
-          @case ('denied') {
-            <p role="status">Viewing assets requires the InstalledBase.Read role.</p>
-          }
+          @case ('loading') {}
+          @case ('denied') {}
           @case ('failed') {
             <div class="assets-failed">
               <span role="alert">Assets could not be loaded.</span>
@@ -263,11 +283,11 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
       <div class="error-banner" role="alert">
         <mat-icon aria-hidden="true">error_outline</mat-icon>
         <span>{{ message }}</span>
+        <button mat-button type="button" (click)="retryContract()">Retry</button>
         <button mat-button type="button" (click)="back()">Back to contracts</button>
       </div>
-    } @else {
-      <p class="loading" role="status">Loading contract…</p>
     }
+    </div>
   `,
   styles: [
     `
@@ -338,6 +358,11 @@ const LIFECYCLE_ACTION_META: Record<SubscriptionLifecycleAction, LifecycleAction
       .loading {
         margin: 32px;
       }
+      .action-reason {
+        margin: 0 32px 8px;
+        font-size: 12px;
+        color: var(--mat-sys-on-surface-variant, #555);
+      }
       .amendment-notice {
         margin: 0 32px 16px;
         padding: 10px 16px;
@@ -358,6 +383,7 @@ export class ContractDetailComponent implements OnInit {
 
   // Focus targets that outlive the controls which disable or remove themselves.
   private readonly headerActions = viewChild<ElementRef<HTMLElement>>('headerActions');
+  private readonly contractContent = viewChild<ElementRef<HTMLElement>>('contractContent');
   private readonly assetsHeading = viewChild<ElementRef<HTMLElement>>('assetsHeading');
 
   readonly contract = signal<SubscriptionWithContractHeader | null>(null);
@@ -390,6 +416,26 @@ export class ContractDetailComponent implements OnInit {
     );
   });
 
+  /** One visible reason per disabled lifecycle action; mirrors the can* rules above. */
+  readonly actionReasons = computed(() =>
+    [
+      { action: 'activate', label: 'Activate', enabled: this.canActivate(), rule: 'Only PENDING subscriptions can be activated.' },
+      { action: 'suspend', label: 'Suspend', enabled: this.canSuspend(), rule: 'Only ACTIVE subscriptions can be suspended.' },
+      {
+        action: 'cancel',
+        label: 'Terminate',
+        enabled: this.canCancel(),
+        rule: 'Only PENDING, ACTIVE or SUSPENDED subscriptions can be terminated.',
+      },
+    ]
+      .filter((a) => !a.enabled)
+      .map(({ action, label, rule }) => ({
+        action,
+        label,
+        text: this.pendingAction() === null ? rule : 'A subscription change is in progress.',
+      })),
+  );
+
   readonly terms = computed(() => {
     const c = this.contract();
     if (!c) {
@@ -414,6 +460,16 @@ export class ContractDetailComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  retryContract(): void {
+    this.contractContent()?.nativeElement.focus();
+    this.load();
+  }
+
+  private load(): void {
+    this.error.set(null);
     const id = Number(this.route.snapshot.paramMap.get('id'));
     this.service.get(id).subscribe({
       next: (c) => this.contract.set(c),
