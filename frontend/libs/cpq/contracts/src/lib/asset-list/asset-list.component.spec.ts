@@ -117,11 +117,10 @@ describe('AssetListComponent', () => {
     expect(btn.disabled).toBe(false);
     expect(btn.getAttribute('aria-label')).toContain('ANALYTICS-PRO');
     btn.click();
-    expect(navigate).toHaveBeenCalledWith([
-      '/contracts',
-      '22222222-2222-4222-8222-222222222222',
-      'amendments',
-    ]);
+    expect(navigate).toHaveBeenCalledWith(
+      ['/contracts', '22222222-2222-4222-8222-222222222222', 'amendments'],
+      { queryParams: { subscriptionId: 7 } },
+    );
   });
 
   it('disables Amendments when the linked subscription has no CAM contractId UUID', async () => {

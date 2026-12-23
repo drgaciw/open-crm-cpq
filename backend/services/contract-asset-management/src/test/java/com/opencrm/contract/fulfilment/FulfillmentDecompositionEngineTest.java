@@ -68,6 +68,18 @@ class FulfillmentDecompositionEngineTest {
     }
 
     @Test
+    @DisplayName("hold check: SUSPEND and RESUME stay a single MODIFY, with no dedicated split")
+    void holdSuspendAndResumeStaySingleModify() {
+        for (ActionCode action : List.of(ActionCode.SUSPEND, ActionCode.RESUME)) {
+            List<PlannedFulfillmentOperation> planned = engine.decompose(List.of(
+                    new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, action, null, null, EFF, null, true)));
+            assertThat(planned).hasSize(1);
+            assertThat(planned.getFirst().operation()).isEqualTo(FulfillmentOperation.MODIFY);
+            assertThat(planned.getFirst().status()).isEqualTo(FulfillmentRequestStatus.PENDING);
+        }
+    }
+
+    @Test
     @DisplayName("RENEW matrix: SUBSCRIPTION noOp (EXTEND reserved), TERM_LICENSE REGENERATE non-compensatable, MAINTENANCE MODIFY, PERPETUAL BLOCKED")
     void renewMatrixByLicenseModel() {
         // SUBSCRIPTION -> noOp with EXTEND reserved & unemitted (OQ1)
@@ -129,6 +141,53 @@ class FulfillmentDecompositionEngineTest {
         assertThat(twoStep.get(1).status()).isEqualTo(FulfillmentRequestStatus.SCHEDULED);
         assertThat(twoStep.get(1).notBefore()).isEqualTo(EFF);
         assertThat(twoStep.get(1).requiresReplacementEvidence()).isTrue();
+    }
+
+    @Test
+    @DisplayName("DRG-578 OQ3/OQ9: SKU-replacement DOWNGRADE does not schedule REVOKE before a later entitlementEndDate")
+    void skuReplacementDowngradeWaitsForEntitlementEndDate() {
+        List<PlannedFulfillmentOperation> steps = engine.decompose(List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, ENT_END, true)));
+
+        assertThat(steps).extracting(PlannedFulfillmentOperation::operation)
+                .containsExactly(FulfillmentOperation.PROVISION, FulfillmentOperation.REVOKE);
+        assertThat(steps).extracting(PlannedFulfillmentOperation::dependencyOrder).containsExactly(1, 2);
+        assertThat(steps).extracting(PlannedFulfillmentOperation::requiresReplacementEvidence).containsExactly(false, true);
+        assertThat(steps.get(1).status()).isEqualTo(FulfillmentRequestStatus.SCHEDULED);
+        assertThat(steps.get(1).compensatable()).isFalse();
+        assertThat(steps.get(0).notBefore()).isNull();
+        assertThat(steps.get(1).notBefore()).isEqualTo(ENT_END);
+    }
+
+    @Test
+    @DisplayName("DRG-578 OQ3: SKU-replacement DOWNGRADE without entitlementEndDate falls back to effectiveDate")
+    void skuReplacementDowngradeWithoutEndDateFallsBackToEffectiveDate() {
+        List<PlannedFulfillmentOperation> steps = engine.decompose(List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, null, true)));
+
+        assertThat(steps).extracting(PlannedFulfillmentOperation::dependencyOrder).containsExactly(1, 2);
+        assertThat(steps).extracting(PlannedFulfillmentOperation::requiresReplacementEvidence).containsExactly(false, true);
+        assertThat(steps.get(1).notBefore()).isEqualTo(EFF);
+    }
+
+    @Test
+    @DisplayName("DRG-578 OQ9: persisted SKU-replacement DOWNGRADE REVOKE row carries entitlementEndDate as notBefore")
+    void persistedSkuReplacementDowngradeRevokeCarriesEntitlementEndDate() {
+        AmendmentDocumentRepository docRepo = mock(AmendmentDocumentRepository.class);
+        FulfillmentRequestRepository reqRepo = mock(FulfillmentRequestRepository.class);
+        FulfillmentDecompositionService service = new FulfillmentDecompositionService(docRepo, reqRepo, engine);
+        AmendmentDocument doc = AmendmentDocument.builder().id(DOC_ID).tenantId(TENANT_A).deleted(false).build();
+        when(docRepo.findById(DOC_ID)).thenReturn(Optional.of(doc));
+        when(reqRepo.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DecomposeFulfillmentResponse response = service.decomposeAndPersist(TENANT_A, "rep-1",
+                new DecomposeFulfillmentRequest(DOC_ID, List.of(new DecomposeUnitInput(
+                        1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, ENT_END, true))));
+
+        assertThat(response.persistedRequests())
+                .filteredOn(row -> row.operation() == FulfillmentOperation.REVOKE)
+                .singleElement()
+                .satisfies(row -> assertThat(row.notBefore()).isEqualTo(ENT_END));
     }
 
     @Test

@@ -6,8 +6,13 @@
  *   --mode=mock  ("MOCKED_TRANSPORT_PROOF") — deterministic Playwright page.route interception
  *                against an isolated local Angular dev server (never hits real backend services).
  *   --mode=live  ("LIVE_SERVICE_PROOF")     — zero page.route mocks; probes real gateway
- *                endpoints (/api/v1/subscriptions, /api/v1/contracts/7/amendments) and fails
- *                closed (non-zero exit) on 502/503/504/401/403/500/network error/empty fallback.
+ *                endpoints (/api/v1/subscriptions, /api/v1/subscriptions/{id},
+ *                /api/v1/contracts/{contractHeaderUuid}/amendments) using ids read from the live
+ *                responses only, and fails closed (non-zero exit) on
+ *                502/503/504/401/403/500/network error/empty fallback/no linked contract header.
+ *
+ * Two different ids: subscription routes take the numeric subscription id; amendment routes take
+ * the CAM contract header UUID (SubscriptionDto.contractId).
  *
  * Usage:
  *   node frontend/e2e/uat-drg-537-amendments.mjs --mode=mock --port=4218
@@ -25,6 +30,15 @@ const PROOF_MODES = {
 
 const ACTION_TIMEOUT_MS = Number(process.env.UAT_DRG537_TIMEOUT_MS) || 15000;
 
+// Same shape check as contract-detail.component.ts.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Mock-mode fixtures only. --mode=live must never read these.
+// Three distinct ids, so that using one where another belongs fails a journey.
+const MOCK_SUBSCRIPTION_ID = 7;
+const MOCK_SUBSCRIPTION_UUID = '11111111-1111-4111-8111-111111111111';
+const MOCK_CONTRACT_HEADER_UUID = 'c7a11ead-0000-4000-8000-000000000007';
+
 function printHelp() {
   console.log(`DRG-537 Amend-First Contract Amendments Playwright Acceptance Harness
 
@@ -34,21 +48,21 @@ Usage:
 Options:
   --mode=mock|live      Execution mode (default: mock)
                         mock -> MOCKED_TRANSPORT_PROOF (Playwright page.route mocks,
-                                seeds XSRF-TOKEN cookie, runs A1..A5)
-                        live -> LIVE_SERVICE_PROOF (zero mocks; probes
-                                /api/v1/subscriptions?page=0&size=1 and
-                                /api/v1/contracts/7/amendments; fails closed on
-                                502/503/504/401/403/500/network error/empty fallback)
+                                seeds XSRF-TOKEN cookie, runs A1..A6)
+                        live -> LIVE_SERVICE_PROOF (zero mocks; probes the subscription list,
+                                one linked subscription and its contract header's amendments;
+                                fails closed on 502/503/504/401/403/500/network error/
+                                empty fallback/no linked contract header)
   --base-url=<url>      Target Angular app URL (default: UAT_BASE_URL or ${BASE})
   --port=<n>            Shorthand for http://127.0.0.1:<n> when --base-url is omitted
   -h, --help            Print this help message and exit 0
 
 Mock-Mode Journeys (DRG-537 / DEC-018):
-  A1  Contract Detail (/contracts/7) -> click open-contract-amendments -> /contracts/7/amendments
+  A1  Contract Detail (/contracts/7) -> open-contract-amendments -> /contracts/{headerUuid}/amendments
       renders DataTableComponent with rows + start-amendment-btn
   A2  Empty state ("No amendment documents", 0 invented rows) + HTTP 503 alert banner
       ([data-testid="amendment-list-error"][role="alert"]) + Retry recovery
-  A3  Start Amendment (/contracts/7/amendments/new): readonly intent="AMEND", notice mentions
+  A3  Start Amendment (/contracts/{headerUuid}/amendments/new): readonly intent="AMEND", notice mentions
       "Opportunities", signature-policy-select defaults to CLICK_THROUGH with ONLY CLICK_THROUGH
       and NOT_REQUIRED (zero WET/E_SIGN), multi-line UPDATE + ADD submit with Idempotency-Key
   A4  Amendment Detail workflow: first Submit returns 409 LEGAL_REVIEW_REQUIRED (stays DRAFT,
@@ -56,6 +70,7 @@ Mock-Mode Journeys (DRG-537 / DEC-018):
       Accept -> ACCEPTED -> Execute -> EXECUTED (terminal; withdraw-amendment-btn absent),
       verifying fresh Idempotency-Key & current version on every mutation
   A5  Withdraw flow on an open amendment -> WITHDRAWN (terminal; withdraw-amendment-btn absent)
+  A6  Missing / non-UUID contract link: Amendments stays disabled, no amendment request is sent
 `);
 }
 
@@ -158,8 +173,9 @@ async function installMockGateway(page, baseUrl) {
   ]);
 
   const subscription7 = {
-    id: 7,
-    uuid: '11111111-1111-4111-8111-111111111111',
+    id: MOCK_SUBSCRIPTION_ID,
+    uuid: MOCK_SUBSCRIPTION_UUID,
+    contractId: MOCK_CONTRACT_HEADER_UUID,
     subscriptionNumber: 'SUB-2026-0007',
     customerId: 'ACME-CORP',
     quoteId: 'Q-2026-0101',
@@ -174,12 +190,20 @@ async function installMockGateway(page, baseUrl) {
     erpSyncStatus: 'SYNCED',
   };
 
+  // Negative fixtures (A6). CAM serializes a null contractId by omitting the field.
+  const { contractId: _linked, ...unlinked } = subscription7;
+  const subscriptions = new Map([
+    [String(MOCK_SUBSCRIPTION_ID), subscription7],
+    ['8', { ...unlinked, id: 8, subscriptionNumber: 'SUB-2026-0008' }],
+    ['9', { ...unlinked, id: 9, subscriptionNumber: 'SUB-2026-0009', contractId: '9' }],
+  ]);
+
   const seededAmendments = new Map([
     [
       'amd-seeded-001',
       {
         id: 'amd-seeded-001',
-        contractId: '7',
+        contractId: MOCK_CONTRACT_HEADER_UUID,
         provisionalNumber: 'SUB-2026-0007-P001',
         amendmentSeq: 1,
         amendmentNumber: 'SUB-2026-0007-A001',
@@ -232,7 +256,7 @@ async function installMockGateway(page, baseUrl) {
       'amd-open-withdraw',
       {
         id: 'amd-open-withdraw',
-        contractId: '7',
+        contractId: MOCK_CONTRACT_HEADER_UUID,
         provisionalNumber: 'SUB-2026-0007-P099',
         amendmentSeq: null,
         amendmentNumber: null,
@@ -285,7 +309,18 @@ async function installMockGateway(page, baseUrl) {
 
   let nextCreatedSeq = 2;
 
+  // Every API request the app makes, recorded independently of the route handlers.
+  const requests = [];
+  page.on('request', (req) => {
+    const url = new URL(req.url());
+    if (url.pathname.startsWith('/api/')) {
+      requests.push({ method: req.method(), pathname: url.pathname, search: url.search });
+    }
+  });
+
   const state = {
+    requests,
+    rejected: [],
     listMode: 'normal', // 'normal' | 'empty' | 'fail503Once'
     failNextSubmitWith409LegalReview: false,
     ledger: {
@@ -323,11 +358,28 @@ async function installMockGateway(page, baseUrl) {
       });
     }
 
-    if (pathname === '/api/v1/subscriptions/7' && method === 'GET') {
-      return json(cloneJson(subscription7));
+    // A wrong id must fail the run, not fall through to the generic success below.
+    const reject = (status, errorCode) => {
+      state.rejected.push({ method, pathname, search: url.search, status });
+      return json({ success: false, errorCode, message: `Mock rejected ${method} ${pathname}` }, status);
+    };
+
+    if (pathname.startsWith('/api/v1/subscriptions/') && method === 'GET') {
+      const sub = subscriptions.get(pathname.slice('/api/v1/subscriptions/'.length));
+      // Real CAM wire shape: ApiResponse envelope, unwrapped by apiResponseInterceptor.
+      return sub
+        ? json({ success: true, data: cloneJson(sub), timestamp: '2026-06-01T00:00:00Z' })
+        : reject(404, 'RESOURCE_NOT_FOUND');
     }
 
     if (pathname === '/api/v1/assets' && method === 'GET') {
+      const subscriptionId = url.searchParams.get('subscriptionId');
+      if (!subscriptions.has(subscriptionId)) {
+        return reject(404, 'RESOURCE_NOT_FOUND');
+      }
+      if (subscriptionId !== String(MOCK_SUBSCRIPTION_ID)) {
+        return json([]);
+      }
       return json([
         {
           id: 901,
@@ -341,6 +393,16 @@ async function installMockGateway(page, baseUrl) {
     }
 
     const listOrCreateMatch = pathname.match(/^\/api\/v1\/contracts\/([^/]+)\/amendments$/);
+    if (listOrCreateMatch) {
+      const requested = decodeURIComponent(listOrCreateMatch[1]);
+      // AmendmentController binds @PathVariable UUID contractId.
+      if (!UUID_PATTERN.test(requested)) {
+        return reject(400, 'VALIDATION_REJECTED');
+      }
+      if (requested !== MOCK_CONTRACT_HEADER_UUID) {
+        return reject(404, 'RESOURCE_NOT_FOUND');
+      }
+    }
     if (listOrCreateMatch && method === 'GET') {
       const contractId = decodeURIComponent(listOrCreateMatch[1]);
       if (state.listMode === 'fail503Once') {
@@ -542,6 +604,7 @@ async function runMockJourneys(baseUrl) {
   });
 
   const mockState = await installMockGateway(page, baseUrl);
+  const amendmentsPath = `/contracts/${MOCK_CONTRACT_HEADER_UUID}/amendments`;
   const journeys = [];
   let createdAmendmentId = null;
 
@@ -563,33 +626,50 @@ async function runMockJourneys(baseUrl) {
 
   try {
     // A1: Contract Detail -> Amendments List
-    await runJourney('A1', 'Contract Detail -> Amendments List (/contracts/7 -> /contracts/7/amendments)', async () => {
+    await runJourney('A1', 'Contract Detail -> Amendments List (/contracts/7 -> /contracts/{headerUuid}/amendments)', async () => {
       await page.goto(`${baseUrl}/contracts/7`, { waitUntil: 'domcontentloaded' });
       const openBtn = page.locator('[data-testid="open-contract-amendments"]');
       await openBtn.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
       await openBtn.click();
 
-      await page.waitForURL(/\/contracts\/7\/amendments$/, { timeout: ACTION_TIMEOUT_MS });
+      await page.waitForURL((url) => url.pathname === `${amendmentsPath}`, { timeout: ACTION_TIMEOUT_MS });
       const table = page.locator('[data-testid="data-table"]');
       await table.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
       await table.getByText('SUB-2026-0007-P001').waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
 
       const startBtn = page.locator('[data-testid="start-amendment-btn"]');
       await startBtn.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
-      return { url: page.url(), seededRowVisible: true, startButtonVisible: true };
+      const seen = mockState.requests.map((r) => `${r.method} ${r.pathname}${r.search}`);
+      const subscriptionGet = `GET /api/v1/subscriptions/${MOCK_SUBSCRIPTION_ID}`;
+      const assetsGet = `GET /api/v1/assets?subscriptionId=${MOCK_SUBSCRIPTION_ID}`;
+      assertCondition(seen.includes(subscriptionGet), `Missing ${subscriptionGet}: ${JSON.stringify(seen)}`);
+      assertCondition(seen.includes(assetsGet), `Missing ${assetsGet}: ${JSON.stringify(seen)}`);
+      const listPaths = mockState.requests
+        .filter((r) => r.method === 'GET' && r.pathname.startsWith('/api/v1/contracts/'))
+        .map((r) => r.pathname);
+      assertCondition(
+        listPaths.length > 0 && listPaths.every((p) => p === `/api/v1${amendmentsPath}`),
+        `Amendment list must use the contract header UUID, got ${JSON.stringify(listPaths)}`
+      );
+      return {
+        url: page.url(),
+        seededRowVisible: true,
+        startButtonVisible: true,
+        requests: [subscriptionGet, assetsGet, `GET ${listPaths[0]}`],
+      };
     });
 
     // A2: Empty State & HTTP 503 Alert + Retry Recovery
     await runJourney('A2', 'Empty State ("No amendment documents") & HTTP 503 Alert + Retry Recovery', async () => {
       mockState.listMode = 'empty';
-      await page.goto(`${baseUrl}/contracts/7/amendments`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${baseUrl}${amendmentsPath}`, { waitUntil: 'domcontentloaded' });
       await page.getByText('No amendment documents').waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
       const emptyTableCount = await page.locator('[data-testid="data-table"]').count();
       assertCondition(emptyTableCount === 0, `Expected 0 tables in empty state, got ${emptyTableCount}`);
 
       mockState.listMode = 'fail503Once';
       allow503ConsoleError = true;
-      await page.goto(`${baseUrl}/contracts/7/amendments`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${baseUrl}${amendmentsPath}`, { waitUntil: 'domcontentloaded' });
       const errBanner = page.locator('[data-testid="amendment-list-error"][role="alert"]');
       await errBanner.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
       const errText = ((await errBanner.textContent()) || '').trim();
@@ -608,7 +688,7 @@ async function runMockJourneys(baseUrl) {
     // A3: Start Amendment (AMEND / CLICK_THROUGH / No WET or E_SIGN / Multi-Line UPDATE + ADD)
     await runJourney('A3', 'Start Amendment (AMEND, CLICK_THROUGH, No WET/E_SIGN, Multi-Line UPDATE + ADD)', async () => {
       await page.locator('[data-testid="start-amendment-btn"]').click();
-      await page.waitForURL(/\/contracts\/7\/amendments\/new$/, { timeout: ACTION_TIMEOUT_MS });
+      await page.waitForURL((url) => url.pathname === `${amendmentsPath}/new`, { timeout: ACTION_TIMEOUT_MS });
 
       const intentInput = page.locator('[data-testid="amendment-intent-input"]');
       await intentInput.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
@@ -643,7 +723,7 @@ async function runMockJourneys(baseUrl) {
       await page.getByRole('option', { name: /Click-through/i }).click();
 
       // Fill Line 0 (UPDATE)
-      await page.locator('[data-testid="line-subscription-0"]').fill('11111111-1111-4111-8111-111111111111');
+      await page.locator('[data-testid="line-subscription-0"]').fill(MOCK_SUBSCRIPTION_UUID);
       await page.locator('[data-testid="line-source-uuid-0"]').fill('22222222-2222-4222-8222-222222222222');
       await page.locator('[data-testid="line-start-qty-0"]').fill('10');
       await page.locator('[data-testid="line-delta-qty-0"]').fill('5');
@@ -655,17 +735,30 @@ async function runMockJourneys(baseUrl) {
       const line1Action = ((await page.locator('[data-testid="line-action-1"]').textContent()) || '').trim();
       assertCondition(line1Action.includes('ADD'), `Expected line-action-1 to default to ADD, got "${line1Action}"`);
 
-      await page.locator('[data-testid="line-subscription-1"]').fill('11111111-1111-4111-8111-111111111111');
+      await page.locator('[data-testid="line-subscription-1"]').fill(MOCK_SUBSCRIPTION_UUID);
       await page.locator('[data-testid="line-start-qty-1"]').fill('0');
       await page.locator('[data-testid="line-delta-qty-1"]').fill('2');
       await page.locator('[data-testid="line-end-qty-1"]').fill('2');
 
       await page.locator('[data-testid="create-amendment-submit"]').click();
-      await page.waitForURL(/\/contracts\/7\/amendments\/amd-created-\d+$/, { timeout: ACTION_TIMEOUT_MS });
+      await page.waitForURL(
+        (url) =>
+          url.pathname.startsWith(`${amendmentsPath}/`) &&
+          /^amd-created-\d+$/.test(url.pathname.slice(amendmentsPath.length + 1)),
+        { timeout: ACTION_TIMEOUT_MS }
+      );
 
       assertCondition(mockState.ledger.createCalls.length === 1, `Expected 1 POST create call, got ${mockState.ledger.createCalls.length}`);
       const call = mockState.ledger.createCalls[0];
       assertCondition(call.idempotencyKey.length > 0, 'Expected non-empty Idempotency-Key header on create');
+      assertCondition(
+        call.contractId === MOCK_CONTRACT_HEADER_UUID,
+        `Create must POST to the contract header UUID, got "${call.contractId}"`
+      );
+      assertCondition(
+        call.payload.lines.every((l) => l.targetSubscriptionId === MOCK_SUBSCRIPTION_UUID),
+        `Lines must target the subscription UUID, got ${JSON.stringify(call.payload.lines.map((l) => l.targetSubscriptionId))}`
+      );
       assertCondition(call.payload.intent === 'AMEND', `Expected payload.intent="AMEND", got "${call.payload.intent}"`);
       assertCondition(call.payload.signaturePolicy === 'CLICK_THROUGH', `Expected CLICK_THROUGH, got "${call.payload.signaturePolicy}"`);
       assertCondition(
@@ -679,6 +772,7 @@ async function runMockJourneys(baseUrl) {
       createdAmendmentId = page.url().split('/').pop();
       return {
         createdAmendmentId,
+        createContractId: call.contractId,
         idempotencyKey: call.idempotencyKey,
         signatureOptions: optionTexts,
         lineActions: call.payload.lines.map((l) => l.action),
@@ -765,7 +859,7 @@ async function runMockJourneys(baseUrl) {
 
     // A5: Withdraw Flow
     await runJourney('A5', 'Withdraw Open Amendment -> WITHDRAWN (Terminal)', async () => {
-      await page.goto(`${baseUrl}/contracts/7/amendments/amd-open-withdraw`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${baseUrl}${amendmentsPath}/amd-open-withdraw`, { waitUntil: 'domcontentloaded' });
       const withdrawBtn = page.locator('[data-testid="withdraw-amendment-btn"]');
       await withdrawBtn.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
       await withdrawBtn.click();
@@ -786,13 +880,91 @@ async function runMockJourneys(baseUrl) {
         version: mockState.ledger.withdrawCalls[0].version,
       };
     });
+
+    // A6: Negative - no usable contract header link
+    await runJourney('A6', 'Missing / non-UUID contract link keeps Amendments disabled, no amendment request', async () => {
+      const cases = [];
+      for (const [id, link] of [[8, 'missing'], [9, 'non-UUID']]) {
+        const marker = mockState.requests.length;
+        await page.goto(`${baseUrl}/contracts/${id}`, { waitUntil: 'domcontentloaded' });
+        const openBtn = page.locator('[data-testid="open-contract-amendments"]');
+        await openBtn.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
+        await page.getByText('No assets yet').waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
+        await page
+          .locator('[data-testid="amendment-contract-id-missing"]')
+          .waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
+        assertCondition(await openBtn.isDisabled(), `Amendments must be disabled for a ${link} link`);
+        await openBtn.click({ force: true });
+        await page.waitForTimeout(500);
+        const pathname = new URL(page.url()).pathname;
+        assertCondition(pathname === `/contracts/${id}`, `Expected to stay on /contracts/${id}, got ${pathname}`);
+        const sent = mockState.requests.slice(marker).filter((r) => r.pathname.includes('/amendments'));
+        assertCondition(sent.length === 0, `Expected 0 amendment requests, got ${JSON.stringify(sent)}`);
+        cases.push({ subscriptionId: id, link, disabled: true, amendmentRequests: sent.length });
+      }
+      return { cases };
+    });
+
+    // A7: Back to contract round trip through start amendment and amendment detail (in-app clicks only).
+    await runJourney('A7', 'Back to contract returns to the originating subscription; deep link falls back to the list', async () => {
+      const marker = mockState.requests.length;
+      const subscriptionId = String(MOCK_SUBSCRIPTION_ID);
+      const visited = [];
+      const atAmendmentStep = async (pathname) => {
+        await page.waitForURL((url) => url.pathname === pathname, { timeout: ACTION_TIMEOUT_MS });
+        const url = new URL(page.url());
+        assertCondition(
+          url.searchParams.get('subscriptionId') === subscriptionId,
+          `Expected ?subscriptionId=${subscriptionId} at ${pathname}, got "${url.search}"`
+        );
+        visited.push(`${url.pathname}${url.search}`);
+      };
+      const backToContract = page.getByRole('button', { name: /Back to contract/i });
+      const backToAmendments = page.getByRole('button', { name: /Back to amendments/i });
+
+      await page.goto(`${baseUrl}/contracts/${subscriptionId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('[data-testid="open-contract-amendments"]').click();
+      await atAmendmentStep(amendmentsPath);
+      await page.locator('[data-testid="start-amendment-btn"]').click();
+      await atAmendmentStep(`${amendmentsPath}/new`);
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await atAmendmentStep(amendmentsPath);
+      await page.locator('[data-testid="data-table"]').getByText('SUB-2026-0007-P001').click();
+      await atAmendmentStep(`${amendmentsPath}/amd-seeded-001`);
+      await backToAmendments.click();
+      await atAmendmentStep(amendmentsPath);
+
+      const beforeBack = mockState.requests.length;
+      await backToContract.click();
+      await page.waitForURL((url) => url.pathname === `/contracts/${subscriptionId}`, { timeout: ACTION_TIMEOUT_MS });
+      await page.locator('[data-testid="open-contract-amendments"]').waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
+      const afterBack = mockState.requests.slice(beforeBack).map((r) => `${r.method} ${r.pathname}${r.search}`);
+      assertCondition(
+        afterBack.includes(`GET /api/v1/subscriptions/${subscriptionId}`),
+        `Back to contract must reload subscription ${subscriptionId}: ${JSON.stringify(afterBack)}`
+      );
+      visited.push(new URL(page.url()).pathname);
+
+      const fallbacks = [];
+      for (const query of ['', '?subscriptionId=abc']) {
+        await page.goto(`${baseUrl}${amendmentsPath}${query}`, { waitUntil: 'domcontentloaded' });
+        await backToContract.click();
+        await page.waitForURL((url) => url.pathname === '/contracts', { timeout: ACTION_TIMEOUT_MS });
+        fallbacks.push({ query, landedOn: new URL(page.url()).pathname });
+      }
+
+      const bad = mockState.requests.slice(marker).filter((r) => `${r.pathname}${r.search}`.includes('NaN'));
+      assertCondition(bad.length === 0, `Expected no NaN requests, got ${JSON.stringify(bad)}`);
+      return { visited, fallbacks };
+    });
   } finally {
     await browser.close();
   }
 
   const passed = journeys.filter((j) => j.status === 'PASS').length;
   const failed = journeys.filter((j) => j.status === 'FAIL').length;
-  const ok = failed === 0 && pageErrors.length === 0 && consoleErrors.length === 0;
+  const ok =
+    failed === 0 && pageErrors.length === 0 && consoleErrors.length === 0 && mockState.rejected.length === 0;
 
   return {
     ok,
@@ -805,23 +977,80 @@ async function runMockJourneys(baseUrl) {
       total: journeys.length,
       pageErrors,
       consoleErrors,
+      mockRejectedRequests: mockState.rejected,
       journeys,
     },
   };
 }
 
+/**
+ * Fails closed: null only for a healthy response that carries the expected data.
+ * `check` receives the unwrapped payload and returns a reason string or null.
+ */
+function classifyLiveResult(result, check) {
+  if (result.networkError) return `NETWORK_ERROR: ${result.networkError}`;
+  if ([502, 503, 504].includes(result.status)) return `UPSTREAM_UNAVAILABLE_HTTP_${result.status}`;
+  if ([401, 403].includes(result.status)) return `AUTH_REQUIRED_HTTP_${result.status}`;
+  if (result.status >= 500) return `SERVER_ERROR_HTTP_${result.status}`;
+  const body = result.parsed;
+  if (result.status !== 200 || body === null || typeof body !== 'object' || body.success === false) {
+    return `INVALID_OR_UNHEALTHY_HTTP_${result.status}`;
+  }
+  // CAM wraps payloads in ApiResponse { success, data }.
+  return check(body.success === true ? body.data : body);
+}
+
 async function runLiveProbe(baseUrl) {
   const { browser, page } = await launch({ timeoutMs: ACTION_TIMEOUT_MS });
   const browserVersion = browser.version();
-  const endpoints = [
-    '/api/v1/subscriptions?page=0&size=1',
-    '/api/v1/contracts/7/amendments',
-  ];
 
-  // ZERO page.route mocks installed in --mode=live!
+  // ZERO page.route mocks installed in --mode=live, and no id or payload comes from this file:
+  // every id below is read from a live response, or the probe that needs it fails.
   const probes = [];
   let appReachable = false;
   let appLoadError = null;
+
+  async function probe(path, check) {
+    let result;
+    try {
+      result = await page.evaluate(async (url) => {
+        try {
+          const res = await fetch(url, { headers: { Accept: 'application/json' } });
+          const text = await res.text();
+          let parsed = null;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            parsed = null;
+          }
+          return { status: res.status, parsed, bodyPreview: text.slice(0, 160), networkError: null };
+        } catch (err) {
+          return { status: 0, parsed: null, bodyPreview: '', networkError: String(err) };
+        }
+      }, `${baseUrl}${path}`);
+    } catch (err) {
+      probes.push({
+        path,
+        status: 0,
+        liveReady: false,
+        failClosedReason: `PROBE_EXCEPTION: ${err instanceof Error ? err.message : String(err)}`,
+        bodyPreview: '',
+      });
+      return;
+    }
+    const failClosedReason = classifyLiveResult(result, check);
+    probes.push({
+      path,
+      status: result.status,
+      liveReady: failClosedReason === null,
+      failClosedReason,
+      bodyPreview: result.bodyPreview,
+    });
+  }
+
+  function skip(path, failClosedReason) {
+    probes.push({ path, status: null, liveReady: false, failClosedReason, bodyPreview: '' });
+  }
 
   try {
     try {
@@ -831,60 +1060,25 @@ async function runLiveProbe(baseUrl) {
       appLoadError = err instanceof Error ? err.message : String(err);
     }
 
-    for (const path of endpoints) {
-      const targetUrl = `${baseUrl}${path}`;
-      try {
-        const result = await page.evaluate(async (url) => {
-          try {
-            const res = await fetch(url, { headers: { Accept: 'application/json' } });
-            const text = await res.text();
-            let parsed = null;
-            try {
-              parsed = JSON.parse(text);
-            } catch {
-              parsed = null;
-            }
-            return { ok: res.ok, status: res.status, parsed, bodyPreview: text.slice(0, 160), networkError: null };
-          } catch (err) {
-            return { ok: false, status: 0, parsed: null, bodyPreview: '', networkError: String(err) };
-          }
-        }, targetUrl);
+    let linked = null;
+    await probe('/api/v1/subscriptions?page=0&size=50&sort=createdAt,desc', (data) => {
+      if (!Array.isArray(data?.content)) return 'UNEXPECTED_SUBSCRIPTION_LIST_SHAPE';
+      if (data.content.length === 0) return 'EMPTY_SUBSCRIPTION_LIST';
+      linked =
+        data.content.find((s) => Number.isInteger(s?.id) && UUID_PATTERN.test(s?.contractId ?? '')) ?? null;
+      return linked ? null : 'NO_SUBSCRIPTION_WITH_CONTRACT_HEADER_UUID';
+    });
 
-        const isNonEmptyValidPayload =
-          result.ok &&
-          result.status === 200 &&
-          result.parsed !== null &&
-          typeof result.parsed === 'object' &&
-          !('errorCode' in result.parsed && result.parsed.success === false);
-
-        const failClosedReason = result.networkError
-          ? `NETWORK_ERROR: ${result.networkError}`
-          : [502, 503, 504].includes(result.status)
-            ? `UPSTREAM_UNAVAILABLE_HTTP_${result.status}`
-            : [401, 403].includes(result.status)
-              ? `AUTH_REQUIRED_HTTP_${result.status}`
-              : result.status >= 500
-                ? `SERVER_ERROR_HTTP_${result.status}`
-                : !isNonEmptyValidPayload
-                  ? `INVALID_OR_UNHEALTHY_HTTP_${result.status}`
-                  : null;
-
-        probes.push({
-          path,
-          status: result.status,
-          liveReady: failClosedReason === null,
-          failClosedReason,
-          bodyPreview: result.bodyPreview,
-        });
-      } catch (err) {
-        probes.push({
-          path,
-          status: 0,
-          liveReady: false,
-          failClosedReason: `PROBE_EXCEPTION: ${err instanceof Error ? err.message : String(err)}`,
-          bodyPreview: '',
-        });
-      }
+    if (linked) {
+      await probe(`/api/v1/subscriptions/${linked.id}`, (data) =>
+        data?.id === linked.id && data?.contractId === linked.contractId ? null : 'SUBSCRIPTION_DETAIL_MISMATCH'
+      );
+      await probe(`/api/v1/contracts/${linked.contractId}/amendments`, (data) =>
+        Array.isArray(data?.content) ? null : 'UNEXPECTED_AMENDMENT_LIST_SHAPE'
+      );
+    } else {
+      skip('/api/v1/subscriptions/{id}', 'SKIPPED_NO_LINKED_SUBSCRIPTION');
+      skip('/api/v1/contracts/{contractHeaderUuid}/amendments', 'SKIPPED_NO_LINKED_SUBSCRIPTION');
     }
   } finally {
     await browser.close();

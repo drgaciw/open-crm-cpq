@@ -63,7 +63,9 @@ function todayIso(): string {
 /**
  * DRG-537 amend-first Start Amendment form (`/contracts/:id/amendments/new`).
  *
- * - Intent is fixed to `AMEND` (renewals stay gated on DRG-548 contract acceptance; pricing pins on DRG-609/OQ9).
+ * - Intent is fixed to `AMEND`. DEC-018 adopted OQ-548 (backend allows `AMEND` and `RENEW`), but this UI stays
+ *   amend-only (OQ-537-4).
+ * - No price inputs or pricing call here; continuation evaluate still returns every line `UNBOUND` (DRG-974).
  * - Signature policy defaults to `CLICK_THROUGH` with only `CLICK_THROUGH` and `NOT_REQUIRED` selectable (OQ-537-8).
  * - Preserves a stable `Idempotency-Key` across retries of the same payload and regenerates on form edits.
  */
@@ -98,8 +100,8 @@ function todayIso(): string {
       <mat-icon aria-hidden="true">info</mat-icon>
       <p>
         <strong>Amend-first workflow (intent: AMEND).</strong>
-        Renewals remain gated on DRG-548 contract acceptance, and pricing pins remain gated on
-        DRG-609 / OQ9. Commercial Opportunities remain linked through the owning quote.
+        Renewals are not available on this screen, and amendment lines are not priced here.
+        Commercial Opportunities remain linked through the owning quote.
       </p>
     </section>
 
@@ -498,7 +500,7 @@ export class StartAmendmentComponent implements OnInit {
           this.submitting.set(false);
           this.activeIdempotencyKey = null;
           this.cachedSubmission = null;
-          void this.router.navigate(['/contracts', contractId, 'amendments', created.id]);
+          void this.router.navigate(['/contracts', contractId, 'amendments', created.id], { queryParamsHandling: 'preserve' });
         },
         error: (err: unknown) => {
           this.submitting.set(false);
@@ -508,7 +510,7 @@ export class StartAmendmentComponent implements OnInit {
   }
 
   cancel(): void {
-    void this.router.navigate(['/contracts', this.contractId(), 'amendments']);
+    void this.router.navigate(['/contracts', this.contractId(), 'amendments'], { queryParamsHandling: 'preserve' });
   }
 
   private buildLineGroup(action: AmendmentActionCode = 'UPDATE'): FormGroup<AmendmentLineFormGroup> {

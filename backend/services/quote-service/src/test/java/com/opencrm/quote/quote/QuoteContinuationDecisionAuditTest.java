@@ -22,6 +22,7 @@ import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -237,6 +238,86 @@ class QuoteContinuationDecisionAuditTest {
     }
 
     @Test
+    void multiLineAuditKeepsEveryRatePeriodPerLineSoLaterSegmentRatesCanBeReplayed() throws Exception {
+        when(schedules.byNumber("SUB-AUD")).thenReturn(scheduleWithDistinctRatesPerLine());
+        QuoteContinuationRequest request = QuoteContinuationRequest.builder()
+                .operation(QuoteContinuationRequest.Operation.AMENDMENT)
+                .targetSubscriptionNumber("SUB-AUD")
+                .observedRevision(7L)
+                .customerExternalId("cust-aud")
+                .currency("USD")
+                .effectiveDate(LocalDate.of(2028, 7, 15))
+                .lines(List.of(
+                        ContinuationLineItemRequest.builder()
+                                .sourceSubscriptionLineUuid("source-line-1")
+                                .action(ContinuationLineItemRequest.Action.UPDATE)
+                                .quantity(30)
+                                .build(),
+                        ContinuationLineItemRequest.builder()
+                                .sourceSubscriptionLineUuid("source-line-2")
+                                .action(ContinuationLineItemRequest.Action.UPDATE)
+                                .quantity(12)
+                                .build(),
+                        ContinuationLineItemRequest.builder()
+                                .action(ContinuationLineItemRequest.Action.ADD)
+                                .productExternalId("addon-sku")
+                                .productName("Analytics Add-on")
+                                .lineItemType("SAAS_SEAT_NAMED")
+                                .productType("SAAS_SEAT_NAMED")
+                                .billingFrequency("MONTHLY")
+                                .quantity(5)
+                                .unitPrice(new BigDecimal("25.00"))
+                                .build(),
+                        ContinuationLineItemRequest.builder()
+                                .sourceSubscriptionLineUuid("source-line-3")
+                                .action(ContinuationLineItemRequest.Action.REMOVE)
+                                .build()))
+                .build();
+
+        service.author(request);
+
+        ArgumentCaptor<String> outputsJson = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), any(),
+                outputsJson.capture());
+
+        JsonNode lineOutputs = json.readTree(outputsJson.getValue()).get("lines");
+        assertThat(lineOutputs).hasSize(4);
+
+        JsonNode first = periodsOf(lineOutputs.get(0), "UPDATE", 2);
+        assertPeriod(first.get(0), 1, 1, 5, 30, "45");
+        assertPeriod(first.get(1), 2, 6, 12, 30, "50");
+
+        JsonNode second = periodsOf(lineOutputs.get(1), "UPDATE", 2);
+        assertPeriod(second.get(0), 1, 1, 8, 12, "20");
+        assertPeriod(second.get(1), 2, 9, 9, 12, "23");
+
+        JsonNode added = periodsOf(lineOutputs.get(2), "ADD", 1);
+        assertPeriod(added.get(0), 1, 1, 17, 5, "25");
+
+        JsonNode removed = periodsOf(lineOutputs.get(3), "REMOVE", 2);
+        assertPeriod(removed.get(0), 1, 1, 11, 0, "70");
+        assertPeriod(removed.get(1), 2, 12, 6, 0, "77");
+    }
+
+    private static JsonNode periodsOf(JsonNode line, String action, int count) {
+        assertThat(line.get("action").asText()).isEqualTo(action);
+        JsonNode periods = line.path("periods");
+        assertThat(periods.isArray()).as("per-line rate periods are persisted").isTrue();
+        assertThat(periods).hasSize(count);
+        assertThat(line.get("periodCount").asInt()).isEqualTo(count);
+        return periods;
+    }
+
+    private static void assertPeriod(JsonNode period, int sequence, int startMonth, int months, int quantity,
+                                     String unitPrice) {
+        assertThat(period.get("sequence").asInt()).isEqualTo(sequence);
+        assertThat(period.get("startMonth").asInt()).isEqualTo(startMonth);
+        assertThat(period.get("months").asInt()).isEqualTo(months);
+        assertThat(period.get("quantity").asInt()).isEqualTo(quantity);
+        assertThat(period.get("unitPrice").decimalValue()).isEqualByComparingTo(unitPrice);
+    }
+
+    @Test
     void singleLineAuthorFailsClosedWhenAuditRowNotInserted() {
         when(jdbc.update(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
@@ -278,6 +359,47 @@ class QuoteContinuationDecisionAuditTest {
         assertThatThrownBy(() -> service.author(request))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Multi-line continuation commercial decision was not recorded");
+    }
+
+    /** Three sourced lines whose rates change on different dates, so borrowed periods cannot pass unnoticed. */
+    private static SubscriptionScheduleView scheduleWithDistinctRatesPerLine() {
+        SubscriptionScheduleView view = schedule();
+        SubscriptionScheduleView.Line first = view.getLines().get(0);
+        SubscriptionScheduleView.Line second = view.getLines().get(1);
+        second.setPeriods(List.of(
+                ratePeriod(1, LocalDate.of(2027, 1, 1), LocalDate.of(2029, 3, 31), 10, 20),
+                ratePeriod(2, LocalDate.of(2029, 4, 1), LocalDate.of(2029, 12, 31), 10, 23)));
+        SubscriptionScheduleView.Line third = SubscriptionScheduleView.Line.builder()
+                .acceptedLineUuid("source-line-3")
+                .productExternalId("product-storage")
+                .productName("Storage Pack")
+                .provenance("ACCEPTED_PRICED")
+                .productType("SAAS_SEAT_NAMED")
+                .lineItemType("SAAS_SEAT_NAMED")
+                .billingFrequency("MONTHLY")
+                .periods(List.of(
+                        ratePeriod(1, LocalDate.of(2027, 1, 1), LocalDate.of(2029, 6, 30), 4, 70),
+                        ratePeriod(2, LocalDate.of(2029, 7, 1), LocalDate.of(2029, 12, 31), 4, 77)))
+                .build();
+        view.setLines(List.of(first, second, third));
+        return view;
+    }
+
+    private static SubscriptionScheduleView.Period ratePeriod(int sequence, LocalDate start, LocalDate end,
+                                                              int quantity, int unitPrice) {
+        int months = (int) ChronoUnit.MONTHS.between(start, end.plusDays(1));
+        BigDecimal monthly = BigDecimal.valueOf((long) quantity * unitPrice);
+        return SubscriptionScheduleView.Period.builder()
+                .sequence(sequence)
+                .startMonth((int) ChronoUnit.MONTHS.between(LocalDate.of(2027, 1, 1), start) + 1)
+                .months(months)
+                .quantity(quantity)
+                .startDate(start)
+                .endDate(end)
+                .netUnitPrice(BigDecimal.valueOf(unitPrice))
+                .netMonthly(monthly)
+                .periodAmount(monthly.multiply(BigDecimal.valueOf(months)))
+                .build();
     }
 
     private static SubscriptionScheduleView schedule() {

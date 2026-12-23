@@ -118,7 +118,9 @@ public class FulfillmentDecompositionEngine {
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     CATALOG_RELATIONSHIP_REQUIRED);
         }
-        return createBeforeTerminate(unit, unit.effectiveDate());
+        return createBeforeTerminate(
+                unit,
+                unit.entitlementEndDate() != null ? unit.entitlementEndDate() : unit.effectiveDate());
     }
 
     private List<PlannedFulfillmentOperation> createBeforeTerminate(DecomposeUnitInput unit, LocalDate revokeNotBefore) {

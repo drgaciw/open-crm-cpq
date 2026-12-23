@@ -431,7 +431,10 @@ export class ContractDetailComponent implements OnInit {
     if (!contractId) {
       return;
     }
-    void this.router.navigate(['/contracts', contractId, 'amendments']);
+    // The amendment list needs the numeric subscription id to navigate back here.
+    void this.router.navigate(['/contracts', contractId, 'amendments'], {
+      queryParams: { subscriptionId: this.contract()?.id },
+    });
   }
 
   back(): void {

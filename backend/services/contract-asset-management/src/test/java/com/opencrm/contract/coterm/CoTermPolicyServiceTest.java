@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import java.lang.reflect.Modifier;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
@@ -140,5 +141,43 @@ class CoTermPolicyServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CoTermPolicyService.CO_TERM_INVALID_PERIOD_END));
+    }
+
+    @Test
+    void holdEvaluatorHoldsNoInjectedCollaborator() {
+        // Hold check: persisting co_term_mode needs a named story. This covers only the evaluator;
+        // it does not prove that no other class writes AmendmentDocument.coTermMode.
+        assertThat(Arrays.stream(CoTermPolicyService.class.getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers())))
+                .isEmpty();
+    }
+
+    @Test
+    void alignToAgreementRefusesConflictingDuplicateAnchorInEveryInputOrder() {
+        CandidateAgreementInput september = new CandidateAgreementInput(AGR_A, LocalDate.of(2026, 9, 30));
+        CandidateAgreementInput december = new CandidateAgreementInput(AGR_A, LocalDate.of(2026, 12, 31));
+
+        for (List<CandidateAgreementInput> order : List.of(
+                List.of(september, december), List.of(december, september))) {
+            assertThatThrownBy(() -> service.evaluate(TENANT, new CoTermEvaluationRequest(
+                    CoTermMode.ALIGN_TO_AGREEMENT, null, null, AGR_A, null, null, false, null, order, null)))
+                    .isInstanceOf(BusinessException.class)
+                    .satisfies(ex -> {
+                        BusinessException be = (BusinessException) ex;
+                        assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                        assertThat(be.getErrorCode()).isEqualTo(CoTermPolicyService.VALIDATION_ERROR);
+                    });
+        }
+    }
+
+    @Test
+    void alignToAgreementStillResolvesIdenticalDuplicateAnchor() {
+        CandidateAgreementInput september = new CandidateAgreementInput(AGR_A, LocalDate.of(2026, 9, 30));
+
+        CoTermEvaluationResponse response = service.evaluate(TENANT, new CoTermEvaluationRequest(
+                CoTermMode.ALIGN_TO_AGREEMENT, null, null, AGR_A, null, null, false, null,
+                List.of(september, september), null));
+
+        assertThat(response.resolvedCoTermEndDate()).isEqualTo(LocalDate.of(2026, 9, 30));
     }
 }

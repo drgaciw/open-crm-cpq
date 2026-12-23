@@ -35,7 +35,7 @@ public final class LifecycleDryRunDtos {
         TERMINAL_NOT_REVERSIBLE
     }
 
-    /** Optional F9 true-up snapshot input (strictly omits entitlements and conversion price). */
+    /** F9 true-up snapshot input, required for {@link DryRunMode#TRUE_UP_SNAPSHOT} (strictly omits entitlements and conversion price). */
     public record TrueUpSnapshotInput(
             String metricCode,
             BigDecimal committedQuantity,
