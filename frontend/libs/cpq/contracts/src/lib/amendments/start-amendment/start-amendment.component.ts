@@ -382,6 +382,7 @@ interface FormField {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
         gap: 12px 16px;
+        align-items: start;
         padding-top: 12px;
       }
       .lines-header {
