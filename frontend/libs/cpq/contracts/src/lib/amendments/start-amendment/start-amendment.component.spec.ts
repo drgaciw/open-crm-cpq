@@ -244,7 +244,9 @@ describe('StartAmendmentComponent', () => {
     fixture.detectChanges();
 
     expect(createAmendment).not.toHaveBeenCalled();
-    expect(el().querySelector('[role="alert"]')?.textContent).toContain('sourceAcceptedLineUuid');
+    const alert = el().querySelector('[role="alert"]')?.textContent ?? '';
+    expect(alert).toContain('Line 1: Source accepted line UUID is required for UPDATE.');
+    expect(alert).not.toContain('sourceAcceptedLineUuid');
   });
 
   const q = (testId: string) => el().querySelector(`[data-testid="${testId}"]`) as HTMLElement;
@@ -273,7 +275,8 @@ describe('StartAmendmentComponent', () => {
       const alert = q('start-amendment-error').textContent ?? '';
       expect(alert).toContain('Currency');
       expect(alert).toContain('Line 1 Target subscription ID (UUID)');
-      expect(alert).toContain('sourceAcceptedLineUuid');
+      expect(alert).toContain('Line 1 Source accepted line UUID');
+      expect(alert).not.toContain('sourceAcceptedLineUuid');
       for (const id of ['currency-input', 'line-subscription-0', 'line-source-uuid-0']) {
         const input = q(id);
         expect(input.getAttribute('aria-invalid')).toBe('true');
@@ -381,6 +384,38 @@ describe('StartAmendmentComponent', () => {
       for (const field of fields) {
         expect(field.querySelector('.mat-mdc-form-field-subscript-dynamic-size')).not.toBeNull();
       }
+    });
+
+    it('uses on-screen labels in the field error and in cross-field banner messages', async () => {
+      await renderAttached();
+      const comp = fixture.componentInstance;
+      comp.linesArray.at(0).patchValue({ targetSubscriptionId: SUB_ID });
+      submitViaButton();
+      expect(q('amendment-line-0').textContent).toContain('Source accepted line UUID is required for UPDATE.');
+      expect(q('start-amendment-error').textContent).not.toContain('sourceAcceptedLineUuid');
+
+      comp.linesArray.at(0).patchValue({ ...validLine, effectiveFrom: '2026-12-08', effectiveTo: '2026-12-01' });
+      submitViaButton();
+      expect(q('start-amendment-error').textContent).toContain('Line 1: Effective to cannot be before Effective from.');
+    });
+
+    it('explains the disabled Remove line button visibly and keeps it keyboard reachable', async () => {
+      await renderAttached();
+      const remove = q('remove-amendment-line-0') as HTMLButtonElement;
+      expect(remove.getAttribute('aria-disabled')).toBe('true');
+      expect(remove.disabled).toBe(false);
+      const hintId = remove.getAttribute('aria-describedby') ?? '';
+      expect(document.getElementById(hintId)?.textContent).toContain('An amendment needs at least one line.');
+      remove.click();
+      expect(fixture.componentInstance.linesArray.length).toBe(1);
+
+      q('add-amendment-line-btn').click();
+      fixture.detectChanges();
+      for (const id of ['remove-amendment-line-0', 'remove-amendment-line-1']) {
+        expect(q(id).getAttribute('aria-disabled')).not.toBe('true');
+        expect(q(id).getAttribute('aria-describedby')).toBeNull();
+      }
+      expect(el().textContent).not.toContain('An amendment needs at least one line.');
     });
   });
 });

@@ -215,11 +215,16 @@ interface FormField {
             <div class="line-row" [formGroupName]="idx" [attr.data-testid]="'amendment-line-' + idx">
               <div class="line-row-header">
                 <span class="line-label">Line {{ idx + 1 }}</span>
+                @if (linesArray.length <= 1) {
+                  <span class="remove-hint" [id]="'remove-line-hint-' + idx">An amendment needs at least one line.</span>
+                }
                 <button
                   mat-button
                   color="warn"
                   type="button"
                   [disabled]="linesArray.length <= 1"
+                  [disabledInteractive]="true"
+                  [attr.aria-describedby]="linesArray.length <= 1 ? 'remove-line-hint-' + idx : null"
                   [attr.data-testid]="'remove-amendment-line-' + idx"
                   (click)="removeLine(idx)"
                 >
@@ -404,6 +409,11 @@ interface FormField {
         display: flex;
         justify-content: space-between;
         align-items: center;
+      }
+      .remove-hint {
+        margin-left: auto;
+        padding-right: 8px;
+        font-size: 12px;
       }
       .line-label {
         font-weight: 600;
@@ -646,7 +656,7 @@ export class StartAmendmentComponent implements OnInit {
       effectiveTo.trim() &&
       effectiveTo.trim() < effectiveFrom.trim()
     ) {
-      return 'Effective to cannot be before effective from.';
+      return 'Effective to cannot be before Effective from.';
     }
     return '';
   }
@@ -711,11 +721,7 @@ export class StartAmendmentComponent implements OnInit {
     if (this.form.invalid || this.linesArray.length === 0) {
       const names = this.fields()
         .filter(({ control }) => this.errorText(control) !== '')
-        .map(({ label, control }) =>
-          control.valid && label.endsWith('Source accepted line UUID')
-            ? `${label} (sourceAcceptedLineUuid)`
-            : label,
-        );
+        .map(({ label }) => label);
       return `Complete or correct these fields: ${names.join(', ')}.`;
     }
     for (let i = 0; i < this.linesArray.length; i++) {
@@ -724,10 +730,10 @@ export class StartAmendmentComponent implements OnInit {
         (line.action === 'UPDATE' || line.action === 'REMOVE') &&
         line.sourceAcceptedLineUuid.trim().length === 0
       ) {
-        return `Line ${i + 1}: sourceAcceptedLineUuid is required for ${line.action}.`;
+        return `Line ${i + 1}: Source accepted line UUID is required for ${line.action}.`;
       }
       if (line.effectiveTo.trim() && line.effectiveTo.trim() < line.effectiveFrom.trim()) {
-        return `Line ${i + 1}: effectiveTo cannot be before effectiveFrom.`;
+        return `Line ${i + 1}: Effective to cannot be before Effective from.`;
       }
     }
     return null;
