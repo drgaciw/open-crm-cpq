@@ -543,6 +543,7 @@ public class QuoteContinuationService {
             entry.put("tcv", planned.plan().tcv() == null ? null : planned.plan().tcv().toPlainString());
             entry.put("initialProration", planned.plan().initialProration());
             entry.put("periodCount", planned.plan().periods().size());
+            entry.put("periods", planned.plan().periods());
             lineOutputs.add(entry);
         }
         outputs.put("lines", lineOutputs);

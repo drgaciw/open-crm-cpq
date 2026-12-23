@@ -237,6 +237,46 @@ class QuoteContinuationDecisionAuditTest {
     }
 
     @Test
+    void multiLineAuditKeepsEveryRatePeriodPerLineSoLaterSegmentRatesCanBeReplayed() throws Exception {
+        QuoteContinuationRequest request = QuoteContinuationRequest.builder()
+                .operation(QuoteContinuationRequest.Operation.AMENDMENT)
+                .targetSubscriptionNumber("SUB-AUD")
+                .observedRevision(7L)
+                .customerExternalId("cust-aud")
+                .currency("USD")
+                .effectiveDate(LocalDate.of(2028, 7, 15))
+                .lines(List.of(
+                        ContinuationLineItemRequest.builder()
+                                .sourceSubscriptionLineUuid("source-line-1")
+                                .action(ContinuationLineItemRequest.Action.UPDATE)
+                                .quantity(30)
+                                .build()))
+                .build();
+
+        service.author(request);
+
+        ArgumentCaptor<String> outputsJson = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), isNull(), any(),
+                outputsJson.capture());
+
+        JsonNode line = json.readTree(outputsJson.getValue()).get("lines").get(0);
+        JsonNode periods = line.path("periods");
+        assertThat(periods.isArray()).as("per-line rate periods are persisted").isTrue();
+        assertThat(periods).hasSize(2);
+        assertThat(line.get("periodCount").asInt()).isEqualTo(periods.size());
+        assertPeriod(periods.get(0), 1, 1, 5, "45");
+        assertPeriod(periods.get(1), 2, 6, 12, "50");
+    }
+
+    private static void assertPeriod(JsonNode period, int sequence, int startMonth, int months, String unitPrice) {
+        assertThat(period.get("sequence").asInt()).isEqualTo(sequence);
+        assertThat(period.get("startMonth").asInt()).isEqualTo(startMonth);
+        assertThat(period.get("months").asInt()).isEqualTo(months);
+        assertThat(period.get("quantity").asInt()).isEqualTo(30);
+        assertThat(period.get("unitPrice").decimalValue()).isEqualByComparingTo(unitPrice);
+    }
+
+    @Test
     void singleLineAuthorFailsClosedWhenAuditRowNotInserted() {
         when(jdbc.update(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(0);
