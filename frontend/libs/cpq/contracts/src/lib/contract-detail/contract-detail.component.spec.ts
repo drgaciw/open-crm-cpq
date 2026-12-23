@@ -266,4 +266,165 @@ describe('ContractDetailComponent', () => {
     const buttons = Array.from(el().querySelectorAll('button')).map((b) => b.textContent?.trim() ?? '');
     expect(buttons.filter((b) => /renew|edit|delete/i.test(b))).toEqual([]);
   });
+
+  const statuses = () => Array.from(el().querySelectorAll('[role="status"]')).map((n) => n.textContent ?? '');
+  const retryButton = () =>
+    Array.from(el().querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Retry') as HTMLButtonElement;
+
+  it('announces that the contract is loading', async () => {
+    await render(new Subject<SubscriptionDto>());
+    expect(statuses().join()).toContain('Loading contract');
+  });
+
+  it('announces that the assets are loading', async () => {
+    await render(of(MOCK_CONTRACTS[0]), new Subject<AssetDto[]>());
+    expect(statuses().join()).toContain('Loading assets');
+  });
+
+  it('shows a non-404 contract load failure as an alert', async () => {
+    await render(throwError(() => new HttpErrorResponse({ status: 500 })), of([]));
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('The contract could not be loaded.');
+  });
+
+  it('alerts a failed asset read and retries only the assets, keeping focus in the section', async () => {
+    await render(of(MOCK_CONTRACTS[0]), throwError(() => new HttpErrorResponse({ status: 503 })));
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('Assets could not be loaded.');
+    assets.mockReturnValue(of(MOCK_ASSETS));
+    const retry = retryButton();
+    retry.focus();
+    retry.click();
+    fixture.detectChanges();
+    expect(assets).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(el().querySelector('table[aria-label="Assets on this contract"]')).toBeTruthy();
+    expect(document.activeElement).toBe(el().querySelector('#assets-heading'));
+  });
+
+  it('offers no Retry when the asset read is refused', async () => {
+    await render(of(MOCK_CONTRACTS[0]), throwError(() => new HttpErrorResponse({ status: 403 })));
+    expect(retryButton()).toBeUndefined();
+  });
+
+  it('links the disabled Amendments button to its reason only while unavailable', async () => {
+    await render(of(MOCK_CONTRACTS[0]));
+    const button = el().querySelector('[data-testid="open-contract-amendments"]') as HTMLButtonElement;
+    const id = button.getAttribute('aria-describedby') ?? 'missing';
+    expect(el().querySelector('#' + id)?.textContent).toContain('CAM contract header UUID');
+    fixture.componentInstance.contract.set({
+      ...MOCK_CONTRACTS[0],
+      contractId: '22222222-2222-4222-8222-222222222222',
+    } as SubscriptionDto);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it.each([
+    ['success', () => of({ ...MOCK_CONTRACTS[0], status: 'ACTIVE' } as SubscriptionDto)],
+    ['failure', () => throwError(() => new HttpErrorResponse({ status: 403 }))],
+  ])('keeps focus on the contract actions after a lifecycle %s', async (_name, answer) => {
+    await render(of(MOCK_CONTRACTS[0]));
+    activate.mockReturnValue(answer());
+    const button = el().querySelector('[data-testid="contract-action-activate"]') as HTMLButtonElement;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el().querySelector('.header-actions'));
+  });
+
+  const actionButton = (action: string) =>
+    el().querySelector(`[data-testid="contract-action-${action}"]`) as HTMLButtonElement;
+  const reasonOf = (button: HTMLButtonElement) => {
+    const id = button.getAttribute('aria-describedby');
+    return id ? (el().querySelector('#' + id)?.textContent?.trim() ?? null) : null;
+  };
+
+  it('describes each disabled lifecycle action with the rule that disables it', async () => {
+    await render(of(MOCK_CONTRACTS[0]));
+    expect(reasonOf(actionButton('suspend'))).toBe('Only ACTIVE subscriptions can be suspended.');
+    expect(actionButton('activate').getAttribute('aria-describedby')).toBeNull();
+    expect(actionButton('cancel').getAttribute('aria-describedby')).toBeNull();
+
+    fixture.componentInstance.contract.set({ ...MOCK_CONTRACTS[0], status: 'CANCELLED' });
+    fixture.detectChanges();
+    expect(reasonOf(actionButton('activate'))).toBe('Only PENDING subscriptions can be activated.');
+    expect(reasonOf(actionButton('cancel'))).toBe(
+      'Only PENDING, ACTIVE or SUSPENDED subscriptions can be terminated.',
+    );
+
+    fixture.componentInstance.pendingAction.set('activate');
+    fixture.detectChanges();
+    for (const action of ['activate', 'suspend', 'cancel']) {
+      expect(reasonOf(actionButton(action))).toBe('A subscription change is in progress.');
+    }
+  });
+
+  it('announces success in a status region that existed beforehand and stays empty on failure', async () => {
+    await render(of(MOCK_CONTRACTS[0]));
+    const region = el().querySelector('[data-testid="lifecycle-status"]');
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(region?.textContent?.trim()).toBe('');
+
+    actionButton('activate').click();
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="lifecycle-status"]')).toBe(region);
+    expect(region?.textContent).toContain('Subscription activated.');
+
+    suspend.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+    actionButton('suspend').click();
+    fixture.detectChanges();
+    expect(region?.textContent?.trim()).toBe('');
+    expect(el().querySelector('[data-testid="lifecycle-error"]')?.getAttribute('role')).toBe('alert');
+  });
+
+  it('keeps the loading status regions mounted and clears them once loaded', async () => {
+    const contract = new Subject<SubscriptionDto>();
+    const rows = new Subject<AssetDto[]>();
+    await render(contract, rows);
+    const page = el().querySelector('[data-testid="contract-load-status"]');
+    expect(page?.getAttribute('role')).toBe('status');
+    expect(page?.textContent).toContain('Loading contract');
+    contract.next(MOCK_CONTRACTS[0]);
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="contract-load-status"]')).toBe(page);
+    expect(page?.textContent?.trim()).toBe('');
+    const assetRegion = el().querySelector('[data-testid="assets-status"]');
+    expect(assetRegion?.textContent).toContain('Loading assets');
+    rows.next(MOCK_ASSETS);
+    fixture.detectChanges();
+    expect(el().querySelector('[data-testid="assets-status"]')).toBe(assetRegion);
+    expect(assetRegion?.textContent?.trim()).toBe('');
+  });
+
+  it.each([['succeeds'], ['fails']])(
+    'offers Retry after a contract load error and keeps focus when the retry %s',
+    async (outcome) => {
+      await render(throwError(() => new HttpErrorResponse({ status: 500 })));
+      const answer = new Subject<SubscriptionDto>();
+      get.mockReturnValue(answer);
+      const retry = Array.from(el().querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Retry',
+      ) as HTMLButtonElement;
+      expect(retry).toBeTruthy();
+      retry.focus();
+      retry.click();
+      fixture.detectChanges();
+      const content = el().querySelector('[role="group"][aria-label="Contract"]');
+      expect(content).toBeTruthy();
+      expect(document.activeElement).toBe(content);
+      expect(el().querySelector('[role="alert"]')).toBeNull();
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(assets).toHaveBeenCalledTimes(2);
+
+      if (outcome === 'succeeds') {
+        answer.next(MOCK_CONTRACTS[0]);
+        fixture.detectChanges();
+        expect(el().querySelector('h1')?.textContent).toContain('SUB-2026-0007');
+      } else {
+        answer.error(new HttpErrorResponse({ status: 500 }));
+        fixture.detectChanges();
+        expect(el().querySelector('[role="alert"]')?.textContent).toContain('could not be loaded');
+      }
+      expect(document.activeElement).toBe(content);
+    },
+  );
 });

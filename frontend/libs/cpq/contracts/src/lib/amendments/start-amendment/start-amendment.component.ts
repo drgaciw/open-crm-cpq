@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   DestroyRef,
+  ElementRef,
   OnInit,
   computed,
   inject,
@@ -10,6 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
+  AbstractControl,
   FormArray,
   FormBuilder,
   FormControl,
@@ -17,6 +20,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -58,6 +62,12 @@ const NON_NEGATIVE_DECIMAL_PATTERN = /^\d+(?:\.\d{1,4})?$/;
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+interface FormField {
+  control: AbstractControl;
+  label: string;
+  testId: string;
 }
 
 /**
@@ -106,7 +116,7 @@ function todayIso(): string {
     </section>
 
     @if (error(); as err) {
-      <div class="error-banner" role="alert" data-testid="start-amendment-error">
+      <div class="error-banner" role="alert" tabindex="-1" data-testid="start-amendment-error">
         <mat-icon aria-hidden="true">error_outline</mat-icon>
         <div class="error-copy">
           @if (err.errorCode) {
@@ -117,60 +127,71 @@ function todayIso(): string {
       </div>
     }
 
+    <div class="visually-hidden" role="status" data-testid="submit-status">
+      {{ submitting() ? 'Creating amendment…' : '' }}
+    </div>
+
     <form class="amendment-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <mat-card appearance="outlined" class="form-card">
         <mat-card-header>
           <mat-card-title>Amendment header</mat-card-title>
         </mat-card-header>
         <mat-card-content class="header-grid">
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Intent</mat-label>
             <input matInput [value]="'AMEND'" readonly data-testid="amendment-intent-input" />
             <mat-hint>Fixed to AMEND in this slice</mat-hint>
           </mat-form-field>
 
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Signature policy</mat-label>
-            <mat-select formControlName="signaturePolicy" data-testid="signature-policy-select">
+            <mat-select [errorStateMatcher]="errorMatcher" formControlName="signaturePolicy" data-testid="signature-policy-select">
               @for (policy of signaturePolicies; track policy.value) {
                 <mat-option [value]="policy.value">{{ policy.label }}</mat-option>
               }
             </mat-select>
+            <mat-error>{{ errorText(form.controls.signaturePolicy) }}</mat-error>
           </mat-form-field>
 
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Currency</mat-label>
-            <input matInput formControlName="currency" maxlength="3" data-testid="currency-input" />
+            <input matInput [errorStateMatcher]="errorMatcher" formControlName="currency" maxlength="3" data-testid="currency-input" />
+            <mat-error>{{ errorText(form.controls.currency) }}</mat-error>
           </mat-form-field>
 
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Action date</mat-label>
-            <input matInput formControlName="actionDate" placeholder="YYYY-MM-DD" data-testid="action-date-input" />
+            <input matInput [errorStateMatcher]="errorMatcher" formControlName="actionDate" placeholder="YYYY-MM-DD" data-testid="action-date-input" />
+            <mat-error>{{ errorText(form.controls.actionDate) }}</mat-error>
           </mat-form-field>
 
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Contract effective date</mat-label>
             <input
-              matInput
+              matInput [errorStateMatcher]="errorMatcher"
               formControlName="contractEffectiveDate"
               placeholder="YYYY-MM-DD"
               data-testid="contract-effective-date-input"
             />
+            <mat-error>{{ errorText(form.controls.contractEffectiveDate) }}</mat-error>
           </mat-form-field>
 
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Target quote ID (UUID)</mat-label>
-            <input matInput formControlName="targetQuoteId" data-testid="target-quote-id-input" />
+            <input matInput [errorStateMatcher]="errorMatcher" formControlName="targetQuoteId" data-testid="target-quote-id-input" />
+            <mat-error>{{ errorText(form.controls.targetQuoteId) }}</mat-error>
           </mat-form-field>
 
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Lifecycle change ID (UUID)</mat-label>
-            <input matInput formControlName="lifecycleChangeId" data-testid="lifecycle-change-id-input" />
+            <input matInput [errorStateMatcher]="errorMatcher" formControlName="lifecycleChangeId" data-testid="lifecycle-change-id-input" />
+            <mat-error>{{ errorText(form.controls.lifecycleChangeId) }}</mat-error>
           </mat-form-field>
 
-          <mat-form-field appearance="outline">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>Inputs snapshot ref</mat-label>
-            <input matInput formControlName="inputsSnapshotRef" data-testid="inputs-snapshot-ref-input" />
+            <input matInput [errorStateMatcher]="errorMatcher" formControlName="inputsSnapshotRef" data-testid="inputs-snapshot-ref-input" />
+            <mat-error>{{ errorText(form.controls.inputsSnapshotRef) }}</mat-error>
           </mat-form-field>
         </mat-card-content>
       </mat-card>
@@ -194,11 +215,16 @@ function todayIso(): string {
             <div class="line-row" [formGroupName]="idx" [attr.data-testid]="'amendment-line-' + idx">
               <div class="line-row-header">
                 <span class="line-label">Line {{ idx + 1 }}</span>
+                @if (linesArray.length <= 1) {
+                  <span class="remove-hint" [id]="'remove-line-hint-' + idx">An amendment needs at least one line.</span>
+                }
                 <button
                   mat-button
                   color="warn"
                   type="button"
                   [disabled]="linesArray.length <= 1"
+                  [disabledInteractive]="true"
+                  [attr.aria-describedby]="linesArray.length <= 1 ? 'remove-line-hint-' + idx : null"
                   [attr.data-testid]="'remove-amendment-line-' + idx"
                   (click)="removeLine(idx)"
                 >
@@ -208,77 +234,86 @@ function todayIso(): string {
               </div>
 
               <div class="line-grid">
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Action</mat-label>
-                  <mat-select formControlName="action" [attr.data-testid]="'line-action-' + idx">
+                  <mat-select [errorStateMatcher]="errorMatcher" formControlName="action" [attr.data-testid]="'line-action-' + idx">
                     @for (action of allowedActions; track action) {
                       <mat-option [value]="action">{{ action }}</mat-option>
                     }
                   </mat-select>
+                  <mat-error>{{ errorText(lineCtrl.controls.action) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Target subscription ID (UUID)</mat-label>
                   <input
-                    matInput
+                    matInput [errorStateMatcher]="errorMatcher"
                     formControlName="targetSubscriptionId"
                     [attr.data-testid]="'line-subscription-' + idx"
                   />
+                  <mat-error>{{ errorText(lineCtrl.controls.targetSubscriptionId) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Source accepted line UUID</mat-label>
                   <input
-                    matInput
+                    matInput [errorStateMatcher]="errorMatcher"
                     formControlName="sourceAcceptedLineUuid"
                     [attr.data-testid]="'line-source-uuid-' + idx"
                   />
                   <mat-hint>Required for UPDATE and REMOVE</mat-hint>
+                  <mat-error>{{ errorText(lineCtrl.controls.sourceAcceptedLineUuid) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Observed revision</mat-label>
                   <input
-                    matInput
+                    matInput [errorStateMatcher]="errorMatcher"
                     type="number"
                     formControlName="observedCommercialRevision"
                     [attr.data-testid]="'line-revision-' + idx"
                   />
+                  <mat-error>{{ errorText(lineCtrl.controls.observedCommercialRevision) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Start qty</mat-label>
-                  <input matInput formControlName="startQty" [attr.data-testid]="'line-start-qty-' + idx" />
+                  <input matInput [errorStateMatcher]="errorMatcher" formControlName="startQty" [attr.data-testid]="'line-start-qty-' + idx" />
+                  <mat-error>{{ errorText(lineCtrl.controls.startQty) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Delta qty</mat-label>
-                  <input matInput formControlName="deltaQty" [attr.data-testid]="'line-delta-qty-' + idx" />
+                  <input matInput [errorStateMatcher]="errorMatcher" formControlName="deltaQty" [attr.data-testid]="'line-delta-qty-' + idx" />
+                  <mat-error>{{ errorText(lineCtrl.controls.deltaQty) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>End qty</mat-label>
-                  <input matInput formControlName="endQty" [attr.data-testid]="'line-end-qty-' + idx" />
+                  <input matInput [errorStateMatcher]="errorMatcher" formControlName="endQty" [attr.data-testid]="'line-end-qty-' + idx" />
+                  <mat-error>{{ errorText(lineCtrl.controls.endQty) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Effective from</mat-label>
                   <input
-                    matInput
+                    matInput [errorStateMatcher]="errorMatcher"
                     formControlName="effectiveFrom"
                     placeholder="YYYY-MM-DD"
                     [attr.data-testid]="'line-effective-from-' + idx"
                   />
+                  <mat-error>{{ errorText(lineCtrl.controls.effectiveFrom) }}</mat-error>
                 </mat-form-field>
 
-                <mat-form-field appearance="outline">
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Effective to</mat-label>
                   <input
-                    matInput
+                    matInput [errorStateMatcher]="errorMatcher"
                     formControlName="effectiveTo"
                     placeholder="YYYY-MM-DD"
                     [attr.data-testid]="'line-effective-to-' + idx"
                   />
+                  <mat-error>{{ errorText(lineCtrl.controls.effectiveTo) }}</mat-error>
                 </mat-form-field>
               </div>
             </div>
@@ -294,6 +329,7 @@ function todayIso(): string {
           type="submit"
           data-testid="create-amendment-submit"
           [disabled]="submitting()"
+          [disabledInteractive]="true"
         >
           {{ submitting() ? 'Creating amendment…' : 'Create amendment' }}
         </button>
@@ -327,6 +363,14 @@ function todayIso(): string {
         background: var(--crm-color-danger-container, #feded8);
         color: var(--crm-color-danger, #ba0517);
       }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
       .error-copy {
         display: flex;
         flex-wrap: wrap;
@@ -343,6 +387,7 @@ function todayIso(): string {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
         gap: 12px 16px;
+        align-items: start;
         padding-top: 12px;
       }
       .lines-header {
@@ -365,6 +410,11 @@ function todayIso(): string {
         justify-content: space-between;
         align-items: center;
       }
+      .remove-hint {
+        margin-left: auto;
+        padding-right: 8px;
+        font-size: 12px;
+      }
       .line-label {
         font-weight: 600;
         font-size: 14px;
@@ -383,6 +433,17 @@ export class StartAmendmentComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+
+  /** Controls that failed the last submit; their errors show until corrected. */
+  private flagged = new Set<AbstractControl>();
+  readonly errorMatcher: ErrorStateMatcher = {
+    isErrorState: (control) =>
+      !!control &&
+      ((control.invalid && control.touched) ||
+        (this.flagged.has(control) && this.errorText(control) !== '')),
+  };
 
   readonly signaturePolicies = ALLOWED_SIGNATURE_POLICIES;
   readonly allowedActions: readonly AmendmentActionCode[] = ['UPDATE', 'ADD', 'REMOVE'];
@@ -456,11 +517,20 @@ export class StartAmendmentComponent implements OnInit {
     this.lineCount.set(this.linesArray.length);
     this.activeIdempotencyKey = null;
     this.cachedSubmission = null;
+    // The focused Remove button is gone, so hand focus to a control that stays.
+    this.focus('add-amendment-line-btn');
   }
 
   submit(): void {
+    if (this.submitting()) {
+      return;
+    }
     this.error.set(null);
+    // Render the cleared state so a repeated identical error is inserted, and announced, again.
+    this.cdr.detectChanges();
     this.form.markAllAsTouched();
+    const invalidFields = this.fields().filter(({ control }) => this.errorText(control) !== '');
+    this.flagged = new Set(invalidFields.map(({ control }) => control));
     const validationError = this.validateBeforeSubmit();
     if (validationError) {
       this.error.set({
@@ -468,6 +538,7 @@ export class StartAmendmentComponent implements OnInit {
         errorCode: 'VALIDATION_REJECTED',
         message: validationError,
       });
+      this.focusFirstInvalid(invalidFields);
       return;
     }
 
@@ -478,6 +549,7 @@ export class StartAmendmentComponent implements OnInit {
         errorCode: 'INVALID_CONTRACT_ID',
         message: 'A contract identifier is required to create an amendment.',
       });
+      this.focus('start-amendment-error');
       return;
     }
 
@@ -505,6 +577,7 @@ export class StartAmendmentComponent implements OnInit {
         error: (err: unknown) => {
           this.submitting.set(false);
           this.error.set(extractAmendmentError(err, 'Amendment document could not be created.'));
+          this.focus('start-amendment-error');
         },
       });
   }
@@ -544,9 +617,112 @@ export class StartAmendmentComponent implements OnInit {
     });
   }
 
+  errorText(control: AbstractControl): string {
+    const errors = control.errors;
+    if (errors?.['required']) {
+      return 'This field is required.';
+    }
+    if (errors?.['minlength'] || errors?.['maxlength']) {
+      return 'Enter a 3-character currency code.';
+    }
+    if (errors?.['min']) {
+      return 'Enter 0 or more.';
+    }
+    if (errors?.['pattern']) {
+      // Angular reports a RegExp validator's requiredPattern as the RegExp's string form.
+      const pattern = String(errors['pattern'].requiredPattern);
+      if (pattern === String(DECIMAL_PATTERN)) {
+        return 'Enter a number with up to 4 decimals.';
+      }
+      return pattern === String(NON_NEGATIVE_DECIMAL_PATTERN)
+        ? 'Enter 0 or more, with up to 4 decimals.'
+        : 'Use the format YYYY-MM-DD.';
+    }
+
+    const line = this.linesArray.controls.find((group) => group === control.parent);
+    if (!line) {
+      return '';
+    }
+    const { action, sourceAcceptedLineUuid, effectiveFrom, effectiveTo } = line.getRawValue();
+    if (
+      control === line.controls.sourceAcceptedLineUuid &&
+      (action === 'UPDATE' || action === 'REMOVE') &&
+      sourceAcceptedLineUuid.trim().length === 0
+    ) {
+      return `Source accepted line UUID is required for ${action}.`;
+    }
+    if (
+      control === line.controls.effectiveTo &&
+      effectiveTo.trim() &&
+      effectiveTo.trim() < effectiveFrom.trim()
+    ) {
+      return 'Effective to cannot be before Effective from.';
+    }
+    return '';
+  }
+
+  /** Fields in the order they appear on screen. */
+  private fields(): FormField[] {
+    const header = this.form.controls;
+    const field = (control: AbstractControl, label: string, testId: string): FormField => ({
+      control,
+      label,
+      testId,
+    });
+    return [
+      field(header.signaturePolicy, 'Signature policy', 'signature-policy-select'),
+      field(header.currency, 'Currency', 'currency-input'),
+      field(header.actionDate, 'Action date', 'action-date-input'),
+      field(header.contractEffectiveDate, 'Contract effective date', 'contract-effective-date-input'),
+      field(header.targetQuoteId, 'Target quote ID (UUID)', 'target-quote-id-input'),
+      field(header.lifecycleChangeId, 'Lifecycle change ID (UUID)', 'lifecycle-change-id-input'),
+      field(header.inputsSnapshotRef, 'Inputs snapshot ref', 'inputs-snapshot-ref-input'),
+      ...this.linesArray.controls.flatMap(({ controls }, i) => {
+        const lineField = (control: AbstractControl, label: string, testId: string) =>
+          field(control, `Line ${i + 1} ${label}`, `${testId}-${i}`);
+        return [
+          lineField(controls.action, 'Action', 'line-action'),
+          lineField(controls.targetSubscriptionId, 'Target subscription ID (UUID)', 'line-subscription'),
+          lineField(controls.sourceAcceptedLineUuid, 'Source accepted line UUID', 'line-source-uuid'),
+          lineField(controls.observedCommercialRevision, 'Observed revision', 'line-revision'),
+          lineField(controls.startQty, 'Start qty', 'line-start-qty'),
+          lineField(controls.deltaQty, 'Delta qty', 'line-delta-qty'),
+          lineField(controls.endQty, 'End qty', 'line-end-qty'),
+          lineField(controls.effectiveFrom, 'Effective from', 'line-effective-from'),
+          lineField(controls.effectiveTo, 'Effective to', 'line-effective-to'),
+        ];
+      }),
+    ];
+  }
+
+  private element(testId: string): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  }
+
+  private focus(testId: string): void {
+    this.cdr.detectChanges();
+    this.element(testId)?.focus();
+  }
+
+  private focusFirstInvalid(invalidFields: FormField[]): void {
+    if (invalidFields.length === 0) {
+      this.focus('start-amendment-error');
+      return;
+    }
+    this.cdr.detectChanges();
+    // matInput leaves aria-invalid off an empty required input; after a submit it is invalid.
+    for (const { testId } of invalidFields) {
+      this.element(testId)?.setAttribute('aria-invalid', 'true');
+    }
+    this.element(invalidFields[0].testId)?.focus();
+  }
+
   private validateBeforeSubmit(): string | null {
     if (this.form.invalid || this.linesArray.length === 0) {
-      return 'Complete all required amendment header and line fields before submitting.';
+      const names = this.fields()
+        .filter(({ control }) => this.errorText(control) !== '')
+        .map(({ label }) => label);
+      return `Complete or correct these fields: ${names.join(', ')}.`;
     }
     for (let i = 0; i < this.linesArray.length; i++) {
       const line = this.linesArray.at(i).getRawValue();
@@ -554,10 +730,10 @@ export class StartAmendmentComponent implements OnInit {
         (line.action === 'UPDATE' || line.action === 'REMOVE') &&
         line.sourceAcceptedLineUuid.trim().length === 0
       ) {
-        return `Line ${i + 1}: sourceAcceptedLineUuid is required for ${line.action}.`;
+        return `Line ${i + 1}: Source accepted line UUID is required for ${line.action}.`;
       }
       if (line.effectiveTo.trim() && line.effectiveTo.trim() < line.effectiveFrom.trim()) {
-        return `Line ${i + 1}: effectiveTo cannot be before effectiveFrom.`;
+        return `Line ${i + 1}: Effective to cannot be before Effective from.`;
       }
     }
     return null;

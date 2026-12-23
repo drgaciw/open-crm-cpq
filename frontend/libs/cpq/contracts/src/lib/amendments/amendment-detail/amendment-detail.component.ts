@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   OnInit,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -70,6 +72,10 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <div #region class="outcome" role="group" tabindex="-1" aria-label="Amendment status">
+      <p role="status" id="amendment-status" data-testid="amendment-status">{{ statusMessage() }}</p>
+    </div>
+
     @if (amendment(); as doc) {
       <app-page-header
         variant="record"
@@ -89,6 +95,7 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
               type="button"
               data-testid="submit-amendment-btn"
               [disabled]="busy()"
+              [attr.aria-describedby]="busy() ? 'amendment-status' : null"
               (click)="submitForReview()"
             >
               Submit for review
@@ -102,6 +109,7 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
               type="button"
               data-testid="accept-amendment-btn"
               [disabled]="busy()"
+              [attr.aria-describedby]="busy() ? 'amendment-status' : null"
               (click)="accept()"
             >
               Accept
@@ -111,6 +119,7 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
               type="button"
               data-testid="send-signature-btn"
               [disabled]="busy()"
+              [attr.aria-describedby]="busy() ? 'amendment-status' : null"
               (click)="sendForSignature()"
             >
               Send for signature
@@ -124,6 +133,7 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
               type="button"
               data-testid="execute-amendment-btn"
               [disabled]="busy()"
+              [attr.aria-describedby]="busy() ? 'amendment-status' : null"
               (click)="execute()"
             >
               Execute
@@ -137,6 +147,7 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
               type="button"
               data-testid="withdraw-amendment-btn"
               [disabled]="busy()"
+              [attr.aria-describedby]="busy() ? 'amendment-status' : null"
               (click)="withdraw()"
             >
               Withdraw
@@ -211,6 +222,7 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
               type="button"
               data-testid="record-approval-btn"
               [disabled]="busy()"
+              [attr.aria-describedby]="busy() ? 'amendment-status' : null"
               (click)="recordApproval()"
             >
               Record approval
@@ -231,7 +243,12 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
               message="This amendment document currently has no recorded line items."
             />
           } @else {
-            <app-data-table [columns]="lineColumns" [data]="lineRows()" />
+            <app-data-table
+              [columns]="lineColumns"
+              [data]="lineRows()"
+              [clickable]="false"
+              tableLabel="Amendment lines"
+            />
           }
         </mat-card-content>
       </mat-card>
@@ -245,11 +262,9 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
           }
           <span>{{ err.message }}</span>
         </div>
-        <button mat-button type="button" (click)="reload()">Retry</button>
+        <button mat-button type="button" (click)="retry()">Retry</button>
         <button mat-button type="button" (click)="backToList()">Back to amendments</button>
       </div>
-    } @else {
-      <p class="loading-status" role="status">Loading amendment document…</p>
     }
   `,
   styles: [
@@ -289,8 +304,11 @@ const APPROVAL_REF_PATTERN = /^[A-Za-z0-9._:/-]{1,128}$/;
         gap: 6px;
         flex: 1;
       }
-      .loading-status {
-        margin: 32px;
+      .outcome p {
+        margin: 16px 32px;
+      }
+      .outcome p:empty {
+        margin: 0;
       }
     `,
   ],
@@ -316,6 +334,17 @@ export class AmendmentDetailComponent implements OnInit {
   readonly busy = signal(false);
   readonly loadError = signal<AmendmentApiError | null>(null);
   readonly actionError = signal<AmendmentApiError | null>(null);
+
+  private readonly notice = signal('');
+  private readonly region = viewChild.required<ElementRef<HTMLElement>>('region');
+
+  /** Text of the persistent live region: loading, in-flight action, or last success. */
+  readonly statusMessage = computed(() => {
+    if (!this.amendment()) {
+      return this.loadError() ? '' : 'Loading amendment document…';
+    }
+    return this.busy() ? 'Updating amendment…' : this.notice();
+  });
 
   readonly approvalRefControl = new FormControl<string>('', {
     nonNullable: true,
@@ -367,6 +396,12 @@ export class AmendmentDetailComponent implements OnInit {
       });
   }
 
+  retry(): void {
+    // The Retry button is removed with the error banner; keep focus on the page.
+    this.region().nativeElement.focus();
+    this.reload();
+  }
+
   submitForReview(): void {
     const doc = this.amendment();
     if (!doc) {
@@ -374,6 +409,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.submitAmendment(doc.id, doc.version, generateIdempotencyKey()),
+      'Submitted for review.',
     );
   }
 
@@ -385,6 +421,8 @@ export class AmendmentDetailComponent implements OnInit {
     this.approvalRefControl.markAsTouched();
     const ref = this.approvalRefControl.value.trim();
     if (!APPROVAL_REF_PATTERN.test(ref)) {
+      // A rejected approval must not sit next to an earlier step's success text.
+      this.notice.set('');
       this.actionError.set({
         status: 400,
         errorCode: 'VALIDATION_REJECTED',
@@ -394,6 +432,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.recordApproval(doc.id, doc.version, ref, generateIdempotencyKey()),
+      'Approval recorded.',
     );
   }
 
@@ -404,6 +443,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.acceptAmendment(doc.id, doc.version, generateIdempotencyKey()),
+      'Amendment accepted.',
     );
   }
 
@@ -414,6 +454,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.sendForSignature(doc.id, doc.version, generateIdempotencyKey()),
+      'Sent for signature.',
     );
   }
 
@@ -424,6 +465,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.executeAmendment(doc.id, doc.version, generateIdempotencyKey()),
+      'Amendment executed.',
     );
   }
 
@@ -434,6 +476,7 @@ export class AmendmentDetailComponent implements OnInit {
     }
     this.runTransition(() =>
       this.service.withdrawAmendment(doc.id, doc.version, generateIdempotencyKey()),
+      'Amendment withdrawn.',
     );
   }
 
@@ -453,7 +496,13 @@ export class AmendmentDetailComponent implements OnInit {
     return String(value);
   }
 
-  private runTransition(call: () => ReturnType<LifecycleAmendmentService['getAmendment']>): void {
+  private runTransition(
+    call: () => ReturnType<LifecycleAmendmentService['getAmendment']>,
+    successMessage: string,
+  ): void {
+    // The action button is disabled or removed by this transition; keep focus on the page.
+    this.region().nativeElement.focus();
+    this.notice.set('');
     this.busy.set(true);
     this.actionError.set(null);
     call()
@@ -461,6 +510,7 @@ export class AmendmentDetailComponent implements OnInit {
       .subscribe({
         next: (updated) => {
           this.amendment.set(updated);
+          this.notice.set(successMessage);
           this.busy.set(false);
         },
         error: (err: unknown) => {

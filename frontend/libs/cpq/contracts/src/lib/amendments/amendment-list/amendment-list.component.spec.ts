@@ -201,4 +201,48 @@ describe('AmendmentListComponent', () => {
     expect(alert?.textContent).toContain('NOT_FOUND');
     expect(alert?.textContent).toContain('Contract not found');
   });
+
+  const meta = () => el().querySelector('[data-testid="list-view-meta"]')!.textContent!.trim();
+  const live = () => el().querySelector('[data-testid="amendment-list-status"]')!;
+
+  it('announces loading, shows no count and links the disabled Start reason', async () => {
+    await render(new Subject<AmendmentListPage>());
+    expect(meta()).toBe('');
+    expect(live().getAttribute('role')).toBe('status');
+    expect(live().textContent).toContain('Loading amendment documents');
+    const start = el().querySelector('[data-testid="start-amendment-btn"]')!;
+    expect(start.getAttribute('aria-describedby')).toBe(live().id);
+  });
+
+  it('shows no count after a failed load and links the disabled Start reason to the error', async () => {
+    await render(throwError(() => new HttpErrorResponse({ status: 503 })));
+    expect(meta()).toBe('');
+    const start = el().querySelector('[data-testid="start-amendment-btn"]')!;
+    const reason = el().querySelector(`#${start.getAttribute('aria-describedby')}`);
+    expect(reason?.textContent).toContain('unavailable');
+  });
+
+  it('keeps focus inside the list on Retry', async () => {
+    await render(throwError(() => new HttpErrorResponse({ status: 503 })));
+    listByContract.mockReturnValue(new Subject<AmendmentListPage>());
+    const retry = el().querySelector<HTMLButtonElement>('[role="alert"] button')!;
+    document.body.appendChild(el());
+    retry.focus();
+    retry.click();
+    fixture.detectChanges();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Amendment documents');
+    expect(listByContract).toHaveBeenCalledTimes(2);
+    el().remove();
+  });
+
+  it('announces a page change and links the disabled Start reason while keeping the table', async () => {
+    await render();
+    listByContract.mockReturnValue(new Subject<AmendmentListPage>());
+    fixture.componentInstance.onPage({ pageIndex: 1, pageSize: 20, length: 2 });
+    fixture.detectChanges();
+    expect(live().textContent).toContain('Loading amendment documents');
+    const start = el().querySelector('[data-testid="start-amendment-btn"]')!;
+    expect(start.getAttribute('aria-describedby')).toBe(live().id);
+    expect(el().querySelector('[data-testid="data-table"]')).toBeTruthy();
+  });
 });
