@@ -24,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
@@ -327,6 +328,73 @@ class FulfillmentDecompositionIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "SELECT not_before FROM fulfilment_requests WHERE tenant_id = ? AND document_id = ? AND operation = 'REVOKE'",
                 LocalDate.class, TENANT_A, docId)).isEqualTo(ENT_END);
+    }
+
+    /**
+     * Regression check that pins current behaviour for rows written before the DRG-578 fix; it passes
+     * against the fixed engine as-is (not a red-to-green test). Replaying over a stale REVOKE date must
+     * surface the conflict: no masking and no backfill.
+     */
+    @Test
+    @DisplayName("DRG-578 historical data: replay over a pre-fix REVOKE not_before is 409 DECOMPOSITION_CONFLICT and leaves rows untouched")
+    void preFixRevokeNotBeforeConflictsOnReplayAndStoredRowsAreUntouched() {
+        ContractHeader contract = new TransactionTemplate(transactions).execute(_ -> contracts.saveAndFlush(
+                ContractHeader.builder()
+                        .tenantId(TENANT_A)
+                        .contractNumber("C-578-HIST-" + UUID.randomUUID().toString().substring(0, 6))
+                        .customerAccountId(UUID.randomUUID())
+                        .termModel(TermModel.TERMED)
+                        .startDate(LocalDate.of(2026, 1, 1))
+                        .endDate(LocalDate.of(2026, 12, 31))
+                        .status(ContractStatus.ACTIVE)
+                        .lastExecutedSeq(0)
+                        .createdBy("w23-it")
+                        .build()));
+        UUID docId = seedAmendmentDocument(TENANT_A, contract.getId());
+        UUID provisionId = UUID.randomUUID();
+        UUID revokeId = UUID.randomUUID();
+
+        // The two rows the pre-fix engine stored: REVOKE.not_before = effectiveDate, not entitlementEndDate.
+        jdbc.update("""
+                INSERT INTO fulfilment_requests (
+                    id, tenant_id, document_id, unit_no, operation, license_model, action_code,
+                    compensatable, status, dependency_order, not_before, requires_replacement_evidence, created_by
+                ) VALUES (?, ?, ?, 1, 'PROVISION', 'SUBSCRIPTION', 'DOWNGRADE', true, 'PENDING', 1, NULL, false, 'pre-fix-it')
+                """, provisionId, TENANT_A, docId);
+        jdbc.update("""
+                INSERT INTO fulfilment_requests (
+                    id, tenant_id, document_id, unit_no, operation, license_model, action_code,
+                    compensatable, status, dependency_order, not_before, requires_replacement_evidence, created_by
+                ) VALUES (?, ?, ?, 1, 'REVOKE', 'SUBSCRIPTION', 'DOWNGRADE', false, 'SCHEDULED', 2, ?, true, 'pre-fix-it')
+                """, revokeId, TENANT_A, docId, EFF);
+        List<String> before = storedRows(docId);
+        assertThat(before).hasSize(2);
+
+        DecomposeFulfillmentRequest replay = new DecomposeFulfillmentRequest(docId, List.of(
+                new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, ActionCode.DOWNGRADE, true, "CAT-REL-1", EFF, ENT_END, true)));
+        assertThatThrownBy(() -> service.decomposeAndPersist(TENANT_A, "rep-578", replay))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getErrorCode()).isEqualTo(FulfillmentDecompositionService.DECOMPOSITION_CONFLICT);
+                });
+        assertThat(storedRows(docId)).containsExactlyElementsOf(before);
+
+        // Control: changing only the stored REVOKE date makes the same request replay idempotently,
+        // so the stale date alone caused the conflict.
+        jdbc.update("UPDATE fulfilment_requests SET not_before = ? WHERE id = ?", ENT_END, revokeId);
+        List<String> corrected = storedRows(docId);
+        assertThat(service.decomposeAndPersist(TENANT_A, "rep-578", replay).persistedRequests())
+                .extracting(FulfillmentRequestView::id)
+                .containsExactly(provisionId, revokeId);
+        assertThat(storedRows(docId)).containsExactlyElementsOf(corrected);
+    }
+
+    /** Every column of every stored row, plus xmin so that even a same-value rewrite is visible. */
+    private List<String> storedRows(UUID docId) {
+        return jdbc.queryForList("""
+                SELECT f.xmin::text || ' ' || f::text FROM fulfilment_requests f
+                WHERE f.tenant_id = ? AND f.document_id = ? ORDER BY f.id
+                """, String.class, TENANT_A, docId);
     }
 
     private UUID seedAmendmentDocument(UUID tenantId, UUID contractId) {
