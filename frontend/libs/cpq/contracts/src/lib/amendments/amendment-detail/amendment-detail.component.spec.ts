@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { AmendmentDetailComponent } from './amendment-detail.component';
 import { LifecycleAmendmentService } from '../lifecycle-amendment.service';
 import { AmendmentViewDto } from '../lifecycle-amendment.models';
@@ -197,5 +197,77 @@ describe('AmendmentDetailComponent', () => {
     const alert = el().querySelector('[data-testid="amendment-load-error"]');
     expect(alert?.textContent).toContain('NOT_FOUND');
     expect(alert?.textContent).toContain('Amendment not found');
+  });
+
+  const live = () => el().querySelector('[data-testid="amendment-status"]')!;
+  const button = (id: string) => el().querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+
+  function clickFocused(btn: HTMLButtonElement) {
+    document.body.appendChild(el());
+    btn.focus();
+    btn.click();
+    fixture.detectChanges();
+  }
+
+  const expectFocusKept = () => {
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Amendment status');
+    el().remove();
+  };
+
+  it.each([
+    ['IN_REVIEW', 'record-approval-btn', 'Approval recorded.'],
+    ['APPROVED', 'accept-amendment-btn', 'Amendment accepted.'],
+    ['ACCEPTED', 'execute-amendment-btn', 'Amendment executed.'],
+    ['DRAFT', 'withdraw-amendment-btn', 'Amendment withdrawn.'],
+  ] as const)('announces success and keeps focus from %s via %s', async (status, id, message) => {
+    await render(of(makeDoc({ status })));
+    fixture.componentInstance.approvalRefControl.setValue('APR-1');
+    clickFocused(button(id));
+    expect(live().getAttribute('role')).toBe('status');
+    expect(live().textContent).toContain(message);
+    expectFocusKept();
+  });
+
+  it('links disabled actions to the busy status and announces no success on failure', async () => {
+    await render(of(makeDoc({ status: 'APPROVED' })));
+    const pending = new Subject<AmendmentViewDto>();
+    serviceMock.acceptAmendment.mockReturnValue(pending);
+    clickFocused(button('accept-amendment-btn'));
+    expect(live().textContent).toContain('Updating amendment');
+    expect(button('accept-amendment-btn').getAttribute('aria-describedby')).toBe(live().id);
+    pending.error(new HttpErrorResponse({ status: 409 }));
+    fixture.detectChanges();
+    expect(live().textContent?.trim()).toBe('');
+    expect(button('accept-amendment-btn').hasAttribute('aria-describedby')).toBe(false);
+    expectFocusKept();
+  });
+
+  it('announces loading in a status region', async () => {
+    await render(new Subject<AmendmentViewDto>());
+    expect(live().getAttribute('role')).toBe('status');
+    expect(live().textContent).toContain('Loading amendment document');
+  });
+
+  it('shows the 503 load error and Retry reloads while keeping focus', async () => {
+    await render(throwError(() => new HttpErrorResponse({ status: 503 })));
+    const alert = el().querySelector('[data-testid="amendment-load-error"]')!;
+    expect(alert.textContent).toContain('unavailable');
+    serviceMock.getAmendment.mockReturnValue(of(makeDoc()));
+    clickFocused(alert.querySelector('button')!);
+    expect(serviceMock.getAmendment).toHaveBeenCalledTimes(2);
+    expect(button('submit-amendment-btn')).toBeTruthy();
+    expectFocusKept();
+  });
+
+  it('shows the empty state when there are no lines', async () => {
+    await render(of(makeDoc({ lines: [] })));
+    expect(el().textContent).toContain('No amendment lines');
+  });
+
+  it('does not present lines as openable records', async () => {
+    await render();
+    expect(el().textContent).not.toContain('Press Enter to open the record');
+    expect(el().querySelector('tr[mat-row][tabindex]')).toBeNull();
+    expect(el().querySelector('table')?.getAttribute('aria-label')).toBe('Amendment lines');
   });
 });

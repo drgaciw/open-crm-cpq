@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   OnInit,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -73,6 +75,7 @@ const SIGNATURE_POLICY_LABELS: Record<string, string> = {
             type="button"
             data-testid="start-amendment-btn"
             [disabled]="!canStart()"
+            [attr.aria-describedby]="startReasonId()"
             (click)="startAmendment()"
           >
             <mat-icon aria-hidden="true">add</mat-icon>
@@ -85,22 +88,28 @@ const SIGNATURE_POLICY_LABELS: Record<string, string> = {
         </div>
       </app-page-header>
 
+      <div #region class="list-region" role="region" tabindex="-1" aria-label="Amendment documents">
+      <p
+        class="loading-status"
+        role="status"
+        id="amendment-list-status"
+        data-testid="amendment-list-status"
+      >{{ loading() ? 'Loading amendment documents…' : '' }}</p>
+
       @if (error(); as err) {
         <div class="error-banner" role="alert" data-testid="amendment-list-error">
           <mat-icon aria-hidden="true">error_outline</mat-icon>
-          <div class="error-copy">
+          <div class="error-copy" id="amendment-list-error-copy">
             @if (err.errorCode) {
               <strong>{{ err.errorCode }}</strong>
             }
             <span>{{ err.message }}</span>
           </div>
-          <button mat-button type="button" (click)="reload()">Retry</button>
+          <button mat-button type="button" (click)="retry()">Retry</button>
         </div>
       }
 
-      @if (loading() && rows().length === 0 && !error()) {
-        <p class="loading-status" role="status">Loading amendment documents…</p>
-      } @else if (!loading() && !error() && rows().length === 0) {
+      @if (!loading() && !error() && rows().length === 0) {
         <app-empty-state
           icon="description"
           title="No amendment documents"
@@ -108,7 +117,7 @@ const SIGNATURE_POLICY_LABELS: Record<string, string> = {
           actionLabel="Start amendment"
           (action)="startAmendment()"
         />
-      } @else if (!error()) {
+      } @else if (!error() && rows().length > 0) {
         <div class="summary-status-strip" aria-label="Document summary">
           <span class="summary-count">{{ rows().length }} document(s) shown</span>
           @if (latestStatus(); as status) {
@@ -120,10 +129,12 @@ const SIGNATURE_POLICY_LABELS: Record<string, string> = {
           [data]="rows()"
           [loading]="loading()"
           [pagination]="pagination()"
+          tableLabel="Amendment documents"
           (pageChange)="onPage($event)"
           (rowClick)="openAmendment($event)"
         />
       }
+      </div>
     </app-list-view>
   `,
   styles: [
@@ -151,6 +162,9 @@ const SIGNATURE_POLICY_LABELS: Record<string, string> = {
       }
       .loading-status {
         margin: var(--crm-space-lg, 16px) var(--crm-space-xl, 24px);
+      }
+      .loading-status:empty {
+        margin: 0;
       }
       .summary-status-strip {
         display: flex;
@@ -185,6 +199,13 @@ export class AmendmentListComponent implements OnInit {
   readonly loading = signal(false);
   readonly error = signal<AmendmentApiError | null>(null);
   readonly canStart = computed(() => !!this.contractId() && !this.loading() && !this.error());
+  readonly startReasonId = computed(() => {
+    if (this.error()) {
+      return 'amendment-list-error-copy';
+    }
+    return this.loading() ? 'amendment-list-status' : null;
+  });
+  private readonly region = viewChild.required<ElementRef<HTMLElement>>('region');
   readonly pagination = signal<PaginationMeta>({
     page: 0,
     size: 20,
@@ -199,8 +220,11 @@ export class AmendmentListComponent implements OnInit {
       ? `Contract ${this.contractId()} · Amend-first lifecycle documents`
       : 'Amend-first lifecycle documents',
   );
+  /** Blank while the count is unknown, so the live meta line never claims "0 items". */
   readonly listMeta = computed(() =>
-    listViewMeta(Math.max(this.pagination().totalElements, this.rows().length)),
+    this.error() || (this.loading() && this.rows().length === 0)
+      ? ''
+      : listViewMeta(Math.max(this.pagination().totalElements, this.rows().length)),
   );
 
   ngOnInit(): void {
@@ -245,6 +269,12 @@ export class AmendmentListComponent implements OnInit {
           this.loading.set(false);
         },
       });
+  }
+
+  retry(): void {
+    // The Retry button is removed with the error banner; keep focus in the list.
+    this.region().nativeElement.focus();
+    this.reload();
   }
 
   onPage(event: PageEvent): void {
