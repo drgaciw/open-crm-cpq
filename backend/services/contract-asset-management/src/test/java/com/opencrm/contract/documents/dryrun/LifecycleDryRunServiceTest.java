@@ -27,6 +27,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -204,6 +206,15 @@ class LifecycleDryRunServiceTest {
 
         assertThatThrownBy(() -> reversibleCheckService.checkReversibility(TENANT_B, docId))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("hold check: DRG-551 exposes no revert endpoint")
+    void holdNoRevertEndpoint() {
+        assertThat(Arrays.stream(LifecycleDryRunController.class.getDeclaredMethods())
+                .flatMap(method -> Arrays.stream(method.getAnnotations()))
+                .map(annotation -> annotation.toString()))
+                .noneMatch(mapping -> mapping.toLowerCase(Locale.ROOT).contains("/revert"));
     }
 
     private static Subscription subscription(Long id, UUID tenantId, UUID contractId,

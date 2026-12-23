@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import java.lang.reflect.Modifier;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
@@ -140,6 +141,15 @@ class CoTermPolicyServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(CoTermPolicyService.CO_TERM_INVALID_PERIOD_END));
+    }
+
+    @Test
+    void holdEvaluatorHoldsNoInjectedCollaborator() {
+        // Hold check: persisting co_term_mode needs a named story. This covers only the evaluator;
+        // it does not prove that no other class writes AmendmentDocument.coTermMode.
+        assertThat(Arrays.stream(CoTermPolicyService.class.getDeclaredFields())
+                .filter(field -> !Modifier.isStatic(field.getModifiers())))
+                .isEmpty();
     }
 
     @Test

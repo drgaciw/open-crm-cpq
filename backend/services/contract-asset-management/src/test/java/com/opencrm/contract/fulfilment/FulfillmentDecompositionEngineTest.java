@@ -68,6 +68,18 @@ class FulfillmentDecompositionEngineTest {
     }
 
     @Test
+    @DisplayName("hold check: SUSPEND and RESUME stay a single MODIFY, with no dedicated split")
+    void holdSuspendAndResumeStaySingleModify() {
+        for (ActionCode action : List.of(ActionCode.SUSPEND, ActionCode.RESUME)) {
+            List<PlannedFulfillmentOperation> planned = engine.decompose(List.of(
+                    new DecomposeUnitInput(1, LicenseModel.SUBSCRIPTION, action, null, null, EFF, null, true)));
+            assertThat(planned).hasSize(1);
+            assertThat(planned.getFirst().operation()).isEqualTo(FulfillmentOperation.MODIFY);
+            assertThat(planned.getFirst().status()).isEqualTo(FulfillmentRequestStatus.PENDING);
+        }
+    }
+
+    @Test
     @DisplayName("RENEW matrix: SUBSCRIPTION noOp (EXTEND reserved), TERM_LICENSE REGENERATE non-compensatable, MAINTENANCE MODIFY, PERPETUAL BLOCKED")
     void renewMatrixByLicenseModel() {
         // SUBSCRIPTION -> noOp with EXTEND reserved & unemitted (OQ1)
