@@ -1,5 +1,6 @@
 package com.opencrm.contract.documents.dryrun;
 
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.documents.dryrun.LifecycleDryRunDtos.DryRunApplyOutcome;
 import com.opencrm.contract.documents.dryrun.LifecycleDryRunDtos.DryRunMode;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -126,6 +128,26 @@ class LifecycleDryRunServiceTest {
         assertThat(resp.blockingCodes()).containsExactlyInAnyOrder(
                 LifecycleDryRunService.BLOCK_SUBSCRIPTION_NOT_ACTIVE,
                 LifecycleDryRunService.BLOCK_STALE_COMMERCIAL_REVISION);
+    }
+
+    @Test
+    @DisplayName("TRUE_UP_SNAPSHOT without trueUp input is refused, never WOULD_APPLY without the F9 block")
+    void previewTrueUpSnapshotRequiresTrueUpInput() {
+        ContractHeader contract = ContractHeader.builder().id(CONTRACT_ID).tenantId(TENANT_A).build();
+        Subscription sub = subscription(42L, TENANT_A, CONTRACT_ID, SubscriptionStatus.ACTIVE, 3L);
+        when(contracts.findByIdAndTenantId(CONTRACT_ID, TENANT_A)).thenReturn(Optional.of(contract));
+        when(subscriptions.findByIdAndTenantId(42L, TENANT_A)).thenReturn(Optional.of(sub));
+
+        DryRunPreviewRequest req = new DryRunPreviewRequest(
+                DryRunMode.TRUE_UP_SNAPSHOT, CONTRACT_ID, 42L, 3L, null, "trueup-v1", null, null);
+
+        assertThatThrownBy(() -> dryRunService.preview(TENANT_A, req))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(be.getErrorCode()).isEqualTo(LifecycleDryRunService.INVALID_DRY_RUN_REQUEST);
+                });
     }
 
     @ParameterizedTest

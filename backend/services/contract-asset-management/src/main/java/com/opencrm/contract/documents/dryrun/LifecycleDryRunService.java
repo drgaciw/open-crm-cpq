@@ -62,6 +62,11 @@ public class LifecycleDryRunService {
         }
 
         DryRunMode mode = request.mode() == null ? DryRunMode.LIFECYCLE_CHANGE_PREVIEW : request.mode();
+        // #667 D6-A / OQ-551-6: a true-up subject carries the F9 fields, so it cannot be previewed without input
+        if (mode == DryRunMode.TRUE_UP_SNAPSHOT && request.trueUp() == null) {
+            throw new BusinessException("trueUp is required for TRUE_UP_SNAPSHOT",
+                    HttpStatus.BAD_REQUEST, INVALID_DRY_RUN_REQUEST);
+        }
         List<String> blockingCodes = new ArrayList<>();
 
         Optional<ContractHeader> contractOpt = contracts.findByIdAndTenantId(request.contractId(), tenantId);
