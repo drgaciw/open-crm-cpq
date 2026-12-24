@@ -15,8 +15,8 @@ class LifecycleApprovalRoutingConfiguration {
 
     @Bean
     @ConditionalOnBean(ApprovalRoutingClient.class)
-    BffLifecycleApprovalRouting bffLifecycleApprovalRouting(ApprovalRoutingClient routing) {
-        return new BffLifecycleApprovalRouting(routing);
+    BffLifecycleApprovalRouting bffLifecycleApprovalRouting(ApprovalRoutingClient routing, org.springframework.jdbc.core.JdbcTemplate db) {
+        return new BffLifecycleApprovalRouting(routing, db);
     }
 
     @Bean
