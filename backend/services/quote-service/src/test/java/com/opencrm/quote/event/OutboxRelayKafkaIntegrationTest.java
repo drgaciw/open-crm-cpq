@@ -14,7 +14,18 @@ import com.opencrm.common.event.OutboxRelayObserver;
 import com.opencrm.common.event.OutboxRelayPublisher;
 import com.opencrm.common.event.OutboxStatus;
 import com.opencrm.common.event.dto.QuoteAcceptedEvent;
+import com.opencrm.common.web.CorrelationIdFilter;
 import com.opencrm.quote.QuoteServiceApplication;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -179,17 +190,69 @@ class OutboxRelayKafkaIntegrationTest {
     @Test
     void committedReceiptMatchesCorrelatedRegisteredKafkaPayload() throws Exception {
         String commandId = UUID.randomUUID().toString();
+        try (var scope = EventCorrelation.begin(commandId, null)) {
+            verifyReceipt(commitReceipt(commandId));
+        }
+    }
+
+    private record Receipt(String commandId, String aggregateId, UUID eventId) {}
+
+    // Only the local runner supplies the rendezvous directory. The HTTP adapter is not a production endpoint.
+    @Test
+    @EnabledIfEnvironmentVariable(named = "BC00_RUN_DIR", matches = ".+")
+    void gatewayNoopReachesKafka() throws Exception {
+        var committed = new CompletableFuture<Receipt>();
+        var claimed = new AtomicBoolean();
+        String path = "/api/v1/quotes/bc00-noop";
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(path, exchange -> {
+            try (exchange) {
+                String id = exchange.getRequestHeaders().getFirst(CorrelationIdFilter.HEADER);
+                if (!"POST".equals(exchange.getRequestMethod()) || !path.equals(exchange.getRequestURI().getPath())
+                        || id == null || !claimed.compareAndSet(false, true)) {
+                    exchange.sendResponseHeaders(400, -1);
+                    return;
+                }
+                var request = new MockHttpServletRequest("POST", path);
+                request.addHeader(CorrelationIdFilter.HEADER, id);
+                var response = new MockHttpServletResponse();
+                new CorrelationIdFilter().doFilter(request, response, (req, res) ->
+                        committed.complete(commitReceipt(CorrelationIdFilter.resolvedId(request))));
+                exchange.getResponseHeaders().set(CorrelationIdFilter.HEADER, response.getHeader(CorrelationIdFilter.HEADER));
+                exchange.sendResponseHeaders(201, -1);
+            } catch (Exception failure) {
+                committed.completeExceptionally(failure);
+            }
+        });
+        server.start();
+        try {
+            Path dir = Path.of(System.getenv("BC00_RUN_DIR"));
+            Files.writeString(dir.resolve("pending"), Integer.toString(server.getAddress().getPort()));
+            Files.move(dir.resolve("pending"), dir.resolve("port"));
+            Receipt receipt = committed.get(180, TimeUnit.SECONDS);
+            verifyReceipt(receipt);
+            System.out.printf("BC00 verified correlation=%s event=%s%n", receipt.commandId(), receipt.eventId());
+        } finally {
+            server.stop(1);
+        }
+    }
+
+    private Receipt commitReceipt(String commandId) {
         String aggregateId = "it-" + UUID.randomUUID();
         UUID eventId = UUID.randomUUID();
         jdbc.execute("CREATE TABLE IF NOT EXISTS it_command_receipts (command_id text PRIMARY KEY, event_id uuid NOT NULL)");
-        try (var scope = EventCorrelation.begin(commandId, null)) {
-            new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
-                jdbc.update("INSERT INTO it_command_receipts (command_id, event_id) VALUES (?, ?)", commandId, eventId);
-                publisher.publish("Quote", aggregateId, EventContractRegistry.QUOTE_ACCEPTED_V1,
-                        acceptedEvent(aggregateId), eventId);
-            });
-        }
+        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+            jdbc.update("INSERT INTO it_command_receipts (command_id, event_id) VALUES (?, ?)", commandId, eventId);
+            publisher.publish("Quote", aggregateId, EventContractRegistry.QUOTE_ACCEPTED_V1,
+                    acceptedEvent(aggregateId), eventId);
+        });
+        return new Receipt(commandId, aggregateId, eventId);
+    }
 
+    private void verifyReceipt(Receipt receipt) throws Exception {
+        String commandId = receipt.commandId();
+        String aggregateId = receipt.aggregateId();
+        UUID eventId = receipt.eventId();
         UUID committedId = jdbc.queryForObject("SELECT event_id FROM it_command_receipts WHERE command_id = ?",
                 UUID.class, commandId);
         assertThat(committedId).isEqualTo(eventId);
