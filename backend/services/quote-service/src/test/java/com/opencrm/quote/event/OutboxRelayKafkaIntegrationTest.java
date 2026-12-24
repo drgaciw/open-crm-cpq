@@ -2,7 +2,9 @@ package com.opencrm.quote.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencrm.common.event.EventContractRegistry;
+import com.opencrm.common.event.EventCorrelation;
 import com.opencrm.common.event.EventHeaders;
 import com.opencrm.common.event.KafkaTopics;
 import com.opencrm.common.event.OutboxEvent;
@@ -32,6 +34,7 @@ import org.springframework.boot.test.context.filter.annotation.TypeExcludeFilter
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -80,6 +83,7 @@ class OutboxRelayKafkaIntegrationTest {
         registry.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
     }
 
+    @Autowired JdbcTemplate jdbc;
     @Autowired OutboxEventPublisher publisher;
     @Autowired OutboxEventRepository repository;
     @Autowired PlatformTransactionManager transactionManager;
@@ -169,6 +173,45 @@ class OutboxRelayKafkaIntegrationTest {
         });
 
         awaitPublished(aggregateId);
+    }
+
+    // Test-only receipt, not a quote mutation or gateway trace. No business consumers on this broker.
+    @Test
+    void committedReceiptMatchesCorrelatedRegisteredKafkaPayload() throws Exception {
+        String commandId = UUID.randomUUID().toString();
+        String aggregateId = "it-" + UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        jdbc.execute("CREATE TABLE IF NOT EXISTS it_command_receipts (command_id text PRIMARY KEY, event_id uuid NOT NULL)");
+        try (var scope = EventCorrelation.begin(commandId, null)) {
+            new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+                jdbc.update("INSERT INTO it_command_receipts (command_id, event_id) VALUES (?, ?)", commandId, eventId);
+                publisher.publish("Quote", aggregateId, EventContractRegistry.QUOTE_ACCEPTED_V1,
+                        acceptedEvent(aggregateId), eventId);
+            });
+        }
+
+        UUID committedId = jdbc.queryForObject("SELECT event_id FROM it_command_receipts WHERE command_id = ?",
+                UUID.class, commandId);
+        assertThat(committedId).isEqualTo(eventId);
+        var record = awaitRecords(KafkaTopics.QUOTE_STATUS_ACCEPTED, aggregateId, 1, Duration.ofSeconds(60)).getFirst();
+        var contract = EventContractRegistry.forTopic(record.topic()).orElseThrow();
+        assertThat(contract).isEqualTo(EventContractRegistry.QUOTE_ACCEPTED_V1);
+        assertThat(header(record, EventHeaders.EVENT_ID)).isEqualTo(committedId.toString());
+        assertThat(header(record, EventHeaders.CORRELATION_ID)).isEqualTo(commandId);
+        assertThat(header(record, EventHeaders.EVENT_TYPE)).isEqualTo(contract.eventType());
+        assertThat(header(record, EventHeaders.EVENT_VERSION)).isEqualTo(Integer.toString(contract.eventVersion()));
+        var payload = new ObjectMapper().findAndRegisterModules().readValue(record.value(), contract.payloadClass());
+        assertThat(payload).isInstanceOfSatisfying(QuoteAcceptedEvent.class, quote -> {
+            assertThat(quote.getQuoteId()).isEqualTo(aggregateId);
+            assertThat(quote.getCurrencyCode()).isEqualTo("USD");
+        });
+        awaitPublished(aggregateId);
+        assertThat(repository.findAll()).filteredOn(row -> aggregateId.equals(row.getAggregateId()))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.getUuid()).isEqualTo(committedId.toString());
+                    assertThat(row.getCorrelationId()).isEqualTo(commandId);
+                    assertThat(row.getStatus()).isEqualTo(OutboxStatus.PUBLISHED);
+                });
     }
 
     private void awaitPublished(String aggregateId) {
