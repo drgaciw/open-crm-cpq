@@ -11,6 +11,7 @@ import com.opencrm.order.saga.persistence.SagaTenantMismatchException;
 import com.opencrm.security.Caller;
 import com.opencrm.security.SecurityUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -100,6 +101,17 @@ public class SagaObservabilityController {
     ResponseEntity<ApiResponse<Void>> handleConflict(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.error(ex.getMessage(), "SAGA_STATE_CONFLICT", null));
+    }
+
+    /**
+     * A participant reply or sweep changed the saga while this SERIALIZABLE action was running (SQLSTATE 40001).
+     * The action rolled back, so the operator can review the new state and try again.
+     */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    ResponseEntity<ApiResponse<Void>> handleConcurrentUpdate(ConcurrencyFailureException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("The saga changed while this action was running. Refresh and try again.",
+                        "SAGA_CONCURRENT_UPDATE", null));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

@@ -33,6 +33,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -40,8 +42,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -105,6 +110,8 @@ class SagaObservabilityIntegrationTest {
     MutableClock clock;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    PlatformTransactionManager txManager;
 
     @BeforeEach
     void resetSagaTablesAndClock() {
@@ -245,5 +252,66 @@ class SagaObservabilityIntegrationTest {
         ChainIntegrityResult chain = auditTrailService.verifyChainIntegrity();
         assertThat(chain.intact()).isTrue();
         assertThat(chain.entriesChecked()).isGreaterThanOrEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("returns 409 when a participant reply commits during a manual resume, and the retry applies that reply")
+    void resumeRacingWithParticipantReplyReturnsConflictAndRetrySucceeds() throws Exception {
+        String adminToken = TestTokens.user("ops-alice", "Admin").bearer();
+        UUID sagaId = engine.startFromQuoteAccepted(
+                SagaTestFixtures.quoteAccepted("Q-OBS-RACE-1", TestTokens.TENANT, true), "evt-race-1", "cause-race-1").id();
+        engine.placeHold(sagaId, TestTokens.TENANT, SagaHoldReason.MANUAL, "ops", "Awaiting review");
+
+        // The reply transaction holds the saga row lock until the resume request, whose SERIALIZABLE snapshot is
+        // already taken, blocks on it. Committing the reply then fails the resume with SQLSTATE 40001.
+        CompletableFuture<Integer> resume = new TransactionTemplate(txManager).execute(_ -> {
+            engine.handleReply(SagaStepReply.succeeded(
+                    sagaId, TestTokens.TENANT, Q2rSagaStep.CREATE_CONTRACT, SagaStepDirection.FORWARD,
+                    1, UUID.randomUUID(), "c-race-1"));
+            Integer owner = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+            CompletableFuture<Integer> request = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return mvc.perform(post("/api/v1/sagas/{id}/resume", sagaId)
+                                    .header(HttpHeaders.AUTHORIZATION, adminToken)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content("{\"reason\":\"Review approved\"}"))
+                            .andExpect(jsonPath("$.errorCode").value("SAGA_CONCURRENT_UPDATE"))
+                            .andReturn().getResponse().getStatus();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            awaitBlockedBy(owner);
+            return request;
+        });
+
+        assertThat(resume.get(30, TimeUnit.SECONDS)).isEqualTo(409);
+
+        mvc.perform(post("/api/v1/sagas/{id}/resume", sagaId)
+                        .header(HttpHeaders.AUTHORIZATION, adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Review approved\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("RUNNING"))
+                .andExpect(jsonPath("$.data.currentStep").value("SUBMIT_ORDER"));
+    }
+
+    private void awaitBlockedBy(Integer owner) {
+        long giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < giveUpAt) {
+            Integer blocked = jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))",
+                    Integer.class, owner);
+            if (blocked != null && blocked > 0) {
+                return;
+            }
+            try {
+                TimeUnit.MILLISECONDS.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                fail("Interrupted while waiting for the resume request to block");
+            }
+        }
+        fail("The resume request never blocked on the reply transaction");
     }
 }
