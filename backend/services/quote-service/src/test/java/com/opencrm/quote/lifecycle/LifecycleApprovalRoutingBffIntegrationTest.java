@@ -191,6 +191,18 @@ class LifecycleApprovalRoutingBffIntegrationTest {
     }
 
     @Test
+    void missingRequiredApprovalEvidenceCannotAdvanceTheChange() {
+        submitServer.expect(ExpectedCount.once(), requestTo(EVALUATE_AND_SUBMIT))
+                .andRespond(withSuccess(TRIGGERED.replace("APR-42", ""), MediaType.APPLICATION_JSON));
+        run(service -> {
+            UUID id = pricedChange(service);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.submit(id, version(1L)))
+                    .hasMessageContaining("incomplete approval evidence");
+            assertThat(stored.get(id).getStatus()).isEqualTo(LifecycleChangeStatus.PRICED);
+        });
+    }
+
+    @Test
     @DisplayName("routing unavailable: 503 and the change does not enter IN_APPROVAL")
     void routingUnavailableFailsClosed() {
         submitServer.expect(ExpectedCount.once(), requestTo(EVALUATE_AND_SUBMIT))
@@ -235,11 +247,15 @@ class LifecycleApprovalRoutingBffIntegrationTest {
     }
 
     private void run(Consumer<LifecycleChangeService> body) {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        when(db.queryForList(any(String.class), org.mockito.ArgumentMatchers.eq(String.class),
+                any(UUID.class), org.mockito.ArgumentMatchers.eq(TENANT), org.mockito.ArgumentMatchers.eq(2L)))
+                .thenReturn(List.of("Q-2026-1039"));
         new ApplicationContextRunner()
                 .withUserConfiguration(Scan.class)
                 .withPropertyValues("opencrm.lifecycle-change.enabled=true")
                 .withBean(LifecycleChangeRepository.class, () -> changes)
-                .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
+                .withBean(JdbcTemplate.class, () -> db)
                 .withBean(PricingServiceClient.class, () -> pricing)
                 .withBean(SubscriptionScheduleClient.class, () -> mock(SubscriptionScheduleClient.class))
                 .withBean(ApprovalRoutingClient.class, () -> routingClient)
@@ -254,7 +270,7 @@ class LifecycleApprovalRoutingBffIntegrationTest {
     /** G5-A: quote_id is the continuation quote, never the lifecycle change id or the contract id. */
     private static void assertContinuationQuoteId(JsonNode request, UUID changeId) {
         String quoteId = request.path("quoteId").asText(null);
-        assertThat(quoteId).as("continuation quote id").isNotBlank().matches("^[A-Za-z0-9_-]{1,64}$");
+        assertThat(quoteId).as("persisted continuation quote number").isEqualTo("Q-2026-1039");
         assertThat(quoteId).isNotEqualTo(changeId.toString()).isNotEqualTo(CONTRACT.toString());
     }
 

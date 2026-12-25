@@ -147,6 +147,41 @@ class LifecycleChangeTriggerDatesIntegrationTest {
     }
 
     @Test
+    void routesOnlyTheBoundPricedRevisionAndReloadsEvidence() {
+        UUID id = UUID.randomUUID();
+        Long quote = jdbc.queryForObject("""
+                INSERT INTO quotes(uuid,quote_number,name,customer_external_id,tenant_id,currency,deal_type,
+                    continuation_operation,continuation_request_json,commercial_dependency_digest)
+                VALUES (?, 'Q-1039-test','Test','customer',?,'USD','AMENDMENT','AMENDMENT',
+                        '{"operation":"AMENDMENT"}','digest-one') RETURNING id
+                """, Long.class, UUID.randomUUID().toString(), TENANT);
+        jdbc.update("""
+                INSERT INTO lifecycle_changes(id,tid,intent,initiation_trigger,status,revision,version,action_date,
+                    contract_effective_date,contract_id,currency_code,output_mode,created_by,continuation_quote_id,
+                    bound_priced_version,bound_revision,bound_quote_version,bound_customer_id,bound_commercial_digest)
+                VALUES (?,?,'AMEND','MANUAL','PRICED',1,2,current_date,current_date,?,'USD','QUOTE','tester',?,1,1,0,'customer','digest-one')
+                """, id,TENANT,UUID.randomUUID(),quote);
+        var adapter = new BffLifecycleApprovalRouting(mock(com.opencrm.quote.client.ApprovalRoutingClient.class), jdbc);
+        var change = repository.findByIdAndTid(id,TENANT).orElseThrow();
+        assertThat(adapter.continuationQuoteId(change)).isEqualTo("Q-1039-test");
+        jdbc.update("UPDATE quotes SET version=1 WHERE id=?",quote);
+        assertThatThrownBy(() -> adapter.continuationQuoteId(change)).hasMessageContaining("verified continuation");
+        jdbc.update("UPDATE quotes SET version=0, commercial_dependency_digest='digest-two' WHERE id=?",quote);
+        assertThatThrownBy(() -> adapter.continuationQuoteId(change)).hasMessageContaining("verified continuation");
+        jdbc.update("UPDATE quotes SET commercial_dependency_digest='digest-one' WHERE id=?",quote);
+        jdbc.update("UPDATE lifecycle_changes SET bound_priced_version=0 WHERE id=?",id);
+        assertThatThrownBy(() -> adapter.continuationQuoteId(change)).hasMessageContaining("verified continuation");
+        jdbc.update("UPDATE lifecycle_changes SET bound_priced_version=1 WHERE id=?",id);
+        change.setApprovalRef("APR-1039");
+        change.setApprovalTier("DEAL_DESK");
+        change.setStatus(LifecycleChangeStatus.IN_APPROVAL);
+        repository.saveAndFlush(change);
+        var loaded = repository.findByIdAndTid(id,TENANT).orElseThrow();
+        assertThat(loaded.getApprovalRef()).isEqualTo("APR-1039");
+        assertThat(loaded.getApprovalTier()).isEqualTo("DEAL_DESK");
+    }
+
+    @Test
     @DisplayName("V1_14 service_activation_date, customer_acceptance_date, backdating_reason_code, and TERMS_AND_CONDITIONS round-trip on PostgreSQL 16")
     void triggerDatesAndTermsCategoryPersistOnPostgres16() {
         LocalDate actionDate = LocalDate.of(2026, 12, 10);

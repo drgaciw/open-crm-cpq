@@ -30,17 +30,19 @@ class LifecycleApprovalRoutingTest {
     }
 
     @Test
-    @DisplayName("continuation quote id is not the change id or the contract id")
-    void continuationQuoteIdIsNotChangeOrContract() {
-        UUID changeId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
-        UUID contractId = UUID.fromString("6b1c2a10-0c3a-4b7e-9f11-2a6e0c9d4b21");
-        LifecycleChange change = new LifecycleChange();
-        change.setId(changeId);
-        change.setContractId(contractId);
-
-        String quoteId = BffLifecycleApprovalRouting.continuationQuoteId(change);
-
-        assertThat(quoteId).isNotBlank().matches("^[A-Za-z0-9_-]{1,64}$");
-        assertThat(quoteId).isNotEqualTo(changeId.toString()).isNotEqualTo(contractId.toString());
+    @DisplayName("an unlinked change never sends a synthetic quote to routing")
+    void missingLinkLeavesChangePending() {
+        var client = org.mockito.Mockito.mock(com.opencrm.quote.client.ApprovalRoutingClient.class);
+        var db = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var change = new LifecycleChange();
+        change.setId(UUID.randomUUID());
+        change.setTid("tenant-a");
+        change.setVersion(2L);
+        assertThatThrownBy(() -> new BffLifecycleApprovalRouting(client, db).submit(change))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(ex.getErrorCode()).isEqualTo("CONTINUATION_QUOTE_REQUIRED");
+                });
+        org.mockito.Mockito.verifyNoInteractions(client);
     }
 }

@@ -97,11 +97,11 @@ public class LifecycleChange implements Persistable<UUID> {
     private String createdBy;
 
     /** G5-A: request id when evaluate-and-submit created a row; null when no OQ17 trigger fired. */
-    @Transient
+    @Column(name = "approval_ref", length = 128)
     private String approvalRef;
 
     /** Server-derived tier from approval-routing; never supplied by the client. */
-    @Transient
+    @Column(name = "approval_tier", length = 64)
     private String approvalTier;
 
     @OneToMany(mappedBy = "lifecycleChange", cascade = CascadeType.ALL, orphanRemoval = true)
