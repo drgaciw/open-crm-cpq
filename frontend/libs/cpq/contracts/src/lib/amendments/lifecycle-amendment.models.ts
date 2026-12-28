@@ -227,3 +227,9 @@ export interface AmendmentApiError {
   errorCode: string | null;
   message: string;
 }
+
+/**
+ * Router navigation state key set by Start Amendment after a successful create, so the detail page can move
+ * keyboard focus to its heading on that arrival only (not on deep links, reloads or history traversal).
+ */
+export const AMENDMENT_CREATED_NAV_STATE = 'amendmentCreated';

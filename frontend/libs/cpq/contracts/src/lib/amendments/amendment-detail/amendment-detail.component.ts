@@ -3,7 +3,9 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   OnInit,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -25,6 +27,7 @@ import {
   TableColumn,
 } from '@frontend/shared-ui';
 import {
+  AMENDMENT_CREATED_NAV_STATE,
   AmendmentApiError,
   AmendmentLineView,
   AmendmentViewDto,
@@ -318,6 +321,11 @@ export class AmendmentDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** Set only when Start Amendment navigated here after a successful create; consumed by the first load. */
+  private focusHeadingOnLoad = false;
 
   readonly lineColumns: TableColumn[] = [
     { key: 'productExternalId', header: 'Product', sortable: false },
@@ -369,6 +377,7 @@ export class AmendmentDetailComponent implements OnInit {
   );
 
   ngOnInit(): void {
+    this.focusHeadingOnLoad = this.arrivedFromCreate();
     this.contractId.set(this.route.snapshot.paramMap.get('id') ?? '');
     this.amendmentId.set(this.route.snapshot.paramMap.get('amendmentId') ?? '');
     this.reload();
@@ -389,7 +398,13 @@ export class AmendmentDetailComponent implements OnInit {
       .getAmendment(id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (doc) => this.amendment.set(doc),
+        next: (doc) => {
+          this.amendment.set(doc);
+          if (this.focusHeadingOnLoad) {
+            this.focusHeadingOnLoad = false;
+            afterNextRender(() => this.focusHeading(), { injector: this.injector });
+          }
+        },
         error: (err: unknown) => {
           this.loadError.set(extractAmendmentError(err, 'Amendment document could not be loaded.'));
         },
@@ -494,6 +509,34 @@ export class AmendmentDetailComponent implements OnInit {
       return '—';
     }
     return String(value);
+  }
+
+  /** Moves focus from the removed create form to the new amendment's heading, unless the user already moved it. */
+  private focusHeading(): void {
+    const active = document.activeElement;
+    if (active && active !== document.body && this.host.nativeElement.contains(active) === false) {
+      return;
+    }
+    const heading = this.host.nativeElement.querySelector<HTMLElement>('h1');
+    if (!heading) {
+      return;
+    }
+    heading.setAttribute('tabindex', '-1');
+    heading.focus();
+  }
+
+  /**
+   * True only for the in-app navigation Start Amendment makes after a create. Back/forward restores the same
+   * history state (trigger `popstate`) and a page reload replays it as the first navigation, so both are excluded.
+   */
+  private arrivedFromCreate(): boolean {
+    // The route component may be created after the navigation has finished, so fall back to the last one.
+    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    return (
+      navigation?.trigger === 'imperative' &&
+      navigation.previousNavigation !== null &&
+      navigation.extras.state?.[AMENDMENT_CREATED_NAV_STATE] === true
+    );
   }
 
   private runTransition(

@@ -5,7 +5,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { of, Subject, throwError } from 'rxjs';
 import { StartAmendmentComponent } from './start-amendment.component';
 import { LifecycleAmendmentService } from '../lifecycle-amendment.service';
-import { AmendmentViewDto, CreateAmendmentRequest } from '../lifecycle-amendment.models';
+import {
+  AMENDMENT_CREATED_NAV_STATE,
+  AmendmentViewDto,
+  CreateAmendmentRequest,
+} from '../lifecycle-amendment.models';
 
 const CONTRACT_ID = '22222222-2222-4222-8222-222222222222';
 const SUB_ID = '55555555-5555-4555-8555-555555555555';
@@ -150,7 +154,7 @@ describe('StartAmendmentComponent', () => {
     expect(idemKey).toBeTruthy();
     expect(navigate).toHaveBeenCalledWith(
       ['/contracts', CONTRACT_ID, 'amendments', CREATED_DOC.id],
-      { queryParamsHandling: 'preserve' },
+      { queryParamsHandling: 'preserve', state: { [AMENDMENT_CREATED_NAV_STATE]: true } },
     );
   });
 

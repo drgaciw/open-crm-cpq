@@ -30,6 +30,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { PageHeaderComponent } from '@frontend/shared-ui';
 import {
   ALLOWED_SIGNATURE_POLICIES,
+  AMENDMENT_CREATED_NAV_STATE,
   AmendmentActionCode,
   AmendmentApiError,
   AmendmentBusinessCategory,
@@ -572,7 +573,11 @@ export class StartAmendmentComponent implements OnInit {
           this.submitting.set(false);
           this.activeIdempotencyKey = null;
           this.cachedSubmission = null;
-          void this.router.navigate(['/contracts', contractId, 'amendments', created.id], { queryParamsHandling: 'preserve' });
+          void this.router.navigate(['/contracts', contractId, 'amendments', created.id], {
+            queryParamsHandling: 'preserve',
+            // Lets the detail page move focus to its heading for this arrival only.
+            state: { [AMENDMENT_CREATED_NAV_STATE]: true },
+          });
         },
         error: (err: unknown) => {
           this.submitting.set(false);

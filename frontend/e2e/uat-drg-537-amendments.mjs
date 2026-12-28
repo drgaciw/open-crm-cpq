@@ -749,6 +749,27 @@ async function runMockJourneys(baseUrl) {
       );
 
       assertCondition(mockState.ledger.createCalls.length === 1, `Expected 1 POST create call, got ${mockState.ledger.createCalls.length}`);
+
+      // C20: the submitted form is gone, so focus must land on the new amendment's heading, not document.body.
+      const createdHeading = page.locator('h1.page-header-title');
+      await createdHeading.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
+      await page
+        .waitForFunction(() => document.activeElement?.tagName === 'H1', null, { timeout: ACTION_TIMEOUT_MS })
+        .catch(() => undefined);
+      const focusAfterCreate = await page.evaluate(() => {
+        const active = document.activeElement;
+        return {
+          tag: active?.tagName ?? null,
+          text: (active?.textContent ?? '').trim(),
+          tabindex: active?.getAttribute('tabindex') ?? null,
+          visible: !!active && active !== document.body && active.getClientRects().length > 0,
+        };
+      });
+      const headingText = ((await createdHeading.textContent()) || '').trim();
+      assertCondition(
+        focusAfterCreate.tag === 'H1' && focusAfterCreate.visible && focusAfterCreate.text === headingText,
+        `Expected focus on the visible amendment heading after create, got ${JSON.stringify(focusAfterCreate)}`
+      );
       const call = mockState.ledger.createCalls[0];
       assertCondition(call.idempotencyKey.length > 0, 'Expected non-empty Idempotency-Key header on create');
       assertCondition(
@@ -776,6 +797,7 @@ async function runMockJourneys(baseUrl) {
         idempotencyKey: call.idempotencyKey,
         signatureOptions: optionTexts,
         lineActions: call.payload.lines.map((l) => l.action),
+        focusAfterCreate,
       };
     });
 
@@ -862,6 +884,9 @@ async function runMockJourneys(baseUrl) {
       await page.goto(`${baseUrl}${amendmentsPath}/amd-open-withdraw`, { waitUntil: 'domcontentloaded' });
       const withdrawBtn = page.locator('[data-testid="withdraw-amendment-btn"]');
       await withdrawBtn.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT_MS });
+      // C20: an ordinary deep link must not move focus to the heading (only post-create navigation does).
+      const deepLinkFocusTag = await page.evaluate(() => document.activeElement?.tagName ?? null);
+      assertCondition(deepLinkFocusTag !== 'H1', `Deep link must not focus the heading, got ${deepLinkFocusTag}`);
       await withdrawBtn.click();
 
       await withdrawBtn.waitFor({ state: 'hidden', timeout: ACTION_TIMEOUT_MS });

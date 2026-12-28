@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { AmendmentDetailComponent } from './amendment-detail.component';
 import { LifecycleAmendmentService } from '../lifecycle-amendment.service';
-import { AmendmentViewDto } from '../lifecycle-amendment.models';
+import { AMENDMENT_CREATED_NAV_STATE, AmendmentViewDto } from '../lifecycle-amendment.models';
 
 const CONTRACT_ID = '22222222-2222-4222-8222-222222222222';
 const AMENDMENT_ID = '11111111-1111-4111-8111-111111111111';
@@ -57,7 +57,10 @@ describe('AmendmentDetailComponent', () => {
     withdrawAmendment: ReturnType<typeof vi.fn>;
   };
 
-  async function render(doc$: Observable<AmendmentViewDto> = of(makeDoc())) {
+  async function render(
+    doc$: Observable<AmendmentViewDto> = of(makeDoc()),
+    navigation?: { state: Record<string, unknown>; trigger?: string; previous?: boolean },
+  ) {
     serviceMock = {
       getAmendment: vi.fn().mockReturnValue(doc$),
       submitAmendment: vi.fn().mockReturnValue(of(makeDoc({ status: 'IN_REVIEW', version: 2 }))),
@@ -88,6 +91,15 @@ describe('AmendmentDetailComponent', () => {
         },
       ],
     }).compileComponents();
+
+    if (navigation) {
+      const router = TestBed.inject(Router);
+      vi.spyOn(router, 'currentNavigation').mockReturnValue({
+        trigger: navigation.trigger ?? 'imperative',
+        previousNavigation: navigation.previous === false ? null : {},
+        extras: { state: navigation.state },
+      } as unknown as ReturnType<Router['currentNavigation']>);
+    }
 
     fixture = TestBed.createComponent(AmendmentDetailComponent);
     fixture.detectChanges();
@@ -308,5 +320,60 @@ describe('AmendmentDetailComponent', () => {
     expect(el().textContent).not.toContain('Press Enter to open the record');
     expect(el().querySelector('tr[mat-row][tabindex]')).toBeNull();
     expect(el().querySelector('table')?.getAttribute('aria-label')).toBe('Amendment lines');
+  });
+
+  describe('focus on arrival', () => {
+    let doc$: Subject<AmendmentViewDto>;
+
+    beforeEach(() => {
+      document.body.replaceChildren();
+      doc$ = new Subject<AmendmentViewDto>();
+    });
+    afterEach(() => el().remove());
+
+    const created = { [AMENDMENT_CREATED_NAV_STATE]: true };
+
+    async function arrive(navigation?: Parameters<typeof render>[1]) {
+      await render(doc$, navigation);
+      document.body.appendChild(el());
+      doc$.next(makeDoc({ provisionalNumber: 'P-NEW-1' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    it('moves focus to the amendment heading after a successful create', async () => {
+      await arrive({ state: created });
+      const heading = el().querySelector('h1')!;
+      expect(heading.textContent).toContain('P-NEW-1');
+      expect(heading.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(heading);
+    });
+
+    it('leaves focus alone on an ordinary deep link', async () => {
+      await arrive();
+      expect(document.activeElement).toBe(document.body);
+      expect(el().querySelector('h1')!.hasAttribute('tabindex')).toBe(false);
+    });
+
+    it.each([
+      ['back/forward to the created amendment', { state: created, trigger: 'popstate' }],
+      ['a reload of the created amendment', { state: created, previous: false }],
+    ] as const)('leaves focus alone on %s', async (_case, navigation) => {
+      await arrive(navigation);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('moves focus only once, not on later reloads', async () => {
+      await arrive({ state: created });
+      const back = Array.from(el().querySelectorAll('button')).find((b) =>
+        /Back to amendments/.test(b.textContent ?? ''),
+      )!;
+      back.focus();
+      serviceMock.getAmendment.mockReturnValue(of(makeDoc({ provisionalNumber: 'P-NEW-1', version: 2 })));
+      fixture.componentInstance.reload();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(back);
+    });
   });
 });
