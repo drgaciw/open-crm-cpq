@@ -116,7 +116,7 @@ importers:
         version: 4.3.4(vite@8.3.6(jiti@2.7.0)(terser@5.46.1))
       '@vitejs/plugin-vue':
         specifier: ^6.0.0
-        version: 6.1.1(vite@8.3.6(jiti@2.7.0)(terser@5.46.1))(vue@3.5.45(typescript@5.9.3))
+        version: 6.1.2(vite@8.3.6(jiti@2.7.0)(terser@5.46.1))(vue@3.5.45(typescript@5.9.3))
       '@vitejs/plugin-vue-jsx':
         specifier: ^5.1.0
         version: 5.1.5(supports-color@7.2.0)(vite@8.3.6(jiti@2.7.0)(terser@5.46.1))(vue@3.5.45(typescript@5.9.3))
@@ -1482,8 +1482,8 @@ packages:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
       vue: ^3.0.0
 
-  '@vitejs/plugin-vue@6.1.1':
-    resolution: {integrity: sha512-ESHe2nVa454xILK3YHLF0NCbtk6CMib3VdxAcGuyis1P6amD5WtTxkPXrQc6s6NtGzqz/Nf9aNA22wJJA8rK7g==}
+  '@vitejs/plugin-vue@6.1.2':
+    resolution: {integrity: sha512-y8jggAgWIHNKA9/L15iEosqYrxIev4pj2akrYMfJ2VSLpLjRSJOakEj36g/QF1pxwN+I68B1PfayJ6kPREBdAA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       vite: ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
@@ -4712,7 +4712,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@vitejs/plugin-vue@6.1.1(vite@8.3.6(jiti@2.7.0)(terser@5.46.1))(vue@3.5.45(typescript@5.9.3))':
+  '@vitejs/plugin-vue@6.1.2(vite@8.3.6(jiti@2.7.0)(terser@5.46.1))(vue@3.5.45(typescript@5.9.3))':
     dependencies:
       '@rolldown/pluginutils': 1.1.2
       vite: 8.3.6(jiti@2.7.0)(terser@5.46.1)
