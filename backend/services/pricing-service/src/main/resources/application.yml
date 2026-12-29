@@ -71,6 +71,7 @@ springdoc:
     path: /api-docs
   swagger-ui:
     path: /swagger-ui.html
+    version: 5.36.0
     operations-sorter: method
     tags-sorter: alpha
 

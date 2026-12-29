@@ -438,6 +438,11 @@ resilience4j:
       contractCircuitBreaker:
         baseConfig: default
 
+# springdoc 3.2.0 serves swagger-ui/{version}/ from this property, not from the WebJar.
+springdoc:
+  swagger-ui:
+    version: 5.36.0
+
 # Actuator endpoints
 management:
   endpoints:

@@ -50,6 +50,10 @@ spring:
 server:
   port: 8086
 
+springdoc:
+  swagger-ui:
+    version: 5.36.0
+
 management:
   endpoints:
     web:

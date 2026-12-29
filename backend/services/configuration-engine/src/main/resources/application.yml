@@ -60,6 +60,10 @@ services:
     # Thin in-process TTL for configuration rule GET (S2B-9); no Kafka invalidation.
     rules-cache-ttl: ${PRODUCT_RULES_CACHE_TTL:30s}
 
+springdoc:
+  swagger-ui:
+    version: 5.36.0
+
 management:
   endpoints:
     web:
