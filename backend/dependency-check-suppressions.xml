@@ -18,24 +18,25 @@
         <packageUrl regex="true">^pkg:maven/com\.opencrm/audit@.*$</packageUrl>
         <cpe>cpe:/a:open-audit:open-audit</cpe>
     </suppress>
-    <!-- swagger-ui 5.36.0 still bundles DOMPurify 3.4.17. Upstream merged the
-         3.5.0 bump on 2026-12-17 (swagger-api/swagger-ui#11171) and has not
+    <!-- swagger-ui 5.36.0 bundles DOMPurify 3.4.17. Upstream merged the
+         3.5.0 bump on 2026-12-17 (swagger-api/swagger-ui#11171) but has not
          published a release or org.webjars:swagger-ui artifact that contains it.
-         Remove this suppression when a patched swagger-ui is available. -->
+         Scope these temporary suppressions to the affected version only so a
+         future dependency upgrade cannot silently inherit the exception. -->
     <suppress until="2027-03-31Z">
         <notes><![CDATA[
-        DOMPurify bundled in swagger-ui. CVE-2026-144292 is fixed in DOMPurify 3.5.0.
-        Latest swagger-ui / org.webjars:swagger-ui is 5.36.0 and still ships 3.4.17.
+        DOMPurify 3.4.17 bundled in swagger-ui 5.36.0. CVE-2026-144292 is fixed
+        in DOMPurify 3.5.0. This exception must not apply to other versions.
         ]]></notes>
-        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
         <cve>CVE-2026-144292</cve>
     </suppress>
     <suppress until="2027-03-31Z">
         <notes><![CDATA[
-        DOMPurify bundled in swagger-ui. CVE-2026-140391 is fixed in DOMPurify 3.4.18/3.5.0.
-        Latest swagger-ui 5.36.0 still ships 3.4.17.
+        DOMPurify 3.4.17 bundled in swagger-ui 5.36.0. CVE-2026-140391 is fixed
+        in DOMPurify 3.4.18/3.5.0. This exception must not apply to other versions.
         ]]></notes>
-        <packageUrl regex="true">^pkg:javascript/DOMPurify@.*$</packageUrl>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
         <cve>CVE-2026-140391</cve>
     </suppress>
 </suppressions>
