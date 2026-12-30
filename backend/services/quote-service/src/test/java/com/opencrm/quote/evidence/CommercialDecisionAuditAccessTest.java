@@ -1,5 +1,6 @@
 package com.opencrm.quote.evidence;
 
+import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.CapabilityEvidenceBinding;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.PricingRuleOutcomeLineage;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -90,6 +92,32 @@ class CommercialDecisionAuditAccessTest {
         signIn(TENANT_A, "account-a");
         service.recordDecision(TENANT_A, "desk-1", command());
         assertThat(service.traceByImmutableIds(TENANT_A, "Q-ACC-1", 1).complete()).isTrue();
+    }
+
+    @Test
+    @DisplayName("subjectType OTHER cannot skip account isolation or return another account's duplicate audit")
+    void unsupportedSubjectTypeCannotBypassAccountIsolation() {
+        signIn(TENANT_A, "account-a");
+        service.recordDecision(TENANT_A, "desk-1", command());
+
+        signIn(TENANT_A, "account-b");
+        RecordCommercialDecisionCommand bypass = new RecordCommercialDecisionCommand(
+                "scope-emea", "OTHER", "Q-ACC-1", 1, "RENEW", T0,
+                "trace-acc", "f".repeat(64), "rubric-v1", "1".repeat(64),
+                "jev-eval-1", "cal-v1", "eval-acc", "adv-acc",
+                new PricingRuleOutcomeLineage("calc-acc", "POL-1", "v1", "EXCESS_ONLY",
+                        List.of("RULE-1"), "c".repeat(64), "d".repeat(64)),
+                "verdict-acc", "auth-acc", "line-acc",
+                new CapabilityEvidenceBinding(
+                        "cap-v2", "REST_TLS", "ENTERPRISE",
+                        "typesafe/jev", "typesafe/jev",
+                        "jev-1.13", "jev-1.13", true,
+                        "e".repeat(64), List.of()));
+        assertThatThrownBy(() -> service.recordDecision(TENANT_A, "desk-1", bypass))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getErrorCode()).isEqualTo("UNSUPPORTED_SUBJECT_TYPE");
+                });
     }
 
     private static RecordCommercialDecisionCommand command() {

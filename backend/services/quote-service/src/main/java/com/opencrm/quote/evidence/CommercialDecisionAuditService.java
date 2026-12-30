@@ -114,12 +114,15 @@ public class CommercialDecisionAuditService {
         if (cmd.effectiveTime() == null) {
             throw new BusinessException("effectiveTime is required", HttpStatus.BAD_REQUEST, "EFFECTIVE_TIME_REQUIRED");
         }
+        requireQuoteSubjectType(subjectType);
         requireVisibleQuoteSubject(subjectType, subjectId);
 
         // A3.2: Idempotent deduplication on (tenantId, subjectId, businessRevision, evaluationId)
         Optional<CommercialDecisionAuditRecord> duplicate = findByDedupeKey(tenant, subjectId, cmd.businessRevision(), evalId);
         if (duplicate.isPresent()) {
-            return asDuplicate(duplicate.get());
+            CommercialDecisionAuditRecord stored = duplicate.get();
+            requireVisibleQuoteSubject(stored.subjectType(), stored.subjectId());
+            return asDuplicate(stored);
         }
 
         // A3.4: Normalize release-identity observation truth (never label an absent/inferred release as observed!)
@@ -427,7 +430,10 @@ public class CommercialDecisionAuditService {
             repo.insertIfAbsent(record);
             return repo.findByDedupeKey(
                             record.tenantId(), record.subjectId(), record.businessRevision(), record.evaluationId())
-                    .map(stored -> stored.id().equals(record.id()) ? stored : asDuplicate(stored))
+                    .map(stored -> {
+                        requireVisibleQuoteSubject(stored.subjectType(), stored.subjectId());
+                        return stored.id().equals(record.id()) ? stored : asDuplicate(stored);
+                    })
                     .orElseThrow(() -> new BusinessException(
                             "Commercial decision audit insert did not persist",
                             HttpStatus.CONFLICT, "AUDIT_INSERT_FAILED"));
@@ -435,6 +441,7 @@ public class CommercialDecisionAuditService {
         String dKey = dedupeKey(record.tenantId(), record.subjectId(), record.businessRevision(), record.evaluationId());
         CommercialDecisionAuditRecord existing = memByDedupeKey.putIfAbsent(dKey, record);
         if (existing != null) {
+            requireVisibleQuoteSubject(existing.subjectType(), existing.subjectId());
             return asDuplicate(existing);
         }
         memBySubject.computeIfAbsent(record.tenantId() + "|" + record.subjectId(), k -> new ArrayList<>())
@@ -443,14 +450,19 @@ public class CommercialDecisionAuditService {
         return record;
     }
 
+    private static void requireQuoteSubjectType(String subjectType) {
+        if (subjectType == null || !"QUOTE".equalsIgnoreCase(subjectType.strip())) {
+            throw new BusinessException("subjectType must be QUOTE",
+                    HttpStatus.BAD_REQUEST, "UNSUPPORTED_SUBJECT_TYPE");
+        }
+    }
+
     private void requireVisibleQuoteSubject(String subjectType, String subjectId) {
         QuoteRepository quotes = quoteRepo();
         if (quotes == null || isBlank(subjectId)) {
             return;
         }
-        if (subjectType != null && !"QUOTE".equalsIgnoreCase(subjectType.strip())) {
-            return;
-        }
+        requireQuoteSubjectType(subjectType);
         String id = subjectId.strip();
         try {
             QuoteVisibility.requireVisibleByUuid(quotes, UUID.fromString(id));
