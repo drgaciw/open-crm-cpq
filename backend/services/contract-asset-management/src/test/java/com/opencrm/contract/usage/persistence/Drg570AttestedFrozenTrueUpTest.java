@@ -14,6 +14,7 @@ import com.opencrm.contract.usage.rating.TrueDownRule;
 import com.opencrm.contract.usage.rating.TrueUpOutcome;
 import com.opencrm.contract.usage.rating.TrueUpPolicyRule;
 import com.opencrm.contract.usage.rating.TrueUpPolicyScope;
+import com.opencrm.contract.usage.rating.TrueUpPricingMode;
 import com.opencrm.contract.usage.rating.UsageRatingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,11 +60,13 @@ class Drg570AttestedFrozenTrueUpTest {
     private final Map<UUID, CapacityTrueUpAssessment> stored = new HashMap<>();
     private UsageRatingPersistenceService service;
     private TrueUpSnapshotEvidenceLoader loader;
+    private final Map<UUID, StoredTrueUpTerms> storedTerms = new HashMap<>();
 
     @BeforeEach
     void setUp() {
         evidenceById.clear();
         stored.clear();
+        storedTerms.clear();
         loader = mock(TrueUpSnapshotEvidenceLoader.class);
         when(loader.requireEligible(any(), any(), any(), any(), any())).thenAnswer(inv -> {
             UUID snapshotId = inv.getArgument(1);
@@ -106,6 +109,7 @@ class Drg570AttestedFrozenTrueUpTest {
         when(audit.append(any(AppendAuditEntryCommand.class)))
                 .thenReturn(AuditEntryDto.builder().entryHash("d".repeat(64)).build());
 
+        StoredTrueUpTermsLookup termsLookup = (tenantId, snapshotId) -> Optional.ofNullable(storedTerms.get(snapshotId));
         service = new UsageRatingPersistenceService(
                 mock(UsageRecordRepository.class),
                 mock(RatedUsagePeriodRepository.class),
@@ -113,11 +117,12 @@ class Drg570AttestedFrozenTrueUpTest {
                 mock(OutboxUsageRatedEventPublisher.class),
                 audit,
                 loader,
+                termsLookup,
                 Clock.fixed(Instant.parse("2026-12-13T07:00:00Z"), ZoneOffset.UTC));
     }
 
     @Test
-    @DisplayName("excess-only peak 105 costs $0 and peak 113 costs $320; snapshot id and hash are pinned")
+    @DisplayName("new terms default to excess-only: peak 105 costs $0 and peak 113 costs $320 even if excessOnly is false")
     void excessOnly105And113PinSnapshotEvidence() {
         UUID snap105 = UUID.randomUUID();
         UUID snap113 = UUID.randomUUID();
@@ -125,7 +130,7 @@ class Drg570AttestedFrozenTrueUpTest {
         evidenceById.put(snap113, frozen(snap113, "SUB-113", HASH_B, "113", MeterReadingStatus.ATTESTED, false, UUID.randomUUID(), null));
 
         CapacityTrueUpAssessmentDto res105 = service.evaluateTrueUp(
-                TENANT, "admin-1", request("SUB-105", snap105, excessOnly(), true));
+                TENANT, "admin-1", request("SUB-105", snap105, excessOnly(), false));
         assertThat(res105.outcome()).isEqualTo(TrueUpOutcome.WITHIN_TOLERANCE);
         assertThat(res105.measuredUsage()).isEqualByComparingTo("105");
         assertThat(res105.toleranceThreshold()).isEqualByComparingTo("105");
@@ -135,7 +140,7 @@ class Drg570AttestedFrozenTrueUpTest {
         assertThat(res105.snapshotFrozen()).isTrue();
 
         CapacityTrueUpAssessmentDto res113 = service.evaluateTrueUp(
-                TENANT, "admin-1", request("SUB-113", snap113, excessOnly(), true));
+                TENANT, "admin-1", request("SUB-113", snap113, excessOnly(), false));
         assertThat(res113.outcome()).isEqualTo(TrueUpOutcome.TRUE_UP_REQUIRED);
         assertThat(res113.measuredUsage()).isEqualByComparingTo("113");
         assertThat(res113.rawExceedance()).isEqualByComparingTo("8");
@@ -152,9 +157,10 @@ class Drg570AttestedFrozenTrueUpTest {
         UUID originalSnap = UUID.randomUUID();
         evidenceById.put(originalSnap, frozen(
                 originalSnap, "SUB-CLIFF", HASH_A, "113", MeterReadingStatus.ATTESTED, false, originalReading, null));
+        storedTerms.put(originalSnap, new StoredTrueUpTerms(TrueUpPricingMode.CLIFF, "SIGNED-MSA-CLIFF-2024", HASH_A));
 
         CapacityTrueUpAssessmentDto first = service.evaluateTrueUp(
-                TENANT, "admin-1", request("SUB-CLIFF", originalSnap, cliff(), false));
+                TENANT, "admin-1", request("SUB-CLIFF", originalSnap, cliff(), true));
         assertThat(first.trueUpAmount()).isEqualByComparingTo("640.00");
         assertThat(first.rawExceedance()).isEqualByComparingTo("13");
         assertThat(first.roundedOverageUnits()).isEqualByComparingTo("16");
@@ -169,6 +175,7 @@ class Drg570AttestedFrozenTrueUpTest {
         evidenceById.put(correctedSnap, frozen(
                 correctedSnap, "SUB-CLIFF", HASH_B, "104", MeterReadingStatus.ATTESTED, false,
                 UUID.randomUUID(), originalReading));
+        storedTerms.put(correctedSnap, new StoredTrueUpTerms(TrueUpPricingMode.CLIFF, "SIGNED-MSA-CLIFF-2024", HASH_B));
 
         assertThatThrownBy(() -> service.correctTrueUp(TENANT, "admin-1", new CorrectTrueUpRequest(
                 first.id(), correctedSnap, "FIN-CORR-1", "admin-1",
@@ -229,6 +236,41 @@ class Drg570AttestedFrozenTrueUpTest {
         assertThat(evidenceById.get(disputed).contentHash()).isEqualTo(HASH_B);
         assertThat(evidenceById.get(disputed).status()).isEqualTo(TrueUpSnapshotStatus.FROZEN);
         assertThat(stored).isEmpty();
+    }
+
+    @Test
+    @DisplayName("correction rejects a currency mismatch and a snapshot that drops an original reading")
+    void correctionRequiresParentCurrencyAndFullOriginalEvidence() {
+        UUID originalReading = UUID.randomUUID();
+        UUID originalSnap = UUID.randomUUID();
+        evidenceById.put(originalSnap, frozen(
+                originalSnap, "SUB-CORR", HASH_A, "113", MeterReadingStatus.ATTESTED, false, originalReading, null));
+        CapacityTrueUpAssessmentDto first = service.evaluateTrueUp(
+                TENANT, "admin-1", request("SUB-CORR", originalSnap, excessOnly(), false));
+
+        UUID correctedSnap = UUID.randomUUID();
+        evidenceById.put(correctedSnap, frozen(
+                correctedSnap, "SUB-CORR", HASH_B, "104", MeterReadingStatus.ATTESTED, false,
+                UUID.randomUUID(), originalReading));
+        assertThatThrownBy(() -> service.correctTrueUp(TENANT, "admin-1", new CorrectTrueUpRequest(
+                first.id(), correctedSnap, "FIN-CORR-EUR", "finance-vp",
+                "SUB-CORR", CONTRACT.toString(), "CORE", "EUR",
+                new BigDecimal("100"), ASSESS_DATE, List.of(excessOnly()), false)))
+                .isInstanceOf(UsageRatingException.class)
+                .hasMessageContaining("currency");
+
+        UUID droppedSnap = UUID.randomUUID();
+        evidenceById.put(droppedSnap, frozen(
+                droppedSnap, "SUB-CORR", HASH_B, "104", MeterReadingStatus.ATTESTED, false,
+                UUID.randomUUID(), null));
+        assertThatThrownBy(() -> service.correctTrueUp(TENANT, "admin-1", new CorrectTrueUpRequest(
+                first.id(), droppedSnap, "FIN-CORR-DROP", "finance-vp",
+                "SUB-CORR", CONTRACT.toString(), "CORE", "USD",
+                new BigDecimal("100"), ASSESS_DATE, List.of(excessOnly()), false)))
+                .isInstanceOf(UsageRatingException.class)
+                .hasMessageContaining("retain or replace");
+        assertThat(stored.get(first.id()).getTrueUpAmount()).isEqualByComparingTo("320.00");
+        assertThat(evidenceById.get(originalSnap).contentHash()).isEqualTo(HASH_A);
     }
 
     private EvaluateTrueUpRequest request(

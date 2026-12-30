@@ -18,7 +18,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -153,9 +155,9 @@ public class TrueUpSnapshotEvidenceLoader {
                         HttpStatus.UNPROCESSABLE_CONTENT, SNAPSHOT_NOT_ATTESTED);
             }
         }
-        if (!readingsInsideWindow(evidence)) {
+        if (!readingsInsideWindow(evidence) || !coversMeasurementWindow(evidence)) {
             throw new UsageRatingException(
-                    "Snapshot " + snapshotId + " has readings outside the measurement window",
+                    "Snapshot " + snapshotId + " does not completely cover the measurement window",
                     HttpStatus.UNPROCESSABLE_CONTENT, SNAPSHOT_INCOMPLETE);
         }
         return evidence;
@@ -183,5 +185,28 @@ public class TrueUpSnapshotEvidenceLoader {
             }
         }
         return true;
+    }
+
+    /**
+     * Continuous coverage through the snapshot window end. A frozen snapshot that pins only part
+     * of its declared window is incomplete even when every included reading lies inside the bounds.
+     */
+    static boolean coversMeasurementWindow(TrueUpSnapshotEvidence evidence) {
+        if (evidence.windowStart() == null || evidence.windowEnd() == null || evidence.readings().isEmpty()) {
+            return false;
+        }
+        List<PinnedReading> sorted = new ArrayList<>(evidence.readings());
+        sorted.sort(Comparator.comparing(PinnedReading::windowStart).thenComparing(PinnedReading::usageRecordId));
+        Instant covered = evidence.windowStart();
+        for (PinnedReading reading : sorted) {
+            if (reading.windowStart() == null || reading.windowEnd() == null
+                    || reading.windowStart().isAfter(covered)) {
+                return false;
+            }
+            if (reading.windowEnd().isAfter(covered)) {
+                covered = reading.windowEnd();
+            }
+        }
+        return covered.equals(evidence.windowEnd());
     }
 }

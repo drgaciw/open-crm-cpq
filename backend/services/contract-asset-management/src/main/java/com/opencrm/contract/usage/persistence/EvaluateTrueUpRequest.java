@@ -17,6 +17,7 @@ import java.util.UUID;
  * Deliberately carries NO {@code tenantId}: derived strictly from verified JWT {@code tid}.
  * {@code snapshotId} is required: pricing reads only the attested frozen snapshot.
  * {@code snapshotFrozen} is ignored; freeze state is derived from the server snapshot record.
+ * {@code excessOnly} is ignored; pricing mode comes from stored contract terms and defaults to excess-only.
  */
 public record EvaluateTrueUpRequest(
         @NotBlank @Size(max = 128) String subscriptionId,

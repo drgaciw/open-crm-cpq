@@ -294,21 +294,31 @@ public class CapacityTrueUpA4Service {
                     verifiedActor);
         }
 
-        // Verify corrected snapshot supersedes at least one reading from the original snapshot
-        ServerMeterSnapshot originalSnapshot = serverSnapshots.get(key(tenantId, parent.snapshotId()));
-        if (originalSnapshot != null) {
-            Set<UUID> originalReadingIds = originalSnapshot.readings().stream()
-                    .map(ServerMeterReading::readingId)
-                    .collect(Collectors.toSet());
-            boolean supersedesOriginal = correctedSnapshot.readings().stream()
-                    .map(ServerMeterReading::supersedesReadingId)
-                    .filter(Objects::nonNull)
-                    .anyMatch(originalReadingIds::contains);
-            if (!supersedesOriginal) {
-                return recordReviewHold(correctedSnapshot, ReviewHoldReason.UNATTESTED_SNAPSHOT_HOLD,
-                        "Corrected snapshot must supersede an attested reading from the original finalized snapshot",
-                        verifiedActor);
-            }
+        ServerMeterSnapshot originalSnapshot = requireServerSnapshot(tenantId, parent.snapshotId());
+        if (!correctedSnapshot.windowStart().equals(originalSnapshot.windowStart())
+                || !correctedSnapshot.windowEnd().equals(originalSnapshot.windowEnd())
+                || !correctedSnapshot.subscriptionId().equals(originalSnapshot.subscriptionId())
+                || !correctedSnapshot.metricCode().equals(originalSnapshot.metricCode())) {
+            return recordReviewHold(correctedSnapshot, ReviewHoldReason.INCOMPLETE_WINDOW_HOLD,
+                    "Corrected snapshot must keep the original measurement window and scope", verifiedActor);
+        }
+        Set<UUID> originalReadingIds = originalSnapshot.readings().stream()
+                .map(ServerMeterReading::readingId)
+                .collect(Collectors.toSet());
+        Set<UUID> correctedIds = correctedSnapshot.readings().stream()
+                .map(ServerMeterReading::readingId)
+                .collect(Collectors.toSet());
+        Set<UUID> superseded = correctedSnapshot.readings().stream()
+                .map(ServerMeterReading::supersedesReadingId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        boolean preserved = originalReadingIds.stream()
+                .allMatch(id -> correctedIds.contains(id) || superseded.contains(id));
+        boolean supersedesOriginal = superseded.stream().anyMatch(originalReadingIds::contains);
+        if (!preserved || !supersedesOriginal) {
+            return recordReviewHold(correctedSnapshot, ReviewHoldReason.UNATTESTED_SNAPSHOT_HOLD,
+                    "Corrected snapshot must retain or replace every original attested reading",
+                    verifiedActor);
         }
 
         ResolvedTrueUpPolicy resolved = TrueUpPolicyResolver.resolvePerField(policyLayers, newContractTerms);
@@ -518,17 +528,17 @@ public class CapacityTrueUpA4Service {
     }
 
     private ServerMeterSnapshot requireServerSnapshot(UUID tenantId, UUID snapshotId) {
-        ServerMeterSnapshot found = serverSnapshots.get(key(tenantId, snapshotId));
-        if (found != null) {
-            return found;
-        }
         TrueUpSnapshotEvidenceLoader loader = evidenceLoaderProvider == null
                 ? null
                 : evidenceLoaderProvider.getIfAvailable();
         if (loader != null) {
-            ServerMeterSnapshot loaded = toServerSnapshot(loader.load(tenantId, snapshotId));
-            serverSnapshots.put(key(tenantId, snapshotId), loaded);
-            return loaded;
+            // Always reload persisted eligibility. Caching an OPEN snapshot would keep a later
+            // freeze blocked until restart.
+            return toServerSnapshot(loader.load(tenantId, snapshotId));
+        }
+        ServerMeterSnapshot found = serverSnapshots.get(key(tenantId, snapshotId));
+        if (found != null) {
+            return found;
         }
         throw new ResourceNotFoundException("TrueUpMeterSnapshot", snapshotId.toString());
     }

@@ -17,8 +17,12 @@ import com.opencrm.contract.usage.rating.UsagePeriodRateCalculator;
 import com.opencrm.contract.usage.rating.UsageRatingException;
 import com.opencrm.contract.usage.rating.UsageRatingInput;
 import com.opencrm.contract.usage.rating.UsageRatingResult;
+import com.opencrm.contract.usage.rating.BackdatingRule;
+import com.opencrm.contract.usage.rating.TrueDownRule;
 import com.opencrm.contract.usage.rating.TrueUpPolicyRule;
+import com.opencrm.contract.usage.rating.TrueUpPricingMode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -66,6 +70,7 @@ public class UsageRatingPersistenceService {
     private final OutboxUsageRatedEventPublisher outboxUsageRatedEventPublisher;
     private final AuditTrailService auditTrailService;
     private final TrueUpSnapshotEvidenceLoader snapshotEvidenceLoader;
+    private final StoredTrueUpTermsLookup storedTermsLookup;
     private final Clock clock;
 
     @Autowired
@@ -75,9 +80,11 @@ public class UsageRatingPersistenceService {
             CapacityTrueUpAssessmentRepository trueUpRepository,
             OutboxUsageRatedEventPublisher outboxUsageRatedEventPublisher,
             AuditTrailService auditTrailService,
-            TrueUpSnapshotEvidenceLoader snapshotEvidenceLoader) {
+            TrueUpSnapshotEvidenceLoader snapshotEvidenceLoader,
+            ObjectProvider<StoredTrueUpTermsLookup> storedTermsLookup) {
         this(usageRecordRepository, ratedPeriodRepository, trueUpRepository,
-                outboxUsageRatedEventPublisher, auditTrailService, snapshotEvidenceLoader, Clock.systemUTC());
+                outboxUsageRatedEventPublisher, auditTrailService, snapshotEvidenceLoader,
+                storedTermsLookup == null ? null : storedTermsLookup.getIfAvailable(), Clock.systemUTC());
     }
 
     UsageRatingPersistenceService(
@@ -88,7 +95,7 @@ public class UsageRatingPersistenceService {
             AuditTrailService auditTrailService,
             Clock clock) {
         this(usageRecordRepository, ratedPeriodRepository, trueUpRepository,
-                outboxUsageRatedEventPublisher, auditTrailService, null, clock);
+                outboxUsageRatedEventPublisher, auditTrailService, null, null, clock);
     }
 
     public UsageRatingPersistenceService(
@@ -99,12 +106,26 @@ public class UsageRatingPersistenceService {
             AuditTrailService auditTrailService,
             TrueUpSnapshotEvidenceLoader snapshotEvidenceLoader,
             Clock clock) {
+        this(usageRecordRepository, ratedPeriodRepository, trueUpRepository,
+                outboxUsageRatedEventPublisher, auditTrailService, snapshotEvidenceLoader, null, clock);
+    }
+
+    public UsageRatingPersistenceService(
+            UsageRecordRepository usageRecordRepository,
+            RatedUsagePeriodRepository ratedPeriodRepository,
+            CapacityTrueUpAssessmentRepository trueUpRepository,
+            OutboxUsageRatedEventPublisher outboxUsageRatedEventPublisher,
+            AuditTrailService auditTrailService,
+            TrueUpSnapshotEvidenceLoader snapshotEvidenceLoader,
+            StoredTrueUpTermsLookup storedTermsLookup,
+            Clock clock) {
         this.usageRecordRepository = usageRecordRepository;
         this.ratedPeriodRepository = ratedPeriodRepository;
         this.trueUpRepository = trueUpRepository;
         this.outboxUsageRatedEventPublisher = outboxUsageRatedEventPublisher;
         this.auditTrailService = auditTrailService;
         this.snapshotEvidenceLoader = snapshotEvidenceLoader;
+        this.storedTermsLookup = storedTermsLookup;
         this.clock = clock;
     }
 
@@ -260,7 +281,7 @@ public class UsageRatingPersistenceService {
 
         CapacityTrueUpResult result = priceSnapshot(verifiedTenant, subscriptionId, trimToNull(request.contractId()),
                 metricCode, currencyCode, request.contractedEntitlement(), request.assessmentDate(),
-                request.candidatePolicies(), evidence, Boolean.TRUE.equals(request.excessOnly()));
+                request.candidatePolicies(), evidence);
 
         return persistAssessment(verifiedTenant, principal, subscriptionId, trimToNull(request.contractId()),
                 metricCode, request.assessmentDate(), evidence, result, null, null, null);
@@ -306,21 +327,17 @@ public class UsageRatingPersistenceService {
             return toTrueUpDto(existing.get());
         }
 
-        boolean supersedesOriginal = evidence.readings().stream()
-                .map(TrueUpSnapshotEvidence.PinnedReading::supersedesRecordId)
-                .anyMatch(id -> id != null && parent.getSnapshotId() != null
-                        && snapshotEvidenceLoader.load(verifiedTenant, parent.getSnapshotId()).readings().stream()
-                        .anyMatch(original -> original.usageRecordId().equals(id)));
-        if (!supersedesOriginal) {
+        if (!requireText(request.currencyCode(), "currencyCode").equals(parent.getCurrencyCode())) {
             throw UsageRatingException.invalidInput(
-                    "Corrected snapshot must supersede an attested reading from the original snapshot");
+                    "Correction currency must match the original assessment currency " + parent.getCurrencyCode());
         }
+        TrueUpSnapshotEvidence original = snapshotEvidenceLoader.load(verifiedTenant, parent.getSnapshotId());
+        requireCorrectionPreservesOriginalEvidence(original, evidence);
 
         CapacityTrueUpResult result = priceSnapshot(
                 verifiedTenant, parent.getSubscriptionId(), parent.getContractId(), parent.getMetricCode(),
-                requireText(request.currencyCode(), "currencyCode"), request.contractedEntitlement(),
-                request.assessmentDate(), request.candidatePolicies(), evidence,
-                Boolean.TRUE.equals(request.excessOnly()));
+                parent.getCurrencyCode(), request.contractedEntitlement(),
+                request.assessmentDate(), request.candidatePolicies(), evidence);
         BigDecimal delta = result.trueUpAmount().subtract(parent.getTrueUpAmount()).setScale(2, RoundingMode.HALF_UP);
         return persistAssessment(verifiedTenant, principal, parent.getSubscriptionId(), parent.getContractId(),
                 parent.getMetricCode(), request.assessmentDate(), evidence, result,
@@ -347,7 +364,7 @@ public class UsageRatingPersistenceService {
         CapacityTrueUpResult result = priceSnapshot(
                 verifiedTenant, subscriptionId, contractId, metricCode, currencyCode,
                 request.contractedEntitlement(), request.assessmentDate(),
-                request.candidatePolicies(), evidence, Boolean.TRUE.equals(request.excessOnly()));
+                request.candidatePolicies(), evidence);
 
         return new CapacityTrueUpPreviewDto(
                 verifiedTenant,
@@ -535,8 +552,21 @@ public class UsageRatingPersistenceService {
             BigDecimal entitlement,
             LocalDate assessmentDate,
             List<TrueUpPolicyRule> candidatePolicies,
-            TrueUpSnapshotEvidence evidence,
-            boolean excessOnly) {
+            TrueUpSnapshotEvidence evidence) {
+        boolean cliff = storedCliff(tenantId, evidence);
+        List<TrueUpPolicyRule> policies = candidatePolicies == null ? List.of() : candidatePolicies;
+        if (!cliff) {
+            for (TrueUpPolicyRule rule : policies) {
+                if (rule != null && rule.backdatingRule() != null && rule.backdatingRule() != BackdatingRule.NONE) {
+                    throw UsageRatingException.invalidInput(
+                            "New excess-only terms disallow backdating without stored signed cliff terms");
+                }
+                if (rule != null && rule.trueDownRule() == TrueDownRule.ALLOWED) {
+                    throw UsageRatingException.invalidInput(
+                            "New excess-only terms disallow automatic credits without stored signed cliff terms");
+                }
+            }
+        }
         List<UsageObservation> observations = evidence.readings().stream()
                 .map(TrueUpSnapshotEvidence.PinnedReading::toObservation)
                 .toList();
@@ -549,11 +579,63 @@ public class UsageRatingPersistenceService {
                 entitlement,
                 assessmentDate,
                 observations,
-                candidatePolicies == null ? List.of() : candidatePolicies,
+                policies,
                 false);
-        return excessOnly
-                ? CapacityTrueUpPolicyCalculator.evaluateNewTerms(input)
-                : CapacityTrueUpPolicyCalculator.evaluate(input);
+        return cliff
+                ? CapacityTrueUpPolicyCalculator.evaluate(input)
+                : CapacityTrueUpPolicyCalculator.evaluateNewTerms(input);
+    }
+
+    private boolean storedCliff(UUID tenantId, TrueUpSnapshotEvidence evidence) {
+        if (storedTermsLookup == null) {
+            return false;
+        }
+        Optional<StoredTrueUpTerms> stored = storedTermsLookup.findForSnapshot(tenantId, evidence.snapshotId());
+        if (stored.isEmpty()) {
+            return false;
+        }
+        StoredTrueUpTerms terms = stored.get();
+        if (terms.snapshotHash() != null && evidence.contentHash() != null
+                && !terms.snapshotHash().equals(evidence.contentHash())) {
+            throw UsageRatingException.invalidInput(
+                    "Stored true-up terms hash does not match the frozen snapshot");
+        }
+        if (terms.pricingMode() == TrueUpPricingMode.CLIFF) {
+            if (terms.signedExceptionRef() == null || terms.signedExceptionRef().isBlank()) {
+                throw UsageRatingException.invalidInput(
+                        "Stored CLIFF terms require a signed exception reference");
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void requireCorrectionPreservesOriginalEvidence(
+            TrueUpSnapshotEvidence original, TrueUpSnapshotEvidence corrected) {
+        if (original.windowStart() == null || original.windowEnd() == null
+                || !original.windowStart().equals(corrected.windowStart())
+                || !original.windowEnd().equals(corrected.windowEnd())
+                || !original.subscriptionId().equals(corrected.subscriptionId())
+                || !original.metricCode().equals(corrected.metricCode())) {
+            throw UsageRatingException.invalidInput(
+                    "Corrected snapshot must keep the original measurement window and scope");
+        }
+        var originalIds = original.readings().stream()
+                .map(TrueUpSnapshotEvidence.PinnedReading::usageRecordId)
+                .collect(java.util.stream.Collectors.toSet());
+        var correctedIds = corrected.readings().stream()
+                .map(TrueUpSnapshotEvidence.PinnedReading::usageRecordId)
+                .collect(java.util.stream.Collectors.toSet());
+        var superseded = corrected.readings().stream()
+                .map(TrueUpSnapshotEvidence.PinnedReading::supersedesRecordId)
+                .filter(id -> id != null)
+                .collect(java.util.stream.Collectors.toSet());
+        boolean preserved = originalIds.stream().allMatch(id -> correctedIds.contains(id) || superseded.contains(id));
+        boolean supersedesOriginal = superseded.stream().anyMatch(originalIds::contains);
+        if (!preserved || !supersedesOriginal) {
+            throw UsageRatingException.invalidInput(
+                    "Corrected snapshot must retain or replace every original attested reading");
+        }
     }
 
     private CapacityTrueUpAssessmentDto persistAssessment(

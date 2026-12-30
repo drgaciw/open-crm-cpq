@@ -158,7 +158,7 @@ class Drg570AttestedFrozenTrueUpIntegrationTest {
     private static String trueUpBody(String snapshotId) {
         return """
                 {"subscriptionId":"SUB-570","contractId":"%s","metricCode":"CORE","currencyCode":"USD",
-                 "contractedEntitlement":100,"assessmentDate":"2026-12-01","snapshotId":"%s","excessOnly":true,
+                 "contractedEntitlement":100,"assessmentDate":"2026-12-01","snapshotId":"%s","excessOnly":false,
                  "candidatePolicies":[{"policyId":"33333333-3333-4333-8333-333333333333","policyVersion":1,
                  "scope":"AGREEMENT","aggregation":"PEAK","measurementWindowMonths":9,"tolerancePct":5,
                  "packSize":8,"overageUnitRate":40.00,"backdatingRule":"NONE","trueDownRule":"NEVER"}]}

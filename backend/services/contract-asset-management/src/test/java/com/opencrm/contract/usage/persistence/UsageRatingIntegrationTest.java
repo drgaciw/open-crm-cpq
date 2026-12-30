@@ -152,8 +152,8 @@ class UsageRatingIntegrationTest {
                                   "contractId": "11111111-1111-4111-8111-111111111111",
                                   "metricCode": "API_CALLS",
                                   "quantity": 120.0000,
-                                  "windowStart": "2026-06-05T00:00:00Z",
-                                  "windowEnd": "2026-06-05T01:00:00Z",
+                                  "windowStart": "2026-06-16T00:00:00Z",
+                                  "windowEnd": "2026-06-30T23:59:59Z",
                                   "sourceSystem": "collector"
                                 }
                                 """))
@@ -169,8 +169,8 @@ class UsageRatingIntegrationTest {
                                   "contractId": "11111111-1111-4111-8111-111111111111",
                                   "metricCode": "API_CALLS",
                                   "quantity": 80.0000,
-                                  "windowStart": "2026-06-20T00:00:00Z",
-                                  "windowEnd": "2026-06-20T01:00:00Z",
+                                  "windowStart": "2026-06-01T00:00:00Z",
+                                  "windowEnd": "2026-06-16T00:00:00Z",
                                   "sourceSystem": "collector"
                                 }
                                 """))
@@ -390,7 +390,7 @@ class UsageRatingIntegrationTest {
                         .content("""
                                 {"contractId":"11111111-1111-4111-8111-111111111111","subscriptionId":"SUB-W10-1",
                                  "metricCode":"API_CALLS","windowStart":"2026-06-01T00:00:00Z",
-                                 "windowEnd":"2026-07-01T00:00:00Z","policyVersion":"1","usageRecordIds":[%s]}
+                                 "windowEnd":"2026-06-30T23:59:59Z","policyVersion":"1","usageRecordIds":[%s]}
                                 """.formatted(ids)))
                 .andExpect(status().isCreated())
                 .andReturn();

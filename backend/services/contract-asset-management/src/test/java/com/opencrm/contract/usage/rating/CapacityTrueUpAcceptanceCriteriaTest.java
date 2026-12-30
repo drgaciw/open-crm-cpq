@@ -287,9 +287,9 @@ class CapacityTrueUpAcceptanceCriteriaTest {
 
         assertThat(preview.winningScope()).isEqualTo(TrueUpPolicyScope.CLAUSE);
         assertThat(preview.outcome()).isEqualTo(TrueUpOutcome.TRUE_UP_REQUIRED);
-        assertThat(preview.rawExceedance()).isEqualByComparingTo("13.0000");
-        assertThat(preview.roundedOverageUnits()).isEqualByComparingTo("16.0000");
-        assertThat(preview.trueUpAmount()).isEqualByComparingTo("640.00");
+        assertThat(preview.rawExceedance()).isEqualByComparingTo("8.0000");
+        assertThat(preview.roundedOverageUnits()).isEqualByComparingTo("8.0000");
+        assertThat(preview.trueUpAmount()).isEqualByComparingTo("320.00");
         verifyNoInteractions(trueUpRepo, auditTrail, ratedRepo, outbox);
     }
 
