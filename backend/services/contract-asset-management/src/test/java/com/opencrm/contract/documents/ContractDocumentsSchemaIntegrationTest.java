@@ -628,7 +628,7 @@ class ContractDocumentsSchemaIntegrationTest {
         put(columns, "amendment_documents", "NO uuid", "id", "tenant_id", "contract_id");
         put(columns, "amendment_documents", "YES uuid",
                 "lifecycle_change_id", "supersedes_document_id", "superseded_by_document_id", "voids_document_id",
-                "co_term_anchor_agreement_id");
+                "co_term_anchor_agreement_id", "trueup_snapshot_id");
         put(columns, "amendment_documents", "NO integer", "version");
         put(columns, "amendment_documents", "YES integer",
                 "lifecycle_change_revision", "current_revision_no", "amendment_seq", "executed_revision_no");
@@ -638,7 +638,8 @@ class ContractDocumentsSchemaIntegrationTest {
         put(columns, "amendment_documents", "YES character varying",
                 "request_identifier", "amendment_number", "approval_ref", "signature_envelope_ref",
                 "backdating_reason_code", "content_digest", "rendition_digest", "signed_copy_sha256", "template_id",
-                "template_version", "co_term_mode", "co_term_rate_policy", "co_term_policy_version", "updated_by");
+                "template_version", "co_term_mode", "co_term_rate_policy", "co_term_policy_version", "updated_by",
+                "trueup_snapshot_content_hash");
         put(columns, "amendment_documents", "NO date", "action_date", "contract_effective_date");
         put(columns, "amendment_documents", "YES date",
                 "service_activation_date", "customer_acceptance_date", "co_term_date", "co_term_anchor_date",

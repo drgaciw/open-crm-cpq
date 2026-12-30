@@ -46,7 +46,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(TestJwtDecoderConfiguration.class)
 @SpringBootTest(classes = ContractAssetManagementApplication.class, properties = {
         "spring.profiles.active=test",
-        "spring.flyway.target=1.46",
         "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
         "spring.kafka.listener.auto-startup=false",
         "opencrm.erp-sync.enabled=false",
@@ -224,6 +223,13 @@ class CommitmentLedgerIntegrationTest {
 
     private void upgradeExistingEvidenceAndReplay(MinimumSpendService service, UUID tenant) throws Exception {
         var ds = new DriverManagerDataSource(url("contract"), DB.getUsername(), DB.getPassword());
+        // Hibernate validate needs the latest schema at context start. Roll V1_48 and V1_47
+        // back so this cycle still begins at 1.46, then restore latest after the 1.47 replay.
+        var schema = new JdbcTemplate(ds);
+        schema.execute(Files.readString(Path.of(
+                "src/main/resources/db/rollback/R1_48__unpin_attested_frozen_trueup_snapshots.sql")));
+        schema.execute(Files.readString(Path.of(
+                "src/main/resources/db/rollback/R1_47__drop_commitment_evidence_versions.sql")));
         var flyway = Flyway.configure().dataSource(ds).schemas("contract").defaultSchema("contract")
                 .target("1.47").load();
         assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1.46");
@@ -258,6 +264,7 @@ class CommitmentLedgerIntegrationTest {
         assertThat(jdbc.queryForObject(evidence, String.class)).isEqualTo(original);
         assertThat(jdbc.queryForObject("SELECT tenant_id FROM audit_entries WHERE principal = 'legacy-retry'",
                 String.class)).isEqualTo(tenant.toString());
+        Flyway.configure().dataSource(ds).schemas("contract").defaultSchema("contract").load().migrate();
     }
 
     private void checkVersion(DriverManagerDataSource ds, String table, String column, String rollback) throws Exception {
