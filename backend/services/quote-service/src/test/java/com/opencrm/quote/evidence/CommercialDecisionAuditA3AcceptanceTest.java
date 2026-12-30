@@ -10,7 +10,9 @@ import com.opencrm.quote.evidence.CommercialDecisionAuditModels.MissingEvidenceL
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.MissingLinkType;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.PricingRuleOutcomeLineage;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.RecordCommercialDecisionCommand;
+import com.opencrm.quote.evidence.CommercialDecisionAuditModels.RevisionReplayView;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.StoredEvidenceReplayView;
+import com.opencrm.common.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -243,5 +246,126 @@ class CommercialDecisionAuditA3AcceptanceTest {
         assertThat(unobserved.capabilityBinding().observedReleaseId()).isNull();
         assertThat(unobserved.capabilityBinding().releaseIdentityObserved()).isFalse();
         assertThat(unobserved.quarantineReason()).contains(CommercialDecisionAuditService.RELEASE_IDENTITY_NOT_OBSERVED);
+
+        // Case 3: Omitting approvedReleaseId must not mark the record ACTIVE or reusable
+        CapabilityEvidenceBinding noApproved = new CapabilityEvidenceBinding(
+                "cap-v2", "REST_TLS", "ENTERPRISE",
+                "typesafe/jev", "typesafe/jev",
+                null, "jev-1.13", true,
+                "e".repeat(64),
+                List.of());
+        CommercialDecisionAuditRecord unbound = service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-NOAPPROVED", 1, "rubric-v2", RUBRIC_DIGEST_V2, "eval-noapproved", "adv-noapproved",
+                fullPricingLineage("calc-noapproved"), "verdict-noapproved", "auth-noapproved", "line-noapproved",
+                noApproved));
+        assertThat(unbound.status()).isEqualTo(CommercialAuditStatus.QUARANTINED_RELEASE_DRIFT);
+        assertThat(unbound.cacheReusable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("tenant isolation: tenant 2 cannot trace or replay tenant 1 decisions even with the same subject id")
+    void tenantIsolationOnTraceAndReplay() {
+        CommercialDecisionAuditService service = newService();
+        CommercialDecisionAuditRecord rec = service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-ISO", 1, "rubric-v1", RUBRIC_DIGEST_V1, "eval-iso", "adv-iso",
+                fullPricingLineage("calc-iso"), "verdict-iso", "auth-iso", "line-iso",
+                approvedJevCapability("jev-1.13", true)));
+
+        assertThatThrownBy(() -> service.traceByImmutableIds(TENANT_2, "Q-ISO", 1))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.replayStoredEvidence(TENANT_2, rec.id()))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        RevisionReplayView crossTenantReplay = service.replayRevision(TENANT_2, "Q-ISO", 1);
+        assertThat(crossTenantReplay.records()).isEmpty();
+        assertThat(crossTenantReplay.complete()).isFalse();
+        assertThat(crossTenantReplay.missingLinks()).isNotEmpty();
+        assertThat(crossTenantReplay.missingLinks())
+                .extracting(MissingEvidenceLink::linkType)
+                .contains(MissingLinkType.COMMERCIAL_DECISION);
+        assertThat(service.listBySubject(TENANT_2, "Q-ISO")).isEmpty();
+        assertThat(service.traceByImmutableIds(TENANT_1, "Q-ISO", 1).records()).containsExactly(rec);
+    }
+
+    @Test
+    @DisplayName("historical replay: an older revision's decisions replay exactly after a later revision is recorded")
+    void historicalReplayReturnsOlderRevisionExactly() {
+        CommercialDecisionAuditService service = newService();
+        CommercialDecisionAuditRecord v7 = service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-REPLAY", 7, "rubric-v1", RUBRIC_DIGEST_V1, "eval-v7", "adv-v7",
+                fullPricingLineage("calc-v7"), "verdict-v7", "auth-v7", "line-v7",
+                approvedJevCapability("jev-1.13", true)));
+        service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-REPLAY", 8, "rubric-v2", RUBRIC_DIGEST_V2, "eval-v8", "adv-v8",
+                fullPricingLineage("calc-v8"), "verdict-v8", "auth-v8", "line-v8",
+                approvedJevCapability("jev-1.13", true)));
+
+        RevisionReplayView replayV7 = service.replayRevision(TENANT_1, "Q-REPLAY", 7);
+        assertThat(replayV7.evaluatorInvoked()).isFalse();
+        assertThat(replayV7.verdictFabricated()).isFalse();
+        assertThat(replayV7.resentRawEvidence()).isFalse();
+        assertThat(replayV7.complete()).isTrue();
+        assertThat(replayV7.missingLinks()).isEmpty();
+        assertThat(replayV7.records()).hasSize(1);
+        CommercialDecisionAuditRecord replayed = replayV7.records().get(0);
+        assertThat(replayed.id()).isEqualTo(v7.id());
+        assertThat(replayed.businessRevision()).isEqualTo(7);
+        assertThat(replayed.pricingLineage().pricingCalculationId()).isEqualTo("calc-v7");
+        assertThat(replayed.governanceVerdictId()).isEqualTo("verdict-v7");
+        assertThat(replayed.authorizationId()).isEqualTo("auth-v7");
+        assertThat(replayed.appliedLineId()).isEqualTo("line-v7");
+        assertThat(replayed.advisoryEvaluationId()).isEqualTo("adv-v7");
+
+        ImmutableAuditTraceView traceV7 = service.traceByImmutableIds(TENANT_1, "Q-REPLAY", 7);
+        assertThat(traceV7.records()).extracting(CommercialDecisionAuditRecord::id).containsExactly(v7.id());
+        assertThat(traceV7.activeRecord().businessRevision()).isEqualTo(8);
+    }
+
+    @Test
+    @DisplayName("missing evidence is never silently empty: absent revision and later incomplete evaluation are reported")
+    void missingEvidenceNeverSilentlyEmpty() {
+        CommercialDecisionAuditService service = newService();
+
+        RevisionReplayView absent = service.replayRevision(TENANT_1, "Q-ABSENT", 3);
+        assertThat(absent.records()).isEmpty();
+        assertThat(absent.complete()).isFalse();
+        assertThat(absent.missingLinks()).isNotEmpty();
+        assertThat(absent.verdictFabricated()).isFalse();
+
+        service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-MULTI", 2, "rubric-v2", RUBRIC_DIGEST_V2, "eval-complete", "adv-complete",
+                fullPricingLineage("calc-complete"), "verdict-complete", "auth-complete", "line-complete",
+                approvedJevCapability("jev-1.13", true)));
+        service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-MULTI", 2, "rubric-v2", RUBRIC_DIGEST_V2, "eval-gap", "adv-gap",
+                fullPricingLineage("calc-gap"), "verdict-gap", null, "line-gap",
+                approvedJevCapability("jev-1.13", true)));
+
+        ImmutableAuditTraceView multi = service.traceByImmutableIds(TENANT_1, "Q-MULTI", 2);
+        assertThat(multi.records()).hasSize(2);
+        assertThat(multi.complete()).isFalse();
+        assertThat(multi.missingLinks()).isNotEmpty();
+        assertThat(multi.missingLinks())
+                .extracting(MissingEvidenceLink::linkType)
+                .contains(MissingLinkType.AUTHORIZATION);
+        assertThat(multi.verdictFabricated()).isFalse();
+    }
+
+    @Test
+    @DisplayName("reuse is refused when a higher revision exists even if that later revision is quarantined")
+    void reuseRefusedWhenHigherQuarantinedRevisionExists() {
+        CommercialDecisionAuditService service = newService();
+        service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-REUSE", 1, "rubric-v1", RUBRIC_DIGEST_V1, "eval-r1", "adv-r1",
+                fullPricingLineage("calc-r1"), "verdict-r1", "auth-r1", "line-r1",
+                approvedJevCapability("jev-1.13", true)));
+        service.recordDecision(TENANT_1, "desk-1", command(
+                "Q-REUSE", 2, "rubric-v1", RUBRIC_DIGEST_V1, "eval-r2", "adv-r2",
+                fullPricingLineage("calc-r2"), "verdict-r2", "auth-r2", "line-r2",
+                approvedJevCapability("jev-1.14-unapproved", true)));
+
+        ExactReuseKey v1Key = new ExactReuseKey(TENANT_1, "scope-emea", "Q-REUSE", 1, "RENEW",
+                EFF_TIME, SHARED_FEATURE_HASH, RUBRIC_DIGEST_V1, "jev-eval-1", "cal-v1");
+        assertThat(service.findReusableAudit(v1Key)).isEmpty();
     }
 }

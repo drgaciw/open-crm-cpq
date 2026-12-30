@@ -129,6 +129,9 @@ opencrm:
       enabled: ${QUOTE_EXPIRY_ENABLED:false}
       poll-interval: PT15M
       batch-size: 100
+    # DRG-612 commercial-decision audit API. Default off; enabling it is the owner's call.
+    commercial-decision-audit:
+      enabled: ${QUOTE_COMMERCIAL_DECISION_AUDIT_ENABLED:false}
 
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret
