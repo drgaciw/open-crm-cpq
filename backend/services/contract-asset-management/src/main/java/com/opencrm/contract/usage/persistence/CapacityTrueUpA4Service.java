@@ -73,6 +73,7 @@ public class CapacityTrueUpA4Service {
     private static final Pattern SHA256_HEX = Pattern.compile("^[0-9a-f]{64}$");
 
     private final ObjectProvider<CapacityTrueUpA4Repository> repositoryProvider;
+    private final ObjectProvider<TrueUpSnapshotEvidenceLoader> evidenceLoaderProvider;
     private final Clock clock;
 
     // Server-side authoritative stores (used directly in Docker-less unit tests and backed by V1_45 JDBC when available)
@@ -84,12 +85,26 @@ public class CapacityTrueUpA4Service {
     private final List<ReviewHoldRecord> memReviewHolds = new ArrayList<>();
 
     @Autowired
-    public CapacityTrueUpA4Service(ObjectProvider<CapacityTrueUpA4Repository> repositoryProvider) {
-        this(repositoryProvider, Clock.systemUTC());
+    public CapacityTrueUpA4Service(
+            ObjectProvider<CapacityTrueUpA4Repository> repositoryProvider,
+            ObjectProvider<TrueUpSnapshotEvidenceLoader> evidenceLoaderProvider) {
+        this(repositoryProvider, evidenceLoaderProvider, Clock.systemUTC());
+    }
+
+    CapacityTrueUpA4Service(ObjectProvider<CapacityTrueUpA4Repository> repositoryProvider) {
+        this(repositoryProvider, null, Clock.systemUTC());
     }
 
     CapacityTrueUpA4Service(ObjectProvider<CapacityTrueUpA4Repository> repositoryProvider, Clock clock) {
+        this(repositoryProvider, null, clock);
+    }
+
+    CapacityTrueUpA4Service(
+            ObjectProvider<CapacityTrueUpA4Repository> repositoryProvider,
+            ObjectProvider<TrueUpSnapshotEvidenceLoader> evidenceLoaderProvider,
+            Clock clock) {
         this.repositoryProvider = repositoryProvider;
+        this.evidenceLoaderProvider = evidenceLoaderProvider;
         this.clock = clock;
     }
 
@@ -504,10 +519,46 @@ public class CapacityTrueUpA4Service {
 
     private ServerMeterSnapshot requireServerSnapshot(UUID tenantId, UUID snapshotId) {
         ServerMeterSnapshot found = serverSnapshots.get(key(tenantId, snapshotId));
-        if (found == null) {
-            throw new ResourceNotFoundException("TrueUpMeterSnapshot", snapshotId.toString());
+        if (found != null) {
+            return found;
         }
-        return found;
+        TrueUpSnapshotEvidenceLoader loader = evidenceLoaderProvider == null
+                ? null
+                : evidenceLoaderProvider.getIfAvailable();
+        if (loader != null) {
+            ServerMeterSnapshot loaded = toServerSnapshot(loader.load(tenantId, snapshotId));
+            serverSnapshots.put(key(tenantId, snapshotId), loaded);
+            return loaded;
+        }
+        throw new ResourceNotFoundException("TrueUpMeterSnapshot", snapshotId.toString());
+    }
+
+    private static ServerMeterSnapshot toServerSnapshot(TrueUpSnapshotEvidence evidence) {
+        List<ServerMeterReading> readings = evidence.readings().stream()
+                .map(reading -> new ServerMeterReading(
+                        reading.usageRecordId(),
+                        reading.pinnedQuantity(),
+                        null,
+                        reading.windowStart(),
+                        reading.windowEnd(),
+                        reading.pinnedStatus(),
+                        reading.pinnedDigest(),
+                        reading.lateArrival(),
+                        reading.supersedesRecordId()))
+                .toList();
+        return new ServerMeterSnapshot(
+                evidence.snapshotId(),
+                evidence.tenantId(),
+                evidence.contractId(),
+                evidence.subscriptionId(),
+                evidence.metricCode(),
+                null,
+                evidence.windowStart(),
+                evidence.windowEnd(),
+                evidence.status(),
+                evidence.contentHash(),
+                evidence.hasBlockingDispute(),
+                readings);
     }
 
     private static A4AssessmentRecord asIdempotentReplay(A4AssessmentRecord r) {

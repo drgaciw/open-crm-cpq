@@ -40,6 +40,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -104,11 +105,18 @@ class UsageRatingIntegrationTest {
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
         new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            jdbc.execute("ALTER TABLE trueup_meter_snapshot_readings DISABLE TRIGGER trg_trueup_snapshot_readings_frozen_immutable");
+            jdbc.execute("ALTER TABLE trueup_meter_snapshots DISABLE TRIGGER trg_trueup_meter_snapshots_frozen_immutable");
             jdbc.update("DELETE FROM outbox_events");
             jdbc.update("DELETE FROM capacity_trueup_assessments");
+            jdbc.update("DELETE FROM meter_reading_disputes");
+            jdbc.update("DELETE FROM trueup_meter_snapshot_readings");
+            jdbc.update("DELETE FROM trueup_meter_snapshots");
             jdbc.update("DELETE FROM rated_usage_periods");
             jdbc.update("DELETE FROM usage_records");
             jdbc.update("DELETE FROM meter_definitions");
+            jdbc.execute("ALTER TABLE trueup_meter_snapshots ENABLE TRIGGER trg_trueup_meter_snapshots_frozen_immutable");
+            jdbc.execute("ALTER TABLE trueup_meter_snapshot_readings ENABLE TRIGGER trg_trueup_snapshot_readings_frozen_immutable");
         });
     }
 
@@ -141,7 +149,7 @@ class UsageRatingIntegrationTest {
                                 {
                                   "idempotencyKey": "w10-ingest-1",
                                   "subscriptionId": "SUB-W10-1",
-                                  "contractId": "CTR-W10-1",
+                                  "contractId": "11111111-1111-4111-8111-111111111111",
                                   "metricCode": "API_CALLS",
                                   "quantity": 120.0000,
                                   "windowStart": "2026-06-05T00:00:00Z",
@@ -158,7 +166,7 @@ class UsageRatingIntegrationTest {
                                 {
                                   "idempotencyKey": "w10-ingest-2",
                                   "subscriptionId": "SUB-W10-1",
-                                  "contractId": "CTR-W10-1",
+                                  "contractId": "11111111-1111-4111-8111-111111111111",
                                   "metricCode": "API_CALLS",
                                   "quantity": 80.0000,
                                   "windowStart": "2026-06-20T00:00:00Z",
@@ -177,7 +185,7 @@ class UsageRatingIntegrationTest {
         String ratePayload = """
                 {
                   "subscriptionId": "SUB-W10-1",
-                  "contractId": "CTR-W10-1",
+                  "contractId": "11111111-1111-4111-8111-111111111111",
                   "billingPeriodStart": "2026-06-01",
                   "billingPeriodEnd": "2026-06-30",
                   "includeLateArrivals": true,
@@ -222,18 +230,20 @@ class UsageRatingIntegrationTest {
                 .andExpect(jsonPath("$.errorCode").value(UsageRatingException.PERIOD_FROZEN));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM rated_usage_periods", Integer.class)).isEqualTo(1);
 
-        // 4. Evaluate capacity true-up -> 201 Created + second chained BC-20 audit entry
+        // 4. Evaluate capacity true-up from an attested frozen snapshot
+        String snapshotId = freezeW10Snapshot(adminA);
         MvcResult trueUpResult = mvc.perform(post(UsageRatingController.BASE_PATH + "/true-up")
                         .header(HttpHeaders.AUTHORIZATION, adminA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
                                   "subscriptionId": "SUB-W10-1",
-                                  "contractId": "CTR-W10-1",
+                                  "contractId": "11111111-1111-4111-8111-111111111111",
                                   "metricCode": "API_CALLS",
                                   "currencyCode": "USD",
                                   "contractedEntitlement": 100,
                                   "assessmentDate": "2026-07-01",
+                                  "snapshotId": "%s",
                                   "candidatePolicies": [
                                     {
                                       "policyId": "33333333-3333-4333-8333-333333333333",
@@ -249,9 +259,10 @@ class UsageRatingIntegrationTest {
                                     }
                                   ]
                                 }
-                                """))
+                                """.formatted(snapshotId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.outcome").value("TRUE_UP_REQUIRED"))
+                .andExpect(jsonPath("$.data.snapshotId").value(snapshotId))
                 .andExpect(jsonPath("$.data.measuredUsage").value(120.0))
                 .andExpect(jsonPath("$.data.roundedOverageUnits").value(20.0))
                 .andExpect(jsonPath("$.data.trueUpAmount").value(100.0))
@@ -359,6 +370,35 @@ class UsageRatingIntegrationTest {
         assertThat(tableExists(rollbackJdbc, "capacity_trueup_assessments")).isTrue();
         assertThat(tableExists(rollbackJdbc, "audit_entries")).isTrue();
         assertThat(historyVersionCount(rollbackJdbc, "1.31")).isEqualTo(1);
+    }
+
+    private String freezeW10Snapshot(String admin) throws Exception {
+        List<UUID> readingIds = jdbc.query(
+                "SELECT id FROM usage_records WHERE subscription_id = ? ORDER BY window_start",
+                (rs, row) -> rs.getObject(1, UUID.class), "SUB-W10-1");
+        for (UUID readingId : readingIds) {
+            mvc.perform(post("/api/v1/contracts/usage-provenance/readings/" + readingId + "/attest")
+                            .header(HttpHeaders.AUTHORIZATION, admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"attestationMethod\":\"MANUAL_AUDIT_SIGN_OFF\"}"))
+                    .andExpect(status().isOk());
+        }
+        String ids = readingIds.stream().map(id -> "\"" + id + "\"").reduce((a, b) -> a + "," + b).orElse("");
+        MvcResult created = mvc.perform(post("/api/v1/contracts/usage-provenance/snapshots")
+                        .header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"contractId":"11111111-1111-4111-8111-111111111111","subscriptionId":"SUB-W10-1",
+                                 "metricCode":"API_CALLS","windowStart":"2026-06-01T00:00:00Z",
+                                 "windowEnd":"2026-07-01T00:00:00Z","policyVersion":"1","usageRecordIds":[%s]}
+                                """.formatted(ids)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String snapshotId = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        mvc.perform(post("/api/v1/contracts/usage-provenance/snapshots/" + snapshotId + "/freeze")
+                        .header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk());
+        return snapshotId;
     }
 
     private static boolean tableExists(JdbcTemplate jdbc, String table) {

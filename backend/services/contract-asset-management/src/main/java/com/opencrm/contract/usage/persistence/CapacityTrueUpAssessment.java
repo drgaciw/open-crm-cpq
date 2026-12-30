@@ -134,6 +134,27 @@ public class CapacityTrueUpAssessment {
     @Builder.Default
     private boolean snapshotFrozen = false;
 
+    @Column(name = "snapshot_id", updatable = false)
+    private UUID snapshotId;
+
+    @Column(name = "snapshot_content_hash", updatable = false, length = 64)
+    private String snapshotContentHash;
+
+    @Column(name = "window_start", updatable = false)
+    private Instant windowStart;
+
+    @Column(name = "window_end", updatable = false)
+    private Instant windowEnd;
+
+    @Column(name = "parent_assessment_id", updatable = false)
+    private UUID parentAssessmentId;
+
+    @Column(name = "correction_approval_ref", updatable = false)
+    private String correctionApprovalRef;
+
+    @Column(name = "delta_amount", updatable = false, precision = 19, scale = 2)
+    private BigDecimal deltaAmount;
+
     @Column(name = "trace_digest", nullable = false, updatable = false, length = 64)
     private String traceDigest;
 

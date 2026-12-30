@@ -148,6 +148,12 @@ public class AmendmentDocument extends DocumentAuditedEntity {
     @Column(name = "content_digest", length = 64)
     private String contentDigest;
 
+    @Column(name = "trueup_snapshot_id")
+    private UUID trueUpSnapshotId;
+
+    @Column(name = "trueup_snapshot_content_hash", length = 64)
+    private String trueUpSnapshotContentHash;
+
     @Column(name = "rendition_digest", length = 64)
     private String renditionDigest;
 

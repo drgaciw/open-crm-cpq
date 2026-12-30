@@ -61,11 +61,21 @@ public class UsageRatingController {
     @PostMapping("/true-up")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "EvaluateTrueUp",
-            description = "Admin only. Evaluates and persists a DRG-569 capacity true-up assessment atomically with BC-20 audit.")
+            description = "Admin only. Prices an attested FROZEN snapshot, pins snapshotId and content hash, and persists the assessment with BC-20 audit. Unfrozen, unattested, disputed, or incomplete snapshots are rejected.")
     public ApiResponse<CapacityTrueUpAssessmentDto> evaluateTrueUp(@Valid @RequestBody EvaluateTrueUpRequest request) {
         CallerContext caller = requireCaller();
         return ApiResponse.success(service.evaluateTrueUp(caller.tenantId(), caller.actor(), request),
                 "Capacity true-up evaluated successfully");
+    }
+
+    @PostMapping("/true-up/corrections")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "CorrectTrueUp",
+            description = "Admin only. Writes a linked correction revision from a new attested frozen snapshot. The original assessment and original snapshot evidence stay immutable.")
+    public ApiResponse<CapacityTrueUpAssessmentDto> correctTrueUp(@Valid @RequestBody CorrectTrueUpRequest request) {
+        CallerContext caller = requireCaller();
+        return ApiResponse.success(service.correctTrueUp(caller.tenantId(), caller.actor(), request),
+                "Capacity true-up correction recorded");
     }
 
     @PostMapping("/true-up/snapshots/{snapshotId}")
@@ -87,7 +97,7 @@ public class UsageRatingController {
 
     @PostMapping("/true-up/preview")
     @Operation(summary = "PreviewTrueUp",
-            description = "Commercial roles + Admin. Read-only DRG-569 OQ9 dry-run capacity true-up preview; persists zero assessments and zero audit entries.")
+            description = "Commercial roles + Admin. Read-only dry-run of an attested FROZEN snapshot; persists zero assessments and zero audit entries.")
     public ApiResponse<CapacityTrueUpPreviewDto> previewTrueUp(@Valid @RequestBody EvaluateTrueUpRequest request) {
         CallerContext caller = requireCaller();
         return ApiResponse.success(service.previewTrueUp(caller.tenantId(), request),

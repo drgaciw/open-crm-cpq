@@ -29,7 +29,10 @@ import com.opencrm.contract.domain.documents.RevisionCloseStatus;
 import com.opencrm.contract.repository.documents.AmendmentCommercialEnvelopeRepository;
 import com.opencrm.contract.repository.documents.AmendmentDocumentRepository;
 import com.opencrm.contract.repository.documents.AmendmentOperationReceiptRepository;
+import com.opencrm.contract.usage.persistence.TrueUpSnapshotEvidence;
+import com.opencrm.contract.usage.persistence.TrueUpSnapshotEvidenceLoader;
 import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.persistence.LockModeType;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -81,6 +84,7 @@ class AmendmentWorkflow {
     private final ObjectMapper json;
     private final LegalReviewEvidence legalReviewEvidence;
     private final ApprovalRefVerifier approvalRefVerifier;
+    private final TrueUpSnapshotEvidenceLoader snapshotEvidenceLoader;
     private final TransactionTemplate business;
     private final TransactionTemplate readTx;
     private final TransactionTemplate auditTx;
@@ -89,6 +93,16 @@ class AmendmentWorkflow {
                       AmendmentCommercialEnvelopeRepository envelopes, AmendmentOperationReceiptRepository receipts,
                       AmendmentEventWriter events, ObjectMapper json, LegalReviewEvidence legalReviewEvidence,
                       ApprovalRefVerifier approvalRefVerifier, PlatformTransactionManager transactions) {
+        this(entityManager, documents, envelopes, receipts, events, json, legalReviewEvidence,
+                approvalRefVerifier, transactions, null);
+    }
+
+    @Autowired
+    AmendmentWorkflow(EntityManager entityManager, AmendmentDocumentRepository documents,
+                      AmendmentCommercialEnvelopeRepository envelopes, AmendmentOperationReceiptRepository receipts,
+                      AmendmentEventWriter events, ObjectMapper json, LegalReviewEvidence legalReviewEvidence,
+                      ApprovalRefVerifier approvalRefVerifier, PlatformTransactionManager transactions,
+                      TrueUpSnapshotEvidenceLoader snapshotEvidenceLoader) {
         this.entityManager = entityManager;
         this.documents = documents;
         this.envelopes = envelopes;
@@ -97,6 +111,7 @@ class AmendmentWorkflow {
         this.json = json;
         this.legalReviewEvidence = legalReviewEvidence;
         this.approvalRefVerifier = approvalRefVerifier;
+        this.snapshotEvidenceLoader = snapshotEvidenceLoader;
         this.business = new TransactionTemplate(transactions);
         this.readTx = new TransactionTemplate(transactions);
         this.readTx.setReadOnly(true);
@@ -214,7 +229,8 @@ class AmendmentWorkflow {
         String digest = digest("create", command.lifecycleChangeId(), command.lifecycleChangeRevision(),
                 command.targetQuoteId(), command.inputsSnapshotRef(), command.signaturePolicy().name(),
                 command.actionDate(), command.contractEffectiveDate(), command.backdatingReasonCode(),
-                command.currency(), intentToken, command.lines());
+                command.currency(), intentToken, command.lines(),
+                command.trueUpSnapshotId(), command.trueUpSnapshotContentHash());
         AmendmentOutcome replay = replay(context, CREATE, digest, null, command.lifecycleChangeId(), command.lifecycleChangeRevision());
         if (replay != null) {
             return replay;
@@ -228,6 +244,28 @@ class AmendmentWorkflow {
         validateLines(null, command.lines(), context);
         ContractHeader contract = lockContract(contractId);
         requireTenant(contract.getTenantId(), "Contract", contractId, context);
+        UUID trueUpSnapshotId = null;
+        String trueUpSnapshotHash = null;
+        if (intent == AmendmentIntent.TRUE_UP) {
+            if (command.trueUpSnapshotId() == null
+                    || command.trueUpSnapshotContentHash() == null
+                    || command.trueUpSnapshotContentHash().isBlank()) {
+                throw AmendmentCommandException.rule(null, "TRUEUP_SNAPSHOT_REQUIRED",
+                        "TRUE_UP documents require an attested frozen snapshot id and content hash", context);
+            }
+            if (snapshotEvidenceLoader == null) {
+                throw AmendmentCommandException.rule(null, "TRUEUP_SNAPSHOT_REQUIRED",
+                        "TRUE_UP documents require server snapshot evidence", context);
+            }
+            TrueUpSnapshotEvidence evidence = snapshotEvidenceLoader.requireEligible(
+                    context.tenantId(), command.trueUpSnapshotId(), null, null, contractId.toString());
+            if (!evidence.contentHash().equalsIgnoreCase(command.trueUpSnapshotContentHash().trim())) {
+                throw AmendmentCommandException.rule(null, "TRUEUP_SNAPSHOT_HASH_MISMATCH",
+                        "TRUE_UP document hash does not match the frozen snapshot", context);
+            }
+            trueUpSnapshotId = evidence.snapshotId();
+            trueUpSnapshotHash = evidence.contentHash();
+        }
         UUID documentId = UUID.randomUUID();
         AmendmentDocument document = AmendmentDocument.builder()
                 .id(documentId)
@@ -251,6 +289,8 @@ class AmendmentWorkflow {
                 .legalHold(false)
                 .deleted(false)
                 .createdBy(context.actorId())
+                .trueUpSnapshotId(trueUpSnapshotId)
+                .trueUpSnapshotContentHash(trueUpSnapshotHash)
                 .build();
         entityManager.persist(document);
         AmendmentDocumentRevision revision = revision(document, 1, command.lifecycleChangeRevision(), command.targetQuoteId(), context);
@@ -957,7 +997,7 @@ class AmendmentWorkflow {
                 document.getAmendmentSeq(), document.getAmendmentNumber(), document.getStatus(), version(document),
                 document.getContentDigest(), document.getApprovalRef(), document.getSignatureEnvelopeRef(),
                 document.getTcvDelta(), document.getArrDelta(), document.getOneTimeTotal(), document.getCreditTotal(),
-                revisionViews, lineViews);
+                revisionViews, lineViews, document.getTrueUpSnapshotId(), document.getTrueUpSnapshotContentHash());
     }
 
     private int version(AmendmentDocument document) {
@@ -1131,11 +1171,22 @@ class AmendmentWorkflow {
     private static String digest(String operation, UUID lifecycleId, int revision, UUID quote, String ref, String policy,
                                  LocalDate action, LocalDate effective, String reason, String currency,
                                  String intentToken, List<LineCommand> lines) {
+        return digest(operation, lifecycleId, revision, quote, ref, policy, action, effective, reason, currency,
+                intentToken, lines, null, null);
+    }
+
+    private static String digest(String operation, UUID lifecycleId, int revision, UUID quote, String ref, String policy,
+                                 LocalDate action, LocalDate effective, String reason, String currency,
+                                 String intentToken, List<LineCommand> lines,
+                                 UUID trueUpSnapshotId, String trueUpSnapshotContentHash) {
         StringBuilder raw = new StringBuilder(operation).append('|').append(lifecycleId).append('|').append(revision)
                 .append('|').append(quote).append('|').append(ref).append('|').append(policy).append('|')
                 .append(action).append('|').append(effective).append('|').append(reason).append('|').append(currency);
         if (intentToken != null && !intentToken.isEmpty()) {
             raw.append("|intent:").append(intentToken);
+        }
+        if (trueUpSnapshotId != null) {
+            raw.append("|trueUpSnapshot:").append(trueUpSnapshotId).append('|').append(trueUpSnapshotContentHash);
         }
         List<LineCommand> sorted = new ArrayList<>(lines);
         sorted.sort(Comparator.comparing(line -> line.changeLineRef().toString()));

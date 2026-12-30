@@ -377,6 +377,16 @@ class CapacityTrueUpA4AcceptanceTest {
         assertThat(unattRes.state()).isEqualTo(A4AssessmentState.REVIEW_REQUIRED);
         assertThat(unattRes.reviewHoldReason()).isEqualTo(ReviewHoldReason.UNATTESTED_SNAPSHOT_HOLD);
         assertThat(unattRes.amount()).isNull();
+
+        UUID unfrozenId = UUID.randomUUID();
+        service.registerServerSnapshot(snapshot(
+                unfrozenId, CONTRACT, "SUB-OPEN", "d", TrueUpSnapshotStatus.OPEN, false,
+                List.of(reading(UUID.randomUUID(), "113", WIN_START, WIN_END, MeterReadingStatus.ATTESTED, null))));
+        A4AssessmentRecord openRes = service.assessFirstPeriod(
+                TENANT, unfrozenId, "admin-1", ENTITLEMENT_100, "USD", ASSESS_DATE, excessOnlyTerms(), true);
+        assertThat(openRes.state()).isEqualTo(A4AssessmentState.REVIEW_REQUIRED);
+        assertThat(openRes.reviewHoldReason()).isEqualTo(ReviewHoldReason.UNATTESTED_SNAPSHOT_HOLD);
+        assertThat(openRes.amount()).isNull();
     }
 
     @Test

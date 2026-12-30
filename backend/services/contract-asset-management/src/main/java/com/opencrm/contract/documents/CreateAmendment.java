@@ -15,7 +15,26 @@ public record CreateAmendment(
         String backdatingReasonCode,
         String currency,
         List<LineCommand> lines,
-        String intent) {
+        String intent,
+        UUID trueUpSnapshotId,
+        String trueUpSnapshotContentHash) {
+
+    public CreateAmendment(
+            UUID lifecycleChangeId,
+            int lifecycleChangeRevision,
+            UUID targetQuoteId,
+            String inputsSnapshotRef,
+            SignaturePolicy signaturePolicy,
+            LocalDate actionDate,
+            LocalDate contractEffectiveDate,
+            String backdatingReasonCode,
+            String currency,
+            List<LineCommand> lines,
+            String intent) {
+        this(lifecycleChangeId, lifecycleChangeRevision, targetQuoteId, inputsSnapshotRef,
+                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent,
+                null, null);
+    }
 
     public CreateAmendment(
             UUID lifecycleChangeId,
@@ -34,22 +53,25 @@ public record CreateAmendment(
 
     public CreateAmendment withCurrency(String currency) {
         return new CreateAmendment(lifecycleChangeId, lifecycleChangeRevision, targetQuoteId, inputsSnapshotRef,
-                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent);
+                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent,
+                trueUpSnapshotId, trueUpSnapshotContentHash);
     }
 
     public CreateAmendment withDates(LocalDate actionDate, LocalDate contractEffectiveDate, String backdatingReasonCode) {
         return new CreateAmendment(lifecycleChangeId, lifecycleChangeRevision, targetQuoteId, inputsSnapshotRef,
-                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent);
+                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent,
+                trueUpSnapshotId, trueUpSnapshotContentHash);
     }
 
     public CreateAmendment withLifecycleChangeId(UUID lifecycleChangeId) {
         return new CreateAmendment(lifecycleChangeId, lifecycleChangeRevision, targetQuoteId, inputsSnapshotRef,
-                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent);
+                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent,
+                trueUpSnapshotId, trueUpSnapshotContentHash);
     }
 
     public CreateAmendment withIntent(String intent) {
         return new CreateAmendment(lifecycleChangeId, lifecycleChangeRevision, targetQuoteId, inputsSnapshotRef,
-                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent);
+                signaturePolicy, actionDate, contractEffectiveDate, backdatingReasonCode, currency, lines, intent,
+                trueUpSnapshotId, trueUpSnapshotContentHash);
     }
 }
-
