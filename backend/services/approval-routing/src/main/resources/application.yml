@@ -94,6 +94,10 @@ services:
   contract-asset-management:
     url: ${CONTRACT_ASSET_MANAGEMENT_URL:http://localhost:8087}
 
+springdoc:
+  swagger-ui:
+    version: 5.36.0
+
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret
 # defaults, so a deployment without DB_PASSWORD fails at startup instead of trying "postgres" (ADR-016 step 5).

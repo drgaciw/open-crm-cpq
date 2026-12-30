@@ -89,6 +89,10 @@ opencrm:
     routing:
       document-path-tenants: ${OPENCRM_AMENDMENT_DOCUMENT_PATH_TENANTS:}
 
+springdoc:
+  swagger-ui:
+    version: 5.36.0
+
 ---
 # Local and CI only: the well-known development database password. The default profile has no secret
 # defaults, so a deployment without DB_PASSWORD fails at startup instead of trying "postgres" (ADR-016 step 5).

@@ -1,10 +1,18 @@
 # OWASP dependency-check: NVD data and API key (DRG-945)
 
 The **Dependency Security Audit** runs `org.owasp:dependency-check-maven:12.2.2:check`
-through `scripts/ci/run-core.sh security-audit`. It runs in the nightly `ci.yml` job and in
-the Jenkins `Security Audit` stage. Each run needs a local copy of the NVD database. Filling
-that copy from empty without an API key takes 30 to 45 minutes and can hit
-`NVD Returned Status Code: 429`. After a 429 the run fails with `NoDataException`.
+through `scripts/ci/run-core.sh security-audit`. Before that goal, the script installs
+the backend reactor (`-DskipTests -Djacoco.skip=true`) so sibling `1.0.0-SNAPSHOT`
+jars resolve from the local Maven repository. The check goal does not build those
+modules, and the GHA job starts from an empty job-scoped repository. It runs in
+the nightly `ci.yml` job and in the Jenkins `Security Audit` stage. Each run needs a
+local copy of the NVD database. Filling that copy from empty without an API key takes
+30 to 45 minutes and can hit `NVD Returned Status Code: 429`. After a 429 the run
+fails with `NoDataException`.
+
+False-positive CPE matches and unpatched swagger-ui DOMPurify findings are listed in
+`backend/dependency-check-suppressions.xml`. Remove the DOMPurify entries when a
+swagger-ui release ships DOMPurify 3.5.0 or later.
 
 ## Where the database lives
 
@@ -43,6 +51,7 @@ debug logs can print the key (GHSA-qqhq-8r2c-c3f5).
 ## What does not change
 
 - `failBuildOnCVSS` stays at 7, from the pom property `dependency-check.failBuildOnCVSS`.
+- Suppressions stay in `backend/dependency-check-suppressions.xml`.
 - `failOnError` stays at its default of `true`. An NVD update error still fails the scan,
   even when a cached database exists.
 - GHA has no `continue-on-error`. Jenkins keeps its existing `catchError(UNSTABLE)`

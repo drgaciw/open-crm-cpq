@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+    <!-- Internal libraries whose Maven coordinates collide with unrelated NVD products. -->
+    <suppress>
+        <notes><![CDATA[
+        False positive. dependency-check maps the Java package com.opencrm.jev.answer
+        onto CPE cpe:/a:answer:answer, which is the unrelated Answer.dev Q&A product.
+        This artifact is the internal Jev decision library (ADR-015).
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/com\.opencrm/jev-decision@.*$</packageUrl>
+        <cpe>cpe:/a:answer:answer</cpe>
+    </suppress>
+    <suppress>
+        <notes><![CDATA[
+        False positive. dependency-check maps the internal audit library onto
+        CPE cpe:/a:open-audit:open-audit. This artifact is com.opencrm:audit.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/com\.opencrm/audit@.*$</packageUrl>
+        <cpe>cpe:/a:open-audit:open-audit</cpe>
+    </suppress>
+    <!-- swagger-ui 5.36.0 bundles DOMPurify 3.4.17. Upstream merged the
+         3.5.0 bump on 2026-12-17 (swagger-api/swagger-ui#11171) but has not
+         published a release or org.webjars:swagger-ui artifact that contains it.
+         Scope these temporary suppressions to the affected version only so a
+         future dependency upgrade cannot silently inherit the exception. -->
+    <suppress until="2027-03-31Z">
+        <notes><![CDATA[
+        DOMPurify 3.4.17 bundled in swagger-ui 5.36.0. CVE-2026-144292 is fixed
+        in DOMPurify 3.5.0. This exception must not apply to other versions.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
+        <cve>CVE-2026-144292</cve>
+    </suppress>
+    <suppress until="2027-03-31Z">
+        <notes><![CDATA[
+        DOMPurify 3.4.17 bundled in swagger-ui 5.36.0. CVE-2026-140391 is fixed
+        in DOMPurify 3.4.18/3.5.0. This exception must not apply to other versions.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:javascript/DOMPurify@3\.4\.17$</packageUrl>
+        <cve>CVE-2026-140391</cve>
+    </suppress>
+</suppressions>

@@ -49,7 +49,19 @@ done
 # Fully-qualified pin matches GHA nightly (DRG-673). No -DfailBuildOnCVSS override —
 # threshold comes from backend/pom.xml property dependency-check.failBuildOnCVSS.
 # Parent shell records the exit so a CVSS >= 7 finding or scanner error fails the job.
-if ! ci_mvn -B org.owasp:dependency-check-maven:12.2.2:check --no-transfer-progress; then
+#
+# dependency-check:check is a plugin goal, not a lifecycle phase, so Maven does
+# not build sibling modules first. GHA scopes the audit job to an empty
+# $RUNNER_TEMP/m2, and package alone leaves SNAPSHOT jars only under target/.
+# The first module that depends on a reactor artifact (security -> common)
+# then fails with "Could not find artifact com.opencrm:common:jar:1.0.0-SNAPSHOT".
+# Install the reactor first so those SNAPSHOT jars resolve. Skip tests: this
+# stage is a vulnerability scan, not a verify. jacoco.skip avoids a coverage
+# gate on an install that never ran tests.
+if ! ci_mvn -B -DskipTests -Djacoco.skip=true install --no-transfer-progress; then
+  echo "OWASP audit could not install backend reactor artifacts"
+  AUDIT_FAILED=1
+elif ! ci_mvn -B org.owasp:dependency-check-maven:12.2.2:check --no-transfer-progress; then
   echo "OWASP check complete with findings or scanner issue"
   AUDIT_FAILED=1
 fi

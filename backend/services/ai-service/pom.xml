@@ -68,6 +68,15 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-openai</artifactId>
+            <exclusions>
+                <!-- openai-java-core and okio still pull kotlin-stdlib-common 1.9.10.
+                     NVD maps CVE-2026-53914 onto that legacy jar (CVSS 9.8). Kotlin
+                     2.4.21 already provides the stdlib on this classpath. -->
+                <exclusion>
+                    <groupId>org.jetbrains.kotlin</groupId>
+                    <artifactId>kotlin-stdlib-common</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>com.openai</groupId>
