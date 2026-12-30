@@ -30,6 +30,8 @@ export interface AmendmentView {
   creditTotal?: number;
   revisions?: unknown[];
   lines?: unknown[];
+  trueUpSnapshotId?: string | null;
+  trueUpSnapshotContentHash?: string | null;
 }
 
 /**
@@ -48,4 +50,6 @@ export interface CreateAmendment {
   currency?: string;
   lines?: unknown[];
   intent?: string;
+  trueUpSnapshotId?: string | null;
+  trueUpSnapshotContentHash?: string | null;
 }
