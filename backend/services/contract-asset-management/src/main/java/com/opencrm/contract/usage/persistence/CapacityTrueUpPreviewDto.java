@@ -44,5 +44,7 @@ public record CapacityTrueUpPreviewDto(
         BigDecimal carryForwardShortfall,
         BigDecimal trueUpAmount,
         boolean snapshotFrozen,
-        String traceDigest) {
+        String traceDigest,
+        UUID snapshotId,
+        String snapshotContentHash) {
 }

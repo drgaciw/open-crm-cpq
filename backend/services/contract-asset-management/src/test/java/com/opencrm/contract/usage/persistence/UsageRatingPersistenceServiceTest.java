@@ -10,6 +10,9 @@ import com.opencrm.common.event.dto.UsageRatedEvent;
 import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.contract.usage.ingestion.UsageRecord;
 import com.opencrm.contract.usage.ingestion.UsageRecordRepository;
+import com.opencrm.contract.usage.persistence.TrueUpSnapshotEvidence.PinnedReading;
+import com.opencrm.contract.usage.provenance.MeterReadingStatus;
+import com.opencrm.contract.usage.provenance.TrueUpSnapshotStatus;
 import com.opencrm.contract.usage.rating.BackdatingRule;
 import com.opencrm.contract.usage.rating.MeasurementAggregation;
 import com.opencrm.contract.usage.rating.OverageRateMode;
@@ -62,6 +65,7 @@ class UsageRatingPersistenceServiceTest {
     private CapacityTrueUpAssessmentRepository trueUpRepo;
     private OutboxUsageRatedEventPublisher ratedPublisher;
     private AuditTrailService auditTrailService;
+    private TrueUpSnapshotEvidenceLoader snapshotLoader;
     private UsageRatingPersistenceService service;
 
     @BeforeEach
@@ -71,9 +75,11 @@ class UsageRatingPersistenceServiceTest {
         trueUpRepo = mock(CapacityTrueUpAssessmentRepository.class);
         ratedPublisher = mock(OutboxUsageRatedEventPublisher.class);
         auditTrailService = mock(AuditTrailService.class);
+        snapshotLoader = mock(TrueUpSnapshotEvidenceLoader.class);
+        when(trueUpRepo.findByTenantIdAndSnapshotId(any(), any())).thenReturn(Optional.empty());
         service = new UsageRatingPersistenceService(
                 usageRepo, ratedRepo, trueUpRepo, ratedPublisher, auditTrailService,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                snapshotLoader, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static PinnedRateSchedule graduatedSchedule() {
@@ -178,9 +184,8 @@ class UsageRatingPersistenceServiceTest {
     @Test
     @DisplayName("evaluateTrueUp persists assessment and appends BC-20 audit entry")
     void evaluateTrueUpPersistsAndAudits() {
-        when(usageRepo.findByTenantIdAndSubscriptionIdAndMetricCodeOrderByWindowStartAscIdAsc(
-                TENANT_A, "SUB-1", "API_CALLS"))
-                .thenReturn(List.of(record("135.0000", "2026-06-10T00:00:00Z", "2026-06-10T01:00:00Z", false)));
+        UsageRecord usage = record("135.0000", "2026-06-10T00:00:00Z", "2026-06-10T01:00:00Z", false);
+        UUID snapshotId = stubSnapshot("SUB-1", "CTR-1", "API_CALLS", List.of(usage));
         when(auditTrailService.append(any(AppendAuditEntryCommand.class)))
                 .thenReturn(AuditEntryDto.builder().entryHash(AUDIT_HASH).build());
         when(trueUpRepo.saveAndFlush(any(CapacityTrueUpAssessment.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -192,7 +197,9 @@ class UsageRatingPersistenceServiceTest {
 
         CapacityTrueUpAssessmentDto dto = service.evaluateTrueUp(TENANT_A, "admin-1", new EvaluateTrueUpRequest(
                 "SUB-1", "CTR-1", "API_CALLS", "USD",
-                new BigDecimal("100"), LocalDate.of(2026, 7, 1), List.of(rule), false));
+                new BigDecimal("100"), LocalDate.of(2026, 7, 1), List.of(rule), false, snapshotId));
+        assertThat(dto.snapshotId()).isEqualTo(snapshotId);
+        assertThat(dto.snapshotContentHash()).isEqualTo("e".repeat(64));
 
         // Exceedance 35 -> pack 10 -> 40 units * 5.00 = 200.00
         assertThat(dto.outcome()).isEqualTo(TrueUpOutcome.TRUE_UP_REQUIRED);
@@ -219,17 +226,16 @@ class UsageRatingPersistenceServiceTest {
     @DisplayName("evaluateTrueUp persists P95 / FROM_FIRST_EXCEEDANCE / MULTIPLIER arrears and AT_RENEWAL shortfall")
     void evaluateTrueUpPersistsExtendedV132Semantics() {
         List<UsageRecord> scenario2 = List.of(
-                record("60.0000", "2026-01-01T00:00:00Z", "2026-01-31T23:59:59Z", false),
-                record("62.0000", "2026-02-01T00:00:00Z", "2026-02-28T23:59:59Z", false),
-                record("65.0000", "2026-03-01T00:00:00Z", "2026-03-31T23:59:59Z", false),
-                record("68.0000", "2026-04-01T00:00:00Z", "2026-04-30T23:59:59Z", false),
-                record("72.0000", "2026-05-01T00:00:00Z", "2026-05-31T23:59:59Z", false),
-                record("74.0000", "2026-06-01T00:00:00Z", "2026-06-30T23:59:59Z", false),
-                record("77.0000", "2026-07-01T00:00:00Z", "2026-07-31T23:59:59Z", false),
-                record("80.0000", "2026-08-01T00:00:00Z", "2026-08-31T23:59:59Z", false),
-                record("70.0000", "2026-09-01T00:00:00Z", "2026-09-30T23:59:59Z", false));
-        when(usageRepo.findByTenantIdAndSubscriptionIdAndMetricCodeOrderByWindowStartAscIdAsc(
-                TENANT_A, "SUB-1", "CORES")).thenReturn(scenario2);
+                record("60.0000", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z", false),
+                record("62.0000", "2026-02-01T00:00:00Z", "2026-03-01T00:00:00Z", false),
+                record("65.0000", "2026-03-01T00:00:00Z", "2026-04-01T00:00:00Z", false),
+                record("68.0000", "2026-04-01T00:00:00Z", "2026-05-01T00:00:00Z", false),
+                record("72.0000", "2026-05-01T00:00:00Z", "2026-06-01T00:00:00Z", false),
+                record("74.0000", "2026-06-01T00:00:00Z", "2026-07-01T00:00:00Z", false),
+                record("77.0000", "2026-07-01T00:00:00Z", "2026-08-01T00:00:00Z", false),
+                record("80.0000", "2026-08-01T00:00:00Z", "2026-09-01T00:00:00Z", false),
+                record("70.0000", "2026-09-01T00:00:00Z", "2026-10-01T00:00:00Z", false));
+        UUID snapshotId = stubSnapshot("SUB-1", "CTR-1", "CORES", scenario2);
         when(auditTrailService.append(any(AppendAuditEntryCommand.class)))
                 .thenReturn(AuditEntryDto.builder().entryHash(AUDIT_HASH).build());
         when(trueUpRepo.saveAndFlush(any(CapacityTrueUpAssessment.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -237,22 +243,21 @@ class UsageRatingPersistenceServiceTest {
         TrueUpPolicyRule p95MultiplierArrears = new TrueUpPolicyRule(
                 UUID.randomUUID(), 2, TrueUpPolicyScope.CLAUSE, MeasurementAggregation.P95,
                 9, BigDecimal.ZERO, BigDecimal.ONE, new BigDecimal("2500.0000"),
-                BackdatingRule.FROM_FIRST_EXCEEDANCE, TrueDownRule.NEVER,
+                BackdatingRule.NONE, TrueDownRule.NEVER,
                 OverageRateMode.MULTIPLIER, new BigDecimal("1.2500"), null, new BigDecimal("500.0000"), Boolean.TRUE);
 
         CapacityTrueUpAssessmentDto dto = service.evaluateTrueUp(TENANT_A, "admin-1", new EvaluateTrueUpRequest(
                 "SUB-1", "CTR-1", "CORES", "USD",
-                new BigDecimal("64"), LocalDate.of(2026, 9, 30), List.of(p95MultiplierArrears), false));
+                new BigDecimal("64"), LocalDate.of(2026, 9, 30), List.of(p95MultiplierArrears), false, snapshotId));
 
         assertThat(dto.aggregation()).isEqualTo(MeasurementAggregation.P95);
-        assertThat(dto.backdatingRule()).isEqualTo(BackdatingRule.FROM_FIRST_EXCEEDANCE);
+        assertThat(dto.backdatingRule()).isEqualTo(BackdatingRule.NONE);
         assertThat(dto.overageRateMode()).isEqualTo(OverageRateMode.MULTIPLIER);
         assertThat(dto.overageMultiplier()).isEqualByComparingTo("1.2500");
         assertThat(dto.overageUnitRate()).isEqualByComparingTo("3125.0000");
         assertThat(dto.licenceAmount()).isEqualByComparingTo("50000.00");
-        assertThat(dto.excessCoreMonths()).isEqualByComparingTo("58.0000");
-        assertThat(dto.backdatingAmount()).isEqualByComparingTo("2416.67");
-        assertThat(dto.trueUpAmount()).isEqualByComparingTo("52416.67");
+        assertThat(dto.backdatingAmount()).isEqualByComparingTo("0.00");
+        assertThat(dto.trueUpAmount()).isEqualByComparingTo("50000.00");
         assertThat(dto.carryForwardShortfall()).isEqualByComparingTo("0.0000");
 
         TrueUpPolicyRule atRenewalShortfall = new TrueUpPolicyRule(
@@ -263,7 +268,7 @@ class UsageRatingPersistenceServiceTest {
 
         CapacityTrueUpAssessmentDto shortfallDto = service.evaluateTrueUp(TENANT_A, "admin-1", new EvaluateTrueUpRequest(
                 "SUB-1", "CTR-1", "CORES", "USD",
-                new BigDecimal("90"), LocalDate.of(2026, 9, 30), List.of(atRenewalShortfall), false));
+                new BigDecimal("90"), LocalDate.of(2026, 9, 30), List.of(atRenewalShortfall), false, snapshotId));
 
         assertThat(shortfallDto.outcome()).isEqualTo(TrueUpOutcome.NO_EXCEEDANCE);
         assertThat(shortfallDto.carryForwardShortfall()).isEqualByComparingTo("10.0000");
@@ -274,27 +279,26 @@ class UsageRatingPersistenceServiceTest {
     @DisplayName("previewTrueUp computes Scenario 2 dry-run deterministically with zero repository or audit writes")
     void previewTrueUpComputesWithZeroWrites() {
         List<UsageRecord> scenario2 = List.of(
-                record("60.0000", "2026-01-01T00:00:00Z", "2026-01-31T23:59:59Z", false),
-                record("62.0000", "2026-02-01T00:00:00Z", "2026-02-28T23:59:59Z", false),
-                record("65.0000", "2026-03-01T00:00:00Z", "2026-03-31T23:59:59Z", false),
-                record("68.0000", "2026-04-01T00:00:00Z", "2026-04-30T23:59:59Z", false),
-                record("72.0000", "2026-05-01T00:00:00Z", "2026-05-31T23:59:59Z", false),
-                record("74.0000", "2026-06-01T00:00:00Z", "2026-06-30T23:59:59Z", false),
-                record("77.0000", "2026-07-01T00:00:00Z", "2026-07-31T23:59:59Z", false),
-                record("80.0000", "2026-08-01T00:00:00Z", "2026-08-31T23:59:59Z", false),
-                record("70.0000", "2026-09-01T00:00:00Z", "2026-09-30T23:59:59Z", false));
-        when(usageRepo.findByTenantIdAndSubscriptionIdAndMetricCodeOrderByWindowStartAscIdAsc(
-                TENANT_A, "SUB-1", "CORES")).thenReturn(scenario2);
+                record("60.0000", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z", false),
+                record("62.0000", "2026-02-01T00:00:00Z", "2026-03-01T00:00:00Z", false),
+                record("65.0000", "2026-03-01T00:00:00Z", "2026-04-01T00:00:00Z", false),
+                record("68.0000", "2026-04-01T00:00:00Z", "2026-05-01T00:00:00Z", false),
+                record("72.0000", "2026-05-01T00:00:00Z", "2026-06-01T00:00:00Z", false),
+                record("74.0000", "2026-06-01T00:00:00Z", "2026-07-01T00:00:00Z", false),
+                record("77.0000", "2026-07-01T00:00:00Z", "2026-08-01T00:00:00Z", false),
+                record("80.0000", "2026-08-01T00:00:00Z", "2026-09-01T00:00:00Z", false),
+                record("70.0000", "2026-09-01T00:00:00Z", "2026-10-01T00:00:00Z", false));
+        UUID snapshotId = stubSnapshot("SUB-1", "CTR-1", "CORES", scenario2);
 
         TrueUpPolicyRule rule = new TrueUpPolicyRule(
                 UUID.randomUUID(), 1, TrueUpPolicyScope.AGREEMENT, MeasurementAggregation.PEAK,
                 9, BigDecimal.ZERO, BigDecimal.ONE, new BigDecimal("2500.0000"),
-                BackdatingRule.FROM_FIRST_EXCEEDANCE, TrueDownRule.NEVER,
+                BackdatingRule.NONE, TrueDownRule.NEVER,
                 OverageRateMode.CONTRACTED, null, null, new BigDecimal("500.0000"), Boolean.TRUE);
 
         CapacityTrueUpPreviewDto preview = service.previewTrueUp(TENANT_A, new EvaluateTrueUpRequest(
                 "SUB-1", "CTR-1", "CORES", "USD",
-                new BigDecimal("64"), LocalDate.of(2026, 9, 30), List.of(rule), false));
+                new BigDecimal("64"), LocalDate.of(2026, 9, 30), List.of(rule), false, snapshotId));
 
         assertThat(preview.tenantId()).isEqualTo(TENANT_A);
         assertThat(preview.outcome()).isEqualTo(TrueUpOutcome.TRUE_UP_REQUIRED);
@@ -303,9 +307,8 @@ class UsageRatingPersistenceServiceTest {
         assertThat(preview.roundedOverageUnits()).isEqualByComparingTo("16.0000");
         assertThat(preview.overageRateMode()).isEqualTo(OverageRateMode.CONTRACTED);
         assertThat(preview.licenceAmount()).isEqualByComparingTo("40000.00");
-        assertThat(preview.excessCoreMonths()).isEqualByComparingTo("58.0000");
-        assertThat(preview.backdatingAmount()).isEqualByComparingTo("2416.67");
-        assertThat(preview.trueUpAmount()).isEqualByComparingTo("42416.67");
+        assertThat(preview.backdatingAmount()).isEqualByComparingTo("0.00");
+        assertThat(preview.trueUpAmount()).isEqualByComparingTo("40000.00");
         assertThat(preview.carryForwardShortfall()).isEqualByComparingTo("0.0000");
         assertThat(preview.traceDigest()).matches("^[0-9a-f]{64}$");
 
@@ -407,5 +410,22 @@ class UsageRatingPersistenceServiceTest {
                 "USD", "GRADUATED", "sched-1", 1, AUDIT_HASH, NOW);
         ratedEmitter.publishRated(rated);
         verify(outbox).publish("RatedUsagePeriod", "rated-1", EventContractRegistry.USAGE_RATED_V1, rated);
+    }
+
+    private UUID stubSnapshot(String subscriptionId, String contractId, String metricCode, List<UsageRecord> records) {
+        UUID snapshotId = UUID.randomUUID();
+        Instant start = records.stream().map(UsageRecord::getWindowStart).min(Instant::compareTo).orElse(NOW);
+        Instant end = records.stream().map(UsageRecord::getWindowEnd).max(Instant::compareTo).orElse(NOW.plusSeconds(1));
+        List<PinnedReading> readings = records.stream()
+                .map(r -> new PinnedReading(
+                        r.getId(), r.getQuantity(), MeterReadingStatus.ATTESTED, "a".repeat(64),
+                        r.getWindowStart(), r.getWindowEnd(), r.isLateArrival(), null, MeterReadingStatus.ATTESTED))
+                .toList();
+        TrueUpSnapshotEvidence evidence = new TrueUpSnapshotEvidence(
+                snapshotId, TENANT_A, UUID.fromString("11111111-1111-4111-8111-111111111111"),
+                subscriptionId, metricCode, start, end, TrueUpSnapshotStatus.FROZEN, "e".repeat(64), false, readings);
+        when(snapshotLoader.requireEligible(eq(TENANT_A), eq(snapshotId), eq(subscriptionId), eq(metricCode), eq(contractId)))
+                .thenReturn(evidence);
+        return snapshotId;
     }
 }

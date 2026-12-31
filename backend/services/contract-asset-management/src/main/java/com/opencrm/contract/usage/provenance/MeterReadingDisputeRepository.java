@@ -8,4 +8,6 @@ import java.util.UUID;
 public interface MeterReadingDisputeRepository extends JpaRepository<MeterReadingDispute, UUID> {
 
     List<MeterReadingDispute> findByTenantIdAndUsageRecordIdOrderByOpenedAtAscIdAsc(UUID tenantId, UUID usageRecordId);
+
+    List<MeterReadingDispute> findByTenantIdAndSnapshotIdOrderByOpenedAtAscIdAsc(UUID tenantId, UUID snapshotId);
 }

@@ -129,6 +129,8 @@ export interface AmendmentViewDto {
   contractEffectiveDate?: string | null;
   currency?: string | null;
   intent?: string | null;
+  trueUpSnapshotId?: string | null;
+  trueUpSnapshotContentHash?: string | null;
 }
 
 export interface CreateAmendmentLineRequest {
@@ -163,6 +165,8 @@ export interface CreateAmendmentRequest {
   currency: string;
   lines: CreateAmendmentLineRequest[];
   intent: 'AMEND';
+  trueUpSnapshotId?: string | null;
+  trueUpSnapshotContentHash?: string | null;
 }
 
 export interface CreateLifecycleChangeLineRequest {

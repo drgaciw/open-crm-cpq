@@ -8,7 +8,12 @@ import com.opencrm.contract.usage.persistence.CapacityTrueUpPreviewDto;
 import com.opencrm.contract.usage.persistence.EvaluateTrueUpRequest;
 import com.opencrm.contract.usage.persistence.OutboxUsageRatedEventPublisher;
 import com.opencrm.contract.usage.persistence.RatedUsagePeriodRepository;
+import com.opencrm.contract.usage.persistence.TrueUpSnapshotEvidence;
+import com.opencrm.contract.usage.persistence.TrueUpSnapshotEvidence.PinnedReading;
+import com.opencrm.contract.usage.persistence.TrueUpSnapshotEvidenceLoader;
 import com.opencrm.contract.usage.persistence.UsageRatingPersistenceService;
+import com.opencrm.contract.usage.provenance.MeterReadingStatus;
+import com.opencrm.contract.usage.provenance.TrueUpSnapshotStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -258,21 +263,33 @@ class CapacityTrueUpAcceptanceCriteriaTest {
                 .windowEnd(Instant.parse("2026-11-30T23:59:59Z"))
                 .lateArrival(false)
                 .build();
-        when(usageRepo.findByTenantIdAndSubscriptionIdAndMetricCodeOrderByWindowStartAscIdAsc(
-                TENANT, "SUB-TU-6", "CORE")).thenReturn(List.of(record));
+        UUID snapshotId = UUID.randomUUID();
+        TrueUpSnapshotEvidenceLoader snapshotLoader = mock(TrueUpSnapshotEvidenceLoader.class);
+        when(snapshotLoader.requireEligible(TENANT, snapshotId, "SUB-TU-6", "CORE", "CTR-TU-6"))
+                .thenReturn(new TrueUpSnapshotEvidence(
+                        snapshotId, TENANT, UUID.fromString("11111111-1111-4111-8111-111111111111"),
+                        "SUB-TU-6", "CORE", record.getWindowStart(), record.getWindowEnd(),
+                        TrueUpSnapshotStatus.FROZEN, "f".repeat(64), false,
+                        List.of(new PinnedReading(
+                                record.getId(), record.getQuantity(), MeterReadingStatus.ATTESTED, "a".repeat(64),
+                                record.getWindowStart(), record.getWindowEnd(), false, null,
+                                MeterReadingStatus.ATTESTED))));
 
         UsageRatingPersistenceService service = new UsageRatingPersistenceService(
-                usageRepo, ratedRepo, trueUpRepo, outbox, auditTrail);
+                usageRepo, ratedRepo, trueUpRepo, outbox, auditTrail, snapshotLoader,
+                java.time.Clock.systemUTC());
 
         CapacityTrueUpPreviewDto preview = service.previewTrueUp(TENANT, new EvaluateTrueUpRequest(
                 "SUB-TU-6", "CTR-TU-6", "CORE", "USD", ENTITLEMENT_100, ASSESSMENT_DATE,
-                List.of(defaultRung, clauseRung), false));
+                List.of(defaultRung, clauseRung), false, snapshotId));
+        assertThat(preview.snapshotId()).isEqualTo(snapshotId);
+        assertThat(preview.snapshotContentHash()).isEqualTo("f".repeat(64));
 
         assertThat(preview.winningScope()).isEqualTo(TrueUpPolicyScope.CLAUSE);
         assertThat(preview.outcome()).isEqualTo(TrueUpOutcome.TRUE_UP_REQUIRED);
-        assertThat(preview.rawExceedance()).isEqualByComparingTo("13.0000");
-        assertThat(preview.roundedOverageUnits()).isEqualByComparingTo("16.0000");
-        assertThat(preview.trueUpAmount()).isEqualByComparingTo("640.00");
+        assertThat(preview.rawExceedance()).isEqualByComparingTo("8.0000");
+        assertThat(preview.roundedOverageUnits()).isEqualByComparingTo("8.0000");
+        assertThat(preview.trueUpAmount()).isEqualByComparingTo("320.00");
         verifyNoInteractions(trueUpRepo, auditTrail, ratedRepo, outbox);
     }
 

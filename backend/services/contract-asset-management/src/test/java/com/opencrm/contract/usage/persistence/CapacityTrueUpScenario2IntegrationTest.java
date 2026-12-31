@@ -93,19 +93,20 @@ class CapacityTrueUpScenario2IntegrationTest {
 
     private static final UUID TENANT_A = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
     private static final String SUB_ID = "SUB-SCENARIO2-1";
-    private static final String CONTRACT_ID = "CTR-SCENARIO2-1";
+    private static final String CONTRACT_ID = "11111111-1111-4111-8111-111111111111";
+    private String frozenSnapshotId;
     private static final String METRIC = "CORES";
 
     private static final List<String[]> SCENARIO_2_READINGS = List.of(
-            new String[]{"m1", "60.0000", "2026-01-01T00:00:00Z", "2026-01-31T23:59:59Z"},
-            new String[]{"m2", "62.0000", "2026-02-01T00:00:00Z", "2026-02-28T23:59:59Z"},
-            new String[]{"m3", "65.0000", "2026-03-01T00:00:00Z", "2026-03-31T23:59:59Z"},
-            new String[]{"m4", "68.0000", "2026-04-01T00:00:00Z", "2026-04-30T23:59:59Z"},
-            new String[]{"m5", "72.0000", "2026-05-01T00:00:00Z", "2026-05-31T23:59:59Z"},
-            new String[]{"m6", "74.0000", "2026-06-01T00:00:00Z", "2026-06-30T23:59:59Z"},
-            new String[]{"m7", "77.0000", "2026-07-01T00:00:00Z", "2026-07-31T23:59:59Z"},
-            new String[]{"m8", "80.0000", "2026-08-01T00:00:00Z", "2026-08-31T23:59:59Z"},
-            new String[]{"m9", "70.0000", "2026-09-01T00:00:00Z", "2026-09-30T23:59:59Z"}
+            new String[]{"m1", "60.0000", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"},
+            new String[]{"m2", "62.0000", "2026-02-01T00:00:00Z", "2026-03-01T00:00:00Z"},
+            new String[]{"m3", "65.0000", "2026-03-01T00:00:00Z", "2026-04-01T00:00:00Z"},
+            new String[]{"m4", "68.0000", "2026-04-01T00:00:00Z", "2026-05-01T00:00:00Z"},
+            new String[]{"m5", "72.0000", "2026-05-01T00:00:00Z", "2026-06-01T00:00:00Z"},
+            new String[]{"m6", "74.0000", "2026-06-01T00:00:00Z", "2026-07-01T00:00:00Z"},
+            new String[]{"m7", "77.0000", "2026-07-01T00:00:00Z", "2026-08-01T00:00:00Z"},
+            new String[]{"m8", "80.0000", "2026-08-01T00:00:00Z", "2026-09-01T00:00:00Z"},
+            new String[]{"m9", "70.0000", "2026-09-01T00:00:00Z", "2026-10-01T00:00:00Z"}
     );
 
     @Autowired WebApplicationContext context;
@@ -123,11 +124,18 @@ class CapacityTrueUpScenario2IntegrationTest {
                 .build();
         new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             // NEVER delete from audit_entries (V1_31 append-only trigger enforces immutability).
+            jdbc.execute("ALTER TABLE trueup_meter_snapshot_readings DISABLE TRIGGER trg_trueup_snapshot_readings_frozen_immutable");
+            jdbc.execute("ALTER TABLE trueup_meter_snapshots DISABLE TRIGGER trg_trueup_meter_snapshots_frozen_immutable");
             jdbc.update("DELETE FROM outbox_events");
             jdbc.update("DELETE FROM capacity_trueup_assessments");
+            jdbc.update("DELETE FROM meter_reading_disputes");
+            jdbc.update("DELETE FROM trueup_meter_snapshot_readings");
+            jdbc.update("DELETE FROM trueup_meter_snapshots");
             jdbc.update("DELETE FROM rated_usage_periods");
             jdbc.update("DELETE FROM usage_records");
             jdbc.update("DELETE FROM meter_definitions");
+            jdbc.execute("ALTER TABLE trueup_meter_snapshots ENABLE TRIGGER trg_trueup_meter_snapshots_frozen_immutable");
+            jdbc.execute("ALTER TABLE trueup_meter_snapshot_readings ENABLE TRIGGER trg_trueup_snapshot_readings_frozen_immutable");
         });
     }
 
@@ -171,6 +179,7 @@ class CapacityTrueUpScenario2IntegrationTest {
                                     reading[1], reading[2], reading[3])))
                     .andExpect(status().isCreated());
         }
+        frozenSnapshotId = freezeAttestedSnapshot(adminA);
 
         long auditBeforePreview = countAuditEntries();
 
@@ -199,17 +208,22 @@ class CapacityTrueUpScenario2IntegrationTest {
                 .andExpect(jsonPath("$.data.licenceAmount").value(15000.0))
                 .andExpect(jsonPath("$.data.trueUpAmount").value(15000.0));
 
-        // 2c. PEAK + FROM_FIRST_EXCEEDANCE ($500/core/yr): 58 core-months -> $2,416.67 arrears, $42,416.67 total
+        // 2c. New excess-only terms disallow automatic backdating; licence stays $40,000.00
         mvc.perform(post(UsageRatingController.BASE_PATH + "/true-up/preview")
                         .header(HttpHeaders.AUTHORIZATION, repA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(policyRequest(64, "PEAK", "FROM_FIRST_EXCEEDANCE", "NEVER",
                                 "CONTRACTED", null, null, "500.0000", false)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(UsageRatingController.BASE_PATH + "/true-up/preview")
+                        .header(HttpHeaders.AUTHORIZATION, repA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(policyRequest(64, "PEAK", "NONE", "NEVER",
+                                "CONTRACTED", null, null, "500.0000", false)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.licenceAmount").value(40000.0))
-                .andExpect(jsonPath("$.data.excessCoreMonths").value(58.0))
-                .andExpect(jsonPath("$.data.backdatingAmount").value(2416.67))
-                .andExpect(jsonPath("$.data.trueUpAmount").value(42416.67));
+                .andExpect(jsonPath("$.data.backdatingAmount").value(0.0))
+                .andExpect(jsonPath("$.data.trueUpAmount").value(40000.0));
 
         // 2d. P95 nearest-rank across 9 readings -> 80.0000
         mvc.perform(post(UsageRatingController.BASE_PATH + "/true-up/preview")
@@ -270,17 +284,16 @@ class CapacityTrueUpScenario2IntegrationTest {
         MvcResult persistedP95 = mvc.perform(post(UsageRatingController.BASE_PATH + "/true-up")
                         .header(HttpHeaders.AUTHORIZATION, adminA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(policyRequest(64, "P95", "FROM_FIRST_EXCEEDANCE", "NEVER",
+                        .content(policyRequest(64, "P95", "NONE", "NEVER",
                                 "MULTIPLIER", "1.2500", null, "500.0000", false)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.aggregation").value("P95"))
-                .andExpect(jsonPath("$.data.backdatingRule").value("FROM_FIRST_EXCEEDANCE"))
+                .andExpect(jsonPath("$.data.backdatingRule").value("NONE"))
                 .andExpect(jsonPath("$.data.overageRateMode").value("MULTIPLIER"))
                 .andExpect(jsonPath("$.data.overageMultiplier").value(1.25))
                 .andExpect(jsonPath("$.data.licenceAmount").value(50000.0))
-                .andExpect(jsonPath("$.data.excessCoreMonths").value(58.0))
-                .andExpect(jsonPath("$.data.backdatingAmount").value(2416.67))
-                .andExpect(jsonPath("$.data.trueUpAmount").value(52416.67))
+                .andExpect(jsonPath("$.data.backdatingAmount").value(0.0))
+                .andExpect(jsonPath("$.data.trueUpAmount").value(50000.0))
                 .andExpect(jsonPath("$.data.carryForwardShortfall").value(0.0))
                 .andReturn();
 
@@ -292,42 +305,41 @@ class CapacityTrueUpScenario2IntegrationTest {
                 WHERE id = ?
                 """, persistedId);
         assertThat(dbRow.get("aggregation")).isEqualTo("P95");
-        assertThat(dbRow.get("backdating_rule")).isEqualTo("FROM_FIRST_EXCEEDANCE");
+        assertThat(dbRow.get("backdating_rule")).isEqualTo("NONE");
         assertThat(dbRow.get("overage_rate_mode")).isEqualTo("MULTIPLIER");
         assertThat((BigDecimal) dbRow.get("overage_multiplier")).isEqualByComparingTo("1.2500");
         assertThat((BigDecimal) dbRow.get("licence_amount")).isEqualByComparingTo("50000.00");
-        assertThat((BigDecimal) dbRow.get("excess_core_months")).isEqualByComparingTo("58.0000");
-        assertThat((BigDecimal) dbRow.get("backdating_amount")).isEqualByComparingTo("2416.67");
+        assertThat((BigDecimal) dbRow.get("backdating_amount")).isEqualByComparingTo("0.00");
         assertThat((BigDecimal) dbRow.get("carry_forward_shortfall")).isEqualByComparingTo("0.0000");
-        assertThat((BigDecimal) dbRow.get("true_up_amount")).isEqualByComparingTo("52416.67");
+        assertThat((BigDecimal) dbRow.get("true_up_amount")).isEqualByComparingTo("50000.00");
 
         // 3b. END_OF_PERIOD + AT_RENEWAL shortfall persisted
+        frozenSnapshotId = freezeAttestedSnapshot(adminA);
         mvc.perform(post(UsageRatingController.BASE_PATH + "/true-up")
                         .header(HttpHeaders.AUTHORIZATION, adminA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(policyRequest(90, "END_OF_PERIOD", "FROM_WINDOW_START", "AT_RENEWAL",
+                        .content(policyRequest(90, "END_OF_PERIOD", "NONE", "AT_RENEWAL",
                                 "CONTRACTED", null, null, "500.0000", false)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.aggregation").value("END_OF_PERIOD"))
-                .andExpect(jsonPath("$.data.backdatingRule").value("FROM_WINDOW_START"))
+                .andExpect(jsonPath("$.data.backdatingRule").value("NONE"))
                 .andExpect(jsonPath("$.data.outcome").value("NO_EXCEEDANCE"))
                 .andExpect(jsonPath("$.data.carryForwardShortfall").value(20.0))
                 .andExpect(jsonPath("$.data.backdatingAmount").value(0.0))
                 .andExpect(jsonPath("$.data.trueUpAmount").value(0.0));
 
-        // 3c. FROZEN_SKIPPED persisted (zero licence, zero backdating, zero shortfall)
+        // 3c. Frozen attested snapshot is priced; caller snapshotFrozen is ignored
+        frozenSnapshotId = freezeAttestedSnapshot(adminA);
         mvc.perform(post(UsageRatingController.BASE_PATH + "/true-up")
                         .header(HttpHeaders.AUTHORIZATION, adminA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(policyRequest(64, "PEAK", "FROM_FIRST_EXCEEDANCE", "AT_RENEWAL",
+                        .content(policyRequest(64, "PEAK", "NONE", "AT_RENEWAL",
                                 "CONTRACTED", null, null, "500.0000", true)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.outcome").value("FROZEN_SKIPPED"))
+                .andExpect(jsonPath("$.data.outcome").value("TRUE_UP_REQUIRED"))
                 .andExpect(jsonPath("$.data.snapshotFrozen").value(true))
-                .andExpect(jsonPath("$.data.licenceAmount").value(0.0))
-                .andExpect(jsonPath("$.data.backdatingAmount").value(0.0))
-                .andExpect(jsonPath("$.data.carryForwardShortfall").value(0.0))
-                .andExpect(jsonPath("$.data.trueUpAmount").value(0.0));
+                .andExpect(jsonPath("$.data.snapshotId").value(frozenSnapshotId))
+                .andExpect(jsonPath("$.data.trueUpAmount").value(40000.0));
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM capacity_trueup_assessments", Long.class)).isEqualTo(3L);
         assertThat(countAuditEntries()).isEqualTo(auditBeforePreview + 3L);
@@ -411,6 +423,39 @@ class CapacityTrueUpScenario2IntegrationTest {
         assertThat(historyVersionCount(rollbackJdbc, "1.32")).isEqualTo(1);
     }
 
+    private String freezeAttestedSnapshot(String admin) throws Exception {
+        List<UUID> readingIds = jdbc.query(
+                "SELECT id FROM usage_records WHERE tenant_id = ? AND subscription_id = ? ORDER BY window_start",
+                (rs, row) -> rs.getObject(1, UUID.class), TENANT_A, SUB_ID);
+        for (UUID readingId : readingIds) {
+            String status = jdbc.queryForObject(
+                    "SELECT reading_status FROM usage_records WHERE id = ?", String.class, readingId);
+            if (!"ATTESTED".equals(status)) {
+                mvc.perform(post("/api/v1/contracts/usage-provenance/readings/" + readingId + "/attest")
+                                .header(HttpHeaders.AUTHORIZATION, admin)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"attestationMethod\":\"MANUAL_AUDIT_SIGN_OFF\"}"))
+                        .andExpect(status().isOk());
+            }
+        }
+        String ids = readingIds.stream().map(id -> "\"" + id + "\"").reduce((a, b) -> a + "," + b).orElse("");
+        MvcResult created = mvc.perform(post("/api/v1/contracts/usage-provenance/snapshots")
+                        .header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"contractId":"%s","subscriptionId":"%s","metricCode":"%s",
+                                 "windowStart":"2026-01-01T00:00:00Z","windowEnd":"2026-10-01T00:00:00Z",
+                                 "policyVersion":"1","usageRecordIds":[%s]}
+                                """.formatted(CONTRACT_ID, SUB_ID, METRIC, ids)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String snapshotId = JsonPath.read(created.getResponse().getContentAsString(), "$.data.id");
+        mvc.perform(post("/api/v1/contracts/usage-provenance/snapshots/" + snapshotId + "/freeze")
+                        .header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk());
+        return snapshotId;
+    }
+
     private long countAuditEntries() {
         Long count = jdbc.queryForObject("SELECT count(*) FROM audit_entries", Long.class);
         return count == null ? 0L : count;
@@ -433,7 +478,7 @@ class CapacityTrueUpScenario2IntegrationTest {
         return count == null ? 0 : count;
     }
 
-    private static String policyRequest(
+    private String policyRequest(
             int entitlement,
             String aggregation,
             String backdatingRule,
@@ -452,6 +497,7 @@ class CapacityTrueUpScenario2IntegrationTest {
                   "contractedEntitlement": %d,
                   "assessmentDate": "2026-09-30",
                   "snapshotFrozen": %s,
+                  "snapshotId": "%s",
                   "candidatePolicies": [
                     {
                       "policyId": "55555555-5555-4555-8555-555555555555",
@@ -473,7 +519,7 @@ class CapacityTrueUpScenario2IntegrationTest {
                   ]
                 }
                 """.formatted(
-                SUB_ID, CONTRACT_ID, METRIC, entitlement, snapshotFrozen,
+                SUB_ID, CONTRACT_ID, METRIC, entitlement, snapshotFrozen, frozenSnapshotId,
                 aggregation, backdatingRule, trueDownRule, overageRateMode,
                 overageMultiplier == null ? "null" : overageMultiplier,
                 listUnitRate == null ? "null" : listUnitRate,

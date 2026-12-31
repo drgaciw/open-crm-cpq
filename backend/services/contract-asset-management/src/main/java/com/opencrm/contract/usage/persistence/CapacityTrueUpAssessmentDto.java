@@ -48,5 +48,10 @@ public record CapacityTrueUpAssessmentDto(
         BigDecimal licenceAmount,
         BigDecimal excessCoreMonths,
         BigDecimal backdatingAmount,
-        BigDecimal carryForwardShortfall) {
+        BigDecimal carryForwardShortfall,
+        UUID snapshotId,
+        String snapshotContentHash,
+        UUID parentAssessmentId,
+        String correctionApprovalRef,
+        BigDecimal deltaAmount) {
 }

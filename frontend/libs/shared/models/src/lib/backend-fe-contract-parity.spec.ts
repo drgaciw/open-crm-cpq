@@ -485,6 +485,8 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'creditTotal',
         'revisions',
         'lines',
+        'trueUpSnapshotId',
+        'trueUpSnapshotContentHash',
       ] satisfies (keyof AmendmentView)[],
     );
 
@@ -506,6 +508,8 @@ describe('Java source field-name checks (ALM surfaces)', () => {
         'currency',
         'lines',
         'intent',
+        'trueUpSnapshotId',
+        'trueUpSnapshotContentHash',
       ] satisfies (keyof CreateAmendment)[],
     );
   });

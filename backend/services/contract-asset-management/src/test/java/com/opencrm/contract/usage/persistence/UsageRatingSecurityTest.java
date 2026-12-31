@@ -5,6 +5,8 @@ import com.opencrm.audit.dto.AppendAuditEntryCommand;
 import com.opencrm.audit.dto.AuditEntryDto;
 import com.opencrm.contract.config.GlobalExceptionHandler;
 import com.opencrm.contract.usage.ingestion.UsageRecordRepository;
+import com.opencrm.contract.usage.provenance.MeterReadingStatus;
+import com.opencrm.contract.usage.provenance.TrueUpSnapshotStatus;
 import com.opencrm.security.test.TestJwtDecoderConfiguration;
 import com.opencrm.security.test.TestTokens;
 import com.opencrm.security.web.OpenCrmSecurityAutoConfiguration;
@@ -31,6 +33,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -93,6 +97,7 @@ class UsageRatingSecurityTest {
               "currencyCode": "USD",
               "contractedEntitlement": 100,
               "assessmentDate": "2026-07-01",
+              "snapshotId": "99999999-9999-4999-8999-999999999999",
               "candidatePolicies": [
                 {
                   "policyId": "11111111-1111-4111-8111-111111111111",
@@ -168,6 +173,7 @@ class UsageRatingSecurityTest {
             when(repo.saveAndFlush(any(CapacityTrueUpAssessment.class))).thenAnswer(inv -> inv.getArgument(0));
             when(repo.findByTenantIdAndSubscriptionIdOrderByAssessmentDateDescAssessedAtDesc(any(), anyString()))
                     .thenReturn(List.of());
+            when(repo.findByTenantIdAndSnapshotId(any(), any())).thenReturn(Optional.empty());
             return repo;
         }
 
@@ -182,6 +188,35 @@ class UsageRatingSecurityTest {
             when(svc.append(any(AppendAuditEntryCommand.class)))
                     .thenReturn(AuditEntryDto.builder().entryHash("b".repeat(64)).build());
             return svc;
+        }
+
+        @Bean
+        TrueUpSnapshotEvidenceLoader trueUpSnapshotEvidenceLoader() {
+            TrueUpSnapshotEvidenceLoader loader = mock(TrueUpSnapshotEvidenceLoader.class);
+            UUID snapshotId = UUID.fromString("99999999-9999-4999-8999-999999999999");
+            TrueUpSnapshotEvidence evidence = new TrueUpSnapshotEvidence(
+                    snapshotId,
+                    UUID.fromString(TENANT_A),
+                    UUID.fromString("11111111-1111-4111-8111-111111111111"),
+                    "SUB-SEC-1",
+                    "API_CALLS",
+                    Instant.parse("2026-06-01T00:00:00Z"),
+                    Instant.parse("2026-07-01T00:00:00Z"),
+                    TrueUpSnapshotStatus.FROZEN,
+                    "c".repeat(64),
+                    false,
+                    List.of(new TrueUpSnapshotEvidence.PinnedReading(
+                            UUID.fromString("22222222-2222-4222-8222-222222222222"),
+                            new BigDecimal("120"),
+                            MeterReadingStatus.ATTESTED,
+                            "a".repeat(64),
+                            Instant.parse("2026-06-10T00:00:00Z"),
+                            Instant.parse("2026-06-10T01:00:00Z"),
+                            false,
+                            null,
+                            MeterReadingStatus.ATTESTED)));
+            when(loader.requireEligible(any(), any(), any(), any(), any())).thenReturn(evidence);
+            return loader;
         }
     }
 
