@@ -44,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         initializers = ConfigDataApplicationContextInitializer.class)
 @TestPropertySource(properties = {
         "opencrm.security.mode=jwt",
-        "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER
+        "opencrm.security.jwt.issuer-uri=" + TestTokens.ISSUER,
+        "opencrm.quote.commercial-decision-audit.enabled=true"
 })
 @DisplayName("DRG-612 commercial-decision audit API: governance writes, commercial reads, JWT tid required")
 class CommercialDecisionAuditSecurityTest {

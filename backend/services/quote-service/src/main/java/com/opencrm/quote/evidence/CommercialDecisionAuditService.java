@@ -2,6 +2,7 @@ package com.opencrm.quote.evidence;
 
 import com.opencrm.common.exception.BusinessException;
 import com.opencrm.common.exception.ResourceNotFoundException;
+import com.opencrm.quote.approval.QuoteVisibility;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.CapabilityEvidenceBinding;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.CommercialAuditStatus;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.CommercialDecisionAuditRecord;
@@ -11,14 +12,15 @@ import com.opencrm.quote.evidence.CommercialDecisionAuditModels.MissingEvidenceL
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.MissingLinkType;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.PricingRuleOutcomeLineage;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.RecordCommercialDecisionCommand;
+import com.opencrm.quote.evidence.CommercialDecisionAuditModels.RevisionReplayView;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.StoredEvidenceReplayView;
+import com.opencrm.quote.quote.QuoteRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -45,6 +47,7 @@ public class CommercialDecisionAuditService {
     public static final String ACTOR_REQUIRED = "ACTOR_REQUIRED";
 
     private final ObjectProvider<CommercialDecisionAuditRepository> repositoryProvider;
+    private final ObjectProvider<QuoteRepository> quoteRepositoryProvider;
     private final Clock clock;
 
     // Fallback in-memory append-only stores for Docker-less unit tests
@@ -53,12 +56,26 @@ public class CommercialDecisionAuditService {
     private final Map<String, CommercialDecisionAuditRecord> memById = new ConcurrentHashMap<>();
 
     @Autowired
+    public CommercialDecisionAuditService(
+            ObjectProvider<CommercialDecisionAuditRepository> repositoryProvider,
+            ObjectProvider<QuoteRepository> quoteRepositoryProvider) {
+        this(repositoryProvider, quoteRepositoryProvider, Clock.systemUTC());
+    }
+
     public CommercialDecisionAuditService(ObjectProvider<CommercialDecisionAuditRepository> repositoryProvider) {
-        this(repositoryProvider, Clock.systemUTC());
+        this(repositoryProvider, null, Clock.systemUTC());
     }
 
     CommercialDecisionAuditService(ObjectProvider<CommercialDecisionAuditRepository> repositoryProvider, Clock clock) {
+        this(repositoryProvider, null, clock);
+    }
+
+    CommercialDecisionAuditService(
+            ObjectProvider<CommercialDecisionAuditRepository> repositoryProvider,
+            ObjectProvider<QuoteRepository> quoteRepositoryProvider,
+            Clock clock) {
         this.repositoryProvider = repositoryProvider;
+        this.quoteRepositoryProvider = quoteRepositoryProvider;
         this.clock = clock;
     }
 
@@ -79,25 +96,33 @@ public class CommercialDecisionAuditService {
             String tenantId,
             String actorId,
             RecordCommercialDecisionCommand cmd) {
-        String tenant = requireNonBlank(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
-        String actor = requireNonBlank(actorId, ACTOR_REQUIRED, "Verified principal actor is required");
+        String tenant = requireIdentity(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
+        String actor = requireIdentity(actorId, ACTOR_REQUIRED, "Verified principal actor is required");
         if (cmd == null) {
             throw new BusinessException("Commercial decision audit command is required",
                     HttpStatus.BAD_REQUEST, "AUDIT_COMMAND_REQUIRED");
         }
-        String subjectId = requireNonBlank(cmd.subjectId(), "SUBJECT_ID_REQUIRED", "subjectId is required");
-        String evalId = requireNonBlank(cmd.evaluationId(), "EVALUATION_ID_REQUIRED", "evaluationId is required");
+        String subjectType = requireField(cmd.subjectType(), "SUBJECT_TYPE_REQUIRED", "subjectType is required");
+        String subjectId = requireField(cmd.subjectId(), "SUBJECT_ID_REQUIRED", "subjectId is required");
+        String evalId = requireField(cmd.evaluationId(), "EVALUATION_ID_REQUIRED", "evaluationId is required");
         if (cmd.businessRevision() < 1) {
             throw new BusinessException("businessRevision must be >= 1", HttpStatus.BAD_REQUEST, "INVALID_REVISION");
         }
         if (cmd.capabilityBinding() == null) {
             throw new BusinessException("capabilityBinding is required", HttpStatus.BAD_REQUEST, "CAPABILITY_BINDING_REQUIRED");
         }
+        if (cmd.effectiveTime() == null) {
+            throw new BusinessException("effectiveTime is required", HttpStatus.BAD_REQUEST, "EFFECTIVE_TIME_REQUIRED");
+        }
+        requireQuoteSubjectType(subjectType);
+        requireVisibleQuoteSubject(subjectType, subjectId);
 
         // A3.2: Idempotent deduplication on (tenantId, subjectId, businessRevision, evaluationId)
         Optional<CommercialDecisionAuditRecord> duplicate = findByDedupeKey(tenant, subjectId, cmd.businessRevision(), evalId);
         if (duplicate.isPresent()) {
-            return asDuplicate(duplicate.get());
+            CommercialDecisionAuditRecord stored = duplicate.get();
+            requireVisibleQuoteSubject(stored.subjectType(), stored.subjectId());
+            return asDuplicate(stored);
         }
 
         // A3.4: Normalize release-identity observation truth (never label an absent/inferred release as observed!)
@@ -107,31 +132,30 @@ public class CommercialDecisionAuditService {
         String approvedRelease = isBlank(rawCap.approvedReleaseId()) ? null : rawCap.approvedReleaseId().strip();
 
         CapabilityEvidenceBinding normalizedCap = new CapabilityEvidenceBinding(
-                requireNonBlank(rawCap.capabilityProfileVersion(), "CAPABILITY_PROFILE_REQUIRED", "capabilityProfileVersion is required"),
-                requireNonBlank(rawCap.transport(), "TRANSPORT_REQUIRED", "transport is required"),
-                requireNonBlank(rawCap.accountTier(), "ACCOUNT_TIER_REQUIRED", "accountTier is required"),
-                requireNonBlank(rawCap.requestedModelId(), "REQUESTED_MODEL_REQUIRED", "requestedModelId is required"),
+                requireField(rawCap.capabilityProfileVersion(), "CAPABILITY_PROFILE_REQUIRED", "capabilityProfileVersion is required"),
+                requireField(rawCap.transport(), "TRANSPORT_REQUIRED", "transport is required"),
+                requireField(rawCap.accountTier(), "ACCOUNT_TIER_REQUIRED", "accountTier is required"),
+                requireField(rawCap.requestedModelId(), "REQUESTED_MODEL_REQUIRED", "requestedModelId is required"),
                 isBlank(rawCap.returnedModelId()) ? null : rawCap.returnedModelId().strip(),
                 approvedRelease,
                 observedRelease,
                 trulyObserved,
-                requireNonBlank(rawCap.canonicalEvidenceDigest(), "EVIDENCE_DIGEST_REQUIRED", "canonicalEvidenceDigest is required"),
+                requireField(rawCap.canonicalEvidenceDigest(), "EVIDENCE_DIGEST_REQUIRED", "canonicalEvidenceDigest is required"),
                 rawCap.mediaEvidence());
 
         boolean releaseDrift = false;
         String quarantineReason = null;
-        if (approvedRelease != null) {
-            if (!trulyObserved) {
-                releaseDrift = true;
-                quarantineReason = RELEASE_IDENTITY_NOT_OBSERVED
-                        + ": approved=" + approvedRelease + ", observed=<unobserved>";
-            } else if (!approvedRelease.equals(observedRelease)) {
-                releaseDrift = true;
-                quarantineReason = RELEASE_DRIFT_DETECTED
-                        + ": requested=" + normalizedCap.requestedModelId()
-                        + ", approved=" + approvedRelease
-                        + ", observed=" + observedRelease;
-            }
+        if (approvedRelease == null || !trulyObserved) {
+            releaseDrift = true;
+            quarantineReason = RELEASE_IDENTITY_NOT_OBSERVED
+                    + ": approved=" + (approvedRelease == null ? "<unapproved>" : approvedRelease)
+                    + ", observed=" + (trulyObserved ? observedRelease : "<unobserved>");
+        } else if (!approvedRelease.equals(observedRelease)) {
+            releaseDrift = true;
+            quarantineReason = RELEASE_DRIFT_DETECTED
+                    + ": requested=" + normalizedCap.requestedModelId()
+                    + ", approved=" + approvedRelease
+                    + ", observed=" + observedRelease;
         }
 
         // A3.2: Check highest already-recorded business revision for this subject
@@ -154,18 +178,18 @@ public class CommercialDecisionAuditService {
         CommercialDecisionAuditRecord record = new CommercialDecisionAuditRecord(
                 UUID.randomUUID(),
                 tenant,
-                requireNonBlank(cmd.authorizedScope(), "SCOPE_REQUIRED", "authorizedScope is required"),
-                requireNonBlank(cmd.subjectType(), "SUBJECT_TYPE_REQUIRED", "subjectType is required"),
+                requireField(cmd.authorizedScope(), "SCOPE_REQUIRED", "authorizedScope is required"),
+                subjectType,
                 subjectId,
                 cmd.businessRevision(),
-                requireNonBlank(cmd.intent(), "INTENT_REQUIRED", "intent is required"),
-                Objects.requireNonNull(cmd.effectiveTime(), "effectiveTime is required"),
-                requireNonBlank(cmd.correlationTraceId(), "CORRELATION_TRACE_REQUIRED", "correlationTraceId is required"),
-                requireNonBlank(cmd.featureHash(), "FEATURE_HASH_REQUIRED", "featureHash is required"),
-                requireNonBlank(cmd.rubricVersion(), "RUBRIC_VERSION_REQUIRED", "rubricVersion is required"),
-                requireNonBlank(cmd.rubricDigest(), "RUBRIC_DIGEST_REQUIRED", "rubricDigest is required"),
-                requireNonBlank(cmd.evaluatorId(), "EVALUATOR_ID_REQUIRED", "evaluatorId is required"),
-                requireNonBlank(cmd.calibrationVersion(), "CALIBRATION_VERSION_REQUIRED", "calibrationVersion is required"),
+                requireField(cmd.intent(), "INTENT_REQUIRED", "intent is required"),
+                cmd.effectiveTime(),
+                requireField(cmd.correlationTraceId(), "CORRELATION_TRACE_REQUIRED", "correlationTraceId is required"),
+                requireField(cmd.featureHash(), "FEATURE_HASH_REQUIRED", "featureHash is required"),
+                requireField(cmd.rubricVersion(), "RUBRIC_VERSION_REQUIRED", "rubricVersion is required"),
+                requireField(cmd.rubricDigest(), "RUBRIC_DIGEST_REQUIRED", "rubricDigest is required"),
+                requireField(cmd.evaluatorId(), "EVALUATOR_ID_REQUIRED", "evaluatorId is required"),
+                requireField(cmd.calibrationVersion(), "CALIBRATION_VERSION_REQUIRED", "calibrationVersion is required"),
                 evalId,
                 blankToNull(cmd.advisoryEvaluationId()),
                 cmd.pricingLineage(),
@@ -181,8 +205,7 @@ public class CommercialDecisionAuditService {
                 actor,
                 clock.instant());
 
-        persistAppendOnly(record);
-        return record;
+        return persistAppendOnly(record);
     }
 
     /**
@@ -215,9 +238,11 @@ public class CommercialDecisionAuditService {
         if (candidate.isEmpty()) {
             return Optional.empty();
         }
-        // Ensure candidate is not superseded by a newer revision on the same subject
-        Optional<CommercialDecisionAuditRecord> activeForSubject = resolveActiveRecord(key.tenantId(), key.subjectId());
-        if (activeForSubject.isEmpty() || activeForSubject.get().businessRevision() > candidate.get().businessRevision()) {
+        int highestObserved = listBySubject(key.tenantId(), key.subjectId()).stream()
+                .mapToInt(CommercialDecisionAuditRecord::businessRevision)
+                .max()
+                .orElse(0);
+        if (candidate.get().businessRevision() < highestObserved) {
             return Optional.empty();
         }
         return candidate;
@@ -227,7 +252,7 @@ public class CommercialDecisionAuditService {
      * A3.2: Returns the single active visible record for a subject (highest non-quarantined business revision).
      */
     public Optional<CommercialDecisionAuditRecord> resolveActiveRecord(String tenantId, String subjectId) {
-        requireNonBlank(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
+        requireIdentity(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
         return listBySubject(tenantId, subjectId).stream()
                 .filter(r -> r.status() == CommercialAuditStatus.ACTIVE && !r.requalificationRequired())
                 .max(Comparator.comparingInt(CommercialDecisionAuditRecord::businessRevision)
@@ -240,11 +265,10 @@ public class CommercialDecisionAuditService {
      * and NEVER fabricates or infers a replacement verdict.
      */
     public ImmutableAuditTraceView traceByImmutableIds(String tenantId, String subjectId, int businessRevision) {
-        String tenant = requireNonBlank(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
+        String tenant = requireIdentity(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
+        requireVisibleQuoteSubject("QUOTE", subjectId);
         List<CommercialDecisionAuditRecord> allForSubject = listBySubject(tenant, subjectId);
-        List<CommercialDecisionAuditRecord> revRecords = allForSubject.stream()
-                .filter(r -> r.businessRevision() == businessRevision)
-                .toList();
+        List<CommercialDecisionAuditRecord> revRecords = recordsForRevision(tenant, subjectId, businessRevision);
 
         if (revRecords.isEmpty()) {
             throw new ResourceNotFoundException("CommercialDecisionAudit", subjectId + "@v" + businessRevision);
@@ -255,37 +279,7 @@ public class CommercialDecisionAuditService {
                 .findFirst()
                 .orElse(revRecords.get(0));
 
-        List<MissingEvidenceLink> missing = new ArrayList<>();
-        PricingRuleOutcomeLineage p = primary.pricingLineage();
-        if (p == null || isBlank(p.pricingCalculationId())) {
-            missing.add(new MissingEvidenceLink(MissingLinkType.PRICING_CALCULATION,
-                    "pricingCalculationId is absent on audit record " + primary.id()));
-        }
-        if (p == null || isBlank(p.waterfallTraceDigest())) {
-            missing.add(new MissingEvidenceLink(MissingLinkType.WATERFALL_TRACE_DIGEST,
-                    "waterfallTraceDigest is absent on audit record " + primary.id()));
-        }
-        if (p == null || isBlank(p.inputsSnapshotDigest())) {
-            missing.add(new MissingEvidenceLink(MissingLinkType.INPUTS_SNAPSHOT_DIGEST,
-                    "inputsSnapshotDigest is absent on audit record " + primary.id()));
-        }
-        if (isBlank(primary.governanceVerdictId())) {
-            missing.add(new MissingEvidenceLink(MissingLinkType.GOVERNANCE_VERDICT,
-                    "governanceVerdictId is absent; no replacement verdict fabricated"));
-        }
-        if (isBlank(primary.authorizationId())) {
-            missing.add(new MissingEvidenceLink(MissingLinkType.AUTHORIZATION,
-                    "authorizationId is absent on audit record " + primary.id()));
-        }
-        if (isBlank(primary.appliedLineId())) {
-            missing.add(new MissingEvidenceLink(MissingLinkType.APPLIED_LINE,
-                    "appliedLineId is absent on audit record " + primary.id()));
-        }
-        if (isBlank(primary.advisoryEvaluationId())) {
-            missing.add(new MissingEvidenceLink(MissingLinkType.ADVISORY_EVALUATION,
-                    "advisoryEvaluationId is absent (offline advisory model or no advisory run recorded); no replacement advice fabricated"));
-        }
-
+        List<MissingEvidenceLink> missing = missingLinksFor(revRecords);
         CommercialDecisionAuditRecord active = resolveActiveRecord(tenant, subjectId).orElse(null);
 
         return new ImmutableAuditTraceView(
@@ -303,12 +297,42 @@ public class CommercialDecisionAuditService {
     }
 
     /**
+     * Historical replay of an older revision: returns the stored decisions for that revision exactly,
+     * even after a later revision has been recorded. Missing evidence is listed; nothing is inferred.
+     */
+    public RevisionReplayView replayRevision(String tenantId, String subjectId, int businessRevision) {
+        String tenant = requireIdentity(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
+        requireVisibleQuoteSubject("QUOTE", subjectId);
+        if (businessRevision < 1) {
+            throw new BusinessException("businessRevision must be >= 1", HttpStatus.BAD_REQUEST, "INVALID_REVISION");
+        }
+        List<CommercialDecisionAuditRecord> revRecords = recordsForRevision(tenant, subjectId, businessRevision);
+        List<MissingEvidenceLink> missing = revRecords.isEmpty()
+                ? List.of(new MissingEvidenceLink(MissingLinkType.COMMERCIAL_DECISION,
+                "no commercial decision recorded for subject " + subjectId + " revision " + businessRevision))
+                : missingLinksFor(revRecords);
+        String subjectType = revRecords.isEmpty() ? "QUOTE" : revRecords.get(0).subjectType();
+        return new RevisionReplayView(
+                tenant,
+                subjectType,
+                subjectId,
+                businessRevision,
+                false,
+                false,
+                false,
+                List.copyOf(revRecords),
+                List.copyOf(missing),
+                missing.isEmpty());
+    }
+
+    /**
      * Replays stored capability &amp; media provenance digests without resending raw evidence.
      */
     public StoredEvidenceReplayView replayStoredEvidence(String tenantId, UUID auditRecordId) {
-        String tenant = requireNonBlank(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
+        String tenant = requireIdentity(tenantId, TENANT_REQUIRED, "Verified tenant claim (tid) is required");
         CommercialDecisionAuditRecord record = findById(tenant, auditRecordId)
                 .orElseThrow(() -> new ResourceNotFoundException("CommercialDecisionAudit", auditRecordId.toString()));
+        requireVisibleQuoteSubject(record.subjectType(), record.subjectId());
         CapabilityEvidenceBinding cap = record.capabilityBinding();
         return new StoredEvidenceReplayView(
                 record.id(),
@@ -336,6 +360,53 @@ public class CommercialDecisionAuditService {
         return List.copyOf(memBySubject.getOrDefault(tenantId + "|" + subjectId, List.of()));
     }
 
+    private List<CommercialDecisionAuditRecord> recordsForRevision(
+            String tenantId, String subjectId, int businessRevision) {
+        CommercialDecisionAuditRepository repo = repo();
+        if (repo != null) {
+            return repo.findBySubjectAndRevision(tenantId, subjectId, businessRevision);
+        }
+        return listBySubject(tenantId, subjectId).stream()
+                .filter(r -> r.businessRevision() == businessRevision)
+                .toList();
+    }
+
+    private List<MissingEvidenceLink> missingLinksFor(List<CommercialDecisionAuditRecord> revRecords) {
+        List<MissingEvidenceLink> missing = new ArrayList<>();
+        for (CommercialDecisionAuditRecord record : revRecords) {
+            PricingRuleOutcomeLineage p = record.pricingLineage();
+            if (p == null || isBlank(p.pricingCalculationId())) {
+                missing.add(new MissingEvidenceLink(MissingLinkType.PRICING_CALCULATION,
+                        "pricingCalculationId is absent on audit record " + record.id()));
+            }
+            if (p == null || isBlank(p.waterfallTraceDigest())) {
+                missing.add(new MissingEvidenceLink(MissingLinkType.WATERFALL_TRACE_DIGEST,
+                        "waterfallTraceDigest is absent on audit record " + record.id()));
+            }
+            if (p == null || isBlank(p.inputsSnapshotDigest())) {
+                missing.add(new MissingEvidenceLink(MissingLinkType.INPUTS_SNAPSHOT_DIGEST,
+                        "inputsSnapshotDigest is absent on audit record " + record.id()));
+            }
+            if (isBlank(record.governanceVerdictId())) {
+                missing.add(new MissingEvidenceLink(MissingLinkType.GOVERNANCE_VERDICT,
+                        "governanceVerdictId is absent; no replacement verdict fabricated"));
+            }
+            if (isBlank(record.authorizationId())) {
+                missing.add(new MissingEvidenceLink(MissingLinkType.AUTHORIZATION,
+                        "authorizationId is absent on audit record " + record.id()));
+            }
+            if (isBlank(record.appliedLineId())) {
+                missing.add(new MissingEvidenceLink(MissingLinkType.APPLIED_LINE,
+                        "appliedLineId is absent on audit record " + record.id()));
+            }
+            if (isBlank(record.advisoryEvaluationId())) {
+                missing.add(new MissingEvidenceLink(MissingLinkType.ADVISORY_EVALUATION,
+                        "advisoryEvaluationId is absent (offline advisory model or no advisory run recorded); no replacement advice fabricated"));
+            }
+        }
+        return missing;
+    }
+
     private Optional<CommercialDecisionAuditRecord> findByDedupeKey(
             String tenantId, String subjectId, int businessRevision, String evaluationId) {
         CommercialDecisionAuditRepository repo = repo();
@@ -353,21 +424,67 @@ public class CommercialDecisionAuditService {
         return Optional.ofNullable(memById.get(tenantId + "|" + id));
     }
 
-    private void persistAppendOnly(CommercialDecisionAuditRecord record) {
+    private CommercialDecisionAuditRecord persistAppendOnly(CommercialDecisionAuditRecord record) {
         CommercialDecisionAuditRepository repo = repo();
         if (repo != null) {
             repo.insertIfAbsent(record);
+            return repo.findByDedupeKey(
+                            record.tenantId(), record.subjectId(), record.businessRevision(), record.evaluationId())
+                    .map(stored -> {
+                        requireVisibleQuoteSubject(stored.subjectType(), stored.subjectId());
+                        return stored.id().equals(record.id()) ? stored : asDuplicate(stored);
+                    })
+                    .orElseThrow(() -> new BusinessException(
+                            "Commercial decision audit insert did not persist",
+                            HttpStatus.CONFLICT, "AUDIT_INSERT_FAILED"));
         }
         String dKey = dedupeKey(record.tenantId(), record.subjectId(), record.businessRevision(), record.evaluationId());
-        if (memByDedupeKey.putIfAbsent(dKey, record) == null) {
-            memBySubject.computeIfAbsent(record.tenantId() + "|" + record.subjectId(), k -> new ArrayList<>())
-                    .add(record);
-            memById.put(record.tenantId() + "|" + record.id(), record);
+        CommercialDecisionAuditRecord existing = memByDedupeKey.putIfAbsent(dKey, record);
+        if (existing != null) {
+            requireVisibleQuoteSubject(existing.subjectType(), existing.subjectId());
+            return asDuplicate(existing);
         }
+        memBySubject.computeIfAbsent(record.tenantId() + "|" + record.subjectId(), k -> new ArrayList<>())
+                .add(record);
+        memById.put(record.tenantId() + "|" + record.id(), record);
+        return record;
+    }
+
+    private static void requireQuoteSubjectType(String subjectType) {
+        if (subjectType == null || !"QUOTE".equalsIgnoreCase(subjectType.strip())) {
+            throw new BusinessException("subjectType must be QUOTE",
+                    HttpStatus.BAD_REQUEST, "UNSUPPORTED_SUBJECT_TYPE");
+        }
+    }
+
+    private void requireVisibleQuoteSubject(String subjectType, String subjectId) {
+        QuoteRepository quotes = quoteRepo();
+        if (quotes == null || isBlank(subjectId)) {
+            return;
+        }
+        requireQuoteSubjectType(subjectType);
+        String id = subjectId.strip();
+        try {
+            QuoteVisibility.requireVisibleByUuid(quotes, UUID.fromString(id));
+            return;
+        } catch (IllegalArgumentException ignored) {
+            // subjectId is not a UUID; try numeric id then quote number.
+        }
+        try {
+            QuoteVisibility.requireVisible(quotes, Long.parseLong(id));
+            return;
+        } catch (NumberFormatException ignored) {
+            // subjectId is a quote number or other commercial subject key.
+        }
+        QuoteVisibility.requireVisibleByNumber(quotes, id);
     }
 
     private CommercialDecisionAuditRepository repo() {
         return repositoryProvider == null ? null : repositoryProvider.getIfAvailable();
+    }
+
+    private QuoteRepository quoteRepo() {
+        return quoteRepositoryProvider == null ? null : quoteRepositoryProvider.getIfAvailable();
     }
 
     private static CommercialDecisionAuditRecord asDuplicate(CommercialDecisionAuditRecord r) {
@@ -393,9 +510,16 @@ public class CommercialDecisionAuditService {
         return isBlank(s) ? null : s.strip();
     }
 
-    private static String requireNonBlank(String value, String code, String message) {
+    private static String requireIdentity(String value, String code, String message) {
         if (isBlank(value)) {
             throw new BusinessException(message, HttpStatus.FORBIDDEN, code);
+        }
+        return value.strip();
+    }
+
+    private static String requireField(String value, String code, String message) {
+        if (isBlank(value)) {
+            throw new BusinessException(message, HttpStatus.BAD_REQUEST, code);
         }
         return value.strip();
     }

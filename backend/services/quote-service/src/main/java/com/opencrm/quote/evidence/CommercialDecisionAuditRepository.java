@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * JDBC repository for Flyway V1_34 append-only {@code quote.commercial_decision_pricing_audits}.
+ * JDBC repository for Flyway V1_35 append-only {@code quote.commercial_decision_pricing_audits}.
  */
 @Repository
 public class CommercialDecisionAuditRepository {

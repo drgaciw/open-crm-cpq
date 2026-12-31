@@ -5,6 +5,7 @@
     {"name": "opencrm.pricing.ramp.max-periods", "type": "java.lang.Integer"},
     {"name": "opencrm.quote.expiry.batch-size", "type": "java.lang.Integer"},
     {"name": "opencrm.quote.expiry.enabled", "type": "java.lang.Boolean"},
+    {"name": "opencrm.quote.commercial-decision-audit.enabled", "type": "java.lang.Boolean", "description": "Registers the DRG-612 commercial-decision audit API. Default false."},
     {"name": "opencrm.quote.expiry.poll-interval", "type": "java.time.Duration"},
     {"name": "services.approval-routing.url", "type": "java.lang.String"},
     {"name": "services.configuration-engine.url", "type": "java.lang.String"},

@@ -6,9 +6,13 @@ import com.opencrm.common.exception.ResourceNotFoundException;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.CommercialDecisionAuditRecord;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.ImmutableAuditTraceView;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.RecordCommercialDecisionCommand;
+import com.opencrm.quote.evidence.CommercialDecisionAuditModels.RevisionReplayView;
 import com.opencrm.quote.evidence.CommercialDecisionAuditModels.StoredEvidenceReplayView;
 import com.opencrm.security.SecurityUtils;
 import com.opencrm.security.UserContext;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,9 +28,15 @@ import java.util.UUID;
 /**
  * DRG-612 (Decision A3.1..A3.4) dedicated REST controller for append-only commercial-decision audits,
  * offline immutable-ID traces, and stored capability/media evidence replay.
+ *
+ * <p>Disabled by default ({@code opencrm.quote.commercial-decision-audit.enabled=false}). Enabling the
+ * flag is the owner's call.</p>
  */
 @RestController
 @RequestMapping(CommercialDecisionAuditController.BASE_PATH)
+@ConditionalOnProperty(name = "opencrm.quote.commercial-decision-audit.enabled", havingValue = "true")
+@Tag(name = "Commercial Decision Audit",
+        description = "Quote-revision-bound commercial decision audit for pricing-rule outcomes")
 public class CommercialDecisionAuditController {
 
     public static final String BASE_PATH = "/api/v1/commercial-decision-audits";
@@ -38,6 +48,8 @@ public class CommercialDecisionAuditController {
     }
 
     @PostMapping
+    @Operation(summary = "Record a commercial decision audit",
+            description = "Append-only insert bound to tenant, subject and business revision. Duplicate evaluation ids are idempotent.")
     public ResponseEntity<ApiResponse<CommercialDecisionAuditRecord>> record(
             @RequestBody RecordCommercialDecisionCommand command) {
         CommercialDecisionAuditRecord saved = service.recordDecision(requireTenant(), requireActor(), command);
@@ -46,6 +58,8 @@ public class CommercialDecisionAuditController {
     }
 
     @GetMapping("/subjects/{subjectId}/revisions/{businessRevision}/trace")
+    @Operation(summary = "Trace a quote revision by immutable ids",
+            description = "Offline join of pricing calculation, governance verdict, authorization and applied line. Missing evidence is listed explicitly.")
     public ResponseEntity<ApiResponse<ImmutableAuditTraceView>> trace(
             @PathVariable String subjectId,
             @PathVariable int businessRevision) {
@@ -53,7 +67,19 @@ public class CommercialDecisionAuditController {
                 service.traceByImmutableIds(requireTenant(), subjectId, businessRevision)));
     }
 
+    @GetMapping("/subjects/{subjectId}/revisions/{businessRevision}/replay")
+    @Operation(summary = "Replay stored decisions for one quote revision",
+            description = "Returns the exact stored decisions for that revision after later revisions exist. Does not resend raw evidence or fabricate missing links.")
+    public ResponseEntity<ApiResponse<RevisionReplayView>> replayRevision(
+            @PathVariable String subjectId,
+            @PathVariable int businessRevision) {
+        return ResponseEntity.ok(ApiResponse.success(
+                service.replayRevision(requireTenant(), subjectId, businessRevision)));
+    }
+
     @GetMapping("/{auditRecordId}/replay")
+    @Operation(summary = "Replay stored capability evidence",
+            description = "Replays stored capability and media provenance digests without resending raw evidence.")
     public ResponseEntity<ApiResponse<StoredEvidenceReplayView>> replay(@PathVariable UUID auditRecordId) {
         return ResponseEntity.ok(ApiResponse.success(
                 service.replayStoredEvidence(requireTenant(), auditRecordId)));

@@ -27,7 +27,8 @@ public final class CommercialDecisionAuditModels {
         INPUTS_SNAPSHOT_DIGEST,
         GOVERNANCE_VERDICT,
         AUTHORIZATION,
-        APPLIED_LINE
+        APPLIED_LINE,
+        COMMERCIAL_DECISION
     }
 
     public record MissingEvidenceLink(MissingLinkType linkType, String reason) {
@@ -161,6 +162,23 @@ public final class CommercialDecisionAuditModels {
             boolean verdictFabricated,
             List<CommercialDecisionAuditRecord> records,
             CommercialDecisionAuditRecord activeRecord,
+            List<MissingEvidenceLink> missingLinks,
+            boolean complete) {
+    }
+
+    /**
+     * Historical replay of every stored commercial decision for one quote revision.
+     * Later revisions never rewrite this view; missing evidence is listed explicitly.
+     */
+    public record RevisionReplayView(
+            String tenantId,
+            String subjectType,
+            String subjectId,
+            int businessRevision,
+            boolean evaluatorInvoked,
+            boolean verdictFabricated,
+            boolean resentRawEvidence,
+            List<CommercialDecisionAuditRecord> records,
             List<MissingEvidenceLink> missingLinks,
             boolean complete) {
     }
